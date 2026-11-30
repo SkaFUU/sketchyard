@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+.env
+secrets.yaml
+*.bin
+*.uf2
+.DS_Store
