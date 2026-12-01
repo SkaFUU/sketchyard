@@ -1,0 +1,36 @@
+# Sketchyard
+
+Build plain Arduino C++ sketches and flash them over the air – like ESPHome, but with your own code.
+
+## Use
+
+Open **Sketchyard** in the sidebar. The app is only reachable through Home Assistant (no open port in
+your network).
+
+1. **Projects → import** an existing sketch (folder as ZIP) or create a new one.
+2. **+ Device**: choose board, core version and libraries. The core version is fixed per device.
+3. **Build**, then **Flash** over the air (ArduinoOTA). The first flash of a new board is done over USB
+   (download the `.bin`/`.uf2` from the device page).
+
+Passwords go into `secrets.yaml` (Settings) and are referenced with `!secret name`.
+
+## Home Assistant entities (MQTT)
+
+With the Mosquitto broker app installed, every device gets:
+
+- **Online** – reachable on the network
+- **Firmware** – update entity: *installed* is the version last flashed by Sketchyard, *latest* the
+  last build. **Install** flashes over the air, with the same checks as in the app.
+- **Build** – button
+
+## Data and backups
+
+Everything lives in the app's data folder. Toolchains and build caches are excluded from backups;
+they are downloaded again when needed. Projects, devices, `secrets.yaml` and firmware are backed up.
+
+## Supported boards
+
+ESP8266, ESP32 (incl. C3/S3), RP2040/RP2350 (arduino-pico, Pico W and WIZnet W5500 boards).
+AVR boards (Uno, Nano, Mega) can be built, but have no OTA.
+
+Arduino is a trademark of Arduino SA. Sketchyard is an independent project and not affiliated with Arduino.

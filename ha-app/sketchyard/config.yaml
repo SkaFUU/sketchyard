@@ -1,0 +1,27 @@
+name: Sketchyard
+version: "0.1.0"
+slug: sketchyard
+description: Build plain Arduino C++ sketches and flash them over the air (ESP8266, ESP32, RP2040/RP2350)
+url: https://github.com/SkaFUU/sketchyard
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+# Host network: mDNS discovery and ArduinoOTA (the device connects back to the app over TCP)
+host_network: true
+ingress: true
+# Fixed: the app serves its package index to arduino-cli on this port, and the URL is part of
+# arduino-cli's install hash
+ingress_port: 6062
+ingress_stream: true
+panel_icon: mdi:chip
+panel_title: Sketchyard
+services:
+  - mqtt:want
+# Toolchains, build caches and extracted board definitions are re-downloaded when needed
+backup_exclude:
+  - "arduino/**"
+  - "builds/**"
+  - "bin/**"
+  - "cores/**"

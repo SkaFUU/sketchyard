@@ -7,3 +7,4 @@ secrets.yaml
 *.uf2
 .DS_Store
 .private/
+dist-ha/

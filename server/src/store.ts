@@ -240,6 +240,7 @@ export async function createProject(name: string) {
 
 export interface Settings {
   indexUrls: string[];
+  mqtt?: { url: string; username?: string; passwordSecret?: string; discoveryPrefix?: string };
 }
 export const DEFAULT_INDEX_URLS = [
   'https://downloads.arduino.cc/packages/package_index.json',
@@ -250,7 +251,7 @@ export const DEFAULT_INDEX_URLS = [
 
 export async function getSettings(): Promise<Settings> {
   const s = await readJson<Partial<Settings>>(P.settings, {});
-  return { indexUrls: s.indexUrls?.length ? s.indexUrls : DEFAULT_INDEX_URLS };
+  return { ...s, indexUrls: s.indexUrls?.length ? s.indexUrls : DEFAULT_INDEX_URLS };
 }
 export async function saveSettings(s: Settings) {
   await writeJson(P.settings, s);

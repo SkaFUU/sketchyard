@@ -1,0 +1,4 @@
+# Debian (glibc) instead of Alpine: the toolchains arduino-cli downloads are glibc binaries
+build_from:
+  amd64: node:24-bookworm-slim
+  aarch64: node:24-bookworm-slim

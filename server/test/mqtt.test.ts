@@ -1,0 +1,95 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import { once } from 'node:events';
+
+// Eigener Datenordner, bevor die App-Module geladen werden
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-mqtt-'));
+process.env.SKETCHYARD_DATA = data;
+
+const Aedes = (await import('aedes')).default as unknown as { createBroker: () => Promise<import('aedes').default> };
+const mqtt = (await import('mqtt')).default;
+
+const broker = await Aedes.createBroker();
+const server = net.createServer(broker.handle);
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const port = (server.address() as net.AddressInfo).port;
+
+// Testgerät mit gebauter und geflashter Firmware
+fs.mkdirSync(path.join(data, 'devices'), { recursive: true });
+fs.writeFileSync(
+  path.join(data, 'devices', 'heizung-keller.yaml'),
+  'name: heizung-keller\nproject: p\nboard:\n  core: esp8266:esp8266@3.1.2\n  fqbn: esp8266:esp8266:nodemcuv2\n  options: {}\nota:\n  method: espota\n  host: ""\n',
+);
+for (const [id, v] of [
+  ['20261201-120000', '1.0.0'],
+  ['20261201-130000', '1.0.1'],
+]) {
+  const d = path.join(data, 'firmware', 'heizung-keller', id);
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'meta.json'), JSON.stringify({ id, device: 'heizung-keller', project: 'p', version: v, core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:nodemcuv2', builtAt: '2026-12-01T12:00:00Z', files: ['firmware.bin'], sha256: '', md5: '' }));
+}
+fs.writeFileSync(path.join(data, 'state.json'), JSON.stringify({ 'heizung-keller': { lastFlash: { id: '20261201-120000', version: '1.0.0', at: 1, ok: true } } }));
+fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ indexUrls: [], mqtt: { url: `mqtt://127.0.0.1:${port}` } }));
+
+const { startMqtt, stopMqtt, mqttState, discoveryMessages } = await import('../src/mqtt.js');
+const { jobs } = await import('../src/jobs.js');
+
+const seen = new Map<string, string>();
+const watcher = mqtt.connect(`mqtt://127.0.0.1:${port}`);
+watcher.on('message', (t, b) => seen.set(t, b.toString()));
+await once(watcher, 'connect');
+await watcher.subscribeAsync(['homeassistant/#', 'sketchyard/#']);
+
+after(() => {
+  stopMqtt();
+  watcher.end(true);
+  server.close();
+  void broker.close();
+  fs.rmSync(data, { recursive: true, force: true });
+});
+
+const waitFor = async (cond: () => boolean, ms = 5000) => {
+  const t0 = Date.now();
+  while (!cond()) {
+    if (Date.now() - t0 > ms) throw new Error('Zeitüberschreitung');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+
+test('Discovery: Online, Update, Bauen je Gerät', async () => {
+  await startMqtt();
+  await waitFor(() => mqttState.connected && seen.has('sketchyard/heizung_keller/update'));
+  assert.equal(seen.get('sketchyard/status'), 'online');
+  const upd = JSON.parse(seen.get('homeassistant/update/sketchyard_heizung_keller/firmware/config')!);
+  assert.equal(upd.command_topic, 'sketchyard/heizung_keller/update/install');
+  assert.equal(upd.device.name, 'heizung-keller');
+  assert.ok(seen.has('homeassistant/binary_sensor/sketchyard_heizung_keller/online/config'));
+  assert.ok(seen.has('homeassistant/button/sketchyard_heizung_keller/build/config'));
+});
+
+test('Update-Zustand: installiert = zuletzt geflasht, neueste = letzter Build', async () => {
+  const st = JSON.parse(seen.get('sketchyard/heizung_keller/update')!);
+  assert.equal(st.installed_version, '1.0.0 (20261201-120000)');
+  assert.equal(st.latest_version, '1.0.1 (20261201-130000)');
+  assert.equal(seen.get('sketchyard/heizung_keller/online'), 'OFF');
+});
+
+test('„Installieren“ aus HA startet die Flash-Aufgabe', async () => {
+  watcher.publish('sketchyard/heizung_keller/update/install', 'install');
+  await waitFor(() => jobs.jobs.some((j) => j.kind === 'flash' && j.device === 'heizung-keller'));
+  const j = jobs.jobs.find((x) => x.kind === 'flash')!;
+  await jobs.wait(j);
+  // ohne OTA-Adresse scheitert der Flash – mit verständlicher Meldung
+  assert.equal(j.state, 'failed');
+  assert.match(j.error ?? '', /host fehlt/);
+});
+
+test('Gerätenamen mit Bindestrich ergeben gültige IDs', () => {
+  const m = discoveryMessages('Garage-Tor 2', {}, 'ha');
+  assert.ok(m.every((x) => /^ha\/\w+\/sketchyard_garage_tor_2\/\w+\/config$/.test(x.topic)));
+});

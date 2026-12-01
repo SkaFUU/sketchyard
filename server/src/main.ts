@@ -17,8 +17,21 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
+import { mqttInfo, startMqtt } from './mqtt.js';
 
 const app = Fastify({ logger: { level: process.env.SKETCHYARD_LOG || 'warn' }, bodyLimit: 20 * 1024 * 1024 });
+
+/** Läuft als Home-Assistant-App? Dann nur über Ingress (HA-Anmeldung) erreichbar. */
+const IN_HA = !!process.env.SUPERVISOR_TOKEN;
+const INGRESS_PROXY = '172.30.32.2';
+if (IN_HA && process.env.SKETCHYARD_DIRECT_ACCESS !== '1') {
+  // Die App hat keine eigene Anmeldung: mit host_network wäre der Port sonst im ganzen LAN offen.
+  app.addHook('onRequest', async (req, reply) => {
+    const ip = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+    if (ip === INGRESS_PROXY || ip === '127.0.0.1' || ip === '::1') return;
+    reply.code(403).send({ error: 'Sketchyard ist nur über Home Assistant (Seitenleiste) erreichbar' });
+  });
+}
 await app.register(multipart, { limits: { fileSize: 200 * 1024 * 1024 } });
 
 app.setErrorHandler((err: Error & { status?: number; statusCode?: number }, _req, reply) => {
@@ -76,14 +89,25 @@ app.get<{ Params: { id: string } }>('/api/jobs/:id', async (req) => {
 
 // ---------- Allgemein ----------
 
-app.get('/api/info', async () => ({ version: APP_VERSION, data: DATA, port: PORT, platform: process.platform }));
+app.get('/api/info', async () => ({ version: APP_VERSION, data: DATA, port: PORT, platform: process.platform, ha: IN_HA }));
 app.get('/api/settings', async () => store.getSettings());
-app.put<{ Body: store.Settings }>('/api/settings', async (req) => {
-  const urls = (req.body.indexUrls ?? []).map((u) => u.trim()).filter(Boolean);
-  for (const u of urls) if (!/^https?:\/\//.test(u)) throw new UserError(`Keine gültige URL: ${u}`);
-  await store.saveSettings({ indexUrls: urls });
+app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
+  const cur = await store.getSettings();
+  if (req.body.indexUrls) {
+    const urls = req.body.indexUrls.map((u) => u.trim()).filter(Boolean);
+    for (const u of urls) if (!/^https?:\/\//.test(u)) throw new UserError(`Keine gültige URL: ${u}`);
+    cur.indexUrls = urls;
+  }
+  if (req.body.mqtt !== undefined) {
+    const m = req.body.mqtt;
+    if (m?.url && !/^mqtts?:\/\/[^\s/]+(:\d+)?\/?$/.test(m.url.trim())) throw new UserError('MQTT-Adresse bitte als mqtt://host:1883');
+    cur.mqtt = m?.url ? { url: m.url.trim(), username: m.username?.trim() || undefined, passwordSecret: m.passwordSecret?.trim() || undefined } : undefined;
+  }
+  await store.saveSettings(cur);
+  if (req.body.mqtt !== undefined) await startMqtt();
   return { ok: true };
 });
+app.get('/api/mqtt', async () => mqttInfo());
 app.get('/api/secrets', async () => ({ text: await store.readSecretsText() }));
 app.put<{ Body: { text: string } }>('/api/secrets', async (req) => {
   try {
@@ -361,3 +385,4 @@ jobs.start('setup', 'Start: arduino-cli und Paket-Indizes', { lock: ['cli'], ded
   ctx.log(`${c.platforms.length} Core-Versionen bekannt`);
 });
 startDiscovery();
+void startMqtt();

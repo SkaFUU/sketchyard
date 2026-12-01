@@ -10,13 +10,16 @@
   let busy = $state(false);
   let result = $state<{ project: string; device?: string; notes: string[] } | null>(null);
   let platform = $state('');
+  let ha = $state(false);
 
   async function load() {
     projects = await get('api/projects');
   }
   onMount(async () => {
     await load();
-    platform = (await get<{ platform: string }>('api/info')).platform;
+    const info = await get<{ platform: string; ha: boolean }>('api/info');
+    platform = info.platform;
+    ha = info.ha;
   });
 
   async function create() {
@@ -119,7 +122,7 @@
       <h2>Bestehenden Sketch importieren</h2>
       <p class="muted small">Es wird eine <strong>Kopie</strong> angelegt, das Original bleibt unverändert. Liegt eine <code>sketch.yaml</code> (arduino-cli-Profil) bei, wird daraus gleich das Gerät mit Core-Version und Bibliotheken.</p>
       {#if !scan}
-        {#if platform === 'win32' || platform === 'linux'}
+        {#if (platform === 'win32' || platform === 'linux') && !ha}
           <label class="field">Ordner auf diesem Rechner (wo Sketchyard läuft)
             <input bind:value={path} placeholder="C:\Users\…\Documents\Arduino\MeinSketch" />
           </label>
