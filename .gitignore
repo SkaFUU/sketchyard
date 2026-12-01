@@ -6,3 +6,4 @@ secrets.yaml
 *.bin
 *.uf2
 .DS_Store
+.private/

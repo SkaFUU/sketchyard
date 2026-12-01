@@ -1,111 +1,177 @@
 # Sketchyard – Konzept
 
-Stand: 2026-11-30 · Status: Entwurf, noch kein Code
+Stand: 2026-12-01 · Status: Entwurf, noch kein Code
 
 ## Idee
 
 Sketchyard ist eine Home-Assistant-App (Add-on), mit der man eigene Arduino-C++-Programme
 für mehrere Geräte zentral verwaltet, kompiliert und per OTA flasht – so bequem wie ESPHome,
-aber mit freiem C++ statt YAML-Komponenten.
+aber mit freiem C++ wie in der Arduino IDE, und mit fester Board-/Bibliotheks-Definition pro
+Gerät wie bei PlatformIO.
 
-| | ESPHome | Arduino IDE | Sketchyard |
-|---|---|---|---|
-| Code | YAML (+ C++-Lambdas) | freies C++ | freies C++ |
-| Bibliotheken / Boards | nur unterstützte | alle | alle (über `arduino-cli`) |
-| Läuft | HA-App | lokal am PC | HA-App |
-| Geräteübersicht, Updates in HA | ja | nein | ja |
-| Netzwerk/OTA/Safe-Mode fertig | ja | selbst bauen | Basis-Bibliothek |
-| KI-Anbindung (MCP) | nein | nein | ja |
+| | ESPHome | Arduino IDE | PlatformIO | Sketchyard |
+|---|---|---|---|---|
+| Code | YAML (+ C++-Lambdas) | freies C++ | freies C++ | freies C++ |
+| Boards / Bibliotheken | nur unterstützte | alle | viele | alle (über `arduino-cli`) |
+| Versionen fest pro Projekt | ESPHome legt fest | nein (global) | ja (`platformio.ini`) | ja (pro Gerät) |
+| Läuft | HA-App | lokal am PC | lokal am PC | HA-App, im Browser |
+| Geräteübersicht, Updates in HA | ja | nein | nein | ja |
+| Netzwerk/OTA/Safe-Mode fertig | ja | selbst bauen | selbst bauen | optionale Geräte-Bibliothek |
+| KI-Anbindung (MCP) | nein | nein | nein | ja |
 
 Zielgruppe: Leute mit eigener Logik (z. B. aus der SPS-Welt), Hardware, die ESPHome nicht
 abdeckt (Pico + W5500, Arduino-Boards), oder bestehendem Arduino-Code.
 
+**Grundsatz:** Bestehende Sketches funktionieren ohne Umbau. Alles, was ein Gerät mit eigenem
+ArduinoOTA schon kann (kompilieren, per Netzwerk flashen, online/offline sehen), geht sofort.
+Die Geräte-Bibliothek bringt Komfort dazu (Safe-Mode, Logs, Pull-Update), ist aber kein Muss.
+
 ## Bestandteile
 
 ```
-HA-App „Sketchyard" (Docker, Ingress)
-├─ Web-UI in der HA-Seitenleiste (eigene Optik, passend zu HA)
-│   ├─ Geräteliste: online/offline, Version, Update verfügbar, Safe-Mode
-│   ├─ Editor (Monaco) pro Projekt, mehrere Dateien
-│   └─ Kompilieren · Flashen · Live-Logs
-├─ Build: arduino-cli, Board-Pakete, Bibliotheken
-│   └─ pro Projekt fixierte Versionen (sketch.yaml-Profile)
-├─ Projekte als Git-Repos (Verlauf, Zurückrollen)
-├─ Firmware-Server (HTTP) für Pull-Updates
-├─ MQTT: Update-Entitäten + Gerätestatus in HA
+HA-App „Sketchyard" (Docker, Ingress, host_network)
+├─ Web-UI in der HA-Seitenleiste
+│   ├─ Dashboard: Gerätekarten (online, Version gebaut/geflasht, Update fällig, Board)
+│   ├─ Editor (Monaco) pro Projekt, mehrere Dateien, Build-Fehler im Code markiert
+│   ├─ Gerät: Definition (Board, Core, Bibliotheken, OTA), Kompilieren, Flashen, Verlauf
+│   ├─ Boardverwaltung: installierte Cores/Versionen, wer nutzt was, Updates, Warnungen
+│   └─ Bibliotheksverwaltung: Registry-Suche, Git, ZIP-Upload, eigene/lokale Libraries
+├─ Build: arduino-cli (als eigenes Programm), Profile erzeugt aus der Gerätedefinition
+├─ Paket-Verwaltung: nur benötigte Toolchains, gemeinsamer Versions-Cache
+├─ Projekte als Git-Repos (Verlauf, Zurückrollen), letzte Firmware-Stände aufbewahrt
+├─ Flashen: Push-OTA (espota u. a.), Download (.bin/.uf2), später Pull-OTA und USB
+├─ Gerätesuche: mDNS (ArduinoOTA meldet sich als _arduino._tcp), Ping
+├─ MQTT: pro Gerät HA-Entitäten (Online, Version, Update) – auch ohne Geräte-Bibliothek
 └─ MCP-Server für KI-Clients
 
-Gerät
-└─ Bibliothek „Sketchyard" (Arduino-Library)
-    Netzwerk · OTA · MQTT/HA-Discovery · Logs · Watchdog · Safe-Mode · Versionsmeldung
+Gerät (optional)
+└─ Bibliothek „Sketchyard": Netzwerk · OTA · Safe-Mode · Watchdog · Logs · Statusmeldung
 ```
 
-## Geräte-Konfiguration
+## Projekt und Gerät
 
-Pro Gerät eine kurze YAML-Datei für das, was ESPHome sonst automatisch macht.
-Daraus erzeugt die App eine `sketchyard_config.h`. Der Sketch bleibt normales C++.
+- **Projekt** = Code (Sketch-Ordner, mehrere Dateien, eigenes Git-Repo).
+- **Gerät** = eine Instanz, die ein Projekt verwendet. Ein Projekt kann mehrere Geräte haben
+  (gleicher Code, andere IP/Parameter) – wie Umgebungen in PlatformIO.
+
+Pro Gerät eine Definitionsdatei am Anfang, wie `platformio.ini`. Daraus erzeugt die App das
+`sketch.yaml`-Profil für arduino-cli und eine `sketchyard_config.h` mit den Defines.
 
 ```yaml
+# devices/vitocal.yaml   (Beispiel, Versionen nur zur Illustration)
 name: vitocal
-board: rp2040:rp2040:wiznet_5500_evb_pico2
-network: { type: ethernet, chip: w5500, cs: 17 }
-mqtt: { broker: !secret mqtt_host, user: !secret mqtt_user, password: !secret mqtt_pw }
-ota: { password: !secret ota_pw }
-ai_flash: false        # darf ein KI-Client dieses Gerät flashen?
+project: vitocal                     # Code liegt in projects/vitocal
+board:
+  core: rp2040:rp2040@5.6.1          # feste Core-Version
+  fqbn: rp2040:rp2040:wiznet_5500_evb_pico2
+  options: { flash: 2097152_1048576 } # Menüoptionen der IDE (hier 1 MB Dateisystem)
+libraries:
+  - PubSubClient@2.8                 # aus der Arduino-Registry, feste Version
+  - git: https://github.com/…/VitoWiFi.git#v3.0.0
+  - local: arduino-home-assistant-MTmodified   # eigene Library, in der App hochgeladen
+defines:                             # landen in sketchyard_config.h
+  FW_VERSION: "2.0.6"
+  MQTT_HOST: !secret mqtt_host
+ota:
+  method: espota
+  host: 192.168.16.85                # oder Hostname / mDNS-Name
+  port: 2040
+  password: !secret vitocal_ota
 ```
+
+Passwörter in `secrets.yaml` (wie ESPHome), nie im Projekt-Repo.
+
+**Import:** bestehenden Sketch-Ordner/ZIP/Git hochladen → App liest die `#include`s und schlägt
+passende Bibliotheken vor, Board und Optionen wählt man aus Listen (wie in der IDE). Eine
+vorhandene `sketch.yaml` wird übernommen.
+
+## Boards, Cores, Bibliotheken: nur was gebraucht wird
+
+Problem in der Arduino IDE: ein Board-Paket bringt Dutzende Boards und alle Toolchains mit,
+man nutzt eines, und jedes Update trifft alle Geräte gleichzeitig.
+
+- **Pro Gerät festgelegt:** Core-Version, vollständiger FQBN, Bibliotheken mit Version.
+  Kein globaler „neuester Stand".
+- **Nur benötigte Teile laden:** die App liest den Paket-Index selbst und lädt nur die
+  Toolchain/Tools für den Chip, der wirklich verwendet wird (z. B. beim ESP32-Paket nur
+  Xtensa für ESP32 statt zusätzlich RISC-V für C3/C6). Board-Definitionen sind klein, die
+  Toolchains sind das Volumen.
+- **Gemeinsamer Cache:** jede Core- und Bibliotheksversion liegt einmal da; Geräte mit gleicher
+  Version teilen sie. Versionen, die kein Gerät mehr nutzt, werden angezeigt und können weg.
+- **Updates bewusst pro Gerät:** „Core 6.4.0 verfügbar" je Gerät; Update = Testbuild + Flash
+  eines Geräts, erst danach die anderen. Zurück mit einem Klick (alte Version bleibt im Cache).
+- **Bekannte schlechte Versionen** pro Board/Netzwerkchip vermerken (z. B. arduino-pico 6.3.2
+  + W5500) und vor dem Update warnen.
+- **Eigene Bibliotheken** (Forks, eigene Libs) als ZIP, Git oder Ordner – gleichberechtigt mit
+  der Registry, ebenfalls versioniert.
+
+## Unterstützte Boards (Stufen)
+
+| Stufe | Boards | Netzwerk | OTA | Safe-Mode (mit Bibliothek) |
+|---|---|---|---|---|
+| 1 | RP2040 / RP2350 (arduino-pico) | W5500, Pico W/2W WLAN | espota, HTTP-Pull | Watchdog-Scratch-Register |
+| 1 | ESP32 | WLAN, W5500/LAN8720 | espota, HTTP-Pull | OTA-Rollback (2 Partitionen) |
+| 1 | ESP8266 | WLAN | espota, HTTP-Pull | RTC-Speicher-Zähler |
+| 2 | SAMD (MKR, Nano 33 IoT), Uno R4 WiFi | WiFiNINA/WiFiS3, Ethernet | JAndrassy ArduinoOTA | Zähler im Flash |
+| 3 | AVR Mega + Ethernet-Shield | W5100/W5500 | eingeschränkt | nein |
+| – | AVR Uno | zu wenig RAM für MQTT+Discovery+OTA | – | – |
+
+Kompilieren geht für alle Boards; „Stufe" betrifft OTA und Geräte-Bibliothek.
+
+## Flashen und Updates
+
+- **Push-OTA (Standard am Anfang):** espota für RP2040/ESP, JAndrassy-HTTP für SAMD/R4.
+  Funktioniert mit jedem Sketch, der ArduinoOTA eingebaut hat – keine Geräte-Bibliothek nötig.
+- **Pull-OTA (mit Geräte-Bibliothek):** Gerät lädt die `.bin` selbst per HTTP von der App,
+  ausgelöst über die HA-Update-Entität. Keine Rückverbindung in den Container nötig.
+- **Erstinstallation:** Download der Firmware (`.uf2` für den Pico per Laufwerk, `.bin` für ESP)
+  und später Flashen über den Browser (Web Serial, wie ESPHome) vom PC, an dem das Board steckt.
+- **Prüfungen vor jedem Flash:** Board-Optionen passen zur Gerätedefinition; neue Firmware kann
+  wieder OTA (bei arduino-pico: Dateisystem > 0). Lehrgeld 2026-11-30: Build mit „no FS" lief,
+  danach kein OTA mehr → USB.
+- **Zurückrollen:** die letzten Firmware-Stände pro Gerät bleiben liegen → alten Stand mit
+  einem Klick wieder flashen, ohne neu zu kompilieren.
+- **Notfall im Browser:** [AsyncWebOTA](https://github.com/SkaFUU/AsyncWebOTA) als optionaler Baustein.
+
+## Geräte-Bibliothek „Sketchyard" (optional)
 
 ```cpp
 #include <Sketchyard.h>
 #include "sketchyard_config.h"
 Sketchyard node;
-
 void setup() { node.begin(); /* eigene Initialisierung */ }
 void loop()  { node.loop();  /* eigene Logik, nicht blockieren */ }
 ```
 
-Passwörter in `secrets.yaml` (wie ESPHome), nie im Projekt-Repo.
+Bringt: Netzwerk, OTA, Watchdog, Logs, Statusmeldung (Version, Uptime, Reset-Grund), Pull-OTA.
 
-## Unterstützte Boards (Stufen)
+**Safe-Mode** – ein Absturz nach einem Update darf nie bedeuten, dass man zum Gerät muss:
 
-| Stufe | Boards | Netzwerk | OTA | Safe-Mode |
-|---|---|---|---|---|
-| 1 | RP2040 / RP2350 (arduino-pico) | W5500, Pico W/2W WLAN | HTTP-Pull, espota | Watchdog-Scratch-Register |
-| 1 | ESP32 | WLAN, W5500/LAN8720 | HTTP-Pull, espota | OTA-Rollback (2 Partitionen) |
-| 1 | ESP8266 | WLAN | HTTP-Pull, espota | RTC-Speicher-Zähler |
-| 2 | SAMD (MKR, Nano 33 IoT), Uno R4 WiFi | WiFiNINA/WiFiS3, Ethernet | JAndrassy ArduinoOTA | Zähler im Flash |
-| 3 | AVR Mega + Ethernet-Shield | W5100/W5500 | eingeschränkt | nein |
-| – | AVR Uno | zu wenig RAM für MQTT+Discovery+OTA | – | – |
-
-## OTA-Strategie
-
-- **Standard: Pull.** Die App baut die Firmware und meldet über MQTT „Version X verfügbar"
-  (HA-Update-Entität). Bei „Installieren" bekommt das Gerät per MQTT die URL und lädt die
-  `.bin` selbst per HTTP. Einheitlich über alle Boards, keine Rückverbindung in den Container.
-- **Fallback: Push** (espota bzw. JAndrassy-HTTP) für Geräte ohne Basis-Bibliothek
-  und für die Erstinstallation über Netzwerk.
-- **Notfall im Browser:** [AsyncWebOTA](https://github.com/SkaFUU/AsyncWebOTA) als optionaler Baustein.
-
-## Safe-Mode (wichtigster Baustein)
-
-Ein Absturz direkt nach einem Update darf nie bedeuten, dass man zum Gerät muss.
-
-1. Beim Start wird ein Bootzähler erhöht (Speicher, der einen Reset überlebt).
-2. Läuft das Gerät 60 s stabil mit Netzwerk, wird er zurückgesetzt.
-3. Bei 3 Fehlstarts hintereinander: Safe-Mode – nur Netzwerk, MQTT-Status und OTA,
-   Anwender-`setup()`/`loop()` werden nicht ausgeführt. HA zeigt „Safe-Mode".
+1. Beim Start Bootzähler erhöhen (Speicher, der einen Reset überlebt).
+2. 60 s stabil mit Netzwerk → zurücksetzen.
+3. 3 Fehlstarts in Folge → Safe-Mode: nur Netzwerk, Status, OTA; Anwender-`setup()`/`loop()`
+   laufen nicht. HA zeigt „Safe-Mode".
 4. ESP32 zusätzlich: Rollback auf die vorherige Partition.
+5. **OTA-Fenster nach dem Start:** die ersten 30 s nur Netzwerk + OTA. Hängt eine Version später
+   ohne Absturz, kann man trotzdem nach einem Neustart flashen. (Lehrgeld 2026-11-30.)
 
-Dazu Watchdog in der Basis-Bibliothek, der während OTA weiter gefüttert wird.
+Watchdog wird während OTA weiter gefüttert. Vorlage: Vitocal-Pico v2 (Diagnose, OTA-Fenster).
 
 ## Home Assistant
 
-- Läuft als App auf HA OS / Supervised (Ingress, `host_network`), alternativ als
-  eigenständiger Docker-Container für HA-Container-Installationen.
-- Kommunikation über MQTT (Mosquitto-App). Keine eigene HA-Integration nötig.
-- Pro Gerät: Update-Entität, Online-Status, Safe-Mode, IP, Firmware-Version, Uptime.
-- Board-Pakete liegen außerhalb des HA-Backups (`backup_exclude`), Projekte und
-  Secrets werden gesichert.
-- Ressourcen: ESP32-Paket ca. 2–3 GB, RP2040 ca. 1 GB → VM-Disk entsprechend.
+- Läuft als App auf HA OS / Supervised (Ingress, `host_network` für mDNS und OTA),
+  alternativ als eigenständiger Docker-Container.
+- Kommunikation mit HA über MQTT (Mosquitto-App). Keine eigene HA-Integration nötig.
+- **Pro Gerät auch ohne Geräte-Bibliothek:** Die App selbst meldet per MQTT-Discovery
+  Online (Ping/mDNS), gebaute und geflashte Version und eine Update-Entität („Installieren"
+  = Push-OTA aus der App). Mit Bibliothek zusätzlich Safe-Mode, Uptime, Reset-Grund, Logs.
+- Daten unter `/data`; Cores/Toolchains außerhalb des HA-Backups (`backup_exclude`),
+  Projekte, Gerätedefinitionen, Secrets und Firmware-Stände werden gesichert.
+- Ressourcen: ESP32 ca. 1–3 GB je nach Chip, RP2040 ca. 1 GB → VM-Disk entsprechend.
+  Läuft auf amd64 und aarch64 (Raspberry Pi), Toolchains gibt es für beide.
+- Später: ESPHome Native API (Port 6053) in der Geräte-Bibliothek als Alternative zu MQTT.
+  Nicht geplant: Einbau in ESPHome selbst (keine Plugin-Schnittstelle, Fork wäre Dauerpflege,
+  ESPHome legt Cores über PlatformIO selbst fest, viele Zielboards fehlen dort).
 
 ## KI / MCP
 
@@ -117,37 +183,41 @@ Die App stellt einen MCP-Server bereit (Token-geschützt):
 | `read_file` / `write_file` / `list_files` | Projektcode |
 | `compile` | Bauen, Fehler strukturiert zurück |
 | `get_logs` | Live-/letzte Logs eines Geräts |
-| `flash` | nur wenn `ai_flash: true`, sonst Freigabe in der UI nötig |
+| `flash` | nur wenn im Gerät erlaubt (`ai_flash: true`), sonst Freigabe in der UI |
 | `list_libraries` / `install_library` | Bibliotheken |
 
-Damit kann ein KI-Client (z. B. Claude) Code ändern → kompilieren → Fehler beheben →
-nach Freigabe flashen → in den Logs prüfen. Zusammen mit der HA-eigenen MCP-Integration
-sieht die KI Messwerte und Code.
+Damit kann ein KI-Client Code ändern → kompilieren → Fehler beheben → nach Freigabe flashen →
+in den Logs prüfen.
 
 ## Technik
 
 - Backend: TypeScript / Node (Fastify), offizielles MCP-TypeScript-SDK
-- Frontend: Svelte + Vite, Monaco-Editor, eigenes Design angelehnt an HA
-- Build: `arduino-cli` im Container
-- Geräte-Bibliothek: C++ (Arduino-Library, plattformabhängige Teile getrennt)
+- Frontend: Svelte + Vite, Monaco-Editor (lokal gebündelt, kein CDN – Ingress), eigenes Design
+  angelehnt an HA (hell/dunkel nach HA-Theme)
+- Später: C++-Autovervollständigung über clangd im Container
+- Build: `arduino-cli` im Container. arduino-cli ist GPL-3.0 → nur als Programm aufrufen
+  (Prozess bzw. gRPC-Daemon), nie als Go-Bibliothek einbinden; Lizenztext und Quell-Link im
+  Image mitliefern. Cores und Bibliotheken lädt der Anwender zur Laufzeit.
 - Lizenz: MIT · Repo: github.com/SkaFUU/sketchyard (öffentlich)
-- Orientierung am Konzept von ESPHome, kein Code und keine Optik übernommen.
+- Orientierung an ESPHome und PlatformIO, kein Code und keine Optik übernommen.
   „Arduino" nur beschreibend („für Arduino-kompatible Boards"), nicht im Namen.
+- Entwicklung: Backend und UI laufen auch lokal unter Windows/Linux (ohne HA), damit man schnell
+  testen kann; die HA-App ist nur die Verpackung.
 
-## Phasen
+## Meilensteine
 
-| Phase | Inhalt | Ergebnis |
+| # | Inhalt | Ergebnis |
 |---|---|---|
-| 1 | Geräte-Bibliothek für RP2040 + W5500: Netzwerk, MQTT/HA, OTA, Watchdog, Safe-Mode, Logs. Vitocal-Pico umstellen | erstes Gerät läuft auf Sketchyard |
-| 2 | Container: arduino-cli, Build-API, Firmware-Server, Push-OTA, Geräteliste | Flashen ohne IDE |
-| 3 | MQTT-Update-Entitäten, Pull-OTA | Updates aus HA wie ESPHome |
-| 4 | MCP-Server | KI kann bauen und (mit Freigabe) flashen |
-| 5 | Web-UI (Editor, Logs, Geräte) als HA-App mit Ingress | alles im Browser |
-| 6 | ESP32, ESP8266, Pico W WLAN | Stufe 1 komplett |
+| 1 | Kern lokal: Gerätedefinition → Profil, Board-/Core-Verwaltung (nur nötige Toolchains), Bibliotheksverwaltung (Registry, Git, ZIP, lokal), Kompilieren, Push-OTA, mDNS-Gerätesuche, Web-UI mit Dashboard, Editor, Build-Log, Flash-Knopf | bestehende Sketches im Browser bauen und flashen, ohne IDE |
+| 2 | HA-App: Dockerfile, Ingress, `/data`, Backup-Regeln, MQTT-Entitäten pro Gerät inkl. Update-Entität | läuft in HA wie ESPHome |
+| 3 | Projekt-Import mit Bibliotheksvorschlag, Git-Verlauf, Firmware-Stände zurückrollen, Core-Updates pro Gerät mit Warnliste | Alltag ohne IDE |
+| 4 | Geräte-Bibliothek RP2040 + W5500 (Safe-Mode, Logs, Pull-OTA); erstes Gerät umstellen | Komfort wie ESPHome-Geräte |
+| 5 | MCP-Server | KI kann bauen und (mit Freigabe) flashen |
+| 6 | ESP32/ESP8266 in Bibliothek, Web-Serial-Erstinstallation, clangd | Stufe 1 komplett |
 | 7 | SAMD / Uno R4, Doku, erstes Release | öffentlich nutzbar |
 
 ## Offene Punkte
 
-- Logs: über MQTT oder eigener TCP-Port (Telnet-artig)?
-- Mehrere Projekte pro Gerät / gemeinsame Dateien zwischen Projekten?
-- Erstinstallation: Gerät per USB am HA-Host (wie ESPHome) oder nur über Netzwerk?
+- Logs ohne Geräte-Bibliothek: Serial über Netzwerk ist nicht allgemein möglich → nur mit Bibliothek?
+- Wie viele Firmware-Stände pro Gerät aufbewahren (Vorschlag: 5)?
+- USB am HA-Host (Durchreichen in die Proxmox-VM) zusätzlich zu Web Serial – lohnt sich das?
