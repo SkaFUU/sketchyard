@@ -296,7 +296,8 @@ const BUILTIN_TOOLS = new Set(['ctags', 'serial-discovery', 'mdns-discovery', 'd
 
 /**
  * Welche Werkzeuge braucht dieses Board beim Kompilieren? Verfolgt die Platzhalter in allen
- * recipe.*-Einträgen. Upload/Debug-Werkzeuge fallen weg (Flashen macht die App selbst per OTA).
+ * recipe.*-Einträgen plus das serielle Upload-Werkzeug (für „Per USB flashen“). Debug-Werkzeuge
+ * fallen weg; OTA macht die App selbst.
  */
 export async function requiredTools(def: DeviceDef): Promise<{ deps: ToolDep[]; all: boolean; reason?: string }> {
   const pl = await findPlatform(def.board.core);
@@ -330,6 +331,16 @@ export async function requiredTools(def: DeviceDef): Promise<{ deps: ToolDep[]; 
     return s;
   };
   for (const [k, v] of props) if (k.startsWith('recipe.')) expand(v, 0);
+  // USB-Upload (lokal): Werkzeug aus upload.tool mitnehmen – klein (avrdude, esptool, picotool …)
+  const upTool = props.get('upload.tool.serial') ?? props.get('upload.tool.default') ?? props.get('upload.tool');
+  if (upTool) {
+    const pre = `tools.${upTool}.`;
+    const saved = new Map(props);
+    for (const [k, v] of saved) if (k.startsWith(pre)) props.set(k.slice(pre.length), v);
+    for (const key of ['upload.pattern', 'upload.pattern.windows', 'upload.pattern.linux']) if (props.has(key)) expand(props.get(key)!, 0);
+    for (const [k] of props) if (!saved.has(k)) props.delete(k);
+    for (const [k, v] of saved) props.set(k, v);
+  }
 
   const deps = pl.toolsDependencies;
   const keep = new Set<ToolDep>();

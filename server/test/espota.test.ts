@@ -6,9 +6,10 @@ import crypto from 'node:crypto';
 import { espota } from '../src/espota.js';
 
 const md5 = (s: string | Buffer) => crypto.createHash('md5').update(s).digest('hex');
+const sha256 = (s: string | Buffer) => crypto.createHash('sha256').update(s).digest('hex');
 
 /** Simuliert ArduinoOTA (ESP8266/arduino-pico) auf localhost. */
-function fakeDevice(password?: string, opts: { failMd5?: boolean } = {}) {
+function fakeDevice(password?: string, opts: { failMd5?: boolean; sha?: boolean } = {}) {
   const udp = dgram.createSocket('udp4');
   let received = Buffer.alloc(0);
   const result = new Promise<Buffer>((resolve, reject) => {
@@ -23,13 +24,16 @@ function fakeDevice(password?: string, opts: { failMd5?: boolean } = {}) {
         size = Number(parts[2]);
         fileMd5 = parts[3];
         if (password) {
-          nonce = md5(String(Math.random()));
+          nonce = opts.sha ? sha256(String(Math.random())) : md5(String(Math.random()));
           udp.send(`AUTH ${nonce}`, rinfo.port, rinfo.address);
           return;
         }
         udp.send('OK', rinfo.port, rinfo.address);
       } else if (parts[0] === '200') {
-        const expect = md5(`${md5(password!)}:${nonce}:${parts[1]}`);
+        // wie ArduinoOTA: ESP32 ≥ 3.3.1 PBKDF2-HMAC-SHA256, sonst MD5
+        const expect = opts.sha
+          ? sha256(`${crypto.pbkdf2Sync(sha256(password!), `${nonce}:${parts[1]}`, 10000, 32, 'sha256').toString('hex')}:${nonce}:${parts[1]}`)
+          : md5(`${md5(password!)}:${nonce}:${parts[1]}`);
         if (parts[2] !== expect) {
           udp.send('Authentication Failed', rinfo.port, rinfo.address);
           return;
@@ -98,4 +102,18 @@ test('Gerät meldet Fehler', async () => {
 
 test('Kein Gerät → verständliche Meldung', async () => {
   await assert.rejects(espota({ host: '127.0.0.1', port: 1, data: firmware, inviteTimeoutMs: 2000 }), /Keine Antwort/);
+});
+
+test('ESP32 ≥ 3.3.1: Anmeldung mit PBKDF2-SHA256', async () => {
+  const dev = await fakeDevice('geheim', { sha: true });
+  await espota({ host: '127.0.0.1', port: dev.port, password: 'geheim', data: firmware });
+  assert.deepEqual(await dev.result, firmware);
+  dev.close();
+});
+
+test('ESP32 ≥ 3.3.1: falsches Passwort wird erkannt', async () => {
+  const dev = await fakeDevice('geheim', { sha: true });
+  dev.result.catch(() => {});
+  await assert.rejects(espota({ host: '127.0.0.1', port: dev.port, password: 'falsch', data: firmware }), /Passwort falsch/);
+  dev.close();
 });

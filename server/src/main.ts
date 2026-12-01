@@ -11,7 +11,7 @@ import * as store from './store.js';
 import * as pk from './packages.js';
 import * as libs from './libraries.js';
 import { firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
-import { defaultOtaPort, preFlashChecks, startFlash } from './flash.js';
+import { defaultOtaPort, listSerialPorts, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
 import { importProject, importProjectZip } from './importer.js';
 import { ensureDir, safeJoin, UserError } from './util.js';
@@ -108,6 +108,7 @@ async function deviceSummary(e: store.DeviceEntry) {
     board: d?.board.fqbn.split(':')[2],
     host: d?.ota?.host,
     port: d ? (d.ota?.port ?? defaultOtaPort(d)) : undefined,
+    ota: d ? otaPossible(d) : false,
     version: d?.defines?.FW_VERSION !== undefined ? String(d.defines.FW_VERSION) : undefined,
     status: status.get(name),
     lastBuild: st.lastBuild,
@@ -203,6 +204,13 @@ app.post<{ Params: { name: string } }>('/api/devices/:name/build', async (req) =
 app.post<{ Params: { name: string }; Body: { firmware?: string } }>('/api/devices/:name/flash', async (req) => {
   return { job: startFlash(req.params.name, req.body?.firmware).id };
 });
+
+app.post<{ Params: { name: string }; Body: { port: string; firmware?: string } }>('/api/devices/:name/usb-flash', async (req) => {
+  if (!req.body?.port) throw new UserError('Schnittstelle fehlt');
+  return { job: startUsbFlash(req.params.name, req.body.port, req.body.firmware).id };
+});
+
+app.get('/api/serial-ports', async () => listSerialPorts());
 
 app.get<{ Params: { name: string } }>('/api/devices/:name/firmware', async (req) => {
   const def = await store.loadDevice(req.params.name);

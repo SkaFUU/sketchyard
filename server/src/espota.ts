@@ -5,12 +5,29 @@ import crypto from 'node:crypto';
 /*
  * Push-OTA-Protokoll von ArduinoOTA (ESP8266/ESP32/arduino-pico), wie espota.py:
  *  1. UDP an Gerät:Port  "0 <tcpPort> <größe> <md5>\n"
- *  2. Antwort "OK" oder "AUTH <nonce>" → "200 <cnonce> <md5(md5(pw):nonce:cnonce)>\n" → "OK"
+ *  2. Antwort "OK" oder "AUTH <nonce>" → "200 <cnonce> <antwort>\n" → "OK"
+ *     - nonce 32 Zeichen (ESP8266, arduino-pico, ESP32 < 3.3.1): antwort = md5(md5(pw):nonce:cnonce)
+ *     - nonce 64 Zeichen (ESP32 ≥ 3.3.1): cnonce = sha256(…), schlüssel = PBKDF2-HMAC-SHA256(
+ *       sha256(pw), nonce:cnonce, 10000), antwort = sha256(schlüssel:nonce:cnonce);
+ *       scheitert das, neue Einladung und dasselbe mit md5(pw) (Geräte mit altem Passwort-Hash)
  *  3. Gerät verbindet sich per TCP zu uns, wir senden die Firmware, Gerät quittiert mit "OK".
  * Eigene Umsetzung, damit kein Python nötig ist.
  */
 
 const md5 = (s: string | Buffer) => crypto.createHash('md5').update(s).digest('hex');
+const sha256 = (s: string | Buffer) => crypto.createHash('sha256').update(s).digest('hex');
+
+/** Antwort auf die Anmelde-Aufforderung (siehe oben). */
+export function authResponse(nonce: string, password: string, cnonceText: string, pwHash: 'sha256' | 'md5' = 'sha256') {
+  if (nonce.length !== 64) {
+    const cnonce = md5(cnonceText);
+    return { cnonce, response: md5(`${md5(password)}:${nonce}:${cnonce}`) };
+  }
+  const cnonce = sha256(cnonceText);
+  const ph = pwHash === 'md5' ? md5(password) : sha256(password);
+  const key = crypto.pbkdf2Sync(ph, `${nonce}:${cnonce}`, 10000, 32, 'sha256').toString('hex');
+  return { cnonce, response: sha256(`${key}:${nonce}:${cnonce}`) };
+}
 
 export interface OtaOptions {
   host: string;
@@ -62,15 +79,28 @@ export async function espota(o: OtaOptions): Promise<void> {
 
     log(`Einladung an ${o.host}:${o.port} (${o.data.length} Bytes, MD5 ${fileMd5})`);
     const inviteTries = Math.max(1, Math.round((o.inviteTimeoutMs ?? 10000) / 1000));
-    let reply = await ask(`0 ${tcpPort} ${o.data.length} ${fileMd5}\n`, inviteTries, 1000);
+    const invite = () => ask(`0 ${tcpPort} ${o.data.length} ${fileMd5}\n`, inviteTries, 1000);
+    const reply = await invite();
     if (reply.startsWith('AUTH')) {
       if (!o.password) throw new Error('Gerät verlangt ein OTA-Passwort (ota: password:)');
-      const nonce = reply.split(/\s+/)[1];
-      const cnonce = md5(`${o.filename ?? 'firmware.bin'}${o.data.length}${fileMd5}${o.host}`);
-      const result = md5(`${md5(o.password)}:${nonce}:${cnonce}`);
-      log('Anmeldung …');
-      reply = await ask(`200 ${cnonce} ${result}\n`, 1, 10000);
-      if (reply !== 'OK') throw new Error('OTA-Passwort falsch');
+      const cnonceText = `${o.filename ?? 'firmware.bin'}${o.data.length}${fileMd5}${o.host}`;
+      const tryAuth = async (nonce: string, pwHash: 'sha256' | 'md5') => {
+        const { cnonce, response } = authResponse(nonce, o.password!, cnonceText, pwHash);
+        // Gerät rechnet bei SHA256 10 000 PBKDF2-Runden → großzügig warten
+        return ask(`200 ${cnonce} ${response}\n`, 1, 15000).catch(() => 'keine Antwort');
+      };
+      const nonce = reply.split(/\s+/)[1] ?? '';
+      log(nonce.length === 64 ? 'Anmeldung (SHA256) …' : 'Anmeldung …');
+      let ans = await tryAuth(nonce, 'sha256');
+      if (ans !== 'OK' && nonce.length === 64) {
+        // ältere Firmware mit MD5-Passwort-Hash: neue Einladung, zweiter Versuch
+        const again = await invite();
+        if (again.startsWith('AUTH')) {
+          log('Anmeldung mit MD5-Passwort-Hash …');
+          ans = await tryAuth(again.split(/\s+/)[1] ?? '', 'md5');
+        }
+      }
+      if (ans !== 'OK') throw new Error(`OTA-Anmeldung abgelehnt – Passwort falsch? (Gerät: ${ans})`);
     } else if (reply !== 'OK') throw new Error(`Unerwartete Antwort: ${reply}`);
 
     log('Warte auf Verbindung vom Gerät …');

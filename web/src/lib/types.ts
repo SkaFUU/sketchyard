@@ -13,6 +13,7 @@ export interface DeviceSummary {
   board?: string;
   host?: string;
   port?: number;
+  ota: boolean;
   version?: string;
   status?: { online: boolean; ip?: string; via?: string; lastOnline?: number };
   lastBuild?: { id: string; at: number; ok: boolean; version?: string };

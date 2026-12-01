@@ -67,6 +67,30 @@
     const r = await tryDo(() => post<{ job: string }>(`api/devices/${enc(name)}/flash`, { firmware: fw?.id }));
     if (r) pinnedJob = r.job;
   }
+  // ---------- USB (lokal) ----------
+  interface SerialPort {
+    address: string;
+    label: string;
+    board?: string;
+  }
+  let showUsb = $state(false);
+  let ports = $state<SerialPort[] | null>(null);
+  let usbPort = $state('');
+  async function loadPorts() {
+    ports = null;
+    ports = (await tryDo(() => get<SerialPort[]>('api/serial-ports'))) ?? [];
+    if (!ports.some((p) => p.address === usbPort)) usbPort = ports[0]?.address ?? '';
+  }
+  function toggleUsb() {
+    showUsb = !showUsb;
+    if (showUsb) void loadPorts();
+  }
+  async function usbFlash(fw?: Fw) {
+    const what = fw ? `Firmware vom ${fwDate(fw.id)}${fw.version ? ` (v${fw.version})` : ''}` : 'die neueste Firmware';
+    if (!confirm(`${what} per USB (${usbPort}) auf „${name}“ flashen?`)) return;
+    const r = await tryDo(() => post<{ job: string }>(`api/devices/${enc(name)}/usb-flash`, { port: usbPort, firmware: fw?.id }));
+    if (r) pinnedJob = r.job;
+  }
   async function saveYaml() {
     if (await tryDo(() => put(`api/devices/${enc(name)}`, { yaml }), 'Gespeichert')) {
       dev!.yaml = yaml;
@@ -156,8 +180,32 @@
     <h1 class="grow">{name}</h1>
     {#if dev.project}<a class="btn flat" href="#/editor/{enc(dev.project)}">Code bearbeiten</a>{/if}
     <button onclick={build} disabled={!!dev.error || busy('build')}>{#if busy('build')}<span class="spin"></span>{/if}Bauen</button>
-    <button onclick={() => flash()} disabled={!!dev.error || !fws.length || !dev.host || busy('flash')} title={!dev.host ? 'OTA-Adresse fehlt (Definition → ota: host)' : ''}>{#if busy('flash')}<span class="spin"></span>{/if}Flashen</button>
+    {#if dev.ota}
+      <button onclick={() => flash()} disabled={!!dev.error || !fws.length || !dev.host || busy('flash')} title={!dev.host ? 'OTA-Adresse fehlt (Definition → ota: host)' : ''}>{#if busy('flash')}<span class="spin"></span>{/if}Flashen</button>
+    {/if}
+    <button class="flat" onclick={toggleUsb} disabled={!!dev.error}>Per USB …</button>
   </div>
+  {#if !dev.ota && !dev.error}<div class="notice small" style="margin:8px 0">OTA nicht möglich – dieses Board wird nur per USB geflasht.</div>{/if}
+  {#if showUsb}
+    <div class="card stack" style="margin:8px 0">
+      <div class="row">
+        <h2 class="grow">Per USB flashen (lokal)</h2>
+        <button class="flat small" onclick={loadPorts}>Neu suchen</button>
+      </div>
+      <p class="muted small">Board per USB an den Rechner stecken, auf dem Sketchyard läuft. Nutzt das Upload-Werkzeug des Cores (esptool, avrdude, picotool …).</p>
+      {#if ports === null}<p class="muted"><span class="spin"></span> Suche Schnittstellen …</p>
+      {:else if !ports.length}<p class="muted">Keine serielle Schnittstelle gefunden. Kabel (Daten, nicht nur Strom) und Treiber prüfen, dann „Neu suchen“.</p>
+      {:else}
+        <div class="row">
+          <select bind:value={usbPort}>
+            {#each ports as p (p.address)}<option value={p.address}>{p.label}{p.board ? ` – ${p.board}` : ''}</option>{/each}
+          </select>
+          <span class="grow"></span>
+          <button disabled={!usbPort || !fws.length || busy('flash')} onclick={() => usbFlash()}>{#if busy('flash')}<span class="spin"></span>{/if}Neueste Firmware flashen</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
   <div class="muted sub">
     {#if dev.error}<span class="notice err">{dev.error}</span>{:else}
       Projekt <a href="#/editor/{enc(dev.project ?? '')}">{dev.project}</a> · {dev.fqbn} · Core {dev.core}
@@ -228,7 +276,9 @@
                     {/each}
                   </td>
                   <td>
-                    {#if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>⚠ nicht flashbar</span>
+                    {#if showUsb}<button class="small flat" onclick={() => usbFlash(f)} disabled={!usbPort || busy('flash')}>USB</button>{/if}
+                    {#if !dev.ota}
+                    {:else if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>⚠ nicht per OTA</span>
                     {:else}<button class="small flat" onclick={() => flash(f)} disabled={!dev.host || busy('flash')}>Flashen</button>{/if}
                   </td>
                 </tr>

@@ -97,7 +97,17 @@
   /** arduino-pico: „no FS“ ist die erste Option – damit geht danach kein OTA mehr. Erste Option MIT Dateisystem vorwählen. */
   const isPico = $derived(groupId === 'rp2040:rp2040');
   function defaultOption(m: Board['menus'][number]) {
-    if (isPico && m.id === 'flash') return m.options.find((o) => !/_0$/.test(o.id))?.id ?? m.options[0].id;
+    // arduino-pico legt die OTA-Firmware im Dateisystem ab → FS so groß wie der Sketch-Bereich (halbe-halbe)
+    if (isPico && m.id === 'flash') {
+      const split = (id: string) => id.split('_').map(Number);
+      const total = split(m.options[0].id)[0];
+      const fit = m.options.filter((o) => {
+        const [t, fs] = split(o.id);
+        return t === total && fs > 0 && fs <= t - fs;
+      });
+      fit.sort((a, b) => split(b.id)[1] - split(a.id)[1]);
+      return fit[0]?.id ?? m.options.find((o) => !/_0$/.test(o.id))?.id ?? m.options[0].id;
+    }
     return m.options[0].id;
   }
   const noFs = $derived(isPico && /_0$/.test(value?.options?.flash ?? ''));

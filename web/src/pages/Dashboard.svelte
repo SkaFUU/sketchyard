@@ -66,7 +66,7 @@
           <span class="dot" class:on={s?.online} title={s?.online ? `online (${s.via})` : 'offline'}></span>
           <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
           <span class="grow"></span>
-          {#if d.updateDue}<span class="badge info" title="Neuere Firmware gebaut als zuletzt geflasht">Update bereit</span>{/if}
+          {#if d.updateDue && d.latestFirmware}<span class="badge info" title="Neuere Firmware gebaut als zuletzt geflasht">Update bereit (Stand {fwDate(d.latestFirmware.id)})</span>{/if}
         </div>
         {#if d.error}
           <div class="notice err small">{d.error}</div>
@@ -80,9 +80,9 @@
             <dd>{d.core}{#if d.knownBad} <span class="badge warn" title={d.knownBad}>⚠ bekanntes Problem</span>{/if}</dd>
             <dt>Gebaut</dt>
             <dd>
-              {#if d.lastBuild && !d.lastBuild.ok}<span class="badge err">Fehler</span> {fmtTime(d.lastBuild.at)}
-              {:else if d.latestFirmware}{fwDate(d.latestFirmware.id)}{d.latestFirmware.version ? ` · v${d.latestFirmware.version}` : ''}
+              {#if d.latestFirmware}{fwDate(d.latestFirmware.id)}{d.latestFirmware.version ? ` · v${d.latestFirmware.version}` : ''}
               {:else}<span class="muted">noch nie</span>{/if}
+              {#if d.lastBuild && !d.lastBuild.ok}<div><span class="badge err">letzter Build fehlgeschlagen</span> <span class="muted small">{fmtTime(d.lastBuild.at)}</span></div>{/if}
             </dd>
             <dt>Geflasht</dt>
             <dd>
@@ -93,7 +93,11 @@
         {/if}
         <div class="row actions">
           <button onclick={() => build(d)} disabled={!!d.error || busy(d, 'build')}>{#if busy(d, 'build')}<span class="spin"></span>{/if}Bauen</button>
-          <button onclick={() => flash(d)} disabled={!!d.error || !d.latestFirmware || !d.host || busy(d, 'flash')}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}Flashen</button>
+          {#if d.ota || d.error}
+            <button onclick={() => flash(d)} disabled={!!d.error || !d.latestFirmware || !d.host || busy(d, 'flash')}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}Flashen</button>
+          {:else}
+            <a class="btn flat" href="#/device/{enc(d.name)}" title="Dieses Board kann kein OTA (z. B. zu wenig Flash). Flashen per USB auf der Geräteseite.">OTA nicht möglich – nur USB</a>
+          {/if}
           <span class="grow"></span>
           {#if d.project}<a class="btn flat" href="#/editor/{enc(d.project)}">Code</a>{/if}
           <a class="btn flat" href="#/device/{enc(d.name)}">Details</a>

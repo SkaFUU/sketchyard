@@ -26,6 +26,8 @@ export interface FirmwareMeta {
   flashBytes?: number;
   flashMax?: number;
   ramBytes?: number;
+  /** Größe der übertragenen Datei (.bin), für OTA-Prüfungen */
+  binBytes?: number;
   builtAt: string;
   files: string[];
   sha256: string;
@@ -223,6 +225,7 @@ async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashByte
     core: def.board.core,
     fqbn: fqbnFull(def),
     ...size,
+    binBytes: (await fsp.stat(main)).size,
     builtAt: new Date().toISOString(),
     files,
     sha256: await hashFile(main),
