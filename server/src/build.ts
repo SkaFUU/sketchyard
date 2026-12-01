@@ -6,7 +6,7 @@ import { hexToBin } from './httpota.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
-import { getState, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
+import { getState, installedOf, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 
 export interface Diagnostic {
@@ -112,9 +112,14 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   await mirror(src, sketch, generated);
   // Nur die defines brauchen Secrets – ein fehlendes OTA-Passwort soll den Build nicht stoppen
   const defines = await resolveSecrets((def.defines ?? {}) as Record<string, unknown>);
+  // OTA-Passwort/-Port aus der Definition, damit der Sketch dasselbe verwendet wie das Flashen
+  const otaPw = await resolveSecrets({ p: def.ota?.password }).then((r) => r.p, () => undefined);
+  const extra: Record<string, unknown> = {};
+  if (otaPw !== undefined && otaPw !== null && otaPw !== '') extra.SKETCHYARD_OTA_PASSWORD = String(otaPw);
+  if (def.ota?.port) extra.SKETCHYARD_OTA_PORT = def.ota.port;
   const libs = await resolveLibs(def, ctx);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
-  await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, defines));
+  await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }));
   return { sketch, buildPath: path.join(stageRoot(def.name), 'cache'), libs };
 }
 
@@ -256,7 +261,7 @@ export async function listFirmware(device: string): Promise<FirmwareMeta[]> {
 /** Die letzten Stände behalten; der zuletzt geflashte bleibt immer (zum Zurückgehen). */
 async function pruneFirmware(device: string) {
   const list = await listFirmware(device);
-  const flashed = (await getState())[device]?.lastFlash?.id;
+  const flashed = installedOf((await getState())[device])?.id;
   let kept = 0;
   for (const f of list) {
     if (kept < KEEP_FIRMWARE || f.id === flashed) {

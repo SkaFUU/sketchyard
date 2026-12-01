@@ -10,6 +10,7 @@
   --hover: rgba(0, 0, 0, 0.04);
   --ok: #43a047;
   --warn: #ffa600;
+  --warn-text: #a86b00;
   --err: #db4437;
   --off: #9e9e9e;
   --code-bg: #f3f3f3;
@@ -30,7 +31,11 @@
     --hover: rgba(255, 255, 255, 0.05);
     --code-bg: #161616;
     --shadow: none;
+    --warn-text: #ffb733;
   }
+}
+.warn-text {
+  color: var(--warn-text);
 }
 * {
   box-sizing: border-box;
@@ -193,7 +198,11 @@ code,
 }
 .badge.warn {
   background: color-mix(in srgb, var(--warn) 20%, transparent);
-  color: #b77800;
+  color: var(--warn-text);
+}
+.badge.lock {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  color: var(--warn-text);
 }
 .badge.err {
   background: color-mix(in srgb, var(--err) 18%, transparent);

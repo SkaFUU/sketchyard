@@ -2,6 +2,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import YAML, { Scalar, type Tags } from 'yaml';
 import { P } from './config.js';
+import { setRedactor } from './jobs.js';
 import { checkName, ensureDir, exists, readJson, safeJoin, UserError, writeFileAtomic, writeJson } from './util.js';
 
 // ---------- Gerätedefinition ----------
@@ -35,6 +36,8 @@ export interface DeviceDef {
   libraries?: LibSpec[];
   defines?: Record<string, unknown>;
   ota?: { method?: 'espota' | 'http' | 'none'; host?: string; port?: number; password?: unknown };
+  /** Geschützt (z. B. Heizung, Rollläden): Flashen nur in der Oberfläche nach Eintippen des Namens. */
+  protected?: boolean;
 }
 
 export interface DeviceEntry {
@@ -66,6 +69,9 @@ export function validateDevice(d: DeviceDef) {
   const [pk, ar] = d.board.fqbn.split(':');
   if (!d.board.core.startsWith(`${pk}:${ar}@`)) throw new UserError('„board.core“ passt nicht zu „board.fqbn“');
   if (d.libraries && !Array.isArray(d.libraries)) throw new UserError('„libraries“ muss eine Liste sein');
+  if (d.protected !== undefined && typeof d.protected !== 'boolean') throw new UserError('„protected“ muss true oder false sein');
+  if (d.defines && (typeof d.defines !== 'object' || Array.isArray(d.defines))) throw new UserError('„defines“ muss eine Zuordnung NAME: Wert sein');
+  for (const k of Object.keys(d.defines ?? {})) if (!/^[A-Za-z_]\w*$/.test(k)) throw new UserError(`Ungültiger Define-Name „${k}“`);
 }
 
 export async function listDevices(): Promise<DeviceEntry[]> {
@@ -122,10 +128,11 @@ export async function deleteDevice(name: string) {
 }
 
 /** Ändert einzelne Felder, Kommentare und !secret-Einträge bleiben erhalten. */
-export async function patchDevice(name: string, fn: (doc: YAML.Document) => void): Promise<DeviceDef> {
+export async function patchDevice(name: string, fn: (doc: YAML.Document) => void | Promise<void>): Promise<DeviceDef> {
   const file = devFile(name);
+  if (!(await exists(file))) throw new UserError(`Gerät „${name}“ gibt es nicht`);
   const doc = YAML.parseDocument(await fsp.readFile(file, 'utf8'), { customTags: yamlTags });
-  fn(doc);
+  await fn(doc);
   const text = doc.toString({ lineWidth: 0 });
   return saveDeviceYaml(name, text);
 }
@@ -133,12 +140,32 @@ export async function patchDevice(name: string, fn: (doc: YAML.Document) => void
 // ---------- Secrets ----------
 
 export async function loadSecrets(): Promise<Record<string, unknown>> {
+  let s: Record<string, unknown> = {};
   try {
-    return (YAML.parse(await fsp.readFile(P.secrets, 'utf8')) as Record<string, unknown>) ?? {};
+    s = (YAML.parse(await fsp.readFile(P.secrets, 'utf8')) as Record<string, unknown>) ?? {};
   } catch {
-    return {};
+    /* keine Datei */
   }
+  rememberSecrets(s);
+  return s;
 }
+
+// ---- Secrets nie in Logs/Fehlermeldungen: bekannte Werte werden ersetzt ----
+let secretValues: string[] = [];
+function rememberSecrets(s: Record<string, unknown>) {
+  secretValues = Object.values(s)
+    .filter((v) => typeof v === 'string' || typeof v === 'number')
+    .map(String)
+    .filter((v) => v.length >= 5) // kurze Werte (z. B. „1“) würden normalen Text zerstören
+    .sort((a, b) => b.length - a.length);
+}
+export function redactSecrets(text: string): string {
+  let out = text;
+  for (const v of secretValues) if (out.includes(v)) out = out.split(v).join('••••');
+  return out;
+}
+setRedactor(redactSecrets);
+void loadSecrets().catch(() => undefined);
 
 /** Ersetzt alle !secret-Einträge durch ihre Werte (nur für Build/Flash, nie zurückschreiben). */
 export async function resolveSecrets<T>(v: T): Promise<T> {
@@ -164,8 +191,10 @@ export async function readSecretsText(): Promise<string> {
 }
 
 export async function writeSecretsText(text: string) {
-  YAML.parse(text); // Syntax prüfen
+  const parsed = YAML.parse(text); // Syntax prüfen
+  if (parsed !== null && (typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error('secrets.yaml muss aus Einträgen „name: wert“ bestehen');
   await writeFileAtomic(P.secrets, text);
+  rememberSecrets(parsed ?? {});
 }
 
 /** Einen Eintrag in secrets.yaml setzen (Rest der Datei samt Kommentaren bleibt). */
@@ -177,6 +206,14 @@ export async function setSecret(key: string, value: string, comment?: string) {
   if (re.test(text)) text = text.replace(re, () => line);
   else text = `${text.replace(/\n*$/, '\n')}${comment ? `\n# ${comment}\n` : ''}${line}\n`;
   await writeSecretsText(text);
+}
+
+export async function removeSecret(key: string) {
+  if (!/^[A-Za-z_][\w-]*$/.test(key)) throw new UserError(`Ungültiger Secret-Name „${key}“`);
+  const text = await readSecretsText();
+  const re = new RegExp(`^${key}:.*(?:\\r?\\n)?`, 'm');
+  if (!re.test(text)) throw new UserError(`„${key}“ gibt es nicht`);
+  await writeSecretsText(text.replace(re, ''));
 }
 
 // ---------- Projekte ----------
@@ -195,16 +232,20 @@ export function projectDir(name: string) {
   return path.join(P.projects, checkName(name, 'Projektname'));
 }
 
-export async function projectFiles(name: string): Promise<{ path: string; size: number }[]> {
+/** Dateien des Projekts; Ordner zusätzlich mit dir: true (damit leere Ordner sichtbar sind). */
+export async function projectFiles(name: string): Promise<{ path: string; size: number; dir?: boolean }[]> {
   const root = projectDir(name);
   if (!(await exists(root))) throw new UserError(`Projekt „${name}“ gibt es nicht`);
-  const out: { path: string; size: number }[] = [];
+  const out: { path: string; size: number; dir?: boolean }[] = [];
   const walk = async (dir: string) => {
     for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
       if (SKIP.has(e.name)) continue;
       const f = path.join(dir, e.name);
-      if (e.isDirectory()) await walk(f);
-      else if (e.isFile()) out.push({ path: path.relative(root, f).split(path.sep).join('/'), size: (await fsp.stat(f)).size });
+      const rel = path.relative(root, f).split(path.sep).join('/');
+      if (e.isDirectory()) {
+        out.push({ path: rel, size: 0, dir: true });
+        await walk(f);
+      } else if (e.isFile()) out.push({ path: rel, size: (await fsp.stat(f)).size });
     }
   };
   await walk(root);
@@ -223,7 +264,8 @@ export async function writeProjectFile(name: string, rel: string, content: strin
 
 export async function deleteProjectFile(name: string, rel: string) {
   if (rel === `${name}.ino`) throw new UserError('Die Hauptdatei kann nicht gelöscht werden');
-  await fsp.rm(safeJoin(projectDir(name), rel), { force: true });
+  if (!rel.trim() || rel === '.' || rel === '/') throw new UserError('Pfad fehlt');
+  await fsp.rm(safeJoin(projectDir(name), rel), { force: true, recursive: true });
 }
 
 export async function createProject(name: string) {
@@ -264,8 +306,14 @@ export interface FirmwareRef {
 }
 export interface DeviceState {
   lastBuild?: FirmwareRef & { ok: boolean };
+  /** letzter Flash-Versuch (auch fehlgeschlagen) */
   lastFlash?: FirmwareRef & { ok: boolean };
+  /** letzter erfolgreicher Flash = was auf dem Gerät läuft (soweit Sketchyard es weiß) */
+  installed?: FirmwareRef;
 }
+
+/** Stand auf dem Gerät; ältere state.json kennen nur lastFlash. */
+export const installedOf = (s?: DeviceState): FirmwareRef | undefined => s?.installed ?? (s?.lastFlash?.ok ? s.lastFlash : undefined);
 let stateCache: Record<string, DeviceState> | null = null;
 export async function getState(): Promise<Record<string, DeviceState>> {
   if (!stateCache) stateCache = await readJson<Record<string, DeviceState>>(P.state, {});

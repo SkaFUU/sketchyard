@@ -11,13 +11,15 @@ import * as store from './store.js';
 import * as pk from './packages.js';
 import * as libs from './libraries.js';
 import { firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
-import { defaultOtaPort, listSerialPorts, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
+import { assertFlashAllowed, defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
 import { importProject, importZip, previewImport, previewZip, stageZip, type ImportOptions } from './importer.js';
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
-import { mqttInfo, startMqtt } from './mqtt.js';
+import { mqttInfo, publishAll, startMqtt } from './mqtt.js';
+import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
+import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
 
 const app = Fastify({ logger: { level: process.env.SKETCHYARD_LOG || 'warn' }, bodyLimit: 20 * 1024 * 1024 });
 
@@ -37,7 +39,7 @@ await app.register(multipart, { limits: { fileSize: 200 * 1024 * 1024 } });
 app.setErrorHandler((err: Error & { status?: number; statusCode?: number }, _req, reply) => {
   const code = err instanceof UserError ? 400 : (err.statusCode ?? 500);
   if (code >= 500) app.log.error(err);
-  reply.status(code).send({ error: err.message });
+  reply.status(code).send({ error: store.redactSecrets(err.message) });
 });
 
 // ---------- Live-Ereignisse (Server-Sent Events) ----------
@@ -108,7 +110,42 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   return { ok: true };
 });
 app.get('/api/mqtt', async () => mqttInfo());
+
+// ---------- Sicherung ----------
+
+app.get<{ Querystring: { secrets?: string; firmware?: FirmwareChoice } }>('/api/backup', async (req, reply) => {
+  const fw = (['none', 'flashed', 'all'] as const).includes(req.query.firmware as FirmwareChoice) ? (req.query.firmware as FirmwareChoice) : 'flashed';
+  const { buffer, filename } = await createBackup({ secrets: req.query.secrets === '1', firmware: fw });
+  reply.header('content-disposition', `attachment; filename="${filename}"`);
+  reply.type('application/zip');
+  return reply.send(buffer);
+});
+app.post('/api/backup/preview', async (req) => {
+  const file = await req.file();
+  if (!file) throw new UserError('Keine Datei');
+  const r = await stageBackup(await file.toBuffer());
+  return { ...r, items: r.items.map((i) => ({ ...i, choice: defaultChoice(i) })) };
+});
+app.post<{ Body: { upload: string; choices: Record<string, Choice> } }>('/api/backup/import', async (req) => {
+  const r = await applyBackup(req.body.upload, req.body.choices ?? {});
+  void publishAll();
+  return r;
+});
 app.get('/api/secrets', async () => ({ text: await store.readSecretsText() }));
+// Nur die Namen (Auswahllisten in Formularen) – Werte bleiben verdeckt
+app.get('/api/secrets/names', async () => Object.keys(await store.loadSecrets()).sort());
+// Einträge für die verdeckte Liste (Anzeige maskiert, „zeigen“ im Browser)
+app.get('/api/secrets/entries', async () =>
+  Object.entries(await store.loadSecrets()).map(([key, v]) => ({ key, value: v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v) })),
+);
+app.put<{ Body: { key: string; value: string } }>('/api/secrets/entry', async (req) => {
+  await store.setSecret(req.body.key?.trim(), String(req.body.value ?? ''));
+  return { ok: true };
+});
+app.delete<{ Params: { key: string } }>('/api/secrets/entry/:key', async (req) => {
+  await store.removeSecret(req.params.key);
+  return { ok: true };
+});
 app.put<{ Body: { text: string } }>('/api/secrets', async (req) => {
   try {
     await store.writeSecretsText(req.body.text);
@@ -135,13 +172,16 @@ async function deviceSummary(e: store.DeviceEntry) {
     host: d?.ota?.host,
     port: d ? (d.ota?.port ?? defaultOtaPort(d)) : undefined,
     ota: d ? otaPossible(d) : false,
+    method: d ? otaMethod(d) : undefined,
+    protected: !!d?.protected,
     version: d?.defines?.FW_VERSION !== undefined ? String(d.defines.FW_VERSION) : undefined,
     status: status.get(name),
     lastBuild: st.lastBuild,
     lastFlash: st.lastFlash,
     latestFirmware: fw ? { id: fw.id, version: fw.version, builtAt: fw.builtAt } : undefined,
     // nur wenn Sketchyard schon geflasht hat – sonst ist unbekannt, was auf dem Gerät läuft
-    updateDue: !!fw && !!st.lastFlash?.ok && st.lastFlash.id !== fw.id,
+    installed: store.installedOf(st),
+    updateDue: !!fw && !!store.installedOf(st) && store.installedOf(st)!.id !== fw.id,
     knownBad: d ? pk.knownBadFor(d.board.core) : undefined,
     running: jobs.jobs.filter((j) => j.device === name && (j.state === 'running' || j.state === 'queued')).map((j) => ({ id: j.id, kind: j.kind })),
   };
@@ -150,24 +190,129 @@ async function deviceSummary(e: store.DeviceEntry) {
 app.get('/api/devices', async () => Promise.all((await store.listDevices()).map(deviceSummary)));
 app.get<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
   const e = await store.getDevice(req.params.name);
-  return { ...(await deviceSummary(e)), yaml: e.yaml, libraries: e.def?.libraries ?? [], options: e.def?.board.options ?? {} };
+  const d = e.def;
+  const pw = d?.ota?.password;
+  return {
+    ...(await deviceSummary(e)),
+    yaml: e.yaml,
+    libraries: d?.libraries ?? [],
+    options: d?.board.options ?? {},
+    // Rohwerte fürs Formular – Passwörter nur als Name des Secrets, nie der Wert
+    otaRaw: { host: d?.ota?.host ?? '', port: d?.ota?.port ?? null, method: d?.ota?.method ?? '', passwordSecret: pw instanceof store.Secret ? pw.name : null, passwordPlain: pw !== undefined && pw !== null && !(pw instanceof store.Secret) },
+    defines: Object.entries(d?.defines ?? {}).map(([key, v]) =>
+      v instanceof store.Secret ? { key, type: 'secret', secret: v.name } : { key, type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'bool' : 'text', value: v === null || v === undefined ? '' : v },
+    ),
+  };
 });
 
-app.post<{ Body: { name: string; project: string; core: string; fqbn: string; options?: Record<string, string>; host?: string; newProject?: boolean } }>('/api/devices', async (req) => {
-  const b = req.body;
-  if (b.newProject && !(await store.listProjects()).includes(b.project)) await store.createProject(b.project);
-  const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: {}, ota: { host: b.host ?? '' } };
-  await store.createDevice(def, ` Gerät ${b.name}\n Passwörter als  !secret name  (secrets.yaml), z. B.  password: !secret ota_passwort`);
-  return { ok: true };
-});
+interface OtaBody {
+  host?: string;
+  port?: number | null;
+  method?: 'espota' | 'http' | 'none' | '';
+  /** Klartext → wird in secrets.yaml als <gerät>_ota abgelegt */
+  password?: string;
+  /** vorhandenen Eintrag aus secrets.yaml verwenden ('' = kein Passwort) */
+  passwordSecret?: string;
+}
+
+/** OTA-Angaben in ein YAML-Dokument schreiben; Passwort nur als !secret. */
+async function applyOta(doc: { setIn(p: unknown[], v: unknown): void; deleteIn(p: unknown[]): boolean }, name: string, o: OtaBody) {
+  if (o.host !== undefined) doc.setIn(['ota', 'host'], o.host.trim());
+  if (o.port !== undefined) {
+    if (o.port === null || !o.port) doc.deleteIn(['ota', 'port']);
+    else if (!Number.isInteger(o.port) || o.port < 1 || o.port > 65535) throw new UserError('Port 1–65535');
+    else doc.setIn(['ota', 'port'], o.port);
+  }
+  if (o.method !== undefined) {
+    if (!o.method) doc.deleteIn(['ota', 'method']);
+    else doc.setIn(['ota', 'method'], o.method);
+  }
+  if (o.password) {
+    const key = `${name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase()}_ota`;
+    await store.setSecret(key, o.password, `OTA-Passwort ${name}`);
+    doc.setIn(['ota', 'password'], new store.Secret(key));
+  } else if (o.passwordSecret !== undefined) {
+    if (!o.passwordSecret) doc.deleteIn(['ota', 'password']);
+    else {
+      if (!(o.passwordSecret in (await store.loadSecrets()))) throw new UserError(`„${o.passwordSecret}“ gibt es nicht in secrets.yaml`);
+      doc.setIn(['ota', 'password'], new store.Secret(o.passwordSecret));
+    }
+  }
+}
+
+app.post<{ Body: { name: string; project: string; core: string; fqbn: string; options?: Record<string, string>; host?: string; newProject?: boolean; template?: ProjectTemplate; ota?: OtaBody; protected?: boolean } }>(
+  '/api/devices',
+  async (req) => {
+    const b = req.body;
+    store.checkDeviceName(b.name);
+    if (b.newProject && !(await store.listProjects()).includes(b.project)) await createProjectFrom(b.project, b.template ?? 'modules');
+    const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: { FW_VERSION: '1.0.0' }, ota: { host: (b.ota?.host ?? b.host ?? '').trim() } };
+    if (b.protected) def.protected = true;
+    // Vorlage mit WLAN-Board: Zugangsdaten aus secrets.yaml vorbelegen, falls vorhanden
+    const wlan = /^esp(8266|32):/.test(b.fqbn) || /^rpipico2?w$/.test(b.fqbn.split(':')[2] ?? '');
+    if (b.newProject && (b.template ?? 'modules') === 'modules' && wlan) {
+      const s = await store.loadSecrets();
+      if ('wifi_ssid' in s) def.defines!.WIFI_SSID = new store.Secret('wifi_ssid');
+      if ('wifi_password' in s) def.defines!.WIFI_PASSWORD = new store.Secret('wifi_password');
+    }
+    await store.createDevice(def, ` Gerät ${b.name}\n Passwörter als  !secret name  (secrets.yaml), z. B.  password: !secret ota_passwort`);
+    if (b.ota) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, b.ota!));
+    void publishAll();
+    return { ok: true };
+  },
+);
 
 app.put<{ Params: { name: string }; Body: { yaml: string } }>('/api/devices/:name', async (req) => {
   await store.saveDeviceYaml(req.params.name, req.body.yaml);
+  void publishAll();
   return { ok: true };
 });
 
-app.delete<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
+app.patch<{ Params: { name: string }; Body: OtaBody }>('/api/devices/:name/ota', async (req) => {
+  await store.patchDevice(req.params.name, (doc) => applyOta(doc, req.params.name, req.body ?? {}));
+  void publishAll();
+  return { ok: true };
+});
+
+app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: string } }>('/api/devices/:name/protected', async (req) => {
+  // Schutz aufheben ist selbst eine Schutz-Handlung → auch hier den Namen verlangen
+  const def = await store.loadDevice(req.params.name);
+  if (def.protected && !req.body.protected && (req.body.confirm ?? '').trim() !== def.name) throw new UserError('Zum Aufheben des Schutzes den Gerätenamen eintippen');
+  await store.patchDevice(req.params.name, (doc) => {
+    if (req.body.protected) doc.setIn(['protected'], true);
+    else doc.deleteIn(['protected']);
+  });
+  void publishAll();
+  return { ok: true };
+});
+
+/** Parameter (defines) als Formular: Wert ist Text/Zahl/bool oder { secret: name }. */
+app.put<{ Params: { name: string }; Body: { defines: { key: string; value?: string | number | boolean; secret?: string }[] } }>('/api/devices/:name/defines', async (req) => {
+  const list = req.body.defines ?? [];
+  const seen = new Set<string>();
+  const secrets = await store.loadSecrets();
+  for (const d of list) {
+    if (!/^[A-Za-z_]\w*$/.test(d.key)) throw new UserError(`Ungültiger Name „${d.key}“ (Buchstaben, Ziffern, _)`);
+    if (seen.has(d.key)) throw new UserError(`„${d.key}“ doppelt`);
+    seen.add(d.key);
+    if (d.secret !== undefined && !(d.secret in secrets)) throw new UserError(`„${d.secret}“ gibt es nicht in secrets.yaml`);
+  }
+  await store.patchDevice(req.params.name, (doc) => {
+    if (!list.length) doc.deleteIn(['defines']);
+    else
+      doc.setIn(
+        ['defines'],
+        doc.createNode(Object.fromEntries(list.map((d) => [d.key, d.secret !== undefined ? new store.Secret(d.secret) : d.value ?? '']))),
+      );
+  });
+  return { ok: true };
+});
+
+app.delete<{ Params: { name: string }; Body: { confirm?: string } }>('/api/devices/:name', async (req) => {
+  const def = await store.loadDevice(req.params.name).catch(() => null);
+  if (def?.protected && (req.body?.confirm ?? '').trim() !== def.name) throw new UserError('Geschütztes Gerät: zum Löschen den Gerätenamen eintippen');
   await store.deleteDevice(req.params.name);
+  void publishAll();
   return { ok: true };
 });
 
@@ -227,13 +372,17 @@ app.post<{ Params: { name: string } }>('/api/devices/:name/build', async (req) =
   return { job: startBuild(req.params.name).id };
 });
 
-app.post<{ Params: { name: string }; Body: { firmware?: string } }>('/api/devices/:name/flash', async (req) => {
-  return { job: startFlash(req.params.name, req.body?.firmware).id };
+app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string } }>('/api/devices/:name/flash', async (req) => {
+  const auth = { source: 'ui' as const, confirm: req.body?.confirm };
+  await assertFlashAllowed(req.params.name, auth);
+  return { job: startFlash(req.params.name, req.body?.firmware, auth).id };
 });
 
-app.post<{ Params: { name: string }; Body: { port: string; firmware?: string } }>('/api/devices/:name/usb-flash', async (req) => {
+app.post<{ Params: { name: string }; Body: { port: string; firmware?: string; confirm?: string } }>('/api/devices/:name/usb-flash', async (req) => {
   if (!req.body?.port) throw new UserError('Schnittstelle fehlt');
-  return { job: startUsbFlash(req.params.name, req.body.port, req.body.firmware).id };
+  const auth = { source: 'ui' as const, confirm: req.body?.confirm };
+  await assertFlashAllowed(req.params.name, auth);
+  return { job: startUsbFlash(req.params.name, req.body.port, req.body.firmware, auth).id };
 });
 
 app.get('/api/serial-ports', async () => listSerialPorts());
@@ -241,7 +390,7 @@ app.get('/api/serial-ports', async () => listSerialPorts());
 app.get<{ Params: { name: string } }>('/api/devices/:name/firmware', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const st = (await store.getState())[req.params.name] ?? {};
-  return (await listFirmware(req.params.name)).map((f) => ({ ...f, flashed: st.lastFlash?.ok && st.lastFlash.id === f.id, problems: preFlashChecks(def, f) }));
+  return (await listFirmware(req.params.name)).map((f) => ({ ...f, flashed: store.installedOf(st)?.id === f.id, problems: preFlashChecks(def, f) }));
 });
 
 app.get<{ Params: { name: string; id: string; file: string } }>('/api/devices/:name/firmware/:id/:file', async (req, reply) => {
@@ -270,8 +419,18 @@ app.get('/api/projects', async () => {
   const devs = (await store.listDevices()).map((d) => d.def).filter((d) => !!d);
   return (await store.listProjects()).map((p) => ({ name: p, devices: devs.filter((d) => d!.project === p).map((d) => d!.name) }));
 });
-app.post<{ Body: { name: string } }>('/api/projects', async (req) => {
-  await store.createProject(req.body.name);
+app.post<{ Body: { name: string; template?: ProjectTemplate } }>('/api/projects', async (req) => {
+  await createProjectFrom(req.body.name, req.body.template === 'empty' ? 'empty' : 'modules');
+  return { ok: true };
+});
+app.post<{ Params: { p: string }; Body: { name: string } }>('/api/projects/:p/module/preview', async (req) => moduleChange(req.params.p, req.body.name));
+app.post<{ Params: { p: string }; Body: { name: string; before: string } }>('/api/projects/:p/module', async (req) => applyModule(req.params.p, req.body.name, req.body.before));
+app.post<{ Params: { p: string }; Body: { from: string; to: string } }>('/api/projects/:p/rename', async (req) => {
+  await renamePath(req.params.p, req.body.from, req.body.to);
+  return { ok: true };
+});
+app.post<{ Params: { p: string }; Body: { path: string } }>('/api/projects/:p/dir', async (req) => {
+  await makeDir(req.params.p, req.body.path);
   return { ok: true };
 });
 app.post<{ Body: { path: string } }>('/api/projects/import/preview', async (req) => previewImport(cleanPath(req.body.path)));

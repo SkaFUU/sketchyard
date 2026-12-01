@@ -7,12 +7,21 @@ Build plain Arduino C++ sketches and flash them over the air – like ESPHome, b
 Open **Sketchyard** in the sidebar. The app is only reachable through Home Assistant (no open port in
 your network).
 
-1. **Projects → import** an existing sketch (folder as ZIP) or create a new one.
-2. **+ Device**: choose board, core version and libraries. The core version is fixed per device.
-3. **Build**, then **Flash** over the air (ArduinoOTA). The first flash of a new board is done over USB
-   (download the `.bin`/`.uf2` from the device page).
+1. **Projects → import** an existing sketch (folder as ZIP) or create a new one (template with
+   modules, network and OTA – or empty).
+2. **+ Device**, or take over a device found on the network (*Found on the network → As new
+   device*): choose board, core version and libraries. The core version is fixed per device.
+3. Open the device: files, code and device panel side by side. **Build**, then **Flash** over the
+   air (ArduinoOTA). The first flash of a new board is done over USB (download the `.bin`/`.uf2`).
 
-Passwords go into `secrets.yaml` (Settings) and are referenced with `!secret name`.
+Passwords go into `secrets.yaml` (Settings, values hidden until you click *show*) and are referenced
+with `!secret name`. They never appear in logs.
+
+**Protected devices** (devices that move or heat something): flashing only after typing the device
+name; Home Assistant shows the version but offers no *Install*.
+
+**Moving from a PC install:** Settings → Backup → download on the PC, then import it here. You see
+every entry first (new / same / different) and choose what to take over.
 
 ## Home Assistant entities (MQTT)
 

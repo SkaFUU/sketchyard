@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmBox } from '../lib/dialog.svelte';
   import { onMount } from 'svelte';
   import { get, post, del, enc } from '../lib/api';
   import { tryDo, toast } from '../lib/toast.svelte';
@@ -68,7 +69,7 @@
     if (r) await load();
   }
   async function remove(o: OwnLib) {
-    if (!confirm(`${o.id} löschen?`)) return;
+    if (!(await confirmBox('Bibliothek löschen', `${o.id} löschen?`, 'Löschen', true))) return;
     if (await tryDo(() => del(`api/libraries/own/${o.kind}/${enc(o.id)}`), 'Gelöscht')) await load();
   }
   async function search() {

@@ -1,0 +1,604 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import { get, post, put, del, enc, fwDate, fmtTime } from '../lib/api';
+  import { live, onJobFinished } from '../lib/live.svelte';
+  import { toast, tryDo } from '../lib/toast.svelte';
+  import { route, go } from '../lib/router.svelte';
+  import { askText, confirmBox } from '../lib/dialog.svelte';
+  import { buildDevice, flashOta } from '../lib/actions';
+  import { monaco, themeName, baseOptions, langFor } from '../lib/monaco';
+  import JobLog from '../components/JobLog.svelte';
+  import FileTree, { type PFile } from '../components/FileTree.svelte';
+  import DevicePanel, { type Detail, type Fw, type Tab } from '../components/DevicePanel.svelte';
+
+  // Aufruf: #/device/<gerät> (Projekt des Geräts) oder #/editor/<projekt> (erstes Gerät des Projekts)
+  let { device: deviceProp, project: projectProp }: { device?: string; project?: string } = $props();
+
+  let project = $state(untrack(() => projectProp) ?? ''); // Seite wird je Gerät/Projekt neu aufgebaut ({#key})
+  let devices = $state<string[]>([]);
+  let device = $state(untrack(() => deviceProp) ?? '');
+  let dev = $state<Detail | null>(null);
+  let fws = $state<Fw[]>([]);
+  let loadErr = $state('');
+
+  // ---------- Layout (verstellbar, gemerkt) ----------
+  const LS = 'sketchyard.ws';
+  const saved = JSON.parse(localStorage.getItem(LS) ?? '{}') as { files?: number; panel?: number; log?: number; logOpen?: boolean; panelOpen?: boolean };
+  let wFiles = $state(saved.files ?? 230);
+  let wPanel = $state(saved.panel ?? 420);
+  let hLog = $state(saved.log ?? 220);
+  let logOpen = $state(saved.logOpen ?? true);
+  let panelOpen = $state(saved.panelOpen ?? true);
+  $effect(() => localStorage.setItem(LS, JSON.stringify({ files: wFiles, panel: wPanel, log: hLog, logOpen, panelOpen })));
+  let narrow = $state(innerWidth < 900);
+  let pane = $state<'files' | 'code' | 'device'>('code'); // schmale Ansicht: ein Bereich
+  function drag(e: PointerEvent, what: 'files' | 'panel' | 'log') {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const start = what === 'files' ? wFiles : what === 'panel' ? wPanel : hLog;
+    const move = (m: PointerEvent) => {
+      if (what === 'files') wFiles = Math.min(480, Math.max(150, start + m.clientX - x0));
+      else if (what === 'panel') wPanel = Math.min(720, Math.max(280, start - (m.clientX - x0)));
+      else hLog = Math.min(innerHeight - 200, Math.max(90, start - (m.clientY - y0)));
+    };
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      document.body.style.cursor = '';
+    };
+    document.body.style.cursor = what === 'log' ? 'row-resize' : 'col-resize';
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+  }
+
+  // ---------- Gerät ----------
+  async function loadDevice() {
+    if (!device) {
+      dev = null;
+      fws = [];
+      return;
+    }
+    try {
+      dev = await get<Detail>(`api/devices/${enc(device)}`);
+      fws = dev.error ? [] : await get<Fw[]>(`api/devices/${enc(device)}/firmware`);
+      if (!project && dev.project) project = dev.project;
+    } catch (e) {
+      loadErr = (e as Error).message;
+    }
+  }
+  async function loadProjectDevices() {
+    const ps = await get<{ name: string; devices: string[] }[]>('api/projects');
+    devices = ps.find((p) => p.name === project)?.devices ?? [];
+    if (!ps.some((p) => p.name === project)) loadErr = `Projekt „${project}“ gibt es nicht`;
+  }
+  const st = $derived(dev ? (live.status[dev.name] ?? dev.status) : undefined);
+  const jobsHere = $derived(live.jobs.filter((j) => j.device === device));
+  const busy = (kind: string) => jobsHere.some((j) => j.kind === kind && (j.state === 'running' || j.state === 'queued'));
+  function switchDevice(d: string) {
+    device = d;
+    history.replaceState(null, '', `#/device/${enc(d)}`);
+    shownJob = null;
+    void loadDevice();
+  }
+
+  // ---------- Dateien + Editor ----------
+  let files = $state<PFile[]>([]);
+  let current = $state<string | null>(null);
+  let dirty = $state<Record<string, boolean>>({});
+  let el = $state<HTMLDivElement>();
+  let ed: monaco.editor.IStandaloneCodeEditor | undefined;
+  const models = new Map<string, { model: monaco.editor.ITextModel; saved: string }>();
+  const anyDirty = $derived(Object.values(dirty).some(Boolean));
+
+  async function loadFiles() {
+    files = await get<PFile[]>(`api/projects/${enc(project)}/files`);
+  }
+  async function open(path: string, line?: number) {
+    if (!ed) return;
+    let m = models.get(path);
+    if (!m) {
+      const { content } = await get<{ content: string }>(`api/projects/${enc(project)}/file?path=${enc(path)}`);
+      const model = monaco.editor.createModel(content, langFor(path), monaco.Uri.parse(`file:///${project}/${path}`));
+      m = { model, saved: content };
+      models.set(path, m);
+      const mm = m;
+      model.onDidChangeContent(() => (dirty[path] = model.getValue() !== mm.saved));
+    }
+    ed.setModel(m.model);
+    current = path;
+    if (narrow) pane = 'code';
+    applyMarkers();
+    if (line) {
+      ed.revealLineInCenter(line);
+      ed.setPosition({ lineNumber: line, column: 1 });
+    }
+    ed.focus();
+  }
+  async function save(path = current) {
+    if (!path) return;
+    const m = models.get(path);
+    if (!m) return;
+    const content = m.model.getValue();
+    if (await tryDo(() => put(`api/projects/${enc(project)}/file?path=${enc(path)}`, { content }))) {
+      m.saved = content;
+      dirty[path] = false;
+    }
+  }
+  async function saveAll() {
+    for (const p of Object.keys(dirty)) if (dirty[p]) await save(p);
+    await loadFiles();
+  }
+  function dropModel(p: string) {
+    for (const k of [...models.keys()])
+      if (k === p || k.startsWith(p + '/')) {
+        models.get(k)!.model.dispose();
+        models.delete(k);
+        delete dirty[k];
+      }
+  }
+  async function newFile(dir?: string) {
+    const p = await askText('Neue Datei', 'Pfad im Projekt', dir ? `${dir}/` : '', 'Zum Beispiel src/sensor.h, data/index.html oder ein weiterer .ino-Reiter.');
+    if (!p) return;
+    if (await tryDo(() => put(`api/projects/${enc(project)}/file?path=${enc(p)}`, { content: '' }))) {
+      await loadFiles();
+      await open(p);
+    }
+  }
+  async function newDir() {
+    const p = await askText('Neuer Ordner', 'Pfad im Projekt', '', 'Zum Beispiel data oder src/sensoren.');
+    if (p && (await tryDo(() => post(`api/projects/${enc(project)}/dir`, { path: p })))) await loadFiles();
+  }
+  async function rename(p: string) {
+    if (Object.keys(dirty).some((k) => dirty[k] && (k === p || k.startsWith(p + '/')))) return toast('Erst speichern, dann umbenennen', true);
+    const to = await askText('Umbenennen / verschieben', 'Neuer Pfad', p);
+    if (!to || to === p) return;
+    if (await tryDo(() => post(`api/projects/${enc(project)}/rename`, { from: p, to }))) {
+      const old = current;
+      const wasOpen = old === p || old?.startsWith(p + '/');
+      dropModel(p);
+      await loadFiles();
+      if (wasOpen) {
+        current = null;
+        const target = old === p ? to : to + old!.slice(p.length);
+        if (target) await open(target);
+        else if (files[0]) await open(files.find((f) => !f.dir)!.path);
+      }
+    }
+  }
+  async function remove(p: string, isDir: boolean) {
+    if (!(await confirmBox(isDir ? 'Ordner löschen' : 'Datei löschen', `„${p}“${isDir ? ' mit allen Dateien darin' : ''} löschen?`, 'Löschen', true))) return;
+    if (await tryDo(() => del(`api/projects/${enc(project)}/file?path=${enc(p)}`))) {
+      const wasOpen = current === p || current?.startsWith(p + '/');
+      dropModel(p);
+      await loadFiles();
+      if (wasOpen) {
+        current = null;
+        const f = files.find((x) => !x.dir);
+        if (f) await open(f.path);
+      }
+    }
+  }
+
+  // ---------- Neues Modul (mit Vorschau) ----------
+  let modPreview = $state<{ name: string; files: { path: string; content: string }[]; ino: { path: string; before: string; after: string; changed: boolean; notes: string[] } } | null>(null);
+  let diffEl = $state<HTMLDivElement>();
+  let diffEd: monaco.editor.IStandaloneDiffEditor | undefined;
+  async function newModule() {
+    if (anyDirty && !(await confirmBox('Ungespeicherte Änderungen', 'Vor dem neuen Modul alles speichern?', 'Speichern'))) return;
+    await saveAll();
+    const n = await askText('Neues Modul', 'Name (z. B. pumpe, heizkreis)', '', 'Legt src/<name>.h und .cpp mit Klasse, begin() und update() an und trägt es in die .ino ein. Vorher siehst du die Änderung.');
+    if (!n) return;
+    const r = await tryDo(() => post<NonNullable<typeof modPreview>>(`api/projects/${enc(project)}/module/preview`, { name: n }));
+    if (r) modPreview = { ...r, name: n };
+  }
+  $effect(() => {
+    if (modPreview && diffEl && !diffEd) {
+      diffEd = monaco.editor.createDiffEditor(diffEl, { ...baseOptions, readOnly: true, renderSideBySide: innerWidth > 1000, theme: themeName() });
+      diffEd.setModel({ original: monaco.editor.createModel(modPreview.ino.before, 'cpp'), modified: monaco.editor.createModel(modPreview.ino.after, 'cpp') });
+    }
+    if (!modPreview && diffEd) {
+      const m = diffEd.getModel();
+      diffEd.dispose();
+      m?.original.dispose();
+      m?.modified.dispose();
+      diffEd = undefined;
+    }
+  });
+  async function applyModule() {
+    if (!modPreview) return;
+    const p = modPreview;
+    const r = await tryDo(() => post<{ files: string[]; notes: string[] }>(`api/projects/${enc(project)}/module`, { name: p.name, before: p.ino.before }));
+    if (!r) return;
+    modPreview = null;
+    const ino = models.get(p.ino.path);
+    if (ino && p.ino.changed) {
+      ino.saved = p.ino.after;
+      ino.model.setValue(p.ino.after);
+      dirty[p.ino.path] = false;
+    }
+    await loadFiles();
+    await open(r.files[1] ?? r.files[0]);
+    toast(`Modul angelegt: ${r.files.join(', ')}${r.notes.length ? '\n' + r.notes.join('\n') : ''}`);
+  }
+
+  // ---------- Bauen / Flashen / Log ----------
+  let shownJob = $state<string | null>(null);
+  const logJob = $derived(shownJob ?? jobsHere[0]?.id ?? null);
+  type Diag = { file: string; line: number; col?: number; severity: string; message: string };
+  let diags = $state<Diag[]>([]);
+  const errFiles = $derived(new Set(diags.filter((d) => d.severity === 'error').map((d) => d.file)));
+  function applyMarkers() {
+    for (const [path, m] of models) {
+      monaco.editor.setModelMarkers(
+        m.model,
+        'build',
+        diags
+          .filter((d) => d.file === path)
+          .map((d) => ({
+            startLineNumber: d.line,
+            endLineNumber: d.line,
+            startColumn: d.col ?? 1,
+            endColumn: d.col ? d.col + 1 : 1000,
+            message: d.message,
+            severity: d.severity === 'warning' ? monaco.MarkerSeverity.Warning : d.severity === 'note' ? monaco.MarkerSeverity.Info : monaco.MarkerSeverity.Error,
+          })),
+      );
+    }
+  }
+  async function build() {
+    if (!device) return;
+    if (anyDirty) await saveAll();
+    const j = await buildDevice(device);
+    if (j) {
+      shownJob = j;
+      logOpen = true;
+    }
+  }
+  async function flash() {
+    if (!dev) return;
+    const j = await flashOta(dev);
+    if (j) {
+      shownJob = j;
+      logOpen = true;
+    }
+  }
+  let panelTab = $state<Tab | undefined>();
+
+  onMount(() => {
+    const onResize = () => (narrow = innerWidth < 900);
+    addEventListener('resize', onResize);
+    void (async () => {
+      if (deviceProp) await loadDevice();
+      if (!project) return;
+      await loadProjectDevices();
+      if (!device && devices.length) {
+        device = devices[0];
+        await loadDevice();
+      }
+      await loadFiles().catch((e) => (loadErr = (e as Error).message));
+      ed = monaco.editor.create(el!, { ...baseOptions, theme: themeName(), model: null });
+      ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void save());
+      ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyB, () => void build());
+      const last = live.jobs.find((j) => j.kind === 'build' && j.device === device && (j.state === 'done' || j.state === 'failed'));
+      if (last) diags = ((last.result as { diags?: Diag[] })?.diags ?? []) as Diag[];
+      const want = route.query.file && files.some((x) => x.path === route.query.file) ? route.query.file : `${project}.ino`;
+      await open(files.some((f) => f.path === want) ? want : (files.find((f) => !f.dir)?.path ?? want), Number(route.query.line) || undefined);
+    })();
+    const off = onJobFinished((j) => {
+      if (j.device !== device) return;
+      void loadDevice();
+      if (j.kind === 'build') {
+        diags = ((j.result as { diags?: Diag[] })?.diags ?? []) as Diag[];
+        applyMarkers();
+        const errs = diags.filter((d) => d.severity === 'error');
+        if (j.state === 'done') toast('Build erfolgreich');
+        else if (errs[0] && files.some((f) => f.path === errs[0].file)) void open(errs[0].file, errs[0].line);
+      }
+    });
+    const warn = (e: BeforeUnloadEvent) => {
+      if (Object.values(dirty).some(Boolean)) e.preventDefault();
+    };
+    addEventListener('beforeunload', warn);
+    return () => {
+      off();
+      removeEventListener('resize', onResize);
+      removeEventListener('beforeunload', warn);
+      for (const m of models.values()) m.model.dispose();
+      ed?.dispose();
+    };
+  });
+  // Sprung aus dem Log (#/editor/x?file=…&line=…)
+  $effect(() => {
+    const f = route.query.file;
+    const l = Number(route.query.line) || undefined;
+    if (ed && f && files.some((x) => x.path === f)) void open(f, l);
+  });
+  const shortJob = (k: string) => ({ build: 'Build', flash: 'Flash' })[k] ?? k;
+</script>
+
+{#if loadErr}
+  <div class="notice err" style="margin:16px">{loadErr} <a href="#/">Zur Übersicht</a></div>
+{:else}
+  <div class="ws" class:narrow>
+    <!-- Kopfzeile: Gerät, Zustand, Bauen/Flashen immer sichtbar -->
+    <header class="wsbar">
+      {#if dev}
+        <span class="dot" class:on={st?.online} title={st?.online ? `online${st.ip ? ' · ' + st.ip : ''}` : 'offline'}></span>
+      {/if}
+      <div class="title">
+        <div class="row nowrap">
+          {#if devices.length > 1}
+            <select class="devsel" value={device} onchange={(e) => switchDevice((e.target as HTMLSelectElement).value)} title="Gerät dieses Projekts">
+              {#each devices as d (d)}<option value={d}>{d}</option>{/each}
+            </select>
+          {:else}
+            <h1>{device || project}</h1>
+          {/if}
+          {#if dev?.protected}<span class="badge lock" title="Geschützt: Flashen nur mit Eintippen des Namens, nicht aus HA">🔒 geschützt</span>{/if}
+          {#if dev?.updateDue}<span class="badge info">Update bereit</span>{/if}
+        </div>
+        <div class="muted small sub">
+          {#if dev}
+            Projekt <strong>{project}</strong> · {dev.board ?? '–'}
+            {#if dev.installed} · läuft v{dev.installed.version ?? '?'} ({fwDate(dev.installed.id)}){/if}
+            {#if dev.host} · {dev.host}{#if st?.ip && st.ip !== dev.host}&nbsp;({st.ip}){/if}{/if}
+          {:else}
+            Projekt ohne Gerät – zum Bauen <a href="#/new?project={enc(project)}">Gerät anlegen</a>
+          {/if}
+        </div>
+      </div>
+      <span class="grow"></span>
+      <button class="flat" onclick={saveAll} disabled={!anyDirty} title="Strg+S speichert die offene Datei">Alles speichern</button>
+      {#if dev}
+        <button onclick={build} disabled={!!dev.error || busy('build')} title="Strg+B">{#if busy('build')}<span class="spin"></span>{/if}Bauen</button>
+        {#if dev.ota}
+          <button onclick={flash} disabled={!!dev.error || !fws.length || !dev.host || busy('flash')} title={!dev.host ? 'OTA-Adresse fehlt (Definition)' : dev.protected ? 'Geschützt: Name eintippen' : 'Neueste Firmware per OTA'}>
+            {#if busy('flash')}<span class="spin"></span>{/if}{dev.protected ? '🔒 ' : ''}Flashen
+          </button>
+        {:else}
+          <button class="flat" onclick={() => ((panelTab = 'fw'), (panelOpen = true), (pane = 'device'))} title="Kein OTA für dieses Board">Per USB …</button>
+        {/if}
+      {/if}
+      {#if !narrow}
+        <button class="flat icon" onclick={() => (panelOpen = !panelOpen)} title={panelOpen ? 'Gerät-Panel ausblenden' : 'Gerät-Panel einblenden'}>{panelOpen ? '⇥' : '⇤'}</button>
+      {/if}
+    </header>
+
+    {#if narrow}
+      <div class="seg panes">
+        <button class:on={pane === 'files'} onclick={() => (pane = 'files')}>Dateien</button>
+        <button class:on={pane === 'code'} onclick={() => (pane = 'code')}>Code{anyDirty ? ' •' : ''}</button>
+        <button class:on={pane === 'device'} onclick={() => (pane = 'device')}>Gerät</button>
+      </div>
+    {/if}
+
+    <div class="cols" style={narrow ? '' : `grid-template-columns:${wFiles}px 5px minmax(0,1fr)${panelOpen && dev ? ` 5px ${wPanel}px` : ''}`}>
+      <div class="files" class:hide={narrow && pane !== 'files'}>
+        <FileTree {project} {files} {current} {dirty} {errFiles} onopen={open} onnewfile={newFile} onnewdir={newDir} onnewmodule={newModule} onrename={rename} ondelete={remove} />
+      </div>
+      {#if !narrow}<div class="grip v" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag(e, 'files')}></div>{/if}
+      <div class="code" class:hide={narrow && pane !== 'code'}>
+        {#if current}<div class="crumb mono small">{current}{dirty[current] ? ' ●' : ''}</div>{/if}
+        <div class="editor" bind:this={el}></div>
+      </div>
+      {#if dev && (narrow || panelOpen)}
+        {#if !narrow}<div class="grip v" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag(e, 'panel')}></div>{/if}
+        <div class="side" class:hide={narrow && pane !== 'device'}>
+          {#key dev.name}
+            <DevicePanel {dev} {fws} busyFlash={busy('flash')} onchanged={loadDevice} onjob={(j) => ((shownJob = j), (logOpen = true))} bind:tab={panelTab} />
+          {/key}
+        </div>
+      {/if}
+    </div>
+
+    <!-- Build-/Flash-Log unten, einklappbar -->
+    <div class="log" style={logOpen ? `height:${hLog}px` : ''}>
+      {#if logOpen}<div class="grip h" role="separator" aria-orientation="horizontal" onpointerdown={(e) => drag(e, 'log')}></div>{/if}
+      <div class="loghead row">
+        <button class="flat small" onclick={() => (logOpen = !logOpen)}>{logOpen ? '▾' : '▸'} Log</button>
+        {#each jobsHere.slice(0, 5) as j (j.id)}
+          <button class="small chipbtn" class:on={logJob === j.id} onclick={() => ((shownJob = j.id), (logOpen = true))}>
+            {#if j.state === 'running' || j.state === 'queued'}<span class="spin"></span>{/if}{shortJob(j.kind)} {fmtTime(j.createdAt)}{j.state === 'failed' ? ' ✗' : j.state === 'done' ? ' ✓' : ''}
+          </button>
+        {/each}
+        {#if diags.filter((d) => d.severity === 'error').length}<span class="badge err">{diags.filter((d) => d.severity === 'error').length} Fehler</span>{/if}
+        {#if diags.filter((d) => d.severity === 'warning').length}<span class="badge warn">{diags.filter((d) => d.severity === 'warning').length} Warnungen</span>{/if}
+      </div>
+      {#if logOpen}
+        <div class="logbody">
+          {#if logJob}<JobLog jobId={logJob} {project} height="100%" />{:else}<div class="muted small" style="padding:8px">Noch kein Build für dieses Gerät. „Bauen“ (Strg+B) startet arduino-cli mit der Definition des Geräts.</div>{/if}
+        </div>
+      {/if}
+    </div>
+  </div>
+{/if}
+
+{#if modPreview}
+  <div class="backdrop">
+    <div class="card modal">
+      <h2>Neues Modul „{modPreview.name}“ – Vorschau</h2>
+      <p class="muted small">Neu: {modPreview.files.map((f) => f.path).join(', ')}. Änderung an <code>{modPreview.ino.path}</code> (links vorher, rechts nachher):</p>
+      {#each modPreview.ino.notes as n, i (i)}<div class="notice small">{n}</div>{/each}
+      <div class="diff" bind:this={diffEl}></div>
+      <div class="row"><span class="grow"></span><button class="flat" onclick={() => (modPreview = null)}>Abbrechen</button><button onclick={applyModule}>Anlegen und eintragen</button></div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .ws {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 480px;
+  }
+  .wsbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--card);
+    flex-wrap: wrap;
+  }
+  .title {
+    min-width: 0;
+  }
+  .title h1 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .devsel {
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .nowrap {
+    flex-wrap: nowrap;
+  }
+  .sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .badge.lock {
+    background: color-mix(in srgb, var(--warn) 22%, transparent);
+    color: var(--warn-text);
+  }
+  .icon {
+    padding: 6px 8px;
+  }
+  .cols {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .narrow .cols {
+    display: block;
+    position: relative;
+  }
+  .narrow .cols > div {
+    height: 100%;
+  }
+  .hide {
+    display: none !important;
+  }
+  .files {
+    overflow: auto;
+    padding: 8px;
+    background: var(--card);
+  }
+  .code {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .crumb {
+    padding: 4px 10px;
+    color: var(--text2);
+    border-bottom: 1px solid var(--divider);
+  }
+  .editor {
+    flex: 1;
+    min-height: 0;
+  }
+  .side {
+    background: var(--card);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .grip {
+    background: var(--divider);
+    transition: background 0.15s;
+  }
+  .grip.v {
+    cursor: col-resize;
+  }
+  .grip:hover {
+    background: var(--primary);
+  }
+  .grip.h {
+    height: 4px;
+    cursor: row-resize;
+  }
+  .log {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--divider);
+    background: var(--card);
+    flex: none;
+  }
+  .loghead {
+    padding: 3px 8px;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .logbody {
+    flex: 1;
+    min-height: 0;
+    padding: 0 8px 8px;
+  }
+  .logbody :global(.wrap) {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .logbody :global(.log) {
+    flex: 1;
+  }
+  .chipbtn {
+    background: var(--hover);
+    color: var(--text2);
+  }
+  .chipbtn.on {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    color: var(--primary);
+  }
+  .seg {
+    flex: none;
+    display: flex;
+    border-bottom: 1px solid var(--divider);
+    background: var(--card);
+  }
+  .seg button {
+    flex: 1;
+    background: none;
+    color: var(--text2);
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    justify-content: center;
+  }
+  .seg button.on {
+    color: var(--primary);
+    border-color: var(--primary);
+  }
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    display: grid;
+    place-items: center;
+    z-index: 150;
+    padding: 16px;
+  }
+  .modal {
+    width: min(1100px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .modal h2 {
+    margin: 0;
+  }
+  .diff {
+    height: min(60vh, 520px);
+    border: 1px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+</style>

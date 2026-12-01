@@ -14,6 +14,9 @@ export interface DeviceSummary {
   host?: string;
   port?: number;
   ota: boolean;
+  method?: 'espota' | 'http' | 'none';
+  protected: boolean;
+  installed?: { id: string; version?: string; at: number };
   version?: string;
   status?: { online: boolean; ip?: string; via?: string; lastOnline?: number };
   lastBuild?: { id: string; at: number; ok: boolean; version?: string };

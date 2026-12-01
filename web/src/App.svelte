@@ -1,20 +1,22 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { route } from './lib/router.svelte';
   import { live, activeJobs } from './lib/live.svelte';
   import { toasts } from './lib/toast.svelte';
+  import { get } from './lib/api';
   import Dashboard from './pages/Dashboard.svelte';
   import DeviceNew from './pages/DeviceNew.svelte';
-  import Device from './pages/Device.svelte';
-  import Editor from './pages/Editor.svelte';
+  import Workspace from './pages/Workspace.svelte';
   import Projects from './pages/Projects.svelte';
   import Boards from './pages/Boards.svelte';
   import Libraries from './pages/Libraries.svelte';
   import Jobs from './pages/Jobs.svelte';
   import Settings from './pages/Settings.svelte';
+  import Dialog from './components/Dialog.svelte';
 
   const nav = [
-    { href: '#/', label: 'Übersicht', icon: 'M4 5h7v6H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 13h7v6H4z', match: (p: string) => p === '/' || p.startsWith('/device') || p === '/new' },
-    { href: '#/projects', label: 'Projekte', icon: 'M8 7l-4 5 4 5M16 7l4 5-4 5M13.5 5l-3 14', match: (p: string) => p.startsWith('/projects') || p.startsWith('/editor') },
+    { href: '#/', label: 'Übersicht', icon: 'M4 5h7v6H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 13h7v6H4z', match: (p: string) => p === '/' || p === '/new' },
+    { href: '#/projects', label: 'Projekte', icon: 'M8 7l-4 5 4 5M16 7l4 5-4 5M13.5 5l-3 14', match: (p: string) => p.startsWith('/projects') },
     { href: '#/boards', label: 'Boards', icon: 'M7 4h10v16H7zM4 8h3M4 12h3M4 16h3M17 8h3M17 12h3M17 16h3', match: (p: string) => p.startsWith('/boards') },
     { href: '#/libraries', label: 'Bibliotheken', icon: 'M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5 1-3.5 14-3.5-1', match: (p: string) => p.startsWith('/libraries') },
     { href: '#/jobs', label: 'Aufgaben', icon: 'M5 6h14M5 12h14M5 18h9', match: (p: string) => p.startsWith('/jobs') },
@@ -22,44 +24,65 @@
   ];
   const running = $derived(activeJobs());
   const p = $derived(route.parts);
+  const full = $derived((p[0] === 'device' || p[0] === 'editor') && !!p[1]);
+
+  // In Home Assistant liegt links schon die HA-Seitenleiste → eigene Navigation kompakt (nur Symbole)
+  const stored = localStorage.getItem('sketchyard.nav');
+  let compact = $state(stored === 'compact');
+  onMount(async () => {
+    if (stored === null) {
+      const info = await get<{ ha: boolean }>('api/info').catch(() => ({ ha: false }));
+      compact = info.ha || innerWidth < 1200;
+    }
+  });
+  function toggle() {
+    compact = !compact;
+    localStorage.setItem('sketchyard.nav', compact ? 'compact' : 'wide');
+  }
 </script>
 
-<div class="layout">
+<div class="layout" class:compact>
   <aside>
     <div class="brand">
-      <svg viewBox="0 0 24 24" width="26" height="26"><rect x="3" y="5" width="18" height="14" rx="3" fill="var(--primary)" /><path d="M7 10l3 2-3 2M12 15h5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" /></svg>
-      Sketchyard
+      <button class="menu" onclick={toggle} title={compact ? 'Navigation ausklappen' : 'Navigation einklappen'} aria-label="Navigation umschalten">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" /></svg>
+      </button>
+      {#if !compact}<span>Sketchyard</span>{/if}
     </div>
     <nav>
       {#each nav as n (n.href)}
-        <a href={n.href} class:active={n.match(route.path)}>
+        <a href={n.href} class:active={n.match(route.path)} title={compact ? n.label : undefined}>
           <svg viewBox="0 0 24 24" width="20" height="20"><path d={n.icon} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
-          {n.label}
+          {#if !compact}<span class="lbl">{n.label}</span>{/if}
           {#if n.label === 'Aufgaben' && running.length}<span class="count">{running.length}</span>{/if}
         </a>
       {/each}
     </nav>
     <div class="foot small muted">
-      {#if !live.connected}<span class="badge err">Server getrennt</span>{/if}
-      {#each running.slice(0, 3) as j (j.id)}
-        <a class="run" href="#/jobs/{j.id}">
-          <span class="spin"></span>
-          <span class="t">{j.title}</span>
-          {#if j.progress?.total}<span class="bar"><div style="width:{(100 * j.progress.done) / j.progress.total}%"></div></span>{/if}
-        </a>
-      {/each}
+      {#if !live.connected}<span class="badge err" title="Verbindung zum Server getrennt">{compact ? '!' : 'Server getrennt'}</span>{/if}
+      {#if !compact}
+        {#each running.slice(0, 3) as j (j.id)}
+          <a class="run" href="#/jobs/{j.id}">
+            <span class="spin"></span>
+            <span class="t">{j.title}</span>
+            {#if j.progress?.total}<span class="bar"><div style="width:{(100 * j.progress.done) / j.progress.total}%"></div></span>{/if}
+          </a>
+        {/each}
+      {:else if running.length}
+        <a class="run" href="#/jobs" title={running.map((j) => j.title).join('\n')}><span class="spin"></span></a>
+      {/if}
     </div>
   </aside>
 
-  <main>
+  <main class:full>
     {#if route.path === '/'}
       <Dashboard />
     {:else if route.path === '/new'}
       <DeviceNew />
     {:else if p[0] === 'device' && p[1]}
-      {#key p[1]}<Device name={p[1]} />{/key}
+      {#key p[1]}<Workspace device={p[1]} />{/key}
     {:else if p[0] === 'editor' && p[1]}
-      {#key p[1]}<Editor project={p[1]} />{/key}
+      {#key p[1]}<Workspace project={p[1]} />{/key}
     {:else if p[0] === 'projects'}
       <Projects />
     {:else if p[0] === 'boards'}
@@ -76,6 +99,8 @@
   </main>
 </div>
 
+<Dialog />
+
 <div class="toasts">
   {#each toasts as t (t.id)}
     <div class="toast" class:err={t.err}>{t.text}</div>
@@ -85,8 +110,11 @@
 <style>
   .layout {
     display: grid;
-    grid-template-columns: 220px 1fr;
+    grid-template-columns: 216px 1fr;
     min-height: 100vh;
+  }
+  .layout.compact {
+    grid-template-columns: 56px 1fr;
   }
   aside {
     background: var(--card);
@@ -96,15 +124,26 @@
     position: sticky;
     top: 0;
     height: 100vh;
+    overflow: hidden;
   }
   .brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 19px;
-    padding: 16px;
-    height: 56px;
+    gap: 8px;
+    font-size: 18px;
+    padding: 0 8px;
+    height: 52px;
     border-bottom: 1px solid var(--divider);
+    white-space: nowrap;
+  }
+  .menu {
+    background: none;
+    color: var(--text2);
+    padding: 8px;
+    border-radius: 50%;
+  }
+  .menu:hover:not(:disabled) {
+    background: var(--hover);
   }
   nav {
     display: flex;
@@ -116,9 +155,18 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 9px 12px;
+    padding: 9px 10px;
     border-radius: 8px;
     color: var(--text);
+    position: relative;
+    white-space: nowrap;
+  }
+  .compact nav {
+    padding: 8px 6px;
+  }
+  .compact nav a {
+    justify-content: center;
+    padding: 10px 0;
   }
   nav a:hover {
     background: var(--hover);
@@ -130,6 +178,7 @@
   }
   nav a svg {
     color: var(--text2);
+    flex: none;
   }
   nav a.active svg {
     color: var(--primary);
@@ -142,6 +191,12 @@
     padding: 0 7px;
     font-size: 11px;
   }
+  .compact .count {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    padding: 0 5px;
+  }
   .foot {
     margin-top: auto;
     padding: 10px 12px;
@@ -149,12 +204,19 @@
     flex-direction: column;
     gap: 8px;
   }
+  .compact .foot {
+    align-items: center;
+    padding: 10px 4px;
+  }
   .run {
     display: grid;
     grid-template-columns: 14px 1fr;
     gap: 4px 8px;
     align-items: center;
     color: var(--text2);
+  }
+  .compact .run {
+    display: block;
   }
   .run .t {
     overflow: hidden;
@@ -165,8 +227,13 @@
     grid-column: 2;
   }
   main {
-    padding: 24px;
+    padding: 20px 24px;
     min-width: 0;
+  }
+  main.full {
+    padding: 0;
+    height: 100vh;
+    overflow: hidden;
   }
   .toasts {
     position: fixed;
@@ -175,7 +242,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    z-index: 100;
+    z-index: 300;
   }
   .toast {
     background: #323232;
@@ -190,16 +257,29 @@
     background: var(--err);
   }
   @media (max-width: 760px) {
-    .layout {
+    .layout,
+    .layout.compact {
       grid-template-columns: 1fr;
     }
     aside {
       position: static;
       height: auto;
+      flex-direction: row;
+      align-items: center;
+    }
+    .brand {
+      border: none;
     }
     nav {
       flex-direction: row;
       flex-wrap: wrap;
+      padding: 4px;
+    }
+    nav a {
+      padding: 8px;
+    }
+    .lbl {
+      display: none;
     }
     .foot {
       display: none;

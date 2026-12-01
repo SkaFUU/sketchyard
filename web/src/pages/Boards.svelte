@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmBox } from '../lib/dialog.svelte';
   import { onMount } from 'svelte';
   import { get, post, put, del, enc, fmtBytes } from '../lib/api';
   import { onJobFinished } from '../lib/live.svelte';
@@ -44,7 +45,7 @@
   const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
   async function remove(core: string) {
-    if (!confirm(`${core} entfernen? Werkzeuge, die dann niemand mehr braucht, werden mit entfernt.`)) return;
+    if (!(await confirmBox('Core entfernen', `${core} entfernen? Werkzeuge, die dann niemand mehr braucht, werden mit entfernt.`, 'Entfernen', true))) return;
     if (await tryDo(() => del(`api/toolchain/${enc(core)}`), `${core} entfernt`)) await load();
   }
   async function cleanup() {

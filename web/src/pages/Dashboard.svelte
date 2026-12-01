@@ -1,13 +1,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { get, post, enc, fmtTime, fwDate } from '../lib/api';
+  import { get, post, patch, enc, fmtTime, fwDate } from '../lib/api';
   import { live, onJobFinished } from '../lib/live.svelte';
   import { tryDo } from '../lib/toast.svelte';
   import { go } from '../lib/router.svelte';
+  import { buildDevice, flashOta } from '../lib/actions';
+  import { confirmBox } from '../lib/dialog.svelte';
   import type { DeviceSummary } from '../lib/types';
 
+  interface Found {
+    instance: string;
+    host?: string;
+    ip?: string;
+    port?: number;
+    txt: Record<string, string>;
+    device?: string;
+  }
   let devices = $state<DeviceSummary[] | null>(null);
-  let discovered = $state<{ instance: string; host?: string; ip?: string; port?: number; txt: Record<string, string>; device?: string }[]>([]);
+  let discovered = $state<Found[]>([]);
 
   async function load() {
     devices = await get<DeviceSummary[]>('api/devices');
@@ -27,25 +37,40 @@
   const st = (d: DeviceSummary) => live.status[d.name] ?? d.status;
 
   async function build(d: DeviceSummary) {
-    const r = await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/build`));
-    if (r) go(`/device/${enc(d.name)}`);
+    if (await buildDevice(d.name)) go(`/device/${enc(d.name)}`);
   }
   async function flash(d: DeviceSummary) {
-    if (!confirm(`Neueste Firmware von „${d.name}“ per OTA flashen?`)) return;
-    const r = await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`));
-    if (r) go(`/device/${enc(d.name)}`);
+    if (await flashOta(d)) go(`/device/${enc(d.name)}`);
   }
   async function refresh() {
     await tryDo(() => post('api/status/refresh'), 'Status aktualisiert');
     await load();
   }
+
+  // ---------- Im Netzwerk gefunden → übernehmen ----------
   const unknown = $derived(discovered.filter((f) => !f.device));
+  const label = (f: Found) => f.instance.replace(/\._arduino\._tcp\.local\.?$/, '');
+  /** Adresse: mDNS-Name, wenn das Gerät einen hat (ESP/Pico), sonst IP (z. B. Mega mit JAndrassy-OTA). */
+  const addrOf = (f: Found) => (f.port === 65280 || !f.host ? (f.ip ?? '') : f.host.replace(/\.$/, ''));
+  function adopt(f: Found) {
+    const q = new URLSearchParams({ from: '1', name: label(f).replace(/[^A-Za-z0-9_-]/g, '-'), host: addrOf(f), ip: f.ip ?? '', port: String(f.port ?? ''), board: f.txt.board ?? '', auth: f.txt.auth_upload ?? '' });
+    if (f.port === 65280) q.set('method', 'http');
+    go(`/new?${q}`);
+  }
+  let assignTo = $state<Record<string, string>>({});
+  async function assign(f: Found) {
+    const name = assignTo[f.instance];
+    if (!name) return;
+    const host = addrOf(f);
+    if (!(await confirmBox('Gerät zuordnen', `Adresse ${host}${f.port ? ` und Port ${f.port}` : ''} in die Definition von „${name}“ übernehmen?`, 'Übernehmen'))) return;
+    if (await tryDo(() => patch(`api/devices/${enc(name)}/ota`, { host, port: f.port ?? null }), `${name}: Adresse übernommen`)) await load();
+  }
 </script>
 
 <div class="row head">
   <h1 class="grow">Geräte</h1>
   <button class="flat" onclick={refresh}>Status prüfen</button>
-  <a class="btn" href="#/projects">Sketch importieren</a>
+  <a class="btn flat" href="#/projects">Sketch importieren</a>
   <a class="btn" href="#/new">+ Gerät</a>
 </div>
 
@@ -54,53 +79,56 @@
 {:else if devices.length === 0}
   <div class="card empty stack">
     <h2>Noch keine Geräte</h2>
-    <p class="muted">Ein Gerät ist ein Board mit festgelegtem Core, Bibliotheken und OTA-Adresse, das ein Projekt (Sketch) verwendet. Vorhandene Sketches mit <code>sketch.yaml</code> werden beim Import gleich als Gerät angelegt.</p>
-    <div class="row"><a class="btn" href="#/projects">Sketch importieren</a><a class="btn" href="#/new">Gerät anlegen</a></div>
+    <p class="muted">Ein Gerät ist ein Board mit festem Core, Bibliotheken und OTA-Adresse, das ein Projekt (Sketch) verwendet. Geräte im Netzwerk mit ArduinoOTA erscheinen unten und lassen sich übernehmen.</p>
+    <div class="row"><a class="btn" href="#/projects">Sketch importieren</a><a class="btn flat" href="#/new">Gerät anlegen</a></div>
   </div>
 {:else}
   <div class="grid">
     {#each devices as d (d.name)}
       {@const s = st(d)}
-      <div class="card dev">
-        <div class="row top">
+      <div class="card dev" class:prot={d.protected}>
+        <div class="top">
           <span class="dot" class:on={s?.online} title={s?.online ? `online (${s.via})` : 'offline'}></span>
           <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
+          {#if d.protected}<span class="badge lock" title="Geschützt: Flashen nur mit Eintippen des Namens, nicht aus Home Assistant">🔒 geschützt</span>{/if}
           <span class="grow"></span>
-          {#if d.updateDue && d.latestFirmware}<span class="badge info" title="Neuere Firmware gebaut als zuletzt geflasht">Update bereit (Stand {fwDate(d.latestFirmware.id)})</span>{/if}
+          {#if d.error}<span class="badge err">Definition fehlerhaft</span>
+          {:else if d.lastBuild && !d.lastBuild.ok}<span class="badge err" title="Letzter Build {fmtTime(d.lastBuild.at)}">Build fehlgeschlagen</span>
+          {:else if d.updateDue}<span class="badge info" title="Neuere Firmware gebaut als zuletzt geflasht">Update bereit</span>{/if}
         </div>
+
         {#if d.error}
           <div class="notice err small">{d.error}</div>
         {:else}
+          <div class="ver">
+            <div>
+              <div class="k">läuft</div>
+              <div class="v">{#if d.installed}v{d.installed.version ?? '?'}{:else}<span class="muted">unbekannt</span>{/if}</div>
+              <div class="muted small">{d.installed ? fwDate(d.installed.id) : 'noch nie über Sketchyard'}</div>
+            </div>
+            <div>
+              <div class="k">gebaut</div>
+              <div class="v">{#if d.latestFirmware}v{d.latestFirmware.version ?? '?'}{:else}<span class="muted">–</span>{/if}</div>
+              <div class="muted small">{d.latestFirmware ? fwDate(d.latestFirmware.id) : 'noch nie'}</div>
+            </div>
+          </div>
+          {#if d.lastFlash && !d.lastFlash.ok}<div class="small"><span class="badge err">letzter Flash fehlgeschlagen</span> <span class="muted">{fmtTime(d.lastFlash.at)}</span></div>{/if}
           <dl>
             <dt>Adresse</dt>
-            <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host} <span class="muted">({s.ip})</span>{/if}{:else}<span class="muted">nicht eingetragen</span>{/if}</dd>
+            <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else}<span class="muted">nicht eingetragen</span>{/if}</dd>
             <dt>Board</dt>
-            <dd title={d.fqbn}>{d.board}</dd>
-            <dt>Core</dt>
-            <dd>{d.core}{#if d.knownBad} <span class="badge warn" title={d.knownBad}>⚠ bekanntes Problem</span>{/if}</dd>
-            <dt>Gebaut</dt>
-            <dd>
-              {#if d.latestFirmware}{fwDate(d.latestFirmware.id)}{d.latestFirmware.version ? ` · v${d.latestFirmware.version}` : ''}
-              {:else}<span class="muted">noch nie</span>{/if}
-              {#if d.lastBuild && !d.lastBuild.ok}<div><span class="badge err">letzter Build fehlgeschlagen</span> <span class="muted small">{fmtTime(d.lastBuild.at)}</span></div>{/if}
-            </dd>
-            <dt>Geflasht</dt>
-            <dd>
-              {#if d.lastFlash}{#if !d.lastFlash.ok}<span class="badge err">Fehler</span> {/if}{fmtTime(d.lastFlash.at)}{d.lastFlash.version ? ` · v${d.lastFlash.version}` : ''}
-              {:else}<span class="muted">noch nie (über Sketchyard)</span>{/if}
-            </dd>
+            <dd title={d.fqbn}>{d.board} <span class="muted small">· {d.core}</span>{#if d.knownBad} <span class="badge warn" title={d.knownBad}>⚠ Core-Problem</span>{/if}</dd>
           </dl>
         {/if}
         <div class="row actions">
           <button onclick={() => build(d)} disabled={!!d.error || busy(d, 'build')}>{#if busy(d, 'build')}<span class="spin"></span>{/if}Bauen</button>
           {#if d.ota || d.error}
-            <button onclick={() => flash(d)} disabled={!!d.error || !d.latestFirmware || !d.host || busy(d, 'flash')}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}Flashen</button>
+            <button class="flat" onclick={() => flash(d)} disabled={!!d.error || !d.latestFirmware || !d.host || busy(d, 'flash')} title={!d.host ? 'OTA-Adresse fehlt' : ''}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}{d.protected ? '🔒 ' : ''}Flashen</button>
           {:else}
-            <a class="btn flat" href="#/device/{enc(d.name)}" title="Dieses Board kann kein OTA (z. B. zu wenig Flash). Flashen per USB auf der Geräteseite.">OTA nicht möglich – nur USB</a>
+            <span class="muted small" title="Dieses Board kann kein OTA. Flashen per USB im Arbeitsplatz (Reiter Firmware).">nur USB</span>
           {/if}
           <span class="grow"></span>
-          {#if d.project}<a class="btn flat" href="#/editor/{enc(d.project)}">Code</a>{/if}
-          <a class="btn flat" href="#/device/{enc(d.name)}">Details</a>
+          <a class="btn flat" href="#/device/{enc(d.name)}">Öffnen</a>
         </div>
       </div>
     {/each}
@@ -108,18 +136,29 @@
 {/if}
 
 {#if unknown.length}
-  <h2 style="margin-top:28px">Im Netzwerk gefunden <span class="muted small">(ArduinoOTA per mDNS, noch keinem Gerät zugeordnet)</span></h2>
-  <div class="card">
+  <h2 class="sect">Im Netzwerk gefunden <span class="muted small">ArduinoOTA per mDNS, noch keinem Gerät zugeordnet</span></h2>
+  <div class="card found">
     <table>
-      <thead><tr><th>Name</th><th>IP</th><th>Port</th><th>Board</th><th>Passwort</th></tr></thead>
+      <thead><tr><th>Name</th><th>Adresse</th><th>Board</th><th>Passwort</th><th class="act">Übernehmen</th></tr></thead>
       <tbody>
         {#each unknown as f (f.instance)}
           <tr>
-            <td>{f.instance.replace('._arduino._tcp.local', '')}</td>
-            <td>{f.ip ?? '–'}</td>
-            <td>{f.port ?? '–'}</td>
-            <td>{f.txt.board ?? '–'}</td>
+            <td><strong>{label(f)}</strong></td>
+            <td>{addrOf(f) || '–'}{#if f.ip && f.ip !== addrOf(f)} <span class="muted small">({f.ip})</span>{/if}{#if f.port} <span class="muted small">:{f.port}</span>{/if}</td>
+            <td class="mono small">{f.txt.board ?? '–'}</td>
             <td>{f.txt.auth_upload === 'yes' ? 'ja' : 'nein'}</td>
+            <td class="act">
+              <div class="row">
+                <button class="small" onclick={() => adopt(f)}>Als neues Gerät …</button>
+                {#if devices?.length}
+                  <select bind:value={assignTo[f.instance]} title="Adresse in ein vorhandenes Gerät übernehmen">
+                    <option value={undefined}>oder zuordnen zu …</option>
+                    {#each devices.filter((d) => !d.error) as d (d.name)}<option value={d.name}>{d.name}</option>{/each}
+                  </select>
+                  <button class="small flat" disabled={!assignTo[f.instance]} onclick={() => assign(f)}>Zuordnen</button>
+                {/if}
+              </div>
+            </td>
           </tr>
         {/each}
       </tbody>
@@ -129,21 +168,29 @@
 
 <style>
   .head {
-    margin-bottom: 8px;
+    margin-bottom: 12px;
   }
   .head h1 {
     margin: 0;
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
     gap: 16px;
-    margin-top: 8px;
   }
   .dev {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
+  }
+  .dev.prot {
+    border-top: 3px solid var(--warn);
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .name {
     font-size: 16px;
@@ -151,9 +198,27 @@
     color: var(--text);
     word-break: break-all;
   }
+  .ver {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--hover);
+    border-radius: 8px;
+  }
+  .k {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text2);
+  }
+  .v {
+    font-size: 18px;
+    font-weight: 500;
+  }
   dl {
     display: grid;
-    grid-template-columns: 80px 1fr;
+    grid-template-columns: 64px 1fr;
     gap: 4px 10px;
     margin: 0;
   }
@@ -171,5 +236,30 @@
   }
   .empty {
     max-width: 640px;
+  }
+  .sect {
+    margin: 28px 0 10px;
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    flex-wrap: wrap;
+  }
+  .found {
+    padding: 4px 8px;
+    overflow-x: auto;
+  }
+  .found td {
+    vertical-align: middle;
+  }
+  .act {
+    text-align: right;
+  }
+  .act .row {
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+  }
+  .badge.lock {
+    background: color-mix(in srgb, var(--warn) 22%, transparent);
+    color: var(--warn-text);
   }
 </style>

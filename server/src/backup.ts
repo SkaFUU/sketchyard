@@ -1,0 +1,263 @@
+import crypto from 'node:crypto';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import AdmZip from 'adm-zip';
+import YAML from 'yaml';
+import { APP_VERSION, P } from './config.js';
+import { getSettings, getState, installedOf, loadSecrets, saveSettings, setSecret, updateState, yamlTags, type DeviceState, type Settings } from './store.js';
+import { ensureDir, exists, NAME_RE, UserError, writeFileAtomic } from './util.js';
+
+/*
+ * Sicherung als eine ZIP-Datei: Projekte, Gerätedefinitionen, secrets.yaml (wählbar), eigene
+ * Bibliotheks-Kopien, Einstellungen, Gerätezustand und – wählbar – Firmware-Stände.
+ * Nicht dabei: Cores, Werkzeuge, Build-Ordner (werden bei Bedarf neu geladen).
+ * Hauptfall: Umzug PC → Home Assistant.
+ */
+
+export type FirmwareChoice = 'none' | 'flashed' | 'all';
+export interface BackupOptions {
+  secrets: boolean;
+  firmware: FirmwareChoice;
+}
+
+const FORMAT = 'sketchyard-backup';
+const SKIP_DIRS = new Set(['.git', 'build', 'node_modules', '.vscode', '.pio']);
+const SKIP_FILE = /\.(tmp|part)$|\.tmp-\d+/;
+
+async function addTree(zip: AdmZip, abs: string, zipDir: string) {
+  if (!(await exists(abs))) return;
+  for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(e.name) || SKIP_FILE.test(e.name)) continue;
+    const f = path.join(abs, e.name);
+    const z = `${zipDir}/${e.name}`;
+    if (e.isDirectory()) await addTree(zip, f, z);
+    else if (e.isFile()) zip.addFile(z, await fsp.readFile(f));
+  }
+}
+
+export async function createBackup(o: BackupOptions): Promise<{ buffer: Buffer; filename: string }> {
+  // Firmware enthält die eingebauten Werte (WLAN-/OTA-Passwort) → „ohne Secrets“ heißt auch ohne Firmware
+  if (!o.secrets) o = { ...o, firmware: 'none' };
+  const zip = new AdmZip();
+  await addTree(zip, P.projects, 'projects');
+  await addTree(zip, P.devices, 'devices');
+  await addTree(zip, path.join(P.libraries, 'git'), 'libraries/git');
+  await addTree(zip, path.join(P.libraries, 'local'), 'libraries/local');
+  if (await exists(P.settings)) zip.addFile('settings.json', await fsp.readFile(P.settings));
+  zip.addFile('state.json', Buffer.from(JSON.stringify(await getState(), null, 2)));
+  if (o.secrets && (await exists(P.secrets))) zip.addFile('secrets.yaml', await fsp.readFile(P.secrets));
+  if (o.firmware !== 'none' && (await exists(P.firmware))) {
+    const st = await getState();
+    for (const dev of await fsp.readdir(P.firmware)) {
+      const dir = path.join(P.firmware, dev);
+      if (!(await fsp.stat(dir)).isDirectory()) continue;
+      for (const id of await fsp.readdir(dir)) {
+        if (o.firmware === 'flashed' && installedOf(st[dev])?.id !== id) continue;
+        await addTree(zip, path.join(dir, id), `firmware/${dev}/${id}`);
+      }
+    }
+  }
+  const created = new Date();
+  zip.addFile('manifest.json', Buffer.from(JSON.stringify({ format: FORMAT, version: 1, app: APP_VERSION, created: created.toISOString(), secrets: o.secrets, firmware: o.firmware }, null, 2)));
+  const d = created.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+  return { buffer: zip.toBuffer(), filename: `sketchyard-sicherung-${d}${o.secrets ? '' : '-ohne-secrets'}.zip` };
+}
+
+// ---------- Import ----------
+
+export type ItemKind = 'project' | 'device' | 'library' | 'secret' | 'settings' | 'firmware';
+export interface BackupItem {
+  key: string; // kind:name
+  kind: ItemKind;
+  name: string;
+  status: 'new' | 'same' | 'different';
+  detail?: string;
+}
+
+const staged = new Map<string, { zip: AdmZip; at: number }>();
+
+function openZip(buf: Buffer) {
+  let zip: AdmZip;
+  try {
+    zip = new AdmZip(buf);
+  } catch {
+    throw new UserError('Keine gültige ZIP-Datei');
+  }
+  const m = zip.getEntry('manifest.json');
+  const man = m ? (JSON.parse(m.getData().toString('utf8')) as { format?: string; version?: number }) : null;
+  if (man?.format !== FORMAT) throw new UserError('Das ist keine Sketchyard-Sicherung (manifest.json fehlt)');
+  if ((man.version ?? 0) > 1) throw new UserError('Sicherung aus einer neueren Sketchyard-Version – bitte App aktualisieren');
+  for (const e of zip.getEntries()) {
+    const n = e.entryName;
+    if (n.includes('..') || n.startsWith('/') || /^[A-Za-z]:/.test(n) || n.includes('\\')) throw new UserError(`Ungültiger Pfad in der Sicherung: ${n}`);
+  }
+  return { zip, manifest: man as Record<string, unknown> };
+}
+
+const hash = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
+
+/** Inhalt eines Ordners als Name→Hash (für „gleich/anders“). */
+async function dirHashes(abs: string, rel = ''): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!(await exists(abs))) return out;
+  for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(e.name) || SKIP_FILE.test(e.name)) continue;
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) for (const [k, v] of await dirHashes(path.join(abs, e.name), r)) out.set(k, v);
+    else if (e.isFile()) out.set(r, hash(await fsp.readFile(path.join(abs, e.name))));
+  }
+  return out;
+}
+
+/** Einträge der ZIP nach Gruppe (z. B. projects/<name>/…). */
+function groups(zip: AdmZip, prefix: string, depth: number) {
+  const g = new Map<string, Map<string, Buffer>>();
+  for (const e of zip.getEntries()) {
+    if (e.isDirectory || !e.entryName.startsWith(prefix + '/')) continue;
+    const parts = e.entryName.slice(prefix.length + 1).split('/');
+    if (parts.length <= depth) continue;
+    const name = parts.slice(0, depth).join('/');
+    const rest = parts.slice(depth).join('/');
+    if (!g.has(name)) g.set(name, new Map());
+    g.get(name)!.set(rest, e.getData());
+  }
+  return g;
+}
+
+async function compareTree(files: Map<string, Buffer>, abs: string): Promise<BackupItem['status']> {
+  if (!(await exists(abs))) return 'new';
+  const have = await dirHashes(abs);
+  if (have.size !== files.size) return 'different';
+  for (const [k, v] of files) if (have.get(k) !== hash(v)) return 'different';
+  return 'same';
+}
+
+async function analyse(zip: AdmZip): Promise<BackupItem[]> {
+  const items: BackupItem[] = [];
+  for (const [name, files] of groups(zip, 'projects', 1))
+    if (NAME_RE.test(name)) items.push({ key: `project:${name}`, kind: 'project', name, status: await compareTree(files, path.join(P.projects, name)), detail: `${files.size} Dateien` });
+  for (const e of zip.getEntries()) {
+    const m = /^devices\/([^/]+)\.yaml$/.exec(e.entryName);
+    if (!m || !NAME_RE.test(m[1])) continue;
+    const f = path.join(P.devices, `${m[1]}.yaml`);
+    const status = !(await exists(f)) ? 'new' : hash(await fsp.readFile(f)) === hash(e.getData()) ? 'same' : 'different';
+    type Def = { project?: string; protected?: boolean };
+    let def: Def | undefined;
+    try {
+      def = (YAML.parse(e.getData().toString('utf8'), { customTags: yamlTags }) as Def) ?? undefined;
+    } catch {
+      def = undefined; // fehlerhafte Definition: trotzdem übernehmbar, Fehler zeigt dann die Geräteseite
+    }
+    items.push({ key: `device:${m[1]}`, kind: 'device', name: m[1], status, detail: `Projekt ${def?.project ?? '?'}${def?.protected ? ' · geschützt' : ''}` });
+  }
+  for (const kind of ['git', 'local'])
+    for (const [id, files] of groups(zip, `libraries/${kind}`, 1))
+      if (/^[\w.@+-]+$/.test(id) && !id.startsWith('.')) items.push({ key: `library:${kind}/${id}`, kind: 'library', name: `${kind}/${id}`, status: await compareTree(files, path.join(P.libraries, kind, id)) });
+  const se = zip.getEntry('secrets.yaml');
+  if (se) {
+    const theirs = (YAML.parse(se.getData().toString('utf8')) as Record<string, unknown>) ?? {};
+    const mine = await loadSecrets();
+    for (const [k, v] of Object.entries(theirs))
+      items.push({ key: `secret:${k}`, kind: 'secret', name: k, status: !(k in mine) ? 'new' : String(mine[k]) === String(v) ? 'same' : 'different' });
+  }
+  const sj = zip.getEntry('settings.json');
+  if (sj) {
+    const theirs = JSON.parse(sj.getData().toString('utf8')) as Partial<Settings>;
+    const mine = await getSettings();
+    const newUrls = (theirs.indexUrls ?? []).filter((u) => !mine.indexUrls.includes(u));
+    items.push({
+      key: 'settings:main',
+      kind: 'settings',
+      name: 'Einstellungen',
+      status: !(await exists(P.settings)) ? 'new' : newUrls.length || (theirs.mqtt && JSON.stringify(theirs.mqtt) !== JSON.stringify(mine.mqtt)) ? 'different' : 'same',
+      detail: [newUrls.length ? `${newUrls.length} weitere Paket-Indizes` : '', theirs.mqtt ? 'MQTT-Zugang' : ''].filter(Boolean).join(', ') || 'Paket-Indizes',
+    });
+  }
+  for (const [name, files] of groups(zip, 'firmware', 2))
+    if (name.split('/').every((p) => /^[\w-]+$/.test(p))) items.push({ key: `firmware:${name}`, kind: 'firmware', name, status: await compareTree(files, path.join(P.firmware, name)), detail: `${files.size} Dateien` });
+  return items;
+}
+
+export async function stageBackup(buf: Buffer) {
+  const { zip, manifest } = openZip(buf);
+  for (const [k, v] of staged) if (Date.now() - v.at > 3600_000) staged.delete(k);
+  const id = crypto.randomBytes(8).toString('hex');
+  staged.set(id, { zip, at: Date.now() });
+  return { upload: id, manifest, items: await analyse(zip) };
+}
+
+export type Choice = 'import' | 'replace' | 'skip';
+
+/** Standard: neu → übernehmen, gleich → überspringen, anders → überspringen (Anwender wählt „ersetzen“). */
+export const defaultChoice = (i: BackupItem): Choice => (i.status === 'new' ? 'import' : 'skip');
+
+async function writeTree(files: Map<string, Buffer>, abs: string, replace: boolean) {
+  if (replace) await fsp.rm(abs, { recursive: true, force: true });
+  await ensureDir(abs);
+  for (const [rel, data] of files) await writeFileAtomic(path.join(abs, ...rel.split('/')), data);
+}
+
+export async function applyBackup(upload: string, choices: Record<string, Choice>) {
+  const s = staged.get(upload);
+  if (!s) throw new UserError('Hochgeladene Sicherung nicht mehr vorhanden – bitte erneut hochladen');
+  const zip = s.zip;
+  const items = await analyse(zip);
+  const pick = (i: BackupItem) => choices[i.key] ?? defaultChoice(i);
+  const done: string[] = [];
+  const projects = groups(zip, 'projects', 1);
+  const firmware = groups(zip, 'firmware', 2);
+  const libs = { git: groups(zip, 'libraries/git', 1), local: groups(zip, 'libraries/local', 1) };
+  const theirState = JSON.parse(zip.getEntry('state.json')?.getData().toString('utf8') ?? '{}') as Record<string, DeviceState>;
+  // Leeres Ziel (Umzug): secrets.yaml und Einstellungen unverändert übernehmen (mit Kommentaren)
+  const secretItems = items.filter((i) => i.kind === 'secret');
+  if (secretItems.length && !(await exists(P.secrets)) && secretItems.every((i) => pick(i) !== 'skip')) {
+    await writeFileAtomic(P.secrets, zip.getEntry('secrets.yaml')!.getData());
+    await loadSecrets(); // Schwärzung kennt die neuen Werte
+    for (const i of secretItems) done.push(`secret:${i.name}`);
+    items.splice(0, items.length, ...items.filter((i) => i.kind !== 'secret'));
+  }
+  for (const i of items) {
+    const c = pick(i);
+    if (c === 'skip' || (c === 'import' && i.status !== 'new')) continue;
+    const replace = c === 'replace';
+    switch (i.kind) {
+      case 'project':
+        await writeTree(projects.get(i.name)!, path.join(P.projects, i.name), replace);
+        break;
+      case 'device': {
+        await writeFileAtomic(path.join(P.devices, `${i.name}.yaml`), zip.getEntry(`devices/${i.name}.yaml`)!.getData());
+        // Zustand mitnehmen: „zuletzt geflasht“ ist die Grundlage für „Update bereit“ und HA
+        if (theirState[i.name]) await updateState(i.name, (st) => Object.assign(st, theirState[i.name]));
+        break;
+      }
+      case 'library': {
+        const [kind, id] = i.name.split('/') as ['git' | 'local', string];
+        await writeTree(libs[kind].get(id)!, path.join(P.libraries, kind, id), replace);
+        break;
+      }
+      case 'secret': {
+        const theirs = (YAML.parse(zip.getEntry('secrets.yaml')!.getData().toString('utf8')) as Record<string, unknown>) ?? {};
+        await setSecret(i.name, String(theirs[i.name] ?? ''), 'aus Sicherung übernommen');
+        break;
+      }
+      case 'settings': {
+        if (i.status === 'new') {
+          await writeFileAtomic(P.settings, zip.getEntry('settings.json')!.getData());
+          break;
+        }
+        const theirs = JSON.parse(zip.getEntry('settings.json')!.getData().toString('utf8')) as Partial<Settings>;
+        const mine = await getSettings();
+        mine.indexUrls = [...new Set([...mine.indexUrls, ...(theirs.indexUrls ?? [])])];
+        if (replace && theirs.mqtt) mine.mqtt = theirs.mqtt;
+        await saveSettings(mine);
+        break;
+      }
+      case 'firmware':
+        await writeTree(firmware.get(i.name)!, path.join(P.firmware, ...i.name.split('/')), replace);
+        break;
+    }
+    done.push(`${i.kind}:${i.name}${replace ? ' (ersetzt)' : ''}`);
+  }
+  staged.delete(upload);
+  return { done };
+}

@@ -10,7 +10,7 @@
     id: string;
     name: string;
     maintainer?: string;
-    versions: { version: string; boards: number; size: number }[];
+    versions: { version: string; boards: number; size: number; ready?: boolean }[];
   }
   interface Board {
     id: string;
@@ -33,7 +33,15 @@
 
   onMount(() => {
     get<{ cores: CoreGroup[] }>('api/cores')
-      .then((r) => (groups = r.cores))
+      .then((r) => {
+        groups = r.cores;
+        // Vorschlag ohne Version (z. B. aus der Gerätesuche): neueste Version vorwählen
+        // (eine schon geladene Version bevorzugen – sonst wäre erst ein großer Download nötig)
+        if (groupId && !version) {
+          const vs = groups.find((g) => g.id === groupId)?.versions ?? [];
+          version = (vs.find((v) => v.ready) ?? vs[0])?.version ?? '';
+        }
+      })
       .catch((e) => (err = (e as Error).message));
     return onJobFinished((j) => {
       if (j.id === loadJob) {
@@ -145,7 +153,7 @@
       <label class="field">Version (fest für dieses Gerät)
         <select bind:value={version} disabled={!group}>
           {#each group?.versions ?? [] as v (v.version)}
-            <option value={v.version}>{v.version} · {v.boards} Boards · {fmtBytes(v.size)}</option>
+            <option value={v.version}>{v.version} · {v.boards} Boards · {v.ready ? 'geladen' : fmtBytes(v.size)}</option>
           {/each}
         </select>
       </label>

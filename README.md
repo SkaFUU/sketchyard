@@ -3,10 +3,15 @@
 Manage, build and flash your own C++ firmware for Arduino-compatible boards from Home Assistant —
 as convenient as ESPHome, but with plain Arduino code instead of YAML.
 
-> Status: early development (0.1). The core app has flashed real ESP8266, ESP32-C3 and RP2350
-> boards over the air. The Home Assistant app is being tested.
+> Status: early development (0.2). The app runs in Home Assistant and has flashed real ESP8266,
+> ESP32-C3 and RP2350 boards over the air.
 
-- **Home Assistant app** with device overview, editor, build and OTA updates
+- **Home Assistant app** with device overview, workspace (files, code and device side by side),
+  build and OTA updates
+- **Safe for real devices**: protected devices (flash only after typing the name, never from HA),
+  hidden secrets, backup/restore with preview, take over devices found on the network
+- **Project template** with modules (`.h`/`.cpp`), `config.h` and a “new module” helper that shows
+  the change before writing – or start empty, everything stays plain Arduino code
 - **Fixed versions per device**: board core, options and libraries pinned like in PlatformIO
 - **Only what you need**: downloads just the toolchain parts your boards actually use
   (e.g. ESP32 classic: 1.7 GB instead of 7 GB)

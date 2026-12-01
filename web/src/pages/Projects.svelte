@@ -6,6 +6,7 @@
 
   let projects = $state<{ name: string; devices: string[] }[]>([]);
   let newName = $state('');
+  let newTpl = $state<'modules' | 'empty'>('modules');
   let path = $state('');
   let busy = $state(false);
   let result = $state<{ project: string; device?: string; notes: string[] } | null>(null);
@@ -23,7 +24,7 @@
   });
 
   async function create() {
-    if (await tryDo(() => post('api/projects', { name: newName }), `Projekt „${newName}“ angelegt`)) go(`/editor/${enc(newName)}`);
+    if (await tryDo(() => post('api/projects', { name: newName, template: newTpl }), `Projekt „${newName}“ angelegt`)) go(`/editor/${enc(newName)}`);
   }
   // ---------- Import in zwei Schritten: Vorschau, dann übernehmen ----------
   interface OtaField<T> {
@@ -179,9 +180,13 @@
       {/if}
     </div>
     <div class="card stack">
-      <h2>Neues, leeres Projekt</h2>
+      <h2>Neues Projekt</h2>
       <div class="row">
         <input class="grow" bind:value={newName} placeholder="Name (Buchstaben, Ziffern, - und _)" />
+        <select bind:value={newTpl} title="Aufbau des neuen Projekts">
+          <option value="modules">mit Vorlage (Module, Netzwerk + OTA)</option>
+          <option value="empty">leer (nur .ino)</option>
+        </select>
         <button disabled={!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(newName)} onclick={create}>Anlegen</button>
       </div>
     </div>

@@ -1,7 +1,7 @@
 # Sketchyard – Konzept
 
-Stand: 2026-12-01 · Status: Meilenstein 1 umgesetzt und an echten Boards per OTA getestet;
-Meilenstein 2 (HA-App, MQTT) gebaut, Installation in HA steht aus – siehe „Umsetzung …“
+Stand: 2026-12-01 · Status: Meilenstein 1 und 2 umgesetzt, an echten Boards per OTA getestet,
+HA-App 0.1.1 läuft in HA; Meilensteine ab 3 neu geordnet (Bausteine, eigener ArduinoHA-Ersatz)
 
 ## Idee
 
@@ -86,6 +86,65 @@ Passwörter in `secrets.yaml` (wie ESPHome), nie im Projekt-Repo.
 passende Bibliotheken vor, Board und Optionen wählt man aus Listen (wie in der IDE). Eine
 vorhandene `sketch.yaml` wird übernommen.
 
+## Arbeitsplatz und Projektvorlage
+
+**Geteilter Bildschirm** pro Gerät/Projekt, alles auf einer Seite:
+
+```
+┌ Dateien ─┬ Code (Monaco) ───────────────────┬ Gerät ─────────────────┐
+│ Programm │                                  │ [Definition|Parameter| │
+│ config   │                                  │  Bausteine|Bibliotheken]│
+│ Module … │                                  │  Board, Core, OTA …    │
+│ ha       │                                  │  defines als Formular  │
+│ data/    │                                  │  Bausteine als Haken   │
+├──────────┴──────────────────────────────────┴────────────────────────┤
+│ Build-/Flash-Log (einklappbar)            [Bauen] [Flashen]          │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+**Grundsatz: Hilfen sind Angebote, nie Pflicht.** Alles geht auch „roh“ wie in einem normalen
+Editor:
+- Projekt ohne Vorlage anlegen (leer oder nur `.ino`); beliebige Dateien, Ordner, `.ino`-Reiter,
+  Umbenennen, Löschen – die App schreibt keine Struktur vor.
+- Dateibaum umschaltbar: „Module“ (gruppiert) oder „Dateien“ (echte Ordnerstruktur, alles sichtbar).
+- Gerätedefinition als Formular **oder** direkt als YAML bearbeiten (beides immer gleich).
+- `sketchyard_config.h` muss man nicht einbinden; Bausteine sind abwählbar; „Neues Modul“ ist
+  nur eine Abkürzung.
+- Die App ändert Anwender-Code nur auf ausdrücklichen Knopfdruck und zeigt vorher, was sie ändert.
+
+**Projektvorlage** (beim Anlegen, optional – bestehende Sketches bleiben unverändert).
+Aufbau nach gängiger Embedded-Praxis (Module als `.h`/`.cpp`-Paar, wie in PlatformIO-Projekten
+und Profi-Firmware), die App nimmt einem die Schreibarbeit ab:
+
+```
+<projekt>/
+  <projekt>.ino        nur #includes, setup(), loop() – ruft die Module auf
+  src/
+    config.h           Pins, Konstanten, Parameter-Startwerte (Geräte-Werte kommen aus
+                       sketchyard_config.h, erzeugt aus der Definition, nur lesen)
+    <modul>.h / .cpp   je Funktionseinheit ein Modul: Klasse mit begin() und update()
+    ha.h / ha.cpp      HA-Entitäten (mit Baustein `ha`)
+  data/                Dateien fürs Dateisystem
+```
+
+| Regel (Praxis) | Warum | SPS-Vergleich |
+|---|---|---|
+| Ein Modul je Funktionseinheit (Pumpe, Heizkreis, Kommunikation) | klare Schnittstelle, wiederverwendbar | FB |
+| Daten gehören zum Modul (Member statt globale Variablen) | keine versteckten Abhängigkeiten | Instanz-DB |
+| Mehrere Geräte = mehrere Objekte derselben Klasse | einmal schreiben, n-mal nutzen | FB mehrfach instanziert |
+| `update()` blockiert nie, Zeiten über `millis()` | Netzwerk/OTA/Watchdog laufen weiter | Zyklus, TON statt Warten |
+| `loop()` ruft nur die `update()` der Module auf | Ablauf auf einen Blick | OB1 |
+| Gemeinsame Werte nur wo nötig: `extern` in `.h`, eine Definition in `.cpp` | eine Stelle, eindeutig | Global-DB |
+| Konstanten/Pins zentral in `config.h` | Hardware-Änderung an einer Stelle | Symboltabelle |
+
+Warum nicht `.ino`-Reiter: die Arduino-IDE fügt sie zu einer Datei zusammen und erzeugt Prototypen
+automatisch – bequem, aber Reihenfolge-Fehler sind schwer zu verstehen, jede Änderung baut alles
+neu, und Schnittstellen sind unklar. `.h`/`.cpp` ist der Profi-Standard.
+
+**Hilfe in der App:** Knopf „Neues Modul“ legt `.h`/`.cpp` mit Gerüst (Klasse, `begin()`,
+`update()`, Beispiel-Timer) an und trägt `#include`, Objekt und Aufrufe in die `.ino` ein.
+Der Dateibaum zeigt Module als eine Einheit (Header + Code zusammen).
+
 ## Boards, Cores, Bibliotheken: nur was gebraucht wird
 
 Problem in der Arduino IDE: ein Board-Paket bringt Dutzende Boards und alle Toolchains mit,
@@ -167,7 +226,7 @@ Kompilieren geht für alle Boards; „Stufe" betrifft OTA und Geräte-Bibliothek
   einem Klick wieder flashen, ohne neu zu kompilieren.
 - **Notfall im Browser:** [AsyncWebOTA](https://github.com/SkaFUU/AsyncWebOTA) als optionaler Baustein.
 
-## Geräte-Bibliothek „Sketchyard" (optional)
+## Geräte-Bibliothek „Sketchyard" (optional) – Bausteine
 
 ```cpp
 #include <Sketchyard.h>
@@ -177,7 +236,53 @@ void setup() { node.begin(); /* eigene Initialisierung */ }
 void loop()  { node.loop();  /* eigene Logik, nicht blockieren */ }
 ```
 
-Bringt: Netzwerk, OTA, Watchdog, Logs, Statusmeldung (Version, Uptime, Reset-Grund), Pull-OTA.
+Wie bei ESPHome wählt man Standard-Funktionen als **Bausteine** in der Gerätedefinition
+(in der UI als Haken), die App erzeugt daraus die Config, die Bibliothek kompiliert nur die
+gewählten Teile. Der eigene Code bleibt freies C++.
+
+```yaml
+sketchyard:
+  network: { type: ethernet, chip: w5500 }   # oder { type: wifi } mit !secret
+  ota: true        # Push-OTA mit Passwort, Safe-Mode, 30-s-Fenster, Watchdog
+  status: true     # online, Version, Uptime, IP, Reset-Grund, Loop-Zeit → Sketchyard + HA
+  logs: true       # node.log(...) → Serial + MQTT → Live-Log in der App
+  ha: true         # HA-Entitäten per MQTT-Discovery (siehe unten)
+```
+
+| Baustein | Pico/Pico2 (W5500, WLAN) | ESP32 / ESP8266 | Mega + Ethernet | Nano/Uno |
+|---|---|---|---|---|
+| network | ✔ | ✔ | ✔ | – |
+| ota (+ Safe-Mode) | ✔ | ✔ (ESP32 + Rollback) | OTA ja, Safe-Mode nein | – |
+| status, logs | ✔ | ✔ | schlank | – |
+| ha | ✔ | ✔ | wenige Entitäten | – |
+
+**Status an Sketchyard:** über MQTT (Broker ist in HA vorhanden), zusätzlich Version im
+mDNS-TXT-Eintrag. Damit sieht die App „läuft wirklich Version X“ statt nur „zuletzt geflasht“.
+
+**Baustein `ha` – eigener Ersatz für ArduinoHA.** Gleicher Funktionsumfang, aber passend
+eingegliedert (gemeinsame Verbindung, Status, Logs, Safe-Mode) und unter MIT (ArduinoHA ist
+nach unserem Kenntnisstand AGPL – vor dem Bau prüfen; es wird kein Code übernommen).
+Muss alles mitbringen, was man im Code braucht:
+
+- Entitäten: sensor (Zahl/Text), binary_sensor, switch, button, number, select, text, light
+  (an/aus, Helligkeit, Farbe), cover, fan, climate (HVAC), lock, scene, event/device trigger,
+  tag scanner.
+- Je Entität: Name, Icon, device_class, unit, state_class, Genauigkeit, entity_category
+  (Diagnose/Konfiguration), standardmäßig aktiv ja/nein, expire_after, JSON-Attribute,
+  Retain; Senden nur bei Änderung mit „erzwingen“ (z. B. alle 5 min).
+- Befehle aus HA mit Callback; Werte für number/select/switch/text nach Neustart aus dem Broker
+  wiederherstellen bzw. eigenen Startwert setzen und an HA melden (Lehrgeld Vitocal:
+  Parameter-Felder waren nach dem Start leer).
+- Verfügbarkeit über LWT für das Gerät, optional je Entität.
+- Mehrere Unter-Geräte in HA aus einem Sketch (`via_device`).
+- **Umzug ohne Verlust:** `unique_id`/`object_id` frei setzbar, damit z. B. die Vitocal-Entitäten
+  ihre IDs und damit den HA-Verlauf behalten.
+- Sparsam: Discovery-JSON wird gestreamt statt im RAM gebaut (Mega), Entitäten statisch anlegbar.
+- Status-Entitäten (Uptime, Reset-Grund, IP, Version, Safe-Mode, Neustart-Knopf) kommen
+  automatisch aus `status`.
+
+**Code-Schnipsel im Editor** (Sensor, Taster, Relais, Entität anlegen …) ergänzen das als
+Beispiele zum Einfügen – Standard-Funktionen gehören aber in Bausteine, nicht in Kopien.
 
 **Safe-Mode** – ein Absturz nach einem Update darf nie bedeuten, dass man zum Gerät muss:
 
@@ -203,7 +308,8 @@ Watchdog wird während OTA weiter gefüttert. Vorlage: Vitocal-Pico v2 (Diagnose
   Projekte, Gerätedefinitionen, Secrets und Firmware-Stände werden gesichert.
 - Ressourcen: ESP32 ca. 1–3 GB je nach Chip, RP2040 ca. 1 GB → VM-Disk entsprechend.
   Läuft auf amd64 und aarch64 (Raspberry Pi), Toolchains gibt es für beide.
-- Später: ESPHome Native API (Port 6053) in der Geräte-Bibliothek als Alternative zu MQTT.
+- Eigene API bzw. ESPHome Native API: vorerst nicht (Entscheidung 2026-12-01) – MQTT deckt
+  alles ab; nur wenn sich später echter Bedarf zeigt (Betrieb ohne Broker).
   Nicht geplant: Einbau in ESPHome selbst (keine Plugin-Schnittstelle, Fork wäre Dauerpflege,
   ESPHome legt Cores über PlatformIO selbst fest, viele Zielboards fehlen dort).
 
@@ -244,11 +350,12 @@ in den Logs prüfen.
 |---|---|---|
 | 1 | Kern lokal: Gerätedefinition → Profil, Board-/Core-Verwaltung (nur nötige Toolchains), Bibliotheksverwaltung (Registry, Git, ZIP, lokal), Kompilieren, Push-OTA, mDNS-Gerätesuche, Web-UI mit Dashboard, Editor, Build-Log, Flash-Knopf | bestehende Sketches im Browser bauen und flashen, ohne IDE |
 | 2 | HA-App: Dockerfile, Ingress, `/data`, Backup-Regeln, MQTT-Entitäten pro Gerät inkl. Update-Entität | läuft in HA wie ESPHome |
-| 3 | Projekt-Import mit Bibliotheksvorschlag, Git-Verlauf, Firmware-Stände zurückrollen, Core-Updates pro Gerät mit Warnliste | Alltag ohne IDE |
-| 4 | Geräte-Bibliothek RP2040 + W5500 (Safe-Mode, Logs, Pull-OTA); erstes Gerät umstellen | Komfort wie ESPHome-Geräte |
-| 5 | MCP-Server | KI kann bauen und (mit Freigabe) flashen |
-| 6 | ESP32/ESP8266 in Bibliothek, Web-Serial-Erstinstallation, clangd | Stufe 1 komplett |
-| 7 | SAMD / Uno R4, Doku, erstes Release | öffentlich nutzbar |
+| 3 | Alltag sicher: gefundene Geräte übernehmen/zuordnen, geschützte Geräte, Sicherung exportieren/importieren, Secrets verdeckt; Arbeitsplatz mit geteiltem Bildschirm, Projektvorlage, Optik-Durchgang | echte Geräte können in Sketchyard, übersichtlich |
+| 4 | Geräte-Bibliothek Kern: Bausteine network, ota (Safe-Mode), status, logs für Pico/Pico2/Pico W, ESP32, ESP8266; Bausteine als Haken in der UI, Live-Log | Komfort wie ESPHome-Geräte |
+| 5 | Baustein `ha` (eigener ArduinoHA-Ersatz, voller Umfang); Vitocal umstellen mit gleichen unique IDs | erstes echtes Gerät auf Sketchyard |
+| 6 | Projekt-Git-Verlauf, Core-Updates pro Gerät mit Testbuild, Schnipsel-Sammlung, Bibliotheksvorschlag beim Import | Alltag ohne IDE |
+| 7 | MCP-Server | KI kann bauen und (mit Freigabe) flashen |
+| 8 | Web-Serial-Erstinstallation, Pull-OTA, clangd, SAMD/Uno R4, Doku, Release 1.0 | öffentlich nutzbar |
 
 ## Umsetzung Meilenstein 1
 
@@ -291,6 +398,42 @@ Läuft lokal (Windows getestet), `npm run build` + `npm start`, Daten unter
 - **Bitgleiche Builds** offen gelassen: AVR-gcc 7.3 kennt `-ffile-prefix-map` nicht, ESP32 bettet
   das Host-Betriebssystem ein.
 
+## Umsetzung Meilenstein 3 „Alltag sicher“ (0.2.0)
+
+- **Gefundene Geräte übernehmen:** In „Im Netzwerk gefunden“ je Zeile „Als neues Gerät …“
+  (Name, Adresse `name.local` bzw. IP bei JAndrassy-OTA, Port, Board aus dem TXT-Eintrag `board`,
+  Board-Paket aus dem Port, schon geladene Core-Version bevorzugt; Passwort → `secrets.yaml`) oder
+  „zuordnen zu …“ (Adresse/Port in ein vorhandenes Gerät). Es wird nur die Definition angelegt.
+- **Geschützte Geräte** (`protected: true`): Flashen per OTA, USB und Zurückrollen nur aus der
+  Oberfläche nach Eintippen des Gerätenamens; ebenso Schutz aufheben und Gerät löschen. Die Prüfung
+  sitzt in jeder Flash-Aufgabe selbst (`FlashAuth { source: 'ui' | 'mqtt' | 'mcp', confirm }`) –
+  MQTT und später MCP werden immer abgelehnt. In HA hat die Update-Entität kein `command_topic`
+  (Version sichtbar, kein „Installieren“), Titel „geschützt – flashen nur in Sketchyard“.
+- **Zustand „läuft“** getrennt vom letzten Flash-Versuch (`installed` in `state.json`): Ein
+  fehlgeschlagener Flash löscht nicht mehr die Information, welche Version auf dem Gerät läuft.
+- **Sicherung** (Einstellungen): eine ZIP mit Projekten, Gerätedefinitionen, eigenen Bibliotheken,
+  Einstellungen, Gerätezustand; `secrets.yaml` und Firmware wählbar. Ohne Secrets auch ohne Firmware
+  (darin sind WLAN-/OTA-Passwörter eingebaut). Import mit Vorschau je Eintrag (neu/gleich/anders →
+  übernehmen/ersetzen/überspringen); leeres Ziel übernimmt `secrets.yaml` und Einstellungen
+  unverändert. Getestet: Export → leerer Datenordner → Import → identisch.
+- **Secrets verdeckt:** Liste mit `••••`, „zeigen“ je Wert oder alle, ändern/neu/löschen einzeln,
+  YAML-Datei nur auf ausdrücklichen Klick. Bekannte Secret-Werte werden in Logs, Fehlermeldungen
+  und Aufgaben-Ergebnissen durch `••••` ersetzt (Werte ab 5 Zeichen).
+- **Arbeitsplatz** (`#/device/<gerät>`, `#/editor/<projekt>`): Dateien | Code | Gerät-Panel
+  (Definition als Formular oder YAML, Parameter, Bausteine-Platzhalter, Bibliotheken, Firmware mit
+  USB und Zurückrollen), Log unten einklappbar, Breiten/Höhe gemerkt, Bauen/Flashen immer in der
+  Kopfzeile. Schmal (< 900 px): ein Bereich mit Umschalter. In HA ist die Navigation kompakt.
+- **Parameter:** `defines` als Formular (Text, Zahl, Ja/Nein, Secret). OTA-Passwort und -Port der
+  Definition kommen automatisch als `SKETCHYARD_OTA_PASSWORD`/`SKETCHYARD_OTA_PORT` in
+  `sketchyard_config.h` – Sketch und Flashen nutzen dasselbe Passwort.
+- **Projektvorlage:** `.ino` nur mit Includes/Aufrufen, `src/config.h`, Modul `net` (WLAN bzw.
+  W5500 + ArduinoOTA je Board, bis der Baustein kommt) und Beispielmodul `blinker`; WLAN-Zugang
+  wird aus `wifi_ssid`/`wifi_password` vorbelegt. Baut auf Pico2, ESP32 und ESP8266. „Leer“ legt nur
+  eine `.ino` an. **„Neues Modul“** zeigt vorher den Unterschied an der `.ino` (Include, Objekt,
+  `begin()`/`update()`) und schreibt erst auf Knopfdruck. Dateibaum „Module“ (`.h` + `.cpp` als
+  Einheit) oder „Dateien“ (echte Ordner), Umbenennen/Verschieben, Ordner anlegen/löschen.
+  Hinweis: Das Vorlagenmodul heißt `Net`, weil ESP32 3.x schon ein globales `Network` hat.
+
 ## Offene Punkte
 
 - Logs ohne Geräte-Bibliothek: Serial über Netzwerk ist nicht allgemein möglich → nur mit Bibliothek?
@@ -299,9 +442,9 @@ Läuft lokal (Windows getestet), `npm run build` + `npm start`, Daten unter
   Bytes größer/anders (Vitocal: +112 Bytes). `-ffile-prefix-map` erst ab gcc 8 → je Toolchain.
 - Installation über GitHub (App-Repository): Image vorgebaut (GitHub Actions → ghcr.io) statt
   Bauen auf dem HA-Host – beim ersten Release entscheiden.
-- Geräte schützen (z. B. `protected: true` → Flashen nur mit zusätzlicher Bestätigung) für
-  Geräte wie die Heizungssteuerung.
 - ESP32-S2/S3 mit ULP-Code (RISC-V-Koprozessor) könnte zusätzliche Werkzeuge brauchen →
   dann `all_tools: true`; beobachten.
-- Projekt-Import aus HA heraus (Ordner-Pfad gibt es dort nicht) → ZIP/Git; Git-Import der
-  Projekte kommt mit Meilenstein 3.
+- Projekt-Import aus HA heraus (Ordner-Pfad gibt es dort nicht) → ZIP oder Sicherung; Git-Import
+  der Projekte noch offen (mit Projekt-Git-Verlauf, Meilenstein 6).
+- Firmware-Stände enthalten eingebaute Passwörter (WLAN/OTA) – Download-Links nur in der App, nie
+  weitergeben; Sicherung ohne Secrets lässt sie weg.

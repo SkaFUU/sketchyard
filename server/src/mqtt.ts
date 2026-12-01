@@ -4,7 +4,7 @@ import { listFirmware, startBuild } from './build.js';
 import { events as discEvents, status } from './discovery.js';
 import { otaPossible, startFlash } from './flash.js';
 import { jobs, type Job } from './jobs.js';
-import { getSettings, getState, listDevices, loadSecrets } from './store.js';
+import { getSettings, getState, installedOf, listDevices, loadSecrets } from './store.js';
 
 /*
  * MQTT mit Home-Assistant-Discovery. Pro Gerät:
@@ -62,7 +62,7 @@ export const objectId = (name: string) => name.toLowerCase().replace(/[^a-z0-9_]
 const fwLabel = (f?: { version?: string; id: string }) => (f ? `${f.version ?? '?'} (${f.id})` : null);
 
 /** Discovery-Nachrichten eines Geräts (exportiert für Tests). */
-export function discoveryMessages(name: string, info: { board?: string; core?: string; installed?: string | null }, pre = prefix) {
+export function discoveryMessages(name: string, info: { board?: string; core?: string; installed?: string | null; protected?: boolean }, pre = prefix) {
   const id = objectId(name);
   const t = `${BASE}/${id}`;
   const device = { identifiers: [`sketchyard_${id}`], name, manufacturer: 'Sketchyard', model: info.board, sw_version: info.installed ?? undefined };
@@ -79,8 +79,8 @@ export function discoveryMessages(name: string, info: { board?: string; core?: s
         unique_id: `sketchyard_${id}_firmware`,
         object_id: `${id}_firmware`,
         state_topic: `${t}/update`,
-        command_topic: `${t}/update/install`,
-        payload_install: 'install',
+        // Geschützt: ohne command_topic zeigt HA die Version, aber keinen „Installieren“-Knopf
+        ...(info.protected ? { icon: 'mdi:lock' } : { command_topic: `${t}/update/install`, payload_install: 'install' }),
         ...avail,
         device,
       },
@@ -101,7 +101,7 @@ const pub = (topic: string, payload: unknown, retain = true) =>
 async function deviceInfo(name: string) {
   const st = (await getState())[name] ?? {};
   const fw = (await listFirmware(name))[0];
-  const lf = st.lastFlash?.ok ? st.lastFlash : undefined;
+  const lf = installedOf(st);
   return { st, fw, installed: lf ? fwLabel({ version: lf.version, id: lf.id }) : null };
 }
 
@@ -114,7 +114,7 @@ export async function publishAll() {
     const name = d.def!.name;
     now.add(name);
     const info = await deviceInfo(name);
-    for (const m of discoveryMessages(name, { board: d.def!.board.fqbn.split(':')[2], installed: info.installed })) await pub(m.topic, m.payload);
+    for (const m of discoveryMessages(name, { board: d.def!.board.fqbn.split(':')[2], installed: info.installed, protected: !!d.def!.protected })) await pub(m.topic, m.payload);
     await publishState(name);
   }
   for (const gone of known) if (!now.has(gone)) for (const m of discoveryMessages(gone, {})) await pub(m.topic, '');
@@ -131,7 +131,7 @@ export async function publishState(name: string) {
   await pub(`${BASE}/${id}/update`, {
     installed_version: installed,
     latest_version: latest ?? installed,
-    title: `${name}${dev && !otaPossible(dev) ? ' (nur USB)' : ''}`,
+    title: `${name}${dev?.protected ? ' (geschützt – flashen nur in Sketchyard)' : dev && !otaPossible(dev) ? ' (nur USB)' : ''}`,
     release_summary: fw ? `Gebaut ${fw.builtAt.slice(0, 16).replace('T', ' ')} · ${fw.core}` : undefined,
     in_progress: jobs.jobs.some((j) => j.device === name && j.kind === 'flash' && (j.state === 'running' || j.state === 'queued')),
   });
@@ -145,8 +145,9 @@ async function onCommand(topic: string, payload: string) {
   try {
     if (m[2] === 'build' && payload === 'PRESS') startBuild(dev.name);
     else if (m[2] === 'update/install' && payload === 'install') {
+      if (dev.protected) throw new Error('Gerät ist geschützt – Flashen nur in der Sketchyard-Oberfläche');
       if (!otaPossible(dev)) throw new Error('kein OTA für dieses Gerät');
-      startFlash(dev.name);
+      startFlash(dev.name, undefined, { source: 'mqtt' });
     }
     await publishState(dev.name);
   } catch (e) {
@@ -212,7 +213,7 @@ async function publishDevice(name: string) {
   const d = (await listDevices()).find((x) => x.def?.name === name)?.def;
   if (!d) return publishAll();
   const info = await deviceInfo(name);
-  for (const m of discoveryMessages(name, { board: d.board.fqbn.split(':')[2], installed: info.installed })) await pub(m.topic, m.payload);
+  for (const m of discoveryMessages(name, { board: d.board.fqbn.split(':')[2], installed: info.installed, protected: !!d.protected })) await pub(m.topic, m.payload);
   known.add(name);
   await publishState(name);
 }

@@ -32,6 +32,13 @@ export interface Ctx {
 const MAX_LOG = 20000;
 let seq = 0;
 
+/** Ersetzt Secret-Werte in Log-Zeilen und Fehlermeldungen (gesetzt von store.ts). */
+let redactor: (s: string) => string = (s) => s;
+export function setRedactor(fn: (s: string) => string) {
+  redactor = fn;
+}
+export const redact = (s: string) => redactor(s);
+
 class JobManager extends EventEmitter {
   jobs: Job[] = [];
   private locks = new Map<string, Promise<unknown>>();
@@ -65,7 +72,8 @@ class JobManager extends EventEmitter {
     let lastEmit = 0;
     const ctx: Ctx = {
       job,
-      log: (line: string) => {
+      log: (raw: string) => {
+        const line = redactor(raw);
         if (job.log.length < MAX_LOG) job.log.push(line);
         else if (job.log.length === MAX_LOG) job.log.push('… (Log gekürzt)');
         this.emit('log', job.id, line);
@@ -85,11 +93,13 @@ class JobManager extends EventEmitter {
       job.startedAt = Date.now();
       this.emitUpdate(job);
       try {
-        job.result = await fn(ctx);
+        const r = await fn(ctx);
+        // Ergebnis (z. B. Compiler-Meldungen) ebenfalls ohne Secrets
+        job.result = r === undefined ? r : JSON.parse(redactor(JSON.stringify(r)));
         job.state = 'done';
       } catch (e) {
         job.state = 'failed';
-        job.error = (e as Error).message;
+        job.error = redactor((e as Error).message);
         ctx.log(`FEHLER: ${job.error}`);
       } finally {
         job.endedAt = Date.now();

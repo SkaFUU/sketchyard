@@ -8,7 +8,7 @@ import { espota } from './espota.js';
 import { HTTP_OTA_PORT, httpOta } from './httpota.js';
 import { jobs, type Job } from './jobs.js';
 import { ensureCoreDefs, prepareToolset } from './packages.js';
-import { loadDevice, resolveSecrets, updateState, type DeviceDef } from './store.js';
+import { installedOf, loadDevice, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, UserError } from './util.js';
 
 /**
@@ -41,6 +41,24 @@ export function preFlashChecks(def: DeviceDef, fw: FirmwareMeta): string[] {
       `Firmware (${Math.round((fw.binBytes ?? 0) / 1024)} KB) ist größer als der halbe Flash (${Math.round(fw.flashMax / 2048)} KB). ArduinoOTA legt sie dort zwischen – OTA nicht möglich, nur USB.`,
     );
   return problems;
+}
+
+/**
+ * Wer flashen will: „ui“ = Oberfläche (Mensch), „mqtt“ = Home Assistant, „mcp“ = KI-Client (später).
+ * Geschützte Geräte: nur aus der Oberfläche und nur mit eingetipptem Gerätenamen.
+ */
+export type FlashSource = 'ui' | 'mqtt' | 'mcp';
+export interface FlashAuth {
+  source: FlashSource;
+  /** eingetippter Gerätename (Bestätigung für geschützte Geräte) */
+  confirm?: string;
+}
+
+export function checkProtection(def: DeviceDef, auth: FlashAuth) {
+  if (!def.protected) return;
+  if (auth.source !== 'ui')
+    throw new UserError(`„${def.name}“ ist geschützt – Flashen nur in der Sketchyard-Oberfläche nach Eintippen des Gerätenamens (${auth.source === 'mqtt' ? 'nicht aus Home Assistant' : 'nicht über die KI-Schnittstelle'}).`);
+  if ((auth.confirm ?? '').trim() !== def.name) throw new UserError(`„${def.name}“ ist geschützt – zum Flashen den Gerätenamen genau eintippen.`);
 }
 
 export type OtaMethod = 'espota' | 'http' | 'none';
@@ -108,10 +126,11 @@ export async function listSerialPorts(): Promise<SerialPort[]> {
  * Per USB flashen (lokal): arduino-cli upload mit dem Profil des Geräts und der gespeicherten
  * Firmware. Gilt für alle Boards gleich (esptool, avrdude, picotool … kommen aus dem Core).
  */
-export function startUsbFlash(device: string, port: string, fwId?: string): Job {
+export function startUsbFlash(device: string, port: string, fwId: string | undefined, auth: FlashAuth): Job {
   return jobs.start('flash', `USB-Flash ${device}`, { device, lock: ['cli', `flash:${device}`] }, async (ctx) => {
     if (!/^[\w./:\\-]+$/.test(port)) throw new UserError('Ungültige Schnittstelle');
     const def = await loadDevice(device);
+    checkProtection(def, auth);
     const list = await listFirmware(device);
     const fw = fwId ? list.find((f) => f.id === fwId) : list[0];
     if (!fw) throw new UserError('Keine Firmware vorhanden – zuerst bauen');
@@ -133,18 +152,24 @@ export function startUsbFlash(device: string, port: string, fwId?: string): Job 
       },
     });
     if (r.code !== 0) {
-      await updateState(device, (s) => (s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }));
+      await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
       throw new Error('USB-Flash fehlgeschlagen (Log beachten)');
     }
-    await updateState(device, (s) => (s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }));
+    await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
     ctx.log('Flash erfolgreich');
     return { firmware: fw.id };
   });
 }
 
-export function startFlash(device: string, fwId?: string): Job {
+/** Vorab-Prüfung für Aufrufer (API), damit der Fehler direkt kommt statt als fehlgeschlagene Aufgabe. */
+export async function assertFlashAllowed(device: string, auth: FlashAuth) {
+  checkProtection(await loadDevice(device), auth);
+}
+
+export function startFlash(device: string, fwId: string | undefined, auth: FlashAuth): Job {
   return jobs.start('flash', `Flash ${device}`, { device, lock: [`flash:${device}`] }, async (ctx) => {
     const def = await resolveSecrets(await loadDevice(device));
+    checkProtection(def, auth);
     const ota = def.ota ?? {};
     if (!otaPossible(def)) throw new UserError('Für dieses Gerät gibt es kein OTA – nur per USB flashen');
     if (!ota.host) throw new UserError('ota: host fehlt in der Gerätedefinition');
@@ -167,10 +192,10 @@ export function startFlash(device: string, fwId?: string): Job {
       onProgress: (s: number, t: number) => ctx.progress(s, t, 'Übertragen'),
     };
     await (otaMethod(def) === 'http' ? httpOta(opts) : espota(opts)).catch(async (e) => {
-      await updateState(device, (s) => (s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }));
+      await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
       throw e;
     });
-    await updateState(device, (s) => (s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }));
+    await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
     ctx.log('Flash erfolgreich');
     return { firmware: fw.id };
   });

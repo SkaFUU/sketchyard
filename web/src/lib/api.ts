@@ -22,7 +22,7 @@ export const get = <T = any>(u: string) => call<T>('GET', u);
 export const post = <T = any>(u: string, b?: unknown) => call<T>('POST', u, b);
 export const put = <T = any>(u: string, b?: unknown) => call<T>('PUT', u, b);
 export const patch = <T = any>(u: string, b?: unknown) => call<T>('PATCH', u, b);
-export const del = <T = any>(u: string) => call<T>('DELETE', u);
+export const del = <T = any>(u: string, b?: unknown) => call<T>('DELETE', u, b);
 export const enc = encodeURIComponent;
 
 export function fmtBytes(n?: number) {

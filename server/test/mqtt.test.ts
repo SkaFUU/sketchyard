@@ -25,6 +25,11 @@ fs.writeFileSync(
   path.join(data, 'devices', 'heizung-keller.yaml'),
   'name: heizung-keller\nproject: p\nboard:\n  core: esp8266:esp8266@3.1.2\n  fqbn: esp8266:esp8266:nodemcuv2\n  options: {}\nota:\n  method: espota\n  host: ""\n',
 );
+// geschütztes Gerät: in HA sichtbar, aber ohne „Installieren“
+fs.writeFileSync(
+  path.join(data, 'devices', 'dach.yaml'),
+  'name: dach\nproject: p\nprotected: true\nboard:\n  core: esp8266:esp8266@3.1.2\n  fqbn: esp8266:esp8266:nodemcuv2\n  options: {}\nota:\n  host: 127.0.0.1\n',
+);
 for (const [id, v] of [
   ['20261201-120000', '1.0.0'],
   ['20261201-130000', '1.0.1'],
@@ -87,6 +92,17 @@ test('„Installieren“ aus HA startet die Flash-Aufgabe', async () => {
   // ohne OTA-Adresse scheitert der Flash – mit verständlicher Meldung
   assert.equal(j.state, 'failed');
   assert.match(j.error ?? '', /host fehlt/);
+});
+
+test('Geschütztes Gerät: Update-Entität ohne Installieren, Befehl wird abgelehnt', async () => {
+  await waitFor(() => seen.has('homeassistant/update/sketchyard_dach/firmware/config') && seen.has('sketchyard/dach/update'));
+  const upd = JSON.parse(seen.get('homeassistant/update/sketchyard_dach/firmware/config')!);
+  assert.equal(upd.command_topic, undefined);
+  assert.match(JSON.parse(seen.get('sketchyard/dach/update')!).title, /geschützt/);
+  const before = jobs.jobs.filter((j) => j.device === 'dach').length;
+  watcher.publish('sketchyard/dach/update/install', 'install');
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(jobs.jobs.filter((j) => j.device === 'dach').length, before);
 });
 
 test('Gerätenamen mit Bindestrich ergeben gültige IDs', () => {

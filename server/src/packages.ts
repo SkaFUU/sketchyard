@@ -131,7 +131,7 @@ export async function findPlatform(core: string): Promise<Platform> {
 /** Übersicht: alle Cores aus den Indizes, gruppiert, neueste Version zuerst. */
 export async function listCores() {
   const c = await loadIndexes();
-  const groups = new Map<string, { id: string; packager: string; arch: string; name: string; maintainer?: string; indexUrl: string; versions: { version: string; boards: number; size: number }[] }>();
+  const groups = new Map<string, { id: string; packager: string; arch: string; name: string; maintainer?: string; indexUrl: string; versions: { version: string; boards: number; size: number; ready?: boolean }[] }>();
   for (const p of c.platforms) {
     const id = `${p.packager}:${p.arch}`;
     let g = groups.get(id);
@@ -139,7 +139,8 @@ export async function listCores() {
       g = { id, packager: p.packager, arch: p.arch, name: p.name, maintainer: c.packages.get(p.packager)?.maintainer, indexUrl: p.indexUrl, versions: [] };
       groups.set(id, g);
     }
-    g.versions.push({ version: p.version, boards: p.boards.length, size: Number(p.size) || 0 });
+    // ready: Board-Definitionen schon geladen (kein Download nötig) – für Vorschläge
+    g.versions.push({ version: p.version, boards: p.boards.length, size: Number(p.size) || 0, ...((await hasCoreDefs(`${id}@${p.version}`)) ? { ready: true } : {}) });
   }
   const out = [...groups.values()];
   for (const g of out) g.versions.sort((a, b) => compareVersions(b.version, a.version));
