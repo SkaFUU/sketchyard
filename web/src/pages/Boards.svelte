@@ -26,10 +26,12 @@
   let urlsSaved = $state('');
 
   async function load() {
-    ov = await get<Overview>('api/toolchain');
-    const c = await get<{ cores: Group[]; errors: string[] }>('api/cores');
-    groups = c.cores;
-    errors = c.errors;
+    // parallel: die Größen der Toolchains zu zählen dauert beim ersten Mal ein paar Sekunden
+    void get<Overview>('api/toolchain').then((r) => (ov = r));
+    void get<{ cores: Group[]; errors: string[] }>('api/cores').then((c) => {
+      groups = c.cores;
+      errors = c.errors;
+    });
     urls = urlsSaved = (await get<{ indexUrls: string[] }>('api/settings')).indexUrls.join('\n');
   }
   onMount(() => {
@@ -68,6 +70,7 @@
   <div class="card">
     <div class="row"><h2 class="grow">Installiert</h2><span class="muted small">gesamt {fmtBytes(total)} · Download-Cache {fmtBytes(ov?.downloads)}</span></div>
     <p class="muted small">Jede Core-Version liegt einmal da und wird von allen Geräten mit dieser Version geteilt. Geladen werden nur die Werkzeuge, die die verwendeten Boards zum Kompilieren brauchen.</p>
+    {#if !ov}<p class="muted"><span class="spin"></span> Lade …</p>{/if}
     {#if ov && !ov.cores.length}<p class="muted">Noch nichts – wird beim ersten Build eines Geräts automatisch geladen.</p>{/if}
     {#if ov?.cores.length}
       <table>

@@ -437,6 +437,17 @@ export async function servedIndex(file: string) {
 
 // ---------- Toolchain-Übersicht (was ist installiert, wer nutzt es) ----------
 
+/** Installierte Ordner ändern sich nicht mehr → Größe einmal zählen (Ordnername enthält Version + Kennung). */
+const sizeCache = new Map<string, number>();
+async function internalSize(dir: string) {
+  let s = sizeCache.get(dir);
+  if (s === undefined) {
+    s = await dirSize(path.join(ARDUINO.internal, dir));
+    sizeCache.set(dir, s);
+  }
+  return s;
+}
+
 export async function toolchainOverview() {
   const c = await loadIndexes();
   const devices = (await listDevices()).map((d) => d.def).filter((d): d is DeviceDef => !!d);
@@ -460,7 +471,7 @@ export async function toolchainOverview() {
         .filter((p) => p.packager === pl.packager && p.arch === pl.arch)
         .map((p) => p.version)
         .sort((a, b) => compareVersions(b, a))[0];
-      cores.push({ core, dir: d, size: await dirSize(path.join(ARDUINO.internal, d)), devices: devices.filter((x) => x.board.core === core).map((x) => x.name), tools: state[core] ?? [], knownBad: knownBadFor(core), newest });
+      cores.push({ core, dir: d, size: await internalSize(d), devices: devices.filter((x) => x.board.core === core).map((x) => x.name), tools: state[core] ?? [], knownBad: knownBadFor(core), newest });
     }
   }
   for (const t of c.tools.values()) {
@@ -468,10 +479,10 @@ export async function toolchainOverview() {
     for (const d of dirs.filter((x) => x.startsWith(pre) && HASH_RE.test(x.slice(pre.length)))) {
       claimed.add(d);
       const k = toolKey(t);
-      tools.push({ tool: k, dir: d, size: await dirSize(path.join(ARDUINO.internal, d)), usedBy: cores.filter((x) => x.tools.includes(k)).map((x) => x.core) });
+      tools.push({ tool: k, dir: d, size: await internalSize(d), usedBy: cores.filter((x) => x.tools.includes(k)).map((x) => x.core) });
     }
   }
-  for (const d of dirs) if (!claimed.has(d)) libs.push({ dir: d, size: await dirSize(path.join(ARDUINO.internal, d)) });
+  for (const d of dirs) if (!claimed.has(d)) libs.push({ dir: d, size: await internalSize(d) });
   const downloads = await dirSize(ARDUINO.downloads);
   return { cores, tools, other: libs, downloads };
 }
