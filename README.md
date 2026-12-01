@@ -3,8 +3,8 @@
 Manage, build and flash your own C++ firmware for Arduino-compatible boards from Home Assistant —
 as convenient as ESPHome, but with plain Arduino code instead of YAML.
 
-> Status: early development. Milestone 1 (core app, runs locally) is done; the Home Assistant
-> app packaging is next.
+> Status: early development. The core app runs locally and has flashed real ESP8266, ESP32-C3 and
+> RP2350 boards over the air. The Home Assistant app package exists but is not published yet.
 
 - **Home Assistant app** with device overview, editor, build and OTA updates
 - **Fixed versions per device**: board core, options and libraries pinned like in PlatformIO
@@ -15,6 +15,18 @@ as convenient as ESPHome, but with plain Arduino code instead of YAML.
 - **MCP server** (planned) so AI clients can read code, build and — with your permission — flash
 
 Concept (German): [docs/konzept.md](docs/konzept.md)
+
+## Home Assistant app (local install, for testing)
+
+```sh
+npm install
+npm run pack:ha    # → dist-ha/sketchyard
+```
+
+Copy `dist-ha/sketchyard` into the `addons` share of your Home Assistant (Samba or SSH app), then
+reload the app store and install **Sketchyard** under *Local apps*. The image is built on the
+Home Assistant host (amd64 or aarch64). With the Mosquitto broker app, every device shows up as
+MQTT entities (online, firmware update, build button).
 
 ## Run locally (development)
 
@@ -27,7 +39,7 @@ npm start          # http://localhost:6062
 ```
 
 During development: `npm run dev` (server with reload) and `npm run dev:web` (UI with hot reload).
-Tests: `npm test -w server`.
+Tests: `npm test`.
 
 Settings via environment variables:
 

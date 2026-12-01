@@ -1,6 +1,7 @@
 # Sketchyard – Konzept
 
-Stand: 2026-12-01 · Status: Meilenstein 1 (Kern, lokal) umgesetzt – siehe „Umsetzung Meilenstein 1“
+Stand: 2026-12-01 · Status: Meilenstein 1 umgesetzt und an echten Boards per OTA getestet;
+Meilenstein 2 (HA-App, MQTT) gebaut, Installation in HA steht aus – siehe „Umsetzung …“
 
 ## Idee
 
@@ -153,11 +154,15 @@ Kompilieren geht für alle Boards; „Stufe" betrifft OTA und Geräte-Bibliothek
   Funktioniert mit jedem Sketch, der ArduinoOTA eingebaut hat – keine Geräte-Bibliothek nötig.
 - **Pull-OTA (mit Geräte-Bibliothek):** Gerät lädt die `.bin` selbst per HTTP von der App,
   ausgelöst über die HA-Update-Entität. Keine Rückverbindung in den Container nötig.
-- **Erstinstallation:** Download der Firmware (`.uf2` für den Pico per Laufwerk, `.bin` für ESP)
-  und später Flashen über den Browser (Web Serial, wie ESPHome) vom PC, an dem das Board steckt.
+- **Erstinstallation:** Download der Firmware (`.uf2` für den Pico per Laufwerk, `.bin` für ESP),
+  „Per USB flashen (lokal)“ (arduino-cli upload, wenn das Board an dem Rechner steckt, auf dem
+  Sketchyard läuft) und später Flashen über den Browser (Web Serial, wie ESPHome).
 - **Prüfungen vor jedem Flash:** Board-Optionen passen zur Gerätedefinition; neue Firmware kann
-  wieder OTA (bei arduino-pico: Dateisystem > 0). Lehrgeld 2026-11-30: Build mit „no FS" lief,
-  danach kein OTA mehr → USB.
+  wieder OTA: arduino-pico mit Dateisystem, und die Firmware muss hineinpassen (OTA legt sie dort
+  zwischen); ESP32 mit Partitionsschema, das OTA hat. Lehrgeld 2026-11-30: Build mit „no FS" lief,
+  danach kein OTA mehr → USB. Boards ohne OTA (AVR) zeigen „nur USB“ statt eines Flash-Knopfs.
+- **OTA-Anmeldung:** ESP8266, arduino-pico und ESP32 < 3.3.1 mit MD5; ESP32 ab 3.3.1 mit
+  PBKDF2-HMAC-SHA256 (Rückfall auf MD5-Passwort-Hash wie `espota.py`).
 - **Zurückrollen:** die letzten Firmware-Stände pro Gerät bleiben liegen → alten Stand mit
   einem Klick wieder flashen, ohne neu zu kompilieren.
 - **Notfall im Browser:** [AsyncWebOTA](https://github.com/SkaFUU/AsyncWebOTA) als optionaler Baustein.
@@ -267,12 +272,35 @@ Läuft lokal (Windows getestet), `npm run build` + `npm start`, Daten unter
 - **Für Meilenstein 2 (Container):** `tar` mit bzip2/xz (Core-Archive), `ping`, arduino-cli lädt
   die App selbst (Version fest 1.6.0). mDNS braucht `host_network`.
 
+## Umsetzung Meilenstein 2 und Hardwaretest (2026-12-01)
+
+- **Echte Boards per OTA aus der App:** W5500-EVB-Pico2 (arduino-pico 5.6.1), ESP32-C3
+  (ESP32 3.3.12), ESP8266 NodeMCU (3.1.2) – Version erhöhen, falsches Passwort, Gerät aus,
+  Zurückrollen, Flash-Sperre (no FS, zu kleines FS) geprüft. Nano + ENC28J60 und Mega + W5100
+  nur kompiliert. mDNS findet die Geräte und ordnet sie zu.
+- **Import mit Vorschau:** Sketch-Dateien vorausgewählt, Rest abwählbar; OTA-Adresse, Port und
+  Passwort aus `ArduinoOTA.set…`, `#define`s und espota-Aufrufen in Skripten – nur eindeutige
+  Funde, Passwort nur als `!secret`.
+- **HA-App** (`ha-app/sketchyard`, zusammengestellt mit `npm run pack:ha` → `dist-ha/sketchyard`):
+  Debian-Image (die Toolchains sind glibc-Programme), Node 24, arduino-cli fest eingebaut,
+  `host_network`, Ingress (Port 6062), `mqtt:want`, `backup_exclude` für arduino/builds/bin/cores.
+  Keine eigene Anmeldung → in HA nur über Ingress erreichbar.
+- **MQTT-Discovery pro Gerät:** Online, Firmware (Update-Entität: installiert = zuletzt über
+  Sketchyard geflasht, neueste = letzter Build; „Installieren“ startet den OTA-Flash), Knopf Bauen.
+  Zugang automatisch über den Supervisor, lokal über die Einstellungen.
+- **Bitgleiche Builds** offen gelassen: AVR-gcc 7.3 kennt `-ffile-prefix-map` nicht, ESP32 bettet
+  das Host-Betriebssystem ein.
+
 ## Offene Punkte
 
 - Logs ohne Geräte-Bibliothek: Serial über Netzwerk ist nicht allgemein möglich → nur mit Bibliothek?
 - USB am HA-Host (Durchreichen in die Proxmox-VM) zusätzlich zu Web Serial – lohnt sich das?
 - Eingebettete Dateipfade (`__FILE__` in Bibliotheken) machen Firmware je nach Ablageort ein paar
-  Bytes größer/anders (Vitocal: +112 Bytes). Für bitgleiche Builds später `-ffile-prefix-map`?
+  Bytes größer/anders (Vitocal: +112 Bytes). `-ffile-prefix-map` erst ab gcc 8 → je Toolchain.
+- Installation über GitHub (App-Repository): Image vorgebaut (GitHub Actions → ghcr.io) statt
+  Bauen auf dem HA-Host – beim ersten Release entscheiden.
+- Geräte schützen (z. B. `protected: true` → Flashen nur mit zusätzlicher Bestätigung) für
+  Geräte wie die Heizungssteuerung.
 - ESP32-S2/S3 mit ULP-Code (RISC-V-Koprozessor) könnte zusätzliche Werkzeuge brauchen →
   dann `all_tools: true`; beobachten.
 - Projekt-Import aus HA heraus (Ordner-Pfad gibt es dort nicht) → ZIP/Git; Git-Import der
