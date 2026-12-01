@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'dist-ha', 'sketchyard');
@@ -32,3 +33,12 @@ const walk = (d) => {
 };
 walk(out);
 console.log(`HA-App bereit: ${out} (${(size / 1024 / 1024).toFixed(1)} MB, Version ${version})`);
+
+// --release: app/ als Archiv für das GitHub-Release v<version> (Installation über das Repo lädt es)
+if (process.argv.includes('--release')) {
+  const tgz = path.join(root, 'dist-ha', `sketchyard-app-${version}.tar.gz`);
+  fs.rmSync(tgz, { force: true });
+  const r = spawnSync('tar', ['-czf', tgz, '-C', app, '.'], { stdio: 'inherit' });
+  if (r.status !== 0) throw new Error('tar fehlgeschlagen');
+  console.log(`Release-Archiv: ${tgz} (${(fs.statSync(tgz).size / 1024 / 1024).toFixed(1)} MB)`);
+}

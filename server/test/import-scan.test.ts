@@ -49,6 +49,17 @@ test('Widersprüchliche Passwörter: nicht vorschlagen, nachfragen', () => {
   assert.equal(r.password.ambiguous, true);
 });
 
+test('JAndrassy-ArduinoOTA (Mega + W5100): Methode http, Passwort, keine .local-Adresse', () => {
+  const r = detectOta([
+    { file: 'Mega.ino', text: '#define OTA_Hostname "Dach"\n#define OTA_PASSWORD "pw1"\n' },
+    { file: 'Setup.ino', text: 'void s(){ ArduinoOTA.begin(Ethernet.localIP(), OTA_Hostname, OTA_PASSWORD, InternalStorage); }' },
+  ]);
+  assert.equal(r.method, 'http');
+  assert.equal(r.password.value, 'pw1');
+  assert.equal(r.host.value, undefined);
+  assert.ok(r.notes.some((n) => n.includes('IP-Adresse') && n.includes('Dach')));
+});
+
 test('Nichts gefunden', () => {
   const r = detectOta([{ file: 'a.ino', text: 'void setup(){}' }]);
   assert.equal(r.host.value, undefined);

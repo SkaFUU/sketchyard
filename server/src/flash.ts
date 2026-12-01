@@ -5,6 +5,7 @@ import { cli } from './cli.js';
 import { P } from './config.js';
 import { resolveHost } from './discovery.js';
 import { espota } from './espota.js';
+import { HTTP_OTA_PORT, httpOta } from './httpota.js';
 import { jobs, type Job } from './jobs.js';
 import { ensureCoreDefs, prepareToolset } from './packages.js';
 import { loadDevice, resolveSecrets, updateState, type DeviceDef } from './store.js';
@@ -35,12 +36,32 @@ export function preFlashChecks(def: DeviceDef, fw: FirmwareMeta): string[] {
     if (/no_?ota|huge_app|rainmaker_\dMB_no_ota/i.test(ps))
       problems.push(`ESP32: Partitionsschema „${ps}“ hat keinen OTA-Bereich – Flashen nur per USB. Bitte ein Schema mit OTA wählen.`);
   }
+  if (otaMethod(def) === 'http' && fw.flashMax && (fw.binBytes ?? 0) > fw.flashMax / 2)
+    problems.push(
+      `Firmware (${Math.round((fw.binBytes ?? 0) / 1024)} KB) ist größer als der halbe Flash (${Math.round(fw.flashMax / 2048)} KB). ArduinoOTA legt sie dort zwischen – OTA nicht möglich, nur USB.`,
+    );
   return problems;
 }
 
-/** Board-Arten, für die es keinen OTA-Weg gibt (z. B. AVR: zu wenig Flash). */
+export type OtaMethod = 'espota' | 'http' | 'none';
+
+/**
+ * OTA-Weg je Gerät. „espota“: ArduinoOTA von ESP8266/ESP32/arduino-pico. „http“: ArduinoOTA-
+ * Bibliothek von JAndrassy (z. B. Mega + W5100 mit Optiboot). AVR mit 32 KB (Nano/Uno): kein OTA.
+ */
+export function otaMethod(def: DeviceDef): OtaMethod {
+  const m = def.ota?.method;
+  if (m === 'none' || m === 'http') return m;
+  const [packager, arch, board] = def.board.fqbn.split(':');
+  if (arch === 'avr' || arch === 'megaavr') {
+    if ((packager === 'arduino' && /^(mega|megaADK)$/.test(board)) || /^(MegaCore|MightyCore)$/i.test(packager)) return 'http';
+    return 'none';
+  }
+  return 'espota';
+}
+
 export function otaPossible(def: DeviceDef): boolean {
-  return def.ota?.method !== 'none' && !def.board.fqbn.startsWith('arduino:avr:');
+  return otaMethod(def) !== 'none';
 }
 
 export interface SerialPort {
@@ -137,14 +158,15 @@ export function startFlash(device: string, fwId?: string): Job {
     if (!ip) throw new UserError(`${ota.host} nicht auflösbar`);
     const data = await fsp.readFile(path.join(firmwareDir(device), fw.id, 'firmware.bin'));
     ctx.log(`Firmware ${fw.id}${fw.version ? ` (Version ${fw.version})` : ''} → ${ota.host}${ip !== ota.host ? ` (${ip})` : ''}:${port}`);
-    await espota({
+    const opts = {
       host: ip,
       port,
       password: ota.password !== undefined && ota.password !== null ? String(ota.password) : undefined,
       data,
-      log: (s) => ctx.log(s),
-      onProgress: (s, t) => ctx.progress(s, t, 'Übertragen'),
-    }).catch(async (e) => {
+      log: (s: string) => ctx.log(s),
+      onProgress: (s: number, t: number) => ctx.progress(s, t, 'Übertragen'),
+    };
+    await (otaMethod(def) === 'http' ? httpOta(opts) : espota(opts)).catch(async (e) => {
       await updateState(device, (s) => (s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }));
       throw e;
     });
@@ -155,6 +177,7 @@ export function startFlash(device: string, fwId?: string): Job {
 }
 
 export function defaultOtaPort(def: DeviceDef): number {
+  if (otaMethod(def) === 'http') return HTTP_OTA_PORT;
   const [packager, arch] = def.board.fqbn.split(':');
   if (packager === 'rp2040') return 2040;
   if (arch === 'esp32') return 3232;

@@ -3,8 +3,8 @@
 Manage, build and flash your own C++ firmware for Arduino-compatible boards from Home Assistant —
 as convenient as ESPHome, but with plain Arduino code instead of YAML.
 
-> Status: early development. The core app runs locally and has flashed real ESP8266, ESP32-C3 and
-> RP2350 boards over the air. The Home Assistant app package exists but is not published yet.
+> Status: early development (0.1). The core app has flashed real ESP8266, ESP32-C3 and RP2350
+> boards over the air. The Home Assistant app is being tested.
 
 - **Home Assistant app** with device overview, editor, build and OTA updates
 - **Fixed versions per device**: board core, options and libraries pinned like in PlatformIO
@@ -16,17 +16,23 @@ as convenient as ESPHome, but with plain Arduino code instead of YAML.
 
 Concept (German): [docs/konzept.md](docs/konzept.md)
 
-## Home Assistant app (local install, for testing)
+## Install in Home Assistant
+
+[![Add repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FSkaFUU%2Fsketchyard)
+
+Or: *Settings → Apps → App store → ⋮ → Repositories*, add `https://github.com/SkaFUU/sketchyard`,
+then install **Sketchyard**. The image is built on your Home Assistant host (amd64 or aarch64) and
+takes a few minutes. With the Mosquitto broker app, every device shows up as MQTT entities
+(online, firmware update, build button).
+
+### Release (maintainers)
 
 ```sh
-npm install
-npm run pack:ha    # → dist-ha/sketchyard
+npm run pack:release   # → dist-ha/sketchyard-app-<version>.tar.gz
 ```
 
-Copy `dist-ha/sketchyard` into the `addons` share of your Home Assistant (Samba or SSH app), then
-reload the app store and install **Sketchyard** under *Local apps*. The image is built on the
-Home Assistant host (amd64 or aarch64). With the Mosquitto broker app, every device shows up as
-MQTT entities (online, firmware update, build button).
+Tag `v<version>`, attach the archive to the GitHub release. The app's Dockerfile downloads it.
+For a local test install: `npm run pack:ha` and copy `dist-ha/sketchyard` into the `addons` share.
 
 ## Run locally (development)
 

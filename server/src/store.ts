@@ -34,7 +34,7 @@ export interface DeviceDef {
   };
   libraries?: LibSpec[];
   defines?: Record<string, unknown>;
-  ota?: { method?: 'espota' | 'none'; host?: string; port?: number; password?: unknown };
+  ota?: { method?: 'espota' | 'http' | 'none'; host?: string; port?: number; password?: unknown };
 }
 
 export interface DeviceEntry {

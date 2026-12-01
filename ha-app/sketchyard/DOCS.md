@@ -31,6 +31,14 @@ they are downloaded again when needed. Projects, devices, `secrets.yaml` and fir
 ## Supported boards
 
 ESP8266, ESP32 (incl. C3/S3), RP2040/RP2350 (arduino-pico, Pico W and WIZnet W5500 boards).
-AVR boards (Uno, Nano, Mega) can be built, but have no OTA.
+
+Arduino Mega (and other AVR boards with ≥ 64 KB flash) with an Ethernet shield: over the air with the
+[ArduinoOTA library by Juraj Andrassy](https://github.com/JAndrassy/ArduinoOTA)
+(`ArduinoOTA.begin(Ethernet.localIP(), name, password, InternalStorage)`). This needs the Optiboot
+bootloader, and the sketch can use at most half of the flash. Enter the device's IP address.
+Uno/Nano (32 KB) can be built, but are flashed over USB only.
+
+**Devices that move things** (blinds, roofs, heating): a flash restarts the board. Plan updates when
+a restart is safe.
 
 Arduino is a trademark of Arduino SA. Sketchyard is an independent project and not affiliated with Arduino.

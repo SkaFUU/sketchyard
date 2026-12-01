@@ -19,9 +19,16 @@ RUN case "${BUILD_ARCH}" in \
     | tar -xz -C /usr/local/bin arduino-cli \
  && arduino-cli version
 
+# The built app (server + web UI, package files) comes either from app/ next to this file
+# (local install, assembled by tools/pack-ha-app.mjs) or from the GitHub release of this version
+ARG BUILD_VERSION
+ARG APP_URL=https://github.com/SkaFUU/sketchyard/releases/download
+COPY . /tmp/addon
+RUN if [ -f /tmp/addon/app/package.json ]; then mv /tmp/addon/app /app; \
+    else mkdir /app && curl -fsSL "${APP_URL}/v${BUILD_VERSION}/sketchyard-app-${BUILD_VERSION}.tar.gz" | tar -xz -C /app; fi \
+ && rm -rf /tmp/addon
+
 WORKDIR /app
-# app/ is assembled by tools/pack-ha-app.mjs (built server + web UI, package files)
-COPY app/ /app/
 RUN npm ci --omit=dev -w server --no-audit --no-fund && npm cache clean --force
 
 ENV NODE_ENV=production \

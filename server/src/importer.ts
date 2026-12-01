@@ -14,7 +14,7 @@ export interface ImportOptions {
   /** Dateien (relativ, mit /), die nicht übernommen werden */
   exclude?: string[];
   /** OTA-Angaben für das Gerät (aus der Vorschau, ggf. vom Anwender geändert) */
-  ota?: { host?: string; port?: number; password?: string };
+  ota?: { host?: string; port?: number; password?: string; method?: 'http' };
 }
 
 async function sketchRoot(src: string) {
@@ -113,9 +113,11 @@ async function deviceFromSketchYaml(text: string, name: string, notes: string[],
     project: name,
     board: { core, fqbn, options },
     libraries,
-    ota: { method: 'espota', host: ota.host?.trim() ?? '', port: ota.port ?? (fqbn.startsWith('rp2040:') ? 2040 : undefined) },
+    // Methode leer = automatisch je Board (siehe otaMethod); „http“ wenn JAndrassy-ArduinoOTA erkannt
+    ota: { method: ota.method === 'http' ? 'http' : undefined, host: ota.host?.trim() ?? '', port: ota.port ?? (fqbn.startsWith('rp2040:') && ota.method !== 'http' ? 2040 : undefined) },
   };
   if (!def.ota!.port) delete def.ota!.port;
+  if (!def.ota!.method) delete def.ota!.method;
   if (ota.password) {
     // nie im Klartext in der Gerätedefinition: in secrets.yaml, Verweis per !secret
     const key = `${name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase()}_ota`;

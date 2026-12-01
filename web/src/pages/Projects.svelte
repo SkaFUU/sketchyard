@@ -35,7 +35,7 @@
     folder: string;
     files: { path: string; size: number; sketch: boolean }[];
     hasSketchYaml: boolean;
-    ota: { host: OtaField<string>; port: OtaField<number>; password: OtaField<string>; notes: string[] };
+    ota: { host: OtaField<string>; port: OtaField<number>; password: OtaField<string>; method?: 'http'; notes: string[] };
     upload?: string;
   }
   let scan = $state<Scan | null>(null);
@@ -84,7 +84,7 @@
       upload: scan.upload,
       name: impName,
       exclude: scan.files.filter((f) => !take[f.path]).map((f) => f.path),
-      ota: { host: otaHost.trim() || undefined, port: otaPort ? Number(otaPort) : undefined, password: otaPw || undefined },
+      ota: { host: otaHost.trim() || undefined, port: otaPort ? Number(otaPort) : undefined, password: otaPw || undefined, method: scan?.ota.method },
     };
     result = (await tryDo(() => post<{ project: string; device?: string; notes: string[] }>('api/projects/import', body))) ?? null;
     busy = false;

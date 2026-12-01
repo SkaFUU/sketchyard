@@ -1,7 +1,7 @@
 name: Sketchyard
 version: "0.1.0"
 slug: sketchyard
-description: Build plain Arduino C++ sketches and flash them over the air (ESP8266, ESP32, RP2040/RP2350)
+description: Build plain Arduino C++ sketches and flash them over the air (ESP8266, ESP32, RP2040/RP2350, Mega with Ethernet)
 url: https://github.com/SkaFUU/sketchyard
 arch:
   - amd64

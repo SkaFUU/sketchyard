@@ -28,7 +28,7 @@ export interface ImportScan {
   folder: string;
   files: ScanFile[];
   hasSketchYaml: boolean;
-  ota: { host: OtaField<string>; port: OtaField<number>; password: OtaField<string>; notes: string[] };
+  ota: { host: OtaField<string>; port: OtaField<number>; password: OtaField<string>; method?: 'http'; notes: string[] };
 }
 
 /** Gehört die Datei zum Sketch? .ino/.cpp/.c/.h/.hpp im Hauptordner, src/ und data/ vollständig. */
@@ -77,6 +77,7 @@ export function detectOta(texts: { file: string; text: string }[]) {
   const port = new Collector<number>();
   const password = new Collector<string>();
   const notes: string[] = [];
+  let http = false;
 
   // Konstanten aus dem Sketch: #define X "…" / X 123, const char* X = "…", String X = "…"
   const consts = new Map<string, string>();
@@ -93,6 +94,15 @@ export function detectOta(texts: { file: string; text: string }[]) {
       for (const m of text.matchAll(/ArduinoOTA\.setHostname\(\s*("(?:[^"\\]|\\.)*"|\w+)\s*\)/g)) hostname.add(arg(m[1]), file);
       for (const m of text.matchAll(/ArduinoOTA\.setPort\(\s*(\d+|\w+)\s*\)/g)) port.add(Number(/^\d+$/.test(m[1]) ? m[1] : consts.get(m[1])), file);
       if (/ArduinoOTA\.setPasswordHash\(/.test(text)) notes.push(`${file}: OTA-Passwort nur als Hash hinterlegt – Passwort bitte eingeben`);
+      // ArduinoOTA von JAndrassy: begin(ip, name, passwort, InternalStorage) → HTTP-Upload
+      for (const m of text.matchAll(/ArduinoOTA\.begin\(([^;]*)\)\s*;/g)) {
+        const args = splitArgs(m[1]);
+        if (args.length >= 4 && /Storage/.test(args[3])) {
+          http = true;
+          hostname.add(arg(args[1]), file);
+          password.add(arg(args[2]), file);
+        }
+      }
       continue;
     }
     // Skripte: espota-Aufrufe und PowerShell-/Shell-Variablen mit festem Wert
@@ -118,9 +128,40 @@ export function detectOta(texts: { file: string; text: string }[]) {
   const hf = host.field();
   const nf = hostname.field();
   let hostField: OtaField<string> = hf;
-  if (!hf.sources.length && nf.sources.length) hostField = { ...nf, value: nf.value ? `${nf.value}.local` : undefined };
+  if (http) {
+    // JAndrassy-ArduinoOTA beantwortet nur die Gerätesuche, nicht „name.local“ → IP nötig
+    if (!hf.sources.length) notes.push(`ArduinoOTA (JAndrassy, Upload über HTTP Port 65280): bitte die IP-Adresse eintragen (feste DHCP-Reservierung)${nf.value ? `, Name im Sketch: ${nf.value}` : ''}`);
+  } else if (!hf.sources.length && nf.sources.length) hostField = { ...nf, value: nf.value ? `${nf.value}.local` : undefined };
   else if (hf.sources.length && nf.value) notes.push(`Hostname im Sketch: ${nf.value}.local (alternativ zur Adresse aus dem Skript)`);
-  return { host: hostField, port: port.field(), password: password.field(), notes };
+  return { host: hostField, port: port.field(), password: password.field(), method: http ? ('http' as const) : undefined, notes };
+}
+
+/** Argumente eines Aufrufs auf oberster Ebene trennen (Klammern/Strings beachten). */
+function splitArgs(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = '';
+  let q = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      cur += c;
+      if (c === '\\') cur += s[++i] ?? '';
+      else if (c === '"') q = false;
+      continue;
+    }
+    if (c === '"') q = true;
+    else if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (c === ',' && depth === 0) {
+      out.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    cur += c;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
 }
 
 export async function scanFolder(root: string): Promise<ImportScan> {

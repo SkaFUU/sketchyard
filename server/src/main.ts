@@ -156,7 +156,7 @@ app.get<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
 app.post<{ Body: { name: string; project: string; core: string; fqbn: string; options?: Record<string, string>; host?: string; newProject?: boolean } }>('/api/devices', async (req) => {
   const b = req.body;
   if (b.newProject && !(await store.listProjects()).includes(b.project)) await store.createProject(b.project);
-  const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: {}, ota: { method: 'espota', host: b.host ?? '' } };
+  const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: {}, ota: { host: b.host ?? '' } };
   await store.createDevice(def, ` Gerät ${b.name}\n Passwörter als  !secret name  (secrets.yaml), z. B.  password: !secret ota_passwort`);
   return { ok: true };
 });
@@ -289,7 +289,8 @@ app.post<{ Body: ImportOptions & { path?: string; upload?: string } }>('/api/pro
   const done = await jobs.wait(job);
   if (done.state === 'failed') throw new UserError(done.error ?? 'Import fehlgeschlagen');
   return done.result;
-});app.get<{ Params: { p: string } }>('/api/projects/:p/files', async (req) => store.projectFiles(req.params.p));
+});
+app.get<{ Params: { p: string } }>('/api/projects/:p/files', async (req) => store.projectFiles(req.params.p));
 app.get<{ Params: { p: string }; Querystring: { path: string } }>('/api/projects/:p/file', async (req) => ({ content: await store.readProjectFile(req.params.p, req.query.path) }));
 app.put<{ Params: { p: string }; Querystring: { path: string }; Body: { content: string } }>('/api/projects/:p/file', async (req) => {
   await store.writeProjectFile(req.params.p, req.query.path, req.body.content);

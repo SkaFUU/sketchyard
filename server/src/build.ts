@@ -2,6 +2,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { KEEP_FIRMWARE, P } from './config.js';
 import { cli } from './cli.js';
+import { hexToBin } from './httpota.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
@@ -216,6 +217,11 @@ async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashByte
     }
   }
   if (!files.includes('firmware.bin') && !files.includes('firmware.hex')) throw new Error('Build lieferte keine .bin/.hex');
+  // AVR liefert nur .hex – für OTA (ArduinoOTA/JAndrassy) wird die .bin gebraucht
+  if (!files.includes('firmware.bin')) {
+    await fsp.writeFile(path.join(dir, 'firmware.bin'), hexToBin(await fsp.readFile(path.join(dir, 'firmware.hex'), 'utf8')));
+    files.push('firmware.bin');
+  }
   const main = path.join(dir, files.includes('firmware.bin') ? 'firmware.bin' : 'firmware.hex');
   const meta: FirmwareMeta = {
     id,
