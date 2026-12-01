@@ -123,6 +123,8 @@ export function startBuild(device: string): Job {
     const bad = knownBadFor(def.board.core);
     if (bad) ctx.log(`WARNUNG: ${def.board.core} ist als problematisch bekannt – ${bad}`);
     ctx.log(`Gerät ${def.name}: Projekt ${def.project}, ${fqbnFull(def)} (Core ${def.board.core})`);
+    if (def.board.fqbn.startsWith('rp2040:') && /_0$/.test(def.board.options?.flash ?? ''))
+      ctx.log('WARNUNG: Flash-Option ohne Dateisystem – mit dieser Firmware kann das Gerät danach kein OTA mehr. Flashen wird gesperrt.');
     await ensureCoreDefs(def.board.core, ctx);
     await prepareToolset(def, ctx);
     const { sketch, buildPath, libs } = await stage(def, ctx);
@@ -162,6 +164,14 @@ export function startBuild(device: string): Job {
         }
         const g = /Global variables use (\d+) bytes/.exec(line);
         if (g) ramBytes = Number(g[1]);
+        // ESP8266 meldet die Größen in eigenem Format
+        const ef = /Code in flash.*used (\d+) \/ (\d+) bytes/.exec(line);
+        if (ef && flashBytes === undefined) {
+          flashBytes = Number(ef[1]);
+          flashMax = Number(ef[2]);
+        }
+        const er = /Variables and constants in RAM.*used (\d+) \//.exec(line);
+        if (er && ramBytes === undefined) ramBytes = Number(er[1]);
         ctx.log(line.split(prefix).join(''));
       },
     });

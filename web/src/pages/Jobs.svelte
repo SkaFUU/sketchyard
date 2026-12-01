@@ -1,0 +1,65 @@
+<script lang="ts">
+  import { live } from '../lib/live.svelte';
+  import { fmtTime } from '../lib/api';
+  import JobLog from '../components/JobLog.svelte';
+
+  let { id }: { id?: string } = $props();
+  const label: Record<string, string> = { queued: 'wartet', running: 'läuft', done: 'fertig', failed: 'Fehler' };
+</script>
+
+<h1>Aufgaben</h1>
+<p class="muted small">Downloads, Builds und Flash-Vorgänge laufen im Server – auch wenn der Browser zu ist.</p>
+<div class="cols">
+  <div class="card list">
+    {#if !live.jobs.length}<p class="muted">Keine.</p>{/if}
+    {#each live.jobs as j (j.id)}
+      <a class="job" class:active={j.id === id} href="#/jobs/{j.id}">
+        <span class="badge {j.state === 'done' ? 'ok' : j.state === 'failed' ? 'err' : 'info'}">{label[j.state]}</span>
+        <span class="t">{j.title}</span>
+        <span class="muted small">{fmtTime(j.createdAt)}</span>
+      </a>
+    {/each}
+  </div>
+  <div>
+    {#if id}
+      {#key id}<JobLog jobId={id} height="calc(100vh - 200px)" />{/key}
+    {:else}
+      <p class="muted">Aufgabe links wählen.</p>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .cols {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .list {
+    padding: 6px;
+    max-height: calc(100vh - 160px);
+    overflow: auto;
+  }
+  .job {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 7px 8px;
+    border-radius: 6px;
+    color: var(--text);
+  }
+  .job:hover {
+    background: var(--hover);
+    text-decoration: none;
+  }
+  .job.active {
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  .t {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

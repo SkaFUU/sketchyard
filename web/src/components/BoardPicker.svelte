@@ -1,0 +1,217 @@
+<script lang="ts">
+  import { get, post, enc, fmtBytes } from '../lib/api';
+  import { live, onJobFinished } from '../lib/live.svelte';
+  import { onMount } from 'svelte';
+  import type { BoardValue } from '../lib/types';
+
+  let { value = $bindable() }: { value: BoardValue } = $props();
+
+  interface CoreGroup {
+    id: string;
+    name: string;
+    maintainer?: string;
+    versions: { version: string; boards: number; size: number }[];
+  }
+  interface Board {
+    id: string;
+    name: string;
+    menus: { id: string; label: string; options: { id: string; label: string }[] }[];
+  }
+
+  let groups = $state<CoreGroup[]>([]);
+  let groupId = $state(value?.core?.split('@')[0] ?? '');
+  let version = $state(value?.core?.split('@')[1] ?? '');
+  let filter = $state('');
+  let boards = $state<Board[] | null>(null);
+  let notReady = $state<{ size: number } | null>(null);
+  let loadJob = $state<string | null>(null);
+  let boardFilter = $state('');
+  let boardId = $state(value?.fqbn?.split(':')[2] ?? '');
+  let options = $state<Record<string, string>>({ ...(value?.options ?? {}) });
+  let knownBad = $state<string | undefined>();
+  let err = $state('');
+
+  onMount(() => {
+    get<{ cores: CoreGroup[] }>('api/cores')
+      .then((r) => (groups = r.cores))
+      .catch((e) => (err = (e as Error).message));
+    return onJobFinished((j) => {
+      if (j.id === loadJob) {
+        loadJob = null;
+        if (j.state === 'failed') err = j.error ?? 'Laden fehlgeschlagen';
+        else void loadBoards();
+      }
+    });
+  });
+
+  const group = $derived(groups.find((g) => g.id === groupId));
+  const shownGroups = $derived(groups.filter((g) => !filter || `${g.name} ${g.id} ${g.maintainer ?? ''}`.toLowerCase().includes(filter.toLowerCase())));
+  const core = $derived(groupId && version ? `${groupId}@${version}` : '');
+  const board = $derived(boards?.find((b) => b.id === boardId));
+  const shownBoards = $derived((boards ?? []).filter((b) => !boardFilter || `${b.name} ${b.id}`.toLowerCase().includes(boardFilter.toLowerCase())));
+  const job = $derived(live.jobs.find((j) => j.id === loadJob));
+  const pct = $derived(job?.progress?.total ? (100 * job.progress.done) / job.progress.total : 0);
+
+  function pickGroup(id: string) {
+    groupId = id;
+    version = groups.find((g) => g.id === id)?.versions[0]?.version ?? '';
+    boardId = '';
+    options = {};
+  }
+
+  async function loadBoards() {
+    boards = null;
+    notReady = null;
+    err = '';
+    if (!core) return;
+    try {
+      const r = await get<{ ready: boolean; size?: number; boards?: Board[]; knownBad?: string }>(`api/cores/${enc(core)}/boards`);
+      if (!r.ready) {
+        // Erst auf Knopfdruck laden – sonst startet jedes Durchklicken einen großen Download
+        notReady = { size: r.size ?? 0 };
+        const running = live.jobs.find((j) => j.kind === 'core' && j.title === `Core ${core} laden` && (j.state === 'running' || j.state === 'queued'));
+        if (running) loadJob = running.id;
+        return;
+      }
+      boards = r.boards!;
+      knownBad = r.knownBad;
+      if (boardId && !boards.some((b) => b.id === boardId)) boardId = '';
+    } catch (e) {
+      err = (e as Error).message;
+    }
+  }
+
+  async function startLoad() {
+    try {
+      loadJob = (await post<{ job: string }>(`api/cores/${enc(core)}/defs`)).job;
+    } catch (e) {
+      err = (e as Error).message;
+    }
+  }
+
+  $effect(() => {
+    void core;
+    void loadBoards();
+  });
+
+  /** arduino-pico: „no FS“ ist die erste Option – damit geht danach kein OTA mehr. Erste Option MIT Dateisystem vorwählen. */
+  const isPico = $derived(groupId === 'rp2040:rp2040');
+  function defaultOption(m: Board['menus'][number]) {
+    if (isPico && m.id === 'flash') return m.options.find((o) => !/_0$/.test(o.id))?.id ?? m.options[0].id;
+    return m.options[0].id;
+  }
+  const noFs = $derived(isPico && /_0$/.test(value?.options?.flash ?? ''));
+
+  // Optionen auf gültige Werte bringen, Wert nach außen geben
+  $effect(() => {
+    if (!board) {
+      value = { core, fqbn: '', options: {} };
+      return;
+    }
+    const o: Record<string, string> = {};
+    for (const m of board.menus) {
+      const cur = options[m.id];
+      o[m.id] = m.options.some((x) => x.id === cur) ? cur : defaultOption(m);
+      if (options[m.id] !== o[m.id]) options[m.id] = o[m.id];
+    }
+    value = { core, fqbn: `${groupId}:${boardId}`, options: o };
+  });
+</script>
+
+<div class="picker stack">
+  {#if err}<div class="notice err">{err}</div>{/if}
+  <div class="cols">
+    <div>
+      <label class="field">Board-Paket (Core)
+        <input placeholder="suchen …" bind:value={filter} />
+      </label>
+      <select size="7" class="list" value={groupId} onchange={(e) => pickGroup((e.target as HTMLSelectElement).value)}>
+        {#each shownGroups as g (g.id)}
+          <option value={g.id}>{g.name} ({g.id})</option>
+        {/each}
+      </select>
+    </div>
+    <div>
+      <label class="field">Version (fest für dieses Gerät)
+        <select bind:value={version} disabled={!group}>
+          {#each group?.versions ?? [] as v (v.version)}
+            <option value={v.version}>{v.version} · {v.boards} Boards · {fmtBytes(v.size)}</option>
+          {/each}
+        </select>
+      </label>
+      {#if knownBad}<div class="notice small" style="margin-top:8px">⚠ Bekannt problematisch: {knownBad}</div>{/if}
+    </div>
+  </div>
+
+  {#if core && notReady}
+    <div class="notice info small">
+      {#if loadJob}
+        Core {core} wird geladen ({fmtBytes(notReady.size)}). Läuft im Hintergrund weiter, auch wenn du die Seite verlässt.
+        <div class="bar" style="margin-top:6px"><div style="width:{pct}%"></div></div>
+      {:else}
+        <div class="row">
+          <span class="grow">Für die Board-Liste wird der Core {core} geladen ({fmtBytes(notReady.size)}). Er wird später zum Kompilieren wiederverwendet; die großen Compiler kommen erst beim ersten Build – und nur die, die das Board braucht.</span>
+          <button onclick={startLoad}>Laden</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+
+  {#if boards}
+    <div class="cols">
+      <div>
+        <label class="field">Board
+          <input placeholder="suchen …" bind:value={boardFilter} />
+        </label>
+        <select size="8" class="list" bind:value={boardId}>
+          {#each shownBoards as b (b.id)}
+            <option value={b.id}>{b.name}</option>
+          {/each}
+        </select>
+      </div>
+      <div class="opts">
+        {#if board}
+          <div class="muted small">FQBN: <code>{groupId}:{boardId}</code></div>
+          {#each board.menus as m (m.id)}
+            <label class="field">{m.label}
+              <!-- keine bind:value – sonst übernimmt Svelte die erste Option, bevor die sichere Vorgabe greift -->
+              <select value={value.options[m.id]} onchange={(e) => (options[m.id] = (e.target as HTMLSelectElement).value)}>
+                {#each m.options as o (o.id)}
+                  <option value={o.id}>{o.label}</option>
+                {/each}
+              </select>
+            </label>
+          {/each}
+        {:else}
+          <div class="muted">Board wählen</div>
+        {/if}
+      </div>
+    </div>
+    {#if noFs}<div class="notice err small">Ohne Dateisystem (no FS) kann das Gerät nach dem Flashen kein OTA mehr – dann geht es nur noch per USB. Sketchyard sperrt das Flashen solcher Firmware.</div>{/if}
+  {/if}
+</div>
+
+<style>
+  .cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .list {
+    width: 100%;
+    margin-top: 6px;
+  }
+  .opts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 340px;
+    overflow: auto;
+    padding-right: 4px;
+  }
+  @media (max-width: 800px) {
+    .cols {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

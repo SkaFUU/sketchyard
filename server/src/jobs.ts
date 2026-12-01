@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 
 /**
  * Hintergrund-Aufgaben (Downloads, Builds, Flashen). Sie laufen im Server weiter, auch wenn der
@@ -116,6 +118,32 @@ class JobManager extends EventEmitter {
 
   private emitUpdate(job: Job) {
     this.emit('update', job);
+    if (job.state === 'done' || job.state === 'failed') this.scheduleSave();
+  }
+
+  // ---- Fertige Aufgaben samt Log überstehen einen Neustart ----
+  private file: string | null = null;
+  private saveTimer: NodeJS.Timeout | null = null;
+
+  persistTo(file: string) {
+    this.file = file;
+    try {
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as Job[];
+      this.jobs.push(...saved.filter((j) => j.state === 'done' || j.state === 'failed'));
+    } catch {
+      /* noch keine */
+    }
+  }
+
+  private scheduleSave() {
+    if (!this.file || this.saveTimer) return;
+    this.saveTimer = setTimeout(async () => {
+      this.saveTimer = null;
+      const keep = this.jobs.filter((j) => j.state === 'done' || j.state === 'failed').slice(0, 40).map((j) => ({ ...j, log: j.log.slice(-3000) }));
+      const tmp = `${this.file}.tmp`;
+      await fsp.writeFile(tmp, JSON.stringify(keep));
+      await fsp.rename(tmp, this.file!);
+    }, 1000);
   }
 
   private prune() {

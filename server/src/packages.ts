@@ -143,7 +143,8 @@ export async function listCores() {
   }
   const out = [...groups.values()];
   for (const g of out) g.versions.sort((a, b) => compareVersions(b.version, a.version));
-  return { cores: out.sort((a, b) => a.name.localeCompare(b.name)), errors: c.errors };
+  const dep = (n: string) => (/deprecated/i.test(n) ? 1 : 0);
+  return { cores: out.sort((a, b) => dep(a.name) - dep(b.name) || a.name.localeCompare(b.name)), errors: c.errors };
 }
 
 export function knownBadFor(core: string): string | undefined {
@@ -288,6 +289,9 @@ async function boardProps(core: string, boardId: string, options: Record<string,
   return props;
 }
 
+/** Kennung am Ende der arduino-cli-Ordnernamen; bei langen Namen gekürzt (z. B. 13 Zeichen). */
+const HASH_RE = /^[0-9a-f]{6,16}$/;
+
 const BUILTIN_TOOLS = new Set(['ctags', 'serial-discovery', 'mdns-discovery', 'dfu-discovery', 'serial-monitor', 'arduino-preprocessor']);
 
 /**
@@ -364,7 +368,7 @@ export async function installedCoreDirs(core: string): Promise<string[]> {
   const { packager, arch, version } = parseCore(core);
   const pre = `${packager}_${arch}_${version}_`;
   try {
-    return (await fsp.readdir(ARDUINO.internal)).filter((n) => n.startsWith(pre) && /^[0-9a-f]{16}$/.test(n.slice(pre.length)));
+    return (await fsp.readdir(ARDUINO.internal)).filter((n) => n.startsWith(pre) && HASH_RE.test(n.slice(pre.length)));
   } catch {
     return [];
   }
@@ -449,7 +453,7 @@ export async function toolchainOverview() {
   const claimed = new Set<string>();
   for (const pl of c.platforms) {
     const pre = `${pl.packager}_${pl.arch}_${pl.version}_`;
-    for (const d of dirs.filter((x) => x.startsWith(pre) && /^[0-9a-f]{16}$/.test(x.slice(pre.length)))) {
+    for (const d of dirs.filter((x) => x.startsWith(pre) && HASH_RE.test(x.slice(pre.length)))) {
       const core = `${pl.packager}:${pl.arch}@${pl.version}`;
       claimed.add(d);
       const newest = c.platforms
@@ -461,7 +465,7 @@ export async function toolchainOverview() {
   }
   for (const t of c.tools.values()) {
     const pre = `${t.packager}_${t.name}_${t.version}_`;
-    for (const d of dirs.filter((x) => x.startsWith(pre) && /^[0-9a-f]{16}$/.test(x.slice(pre.length)))) {
+    for (const d of dirs.filter((x) => x.startsWith(pre) && HASH_RE.test(x.slice(pre.length)))) {
       claimed.add(d);
       const k = toolKey(t);
       tools.push({ tool: k, dir: d, size: await dirSize(path.join(ARDUINO.internal, d)), usedBy: cores.filter((x) => x.tools.includes(k)).map((x) => x.core) });
@@ -489,14 +493,22 @@ export async function removeCore(core: string) {
   } catch {
     /* nicht mehr im Index */
   }
-  // verwaiste Werkzeuge
+  await removeOrphanTools();
+}
+
+/** Werkzeuge entfernen, die kein installierter Core mehr braucht (inkl. Download-Archiv). */
+export async function removeOrphanTools(): Promise<number> {
+  const state = await readJson<ToolsetState>(toolsetFile(), {});
   const stillUsed = new Set(Object.values(state).flat());
   const ov = await toolchainOverview();
   const c = await loadIndexes();
+  let freed = 0;
   for (const t of ov.tools) {
     if (stillUsed.has(t.tool)) continue;
+    freed += t.size;
     await fsp.rm(path.join(ARDUINO.internal, t.dir), { recursive: true, force: true });
     const rel = c.tools.get(t.tool);
     for (const s of rel?.systems ?? []) await fsp.rm(path.join(ARDUINO.downloads, 'packages', s.archiveFileName), { force: true });
   }
+  return freed;
 }

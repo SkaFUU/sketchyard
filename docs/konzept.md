@@ -1,6 +1,6 @@
 # Sketchyard – Konzept
 
-Stand: 2026-12-01 · Status: Entwurf, noch kein Code
+Stand: 2026-12-01 · Status: Meilenstein 1 (Kern, lokal) umgesetzt – siehe „Umsetzung Meilenstein 1“
 
 ## Idee
 
@@ -104,6 +104,35 @@ man nutzt eines, und jedes Update trifft alle Geräte gleichzeitig.
   + W5500) und vor dem Update warnen.
 - **Eigene Bibliotheken** (Forks, eigene Libs) als ZIP, Git oder Ordner – gleichberechtigt mit
   der Registry, ebenfalls versioniert.
+
+**So ist es umgesetzt (Meilenstein 1):** arduino-cli installiert über Profile jede Core-Version
+in einen gemeinsamen Cache, lädt aber immer *alle* Werkzeuge eines Cores. Die App liefert
+arduino-cli deshalb einen eigenen Paket-Index aus (`http://127.0.0.1:<port>/pkgindex/…`), in dem
+der Core nur die Werkzeuge verlangt, die beim Kompilieren des gewählten Boards vorkommen. Welche
+das sind, liest die App universell aus `platform.txt` + `boards.txt` (Platzhalter
+`{runtime.tools.X.path}` in den Build-Rezepten, mit den gewählten Board-Optionen aufgelöst) –
+ohne Regeln pro Hersteller. Unklar → alle Werkzeuge; Notschalter pro Gerät `board.all_tools: true`.
+
+| Board | Werkzeuge geladen | Platz |
+|---|---|---|
+| W5500-EVB-Pico2 (ARM) | 3 von 7 (ohne RISC-V-Compiler, openocd …) | |
+| Pico2 mit `arch=riscv` | 3 von 7 (automatisch RISC-V statt ARM) | |
+| ESP32 klassisch | 3 von 18 (Xtensa + nur ESP32-Libs) | 1,66 GB statt 7,0 GB (IDE) |
+| ESP32-C3 | 3 von 18 (RISC-V + nur C3-Libs) | |
+| ESP8266 | 2 von 4 | |
+| Arduino Mega | 1 von 3 | |
+
+Erkenntnisse aus Tests mit arduino-cli 1.6.0, die die Lösung bestimmen:
+- Die Index-URL fließt in den Ordnernamen des Cores ein → **URL pro Core-Version fest**, also
+  auch der **Port der App fest** (6062). Andere URL = Core wird neu installiert.
+- Werkzeuge werden nur zusammen mit dem Core installiert. Braucht ein weiteres Gerät mehr
+  Werkzeuge, löscht die App den Core-Ordner; arduino-cli richtet ihn beim nächsten Build aus dem
+  Download-Cache neu ein und holt die fehlenden Werkzeuge.
+- `file://`-Index-URLs gehen in Profilen nicht, nur http(s).
+- arduino-cli kürzt bei langen Werkzeugnamen die Kennung im Ordnernamen.
+- Downloads laufen als Hintergrund-Aufgabe im Server und werden nach Abbruch fortgesetzt –
+  Browser zu heißt nicht Download weg. Die Board-Liste eines Cores wird erst auf Knopfdruck
+  geladen (Größe wird angezeigt), damit Durchklicken nicht mehrere 100-MB-Downloads auslöst.
 
 ## Unterstützte Boards (Stufen)
 
@@ -216,8 +245,35 @@ in den Logs prüfen.
 | 6 | ESP32/ESP8266 in Bibliothek, Web-Serial-Erstinstallation, clangd | Stufe 1 komplett |
 | 7 | SAMD / Uno R4, Doku, erstes Release | öffentlich nutzbar |
 
+## Umsetzung Meilenstein 1
+
+Läuft lokal (Windows getestet), `npm run build` + `npm start`, Daten unter
+`SKETCHYARD_DATA` (Windows: `%LOCALAPPDATA%\Sketchyard`, HA später `/data`).
+
+- **Aufbau:** `server/` (TypeScript, Fastify), `web/` (Svelte 5, Vite, Monaco lokal gebündelt).
+  Relative URLs + Hash-Navigation → läuft ohne Änderung hinter HA-Ingress.
+- **Datenordner:** `projects/`, `devices/*.yaml`, `secrets.yaml`, `libraries/{git,local}/<name>@<version>`,
+  `firmware/<gerät>/<zeit>/`, `builds/<gerät>/` (Build-Kopie + Cache), `arduino/` (eigene
+  arduino-cli-Konfiguration, Cores, Werkzeuge), `bin/arduino-cli`.
+- **Build:** pro Gerät eine Kopie des Projekts mit erzeugtem `sketch.yaml` (Profil) und
+  `sketchyard_config.h` (defines, Secrets aufgelöst) – der Projektordner bleibt sauber, mehrere
+  Geräte am selben Projekt stören sich nicht. Fehler mit Datei/Zeile zeigen auf die Projektdateien.
+- **Firmware-Stände:** die letzten 5 bleiben, der zuletzt geflashte immer.
+- **Flashen:** espota eigen in Node umgesetzt (kein Python nötig), mit Passwort. Vor jedem Flash:
+  Firmware mit den aktuellen Board-Optionen gebaut? arduino-pico: Dateisystem > 0? Sonst gesperrt.
+  Neue Pico-Geräte bekommen automatisch die erste Flash-Option *mit* Dateisystem.
+- **Import:** Sketch-Ordner oder ZIP als Kopie; eine vorhandene `sketch.yaml` wird zur
+  Gerätedefinition, `dir:`-Bibliotheken werden als feste Kopie übernommen.
+- **Für Meilenstein 2 (Container):** `tar` mit bzip2/xz (Core-Archive), `ping`, arduino-cli lädt
+  die App selbst (Version fest 1.6.0). mDNS braucht `host_network`.
+
 ## Offene Punkte
 
 - Logs ohne Geräte-Bibliothek: Serial über Netzwerk ist nicht allgemein möglich → nur mit Bibliothek?
-- Wie viele Firmware-Stände pro Gerät aufbewahren (Vorschlag: 5)?
 - USB am HA-Host (Durchreichen in die Proxmox-VM) zusätzlich zu Web Serial – lohnt sich das?
+- Eingebettete Dateipfade (`__FILE__` in Bibliotheken) machen Firmware je nach Ablageort ein paar
+  Bytes größer/anders (Vitocal: +112 Bytes). Für bitgleiche Builds später `-ffile-prefix-map`?
+- ESP32-S2/S3 mit ULP-Code (RISC-V-Koprozessor) könnte zusätzliche Werkzeuge brauchen →
+  dann `all_tools: true`; beobachten.
+- Projekt-Import aus HA heraus (Ordner-Pfad gibt es dort nicht) → ZIP/Git; Git-Import der
+  Projekte kommt mit Meilenstein 3.

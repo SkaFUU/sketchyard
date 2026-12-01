@@ -104,7 +104,12 @@ export async function espota(o: OtaOptions): Promise<void> {
       o.onProgress?.(Math.min(off + CHUNK, o.data.length), o.data.length);
     }
     log('Übertragen, Gerät prüft und startet neu …');
-    await Promise.race([done, new Promise((_, rej) => setTimeout(() => rej(new Error('Keine Bestätigung vom Gerät innerhalb 60 s')), 60000))]);
+    let to: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([done, new Promise((_, rej) => (to = setTimeout(() => rej(new Error('Keine Bestätigung vom Gerät innerhalb 60 s')), 60000)))]);
+    } finally {
+      clearTimeout(to);
+    }
     conn.end();
     log('Gerät hat „OK“ gemeldet');
   } finally {

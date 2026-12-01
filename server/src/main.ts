@@ -113,7 +113,8 @@ async function deviceSummary(e: store.DeviceEntry) {
     lastBuild: st.lastBuild,
     lastFlash: st.lastFlash,
     latestFirmware: fw ? { id: fw.id, version: fw.version, builtAt: fw.builtAt } : undefined,
-    updateDue: !!fw && st.lastFlash?.id !== fw.id,
+    // nur wenn Sketchyard schon geflasht hat – sonst ist unbekannt, was auf dem Gerät läuft
+    updateDue: !!fw && !!st.lastFlash?.ok && st.lastFlash.id !== fw.id,
     knownBad: d ? pk.knownBadFor(d.board.core) : undefined,
     running: jobs.jobs.filter((j) => j.device === name && (j.state === 'running' || j.state === 'queued')).map((j) => ({ id: j.id, kind: j.kind })),
   };
@@ -290,6 +291,7 @@ app.post<{ Params: { core: string } }>('/api/cores/:core/defs', async (req) => {
   return { job: job.id };
 });
 app.get('/api/toolchain', async () => pk.toolchainOverview());
+app.post('/api/toolchain/cleanup', async () => ({ freed: await pk.removeOrphanTools() }));
 app.delete<{ Params: { core: string } }>('/api/toolchain/:core', async (req) => {
   await pk.removeCore(req.params.core);
   return { ok: true };
@@ -326,7 +328,7 @@ app.delete<{ Params: { kind: 'git' | 'local'; id: string } }>('/api/libraries/ow
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDist = path.resolve(here, '..', '..', 'web', 'dist');
 if (fs.existsSync(webDist)) {
-  await app.register(fastifyStatic, { root: webDist, prefix: '/', wildcard: false });
+  await app.register(fastifyStatic, { root: webDist, prefix: '/' });
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/') || req.url.startsWith('/pkgindex/')) return reply.status(404).send({ error: 'Nicht gefunden' });
     return reply.sendFile('index.html');
@@ -338,6 +340,7 @@ if (fs.existsSync(webDist)) {
 // ---------- Start ----------
 
 for (const d of [P.projects, P.devices, P.libraries, P.firmware, P.builds, P.indexes]) await ensureDir(d);
+jobs.persistTo(path.join(DATA, 'jobs.json'));
 await app.listen({ port: PORT, host: HOST });
 console.log(`Sketchyard ${APP_VERSION} läuft auf http://localhost:${PORT}  (Daten: ${DATA})`);
 
