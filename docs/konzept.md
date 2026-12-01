@@ -74,7 +74,7 @@ defines:                             # landen in sketchyard_config.h
   MQTT_HOST: !secret mqtt_host
 ota:
   method: espota
-  host: 192.168.16.85                # oder Hostname / mDNS-Name
+  host: 192.168.1.50                 # oder Hostname / mDNS-Name
   port: 2040
   password: !secret vitocal_ota
 ```
