@@ -1,5 +1,6 @@
-ARG BUILD_FROM=node:24-bookworm-slim
-FROM ${BUILD_FROM}
+# Fixed base, not BUILD_FROM: the Supervisor may hand in its Alpine base image, but the toolchains
+# arduino-cli downloads are glibc binaries → Debian with Node.js
+FROM node:24-bookworm-slim
 ARG BUILD_ARCH=amd64
 ARG ARDUINO_CLI_VERSION=1.6.0
 
