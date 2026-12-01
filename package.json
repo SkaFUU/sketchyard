@@ -1,0 +1,19 @@
+{
+  "name": "sketchyard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Manage, build and flash Arduino-compatible C++ firmware from the browser",
+  "license": "MIT",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web && npm run build -w server",
+    "start": "node server/dist/main.js",
+    "check": "npm run check -w server && npm run check -w web"
+  }
+}

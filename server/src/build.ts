@@ -1,0 +1,249 @@
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { KEEP_FIRMWARE, P } from './config.js';
+import { cli } from './cli.js';
+import { jobs, type Ctx, type Job } from './jobs.js';
+import { resolveLibs } from './libraries.js';
+import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
+import { getState, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
+import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
+
+export interface Diagnostic {
+  file: string;
+  line: number;
+  col?: number;
+  severity: 'error' | 'warning' | 'note';
+  message: string;
+}
+
+export interface FirmwareMeta {
+  id: string;
+  device: string;
+  project: string;
+  version?: string;
+  core: string;
+  fqbn: string;
+  flashBytes?: number;
+  flashMax?: number;
+  ramBytes?: number;
+  builtAt: string;
+  files: string[];
+  sha256: string;
+  md5: string;
+}
+
+export const fqbnFull = (d: DeviceDef) => {
+  const opts = Object.entries(d.board.options ?? {}).map(([k, v]) => `${k}=${v}`);
+  return opts.length ? `${d.board.fqbn}:${opts.join(',')}` : d.board.fqbn;
+};
+
+const stageRoot = (dev: string) => path.join(P.builds, dev);
+export const firmwareDir = (dev: string) => path.join(P.firmware, dev);
+
+/** Projekt in den Build-Ordner des Geräts spiegeln (nur geänderte Dateien, Zeitstempel bleiben). */
+async function mirror(src: string, dst: string, keep: Set<string>) {
+  await ensureDir(dst);
+  const seen = new Set<string>();
+  for (const e of await fsp.readdir(src, { withFileTypes: true })) {
+    if (e.name === '.git' || e.name === 'build' || e.name === 'sketch.yaml' || e.name === 'sketch.json') continue;
+    seen.add(e.name);
+    const s = path.join(src, e.name);
+    const d = path.join(dst, e.name);
+    if (e.isDirectory()) await mirror(s, d, new Set());
+    else if (e.isFile()) {
+      const ss = await fsp.stat(s);
+      const ds = await fsp.stat(d).catch(() => null);
+      if (!ds || ds.size !== ss.size || Math.abs(ds.mtimeMs - ss.mtimeMs) > 1) await fsp.cp(s, d, { preserveTimestamps: true });
+    }
+  }
+  for (const e of await fsp.readdir(dst, { withFileTypes: true })) {
+    if (!seen.has(e.name) && !keep.has(e.name)) await fsp.rm(path.join(dst, e.name), { recursive: true, force: true });
+  }
+}
+
+function cString(v: string) {
+  return `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
+}
+
+export function configHeader(def: DeviceDef, defines: Record<string, unknown>): string {
+  const lines = [
+    '// Automatisch von Sketchyard erzeugt – nicht von Hand ändern.',
+    '// Werte stammen aus der Gerätedefinition (defines:).',
+    '#pragma once',
+    '#define SKETCHYARD 1',
+    `#define SKETCHYARD_DEVICE ${cString(def.name)}`,
+  ];
+  for (const [k, v] of Object.entries(defines)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) throw new UserError(`define „${k}“ ist kein gültiger C-Name`);
+    const val = typeof v === 'string' ? cString(v) : typeof v === 'boolean' ? (v ? '1' : '0') : v === null || v === undefined ? '' : String(v);
+    lines.push(`#define ${k} ${val}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
+export function profileYaml(def: DeviceDef, libs: { line: string }[]): string {
+  const { packager, arch, version } = parseCore(def.board.core);
+  const out = [
+    '# Automatisch von Sketchyard erzeugt',
+    'profiles:',
+    '  sketchyard:',
+    `    fqbn: ${fqbnFull(def)}`,
+    '    platforms:',
+    `      - platform: ${packager}:${arch} (${version})`,
+    `        platform_index_url: ${indexUrlFor(def.board.core)}`,
+  ];
+  if (libs.length) {
+    out.push('    libraries:');
+    for (const l of libs) out.push(`      - ${l.line}`);
+  }
+  out.push('default_profile: sketchyard', '');
+  return out.join('\n');
+}
+
+/** Gerät für den Build vorbereiten: Projekt spiegeln, sketch.yaml und sketchyard_config.h erzeugen. */
+export async function stage(def: DeviceDef, ctx?: Ctx) {
+  const src = projectDir(def.project);
+  if (!(await exists(path.join(src, `${def.project}.ino`)))) throw new UserError(`Projekt „${def.project}“ hat keine ${def.project}.ino`);
+  const sketch = path.join(stageRoot(def.name), 'sketch', def.project);
+  const generated = new Set(['sketch.yaml', 'sketchyard_config.h']);
+  await mirror(src, sketch, generated);
+  // Nur die defines brauchen Secrets – ein fehlendes OTA-Passwort soll den Build nicht stoppen
+  const defines = await resolveSecrets((def.defines ?? {}) as Record<string, unknown>);
+  const libs = await resolveLibs(def, ctx);
+  await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
+  await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, defines));
+  return { sketch, buildPath: path.join(stageRoot(def.name), 'cache'), libs };
+}
+
+const DIAG = /^(.*?):(\d+):(?:(\d+):)?\s*(fatal error|error|warning|note):\s*(.*)$/;
+
+export function startBuild(device: string): Job {
+  return jobs.start('build', `Build ${device}`, { device, lock: ['cli'] }, async (ctx) => {
+    const def = await loadDevice(device);
+    const bad = knownBadFor(def.board.core);
+    if (bad) ctx.log(`WARNUNG: ${def.board.core} ist als problematisch bekannt – ${bad}`);
+    ctx.log(`Gerät ${def.name}: Projekt ${def.project}, ${fqbnFull(def)} (Core ${def.board.core})`);
+    await ensureCoreDefs(def.board.core, ctx);
+    await prepareToolset(def, ctx);
+    const { sketch, buildPath, libs } = await stage(def, ctx);
+    if (libs.length) ctx.log(`Bibliotheken: ${libs.map((l) => l.label).join(', ')}`);
+    const diags: Diagnostic[] = [];
+    let flashBytes: number | undefined;
+    let flashMax: number | undefined;
+    let ramBytes: number | undefined;
+    const prefix = path.resolve(sketch) + path.sep;
+    const toProject = (f: string) => {
+      const abs = path.resolve(f);
+      if (abs.startsWith(prefix)) return abs.slice(prefix.length).split(path.sep).join('/');
+      return f;
+    };
+    ctx.log('Kompilieren …');
+    const t0 = Date.now();
+    const r = await cli(['compile', '--profile', 'sketchyard', '--build-path', buildPath, '--jobs', '0', '--warnings', 'default', sketch], {
+      onLine: (line) => {
+        // Download-Fortschritt von arduino-cli nicht zeilenweise ins Log
+        const dl = /^(.+?)\s+([\d.]+ [KMG]?i?B) \/ ([\d.]+ [KMG]?i?B)\s+([\d.]+)%/.exec(line);
+        if (dl) {
+          ctx.progress(Number(dl[4]), 100, dl[1]);
+          return;
+        }
+        const m = DIAG.exec(line);
+        if (m && !line.startsWith('In file included')) {
+          const sev = m[4] === 'warning' ? 'warning' : m[4] === 'note' ? 'note' : 'error';
+          const file = toProject(m[1]);
+          diags.push({ file, line: Number(m[2]), col: m[3] ? Number(m[3]) : undefined, severity: sev, message: m[5] });
+          ctx.log(`${file}:${m[2]}${m[3] ? ':' + m[3] : ''}: ${m[4]}: ${m[5]}`);
+          return;
+        }
+        const s = /Sketch uses (\d+) bytes .*Maximum is (\d+) bytes/.exec(line);
+        if (s) {
+          flashBytes = Number(s[1]);
+          flashMax = Number(s[2]);
+        }
+        const g = /Global variables use (\d+) bytes/.exec(line);
+        if (g) ramBytes = Number(g[1]);
+        ctx.log(line.split(prefix).join(''));
+      },
+    });
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    if (r.code !== 0) {
+      const out = r.out + r.err;
+      if (out.includes('{runtime.tools.')) ctx.log('HINWEIS: Ein Werkzeug fehlt. In der Gerätedefinition „board: all_tools: true“ setzen und neu bauen.');
+      await updateState(device, (s) => (s.lastBuild = { id: '', at: Date.now(), ok: false, version: String(def.defines?.FW_VERSION ?? '') || undefined }));
+      const err = new Error(`Build fehlgeschlagen nach ${secs} s${diags.filter((d) => d.severity === 'error').length ? ` (${diags.filter((d) => d.severity === 'error').length} Fehler)` : ''}`);
+      ctx.job.result = { diags };
+      throw Object.assign(err, { diags });
+    }
+    ctx.log(`Fertig in ${secs} s`);
+    const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes });
+    ctx.log(`Firmware ${meta.id} gespeichert${meta.version ? ` (Version ${meta.version})` : ''}: ${meta.files.join(', ')}`);
+    await updateState(device, (s) => (s.lastBuild = { id: meta.id, at: Date.now(), ok: true, version: meta.version }));
+    return { diags, firmware: meta };
+  });
+}
+
+async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashBytes?: number; flashMax?: number; ramBytes?: number }): Promise<FirmwareMeta> {
+  const id = stamp();
+  const dir = path.join(firmwareDir(def.name), id);
+  await ensureDir(dir);
+  const base = `${def.project}.ino`;
+  const files: string[] = [];
+  for (const ext of ['bin', 'uf2', 'hex', 'elf']) {
+    const f = path.join(buildPath, `${base}.${ext}`);
+    if (await exists(f)) {
+      await fsp.copyFile(f, path.join(dir, `firmware.${ext}`));
+      files.push(`firmware.${ext}`);
+    }
+  }
+  // ESP32: Bootloader/Partitionen für die Erstinstallation
+  for (const extra of [`${base}.bootloader.bin`, `${base}.partitions.bin`, `${base}.merged.bin`]) {
+    const f = path.join(buildPath, extra);
+    if (await exists(f)) {
+      await fsp.copyFile(f, path.join(dir, extra.replace(base, 'firmware')));
+      files.push(extra.replace(base, 'firmware'));
+    }
+  }
+  if (!files.includes('firmware.bin') && !files.includes('firmware.hex')) throw new Error('Build lieferte keine .bin/.hex');
+  const main = path.join(dir, files.includes('firmware.bin') ? 'firmware.bin' : 'firmware.hex');
+  const meta: FirmwareMeta = {
+    id,
+    device: def.name,
+    project: def.project,
+    version: def.defines?.FW_VERSION !== undefined ? String(def.defines.FW_VERSION) : undefined,
+    core: def.board.core,
+    fqbn: fqbnFull(def),
+    ...size,
+    builtAt: new Date().toISOString(),
+    files,
+    sha256: await hashFile(main),
+    md5: await hashFile(main, 'md5'),
+  };
+  await writeJson(path.join(dir, 'meta.json'), meta);
+  await pruneFirmware(def.name);
+  return meta;
+}
+
+export async function listFirmware(device: string): Promise<FirmwareMeta[]> {
+  const dir = firmwareDir(device);
+  if (!(await exists(dir))) return [];
+  const out: FirmwareMeta[] = [];
+  for (const e of await fsp.readdir(dir)) {
+    const m = await readJson<FirmwareMeta | null>(path.join(dir, e, 'meta.json'), null);
+    if (m) out.push(m);
+  }
+  return out.sort((a, b) => b.id.localeCompare(a.id));
+}
+
+/** Die letzten Stände behalten; der zuletzt geflashte bleibt immer (zum Zurückgehen). */
+async function pruneFirmware(device: string) {
+  const list = await listFirmware(device);
+  const flashed = (await getState())[device]?.lastFlash?.id;
+  let kept = 0;
+  for (const f of list) {
+    if (kept < KEEP_FIRMWARE || f.id === flashed) {
+      kept++;
+      continue;
+    }
+    await fsp.rm(path.join(firmwareDir(device), f.id), { recursive: true, force: true });
+  }
+}

@@ -1,0 +1,267 @@
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import YAML, { Scalar, type Tags } from 'yaml';
+import { P } from './config.js';
+import { checkName, ensureDir, exists, readJson, safeJoin, UserError, writeFileAtomic, writeJson } from './util.js';
+
+// ---------- Gerätedefinition ----------
+
+export class Secret {
+  constructor(public name: string) {}
+  toString() {
+    return `!secret ${this.name}`;
+  }
+}
+
+const secretTag = {
+  tag: '!secret',
+  identify: (v: unknown) => v instanceof Secret,
+  resolve: (str: string) => new Secret(str),
+  stringify: (item: Scalar) => (item.value as Secret).name,
+};
+export const yamlTags: Tags = [secretTag as never];
+
+export type LibSpec = string | { git: string } | { local: string };
+
+export interface DeviceDef {
+  name: string;
+  project: string;
+  board: {
+    core: string; // packager:arch@version
+    fqbn: string; // packager:arch:board (ohne Optionen)
+    options?: Record<string, string>;
+    all_tools?: boolean; // Notfall: alle Werkzeuge des Cores laden
+  };
+  libraries?: LibSpec[];
+  defines?: Record<string, unknown>;
+  ota?: { method?: 'espota' | 'none'; host?: string; port?: number; password?: unknown };
+}
+
+export interface DeviceEntry {
+  file: string;
+  yaml: string;
+  def?: DeviceDef; // ungeprüfte Secrets (Secret-Objekte)
+  error?: string;
+}
+
+export const checkDeviceName = (name: string) => checkName(name, 'Gerätename');
+const devFile = (name: string) => path.join(P.devices, `${checkDeviceName(name)}.yaml`);
+
+export function parseDeviceYaml(text: string): DeviceDef {
+  const doc = YAML.parse(text, { customTags: yamlTags }) as DeviceDef;
+  validateDevice(doc);
+  return doc;
+}
+
+export function validateDevice(d: DeviceDef) {
+  if (!d || typeof d !== 'object') throw new UserError('Definition ist leer');
+  if (!d.name) throw new UserError('„name“ fehlt');
+  checkName(d.name, 'Gerätename');
+  if (!d.project) throw new UserError('„project“ fehlt');
+  checkName(d.project, 'Projektname');
+  if (!d.board?.core || !/^[^:@\s]+:[^:@\s]+@\S+$/.test(d.board.core))
+    throw new UserError('„board.core“ fehlt oder falsch, Beispiel: rp2040:rp2040@5.6.1');
+  if (!d.board.fqbn || d.board.fqbn.split(':').length !== 3)
+    throw new UserError('„board.fqbn“ fehlt oder falsch, Beispiel: rp2040:rp2040:wiznet_5500_evb_pico2');
+  const [pk, ar] = d.board.fqbn.split(':');
+  if (!d.board.core.startsWith(`${pk}:${ar}@`)) throw new UserError('„board.core“ passt nicht zu „board.fqbn“');
+  if (d.libraries && !Array.isArray(d.libraries)) throw new UserError('„libraries“ muss eine Liste sein');
+}
+
+export async function listDevices(): Promise<DeviceEntry[]> {
+  await ensureDir(P.devices);
+  const files = (await fsp.readdir(P.devices)).filter((f) => f.endsWith('.yaml')).sort();
+  const out: DeviceEntry[] = [];
+  for (const f of files) {
+    const file = path.join(P.devices, f);
+    const yaml = await fsp.readFile(file, 'utf8');
+    try {
+      out.push({ file, yaml, def: parseDeviceYaml(yaml) });
+    } catch (e) {
+      out.push({ file, yaml, error: (e as Error).message });
+    }
+  }
+  return out;
+}
+
+export async function getDevice(name: string): Promise<DeviceEntry> {
+  const file = devFile(name);
+  if (!(await exists(file))) throw new UserError(`Gerät „${name}“ gibt es nicht`);
+  const yaml = await fsp.readFile(file, 'utf8');
+  try {
+    return { file, yaml, def: parseDeviceYaml(yaml) };
+  } catch (e) {
+    return { file, yaml, error: (e as Error).message };
+  }
+}
+
+export async function loadDevice(name: string): Promise<DeviceDef> {
+  const e = await getDevice(name);
+  if (!e.def) throw new UserError(`Definition von „${name}“ fehlerhaft: ${e.error}`);
+  return e.def;
+}
+
+export async function saveDeviceYaml(name: string, yaml: string): Promise<DeviceDef> {
+  const def = parseDeviceYaml(yaml);
+  if (def.name !== name) throw new UserError(`„name“ in der Datei (${def.name}) muss „${name}“ sein`);
+  await writeFileAtomic(devFile(name), yaml);
+  return def;
+}
+
+export async function createDevice(def: DeviceDef, comment?: string): Promise<void> {
+  validateDevice(def);
+  const file = devFile(def.name);
+  if (await exists(file)) throw new UserError(`Gerät „${def.name}“ gibt es schon`);
+  const doc = new YAML.Document(def, { customTags: yamlTags });
+  if (comment) doc.commentBefore = comment;
+  await writeFileAtomic(file, doc.toString({ lineWidth: 0 }));
+}
+
+export async function deleteDevice(name: string) {
+  await fsp.rm(devFile(name), { force: true });
+}
+
+/** Ändert einzelne Felder, Kommentare und !secret-Einträge bleiben erhalten. */
+export async function patchDevice(name: string, fn: (doc: YAML.Document) => void): Promise<DeviceDef> {
+  const file = devFile(name);
+  const doc = YAML.parseDocument(await fsp.readFile(file, 'utf8'), { customTags: yamlTags });
+  fn(doc);
+  const text = doc.toString({ lineWidth: 0 });
+  return saveDeviceYaml(name, text);
+}
+
+// ---------- Secrets ----------
+
+export async function loadSecrets(): Promise<Record<string, unknown>> {
+  try {
+    return (YAML.parse(await fsp.readFile(P.secrets, 'utf8')) as Record<string, unknown>) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Ersetzt alle !secret-Einträge durch ihre Werte (nur für Build/Flash, nie zurückschreiben). */
+export async function resolveSecrets<T>(v: T): Promise<T> {
+  const secrets = await loadSecrets();
+  const walk = (x: unknown): unknown => {
+    if (x instanceof Secret) {
+      if (!(x.name in secrets)) throw new UserError(`Secret „${x.name}“ fehlt in secrets.yaml`);
+      return secrets[x.name];
+    }
+    if (Array.isArray(x)) return x.map(walk);
+    if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, val]) => [k, walk(val)]));
+    return x;
+  };
+  return walk(v) as T;
+}
+
+export async function readSecretsText(): Promise<string> {
+  try {
+    return await fsp.readFile(P.secrets, 'utf8');
+  } catch {
+    return '# Passwörter und Zugangsdaten, in Gerätedefinitionen mit !secret name verwenden\n';
+  }
+}
+
+export async function writeSecretsText(text: string) {
+  YAML.parse(text); // Syntax prüfen
+  await writeFileAtomic(P.secrets, text);
+}
+
+// ---------- Projekte ----------
+
+const SKIP = new Set(['.git', 'build', 'node_modules', '.vscode', '.pio']);
+
+export async function listProjects(): Promise<string[]> {
+  await ensureDir(P.projects);
+  return (await fsp.readdir(P.projects, { withFileTypes: true }))
+    .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+    .map((d) => d.name)
+    .sort();
+}
+
+export function projectDir(name: string) {
+  return path.join(P.projects, checkName(name, 'Projektname'));
+}
+
+export async function projectFiles(name: string): Promise<{ path: string; size: number }[]> {
+  const root = projectDir(name);
+  if (!(await exists(root))) throw new UserError(`Projekt „${name}“ gibt es nicht`);
+  const out: { path: string; size: number }[] = [];
+  const walk = async (dir: string) => {
+    for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
+      if (SKIP.has(e.name)) continue;
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) await walk(f);
+      else if (e.isFile()) out.push({ path: path.relative(root, f).split(path.sep).join('/'), size: (await fsp.stat(f)).size });
+    }
+  };
+  await walk(root);
+  const main = `${name}.ino`;
+  return out.sort((a, b) => (a.path === main ? -1 : b.path === main ? 1 : a.path.localeCompare(b.path)));
+}
+
+export async function readProjectFile(name: string, rel: string) {
+  return fsp.readFile(safeJoin(projectDir(name), rel), 'utf8');
+}
+
+export async function writeProjectFile(name: string, rel: string, content: string) {
+  if (!rel || rel.endsWith('/')) throw new UserError('Dateiname fehlt');
+  await writeFileAtomic(safeJoin(projectDir(name), rel), content);
+}
+
+export async function deleteProjectFile(name: string, rel: string) {
+  if (rel === `${name}.ino`) throw new UserError('Die Hauptdatei kann nicht gelöscht werden');
+  await fsp.rm(safeJoin(projectDir(name), rel), { force: true });
+}
+
+export async function createProject(name: string) {
+  const dir = projectDir(name);
+  if (await exists(dir)) throw new UserError(`Projekt „${name}“ gibt es schon`);
+  await ensureDir(dir);
+  await fsp.writeFile(
+    path.join(dir, `${name}.ino`),
+    `#include <ArduinoOTA.h>\n\nvoid setup() {\n  Serial.begin(115200);\n  // Netzwerk starten, dann:\n  // ArduinoOTA.begin();\n}\n\nvoid loop() {\n  // ArduinoOTA.handle();\n}\n`,
+  );
+}
+
+// ---------- Einstellungen und Zustand ----------
+
+export interface Settings {
+  indexUrls: string[];
+}
+export const DEFAULT_INDEX_URLS = [
+  'https://downloads.arduino.cc/packages/package_index.json',
+  'https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json',
+  'https://espressif.github.io/arduino-esp32/package_esp32_index.json',
+  'https://arduino.esp8266.com/stable/package_esp8266com_index.json',
+];
+
+export async function getSettings(): Promise<Settings> {
+  const s = await readJson<Partial<Settings>>(P.settings, {});
+  return { indexUrls: s.indexUrls?.length ? s.indexUrls : DEFAULT_INDEX_URLS };
+}
+export async function saveSettings(s: Settings) {
+  await writeJson(P.settings, s);
+}
+
+export interface FirmwareRef {
+  id: string;
+  version?: string;
+  at: number;
+}
+export interface DeviceState {
+  lastBuild?: FirmwareRef & { ok: boolean };
+  lastFlash?: FirmwareRef & { ok: boolean };
+}
+let stateCache: Record<string, DeviceState> | null = null;
+export async function getState(): Promise<Record<string, DeviceState>> {
+  if (!stateCache) stateCache = await readJson<Record<string, DeviceState>>(P.state, {});
+  return stateCache;
+}
+export async function updateState(device: string, fn: (s: DeviceState) => void) {
+  const st = await getState();
+  st[device] ??= {};
+  fn(st[device]);
+  await writeJson(P.state, st);
+}
