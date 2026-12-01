@@ -168,6 +168,17 @@ export async function writeSecretsText(text: string) {
   await writeFileAtomic(P.secrets, text);
 }
 
+/** Einen Eintrag in secrets.yaml setzen (Rest der Datei samt Kommentaren bleibt). */
+export async function setSecret(key: string, value: string, comment?: string) {
+  if (!/^[A-Za-z_][\w-]*$/.test(key)) throw new UserError(`Ungültiger Secret-Name „${key}“`);
+  let text = await readSecretsText();
+  const line = `${key}: ${JSON.stringify(value)}`;
+  const re = new RegExp(`^${key}:.*$`, 'm');
+  if (re.test(text)) text = text.replace(re, () => line);
+  else text = `${text.replace(/\n*$/, '\n')}${comment ? `\n# ${comment}\n` : ''}${line}\n`;
+  await writeSecretsText(text);
+}
+
 // ---------- Projekte ----------
 
 const SKIP = new Set(['.git', 'build', 'node_modules', '.vscode', '.pio']);

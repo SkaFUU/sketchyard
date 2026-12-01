@@ -72,6 +72,7 @@
     address: string;
     label: string;
     board?: string;
+    chip?: string;
   }
   let showUsb = $state(false);
   let ports = $state<SerialPort[] | null>(null);
@@ -79,7 +80,9 @@
   async function loadPorts() {
     ports = null;
     ports = (await tryDo(() => get<SerialPort[]>('api/serial-ports'))) ?? [];
-    if (!ports.some((p) => p.address === usbPort)) usbPort = ports[0]?.address ?? '';
+    // nichts raten: nur die zuletzt für dieses Gerät benutzte Schnittstelle vorwählen
+    const last = localStorage.getItem(`sketchyard.usb.${name}`) ?? '';
+    if (!ports.some((p) => p.address === usbPort)) usbPort = ports.some((p) => p.address === last) ? last : '';
   }
   function toggleUsb() {
     showUsb = !showUsb;
@@ -88,6 +91,7 @@
   async function usbFlash(fw?: Fw) {
     const what = fw ? `Firmware vom ${fwDate(fw.id)}${fw.version ? ` (v${fw.version})` : ''}` : 'die neueste Firmware';
     if (!confirm(`${what} per USB (${usbPort}) auf „${name}“ flashen?`)) return;
+    localStorage.setItem(`sketchyard.usb.${name}`, usbPort);
     const r = await tryDo(() => post<{ job: string }>(`api/devices/${enc(name)}/usb-flash`, { port: usbPort, firmware: fw?.id }));
     if (r) pinnedJob = r.job;
   }
@@ -198,7 +202,8 @@
       {:else}
         <div class="row">
           <select bind:value={usbPort}>
-            {#each ports as p (p.address)}<option value={p.address}>{p.label}{p.board ? ` – ${p.board}` : ''}</option>{/each}
+            <option value="" disabled>– Schnittstelle wählen –</option>
+            {#each ports as p (p.address)}<option value={p.address}>{p.label} – {p.board ?? p.chip ?? 'ohne USB-Kennung'}</option>{/each}
           </select>
           <span class="grow"></span>
           <button disabled={!usbPort || !fws.length || busy('flash')} onclick={() => usbFlash()}>{#if busy('flash')}<span class="spin"></span>{/if}Neueste Firmware flashen</button>
@@ -277,9 +282,10 @@
                   </td>
                   <td>
                     {#if showUsb}<button class="small flat" onclick={() => usbFlash(f)} disabled={!usbPort || busy('flash')}>USB</button>{/if}
-                    {#if !dev.ota}
-                    {:else if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>⚠ nicht per OTA</span>
-                    {:else}<button class="small flat" onclick={() => flash(f)} disabled={!dev.host || busy('flash')}>Flashen</button>{/if}
+                    {#if dev.ota}
+                      {#if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>⚠ nicht per OTA</span>
+                      {:else}<button class="small flat" onclick={() => flash(f)} disabled={!dev.host || busy('flash')}>Flashen</button>{/if}
+                    {/if}
                   </td>
                 </tr>
               {/each}

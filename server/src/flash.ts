@@ -48,7 +48,21 @@ export interface SerialPort {
   label: string;
   board?: string;
   vidpid?: string;
+  chip?: string;
 }
+
+// Häufige USB-Seriell-Chips (Hersteller-ID), damit man das richtige Board erkennt
+const USB_VENDORS: Record<string, string> = {
+  '1A86': 'CH340/CH9102 (WCH)',
+  '303A': 'Espressif USB',
+  '2E8A': 'Raspberry Pi (RP2040/RP2350)',
+  '10C4': 'CP210x (Silicon Labs)',
+  '0403': 'FTDI',
+  '2341': 'Arduino',
+  '2A03': 'Arduino',
+  '1B4F': 'SparkFun',
+  '239A': 'Adafruit',
+};
 
 /** Serielle Schnittstellen am Rechner, auf dem Sketchyard läuft. */
 export async function listSerialPorts(): Promise<SerialPort[]> {
@@ -64,7 +78,9 @@ export async function listSerialPorts(): Promise<SerialPort[]> {
       label: p.port.label ?? p.port.address,
       board: p.matching_boards?.[0]?.name,
       vidpid: p.port.properties?.vid ? `${p.port.properties.vid}:${p.port.properties.pid}` : undefined,
-    }));
+      chip: p.port.properties?.vid ? (USB_VENDORS[p.port.properties.vid.replace(/^0x/i, '').toUpperCase()] ?? 'USB') : undefined,
+    }))
+    .sort((a, b) => Number(!a.vidpid) - Number(!b.vidpid) || a.address.localeCompare(b.address, undefined, { numeric: true }));
 }
 
 /**

@@ -13,7 +13,9 @@ import * as libs from './libraries.js';
 import { firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
 import { defaultOtaPort, listSerialPorts, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
-import { importProject, importProjectZip } from './importer.js';
+import { importProject, importZip, previewImport, previewZip, stageZip, type ImportOptions } from './importer.js';
+
+const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 
 const app = Fastify({ logger: { level: process.env.SKETCHYARD_LOG || 'warn' }, bodyLimit: 20 * 1024 * 1024 });
@@ -248,22 +250,22 @@ app.post<{ Body: { name: string } }>('/api/projects', async (req) => {
   await store.createProject(req.body.name);
   return { ok: true };
 });
-app.post<{ Body: { path: string; name?: string } }>('/api/projects/import', async (req) => {
-  const job = jobs.start('import', `Import ${path.basename(req.body.path)}`, {}, (ctx) => importProject(req.body.path, { name: req.body.name || undefined }, ctx));
-  const done = await jobs.wait(job);
-  if (done.state === 'failed') throw new UserError(done.error ?? 'Import fehlgeschlagen');
-  return done.result;
-});
-app.post('/api/projects/import-zip', async (req) => {
+app.post<{ Body: { path: string } }>('/api/projects/import/preview', async (req) => previewImport(cleanPath(req.body.path)));
+app.post('/api/projects/import-zip/preview', async (req) => {
   const file = await req.file();
   if (!file) throw new UserError('Keine Datei');
-  const buf = await file.toBuffer();
-  const job = jobs.start('import', `Import ${file.filename}`, {}, (ctx) => importProjectZip(buf, undefined, ctx));
+  const upload = await stageZip(await file.toBuffer());
+  return { upload, ...(await previewZip(upload)) };
+});
+app.post<{ Body: ImportOptions & { path?: string; upload?: string } }>('/api/projects/import', async (req) => {
+  const { path: p, upload, ...opts } = req.body;
+  if (!p && !upload) throw new UserError('Ordner oder Upload fehlt');
+  const title = upload ? 'Import (ZIP)' : `Import ${path.basename(cleanPath(p!))}`;
+  const job = jobs.start('import', title, {}, (ctx) => (upload ? importZip(upload, opts, ctx) : importProject(cleanPath(p!), opts, ctx)));
   const done = await jobs.wait(job);
   if (done.state === 'failed') throw new UserError(done.error ?? 'Import fehlgeschlagen');
   return done.result;
-});
-app.get<{ Params: { p: string } }>('/api/projects/:p/files', async (req) => store.projectFiles(req.params.p));
+});app.get<{ Params: { p: string } }>('/api/projects/:p/files', async (req) => store.projectFiles(req.params.p));
 app.get<{ Params: { p: string }; Querystring: { path: string } }>('/api/projects/:p/file', async (req) => ({ content: await store.readProjectFile(req.params.p, req.query.path) }));
 app.put<{ Params: { p: string }; Querystring: { path: string }; Body: { content: string } }>('/api/projects/:p/file', async (req) => {
   await store.writeProjectFile(req.params.p, req.query.path, req.body.content);

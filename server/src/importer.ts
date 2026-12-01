@@ -5,21 +5,39 @@ import YAML from 'yaml';
 import { P } from './config.js';
 import type { Ctx } from './jobs.js';
 import { importLocal } from './libraries.js';
-import { createDevice, getSettings, projectDir, saveSettings, type DeviceDef, type LibSpec } from './store.js';
+import { scanFolder, SKIP_DIRS, SKIP_FILES } from './import-scan.js';
+import { createDevice, getSettings, projectDir, saveSettings, Secret, setSecret, type DeviceDef, type LibSpec } from './store.js';
 import { checkName, ensureDir, exists, UserError } from './util.js';
 
-const SKIP_DIRS = new Set(['.git', 'build', 'node_modules', '.vscode', '.pio', '__pycache__']);
-const SKIP_FILES = /\.(bin|uf2|elf|hex|map)$/i;
+export interface ImportOptions {
+  name?: string;
+  /** Dateien (relativ, mit /), die nicht übernommen werden */
+  exclude?: string[];
+  /** OTA-Angaben für das Gerät (aus der Vorschau, ggf. vom Anwender geändert) */
+  ota?: { host?: string; port?: number; password?: string };
+}
+
+async function sketchRoot(src: string) {
+  const st = await fsp.stat(src).catch(() => null);
+  if (!st?.isDirectory()) throw new UserError(`Ordner „${src}“ nicht gefunden`);
+  const folder = path.basename(src);
+  if (!(await exists(path.join(src, `${folder}.ino`)))) throw new UserError(`Im Ordner fehlt ${folder}.ino – kein Arduino-Sketch?`);
+  return folder;
+}
+
+/** Vorschau: Dateien (Sketch vorausgewählt) und erkannte OTA-Angaben. */
+export async function previewImport(src: string) {
+  await sketchRoot(src);
+  return scanFolder(src);
+}
 
 /**
  * Bestehenden Sketch-Ordner als Kopie übernehmen (Original bleibt unverändert).
  * Eine vorhandene sketch.yaml (arduino-cli-Profil) wird zur Gerätedefinition.
  */
-export async function importProject(src: string, opts: { name?: string } = {}, ctx?: Ctx) {
-  const st = await fsp.stat(src).catch(() => null);
-  if (!st?.isDirectory()) throw new UserError(`Ordner „${src}“ nicht gefunden`);
-  const folder = path.basename(src);
-  if (!(await exists(path.join(src, `${folder}.ino`)))) throw new UserError(`Im Ordner fehlt ${folder}.ino – kein Arduino-Sketch?`);
+export async function importProject(src: string, opts: ImportOptions = {}, ctx?: Ctx) {
+  const folder = await sketchRoot(src);
+  const exclude = new Set((opts.exclude ?? []).filter((e) => e !== `${folder}.ino`));
   const name = checkName(opts.name ?? folder.replace(/[^A-Za-z0-9_-]/g, '_'), 'Projektname');
   const dst = projectDir(name);
   if (await exists(dst)) throw new UserError(`Projekt „${name}“ gibt es schon`);
@@ -32,6 +50,7 @@ export async function importProject(src: string, opts: { name?: string } = {}, c
       const parts = rel.split(path.sep);
       if (parts.some((p) => SKIP_DIRS.has(p))) return false;
       if (rel === 'sketch.yaml' || rel === 'sketch.json') return false;
+      if (exclude.has(parts.join('/'))) return false;
       return !SKIP_FILES.test(rel);
     },
   });
@@ -42,16 +61,17 @@ export async function importProject(src: string, opts: { name?: string } = {}, c
   const sy = path.join(src, 'sketch.yaml');
   if (await exists(sy)) {
     try {
-      device = await deviceFromSketchYaml(await fsp.readFile(sy, 'utf8'), name, notes, ctx);
+      device = await deviceFromSketchYaml(await fsp.readFile(sy, 'utf8'), name, notes, opts.ota ?? {}, ctx);
     } catch (e) {
       notes.push(`sketch.yaml nicht übernommen: ${(e as Error).message}`);
     }
   } else notes.push('Keine sketch.yaml – Gerät bitte von Hand anlegen (Board wählen).');
+  if (exclude.size) notes.push(`Nicht übernommen: ${[...exclude].join(', ')}`);
   for (const n of notes) ctx?.log(n);
   return { project: name, device, notes };
 }
 
-async function deviceFromSketchYaml(text: string, name: string, notes: string[], ctx?: Ctx) {
+async function deviceFromSketchYaml(text: string, name: string, notes: string[], ota: NonNullable<ImportOptions['ota']>, ctx?: Ctx) {
   type Prof = { fqbn?: string; platforms?: { platform: string; platform_index_url?: string }[]; libraries?: (string | { dir: string })[] };
   const y = YAML.parse(text) as { default_profile?: string; profiles?: Record<string, Prof> };
   const profName = y.default_profile ?? Object.keys(y.profiles ?? {})[0];
@@ -88,15 +108,41 @@ async function deviceFromSketchYaml(text: string, name: string, notes: string[],
       notes.push(`Eigene Bibliothek übernommen: ${lib.id} (Kopie von ${l.dir})`);
     }
   }
-  const def: DeviceDef = { name, project: name, board: { core, fqbn, options }, libraries, ota: { method: 'espota', host: '', port: fqbn.startsWith('rp2040:') ? 2040 : undefined } };
+  const def: DeviceDef = {
+    name,
+    project: name,
+    board: { core, fqbn, options },
+    libraries,
+    ota: { method: 'espota', host: ota.host?.trim() ?? '', port: ota.port ?? (fqbn.startsWith('rp2040:') ? 2040 : undefined) },
+  };
   if (!def.ota!.port) delete def.ota!.port;
-  await createDevice(def, ` Gerät ${name} – übernommen aus sketch.yaml (Profil ${profName})\n OTA: host eintragen; Passwort als  password: !secret name  (secrets.yaml)`);
-  notes.push(`Gerät „${name}“ angelegt (Core ${core}). OTA-Adresse noch eintragen.`);
+  if (ota.password) {
+    // nie im Klartext in der Gerätedefinition: in secrets.yaml, Verweis per !secret
+    const key = `${name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase()}_ota`;
+    await setSecret(key, ota.password, `OTA-Passwort ${name} (beim Import übernommen)`);
+    def.ota!.password = new Secret(key);
+    notes.push(`OTA-Passwort in secrets.yaml als „${key}“ abgelegt`);
+  }
+  await createDevice(def, ` Gerät ${name} – übernommen aus sketch.yaml (Profil ${profName})\n Passwörter als  !secret name  (secrets.yaml)`);
+  notes.push(`Gerät „${name}“ angelegt (Core ${core}).${def.ota!.host ? '' : ' OTA-Adresse noch eintragen.'}`);
   return name;
 }
 
-export async function importProjectZip(buf: Buffer, name?: string, ctx?: Ctx) {
-  const tmp = path.join(P.projects, `.upload-${Date.now()}`);
+const uploadDir = (id: string) => {
+  if (!/^[0-9a-z]+$/.test(id)) throw new UserError('Ungültige Upload-Kennung');
+  return path.join(P.projects, `.upload-${id}`);
+};
+
+/** ZIP auspacken (bis zum Import liegen lassen) und den Sketch-Ordner darin finden. */
+export async function stageZip(buf: Buffer) {
+  // alte, nicht abgeschlossene Uploads wegräumen
+  for (const e of await fsp.readdir(P.projects).catch(() => [] as string[])) {
+    if (!e.startsWith('.upload-')) continue;
+    const st = await fsp.stat(path.join(P.projects, e)).catch(() => null);
+    if (st && Date.now() - st.mtimeMs > 3600_000) await fsp.rm(path.join(P.projects, e), { recursive: true, force: true });
+  }
+  const id = Date.now().toString(36);
+  const tmp = uploadDir(id);
   await ensureDir(tmp);
   try {
     const zip = new AdmZip(buf);
@@ -104,27 +150,48 @@ export async function importProjectZip(buf: Buffer, name?: string, ctx?: Ctx) {
       if (!path.resolve(tmp, e.entryName).startsWith(path.resolve(tmp) + path.sep)) throw new UserError('ZIP enthält ungültige Pfade');
     }
     zip.extractAllTo(tmp, true);
-    const find = async (d: string, depth: number): Promise<string | null> => {
-      if (await exists(path.join(d, `${path.basename(d)}.ino`))) return d;
-      if (depth > 2) return null;
-      for (const e of await fsp.readdir(d, { withFileTypes: true })) if (e.isDirectory()) {
+    await zipRoot(tmp);
+    return id;
+  } catch (e) {
+    await fsp.rm(tmp, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+async function zipRoot(tmp: string): Promise<string> {
+  const find = async (d: string, depth: number): Promise<string | null> => {
+    if (await exists(path.join(d, `${path.basename(d)}.ino`))) return d;
+    if (depth > 2) return null;
+    for (const e of await fsp.readdir(d, { withFileTypes: true }))
+      if (e.isDirectory()) {
         const r = await find(path.join(d, e.name), depth + 1);
         if (r) return r;
       }
-      return null;
-    };
-    let root = await find(tmp, 0);
-    if (!root) {
-      // ZIP ohne Sketch-Ordner: .ino direkt drin
-      const inos = (await fsp.readdir(tmp)).filter((f) => f.endsWith('.ino'));
-      if (inos.length !== 1) throw new UserError('Kein Sketch im ZIP gefunden (Ordner mit gleichnamiger .ino)');
-      const n = inos[0].slice(0, -4);
-      root = path.join(tmp, '_', n);
-      await ensureDir(path.dirname(root));
-      await fsp.mkdir(root);
-      for (const f of await fsp.readdir(tmp)) if (f !== '_') await fsp.rename(path.join(tmp, f), path.join(root, f));
-    }
-    return await importProject(root, { name }, ctx);
+    return null;
+  };
+  const root = await find(tmp, 0);
+  if (root) return root;
+  // ZIP ohne Sketch-Ordner: .ino direkt drin
+  const inos = (await fsp.readdir(tmp)).filter((f) => f.endsWith('.ino'));
+  if (inos.length !== 1) throw new UserError('Kein Sketch im ZIP gefunden (Ordner mit gleichnamiger .ino)');
+  const n = inos[0].slice(0, -4);
+  const dir = path.join(tmp, '_', n);
+  await ensureDir(dir);
+  for (const f of await fsp.readdir(tmp)) if (f !== '_') await fsp.rename(path.join(tmp, f), path.join(dir, f));
+  return dir;
+}
+
+export async function previewZip(id: string) {
+  const tmp = uploadDir(id);
+  if (!(await exists(tmp))) throw new UserError('Upload nicht mehr vorhanden – bitte erneut hochladen');
+  return previewImport(await zipRoot(tmp));
+}
+
+export async function importZip(id: string, opts: ImportOptions, ctx?: Ctx) {
+  const tmp = uploadDir(id);
+  if (!(await exists(tmp))) throw new UserError('Upload nicht mehr vorhanden – bitte erneut hochladen');
+  try {
+    return await importProject(await zipRoot(tmp), opts, ctx);
   } finally {
     await fsp.rm(tmp, { recursive: true, force: true });
   }
