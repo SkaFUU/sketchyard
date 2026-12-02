@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1 – fix: USB flash in the browser stuck on “running”
+
+- A browser flash whose page was left (e.g. Pico waiting for the drive) kept the device busy for
+  15 minutes; new attempts queued silently behind it and did nothing visible
+- Now: a new attempt ends the stuck one; another flash in progress (OTA, USB on the server) is
+  refused right away instead of queuing; the browser sends a sign of life every 20 s and the flash
+  is cancelled after 2 minutes without one; leaving the page while waiting cancels at once
+
 ## 0.4.0 – USB flashing in the browser
 
 - **Flash over USB from your own PC** (Web Serial) – firmware tab → *Flash via USB* → *In the
