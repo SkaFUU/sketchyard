@@ -39,14 +39,15 @@ const cb = {
 };
 const report = (done?: { ok: boolean; error?: string }) => j('POST', `/api/jobs/${s.job}/webflash`, { log: lines.splice(0), done });
 try {
-  const port = await NodeSerialPort.find(com);
+  // „BOOTSEL“ als Schnittstelle: Pico ist schon im Laufwerk-Modus (kein COM-Port)
+  const port = com === 'BOOTSEL' ? null : await NodeSerialPort.find(com);
   if (s.plan.kind === 'avr') {
     const { flashAvr } = await import('../../web/src/lib/usb/avr');
     await flashAvr(port as unknown as SerialPort, s.plan, files, cb);
   } else if (s.plan.kind === 'uf2') {
     const { touch1200, uf2Family } = await import('../../web/src/lib/usb/pico');
     cb.log(`UF2 ${uf2Family(files[s.plan.files[0].file])}`);
-    await touch1200(port as unknown as SerialPort);
+    if (port) await touch1200(port as unknown as SerialPort);
     // Im Browser wählt der Anwender das Laufwerk; hier warten wir auf INFO_UF2.TXT
     const drive = (process.argv.find((a) => a.startsWith('--bootsel-drive=')) ?? '').split('=')[1];
     let target = '';

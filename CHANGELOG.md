@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 – USB flashing in the browser
+
+- **Flash over USB from your own PC** (Web Serial) – firmware tab → *Flash via USB* → *In the
+  browser*; the old way (*On the server computer*) stays for installs without Home Assistant
+  - **ESP32 / ESP8266** with esptool-js: bootloader, partitions and app; settings stored on the
+    device (NVS) are kept; wrong chip → nothing is written, the board restarts as before
+  - **Pico / Pico 2** (arduino-pico): reset into the boot drive, then save the `.uf2` onto it;
+    also works for a board already in BOOTSEL mode
+  - **AVR** (Nano, Uno, Mega): STK500 with chip signature check and verify
+  - Same checks as OTA: board options, protected devices only after typing the name; the result
+    shows as *flashed*, a failed flash keeps the previous state
+- Clear notice without Web Serial or HTTPS (plus firmware download); inside Home Assistant a button
+  opens Sketchyard in a new tab, where USB access is allowed
+- Device library: last reset “USB” on ESP32 (flashing/monitor)
+- License texts of bundled components under `licenses/`, overview in `THIRD_PARTY.md`
+
 ## 0.3.0 – device library (building blocks)
 
 - **Sketchyard device library** (MIT, ships with the app): tick blocks in the new *Blocks* tab

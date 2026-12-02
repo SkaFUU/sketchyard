@@ -3,11 +3,15 @@
 Manage, build and flash your own C++ firmware for Arduino-compatible boards from Home Assistant —
 as convenient as ESPHome, but with plain Arduino code instead of YAML.
 
-> Status: early development (0.3). The app runs in Home Assistant; the device library is tested on
+> Status: early development (0.4). The app runs in Home Assistant; the device library is tested on
 > real ESP8266, ESP32-C3 and RP2350 (W5500) boards, including safe mode and rollback.
 
 - **Home Assistant app** with device overview, workspace (files, code and device side by side),
   build and OTA updates
+- **USB flashing in the browser** (Web Serial): plug the board into your own PC – ESP32, ESP8266,
+  Pico/Pico 2 and AVR (Nano, Uno, Mega). Needs Chrome, Edge or a current Firefox over HTTPS (or
+  localhost). Inside Home Assistant, click *Open Sketchyard in a new tab* first: the HA panel frame
+  does not allow USB access.
 - **Safe for real devices**: protected devices (flash only after typing the name, never from HA),
   hidden secrets, backup/restore with preview, take over devices found on the network
 - **Project template** with modules (`.h`/`.cpp`), `config.h` and a “new module” helper that shows
@@ -64,6 +68,7 @@ Settings via environment variables:
 
 Sketchyard calls [arduino-cli](https://github.com/arduino/arduino-cli) (GPL-3.0) as a separate
 program; it never links it. Your Arduino IDE installation is not touched.
+Other bundled components and their licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 Arduino is a trademark of Arduino SA. Sketchyard is an independent project and not affiliated with Arduino.
 

@@ -242,8 +242,8 @@ Kompilieren geht für alle Boards; „Stufe" betrifft OTA und Geräte-Bibliothek
 - **Pull-OTA (mit Geräte-Bibliothek):** Gerät lädt die `.bin` selbst per HTTP von der App,
   ausgelöst über die HA-Update-Entität. Keine Rückverbindung in den Container nötig.
 - **Erstinstallation:** Download der Firmware (`.uf2` für den Pico per Laufwerk, `.bin` für ESP),
-  „Per USB flashen (lokal)“ (arduino-cli upload, wenn das Board an dem Rechner steckt, auf dem
-  Sketchyard läuft) und später Flashen über den Browser (Web Serial, wie ESPHome).
+  „Per USB flashen“ **über den Browser** (Web Serial, Board am eigenen PC, ab 0.4.0) oder **am
+  Server-Rechner** (arduino-cli upload, nur ohne HA).
 - **Prüfungen vor jedem Flash:** Board-Optionen passen zur Gerätedefinition; neue Firmware kann
   wieder OTA: arduino-pico mit Dateisystem, und die Firmware muss hineinpassen (OTA legt sie dort
   zwischen); ESP32 mit Partitionsschema, das OTA hat. Lehrgeld 2026-11-30: Build mit „no FS" lief,
@@ -507,10 +507,40 @@ Läuft lokal (Windows getestet), `npm run build` + `npm start`, Daten unter
 - **Projektvorlage** mit Bibliothek (`node.begin()/loop()`, Bausteine automatisch an), für Boards
   ohne Bausteine ohne Bibliothek; Modul `net` entfällt.
 
+## Umsetzung Meilenstein 4b „USB-Flash im Browser“ (0.4.0)
+
+- **Aufteilung:** Der Server macht den Plan (welche Datei an welche Adresse), prüft Schutz und
+  Board-Optionen wie beim OTA und führt eine Aufgabe „USB-Flash im Browser“; der Browser schreibt
+  über Web Serial und meldet Log, Fortschritt und Ergebnis an die Aufgabe. Erfolg → „geflasht“,
+  Fehler → „läuft/geflasht“ bleibt wie vorher. Der alte Weg „am Server-Rechner“ bleibt (ohne HA).
+- **ESP32/ESP8266:** esptool-js 0.7.1 (Apache-2.0) lokal gebündelt. ESP32: Bootloader (Adresse je
+  Chip), Partitionstabelle 0x8000, App an `factory`/`ota_0` aus der Tabelle, `otadata` leeren →
+  erste App startet; **NVS bleibt** (kein `merged.bin`). Falscher Chip → nichts schreiben, normal
+  neu starten. Neustart selbst gemacht: esptool-js setzt RTS beim Hard-Reset nie; USB-Serial-JTAG
+  (C3/S3/C6/H2) bleibt nach RTS-Reset im Download-Modus → RTC-Watchdog-Reset wie esptool.py.
+- **Pico/Pico2 (arduino-pico):** 1200-Baud-Reset → Laufwerk RPI-RP2/RP2350 → `.uf2` im
+  Speichern-Dialog dorthin (File System Access API, zweiter Klick nötig). **Nicht PICOBOOT/WebUSB:**
+  braucht unter Windows einen eigenen Treiber (Zadig). Board ohne arduino-pico-Programm: BOOTSEL
+  halten, anstecken, „Board ist schon im BOOTSEL-Modus“. RP2350-UF2 beginnen mit einem
+  „absolute“-Block (Erratum E10) → Family-Prüfung nimmt den ersten echten Block. Windows meldet beim
+  1200-Baud-Öffnen oft einen Fehler, obwohl der Reset klappt → wird ignoriert.
+- **AVR:** eigener STK500v1- (Optiboot, alter Nano-Bootloader) und STK500v2-Code (Mega/wiring),
+  Signatur-Prüfung, Seiten schreiben + zurücklesen. Synchronisieren wie avrdude: je Versuch ein
+  Sync mit langer Wartezeit, sonst Reset – schnelle Syncs lassen Optiboot ins alte Programm springen.
+- **Grenzen:** nur mit Web Serial (Chrome, Edge, Firefox ab Mai 2026 – erkannt an der Funktion,
+  nicht am Namen) und sicherem Kontext (https oder localhost); sonst Hinweis + Firmware-Download.
+  **HA-Ingress:** das iframe des HA-Panels erlaubt nur `fullscreen` → kein Web Serial → Knopf
+  „Sketchyard in neuem Tab öffnen“ (gleiche Ingress-Adresse, HA-Anmeldung gilt dort).
+- **Tests:** Web-Serial-Adapter für Node (`tools/test/webserial-node.ts`) lässt denselben Code an
+  echten Boards laufen (`usbflash-real.ts`): ESP8266, ESP32-C3 (geschützt), Nano/ENC28J60, Pico2
+  (Reset- und BOOTSEL-Weg), falsches Board in beide Richtungen. Klicktest in Edge/Firefox durch den
+  Anwender (Auswahl, Abbrechen, Kabel ziehen, geschützt, Firefox).
+
 ## Offene Punkte
 
 - Logs ohne Geräte-Bibliothek: Serial über Netzwerk ist nicht allgemein möglich → nur mit Bibliothek?
 - USB am HA-Host (Durchreichen in die Proxmox-VM) zusätzlich zu Web Serial – lohnt sich das?
+  (Web Serial im neuen Tab deckt den Alltag ab; offen bis jemand es braucht.)
 - Eingebettete Dateipfade (`__FILE__` in Bibliotheken) machen Firmware je nach Ablageort ein paar
   Bytes größer/anders (Vitocal: +112 Bytes). `-ffile-prefix-map` erst ab gcc 8 → je Toolchain.
 - Installation über GitHub (App-Repository): Image vorgebaut (GitHub Actions → ghcr.io) statt
