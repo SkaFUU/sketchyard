@@ -97,6 +97,28 @@ test('Geschützt: ohne Namen kein Start; mit Namen → Aufgabe, Ergebnis landet 
   await assert.rejects(wf.reportWebFlash(s.job, { done: { ok: true } }), /nicht \(mehr\) aktiv/);
 });
 
+test('Hängender Browser-Flash (Seite verlassen): neuer Versuch beendet ihn, nichts reiht sich ein', async () => {
+  const a = await wf.startWebFlash('esp8266', undefined, { source: 'ui' });
+  const b = await wf.startWebFlash('esp8266', undefined, { source: 'ui' });
+  const ja = await jobs.wait(jobs.get(a.job)!);
+  assert.equal(ja.state, 'failed');
+  assert.match(ja.error ?? '', /neuer Versuch/);
+  assert.equal(jobs.get(b.job)!.state, 'running');
+  await wf.reportWebFlash(b.job, { done: { ok: true } });
+  assert.equal((await jobs.wait(jobs.get(b.job)!)).state, 'done');
+  assert.equal(jobs.activeFor('esp8266', 'flash').length, 0);
+});
+
+test('Anderer Flash-Vorgang läuft (z. B. OTA): sofort abgelehnt, keine wartende Aufgabe', async () => {
+  let release!: () => void;
+  const ota = jobs.start('flash', 'Flash esp8266', { device: 'esp8266', lock: ['flash:esp8266'] }, () => new Promise<void>((r) => (release = r)));
+  await new Promise((r) => setImmediate(r));
+  await assert.rejects(wf.startWebFlash('esp8266', undefined, { source: 'ui' }), /anderer Flash-Vorgang/);
+  assert.equal(jobs.activeFor('esp8266', 'flash').length, 1);
+  release();
+  await jobs.wait(ota);
+});
+
 test('Fehlgeschlagen im Browser: Aufgabe scheitert mit Meldung, „läuft“ bleibt', async () => {
   const before = store.installedOf((await store.getState()).esp8266);
   const s = await wf.startWebFlash('esp8266', undefined, { source: 'ui' });

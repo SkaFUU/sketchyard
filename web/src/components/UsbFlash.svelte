@@ -62,7 +62,36 @@
     return out;
   }
 
+  // Lebenszeichen an die Aufgabe (der Server bricht nach 2 min ohne Meldung ab), und beim
+  // Verlassen der Seite/des Reiters sofort „abgebrochen“ melden – sonst bleibt das Gerät belegt.
+  let active = false;
+  $effect(() => {
+    let gone = false;
+    const t = setInterval(() => {
+      if (active) void flush(true);
+      else if (gone) clearInterval(t);
+    }, 20_000);
+    const leave = () => {
+      if (!active || !jobId) return;
+      active = false;
+      const body = JSON.stringify({ log: lines.splice(0), done: { ok: false, error: 'abgebrochen – Seite verlassen' } });
+      navigator.sendBeacon(`api/jobs/${jobId}/webflash`, new Blob([body], { type: 'application/json' }));
+    };
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      gone = true;
+      // Reiter/Gerät gewechselt: Schreibt der Browser gerade, läuft das weiter (und meldet sich
+      // selbst fertig). Wartet nur noch auf den Anwender (Pico-Laufwerk) → abbrechen.
+      if (!busy || waitDrive) {
+        clearInterval(t);
+        leave();
+      }
+    };
+  });
+
   async function finish(ok: boolean, error?: string) {
+    active = false;
     result = ok ? 'ok' : 'fail';
     status = ok ? 'Fertig – das Board startet mit der neuen Firmware.' : '';
     if (error) err = error;
@@ -100,6 +129,7 @@
       // 3. Aufgabe am Server (prüft Schutz und Firmware), Dateien holen
       const s = await post<{ job: string; plan: Plan }>(`api/devices/${enc(device)}/webflash`, { firmware: plan.firmware.id, confirm });
       jobId = s.job;
+      active = true;
       onjob?.(s.job);
       const files = await fetchFiles(s.plan);
       log(`Dateien geladen: ${s.plan.files.map((f) => `${f.file} (${fmtBytes(f.size)})`).join(', ')}`);

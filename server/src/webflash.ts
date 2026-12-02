@@ -113,26 +113,61 @@ interface Ext {
 }
 const ext = new Map<string, Ext>();
 
+/** Ohne Meldung vom Browser so lange → abgebrochen. Der Browser meldet sich alle 20 s (auch beim
+ *  Warten auf den Speichern-Dialog), eine geschlossene Seite blockiert das Gerät also nicht lange. */
+export const IDLE_MS = 2 * 60_000;
+const idle = (jobId: string) =>
+  setTimeout(() => {
+    const e = ext.get(jobId);
+    if (e) void endExt(jobId, e, { ok: false, error: 'Keine Rückmeldung vom Browser (Seite geschlossen oder neu geladen?)' });
+  }, IDLE_MS);
+
 export async function startWebFlash(device: string, fwId: string | undefined, auth: FlashAuth) {
   const def = await loadDevice(device);
   checkProtection(def, auth);
   const plan = await planWebFlash(device, fwId);
+  // Hängender Browser-Flash desselben Geräts (Seite verlassen, Dialog offen gelassen) → der neue
+  // Versuch gewinnt. Andere Flash-Arten (OTA, USB am Server) → ablehnen statt still einzureihen.
+  for (const [id, e] of ext) if (e.device === device) await endExt(id, e, { ok: false, error: 'abgebrochen – neuer Versuch gestartet' });
+  await new Promise((r) => setImmediate(r)); // Aufgabe als beendet markieren lassen
+  if (jobs.activeFor(device, 'flash').length) throw new UserError('Für dieses Gerät läuft gerade ein anderer Flash-Vorgang – erst abwarten');
   let ready!: () => void;
   const started = new Promise<void>((r) => (ready = r));
+  let gaveUp = false;
   const job = jobs.start('flash', `USB-Flash im Browser ${device}`, { device, lock: [`flash:${device}`] }, (ctx) =>
     new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        ext.delete(ctx.job.id);
-        reject(new Error('Keine Rückmeldung vom Browser (Seite geschlossen?)'));
-      }, 15 * 60_000);
-      ext.set(ctx.job.id, { ctx, device, fw: plan.firmware, resolve, reject, timer });
+      if (gaveUp) return reject(new Error('abgebrochen – Gerät war belegt'));
+      ext.set(ctx.job.id, { ctx, device, fw: plan.firmware, resolve, reject, timer: idle(ctx.job.id) });
       ctx.log(`Firmware ${plan.firmware.id}${plan.firmware.version ? ` (Version ${plan.firmware.version})` : ''} – Flashen im Browser (${plan.kind})`);
       ready();
     }),
   );
   await Promise.race([started, new Promise((r) => setTimeout(r, 5000))]);
-  if (!ext.has(job.id)) throw new UserError('Für dieses Gerät läuft gerade ein anderer Flash-Vorgang');
+  if (!ext.has(job.id)) {
+    gaveUp = true; // falls die Aufgabe später doch startet: sofort beenden, nicht auf den Browser warten
+    throw new UserError('Für dieses Gerät läuft gerade ein anderer Flash-Vorgang – erst abwarten');
+  }
   return { job: job.id, plan };
+}
+
+async function endExt(jobId: string, e: Ext, done: { ok: boolean; error?: string }) {
+  clearTimeout(e.timer);
+  ext.delete(jobId);
+  const at = Date.now();
+  if (done.ok) {
+    await updateState(e.device, (s) => {
+      s.lastFlash = { id: e.fw.id, version: e.fw.version, at, ok: true };
+      s.installed = { id: e.fw.id, version: e.fw.version, at };
+    });
+    e.ctx.log('Flash erfolgreich');
+    e.resolve({ firmware: e.fw.id, via: 'browser' });
+  } else {
+    await updateState(e.device, (s) => {
+      s.installed = installedOf(s);
+      s.lastFlash = { id: e.fw.id, version: e.fw.version, at, ok: false };
+    });
+    e.reject(new Error(done.error || 'Flash im Browser fehlgeschlagen'));
+  }
 }
 
 /** Meldungen vom Browser: Logzeilen, Fortschritt, Ende. */
@@ -141,24 +176,10 @@ export async function reportWebFlash(jobId: string, r: { log?: string[]; progres
   if (!e) throw new UserError('Aufgabe nicht (mehr) aktiv');
   for (const l of (r.log ?? []).slice(0, 200)) e.ctx.log(String(l).slice(0, 500));
   if (r.progress) e.ctx.progress(r.progress.done, r.progress.total, r.progress.text);
-  if (r.done) {
-    clearTimeout(e.timer);
-    ext.delete(jobId);
-    const at = Date.now();
-    if (r.done.ok) {
-      await updateState(e.device, (s) => {
-        s.lastFlash = { id: e.fw.id, version: e.fw.version, at, ok: true };
-        s.installed = { id: e.fw.id, version: e.fw.version, at };
-      });
-      e.ctx.log('Flash erfolgreich');
-      e.resolve({ firmware: e.fw.id, via: 'browser' });
-    } else {
-      await updateState(e.device, (s) => {
-        s.installed = installedOf(s);
-        s.lastFlash = { id: e.fw.id, version: e.fw.version, at, ok: false };
-      });
-      e.reject(new Error(r.done.error || 'Flash im Browser fehlgeschlagen'));
-    }
+  if (r.done) await endExt(jobId, e, r.done);
+  else {
+    clearTimeout(e.timer); // Lebenszeichen → Wartezeit neu
+    e.timer = idle(jobId);
   }
   return { ok: true };
 }

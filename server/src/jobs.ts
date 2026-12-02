@@ -53,6 +53,11 @@ class JobManager extends EventEmitter {
   }
 
   /** Läuft schon eine gleichartige Aufgabe (z. B. derselbe Download)? Dann diese zurückgeben. */
+  /** Laufende oder wartende Aufgaben einer Art für ein Gerät */
+  activeFor(device: string, kind: string) {
+    return this.jobs.filter((j) => j.device === device && j.kind === kind && (j.state === 'queued' || j.state === 'running'));
+  }
+
   findActive(kind: string, title: string) {
     return this.jobs.find((j) => j.kind === kind && j.title === title && (j.state === 'queued' || j.state === 'running'));
   }
