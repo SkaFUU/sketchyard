@@ -36,6 +36,95 @@ export function uf2Family(data: Uint8Array): string | undefined {
   return first;
 }
 
+// ---------- Laufwerk merken (IndexedDB) ----------
+type DirHandle = {
+  name: string;
+  queryPermission(o: unknown): Promise<string>;
+  requestPermission(o: unknown): Promise<string>;
+  getFileHandle(n: string, o?: { create?: boolean }): Promise<{ getFile(): Promise<File>; createWritable(): Promise<{ write(d: BufferSource): Promise<void>; close(): Promise<void> }> }>;
+};
+const DB = 'sketchyard';
+function idb<T>(fn: (s: IDBObjectStore) => IDBRequest<T>, mode: IDBTransactionMode = 'readonly'): Promise<T | undefined> {
+  return new Promise((res) => {
+    const o = indexedDB.open(DB, 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('handles');
+    o.onerror = () => res(undefined);
+    o.onsuccess = () => {
+      const r = fn(o.result.transaction('handles', mode).objectStore('handles'));
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(undefined);
+    };
+  });
+}
+const KEY = 'uf2-drive';
+
+/** Familie aus INFO_UF2.TXT des Laufwerks („Board-ID: RP2350…“) gegen die Datei prüfen. */
+async function checkDrive(dir: DirHandle, family?: string) {
+  let info = '';
+  try {
+    info = await (await (await dir.getFileHandle('INFO_UF2.TXT')).getFile()).text();
+  } catch {
+    throw new Error(`„${dir.name}“ ist kein Pico-Laufwerk (INFO_UF2.TXT fehlt) – das Laufwerk RPI-RP2 bzw. RP2350 wählen.`);
+  }
+  const chip = /RP2350/i.test(info) ? 'rp2350' : /RP2040|RPI-RP2/i.test(info) ? 'rp2040' : '';
+  if (chip && family && !family.startsWith(chip) && family !== 'absolute') throw new Error(`Falsches Board: das Laufwerk ist ein ${chip.toUpperCase()}, die Firmware ist für ${family}. Nichts geschrieben.`);
+}
+
+async function writeInto(dir: DirHandle, data: Uint8Array) {
+  const f = await dir.getFileHandle('firmware.uf2', { create: true });
+  const s = await f.createWritable();
+  await s.write(data as BufferSource);
+  await s.close().catch(() => undefined); // Board startet nach dem letzten Block selbst neu
+}
+
+/**
+ * .uf2 aufs BOOTSEL-Laufwerk – muss aus einem Klick heraus aufgerufen werden.
+ * 1. gemerktes Laufwerk (nur Erlaubnis bestätigen), 2. Ordner-Auswahl (Laufwerk wählen, wird
+ * gemerkt), 3. Ausweg Speichern-Dialog. Gibt zurück, welcher Weg geklappt hat.
+ */
+export async function writeUf2(data: Uint8Array, family?: string, forceDialog = false): Promise<string> {
+  const w = window as unknown as { showDirectoryPicker?: (o: unknown) => Promise<DirHandle> };
+  const saved = forceDialog ? undefined : await idb<DirHandle>((s) => s.get(KEY) as IDBRequest<DirHandle>);
+  if (saved) {
+    try {
+      if ((await saved.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await saved.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('keine Erlaubnis');
+      await checkDrive(saved, family);
+      await writeInto(saved, data);
+      return `gemerktes Laufwerk ${saved.name}`;
+    } catch (e) {
+      if (/Falsches Board/.test((e as Error).message)) throw e;
+      /* Laufwerk weg/anders → neu wählen */
+    }
+  }
+  if (w.showDirectoryPicker) {
+    let dir: DirHandle | null = null;
+    try {
+      dir = await w.showDirectoryPicker({ id: 'sketchyard-uf2-drive', mode: 'readwrite' });
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e; // abgebrochen
+      dir = null; // Browser verweigert den Laufwerks-Ordner → Speichern-Dialog
+    }
+    if (dir) {
+      await checkDrive(dir, family);
+      await writeInto(dir, data);
+      await idb((s) => s.put(dir, KEY), 'readwrite');
+      return `Laufwerk ${dir.name} (gemerkt)`;
+    }
+  }
+  return `Speichern-Dialog: ${await saveUf2(data)}`;
+}
+
+/** Wartet, bis der Pico wieder als serielle Schnittstelle da ist (neue Firmware läuft). */
+export async function waitPortBack(ms = 20000): Promise<boolean> {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const ports = await navigator.serial.getPorts().catch(() => [] as SerialPort[]);
+    if (ports.some((p) => p.getInfo().usbVendorId === 0x2e8a)) return true;
+    await sleep(500);
+  }
+  return false;
+}
+
 /**
  * .uf2 auf das BOOTSEL-Laufwerk schreiben (File System Access API, Chrome/Edge).
  * Der Anwender wählt im Speichern-Dialog das Laufwerk RPI-RP2 / RP2350.

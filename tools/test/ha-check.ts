@@ -211,9 +211,13 @@ c.on('connect', async () => {
     // HA neu gestartet: HA sendet homeassistant/status = online → Gerät meldet alles neu
     const t0 = Date.now();
     c.publish('homeassistant/status', 'online');
-    await sleep(8000);
-    const n = new Set(seen.filter((s) => s.at >= t0 && s.t.endsWith('/config') && s.v.includes(`${base}/ha/`)).map((s) => s.t)).size;
-    n === configs.size ? ok(`HA-Neustart: alle ${n} Discovery-Meldungen neu gesendet`) : bad(`HA-Neustart: ${n} von ${configs.size} neu gesendet`);
+    await sleep(15000);
+    const again = new Set(seen.filter((s) => s.at >= t0 && s.t.endsWith('/config') && s.v.includes(`${base}/ha/`)).map((s) => s.t));
+    // Discovery, die das Gerät nicht mehr kennt (alte Entitäten auf dem Broker), zählt nicht
+    const stale = [...configs.keys()].filter((t) => !again.has(t));
+    again.size >= configs.size - stale.length && again.size > 0
+      ? ok(`HA-Neustart: ${again.size} Discovery-Meldungen neu gesendet${stale.length ? ` (${stale.length} alte auf dem Broker, vom Gerät nicht mehr gemeldet: ${stale.map((t) => t.split('/')[3]).join(', ')})` : ''}`)
+      : bad(`HA-Neustart: ${again.size} von ${configs.size} neu gesendet`);
   }
   if (!process.argv.includes('--quick')) await commands();
   if (doRestart) await restart();

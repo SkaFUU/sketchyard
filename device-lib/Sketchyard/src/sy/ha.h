@@ -7,7 +7,8 @@
 //
 // Schema wie bei ArduinoHA (Umstieg ohne neue IDs):
 //   Discovery  <prefix>/<typ>/<geräte-id>/<schlüssel>/config
-//   unique_id  <geräte-id>_<schlüssel>          (setUniqueId() setzt sie frei)
+//   unique_id  <geräte-id>_<schlüssel>   (wie ArduinoHA mit enableExtendedUniqueIds();
+//              setExtendedUniqueIds(false) → nur <schlüssel>; setUniqueId() je Entität frei)
 //   Zustände   sketchyard/<id>/ha/<schlüssel>/s/<was>   Befehle …/c/<was>
 // Discovery-JSON wird gestreamt (Länge zählen, dann schreiben) – braucht keinen RAM-Puffer.
 // Läuft ohne platform.h, also auch auf AVR (Mega) mit SketchyardHA.h.
@@ -199,6 +200,10 @@ public:
   void setConfigurationUrl(const char* s) { url_ = s; }
   /** Unter-Gerät eines anderen (Standard: das Hauptgerät). */
   void setViaDevice(HaDevice& d) { via_ = &d; }
+  /** unique_id = <geräte-id>_<schlüssel> (Standard). false = nur <schlüssel> wie ArduinoHA ohne
+   *  enableExtendedUniqueIds() – für den Umstieg, damit HA die alten Entitäten behält. */
+  void setExtendedUniqueIds(bool on) { plain_ = !on; }
+  void enableExtendedUniqueIds() { plain_ = false; }
   const char* uniqueId() const { return id_; }
 
 private:
@@ -207,7 +212,7 @@ private:
   const char *id_, *name_, *mf_ = nullptr, *model_ = nullptr, *sw_ = nullptr, *area_ = nullptr, *url_ = nullptr;
   HaDevice* via_ = nullptr;
   HaDevice* next_ = nullptr;
-  bool main_ = false;
+  bool main_ = false, plain_ = false;
   HaDevice() : id_(nullptr), name_(nullptr) {}  // Hauptgerät (nicht in der Liste)
   void write(sy::HaOut& o, const HaDevice* mainDev) const {
     o.key("device");
@@ -368,8 +373,9 @@ protected:
     F_STATE = 256,     // Zustand fehlt noch
     F_TOUCHED = 512,   // Anwender hat im Callback selbst gesetzt
     F_RESTORE = 1024,  // Wert nach Neustart vom Broker holen
-    F_HASVAL = 2048,   // Wert gesetzt (vom Anwender oder wiederhergestellt)
+    F_HASVAL = 2048,   // Wert vorhanden (Startwert, gesetzt oder wiederhergestellt) → wird gemeldet
     F_OPT = 4096,      // optimistic
+    F_SET = 8192,      // echter Wert per setState/setValue (gewinnt gegen Wiederherstellen)
   };
   bool has(uint16_t f) const { return flags_ & f; }
   void flag(uint16_t f, bool on) { flags_ = on ? (flags_ | f) : (flags_ & ~f); }
@@ -400,7 +406,7 @@ protected:
   }
   /** Gesetzt → senden (verbunden) oder vormerken. */
   bool changed() {
-    flag(F_HASVAL | F_TOUCHED, true);
+    flag(F_HASVAL | F_TOUCHED | F_SET, true);
     if (!sy::Ha::get().ready()) {
       flag(F_STATE, true);
       return false;
@@ -533,15 +539,16 @@ public:
   /** HA zeigt den Befehl sofort als Zustand (ohne Rückmeldung). */
   void setOptimistic(bool on) { flag(F_OPT, on); }
   /** Nach einem Neustart den zuletzt gemeldeten Wert vom Broker holen und den Befehls-Callback
-   *  damit aufrufen – nur, wenn der Sketch bis dahin selbst keinen Wert gesetzt hat. */
+   *  damit aufrufen. setCurrentState(x) davor ist nur der Startwert (falls nichts gespeichert ist);
+   *  ein echter Wert per setState(x) gewinnt dagegen immer. */
   void setRestore(bool on) { flag(F_RESTORE, on); }
 
 protected:
   void common(sy::HaOut& o) {
     if (has(F_OPT)) o.kb("optimistic", true);
   }
-  /** Wiederherstellen erlaubt? (nur einmal, nur ohne eigenen Wert) */
-  bool restoreOk(bool restore) const { return !restore || (has(F_RESTORE) && !has(F_HASVAL)); }
+  /** Wiederherstellen erlaubt? (nur einmal, nicht gegen einen echten Wert des Sketches) */
+  bool restoreOk(bool restore) const { return !restore || (has(F_RESTORE) && !has(F_SET)); }
 };
 
 /** Schalter. Callback: void f(bool state, HaSwitch* sender) */
@@ -1298,8 +1305,10 @@ inline bool Ha::publishConfig(HaEntity* e, bool remove) {
         o.str(e->uid_);
       else {
         o.ch('"');
-        o.raw(d->id_);
-        o.ch('_');
+        if (!d->plain_) {
+          o.raw(d->id_);
+          o.ch('_');
+        }
         o.raw(e->key_);
         o.ch('"');
       }

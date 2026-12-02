@@ -14,7 +14,10 @@
   let pct = $state<number | null>(null);
   let busy = $state(false);
   let waitDrive = $state(false); // Pico: Laufwerk erscheint, Anwender wählt es im Speichern-Dialog
+  let picoStep = $state(0); // 1 Schnittstelle, 2 Laufwerk erscheint, 3 Laufwerk wählen, 4 Neustart, 5 fertig
+  let family: string | undefined;
   let uf2: Uint8Array | null = null;
+  const PICO_STEPS = ['Schnittstelle wählen', 'Board startet als Laufwerk', 'Laufwerk RP2350/RPI-RP2 wählen', 'Board startet neu'];
   let jobId: string | null = null;
   let lines: string[] = [];
   let lastSend = 0;
@@ -115,10 +118,13 @@
     if (plan.warnings.length && !(await confirmBox('Hinweis vor dem Flashen', plan.warnings.join('\n\n'), 'Trotzdem flashen', true))) return;
     // 2. Schnittstelle wählen (Browser-Dialog) – Pico im BOOTSEL-Modus braucht keine
     let port: SerialPort | null = null;
+    picoStep = 0;
     if (!(plan.kind === 'uf2' && alreadyBootsel)) {
+      if (plan.kind === 'uf2') picoStep = 1;
       try {
         port = await navigator.serial.requestPort();
       } catch (e) {
+        picoStep = 0;
         if ((e as Error).name === 'NotFoundError') return; // Dialog abgebrochen – nichts passiert
         err = (e as Error).name === 'SecurityError' ? 'USB ist hier gesperrt – Sketchyard in einem eigenen Tab öffnen.' : (e as Error).message;
         return;
@@ -144,12 +150,16 @@
       } else {
         const { touch1200, uf2Family } = await import('../lib/usb/pico');
         uf2 = files[s.plan.files[0].file];
-        log(`UF2 für ${uf2Family(uf2) ?? '?'}`);
+        family = uf2Family(uf2);
+        log(`UF2 für ${family ?? '?'}`);
         if (port) {
-          cb.status('Board in den BOOTSEL-Modus schicken (1200-Baud-Reset) …');
+          picoStep = 2;
+          cb.status('Board startet als Laufwerk (1200-Baud-Reset) …');
           await touch1200(port);
+          await new Promise((r) => setTimeout(r, 2500)); // Laufwerk braucht einen Moment
         }
-        status = 'Jetzt erscheint ein Laufwerk „RPI-RP2“ bzw. „RP2350“. Auf „Laufwerk wählen“ klicken und im Dialog dieses Laufwerk als Speicherort wählen.';
+        picoStep = 3;
+        status = '';
         waitDrive = true;
       }
     } catch (e) {
@@ -159,15 +169,21 @@
   }
 
   /** Pico: zweiter Klick (Browser verlangt eine Anwender-Aktion für den Speichern-Dialog). */
-  async function saveToDrive() {
+  async function saveToDrive(forceDialog = false) {
     if (!uf2) return;
     try {
-      const { saveUf2 } = await import('../lib/usb/pico');
+      const { writeUf2, waitPortBack } = await import('../lib/usb/pico');
       cb.status('Schreibe auf das Laufwerk …');
-      const name = await saveUf2(uf2);
-      log(`Gespeichert als ${name} – das Board übernimmt die Firmware und startet neu`);
+      const how = await writeUf2(uf2, family, forceDialog);
+      log(`Geschrieben (${how}) – das Board übernimmt die Firmware und startet neu`);
       waitDrive = false;
+      picoStep = 4;
+      cb.status('Board startet mit der neuen Firmware …');
+      const back = await waitPortBack();
+      log(back ? 'Board ist wieder da (serielle Schnittstelle)' : 'Board meldet sich nicht als serielle Schnittstelle – läuft die Firmware ohne USB-Seriell, ist das normal; sonst Laufwerk prüfen');
+      picoStep = 5;
       await finish(true);
+      if (!back) err = 'Geschrieben, aber nicht bestätigt: das Board kam nicht als serielle Schnittstelle zurück.';
     } catch (e) {
       if ((e as Error).name === 'AbortError') return; // Dialog abgebrochen – erneut möglich
       waitDrive = false;
@@ -203,10 +219,24 @@
       </div>
       {#if plan.kind === 'uf2'}<p class="muted small">Läuft noch kein arduino-pico-Programm auf dem Board (neu, oder ein anderes Programm): BOOTSEL-Taste gedrückt halten, USB anstecken, dann „Board ist schon im BOOTSEL-Modus“.</p>{/if}
     {/if}
+    {#if plan.kind === 'uf2' && picoStep}
+      <ol class="steps small">
+        {#each PICO_STEPS as s, i (s)}
+          <li class:done={picoStep > i + 1} class:now={picoStep === i + 1}>{s}</li>
+        {/each}
+      </ol>
+    {/if}
     {#if status}<div class="small">{status}</div>{/if}
     {#if pct !== null && busy}<div class="bar"><div style="width:{pct}%"></div></div>{/if}
-    {#if waitDrive}<div class="row"><button class="small" onclick={saveToDrive}>Laufwerk wählen und Firmware speichern</button><button class="flat small" onclick={() => ((waitDrive = false), finish(false, 'abgebrochen'))}>Abbrechen</button></div>{/if}
-    {#if result === 'ok'}<div class="notice info small">Flash erfolgreich.</div>{/if}
+    {#if waitDrive}
+      <div class="notice info small">Im Explorer erscheint jetzt ein Laufwerk <strong>RP2350</strong> (Pico 2) bzw. <strong>RPI-RP2</strong> (Pico). Klick auf den Knopf und wähle im Dialog <strong>dieses Laufwerk</strong> (links unter „Dieser PC“). Der Browser fragt einmal, ob Sketchyard darauf schreiben darf – erlauben. Beim nächsten Mal merkt er sich das Laufwerk.</div>
+      <div class="row">
+        <button class="small" onclick={() => saveToDrive()}>Auf das Laufwerk schreiben</button>
+        <button class="flat small" onclick={() => saveToDrive(true)} title="Wenn das gemerkte Laufwerk nicht stimmt oder der Ordner-Dialog das Laufwerk nicht anbietet">anderes Laufwerk / Speichern-Dialog</button>
+        <button class="flat small" onclick={() => ((waitDrive = false), (picoStep = 0), finish(false, 'abgebrochen'))}>Abbrechen</button>
+      </div>
+    {/if}
+    {#if result === 'ok'}<div class="notice {err ? '' : 'info'} small">{err || 'Flash erfolgreich.'}</div>{/if}
     {#if err && result === 'fail'}<div class="notice err small">{err}</div>{/if}
   {/if}
 </div>
@@ -214,5 +244,18 @@
 <style>
   .usb {
     padding: 4px 0;
+  }
+  .steps {
+    margin: 0;
+    padding-left: 22px;
+    color: var(--text2);
+  }
+  .steps li.done {
+    color: var(--text2);
+    text-decoration: line-through;
+  }
+  .steps li.now {
+    color: var(--text);
+    font-weight: 600;
   }
 </style>

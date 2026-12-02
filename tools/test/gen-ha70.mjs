@@ -16,7 +16,8 @@ const mix = [
 ];
 const ents = [];
 for (const [cls, pre, share] of mix) for (let i = 0; i < Math.max(1, Math.round(total * share)); i++) ents.push([cls, `${pre}_${i}`]);
-ents.length = total;
+ents.length = Math.min(ents.length, total);
+for (let i = 0; ents.length < total; i++) ents.push(['HaSensor', `sensor_x${i}`]); // Rundung auffüllen
 const decl = ents.map(([c, k]) => `${c} ${k}("${k}");`).join('\n');
 const init = ents
   .map(([c, k], i) => {

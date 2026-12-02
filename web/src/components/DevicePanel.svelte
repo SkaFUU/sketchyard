@@ -560,7 +560,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             {#if bf.ha}
               <div class="two">
                 <label class="field">Kennung des HA-Geräts <span class="muted small">(leer = sketchyard_…)</span>
-                  <input bind:value={bf.haDevice} placeholder="nur beim Umzug: alte Kennung, z. B. vitocal" />
+                  <input bind:value={bf.haDevice} placeholder="z. B. vitocal" title="Nur beim Umzug von ArduinoHA: Kennung des alten HA-Geräts" />
                 </label>
                 <label class="field">Discovery-Prefix<input bind:value={bf.haPrefix} placeholder="homeassistant" /></label>
               </div>

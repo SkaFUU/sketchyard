@@ -4,6 +4,9 @@ import 'monaco-editor/languages/definitions/cpp/register';
 import 'monaco-editor/languages/definitions/yaml/register';
 import 'monaco-editor/languages/definitions/markdown/register';
 import 'monaco-editor/languages/definitions/ini/register';
+// Vorschlagsliste + Schnipsel (im schlanken Editor-Kern nicht enthalten)
+import 'monaco-editor/editor/contrib/suggest/browser/suggestController';
+import 'monaco-editor/editor/contrib/snippet/browser/snippetController2';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 
 import { registerSnippets } from './snippets';
