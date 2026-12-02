@@ -17,6 +17,11 @@ your network).
 Passwords go into `secrets.yaml` (Settings, values hidden until you click *show*) and are referenced
 with `!secret name`. They never appear in logs.
 
+**Building blocks** (tab *Blocks*, ESP8266, ESP32, RP2040/RP2350): network, OTA with safe mode,
+status and logs come from the Sketchyard device library – your sketch only calls `node.begin()` and
+`node.loop()`. For status and logs, enter *MQTT for devices* in Settings: the IP of Home Assistant
+and a user just for devices (e.g. a login in the Mosquitto app), password as a secret.
+
 **Protected devices** (devices that move or heat something): flashing only after typing the device
 name; Home Assistant shows the version but offers no *Install*.
 

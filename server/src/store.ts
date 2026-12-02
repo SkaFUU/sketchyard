@@ -38,6 +38,16 @@ export interface DeviceDef {
   ota?: { method?: 'espota' | 'http' | 'none'; host?: string; port?: number; password?: unknown };
   /** Geschützt (z. B. Heizung, Rollläden): Flashen nur in der Oberfläche nach Eintippen des Namens. */
   protected?: boolean;
+  /** Bausteine der Geräte-Bibliothek Sketchyard (feste Bibliotheksversion je Gerät). */
+  sketchyard?: Blocks;
+}
+
+export interface Blocks {
+  version?: string;
+  network?: { type: 'wifi' | 'ethernet'; chip?: 'w5500' | 'w5100s' | 'enc28j60'; cs?: number; ssid?: unknown; password?: unknown; restart_s?: number };
+  ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
+  status?: boolean;
+  logs?: boolean | { level?: 'debug' | 'info' | 'warn' | 'error' };
 }
 
 export interface DeviceEntry {
@@ -72,6 +82,13 @@ export function validateDevice(d: DeviceDef) {
   if (d.protected !== undefined && typeof d.protected !== 'boolean') throw new UserError('„protected“ muss true oder false sein');
   if (d.defines && (typeof d.defines !== 'object' || Array.isArray(d.defines))) throw new UserError('„defines“ muss eine Zuordnung NAME: Wert sein');
   for (const k of Object.keys(d.defines ?? {})) if (!/^[A-Za-z_]\w*$/.test(k)) throw new UserError(`Ungültiger Define-Name „${k}“`);
+  const b = d.sketchyard;
+  if (b !== undefined && b !== null) {
+    if (typeof b !== 'object') throw new UserError('„sketchyard“ muss eine Zuordnung der Bausteine sein');
+    if (b.network && !['wifi', 'ethernet'].includes(b.network.type)) throw new UserError('sketchyard.network.type: wifi oder ethernet');
+    if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60'].includes(b.network.chip)) throw new UserError('sketchyard.network.chip: w5500, w5100s oder enc28j60');
+    if (b.version !== undefined && !/^\d+\.\d+\.\d+$/.test(String(b.version))) throw new UserError('sketchyard.version z. B. 0.3.0');
+  }
 }
 
 export async function listDevices(): Promise<DeviceEntry[]> {
@@ -80,7 +97,12 @@ export async function listDevices(): Promise<DeviceEntry[]> {
   const out: DeviceEntry[] = [];
   for (const f of files) {
     const file = path.join(P.devices, f);
-    const yaml = await fsp.readFile(file, 'utf8');
+    let yaml: string;
+    try {
+      yaml = await fsp.readFile(file, 'utf8');
+    } catch {
+      continue; // inzwischen gelöscht (gleichzeitiger Aufruf)
+    }
     try {
       out.push({ file, yaml, def: parseDeviceYaml(yaml) });
     } catch (e) {
@@ -283,6 +305,10 @@ export async function createProject(name: string) {
 export interface Settings {
   indexUrls: string[];
   mqtt?: { url: string; username?: string; passwordSecret?: string; discoveryPrefix?: string };
+  /** Broker-Zugang, der in die Firmware der Geräte kommt (eigener Geräte-Benutzer). */
+  deviceMqtt?: { host: string; port?: number; username?: string; passwordSecret?: string };
+  /** Diese Instanz meldet trotz einer HA-Instanz am selben Broker an HA (nur Entwicklung). */
+  mqttForce?: boolean;
 }
 export const DEFAULT_INDEX_URLS = [
   'https://downloads.arduino.cc/packages/package_index.json',

@@ -1,0 +1,143 @@
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { DATA } from './config.js';
+import { redactSecrets } from './store.js';
+import { ensureDir } from './util.js';
+
+/*
+ * Was die Geräte selbst melden (Baustein status/logs über MQTT): online, laufende Version,
+ * Uptime, Reset-Grund, Safe-Mode … und die Live-Logs (Ringpuffer, letzte Zeilen als Datei).
+ */
+
+export interface DevReport {
+  version?: string;
+  lib?: string;
+  uptime?: number;
+  ip?: string;
+  reset?: string;
+  at?: string;
+  safe_mode?: boolean;
+  boots?: number;
+  loop_max_ms?: number;
+  rssi?: number;
+  heap?: number;
+  stable?: boolean;
+}
+export interface Runtime {
+  /** Gerät hat sich per MQTT gemeldet (avail online/offline) */
+  online?: boolean;
+  report?: DevReport;
+  reportAt?: number;
+  /** Version aus dem mDNS-TXT-Eintrag (ESP mit Bibliothek) */
+  mdnsVersion?: string;
+}
+export interface LogLine {
+  t: number; // Empfangszeit
+  lvl: 'D' | 'I' | 'W' | 'E';
+  up?: number; // Sekunden seit Gerätestart
+  msg: string;
+}
+
+export const runtime = new Map<string, Runtime>();
+export const devEvents = new EventEmitter();
+devEvents.setMaxListeners(200);
+
+const RING = 500;
+const logs = new Map<string, LogLine[]>();
+const LOGDIR = path.join(DATA, 'logs');
+const logFile = (name: string) => path.join(LOGDIR, `${name}.log`);
+
+const rt = (name: string) => {
+  let r = runtime.get(name);
+  if (!r) runtime.set(name, (r = {}));
+  return r;
+};
+
+export function setAvail(name: string, online: boolean) {
+  const r = rt(name);
+  if (r.online === online) return;
+  r.online = online;
+  devEvents.emit('state', name, r);
+}
+
+export function setReport(name: string, rep: DevReport) {
+  const r = rt(name);
+  r.report = rep;
+  r.reportAt = Date.now();
+  if (r.online === undefined) r.online = true;
+  devEvents.emit('state', name, r);
+}
+
+export function setMdnsVersion(name: string, v: string | undefined) {
+  const r = rt(name);
+  if (r.mdnsVersion === v) return;
+  r.mdnsVersion = v;
+  devEvents.emit('state', name, r);
+}
+
+/** Zeile vom Gerät: „L|sekunden|text“. */
+export function parseLog(raw: string): LogLine {
+  const m = /^([DIWE])\|(\d+)\|([\s\S]*)$/.exec(raw);
+  return m ? { t: Date.now(), lvl: m[1] as LogLine['lvl'], up: Number(m[2]), msg: m[3] } : { t: Date.now(), lvl: 'I', msg: raw };
+}
+
+const pending = new Map<string, string[]>();
+let flushTimer: NodeJS.Timeout | null = null;
+
+export function addLog(name: string, raw: string) {
+  const line = parseLog(redactSecrets(raw));
+  const list = logs.get(name) ?? loadLogsSync(name);
+  list.push(line);
+  if (list.length > RING) list.splice(0, list.length - RING);
+  logs.set(name, list);
+  devEvents.emit('log', name, line);
+  pending.set(name, [...(pending.get(name) ?? []), JSON.stringify(line)]);
+  if (!flushTimer) flushTimer = setTimeout(() => void flushLogs(), 2000);
+}
+
+async function flushLogs() {
+  flushTimer = null;
+  await ensureDir(LOGDIR);
+  for (const [name, lines] of pending) {
+    pending.delete(name);
+    const f = logFile(name);
+    await fsp.appendFile(f, lines.join('\n') + '\n');
+    // Datei klein halten: ab 4000 Zeilen auf die letzten 2000 kürzen
+    const st = await fsp.stat(f).catch(() => null);
+    if (st && st.size > 600_000) {
+      const all = (await fsp.readFile(f, 'utf8')).trim().split('\n');
+      if (all.length > 4000) await fsp.writeFile(f, all.slice(-2000).join('\n') + '\n');
+    }
+  }
+}
+
+function loadLogsSync(name: string): LogLine[] {
+  try {
+    const all = fs.readFileSync(logFile(name), 'utf8').trim().split('\n').slice(-RING);
+    return all.map((l) => JSON.parse(l) as LogLine);
+  } catch {
+    return [];
+  }
+}
+
+export function getLogs(name: string, n = 300): LogLine[] {
+  const list = logs.get(name) ?? loadLogsSync(name);
+  logs.set(name, list);
+  return list.slice(-n);
+}
+
+export async function clearLogs(name: string) {
+  logs.set(name, []);
+  await fsp.rm(logFile(name), { force: true });
+}
+
+/**
+ * „läuft“: nur was das Gerät selbst meldet (MQTT-Status oder mDNS). Sonst weiß die App nur, was
+ * sie zuletzt geflasht hat.
+ */
+export function runningVersion(name: string): string | undefined {
+  const r = runtime.get(name);
+  return r?.report?.version ?? r?.mdnsVersion;
+}

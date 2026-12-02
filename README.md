@@ -3,8 +3,8 @@
 Manage, build and flash your own C++ firmware for Arduino-compatible boards from Home Assistant —
 as convenient as ESPHome, but with plain Arduino code instead of YAML.
 
-> Status: early development (0.2). The app runs in Home Assistant and has flashed real ESP8266,
-> ESP32-C3 and RP2350 boards over the air.
+> Status: early development (0.3). The app runs in Home Assistant; the device library is tested on
+> real ESP8266, ESP32-C3 and RP2350 (W5500) boards, including safe mode and rollback.
 
 - **Home Assistant app** with device overview, workspace (files, code and device side by side),
   build and OTA updates
@@ -16,7 +16,9 @@ as convenient as ESPHome, but with plain Arduino code instead of YAML.
 - **Only what you need**: downloads just the toolchain parts your boards actually use
   (e.g. ESP32 classic: 1.7 GB instead of 7 GB)
 - **Any board and library** supported by `arduino-cli` (RP2040/RP2350, ESP32, ESP8266, SAMD, …)
-- **Device library** (planned): networking, MQTT + HA discovery, OTA, watchdog, safe mode, logs
+- **Device library** with building blocks: network, OTA with safe mode and watchdog, status and
+  live logs over MQTT ([device-lib/Sketchyard](device-lib/Sketchyard)); Home Assistant entities
+  from your sketch are next
 - **MCP server** (planned) so AI clients can read code, build and — with your permission — flash
 
 Concept (German): [docs/konzept.md](docs/konzept.md)

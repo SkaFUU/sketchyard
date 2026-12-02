@@ -1,26 +1,26 @@
+import crypto from 'node:crypto';
 import mqtt, { type MqttClient } from 'mqtt';
 import { APP_VERSION } from './config.js';
 import { listFirmware, startBuild } from './build.js';
+import { objectId } from './blocks.js';
+import { addLog, devEvents, runningVersion, runtime, setAvail, setReport, type DevReport } from './devstate.js';
 import { events as discEvents, status } from './discovery.js';
 import { otaPossible, startFlash } from './flash.js';
 import { jobs, type Job } from './jobs.js';
-import { getSettings, getState, installedOf, listDevices, loadSecrets } from './store.js';
+import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, type DeviceDef } from './store.js';
+
+export { objectId };
 
 /*
  * MQTT mit Home-Assistant-Discovery. Pro Gerät:
- *  - binary_sensor „Online“ (Verbindung)
- *  - update „Firmware“: installiert = zuletzt über Sketchyard geflasht, neueste = letzter Build;
- *    „Installieren“ in HA startet die Flash-Aufgabe (mit denselben Prüfungen wie in der App)
- *  - button „Bauen“
- * Zugang: in der HA-App automatisch über den Supervisor (Mosquitto-App), sonst Einstellungen.
+ *  - binary_sensor „Online“, update „Firmware“ (Installieren = OTA-Flash, nicht bei geschützten
+ *    Geräten), button „Bauen“
+ *  - mit Baustein status zusätzlich Diagnose: Version (läuft), Laufzeit, IP, Letzter Neustart,
+ *    Safe-Mode, Knopf Neustart (nicht bei geschützten Geräten)
+ * Geräte melden unter sketchyard/<id>/dev/{avail,state,log}, Befehle an sketchyard/<id>/dev/cmd.
+ * Verfügbarkeit der App je Instanz: sketchyard/app/<instanz>/status. Mehrere Instanzen am selben
+ * Broker: nur die in Home Assistant meldet an HA; andere hören nur zu (außer „trotzdem melden“).
  */
-
-export interface MqttSettings {
-  url: string; // z. B. mqtt://192.168.1.10:1883
-  username?: string;
-  passwordSecret?: string; // Name in secrets.yaml
-  discoveryPrefix?: string;
-}
 
 interface Conn {
   url: string;
@@ -30,10 +30,13 @@ interface Conn {
 }
 
 const BASE = 'sketchyard';
+const IN_HA = !!process.env.SUPERVISOR_TOKEN;
 let client: MqttClient | null = null;
 let prefix = 'homeassistant';
 let known = new Set<string>();
-export const mqttState: { connected: boolean; source?: string; error?: string } = { connected: false };
+let instanceId = '';
+let statusTopic = `${BASE}/status`;
+export const mqttState: { connected: boolean; source?: string; error?: string; passive?: boolean; passiveReason?: string } = { connected: false };
 
 /** Zugangsdaten: Supervisor-Dienst (HA-App) hat Vorrang vor den Einstellungen. */
 async function connection(): Promise<Conn | null> {
@@ -56,17 +59,46 @@ async function connection(): Promise<Conn | null> {
   return { url: s.url, username: s.username || undefined, password, source: 'Einstellungen' };
 }
 
-/** Kennung für Topics/IDs (Gerätenamen dürfen - enthalten). */
-export const objectId = (name: string) => name.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+async function ensureInstanceId() {
+  if (instanceId) return;
+  const s = (await getSettings()) as { instanceId?: string } & Awaited<ReturnType<typeof getSettings>>;
+  if (!s.instanceId) {
+    s.instanceId = crypto.randomBytes(4).toString('hex');
+    await saveSettings(s);
+  }
+  instanceId = s.instanceId;
+  statusTopic = `${BASE}/app/${instanceId}/status`;
+}
 
 const fwLabel = (f?: { version?: string; id: string }) => (f ? `${f.version ?? '?'} (${f.id})` : null);
 
+export interface DiscoInfo {
+  board?: string;
+  installed?: string | null;
+  protected?: boolean;
+  /** Baustein status: Diagnose-Entitäten aus den Meldungen des Geräts */
+  status?: boolean;
+}
+
 /** Discovery-Nachrichten eines Geräts (exportiert für Tests). */
-export function discoveryMessages(name: string, info: { board?: string; core?: string; installed?: string | null; protected?: boolean }, pre = prefix) {
+export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, avTopic = statusTopic) {
   const id = objectId(name);
   const t = `${BASE}/${id}`;
   const device = { identifiers: [`sketchyard_${id}`], name, manufacturer: 'Sketchyard', model: info.board, sw_version: info.installed ?? undefined };
-  const avail = { availability_topic: `${BASE}/status`, payload_available: 'online', payload_not_available: 'offline' };
+  const avail = { availability_topic: avTopic, payload_available: 'online', payload_not_available: 'offline' };
+  // Diagnose: verfügbar, wenn App und Gerät erreichbar sind
+  const devAvail = {
+    availability: [
+      { topic: avTopic, payload_available: 'online', payload_not_available: 'offline' },
+      { topic: `${t}/dev/avail`, payload_available: 'online', payload_not_available: 'offline' },
+    ],
+    availability_mode: 'all',
+  };
+  const diag = (component: string, key: string, payload: Record<string, unknown>) => ({
+    topic: `${pre}/${component}/sketchyard_${id}/${key}/config`,
+    payload: info.status ? { unique_id: `sketchyard_${id}_${key}`, object_id: `${id}_${key}`, entity_category: 'diagnostic', ...devAvail, device, ...payload } : '',
+  });
+  const st = { state_topic: `${t}/dev/state` };
   return [
     {
       topic: `${pre}/binary_sensor/sketchyard_${id}/online/config`,
@@ -89,6 +121,21 @@ export function discoveryMessages(name: string, info: { board?: string; core?: s
       topic: `${pre}/button/sketchyard_${id}/build/config`,
       payload: { name: 'Bauen', unique_id: `sketchyard_${id}_build`, object_id: `${id}_build`, command_topic: `${t}/build`, payload_press: 'PRESS', icon: 'mdi:hammer-wrench', ...avail, device },
     },
+    // ---- Baustein status (leere Nachricht = Entität entfernen, wenn der Baustein abgewählt ist)
+    diag('sensor', 'version', { name: 'Version (läuft)', ...st, value_template: '{{ value_json.version }}', icon: 'mdi:tag' }),
+    diag('sensor', 'uptime', { name: 'Laufzeit', ...st, value_template: '{{ value_json.uptime }}', device_class: 'duration', unit_of_measurement: 's', state_class: 'total_increasing' }),
+    diag('sensor', 'ip', { name: 'IP-Adresse', ...st, value_template: '{{ value_json.ip }}', icon: 'mdi:ip-network' }),
+    diag('sensor', 'reset', {
+      name: 'Letzter Neustart',
+      ...st,
+      value_template: "{{ value_json.reset }}{% if value_json.at %} ({{ value_json.at }}){% endif %}",
+      icon: 'mdi:restart-alert',
+    }),
+    diag('binary_sensor', 'safe_mode', { name: 'Safe-Mode', ...st, value_template: "{{ 'ON' if value_json.safe_mode else 'OFF' }}", device_class: 'problem' }),
+    // Neustart nur für ungeschützte Geräte (ein Neustart setzt auch Ausgänge neu)
+    info.protected
+      ? { topic: `${pre}/button/sketchyard_${id}/restart/config`, payload: '' }
+      : diag('button', 'restart', { name: 'Neustart', command_topic: `${t}/dev/cmd`, payload_press: 'restart', device_class: 'restart', entity_category: 'config' }),
   ];
 }
 
@@ -102,31 +149,45 @@ async function deviceInfo(name: string) {
   const st = (await getState())[name] ?? {};
   const fw = (await listFirmware(name))[0];
   const lf = installedOf(st);
-  return { st, fw, installed: lf ? fwLabel({ version: lf.version, id: lf.id }) : null };
+  // installiert = was das Gerät meldet; sonst was Sketchyard zuletzt geflasht hat
+  const running = runningVersion(name);
+  const flashed = lf ? fwLabel({ version: lf.version, id: lf.id }) : null;
+  const installed = running && running !== lf?.version ? running : flashed;
+  return { st, fw, installed };
 }
+
+const discoInfo = (d: DeviceDef, installed: string | null): DiscoInfo => ({
+  board: d.board.fqbn.split(':')[2],
+  installed,
+  protected: !!d.protected,
+  status: !!d.sketchyard?.status,
+});
+
+const active = () => !!client?.connected && !mqttState.passive;
 
 /** Alles veröffentlichen: Discovery für alle Geräte, Zustände, entfernte Geräte abmelden. */
 export async function publishAll() {
-  if (!client?.connected) return;
+  if (!active()) return;
   const devs = (await listDevices()).filter((d) => d.def);
   const now = new Set<string>();
   for (const d of devs) {
     const name = d.def!.name;
     now.add(name);
     const info = await deviceInfo(name);
-    for (const m of discoveryMessages(name, { board: d.def!.board.fqbn.split(':')[2], installed: info.installed, protected: !!d.def!.protected })) await pub(m.topic, m.payload);
+    for (const m of discoveryMessages(name, discoInfo(d.def!, info.installed))) await pub(m.topic, m.payload);
     await publishState(name);
   }
-  for (const gone of known) if (!now.has(gone)) for (const m of discoveryMessages(gone, {})) await pub(m.topic, '');
+  for (const gone of known) if (!now.has(gone)) for (const m of discoveryMessages(gone, { status: false })) await pub(m.topic, '');
   known = now;
 }
 
 export async function publishState(name: string) {
-  if (!client?.connected) return;
+  if (!active()) return;
   const id = objectId(name);
   const { fw, installed } = await deviceInfo(name);
   const dev = (await listDevices()).find((d) => d.def?.name === name)?.def;
-  await pub(`${BASE}/${id}/online`, status.get(name)?.online ? 'ON' : 'OFF');
+  const online = runtime.get(name)?.online ?? status.get(name)?.online;
+  await pub(`${BASE}/${id}/online`, online ? 'ON' : 'OFF');
   const latest = fwLabel(fw);
   await pub(`${BASE}/${id}/update`, {
     installed_version: installed,
@@ -137,10 +198,35 @@ export async function publishState(name: string) {
   });
 }
 
-async function onCommand(topic: string, payload: string) {
+/** Befehl an ein Gerät mit Baustein status (restart, normal, safe, state). */
+export async function sendDeviceCommand(name: string, cmd: 'restart' | 'normal' | 'safe' | 'state') {
+  if (!client?.connected) throw new Error('MQTT nicht verbunden');
+  await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(name)}/dev/cmd`, cmd, { qos: 1 }, (e) => (e ? rej(e) : res())));
+}
+
+const nameById = async (id: string) => (await listDevices()).find((d) => d.def && objectId(d.def.name) === id)?.def;
+
+async function onMessage(topic: string, payload: string) {
+  // Meldungen der Geräte (auch im passiven Betrieb, für die Anzeige)
+  const dm = /^sketchyard\/([a-z0-9_]+)\/dev\/(avail|state|log)$/.exec(topic);
+  if (dm) {
+    const dev = await nameById(dm[1]);
+    if (!dev) return;
+    if (dm[2] === 'avail') setAvail(dev.name, payload === 'online');
+    else if (dm[2] === 'state') {
+      try {
+        if (payload) setReport(dev.name, JSON.parse(payload) as DevReport);
+      } catch {
+        /* kaputte Meldung ignorieren */
+      }
+    } else addLog(dev.name, payload);
+    return;
+  }
+  if (topic === `${BASE}/instance`) return onInstance(payload);
+  if (mqttState.passive) return; // Befehle aus HA bedient nur die führende Instanz
   const m = /^sketchyard\/([a-z0-9_]+)\/(update\/install|build)$/.exec(topic);
   if (!m) return;
-  const dev = (await listDevices()).find((d) => d.def && objectId(d.def.name) === m[1])?.def;
+  const dev = await nameById(m[1]);
   if (!dev) return;
   try {
     if (m[2] === 'build' && payload === 'PRESS') startBuild(dev.name);
@@ -155,7 +241,24 @@ async function onCommand(topic: string, payload: string) {
   }
 }
 
+/** Andere Sketchyard-Instanz am Broker: die in HA führt, andere werden passiv. */
+async function onInstance(payload: string) {
+  let other: { id?: string; ha?: boolean } = {};
+  try {
+    other = JSON.parse(payload || '{}');
+  } catch {
+    return;
+  }
+  if (!other.id || other.id === instanceId) return;
+  lastPeer = other;
+  if (other.ha && !IN_HA && !(await getSettings()).mqttForce && !mqttState.passive) {
+    mqttState.passive = true;
+    mqttState.passiveReason = 'Eine Sketchyard-Instanz in Home Assistant ist am selben Broker aktiv – diese Instanz meldet nichts an HA (liest nur Gerätemeldungen).';
+  }
+}
+
 export async function startMqtt() {
+  await ensureInstanceId();
   const c = await connection();
   if (!c) {
     mqttState.connected = false;
@@ -164,39 +267,56 @@ export async function startMqtt() {
   }
   stopMqtt();
   mqttState.source = c.source;
-  client = mqtt.connect(c.url, {
+  mqttState.passive = false;
+  mqttState.passiveReason = undefined;
+  const cl = mqtt.connect(c.url, {
     username: c.username,
     password: c.password,
-    clientId: `sketchyard-${Math.random().toString(16).slice(2, 8)}`,
-    will: { topic: `${BASE}/status`, payload: Buffer.from('offline'), retain: true, qos: 1 },
+    clientId: `sketchyard-${instanceId}-${Math.random().toString(16).slice(2, 6)}`,
+    will: { topic: statusTopic, payload: Buffer.from('offline'), retain: true, qos: 1 },
     reconnectPeriod: 10_000,
   });
-  client.on('connect', async () => {
+  client = cl;
+  cl.on('connect', async () => {
     mqttState.connected = true;
     mqttState.error = undefined;
-    await pub(`${BASE}/status`, 'online');
-    client!.subscribe([`${BASE}/+/update/install`, `${BASE}/+/build`, `${prefix}/status`]);
-    await publishAll();
+    cl.subscribe([`${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${prefix}/status`]);
+    // gehaltene Instanz-Meldung abwarten, dann entscheiden, ob diese Instanz meldet
+    await new Promise((r) => setTimeout(r, 1500));
+    if (client !== cl) return;
+    if (!mqttState.passive) {
+      await pub(statusTopic, 'online');
+      if (IN_HA || !(await peerIsHa())) await pub(`${BASE}/instance`, { id: instanceId, ha: IN_HA, version: APP_VERSION, at: new Date().toISOString() });
+      await publishAll();
+    }
   });
-  client.on('message', (topic, buf) => {
+  cl.on('message', (topic, buf) => {
     const p = buf.toString();
     if (topic === `${prefix}/status` && p === 'online') void publishAll(); // HA neu gestartet
-    else void onCommand(topic, p);
+    // nacheinander verarbeiten – sonst überholen sich Logzeilen (onMessage wartet auf die Geräteliste)
+    else msgChain = msgChain.then(() => onMessage(topic, p)).catch(() => undefined);
   });
-  client.on('close', () => (mqttState.connected = false));
-  client.on('error', (e) => (mqttState.error = e.message));
+  cl.on('close', () => (mqttState.connected = false));
+  cl.on('error', (e) => (mqttState.error = e.message));
 }
+
+let msgChain: Promise<void> = Promise.resolve();
+
+// zuletzt gesehene Instanz-Meldung (für „trotzdem melden“ ohne die HA-Meldung zu überschreiben)
+let lastPeer: { id?: string; ha?: boolean } = {};
+const peerIsHa = async () => !!lastPeer.ha && lastPeer.id !== instanceId;
 
 export function stopMqtt() {
   if (!client) return;
   const c = client;
   client = null;
   mqttState.connected = false;
-  void new Promise<void>((res) => c.publish(`${BASE}/status`, 'offline', { retain: true, qos: 1 }, () => res())).finally(() => c.end());
+  void new Promise<void>((res) => c.publish(statusTopic, 'offline', { retain: true, qos: 1 }, () => res())).finally(() => c.end());
 }
 
 // Änderungen weitergeben
 discEvents.on('status', (name: string) => void publishState(name));
+devEvents.on('state', (name: string) => void publishState(name));
 const lastJobState = new Map<string, string>();
 jobs.on('update', (j: Job) => {
   // nur bei Zustandswechseln (Fortschritt kommt sehr oft)
@@ -209,13 +329,13 @@ jobs.on('update', (j: Job) => {
 
 /** Discovery (Version im Gerät) und Zustand eines Geräts neu senden. */
 async function publishDevice(name: string) {
-  if (!client?.connected) return;
+  if (!active()) return;
   const d = (await listDevices()).find((x) => x.def?.name === name)?.def;
   if (!d) return publishAll();
   const info = await deviceInfo(name);
-  for (const m of discoveryMessages(name, { board: d.board.fqbn.split(':')[2], installed: info.installed, protected: !!d.protected })) await pub(m.topic, m.payload);
+  for (const m of discoveryMessages(name, discoInfo(d, info.installed))) await pub(m.topic, m.payload);
   known.add(name);
   await publishState(name);
 }
 
-export const mqttInfo = () => ({ ...mqttState, version: APP_VERSION });
+export const mqttInfo = () => ({ ...mqttState, version: APP_VERSION, instance: instanceId, ha: IN_HA });

@@ -1,4 +1,5 @@
 // Live-Zustand vom Server (Server-Sent Events): Hintergrund-Aufgaben und Gerätestatus.
+import type { LogLine, Runtime } from './types';
 
 export interface JobSummary {
   id: string;
@@ -25,8 +26,18 @@ export interface DevStatus {
 export const live = $state({
   jobs: [] as JobSummary[],
   status: {} as Record<string, DevStatus>,
+  /** Meldungen der Geräte selbst (Baustein status) */
+  runtime: {} as Record<string, Runtime>,
   connected: false,
 });
+
+type LogListener = (device: string, line: LogLine) => void;
+const logListeners = new Set<LogListener>();
+/** Live-Logzeilen der Geräte. Gibt Abmelde-Funktion zurück. */
+export function onDevLog(fn: LogListener) {
+  logListeners.add(fn);
+  return () => logListeners.delete(fn);
+}
 
 type Listener = (j: JobSummary) => void;
 const finished = new Set<Listener>();
@@ -43,6 +54,15 @@ export function connect() {
   es.onerror = () => (live.connected = false);
   es.addEventListener('jobs', (e) => (live.jobs = JSON.parse((e as MessageEvent).data)));
   es.addEventListener('status', (e) => (live.status = JSON.parse((e as MessageEvent).data)));
+  es.addEventListener('runtime', (e) => (live.runtime = JSON.parse((e as MessageEvent).data)));
+  es.addEventListener('devstate', (e) => {
+    const { name, runtime } = JSON.parse((e as MessageEvent).data) as { name: string; runtime: Runtime };
+    live.runtime[name] = runtime;
+  });
+  es.addEventListener('devlog', (e) => {
+    const { name, line } = JSON.parse((e as MessageEvent).data) as { name: string; line: LogLine };
+    for (const f of logListeners) f(name, line);
+  });
   es.addEventListener('job', (e) => {
     const j = JSON.parse((e as MessageEvent).data) as JobSummary;
     const i = live.jobs.findIndex((x) => x.id === j.id);

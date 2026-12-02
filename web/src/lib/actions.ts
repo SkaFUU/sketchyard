@@ -34,6 +34,24 @@ export async function flashOta(d: DevRef, fw?: FwRef) {
   return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, ...c })))?.job;
 }
 
+const CMD_TEXT = {
+  restart: ['Neustart', 'startet neu (Ausgänge werden dabei neu gesetzt)'],
+  normal: ['Normal starten', 'verlässt den Safe-Mode und startet mit dem eigenen Code neu'],
+  safe: ['Safe-Mode', 'startet im Safe-Mode (nur Netzwerk, Status, OTA – eigener Code läuft nicht)'],
+} as const;
+
+/** Befehl an ein Gerät mit Baustein status. Geschützt: Namen eintippen. */
+export async function deviceCommand(d: DevRef, cmd: keyof typeof CMD_TEXT) {
+  const [title, text] = CMD_TEXT[cmd];
+  let confirm: string | undefined;
+  if (d.protected) {
+    const n = await confirmProtected(d.name, title);
+    if (n === null) return false;
+    confirm = n;
+  } else if (!(await confirmBox(title, `„${d.name}“ ${text}?`, title))) return false;
+  return !!(await tryDo(() => post(`api/devices/${enc(d.name)}/command`, { cmd, confirm }), `${title}: an ${d.name} gesendet`));
+}
+
 export async function flashUsb(d: DevRef, port: string, fw?: FwRef) {
   const c = await confirmFlash(d, 'Per USB flashen', `${what(fw)} per USB (${port}) auf „${d.name}“ flashen?`);
   if (!c) return;

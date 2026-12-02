@@ -16,7 +16,8 @@ fs.mkdirSync(out, { recursive: true });
 fs.cpSync(path.join(root, 'ha-app', 'sketchyard'), out, { recursive: true });
 const app = path.join(out, 'app');
 const copy = (rel) => fs.cpSync(path.join(root, rel), path.join(app, rel), { recursive: true });
-for (const rel of ['package.json', 'package-lock.json', 'LICENSE', 'server/package.json', 'server/dist', 'web/package.json', 'web/dist']) copy(rel);
+// device-lib: Geräte-Bibliothek Sketchyard, wird mit der App ausgeliefert (Bausteine)
+for (const rel of ['package.json', 'package-lock.json', 'LICENSE', 'server/package.json', 'server/dist', 'web/package.json', 'web/dist', 'device-lib']) copy(rel);
 
 // Version aus package.json in config.yaml übernehmen
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;

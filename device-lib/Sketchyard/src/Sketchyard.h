@@ -1,0 +1,407 @@
+#pragma once
+// Sketchyard – Bausteine für eigene Arduino-Geräte (MIT).
+//
+//   #include "sketchyard_config.h"   // von der App erzeugt (Bausteine, Zugangsdaten, Version)
+//   #include <Sketchyard.h>
+//   Sketchyard node;
+//   void setup() { node.begin(); /* eigener Code */ }
+//   void loop()  { node.loop();  /* eigener Code, nie lange warten */ }
+//
+// Bausteine (SY_* aus sketchyard_config.h, ohne App selbst definierbar):
+//   network  SY_NETWORK 1 = WLAN, 2 = Ethernet (SY_ETH_CHIP, SY_ETH_CS)
+//   ota      SY_OTA: ArduinoOTA, SY_OTA_WINDOW_S nach dem Start nur Netzwerk + OTA,
+//            Watchdog SY_WDT_S, Safe-Mode nach SY_SAFE_BOOTS Fehlstarts
+//   status   SY_STATUS: Version, Uptime, IP, Reset-Grund (mit Stelle), Safe-Mode → MQTT
+//   logs     SY_LOGS: node.log(...) → Serial + MQTT
+// Nur in der Hauptdatei (.ino) einbinden; Module nutzen  extern Sketchyard node;  und SY_MARK.
+
+#if !defined(SKETCHYARD) && __has_include("sketchyard_config.h")
+#include "sketchyard_config.h"
+#endif
+
+#define SKETCHYARD_LIB_VERSION "0.3.0"
+
+#ifndef SKETCHYARD_DEVICE
+#define SKETCHYARD_DEVICE "sketchyard-device"
+#endif
+#ifndef SKETCHYARD_ID
+#define SKETCHYARD_ID SKETCHYARD_DEVICE  // Topic-Name (App setzt die Kleinschreibung mit _)
+#endif
+#ifndef FW_VERSION
+#define FW_VERSION "0.0.0"
+#endif
+#ifndef SY_OTA
+#define SY_OTA 1
+#endif
+#ifndef SY_OTA_WINDOW_S
+#define SY_OTA_WINDOW_S 30
+#endif
+#ifndef SY_WDT_S
+#define SY_WDT_S 8
+#endif
+#ifndef SY_SAFE_BOOTS
+#define SY_SAFE_BOOTS 3
+#endif
+#ifndef SY_STABLE_S
+#define SY_STABLE_S 60
+#endif
+#ifndef SY_STATUS
+#define SY_STATUS 0
+#endif
+#ifndef SY_LOGS
+#define SY_LOGS 0
+#endif
+#ifndef SY_LOG_LEVEL
+#define SY_LOG_LEVEL 1  // 0 Debug, 1 Info, 2 Warnung, 3 Fehler
+#endif
+#ifndef SY_MQTT_PORT
+#define SY_MQTT_PORT 1883
+#endif
+#if (SY_STATUS || SY_LOGS) && !defined(SY_MQTT_HOST)
+#error "Sketchyard status/logs: SY_MQTT_HOST fehlt – in den Einstellungen den Broker für Geräte eintragen"
+#endif
+#define SY_MQTT (SY_STATUS || SY_LOGS)
+
+#include "sy/platform.h"
+#include "sy/net.h"
+#if SY_OTA
+#include <ArduinoOTA.h>
+#if defined(ESP8266)
+#include <ESP8266mDNS.h>
+#elif defined(ESP32)
+#include <ESPmDNS.h>
+#endif
+#endif
+#if SY_MQTT
+#include "sy/mqtt.h"
+#endif
+#include <stdarg.h>
+
+/** Stelle im eigenen Code merken – nach einem Watchdog-Reset zeigt der Reset-Grund sie an.
+ *  Nur String-Literale verwenden: SY_MARK("pumpe ein"). */
+#define SY_MARK(s) node.mark(s)
+
+enum class SyLevel : uint8_t { Debug = 0, Info = 1, Warn = 2, Error = 3 };
+
+class Sketchyard {
+public:
+  /** In setup() zuerst aufrufen. Wartet das OTA-Fenster ab; im Safe-Mode kehrt es nie zurück. */
+  void begin() {
+    t0_ = millis();
+    bootLogic();
+    Serial.begin(115200);  // eigenes Serial.begin danach mit anderer Rate ist erlaubt
+    snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
+    log(SyLevel::Info, "%s %s, Start: %s%s%s%s", SKETCHYARD_DEVICE, FW_VERSION, resetText_, lastMark_[0] ? " (zuletzt: " : "", lastMark_, lastMark_[0] ? ")" : "");
+    if (safe_) log(SyLevel::Error, "Safe-Mode: %lu Fehlstarts – nur Netzwerk, Status und OTA laufen", (unsigned long)boots_ - 1);
+    sy::wdtBegin(SY_WDT_S * 1000UL);
+    net_.begin(SKETCHYARD_DEVICE);
+#if SY_MQTT
+    mqtt_.setClient(tcp_);
+    mqtt_.onMessage(&Sketchyard::onMsgStatic, this);
+#endif
+    // OTA-Fenster: erst nur Netzwerk + OTA, damit man auch bei hängendem eigenem Code flashen kann
+    while (SY_OTA && millis() - t0_ < SY_OTA_WINDOW_S * 1000UL) {
+      mark("sy:ota-fenster");
+      service();
+      delay(5);
+    }
+    while (safe_) {  // Safe-Mode: eigenes setup()/loop() laufen nicht
+      mark("sy:safe-mode");
+      service();
+      delay(5);
+    }
+    mark("setup");
+  }
+
+  /** Am Anfang von loop() aufrufen. Dauert nur wenige Millisekunden. */
+  void loop() {
+    uint32_t now = millis();
+    if (lastLoop_) {
+      uint32_t d = now - lastLoop_;
+      if (d > loopMax_) loopMax_ = d;
+    }
+    service();
+    mark("loop");
+    lastLoop_ = millis();
+  }
+
+  /** Meldung (printf-Format) an Serial und – mit Baustein logs – an die App. */
+  void log(SyLevel lvl, const char* fmt, ...) __attribute__((format(printf, 3, 4))) {
+    if ((uint8_t)lvl < SY_LOG_LEVEL) return;
+    char line[160];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    static const char L[] = "DIWE";
+    Serial.printf("[%c] %s\n", L[(uint8_t)lvl], line);
+#if SY_LOGS
+    queueLog(L[(uint8_t)lvl], line);
+#endif
+  }
+#define SY_LOGF(lvl, ...) node.log(lvl, __VA_ARGS__)
+
+  void mark(const char* where) {
+    if (where == mark_) return;
+    mark_ = where;
+    sy::persistMark((uint32_t)(uintptr_t)where, sy::checksum(where));
+  }
+
+  /** Watchdog füttern, wenn eigener Code einmal länger braucht (z. B. lange Initialisierung). */
+  void feed() { sy::wdtFeed(); }
+
+  bool online() { return net_.connected(); }
+  bool safeMode() const { return safe_; }
+  const char* resetReason() const { return resetText_; }
+  const char* lastMark() const { return lastMark_; }
+  IPAddress ip() { return net_.ip(); }
+
+  /** Eigene Nachricht unter sketchyard/<gerät>/dev/<sub> (Grundlage für den HA-Baustein). */
+  bool publish(const char* sub, const char* payload, bool retain = false) {
+#if SY_MQTT
+    char t[96];
+    snprintf(t, sizeof(t), "%s/%s", topic_, sub);
+    return mqtt_.publish(t, payload, retain);
+#else
+    (void)sub;
+    (void)payload;
+    (void)retain;
+    return false;
+#endif
+  }
+
+  /** Befehle von der App (Neustart, Safe-Mode …) – eigene zusätzlich hier anmelden. */
+  void onCommand(void (*fn)(const char* cmd)) { userCmd_ = fn; }
+
+  /** Neustart ohne als Fehlstart zu zählen. */
+  void restart() {
+    sy::Persist p;
+    sy::persistRead(p);
+    p.flags |= sy::F_CLEAN;
+    sy::persistWrite(p);
+    delay(100);
+    sy::restart();
+  }
+
+private:
+  sy::Net net_;
+  uint32_t t0_ = 0, lastLoop_ = 0, loopMax_ = 0;
+  uint32_t boots_ = 0;
+  bool safe_ = false, stable_ = false, otaUp_ = false;
+  const char* mark_ = nullptr;
+  char lastMark_[33] = "";
+  char resetText_[24] = "";
+  char topic_[64] = "";
+  void (*userCmd_)(const char*) = nullptr;
+
+  // ---------- Start: Bootzähler, Safe-Mode ----------
+  void bootLogic() {
+    sy::Persist p;
+    sy::persistRead(p);
+    sy::Reset r = sy::resetReason();
+    strncpy(resetText_, sy::resetText(r), sizeof(resetText_) - 1);
+    if ((p.magic & 0xFFFF0000u) != sy::MAGIC || r == sy::Reset::PowerOn) p = {sy::MAGIC, 0, 0, 0};
+    // letzte Stelle (nur wenn Adresse und Prüfsumme passen → gleiche Firmware)
+    if (p.mark && sy::plausibleAddr(p.mark) && !(p.flags & sy::F_OTA_DONE)) {
+      const char* s = reinterpret_cast<const char*>(p.mark);
+      size_t n = 0;
+      while (n < sizeof(lastMark_) - 1 && s[n] >= 32 && s[n] < 127) n++;
+      if (s[n] == 0 && n && sy::checksum(s) == (p.magic & 0xFFFF)) memcpy(lastMark_, s, n + 1);
+    }
+    if (p.flags & sy::F_OTA_DONE) strncpy(resetText_, "neue Firmware", sizeof(resetText_) - 1);
+    if (p.flags & (sy::F_OTA_DONE | sy::F_FORCE_NORMAL | sy::F_CLEAN)) p.boots = 0;
+    if (p.boots < 1000) p.boots++;
+    safe_ = (p.flags & sy::F_FORCE_SAFE) || (SY_OTA && p.boots > SY_SAFE_BOOTS);
+    if (safe_ && !(p.flags & sy::F_FORCE_SAFE) && p.boots > SY_SAFE_BOOTS + 1) p.boots = SY_SAFE_BOOTS + 1;
+    boots_ = p.boots;
+    p.flags = safe_ && (p.flags & sy::F_FORCE_SAFE) ? sy::F_FORCE_SAFE : 0;
+    p.mark = 0;
+    sy::persistWrite(p);
+  }
+
+  void becameStable() {
+    stable_ = true;
+    if (safe_) return;
+    sy::Persist p;
+    sy::persistRead(p);
+    p.boots = 0;
+    sy::persistWrite(p);
+    sy::markAppValid();
+    log(SyLevel::Info, "stabil seit %d s", SY_STABLE_S);
+  }
+
+  // ---------- Netzwerk, OTA, MQTT ----------
+  void service() {
+    sy::wdtFeed();
+    net_.loop();
+    if (net_.connected()) {
+#if SY_OTA
+      if (!otaUp_) startOta();
+      ArduinoOTA.handle();
+#endif
+#if SY_MQTT
+      mqttLoop();
+#endif
+    }
+    if (!stable_ && net_.connected() && millis() - t0_ > SY_STABLE_S * 1000UL) becameStable();
+  }
+
+#if SY_OTA
+  void startOta() {
+    otaUp_ = true;
+    ArduinoOTA.setHostname(SKETCHYARD_DEVICE);
+#ifdef SKETCHYARD_OTA_PORT
+    ArduinoOTA.setPort(SKETCHYARD_OTA_PORT);
+#endif
+#ifdef SKETCHYARD_OTA_PASSWORD
+    ArduinoOTA.setPassword(SKETCHYARD_OTA_PASSWORD);
+#endif
+    ArduinoOTA.onStart([]() { sy::wdtFeed(); });
+    ArduinoOTA.onProgress([](unsigned int, unsigned int) { sy::wdtFeed(); });  // Upload blockiert loop()
+    ArduinoOTA.onEnd([]() {
+      sy::Persist p;
+      sy::persistRead(p);
+      p.flags |= sy::F_OTA_DONE;
+      sy::persistWrite(p);
+    });
+    ArduinoOTA.begin();
+#if defined(ESP8266) || defined(ESP32)
+    MDNS.addServiceTxt("arduino", "tcp", "sy_version", FW_VERSION);
+#endif
+    log(SyLevel::Info, "Netzwerk da: %s, OTA bereit", net_.ip().toString().c_str());
+  }
+#endif
+
+#if SY_MQTT
+  WiFiClient tcp_;
+  sy::Mqtt mqtt_;
+  uint32_t mqttTry_ = 0, mqttWait_ = 2000, lastState_ = 0;
+  bool mqttWarned_ = false;
+
+  void mqttLoop() {
+    if (!mqtt_.connected()) {
+      if (millis() - mqttTry_ < mqttWait_) return;
+      mqttTry_ = millis();
+      mark("sy:mqtt-verbinden");
+      sy::wdtFeed();
+      char will[80], cid[48];
+      snprintf(will, sizeof(will), "%s/avail", topic_);
+      snprintf(cid, sizeof(cid), "sy-%s", SKETCHYARD_ID);
+#ifdef SY_MQTT_USER
+      const char* user = SY_MQTT_USER;
+#else
+      const char* user = nullptr;
+#endif
+#ifdef SY_MQTT_PASSWORD
+      const char* pass = SY_MQTT_PASSWORD;
+#else
+      const char* pass = nullptr;
+#endif
+      if (!mqtt_.connect(SY_MQTT_HOST, SY_MQTT_PORT, cid, user, pass, will, "offline")) {
+        mqttWait_ = mqttWait_ < 60000 ? mqttWait_ * 2 : 60000;
+        if (!mqttWarned_) Serial.printf("[W] MQTT %s:%d nicht erreichbar (rc %u)\n", SY_MQTT_HOST, SY_MQTT_PORT, mqtt_.lastRc());
+        mqttWarned_ = true;
+        return;
+      }
+      mqttWait_ = 2000;
+      mqttWarned_ = false;
+      mqtt_.publish(will, "online", true);
+      char cmd[80];
+      snprintf(cmd, sizeof(cmd), "%s/cmd", topic_);
+      mqtt_.subscribe(cmd);
+      lastState_ = 0;
+    }
+    mqtt_.loop();
+#if SY_STATUS
+    if (!lastState_ || millis() - lastState_ > 60000UL) publishState();
+#endif
+#if SY_LOGS
+    flushLogs();
+#endif
+  }
+
+  void publishState() {
+    lastState_ = millis();
+    char js[384];
+    snprintf(js, sizeof(js),
+             "{\"version\":\"%s\",\"lib\":\"%s\",\"uptime\":%lu,\"ip\":\"%s\",\"reset\":\"%s\",\"at\":\"%s\",\"safe_mode\":%s,"
+             "\"boots\":%lu,\"loop_max_ms\":%lu,\"rssi\":%d,\"heap\":%lu,\"stable\":%s}",
+             FW_VERSION, SKETCHYARD_LIB_VERSION, (unsigned long)(millis() / 1000), net_.ip().toString().c_str(), resetText_, lastMark_, safe_ ? "true" : "false",
+             (unsigned long)boots_, (unsigned long)loopMax_, net_.rssi(), (unsigned long)sy::freeHeap(), stable_ ? "true" : "false");
+    publish("state", js, true);
+  }
+
+  static void onMsgStatic(const char* topic, const char* payload, void* ctx) { static_cast<Sketchyard*>(ctx)->onMsg(topic, payload); }
+  void onMsg(const char*, const char* payload) {
+    sy::Persist p;
+    if (!strcmp(payload, "restart")) {
+      log(SyLevel::Warn, "Neustart auf Befehl");
+      flushLogs();
+      restart();
+    } else if (!strcmp(payload, "normal")) {
+      log(SyLevel::Warn, "Normal starten auf Befehl");
+      flushLogs();
+      sy::persistRead(p);
+      p.flags = sy::F_FORCE_NORMAL;
+      sy::persistWrite(p);
+      delay(100);
+      sy::restart();
+    } else if (!strcmp(payload, "safe")) {
+      log(SyLevel::Warn, "Safe-Mode auf Befehl");
+      flushLogs();
+      sy::persistRead(p);
+      p.flags = sy::F_FORCE_SAFE;
+      sy::persistWrite(p);
+      delay(100);
+      sy::restart();
+    } else if (!strcmp(payload, "state")) {
+      publishState();
+    } else if (userCmd_) {
+      userCmd_(payload);
+    }
+  }
+#endif
+
+  // ---------- Logs: Ringpuffer bis MQTT steht, Ratenbegrenzung ----------
+#if SY_LOGS
+  static constexpr int LOG_N = 16;
+  char logBuf_[LOG_N][120];
+  uint8_t logHead_ = 0, logCount_ = 0;
+  uint32_t logDropped_ = 0, tokens_ = 20, lastRefill_ = 0;
+
+  void queueLog(char lvl, const char* line) {
+    uint32_t now = millis();
+    tokens_ += (now - lastRefill_) / 100;  // 10 Zeilen/s, max. 20 auf einmal
+    lastRefill_ = now;
+    if (tokens_ > 20) tokens_ = 20;
+    if (!tokens_) {
+      logDropped_++;
+      return;
+    }
+    tokens_--;
+    char* slot = logBuf_[(logHead_ + logCount_) % LOG_N];
+    if (logCount_ == LOG_N) {
+      logHead_ = (logHead_ + 1) % LOG_N;  // ältesten überschreiben
+      logDropped_++;
+    } else
+      logCount_++;
+    snprintf(slot, 120, "%c|%lu|%s", lvl, (unsigned long)(now / 1000), line);
+  }
+  void flushLogs() {
+    if (!mqtt_.connected()) return;
+    if (logDropped_) {
+      char m[48];
+      snprintf(m, sizeof(m), "W|%lu|%lu Zeilen verworfen", (unsigned long)(millis() / 1000), (unsigned long)logDropped_);
+      publish("log", m);
+      logDropped_ = 0;
+    }
+    while (logCount_) {
+      if (!publish("log", logBuf_[logHead_])) return;
+      logHead_ = (logHead_ + 1) % LOG_N;
+      logCount_--;
+    }
+  }
+#else
+  void flushLogs() {}
+#endif
+};

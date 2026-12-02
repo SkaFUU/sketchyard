@@ -69,7 +69,10 @@ const waitFor = async (cond: () => boolean, ms = 5000) => {
 test('Discovery: Online, Update, Bauen je Gerät', async () => {
   await startMqtt();
   await waitFor(() => mqttState.connected && seen.has('sketchyard/heizung_keller/update'));
-  assert.equal(seen.get('sketchyard/status'), 'online');
+  // Verfügbarkeit je Instanz (mehrere Instanzen am selben Broker stören sich nicht)
+  const st = [...seen.keys()].find((k) => /^sketchyard\/app\/[0-9a-f]+\/status$/.test(k));
+  assert.ok(st);
+  assert.equal(seen.get(st!), 'online');
   const upd = JSON.parse(seen.get('homeassistant/update/sketchyard_heizung_keller/firmware/config')!);
   assert.equal(upd.command_topic, 'sketchyard/heizung_keller/update/install');
   assert.equal(upd.device.name, 'heizung-keller');
@@ -103,6 +106,43 @@ test('Geschütztes Gerät: Update-Entität ohne Installieren, Befehl wird abgele
   watcher.publish('sketchyard/dach/update/install', 'install');
   await new Promise((r) => setTimeout(r, 500));
   assert.equal(jobs.jobs.filter((j) => j.device === 'dach').length, before);
+});
+
+test('Baustein status: Diagnose-Entitäten, Neustart-Knopf nur ungeschützt; ohne Baustein entfernt', () => {
+  const on = discoveryMessages('pumpe', { status: true }, 'ha', 'av');
+  const restart = on.find((m) => m.topic === 'ha/button/sketchyard_pumpe/restart/config')!;
+  assert.equal((restart.payload as { payload_press: string }).payload_press, 'restart');
+  const reset = on.find((m) => m.topic.endsWith('/reset/config'))!.payload as { state_topic: string; availability: { topic: string }[] };
+  assert.equal(reset.state_topic, 'sketchyard/pumpe/dev/state');
+  assert.deepEqual(reset.availability.map((a) => a.topic), ['av', 'sketchyard/pumpe/dev/avail']);
+  const prot = discoveryMessages('dach', { status: true, protected: true }, 'ha', 'av');
+  assert.equal(prot.find((m) => m.topic === 'ha/button/sketchyard_dach/restart/config')!.payload, '');
+  const off = discoveryMessages('pumpe', { status: false }, 'ha', 'av');
+  assert.equal(off.find((m) => m.topic.endsWith('/safe_mode/config'))!.payload, '');
+});
+
+test('Gerät meldet Zustand und Logs → App kennt „läuft“-Version und Live-Log', async () => {
+  const dev = await import('../src/devstate.js');
+  watcher.publish('sketchyard/heizung_keller/dev/state', JSON.stringify({ version: '1.0.1', reset: 'Watchdog', at: 'pumpe', safe_mode: false }), { retain: true });
+  watcher.publish('sketchyard/heizung_keller/dev/log', 'W|12|Druck niedrig');
+  await waitFor(() => dev.runningVersion('heizung-keller') === '1.0.1' && dev.getLogs('heizung-keller').length > 0);
+  const l = dev.getLogs('heizung-keller').at(-1)!;
+  assert.equal(l.lvl, 'W');
+  assert.equal(l.up, 12);
+  assert.equal(l.msg, 'Druck niedrig');
+  // installiert (HA) = gemeldete Version, wenn sie von der geflashten abweicht
+  await waitFor(() => JSON.parse(seen.get('sketchyard/heizung_keller/update') ?? '{}').installed_version === '1.0.1');
+});
+
+test('Andere Instanz in HA am selben Broker → diese Instanz wird passiv', async () => {
+  watcher.publish('sketchyard/instance', JSON.stringify({ id: 'ha000001', ha: true }), { retain: true });
+  await waitFor(() => !!mqttState.passive);
+  assert.match(mqttState.passiveReason ?? '', /Home Assistant/);
+  // Befehle aus HA bedient jetzt nur noch die HA-Instanz
+  const before = jobs.jobs.length;
+  watcher.publish('sketchyard/heizung_keller/build', 'PRESS');
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(jobs.jobs.length, before);
 });
 
 test('Gerätenamen mit Bindestrich ergeben gültige IDs', () => {

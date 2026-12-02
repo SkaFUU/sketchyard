@@ -5,7 +5,9 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { route, go } from '../lib/router.svelte';
   import { askText, confirmBox } from '../lib/dialog.svelte';
-  import { buildDevice, flashOta } from '../lib/actions';
+  import { buildDevice, deviceCommand, flashOta } from '../lib/actions';
+  import { fmtUptime } from '../lib/types';
+  import DevLog from '../components/DevLog.svelte';
   import { monaco, themeName, baseOptions, langFor } from '../lib/monaco';
   import JobLog from '../components/JobLog.svelte';
   import FileTree, { type PFile } from '../components/FileTree.svelte';
@@ -223,8 +225,12 @@
   }
 
   // ---------- Bauen / Flashen / Log ----------
+  const LIVE = '__live';
   let shownJob = $state<string | null>(null);
-  const logJob = $derived(shownJob ?? jobsHere[0]?.id ?? null);
+  const logJob = $derived(shownJob ?? jobsHere[0]?.id ?? (dev?.blocks?.logs ? LIVE : null));
+  // was das Gerät selbst meldet (Baustein status) – nur dann „läuft“
+  const rt = $derived(dev ? (live.runtime[dev.name] ?? dev.runtime) : undefined);
+  const runningV = $derived(rt?.report?.version ?? rt?.mdnsVersion);
   type Diag = { file: string; line: number; col?: number; severity: string; message: string };
   let diags = $state<Diag[]>([]);
   const errFiles = $derived(new Set(diags.filter((d) => d.severity === 'error').map((d) => d.file)));
@@ -324,7 +330,7 @@
     <!-- Kopfzeile: Gerät, Zustand, Bauen/Flashen immer sichtbar -->
     <header class="wsbar">
       {#if dev}
-        <span class="dot" class:on={st?.online} title={st?.online ? `online${st.ip ? ' · ' + st.ip : ''}` : 'offline'}></span>
+        <span class="dot" class:on={st?.online || rt?.online} title={rt?.online ? 'meldet sich per MQTT' : st?.online ? `online${st.ip ? ' · ' + st.ip : ''}` : 'offline'}></span>
       {/if}
       <div class="title">
         <div class="row nowrap">
@@ -336,12 +342,16 @@
             <h1>{device || project}</h1>
           {/if}
           {#if dev?.protected}<span class="badge lock" title="Geschützt: Flashen nur mit Eintippen des Namens, nicht aus HA">🔒 geschützt</span>{/if}
+          {#if rt?.report?.safe_mode}<span class="badge err" title="Eigener Code läuft nicht – neue Firmware flashen oder „Normal starten“">Safe-Mode</span>{/if}
           {#if dev?.updateDue}<span class="badge info">Update bereit</span>{/if}
         </div>
         <div class="muted small sub">
           {#if dev}
             Projekt <strong>{project}</strong> · {dev.board ?? '–'}
-            {#if dev.installed} · läuft v{dev.installed.version ?? '?'} ({fwDate(dev.installed.id)}){/if}
+            {#if runningV}
+              · läuft v{runningV}{#if rt?.report?.uptime !== undefined}&nbsp;seit {fmtUptime(rt.report.uptime)}{/if}
+              {#if rt?.report?.reset} · Neustart: <span title="Grund des letzten Neustarts">{rt.report.reset}{rt.report.at ? ` (${rt.report.at})` : ''}</span>{/if}
+            {:else if dev.installed} · geflasht v{dev.installed.version ?? '?'} ({fwDate(dev.installed.id)}){/if}
             {#if dev.host} · {dev.host}{#if st?.ip && st.ip !== dev.host}&nbsp;({st.ip}){/if}{/if}
           {:else}
             Projekt ohne Gerät – zum Bauen <a href="#/new?project={enc(project)}">Gerät anlegen</a>
@@ -350,6 +360,13 @@
       </div>
       <span class="grow"></span>
       <button class="flat" onclick={saveAll} disabled={!anyDirty} title="Strg+S speichert die offene Datei">Alles speichern</button>
+      {#if dev?.blocks?.status}
+        {#if rt?.report?.safe_mode}
+          <button class="flat" onclick={() => deviceCommand(dev!, 'normal')} title="Safe-Mode verlassen, mit eigenem Code neu starten">Normal starten</button>
+        {:else}
+          <button class="flat" onclick={() => deviceCommand(dev!, 'restart')} disabled={!rt?.online} title={rt?.online ? 'Gerät neu starten' : 'Gerät meldet sich nicht'}>Neustart</button>
+        {/if}
+      {/if}
       {#if dev}
         <button onclick={build} disabled={!!dev.error || busy('build')} title="Strg+B">{#if busy('build')}<span class="spin"></span>{/if}Bauen</button>
         {#if dev.ota}
@@ -397,6 +414,11 @@
       {#if logOpen}<div class="grip h" role="separator" aria-orientation="horizontal" onpointerdown={(e) => drag(e, 'log')}></div>{/if}
       <div class="loghead row">
         <button class="flat small" onclick={() => (logOpen = !logOpen)}>{logOpen ? '▾' : '▸'} Log</button>
+        {#if dev?.blocks?.logs}
+          <button class="small chipbtn live" class:on={logJob === LIVE} onclick={() => ((shownJob = LIVE), (logOpen = true))} title="Meldungen vom Gerät (Baustein logs)">
+            <span class="ldot" class:on={rt?.online}></span>Gerät live
+          </button>
+        {/if}
         {#each jobsHere.slice(0, 5) as j (j.id)}
           <button class="small chipbtn" class:on={logJob === j.id} onclick={() => ((shownJob = j.id), (logOpen = true))}>
             {#if j.state === 'running' || j.state === 'queued'}<span class="spin"></span>{/if}{shortJob(j.kind)} {fmtTime(j.createdAt)}{j.state === 'failed' ? ' ✗' : j.state === 'done' ? ' ✓' : ''}
@@ -407,7 +429,7 @@
       </div>
       {#if logOpen}
         <div class="logbody">
-          {#if logJob}<JobLog jobId={logJob} {project} height="100%" />{:else}<div class="muted small" style="padding:8px">Noch kein Build für dieses Gerät. „Bauen“ (Strg+B) startet arduino-cli mit der Definition des Geräts.</div>{/if}
+          {#if logJob === LIVE}{#key device}<DevLog {device} />{/key}{:else if logJob}<JobLog jobId={logJob} {project} height="100%" />{:else}<div class="muted small" style="padding:8px">Noch kein Build für dieses Gerät. „Bauen“ (Strg+B) startet arduino-cli mit der Definition des Geräts.</div>{/if}
         </div>
       {/if}
     </div>
@@ -444,6 +466,7 @@
     flex-wrap: wrap;
   }
   .title {
+    flex: 1 1 200px;
     min-width: 0;
   }
   .title h1 {
@@ -554,6 +577,16 @@
   .chipbtn {
     background: var(--hover);
     color: var(--text2);
+  }
+  .ldot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--off);
+    display: inline-block;
+  }
+  .ldot.on {
+    background: var(--ok);
   }
   .chipbtn.on {
     background: color-mix(in srgb, var(--primary) 16%, transparent);

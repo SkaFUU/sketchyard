@@ -4,6 +4,7 @@ import dns from 'node:dns/promises';
 import mdnsFactory from 'multicast-dns';
 import { run } from './util.js';
 import { listDevices } from './store.js';
+import { setMdnsVersion } from './devstate.js';
 
 /*
  * Gerätesuche: ArduinoOTA meldet sich per mDNS als _arduino._tcp. Zusätzlich Ping auf die
@@ -104,7 +105,10 @@ async function checkAll() {
         return;
       }
       const ip = await resolveHost(host);
-      const viaMdns = [...found.values()].some((f) => (f.ip === ip || f.host?.replace(/\.$/, '') === host) && Date.now() - f.lastSeen < 120000);
+      const hit = [...found.values()].find((f) => (f.ip === ip || f.host?.replace(/\.$/, '') === host) && Date.now() - f.lastSeen < 120000);
+      const viaMdns = !!hit;
+      // Geräte mit Sketchyard-Bibliothek (ESP) melden ihre Version im mDNS-TXT-Eintrag
+      if (hit?.txt.sy_version) setMdnsVersion(d!.name, hit.txt.sy_version);
       const ok = ip ? await ping(ip) : false;
       const online = ok || viaMdns;
       const st: DeviceStatus = { online, ip, via: ok ? 'ping' : viaMdns ? 'mdns' : undefined, checkedAt: Date.now(), lastOnline: online ? Date.now() : prev?.lastOnline };

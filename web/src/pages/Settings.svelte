@@ -52,7 +52,11 @@
     connected: boolean;
     source?: string;
     error?: string;
+    passive?: boolean;
+    passiveReason?: string;
+    ha?: boolean;
   }
+  let force = $state(false);
   let mq = $state<MqttStatus | null>(null);
   let mqUrl = $state('');
   let mqUser = $state('');
@@ -60,6 +64,19 @@
   let mqSaved = $state('');
   async function loadMqtt() {
     mq = await get<MqttStatus>('api/mqtt');
+  }
+  // Broker für Geräte (wird in die Firmware gebaut)
+  let dHost = $state('');
+  let dPort = $state('');
+  let dUser = $state('');
+  let dSecret = $state('');
+  let dSaved = $state('');
+  const dKey = $derived(`${dHost}|${dPort}|${dUser}|${dSecret}`);
+  async function saveDeviceMqtt() {
+    if (await tryDo(() => put('api/settings', { deviceMqtt: { host: dHost, port: dPort ? Number(dPort) : undefined, username: dUser, passwordSecret: dSecret } }), 'Gespeichert – gilt ab dem nächsten Build')) dSaved = dKey;
+  }
+  async function setForce(v: boolean) {
+    if (await tryDo(() => put('api/settings', { mqttForce: v }), v ? 'Diese Instanz meldet an HA' : 'Gespeichert')) setTimeout(loadMqtt, 2500);
   }
   async function saveMqtt() {
     if (await tryDo(() => put('api/settings', { mqtt: { url: mqUrl, username: mqUser, passwordSecret: mqSecret } }), 'MQTT gespeichert')) {
@@ -124,7 +141,12 @@
   onMount(async () => {
     info = await get('api/info');
     await loadSecrets();
-    const s = await get<{ mqtt?: { url: string; username?: string; passwordSecret?: string } }>('api/settings');
+    const s = await get<{ mqtt?: { url: string; username?: string; passwordSecret?: string }; deviceMqtt?: { host: string; port?: number; username?: string; passwordSecret?: string } }>('api/settings');
+    dHost = s.deviceMqtt?.host ?? '';
+    dPort = s.deviceMqtt?.port ? String(s.deviceMqtt.port) : '';
+    dUser = s.deviceMqtt?.username ?? '';
+    dSecret = s.deviceMqtt?.passwordSecret ?? '';
+    dSaved = dKey;
     mqUrl = s.mqtt?.url ?? '';
     mqUser = s.mqtt?.username ?? '';
     mqSecret = s.mqtt?.passwordSecret ?? '';
@@ -192,7 +214,32 @@
           </label>
         </div>
         <div class="row"><span class="grow"></span><button disabled={`${mqUrl}|${mqUser}|${mqSecret}` === mqSaved} onclick={saveMqtt}>Speichern und verbinden</button></div>
+        {#if mqUrl}<p class="muted small">Nur für Entwicklung: Führt eine Sketchyard-App in Home Assistant dieselben Geräte, meldet diese Instanz nichts an HA (sonst gäbe es alles doppelt).</p>{/if}
       {/if}
+      {#if mq?.passive}
+        <div class="notice small">
+          {mq.passiveReason}
+          <label class="row" style="margin-top:6px"><input type="checkbox" bind:checked={force} onchange={() => setForce(force)} /> trotzdem an HA melden (nur wenn die HA-Instanz diese Geräte nicht führt)</label>
+        </div>
+      {/if}
+    </div>
+
+    <div class="card stack">
+      <h2>MQTT für Geräte</h2>
+      <p class="muted small">Mit diesen Daten melden sich Geräte mit den Bausteinen <strong>Status</strong> oder <strong>Logs</strong> beim Broker. Sie werden beim Bauen in die Firmware eingebaut – nach einer Änderung die Geräte neu bauen und flashen.</p>
+      <p class="muted small">Empfehlung: einen eigenen Benutzer nur für Geräte anlegen (Home Assistant → Einstellungen → Personen → Benutzer, oder in der Mosquitto-App unter „Logins“) und das Passwort hier als Secret wählen.</p>
+      <div class="grid3">
+        <label class="field">Broker-Adresse (IP von Home Assistant)<input bind:value={dHost} placeholder="z. B. 192.168.1.10" /></label>
+        <label class="field">Port<input bind:value={dPort} placeholder="1883" inputmode="numeric" /></label>
+        <label class="field">Benutzer<input bind:value={dUser} placeholder="z. B. sketchyard-geraete" /></label>
+      </div>
+      <label class="field">Passwort (Secret)
+        <select bind:value={dSecret}>
+          <option value="">kein Passwort</option>
+          {#each entries as e (e.key)}<option value={e.key}>{e.key}</option>{/each}
+        </select>
+      </label>
+      <div class="row"><span class="grow"></span><button disabled={dKey === dSaved} onclick={saveDeviceMqtt}>Speichern</button></div>
     </div>
   </div>
 

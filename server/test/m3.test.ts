@@ -167,7 +167,10 @@ test('Keine Sketchyard-Sicherung → verständlicher Fehler', async () => {
 test('Vorlage: schlanke .ino, Module unter src/', async () => {
   await projects.createProjectFrom('vorlage', 'modules');
   const files = (await store.projectFiles('vorlage')).filter((f) => !f.dir).map((f) => f.path);
-  assert.deepEqual(files.sort(), ['src/blinker.cpp', 'src/blinker.h', 'src/config.h', 'src/net.cpp', 'src/net.h', 'vorlage.ino'].sort());
+  assert.deepEqual(files.sort(), ['src/blinker.cpp', 'src/blinker.h', 'src/config.h', 'vorlage.ino'].sort());
+  const main = fs.readFileSync(path.join(data, 'projects', 'vorlage', 'vorlage.ino'), 'utf8');
+  assert.match(main, /#include <Sketchyard\.h>/);
+  assert.match(main, /node\.begin\(\);[\s\S]*node\.loop\(\);/);
   await projects.createProjectFrom('leer', 'empty');
   assert.deepEqual((await store.projectFiles('leer')).map((f) => f.path), ['leer.ino']);
 });
@@ -177,7 +180,7 @@ test('Neues Modul: Vorschau zeigt Änderung, erst „Anwenden“ schreibt', asyn
   assert.deepEqual(c.files.map((f) => f.path), ['src/pumpe.h', 'src/pumpe.cpp']);
   assert.match(c.ino.after, /#include "src\/blinker\.h"\n#include "src\/pumpe\.h"\n/);
   assert.match(c.ino.after, /Blinker blinker\(LED_PIN, BLINK_MS\);\nPumpe pumpe;\n/);
-  assert.match(c.ino.after, /blinker\.begin\(\);\n  pumpe\.begin\(\);\n\}/);
+  assert.match(c.ino.after, /  pumpe\.begin\(\);\n\}/);
   assert.match(c.ino.after, /blinker\.update\(\);\n  pumpe\.update\(\);\n\}/);
   assert.ok(!fs.existsSync(path.join(data, 'projects', 'vorlage', 'src', 'pumpe.h')), 'Vorschau schreibt nichts');
   await projects.applyModule('vorlage', 'pumpe', c.ino.before);

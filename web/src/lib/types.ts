@@ -25,6 +25,45 @@ export interface DeviceSummary {
   updateDue: boolean;
   knownBad?: string;
   running: { id: string; kind: string }[];
+  /** was das Gerät selbst meldet (Baustein status, mDNS) */
+  runtime?: Runtime;
+  runningVersion?: string;
+  blocks?: { status: boolean; logs: boolean; ota: boolean; network: boolean; version?: string };
+}
+
+export interface DevReport {
+  version?: string;
+  lib?: string;
+  uptime?: number;
+  ip?: string;
+  reset?: string;
+  at?: string;
+  safe_mode?: boolean;
+  boots?: number;
+  loop_max_ms?: number;
+  rssi?: number;
+  heap?: number;
+  stable?: boolean;
+}
+export interface Runtime {
+  online?: boolean;
+  report?: DevReport;
+  reportAt?: number;
+  mdnsVersion?: string;
+}
+export interface LogLine {
+  t: number;
+  lvl: 'D' | 'I' | 'W' | 'E';
+  up?: number;
+  msg: string;
+}
+
+export function fmtUptime(s?: number) {
+  if (s === undefined) return '–';
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : m ? `${m} min` : `${s} s`;
 }
 
 export type LibSpec = string | { git: string } | { local: string };

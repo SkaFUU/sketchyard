@@ -1,0 +1,204 @@
+#pragma once
+// Kleiner MQTT-3.1.1-Client (QoS 0, Last Will, Keepalive) über einen Arduino-Client.
+// Eigener Code statt Fremdbibliothek: feste Puffer, nichts blockiert länger als der Verbindungsaufbau.
+#include <Arduino.h>
+#include <Client.h>
+
+namespace sy {
+
+class Mqtt {
+public:
+  using Handler = void (*)(const char* topic, const char* payload, void* ctx);
+
+  void setClient(Client& c) { c_ = &c; }
+  void onMessage(Handler h, void* ctx) {
+    handler_ = h;
+    ctx_ = ctx;
+  }
+  bool connected() { return c_ && up_ && c_->connected(); }
+
+  /** Verbindet (blockiert höchstens die Verbindungszeit des Clients). */
+  bool connect(const char* host, uint16_t port, const char* clientId, const char* user, const char* pass, const char* willTopic, const char* willMsg) {
+    if (!c_) return false;
+    up_ = false;
+    c_->stop();
+    if (!c_->connect(host, port)) return false;
+    uint8_t flags = 0x02;  // clean session
+    size_t len = 10 + str(clientId);
+    if (willTopic) {
+      flags |= 0x04 | 0x20;  // will, will retain (QoS 0)
+      len += str(willTopic) + str(willMsg);
+    }
+    if (user && *user) {
+      flags |= 0x80;
+      len += str(user);
+      if (pass) {
+        flags |= 0x40;
+        len += str(pass);
+      }
+    }
+    head(0x10, len);
+    const uint8_t v[] = {0, 4, 'M', 'Q', 'T', 'T', 4, flags, 0, KEEPALIVE};
+    c_->write(v, sizeof(v));
+    put(clientId);
+    if (willTopic) {
+      put(willTopic);
+      put(willMsg);
+    }
+    if (flags & 0x80) put(user);
+    if (flags & 0x40) put(pass);
+    // CONNACK abwarten (max. 3 s)
+    uint32_t t0 = millis();
+    while (c_->available() < 4) {
+      if (millis() - t0 > 3000 || !c_->connected()) {
+        c_->stop();
+        return false;
+      }
+      delay(5);
+    }
+    uint8_t a[4];
+    c_->read(a, 4);
+    if (a[0] != 0x20 || a[3] != 0) {
+      lastRc_ = a[3];
+      c_->stop();
+      return false;
+    }
+    lastRc_ = 0;
+    up_ = true;
+    lastIn_ = lastOut_ = millis();
+    return true;
+  }
+  /** Antwortcode des Brokers beim letzten Fehlversuch (5 = nicht berechtigt). */
+  uint8_t lastRc() const { return lastRc_; }
+
+  bool publish(const char* topic, const char* payload, bool retain = false) {
+    if (!connected()) return false;
+    size_t pl = strlen(payload);
+    head(retain ? 0x31 : 0x30, str(topic) + pl);
+    put(topic);
+    size_t n = c_->write(reinterpret_cast<const uint8_t*>(payload), pl);
+    lastOut_ = millis();
+    return n == pl;
+  }
+
+  bool subscribe(const char* topic) {
+    if (!connected()) return false;
+    head(0x82, 2 + str(topic) + 1);
+    const uint8_t id[] = {0, ++pid_ ? pid_ : ++pid_};
+    c_->write(id, 2);
+    put(topic);
+    c_->write((uint8_t)0);
+    lastOut_ = millis();
+    return true;
+  }
+
+  /** In jedem Durchlauf: Pakete lesen, Keepalive. */
+  void loop() {
+    if (!up_) return;
+    if (!c_->connected()) {
+      up_ = false;
+      return;
+    }
+    uint32_t now = millis();
+    // Ping, wenn lange nichts vom Broker kam – auch wenn wir selbst laufend senden (sonst
+    // fehlt die Antwort, an der wir einen toten Broker erkennen)
+    if ((now - lastOut_ > KEEPALIVE * 1000UL / 2 || now - lastIn_ > KEEPALIVE * 1000UL / 2) && now - lastPing_ > 10000UL) {
+      const uint8_t ping[] = {0xC0, 0};
+      c_->write(ping, 2);
+      lastOut_ = lastPing_ = now;
+    }
+    if (now - lastIn_ > KEEPALIVE * 1500UL) {  // Broker antwortet nicht mehr
+      c_->stop();
+      up_ = false;
+      return;
+    }
+    while (c_->available() >= 2) readPacket();
+  }
+
+  void disconnect() {
+    if (up_ && c_->connected()) {
+      const uint8_t d[] = {0xE0, 0};
+      c_->write(d, 2);
+    }
+    if (c_) c_->stop();
+    up_ = false;
+  }
+
+private:
+  static constexpr uint8_t KEEPALIVE = 30;
+  static constexpr size_t BUF = 384;
+  Client* c_ = nullptr;
+  bool up_ = false;
+  uint8_t pid_ = 0;
+  uint8_t lastRc_ = 0;
+  uint32_t lastIn_ = 0, lastOut_ = 0, lastPing_ = 0;
+  Handler handler_ = nullptr;
+  void* ctx_ = nullptr;
+  char buf_[BUF];
+
+  static size_t str(const char* s) { return 2 + (s ? strlen(s) : 0); }
+  void head(uint8_t type, size_t len) {
+    uint8_t h[5];
+    size_t n = 0;
+    h[n++] = type;
+    do {
+      uint8_t b = len % 128;
+      len /= 128;
+      if (len) b |= 0x80;
+      h[n++] = b;
+    } while (len && n < 5);
+    c_->write(h, n);
+  }
+  void put(const char* s) {
+    size_t l = s ? strlen(s) : 0;
+    const uint8_t L[] = {(uint8_t)(l >> 8), (uint8_t)l};
+    c_->write(L, 2);
+    if (l) c_->write(reinterpret_cast<const uint8_t*>(s), l);
+  }
+  int readByte(uint32_t timeout = 1000) {
+    uint32_t t0 = millis();
+    while (!c_->available()) {
+      if (millis() - t0 > timeout || !c_->connected()) return -1;
+      delay(1);
+    }
+    return c_->read();
+  }
+  void readPacket() {
+    int type = readByte();
+    if (type < 0) return;
+    size_t len = 0, mul = 1;
+    for (int i = 0; i < 4; i++) {
+      int b = readByte();
+      if (b < 0) return;
+      len += (b & 0x7f) * mul;
+      mul *= 128;
+      if (!(b & 0x80)) break;
+    }
+    lastIn_ = millis();
+    if ((type & 0xF0) == 0x30) {  // PUBLISH
+      int qos = (type >> 1) & 3;
+      size_t i = 0;
+      bool fits = len < BUF - 2;
+      for (size_t k = 0; k < len; k++) {
+        int b = readByte();
+        if (b < 0) return;
+        if (fits) buf_[i++] = (char)b;
+      }
+      if (!fits || len < 2) return;
+      size_t tl = ((uint8_t)buf_[0] << 8) | (uint8_t)buf_[1];
+      size_t off = 2 + tl + (qos ? 2 : 0);
+      if (off > len) return;
+      buf_[len] = 0;
+      // Topic nullterminieren: Payload verschieben
+      memmove(buf_, buf_ + 2, tl);
+      buf_[tl] = 0;
+      const char* payload = buf_ + off;
+      if (handler_) handler_(buf_, payload, ctx_);
+    } else {
+      for (size_t k = 0; k < len; k++)
+        if (readByte() < 0) return;  // CONNACK/SUBACK/PINGRESP: Inhalt egal
+    }
+  }
+};
+
+}  // namespace sy

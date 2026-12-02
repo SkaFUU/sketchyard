@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 – device library (building blocks)
+
+- **Sketchyard device library** (MIT, ships with the app): tick blocks in the new *Blocks* tab
+  instead of writing network/OTA code – `node.begin()` / `node.loop()` in your sketch
+  - **network**: WLAN (best access point first, then one by one) or Ethernet (W5500, W5100S,
+    ENC28J60 on arduino-pico), reconnect, restart after 60 s without network
+  - **ota**: ArduinoOTA, 30 s OTA window after start, watchdog, **safe mode** after 3 failed
+    starts (your code doesn't run, OTA does), ESP32 rollback to the previous firmware
+  - **status**: running version, uptime, IP, last reset with location (`SY_MARK`), safe mode →
+    app and Home Assistant diagnostic entities, restart button
+  - **logs**: `node.log()` → live log in the workspace
+- Device card says **running** only when the device reports it, otherwise **flashed**; shows safe
+  mode, last reset and a rollback hint
+- Settings: *MQTT for devices* (own device user, password as secret)
+- Several instances on one broker: a non-HA instance stays passive when the HA instance is active
+- Project template uses the library
+- Fixes: server crash when a device was deleted during an MQTT update; Windows file lock on save
+
 ## 0.2.0 – safe for real devices
 
 - **Workspace**: files, code and device panel side by side, build/flash log below (collapsible),

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { KEEP_FIRMWARE, P } from './config.js';
 import { cli } from './cli.js';
 import { hexToBin } from './httpota.js';
+import { blockDefines, bundledVersion, ensureLibrary, hasBlocks } from './blocks.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
@@ -117,7 +118,15 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   const extra: Record<string, unknown> = {};
   if (otaPw !== undefined && otaPw !== null && otaPw !== '') extra.SKETCHYARD_OTA_PASSWORD = String(otaPw);
   if (def.ota?.port) extra.SKETCHYARD_OTA_PORT = def.ota.port;
-  const libs = await resolveLibs(def, ctx);
+  // Bausteine: SY_*-Werte und die Geräte-Bibliothek in der festen Version des Geräts
+  Object.assign(extra, await blockDefines(def));
+  let libDef = def;
+  if (hasBlocks(def)) {
+    const id = await ensureLibrary(String(def.sketchyard!.version ?? (await bundledVersion())));
+    libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
+    ctx?.log(`Bausteine: ${['network', 'ota', 'status', 'logs'].filter((k) => def.sketchyard![k as 'ota']).join(', ')} (Bibliothek ${id})`);
+  }
+  const libs = await resolveLibs(libDef, ctx);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
   await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }));
   return { sketch, buildPath: path.join(stageRoot(def.name), 'cache'), libs };

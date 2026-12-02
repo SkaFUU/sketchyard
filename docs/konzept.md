@@ -145,6 +145,34 @@ neu, und Schnittstellen sind unklar. `.h`/`.cpp` ist der Profi-Standard.
 `update()`, Beispiel-Timer) an und trägt `#include`, Objekt und Aufrufe in die `.ino` ein.
 Der Dateibaum zeigt Module als eine Einheit (Header + Code zusammen).
 
+## Komponenten: Pins und Sensoren (Meilenstein 6)
+
+**Pin-Tabelle pro Gerät** – wie die E/A-Liste bzw. Symboltabelle in der SPS:
+
+| Name | Pin | Art | Optionen | HA |
+|---|---|---|---|---|
+| TASTER_TUER | GP14 | Eingang | Pull-up, invertiert, entprellt 30 ms, langer Druck | binary_sensor / event |
+| RELAIS_PUMPE | GP15 | Ausgang | Startwert AUS, invertiert | switch |
+| LUEFTER | GP16 | PWM | 25 kHz | number / fan |
+| DRUCK | GP26 | Analog | Skalierung 0–4095 → 0–10 bar, Filter | sensor |
+
+- Die App kennt die Pins des Boards: nur vorhandene Pins wählbar, Pull-down nur wo es geht
+  (RP2040/ESP32), Analog nur an ADC-Pins, Warnung bei Strapping-/Boot-Pins (ESP), doppelt belegt.
+- Daraus erzeugt: Namen als Konstanten + Initialisierung in `node.begin()` (`pinMode`, Startwerte)
+  in der generierten Config – der Anwender-Code wird **nicht** umgeschrieben.
+- Im Code: `io.TASTER_TUER.pressed()`, `io.RELAIS_PUMPE.on()` – oder ganz roh `digitalRead(TASTER_TUER)`.
+- Haken „HA“ → Entität automatisch (mit Baustein `ha`).
+
+**Fertige Komponenten** (Konfiguration in der Definition, Zugriff im Code als Objekt, optional HA):
+Taster (entprellt, kurz/lang/doppelt), Relais, PWM/Dimmer, Analog mit Skalierung, Impulszähler
+(Wasser/Strom), DS18B20, DHT22, BME280/BMP280, SHT3x, später mehr. Wo es bewährte Bibliotheken gibt
+(z. B. DallasTemperature), werden sie eingebunden statt neu geschrieben – Lizenz je Bibliothek prüfen.
+
+**Palette im Arbeitsplatz:** Pins und Komponenten als Liste; per Ziehen in den Code (oder Klick)
+wird der passende Aufruf an der Cursorstelle eingefügt (`io.RELAIS_PUMPE.on();`). Anlegen passiert
+in der Tabelle/Definition, nicht durch Umschreiben des Codes (Grundsatz „App ändert Code nur auf
+Knopfdruck“).
+
 ## Boards, Cores, Bibliotheken: nur was gebraucht wird
 
 Problem in der Arduino IDE: ein Board-Paket bringt Dutzende Boards und alle Toolchains mit,
@@ -229,8 +257,8 @@ Kompilieren geht für alle Boards; „Stufe" betrifft OTA und Geräte-Bibliothek
 ## Geräte-Bibliothek „Sketchyard" (optional) – Bausteine
 
 ```cpp
+#include "sketchyard_config.h"   // zuerst: Bausteine und Zugangsdaten aus der Definition
 #include <Sketchyard.h>
-#include "sketchyard_config.h"
 Sketchyard node;
 void setup() { node.begin(); /* eigene Initialisierung */ }
 void loop()  { node.loop();  /* eigene Logik, nicht blockieren */ }
@@ -352,10 +380,12 @@ in den Logs prüfen.
 | 2 | HA-App: Dockerfile, Ingress, `/data`, Backup-Regeln, MQTT-Entitäten pro Gerät inkl. Update-Entität | läuft in HA wie ESPHome |
 | 3 | Alltag sicher: gefundene Geräte übernehmen/zuordnen, geschützte Geräte, Sicherung exportieren/importieren, Secrets verdeckt; Arbeitsplatz mit geteiltem Bildschirm, Projektvorlage, Optik-Durchgang | echte Geräte können in Sketchyard, übersichtlich |
 | 4 | Geräte-Bibliothek Kern: Bausteine network, ota (Safe-Mode), status, logs für Pico/Pico2/Pico W, ESP32, ESP8266; Bausteine als Haken in der UI, Live-Log | Komfort wie ESPHome-Geräte |
+| 4b | Flashen per USB über den Browser (Web Serial): ESP, Pico, dann AVR | Erstinstallation ohne Tools am PC |
 | 5 | Baustein `ha` (eigener ArduinoHA-Ersatz, voller Umfang); Vitocal umstellen mit gleichen unique IDs | erstes echtes Gerät auf Sketchyard |
-| 6 | Projekt-Git-Verlauf, Core-Updates pro Gerät mit Testbuild, Schnipsel-Sammlung, Bibliotheksvorschlag beim Import | Alltag ohne IDE |
-| 7 | MCP-Server | KI kann bauen und (mit Freigabe) flashen |
-| 8 | Web-Serial-Erstinstallation, Pull-OTA, clangd, SAMD/Uno R4, Doku, Release 1.0 | öffentlich nutzbar |
+| 6 | Komponenten: Pin-Tabelle (E/A-Liste), Standard-E/A (Taster, Relais, PWM, Analog, Impuls), häufige Sensoren, Palette mit Ziehen in den Code | Standard-Hardware ohne Tipparbeit |
+| 7 | Projekt-Git-Verlauf, Core-Updates pro Gerät mit Testbuild, Schnipsel-Sammlung, Bibliotheksvorschlag beim Import | Alltag ohne IDE |
+| 8 | MCP-Server | KI kann bauen und (mit Freigabe) flashen |
+| 9 | Pull-OTA, clangd, SAMD/Uno R4, Doku, Release 1.0 | öffentlich nutzbar |
 
 ## Umsetzung Meilenstein 1
 
@@ -433,6 +463,49 @@ Läuft lokal (Windows getestet), `npm run build` + `npm start`, Daten unter
   `begin()`/`update()`) und schreibt erst auf Knopfdruck. Dateibaum „Module“ (`.h` + `.cpp` als
   Einheit) oder „Dateien“ (echte Ordner), Umbenennen/Verschieben, Ordner anlegen/löschen.
   Hinweis: Das Vorlagenmodul heißt `Net`, weil ESP32 3.x schon ein globales `Network` hat.
+
+## Umsetzung Meilenstein 4 „Geräte-Bibliothek: Bausteine“ (0.3.0)
+
+- **Bibliothek** `device-lib/Sketchyard` (MIT, eigener Code, Version = App-Version, wird mit der
+  App ausgeliefert). Header-basiert, weil nur der Sketch die erzeugte `sketchyard_config.h` sieht
+  (Bibliotheks-`.cpp` werden ohne sie übersetzt). Einzige `.cpp`: `verifyRollbackLater()` für ESP32.
+  Eigener kleiner MQTT-3.1.1-Client (QoS 0, Last Will, Keepalive) – keine Fremdbibliothek.
+- **Gerätedefinition** `sketchyard: { version, network, ota, status, logs }` → `SY_*`-Werte in
+  `sketchyard_config.h` (Secrets aufgelöst, `SKETCHYARD_ID` = Topic-Name). Die Bibliothek wird
+  als feste Version `libraries/local/Sketchyard@<version>` angehängt; die App bringt genau eine
+  Version mit, ältere bleiben als Kopie (Sicherung nimmt sie mit). „aktualisieren“ im Reiter.
+- **network:** WLAN (ESP8266, ESP32, Pico W) mit AP-Auswahl (stärkster zuerst, je AP 12 s, dann
+  neu suchen), WLAN-Stromsparen am ESP32 aus; Ethernet über lwIP (W5500, W5100S, ENC28J60, CS
+  wählbar). Hostname = Gerätename, Neustart nach 60 s ohne Netz (abschaltbar).
+- **ota:** ArduinoOTA mit dem Passwort der Definition; `begin()` wartet das **OTA-Fenster** (30 s)
+  ab und bedient nur Netzwerk + OTA; Watchdog (RP2040 `wdt_begin`, ESP32 Task-WDT auf dem
+  Loop-Task, ESP8266 eingebauter Soft-WDT) wird während der Übertragung gefüttert. **Safe-Mode:**
+  Bootzähler in Speicher, der Resets überlebt (RP2040/RP2350 Watchdog-Scratch 0–3, 4–7 nutzt der
+  Bootrom; ESP8266 RTC ab Block 64, davor eboot; ESP32 `RTC_NOINIT`). Jeder Start ohne „60 s
+  stabil mit Netz“ zählt, nach 3 → Safe-Mode (`begin()` kehrt nicht zurück). Neue Firmware per
+  OTA, Befehl „normal“ und gewollter Neustart setzen den Zähler zurück. ESP32: neue Firmware wird
+  erst nach 60 s stabil bestätigt (App-Rollback).
+- **Stelle nach Reset:** `SY_MARK("…")` speichert die Adresse eines String-Literals + Prüfsumme;
+  nach dem Reset wird sie nur angezeigt, wenn Adresse und Prüfsumme zur laufenden Firmware passen.
+  Die Bibliothek setzt eigene Stellen (`sy:ota-fenster`, `sy:mqtt-verbinden`, `setup`, `loop`).
+- **status:** `sketchyard/<id>/dev/state` (retained JSON), `…/dev/avail` (Last Will),
+  Befehle `…/dev/cmd` (`restart`, `normal`, `safe`, `state`). ESP zusätzlich `sy_version` im
+  mDNS-TXT. HA-Diagnose-Entitäten schickt die **App** (Version läuft, Laufzeit, IP, Letzter
+  Neustart, Safe-Mode, Neustart-Knopf – nicht bei geschützten Geräten), gleiche `identifiers` wie
+  das App-Gerät → M5 (`ha`-Baustein im Gerät) hängt eigene Entitäten an dasselbe HA-Gerät.
+- **logs:** `node.log(SyLevel, fmt, …)` → Serial + `…/dev/log` (`L|s|text`), Ringpuffer 16 Zeilen
+  bis MQTT steht, max. 10 Zeilen/s, verworfene werden gezählt. App: Ring 500 je Gerät, letzte
+  2000–4000 Zeilen in `logs/<gerät>.log`, Live-Ansicht „Gerät live“ im Arbeitsplatz.
+- **MQTT für Geräte** (Entscheidung Anwender 2026-12-02): eigener Geräte-Benutzer, Passwort als
+  `!secret`, Broker-Adresse = IP von HA (Einstellungen). Wird in die Firmware gebaut.
+- **Mehrere Instanzen am Broker:** Verfügbarkeit je Instanz `sketchyard/app/<id>/status`,
+  Meldung `sketchyard/instance` (retained). Eine Nicht-HA-Instanz wird passiv, sobald eine
+  HA-Instanz da ist (liest Gerätemeldungen, meldet nichts an HA, bedient keine HA-Befehle);
+  Schalter „trotzdem melden“ für Entwicklung.
+- **Gerätekarte:** „LÄUFT vX“ nur bei Meldung vom Gerät (status oder mDNS), sonst „GEFLASHT vX“;
+  Safe-Mode, letzter Neustart mit Stelle, Hinweis bei Rollback (gemeldet ≠ geflasht).
+- **Projektvorlage** mit Bibliothek (`node.begin()/loop()`, Bausteine automatisch an), für Boards
+  ohne Bausteine ohne Bibliothek; Modul `net` entfällt.
 
 ## Offene Punkte
 

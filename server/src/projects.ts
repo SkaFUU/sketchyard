@@ -10,28 +10,49 @@ import { ensureDir, exists, safeJoin, UserError, writeFileAtomic } from './util.
 
 export type ProjectTemplate = 'modules' | 'empty';
 
-const ino = (name: string) => `// ${name} – Hauptprogramm
+/** Hauptdatei. Mit Bibliothek: Netzwerk, OTA, Status, Logs kommen aus den Bausteinen (node). */
+const ino = (name: string, withLib: boolean) =>
+  withLib
+    ? `// ${name} – Hauptprogramm
 // Hier nur Module einbinden, in setup() starten und in loop() aufrufen.
 // Die eigentliche Arbeit steckt in den Modulen unter src/ (je Funktionseinheit ein Modul,
 // wie ein FB in der SPS). loop() darf nie warten – Zeiten über millis().
+// Netzwerk, OTA, Status und Logs: Reiter „Bausteine“ (Geräte-Bibliothek Sketchyard).
+#include "sketchyard_config.h"
+#include <Sketchyard.h>
 #include "src/config.h"
-#include "src/net.h"
 #include "src/blinker.h"
 
-Net net;
+Sketchyard node;
+Blinker blinker(LED_PIN, BLINK_MS);
+
+void setup() {
+  node.begin();  // Netzwerk, OTA-Fenster, Safe-Mode – danach der eigene Code
+  blinker.begin();
+  node.log(SyLevel::Info, "${name} %s gestartet", FW_VERSION);
+}
+
+void loop() {
+  node.loop();  // zuerst: Netzwerk, OTA, Status, Watchdog
+  blinker.update();
+}
+`
+    : `// ${name} – Hauptprogramm
+// Hier nur Module einbinden, in setup() starten und in loop() aufrufen.
+// Die eigentliche Arbeit steckt in den Modulen unter src/ (je Funktionseinheit ein Modul,
+// wie ein FB in der SPS). loop() darf nie warten – Zeiten über millis().
+// Dieses Board hat keine Sketchyard-Bausteine: Netzwerk/OTA bei Bedarf selbst ergänzen.
+#include "src/config.h"
+#include "src/blinker.h"
+
 Blinker blinker(LED_PIN, BLINK_MS);
 
 void setup() {
   Serial.begin(115200);
-  delay(500);
-  Serial.print(F("${name} Version "));
-  Serial.println(FW_VERSION);
-  net.begin();
   blinker.begin();
 }
 
 void loop() {
-  net.update();
   blinker.update();
 }
 `;
@@ -49,20 +70,6 @@ const CONFIG_H = `#pragma once
 #define FW_VERSION "0.0.0"
 #endif
 
-// Name im Netzwerk (mDNS) – Standard: Gerätename in Sketchyard
-#ifndef HOSTNAME
-#ifdef SKETCHYARD_DEVICE
-#define HOSTNAME SKETCHYARD_DEVICE
-#else
-#define HOSTNAME "sketchyard-device"
-#endif
-#endif
-
-// OTA-Passwort: Standard ist das Passwort aus der Gerätedefinition (ota: password)
-#if !defined(OTA_PASSWORD) && defined(SKETCHYARD_OTA_PASSWORD)
-#define OTA_PASSWORD SKETCHYARD_OTA_PASSWORD
-#endif
-
 // LED für das Beispielmodul
 #ifndef LED_PIN
 #ifdef LED_BUILTIN
@@ -74,150 +81,6 @@ const CONFIG_H = `#pragma once
 #ifndef BLINK_MS
 #define BLINK_MS 1000
 #endif
-`;
-
-const NETWORK_H = `#pragma once
-// Netzwerk und OTA (ArduinoOTA). Mit Meilenstein 4 übernimmt das ein Sketchyard-Baustein;
-// bis dahin steht der Code hier offen und kann angepasst werden.
-#include "config.h"
-
-class Net {
-public:
-  void begin();   // verbinden (wartet beim Start), OTA starten
-  void update();  // in jedem loop()-Durchlauf: OTA bedienen, Verbindung prüfen
-  bool connected() const;
-};
-`;
-
-const NETWORK_CPP = `#include "net.h"
-
-// ---------- Netzwerk je Board ----------
-#if defined(ARDUINO_ARCH_RP2040) && (defined(ARDUINO_RASPBERRY_PI_PICO_W) || defined(ARDUINO_RASPBERRY_PI_PICO_2W))
-#define NET_WIFI
-#include <WiFi.h>
-#elif defined(ARDUINO_ARCH_RP2040)
-// WIZnet W5500-EVB-Pico / -Pico2: Ethernet über lwIP (CS = GPIO17, SPI0)
-#define NET_W5500
-#include <W5500lwIP.h>
-#include <pico/unique_id.h>
-static Wiznet5500lwIP eth(17);
-#elif defined(ESP8266)
-#define NET_WIFI
-#include <ESP8266WiFi.h>
-#elif defined(ESP32)
-#define NET_WIFI
-#include <WiFi.h>
-#else
-#define NET_NONE  // z. B. AVR: Netzwerk hier selbst ergänzen
-#endif
-
-#ifdef NET_WIFI
-#ifndef WIFI_SSID
-#error "WIFI_SSID fehlt: in der Gerätedefinition unter Parameter eintragen (z. B. !secret wifi_ssid)"
-#endif
-#ifndef WIFI_PASSWORD
-#define WIFI_PASSWORD ""
-#endif
-#endif
-
-#ifndef NET_NONE
-#include <ArduinoOTA.h>
-#endif
-
-static void restart() {
-#if defined(ARDUINO_ARCH_RP2040)
-  rp2040.reboot();
-#elif defined(ESP8266) || defined(ESP32)
-  ESP.restart();
-#endif
-}
-
-void Net::begin() {
-#if defined(NET_WIFI)
-  WiFi.mode(WIFI_STA);
-#if defined(ESP8266) || defined(ESP32)
-  WiFi.setHostname(HOSTNAME);
-#endif
-#if defined(ESP8266)
-  // Mehrere Access-Points mit gleichem Namen: den stärksten fest wählen (ESP8266 wird
-  // sonst manchmal abgelehnt)
-  int best = -1, n = WiFi.scanNetworks();
-  for (int i = 0; i < n; i++)
-    if (WiFi.SSID(i) == WIFI_SSID && (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best))) best = i;
-  if (best >= 0) WiFi.begin(WIFI_SSID, WIFI_PASSWORD, WiFi.channel(best), WiFi.BSSID(best));
-  else WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  WiFi.scanDelete();
-#else
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-#endif
-  Serial.print(F("WLAN verbinden"));
-  unsigned long t0 = millis();
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(250);
-    Serial.print('.');
-    if (millis() - t0 > 30000UL) {
-      Serial.println(F(" kein WLAN -> Neustart"));
-      restart();
-    }
-  }
-  Serial.print(F(" IP "));
-  Serial.println(WiFi.localIP());
-#elif defined(NET_W5500)
-  // MAC aus der Chip-ID (lokal verwaltet), damit mehrere Boards nicht kollidieren
-  pico_unique_board_id_t id;
-  pico_get_unique_board_id(&id);
-  uint8_t mac[6] = {0x02, id.id[3], id.id[4], id.id[5], id.id[6], id.id[7]};
-  eth.setHostname(HOSTNAME);
-  if (!eth.begin(mac)) {
-    Serial.println(F("W5500 nicht gefunden -> Neustart in 10 s"));
-    delay(10000);
-    restart();
-  }
-  Serial.print(F("Ethernet verbinden"));
-  unsigned long t0 = millis();
-  while (!eth.connected()) {
-    delay(250);
-    Serial.print('.');
-    if (millis() - t0 > 60000UL) {
-      Serial.println(F(" kein Link -> Neustart"));
-      restart();
-    }
-  }
-  Serial.print(F(" IP "));
-  Serial.println(eth.localIP());
-#else
-  Serial.println(F("Kein Netzwerk für dieses Board in der Vorlage – src/net.cpp ergänzen"));
-#endif
-
-#ifndef NET_NONE
-  ArduinoOTA.setHostname(HOSTNAME);
-#ifdef SKETCHYARD_OTA_PORT
-  ArduinoOTA.setPort(SKETCHYARD_OTA_PORT);
-#endif
-#ifdef OTA_PASSWORD
-  ArduinoOTA.setPassword(OTA_PASSWORD);
-#endif
-  ArduinoOTA.onStart([]() { Serial.println(F("OTA startet")); });
-  ArduinoOTA.onEnd([]() { Serial.println(F("OTA fertig, Neustart")); });
-  ArduinoOTA.begin();
-#endif
-}
-
-void Net::update() {
-#ifndef NET_NONE
-  ArduinoOTA.handle();
-#endif
-}
-
-bool Net::connected() const {
-#if defined(NET_WIFI)
-  return WiFi.status() == WL_CONNECTED;
-#elif defined(NET_W5500)
-  return eth.connected();
-#else
-  return false;
-#endif
-}
 `;
 
 const moduleH = (cls: string, withPin: boolean) => `#pragma once
@@ -267,7 +130,8 @@ void ${cls}::update() {
 }
 `;
 
-export async function createProjectFrom(name: string, template: ProjectTemplate) {
+/** Neues Projekt. withLib: Vorlage mit Geräte-Bibliothek (Bausteine) – nur für unterstützte Boards. */
+export async function createProjectFrom(name: string, template: ProjectTemplate, withLib = true) {
   const dir = projectDir(name);
   if (await exists(dir)) throw new UserError(`Projekt „${name}“ gibt es schon`);
   await ensureDir(dir);
@@ -276,10 +140,8 @@ export async function createProjectFrom(name: string, template: ProjectTemplate)
     return;
   }
   await ensureDir(path.join(dir, 'src'));
-  await fsp.writeFile(path.join(dir, `${name}.ino`), ino(name));
+  await fsp.writeFile(path.join(dir, `${name}.ino`), ino(name, withLib));
   await fsp.writeFile(path.join(dir, 'src', 'config.h'), CONFIG_H);
-  await fsp.writeFile(path.join(dir, 'src', 'net.h'), NETWORK_H);
-  await fsp.writeFile(path.join(dir, 'src', 'net.cpp'), NETWORK_CPP);
   await fsp.writeFile(path.join(dir, 'src', 'blinker.h'), moduleH('Blinker', true));
   await fsp.writeFile(path.join(dir, 'src', 'blinker.cpp'), moduleCpp('blinker', 'Blinker', true));
 }

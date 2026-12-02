@@ -1,0 +1,66 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-blocks-'));
+process.env.SKETCHYARD_DATA = data;
+after(() => fs.rmSync(data, { recursive: true, force: true }));
+fs.writeFileSync(path.join(data, 'secrets.yaml'), 'wifi_ssid: "MeinNetz"\nwifi_password: "WlanGeheim1"\nmqtt_geraete: "MqttGeheim1"\n');
+
+const store = await import('../src/store.js');
+const blocks = await import('../src/blocks.js');
+const { configHeader } = await import('../src/build.js');
+
+const dev = (fqbn: string, extra: Partial<import('../src/store.js').DeviceDef> = {}) =>
+  ({ name: 'Pumpe-Keller', project: 'p', board: { core: `${fqbn.split(':').slice(0, 2).join(':')}@1.0.0`, fqbn, options: {} }, ...extra }) as import('../src/store.js').DeviceDef;
+
+test('Vorschlag je Board: ESP → WLAN mit Secrets, W5500-Pico → Ethernet', async () => {
+  const esp = await blocks.defaultBlocks(dev('esp8266:esp8266:nodemcuv2'));
+  assert.equal(esp.network?.type, 'wifi');
+  assert.ok(esp.network?.ssid instanceof store.Secret);
+  assert.equal(esp.ota, true);
+  assert.equal(esp.version, await blocks.bundledVersion());
+  const pico = await blocks.defaultBlocks(dev('rp2040:rp2040:wiznet_5500_evb_pico2'));
+  assert.deepEqual(pico.network, { type: 'ethernet', chip: 'w5500', cs: 17 });
+  const picow = await blocks.defaultBlocks(dev('rp2040:rp2040:rpipico2w'));
+  assert.equal(picow.network?.type, 'wifi');
+});
+
+test('SY_*-Werte: Secrets aufgelöst, Geräte-Broker aus den Einstellungen', async () => {
+  const d = dev('esp32:esp32:esp32c3', { sketchyard: { network: { type: 'wifi', ssid: new store.Secret('wifi_ssid'), password: new store.Secret('wifi_password') }, ota: { window_s: 10 }, status: true, logs: { level: 'debug' } } });
+  await assert.rejects(blocks.blockDefines(d), /MQTT für Geräte/);
+  await store.saveSettings({ indexUrls: [], deviceMqtt: { host: '10.0.0.5', username: 'geraete', passwordSecret: 'mqtt_geraete' } });
+  const v = await blocks.blockDefines(d);
+  assert.equal(v.SKETCHYARD_ID, 'pumpe_keller');
+  assert.equal(v.SY_NETWORK, 1);
+  assert.equal(v.SY_WIFI_SSID, 'MeinNetz');
+  assert.equal(v.SY_OTA_WINDOW_S, 10);
+  assert.equal(v.SY_LOG_LEVEL, 0);
+  assert.equal(v.SY_MQTT_HOST, '10.0.0.5');
+  assert.equal(v.SY_MQTT_PORT, 1883);
+  assert.equal(v.SY_MQTT_PASSWORD, 'MqttGeheim1');
+  const h = configHeader(d, v);
+  assert.match(h, /#define SY_WIFI_SSID "MeinNetz"/);
+  assert.match(h, /#define SY_NETWORK 1/);
+});
+
+test('Ohne Bausteine: keine SY_*-Werte; nicht unterstützte Boards abgelehnt', async () => {
+  assert.deepEqual(await blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2')), {});
+  await assert.rejects(blocks.blockDefines(dev('arduino:avr:mega', { sketchyard: { ota: true } })), /RP2040/);
+  assert.equal(blocks.blocksSupported('arduino:avr:mega'), false);
+});
+
+test('Bibliothek: mitgelieferte Version wird als feste Kopie bereitgestellt', async () => {
+  const v = await blocks.bundledVersion();
+  const id = await blocks.ensureLibrary(v);
+  assert.equal(id, `Sketchyard@${v}`);
+  assert.ok(fs.existsSync(path.join(data, 'libraries', 'local', id, 'src', 'Sketchyard.h')));
+  await assert.rejects(blocks.ensureLibrary('0.0.1'), /nicht vorhanden/);
+});
+
+test('Gerätedefinition prüft den Block', () => {
+  assert.throws(() => store.validateDevice(dev('esp32:esp32:esp32', { sketchyard: { network: { type: 'lte' as 'wifi' } } })), /wifi oder ethernet/);
+  assert.throws(() => store.validateDevice(dev('esp32:esp32:esp32', { sketchyard: { version: 'neu' } })), /version/);
+});

@@ -7,6 +7,9 @@
     options: Record<string, string>;
     otaRaw: { host: string; port: number | null; method: string; passwordSecret: string | null; passwordPlain: boolean };
     defines: Define[];
+    blocksRaw: BlocksRaw | null;
+    blocksSupported: boolean;
+    libBundled: string;
   };
   export interface Fw {
     id: string;
@@ -21,6 +24,13 @@
     problems: string[];
   }
   export type Tab = 'def' | 'params' | 'blocks' | 'libs' | 'fw';
+  export interface BlocksRaw {
+    version?: string;
+    network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: string; password?: string; restart_s?: number };
+    ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
+    status?: boolean;
+    logs?: boolean | { level?: string };
+  }
 </script>
 
 <script lang="ts">
@@ -87,6 +97,7 @@
       formBase = `${host}|${port}|${method}|${pwChoice}|${pwNew}`;
     }
     if (!paramsDirty) resetParams();
+    if (!blocksDirty) resetBlocks();
   });
 
   async function saveForm() {
@@ -168,14 +179,91 @@
     }
   }
 
-  // ---------- Bausteine (Platzhalter, Struktur für Meilenstein 4) ----------
-  const BLOCKS = [
-    { id: 'network', label: 'Netzwerk', text: 'WLAN oder Ethernet (W5500, ENC28J60) mit Zugangsdaten aus secrets.yaml', ms: 4 },
-    { id: 'ota', label: 'OTA + Safe-Mode', text: 'Flashen übers Netz, OTA-Fenster nach dem Start, Safe-Mode nach 3 Fehlstarts, Watchdog', ms: 4 },
-    { id: 'status', label: 'Status', text: 'Online, laufende Version, Uptime, Reset-Grund, IP → Sketchyard und Home Assistant', ms: 4 },
-    { id: 'logs', label: 'Logs', text: 'node.log(…) → Serial und MQTT → Live-Log hier in der App', ms: 4 },
-    { id: 'ha', label: 'Home Assistant', text: 'Entitäten per MQTT-Discovery (Sensor, Schalter, Zahl, Auswahl, Licht, Cover …)', ms: 5 },
-  ];
+  // ---------- Bausteine (Geräte-Bibliothek Sketchyard) ----------
+  interface BlockForm {
+    enabled: boolean;
+    version: string;
+    net: boolean;
+    netType: 'wifi' | 'ethernet';
+    chip: string;
+    cs: number;
+    ssid: string;
+    wpw: string;
+    netRestart: number;
+    ota: boolean;
+    window: number;
+    wdt: number;
+    boots: number;
+    status: boolean;
+    logs: boolean;
+    level: string;
+  }
+  let bf = $state<BlockForm>(emptyBlocks());
+  let blocksBase = $state('');
+  const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
+  function emptyBlocks(): BlockForm {
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info' };
+  }
+  function resetBlocks() {
+    const b = dev.blocksRaw;
+    const f = emptyBlocks();
+    if (b) {
+      const o = typeof b.ota === 'object' ? b.ota : {};
+      const l = typeof b.logs === 'object' ? b.logs : {};
+      Object.assign(f, {
+        enabled: true,
+        version: b.version ?? dev.libBundled,
+        net: !!b.network,
+        netType: b.network?.type ?? 'wifi',
+        chip: b.network?.chip ?? 'w5500',
+        cs: b.network?.cs ?? 17,
+        ssid: b.network?.ssid ?? '',
+        wpw: b.network?.password ?? '',
+        netRestart: b.network?.restart_s ?? 60,
+        ota: !!b.ota,
+        window: o.window_s ?? 30,
+        wdt: o.watchdog_s ?? 8,
+        boots: o.safe_boots ?? 3,
+        status: !!b.status,
+        logs: !!b.logs,
+        level: l.level ?? 'info',
+      });
+    }
+    bf = f;
+    blocksBase = JSON.stringify(f);
+  }
+  async function saveBlocks(enable = bf.enabled) {
+    const f = bf;
+    const body = !enable
+      ? { enabled: false }
+      : !blocksBase || !JSON.parse(blocksBase).enabled
+        ? { enabled: true } // erstmals: Vorschlag fürs Board
+        : {
+            enabled: true,
+            version: f.version,
+            network: f.net
+              ? f.netType === 'wifi'
+                ? { type: 'wifi', ssid: f.ssid ? { secret: f.ssid } : null, password: f.wpw ? { secret: f.wpw } : null, restart_s: f.netRestart }
+                : { type: 'ethernet', chip: f.chip, cs: Number(f.cs), restart_s: f.netRestart }
+              : null,
+            ota: f.ota ? (f.window !== 30 || f.wdt !== 8 || f.boots !== 3 ? { window_s: Number(f.window), watchdog_s: Number(f.wdt), safe_boots: Number(f.boots) } : true) : false,
+            status: f.status,
+            logs: f.logs ? (f.level !== 'info' ? { level: f.level } : true) : false,
+          };
+    if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? 'Bausteine gespeichert' : 'Bausteine abgewählt')) {
+      blocksBase = '';
+      await onchanged();
+      resetBlocks();
+    }
+  }
+  async function toggleBlocks(on: boolean) {
+    if (!on && !(await confirmBox('Bausteine abwählen', 'Die Gerätedefinition verliert den Block „sketchyard:“. Der Sketch muss dann ohne Sketchyard.h auskommen (Netzwerk/OTA selbst).', 'Abwählen', true))) {
+      bf.enabled = true;
+      return;
+    }
+    await saveBlocks(on);
+  }
+  const libOutdated = $derived(!!dev.blocksRaw && (dev.blocksRaw.version ?? dev.libBundled) !== dev.libBundled);
 
   // ---------- Bibliotheken ----------
   interface RegLib {
@@ -374,14 +462,87 @@
       </div>
       <p class="muted small">Secrets verwaltest du unter <a href="#/settings">Einstellungen</a>; hier wird nur der Name gewählt.</p>
     {:else if tab === 'blocks'}
-      <div class="notice info small">Bausteine kommen mit Meilenstein 4: fertige Funktionen per Haken statt eigenem Code – wie bei ESPHome, der eigene Code bleibt freies C++.</div>
-      {#each BLOCKS as b (b.id)}
-        <label class="block">
-          <input type="checkbox" disabled />
-          <span class="grow"><strong>{b.label}</strong><span class="muted small"> · {b.text}</span></span>
-          <span class="badge">Meilenstein {b.ms}</span>
+      {#if !dev.blocksSupported}
+        <div class="notice small">Bausteine gibt es für RP2040/RP2350 (arduino-pico), ESP32 und ESP8266. Dieses Board nutzt eigenen Code für Netzwerk und OTA.</div>
+      {:else}
+        <label class="switch">
+          <input type="checkbox" checked={bf.enabled} onchange={(e) => toggleBlocks((e.target as HTMLInputElement).checked)} />
+          <span><strong>Geräte-Bibliothek Sketchyard verwenden</strong> – fertige Funktionen per Haken, der eigene Code bleibt freies C++.</span>
         </label>
-      {/each}
+        {#if !bf.enabled}
+          <p class="muted small">Im Sketch dann nur:</p>
+          <pre class="snip">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+Sketchyard node;
+void setup() &#123; node.begin(); /* … */ &#125;
+void loop()  &#123; node.loop();  /* … */ &#125;</pre>
+        {:else}
+          <div class="row small">
+            <span class="muted">Bibliothek {bf.version || dev.libBundled}</span>
+            {#if libOutdated}<span class="badge info">App bringt {dev.libBundled}</span><button class="flat small" onclick={() => ((bf.version = dev.libBundled), saveBlocks())}>aktualisieren</button>{/if}
+          </div>
+
+          <section>
+            <label class="switch"><input type="checkbox" bind:checked={bf.net} /><span><strong>Netzwerk</strong> – verbinden, Neuverbindung, Hostname = Gerätename</span></label>
+            {#if bf.net}
+              <div class="two">
+                <label class="field">Art
+                  <select bind:value={bf.netType}><option value="wifi">WLAN</option><option value="ethernet">Ethernet (W5500 …)</option></select>
+                </label>
+                <label class="field">Neustart ohne Netz nach (s, 0 = nie)<input type="number" min="0" bind:value={bf.netRestart} /></label>
+              </div>
+              {#if bf.netType === 'wifi'}
+                <div class="two">
+                  <label class="field">WLAN-Name (Secret)
+                    <select bind:value={bf.ssid}><option value="">– wählen –</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                  </label>
+                  <label class="field">WLAN-Passwort (Secret)
+                    <select bind:value={bf.wpw}><option value="">kein Passwort</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                  </label>
+                </div>
+                <p class="muted small">Mehrere Access-Points mit gleichem Namen: der stärkste zuerst, dann einzeln durchprobiert.</p>
+              {:else}
+                <div class="two">
+                  <label class="field">Chip
+                    <select bind:value={bf.chip}><option value="w5500">W5500</option><option value="w5100s">W5100S</option><option value="enc28j60">ENC28J60</option></select>
+                  </label>
+                  <label class="field">CS-Pin<input type="number" min="0" bind:value={bf.cs} /></label>
+                </div>
+              {/if}
+            {/if}
+          </section>
+
+          <section>
+            <label class="switch"><input type="checkbox" bind:checked={bf.ota} /><span><strong>OTA + Safe-Mode</strong> – Flashen übers Netz mit dem Passwort aus der Definition</span></label>
+            {#if bf.ota}
+              <div class="three">
+                <label class="field">Fenster (s)<input type="number" min="0" bind:value={bf.window} /></label>
+                <label class="field">Watchdog (s)<input type="number" min="2" max="8" bind:value={bf.wdt} /></label>
+                <label class="field">Fehlstarts<input type="number" min="1" bind:value={bf.boots} /></label>
+              </div>
+              <p class="muted small">Nach dem Start {bf.window} s nur Netzwerk + OTA – so lässt sich auch flashen, wenn der eigene Code hängt. Nach {bf.boots} Fehlstarts in Folge: Safe-Mode (eigener Code läuft nicht, OTA und Status schon). 60 s stabil setzt den Zähler zurück.{dev.fqbn?.startsWith('esp32') ? ' ESP32: stürzt neue Firmware vorher ab, startet die vorherige.' : ''}</p>
+            {/if}
+          </section>
+
+          <section>
+            <label class="switch"><input type="checkbox" bind:checked={bf.status} /><span><strong>Status</strong> – laufende Version, Laufzeit, IP, letzter Neustart (mit Stelle), Safe-Mode → hier und in Home Assistant</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.logs} /><span><strong>Logs</strong> – <code>node.log(SyLevel::Info, "…")</code> → Serial und Live-Log hier</span></label>
+            {#if bf.logs}
+              <label class="field">Ab Stufe
+                <select bind:value={bf.level}><option value="debug">Debug</option><option value="info">Info</option><option value="warn">Warnung</option><option value="error">Fehler</option></select>
+              </label>
+            {/if}
+            {#if bf.status || bf.logs}<p class="muted small">Brauchen den Broker für Geräte (<a href="#/settings">Einstellungen</a>).</p>{/if}
+          </section>
+
+          <div class="row">
+            <span class="muted small grow">Gleiche Daten wie <code>sketchyard:</code> in der YAML-Definition.</span>
+            <button class="flat small" disabled={!blocksDirty} onclick={resetBlocks}>Verwerfen</button>
+            <button class="small" disabled={!blocksDirty} onclick={() => saveBlocks()}>Speichern</button>
+          </div>
+          <div class="block"><span class="grow"><strong>Home Assistant</strong><span class="muted small"> · eigene Entitäten (Sensor, Schalter, Zahl …) aus dem Sketch</span></span><span class="badge">Meilenstein 5</span></div>
+        {/if}
+      {/if}
     {:else if tab === 'libs'}
       <h3>Verwendet (feste Versionen)</h3>
       {#if !dev.libraries.length}<p class="muted small">Keine. Bibliotheken des Cores (WiFi, Ethernet …) sind automatisch dabei.</p>{/if}
@@ -541,6 +702,23 @@
     display: flex;
     gap: 10px;
     align-items: flex-start;
+  }
+  .three {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+  }
+  .three input,
+  .two input {
+    min-width: 0;
+  }
+  .snip {
+    background: var(--code-bg);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+    margin: 0;
+    overflow-x: auto;
   }
   .switch input {
     margin-top: 3px;

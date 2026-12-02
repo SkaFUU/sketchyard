@@ -31,7 +31,20 @@ export async function writeFileAtomic(p: string, data: string | Buffer): Promise
   await ensureDir(path.dirname(p));
   const tmp = `${p}.tmp-${process.pid}-${Date.now()}`;
   await fsp.writeFile(tmp, data);
-  await fsp.rename(tmp, p);
+  // Windows: Ziel kurz gesperrt (Virenscanner, Indexer) → EPERM/EBUSY, nach kurzer Pause klappt es
+  for (let i = 0; ; i++) {
+    try {
+      await fsp.rename(tmp, p);
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (i >= 8 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) {
+        await fsp.rm(tmp, { force: true });
+        throw e;
+      }
+      await new Promise((r) => setTimeout(r, 50 * (i + 1)));
+    }
+  }
 }
 
 export const writeJson = (p: string, v: unknown) => writeFileAtomic(p, JSON.stringify(v, null, 2) + '\n');

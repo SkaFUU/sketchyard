@@ -6,7 +6,7 @@
   import { go } from '../lib/router.svelte';
   import { buildDevice, flashOta } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
-  import type { DeviceSummary } from '../lib/types';
+  import { fmtUptime, type DeviceSummary } from '../lib/types';
 
   interface Found {
     instance: string;
@@ -88,7 +88,7 @@
       {@const s = st(d)}
       <div class="card dev" class:prot={d.protected}>
         <div class="top">
-          <span class="dot" class:on={s?.online} title={s?.online ? `online (${s.via})` : 'offline'}></span>
+          <span class="dot" class:on={s?.online || live.runtime[d.name]?.online} title={live.runtime[d.name]?.online ? 'online (meldet sich per MQTT)' : s?.online ? `online (${s.via})` : 'offline'}></span>
           <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
           {#if d.protected}<span class="badge lock" title="Geschützt: Flashen nur mit Eintippen des Namens, nicht aus Home Assistant">🔒 geschützt</span>{/if}
           <span class="grow"></span>
@@ -100,11 +100,26 @@
         {#if d.error}
           <div class="notice err small">{d.error}</div>
         {:else}
+          {@const r = live.runtime[d.name] ?? d.runtime}
+          {@const running = r?.report?.version ?? r?.mdnsVersion}
+          {#if running && d.installed?.version && running !== d.installed.version && (r?.reportAt ?? 0) > d.installed.at}
+            <div class="notice small">Gerät meldet v{running}, geflasht wurde v{d.installed.version} – die neue Firmware ist vermutlich abgestürzt und das Gerät auf die vorige zurückgefallen (Rollback). Log prüfen.</div>
+          {/if}
+          {#if r?.report?.safe_mode}
+            <div class="notice err small"><strong>Safe-Mode</strong> – eigener Code läuft nicht ({r.report.boots ? `${r.report.boots - 1} Fehlstarts` : 'auf Befehl'}). Neue Firmware flashen oder im Gerät „Normal starten“.</div>
+          {/if}
           <div class="ver">
             <div>
-              <div class="k">läuft</div>
-              <div class="v">{#if d.installed}v{d.installed.version ?? '?'}{:else}<span class="muted">unbekannt</span>{/if}</div>
-              <div class="muted small">{d.installed ? fwDate(d.installed.id) : 'noch nie über Sketchyard'}</div>
+              <!-- „läuft“ nur, wenn das Gerät es selbst meldet; sonst weiß die App nur, was sie geflasht hat -->
+              {#if running}
+                <div class="k" title="vom Gerät gemeldet{r?.report ? ' (Baustein status)' : ' (mDNS)'}">läuft</div>
+                <div class="v">v{running}</div>
+                <div class="muted small">{r?.report?.uptime !== undefined ? `seit ${fmtUptime(r.report.uptime)}` : 'laut Gerät'}</div>
+              {:else}
+                <div class="k" title="Zuletzt über Sketchyard geflasht – ob es noch läuft, meldet das Gerät nicht (Baustein status)">geflasht</div>
+                <div class="v">{#if d.installed}v{d.installed.version ?? '?'}{:else}<span class="muted">unbekannt</span>{/if}</div>
+                <div class="muted small">{d.installed ? fwDate(d.installed.id) : 'noch nie über Sketchyard'}</div>
+              {/if}
             </div>
             <div>
               <div class="k">gebaut</div>
@@ -114,6 +129,10 @@
           </div>
           {#if d.lastFlash && !d.lastFlash.ok}<div class="small"><span class="badge err">letzter Flash fehlgeschlagen</span> <span class="muted">{fmtTime(d.lastFlash.at)}</span></div>{/if}
           <dl>
+            {#if r?.report?.reset}
+              <dt>Neustart</dt>
+              <dd class:warn-text={/Watchdog|Absturz|Unterspannung/.test(r.report.reset)}>{r.report.reset}{#if r.report.at}&nbsp;<span class="muted small">(zuletzt: {r.report.at})</span>{/if}</dd>
+            {/if}
             <dt>Adresse</dt>
             <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else}<span class="muted">nicht eingetragen</span>{/if}</dd>
             <dt>Board</dt>

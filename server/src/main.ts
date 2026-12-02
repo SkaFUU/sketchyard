@@ -17,9 +17,14 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
-import { mqttInfo, publishAll, startMqtt } from './mqtt.js';
+import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
+import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
+import { blocksSupported, bundledVersion, defaultBlocks } from './blocks.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
+
+// Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
+process.on('unhandledRejection', (e) => console.error('Hintergrundfehler:', store.redactSecrets(String((e as Error)?.stack ?? e))));
 
 const app = Fastify({ logger: { level: process.env.SKETCHYARD_LOG || 'warn' }, bodyLimit: 20 * 1024 * 1024 });
 
@@ -56,13 +61,20 @@ app.get('/api/events', (_req, reply) => {
   const s = sse(reply);
   s.send('jobs', jobs.jobs.map((j) => jobs.summary(j)));
   s.send('status', Object.fromEntries(status));
+  s.send('runtime', Object.fromEntries(runtime));
   const onJob = (j: Job) => s.send('job', jobs.summary(j));
   const onStatus = () => s.send('status', Object.fromEntries(status));
+  const onRt = (name: string, r: unknown) => s.send('devstate', { name, runtime: r });
+  const onLog = (name: string, line: unknown) => s.send('devlog', { name, line });
   jobs.on('update', onJob);
   discEvents.on('status', onStatus);
+  devEvents.on('state', onRt);
+  devEvents.on('log', onLog);
   s.onClose(() => {
     jobs.off('update', onJob);
     discEvents.off('status', onStatus);
+    devEvents.off('state', onRt);
+    devEvents.off('log', onLog);
   });
 });
 
@@ -105,8 +117,17 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
     if (m?.url && !/^mqtts?:\/\/[^\s/]+(:\d+)?\/?$/.test(m.url.trim())) throw new UserError('MQTT-Adresse bitte als mqtt://host:1883');
     cur.mqtt = m?.url ? { url: m.url.trim(), username: m.username?.trim() || undefined, passwordSecret: m.passwordSecret?.trim() || undefined } : undefined;
   }
+  if (req.body.deviceMqtt !== undefined) {
+    const m = req.body.deviceMqtt;
+    if (m?.host && !/^[\w.-]+$/.test(m.host.trim())) throw new UserError('Broker für Geräte: nur IP oder Name, z. B. 192.168.1.10');
+    if (m?.port !== undefined && m.port !== null && (!Number.isInteger(Number(m.port)) || Number(m.port) < 1 || Number(m.port) > 65535)) throw new UserError('Port 1–65535');
+    cur.deviceMqtt = m?.host
+      ? { host: m.host.trim(), port: m.port ? Number(m.port) : undefined, username: m.username?.trim() || undefined, passwordSecret: m.passwordSecret?.trim() || undefined }
+      : undefined;
+  }
+  if (req.body.mqttForce !== undefined) cur.mqttForce = !!req.body.mqttForce || undefined;
   await store.saveSettings(cur);
-  if (req.body.mqtt !== undefined) await startMqtt();
+  if (req.body.mqtt !== undefined || req.body.mqttForce !== undefined) await startMqtt();
   return { ok: true };
 });
 app.get('/api/mqtt', async () => mqttInfo());
@@ -183,6 +204,10 @@ async function deviceSummary(e: store.DeviceEntry) {
     installed: store.installedOf(st),
     updateDue: !!fw && !!store.installedOf(st) && store.installedOf(st)!.id !== fw.id,
     knownBad: d ? pk.knownBadFor(d.board.core) : undefined,
+    // was das Gerät selbst meldet (Baustein status bzw. mDNS) – nur dann „läuft“
+    runtime: runtime.get(name),
+    runningVersion: runningVersion(name),
+    blocks: d?.sketchyard ? { status: !!d.sketchyard.status, logs: !!d.sketchyard.logs, ota: !!d.sketchyard.ota, network: !!d.sketchyard.network, version: d.sketchyard.version } : undefined,
     running: jobs.jobs.filter((j) => j.device === name && (j.state === 'running' || j.state === 'queued')).map((j) => ({ id: j.id, kind: j.kind })),
   };
 }
@@ -199,6 +224,20 @@ app.get<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
     options: d?.board.options ?? {},
     // Rohwerte fürs Formular – Passwörter nur als Name des Secrets, nie der Wert
     otaRaw: { host: d?.ota?.host ?? '', port: d?.ota?.port ?? null, method: d?.ota?.method ?? '', passwordSecret: pw instanceof store.Secret ? pw.name : null, passwordPlain: pw !== undefined && pw !== null && !(pw instanceof store.Secret) },
+    blocksRaw: d?.sketchyard
+      ? {
+          ...d.sketchyard,
+          network: d.sketchyard.network
+            ? {
+                ...d.sketchyard.network,
+                ssid: d.sketchyard.network.ssid instanceof store.Secret ? d.sketchyard.network.ssid.name : undefined,
+                password: d.sketchyard.network.password instanceof store.Secret ? d.sketchyard.network.password.name : undefined,
+              }
+            : undefined,
+        }
+      : null,
+    blocksSupported: d ? blocksSupported(d.board.fqbn) : false,
+    libBundled: await bundledVersion(),
     defines: Object.entries(d?.defines ?? {}).map(([key, v]) =>
       v instanceof store.Secret ? { key, type: 'secret', secret: v.name } : { key, type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'bool' : 'text', value: v === null || v === undefined ? '' : v },
     ),
@@ -245,16 +284,12 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
   async (req) => {
     const b = req.body;
     store.checkDeviceName(b.name);
-    if (b.newProject && !(await store.listProjects()).includes(b.project)) await createProjectFrom(b.project, b.template ?? 'modules');
+    // Vorlage mit Bibliothek, wenn das Board Bausteine kann – dann auch die Bausteine einschalten
+    const withLib = blocksSupported(b.fqbn) && (b.template ?? 'modules') === 'modules';
+    if (b.newProject && !(await store.listProjects()).includes(b.project)) await createProjectFrom(b.project, b.template ?? 'modules', withLib);
     const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: { FW_VERSION: '1.0.0' }, ota: { host: (b.ota?.host ?? b.host ?? '').trim() } };
     if (b.protected) def.protected = true;
-    // Vorlage mit WLAN-Board: Zugangsdaten aus secrets.yaml vorbelegen, falls vorhanden
-    const wlan = /^esp(8266|32):/.test(b.fqbn) || /^rpipico2?w$/.test(b.fqbn.split(':')[2] ?? '');
-    if (b.newProject && (b.template ?? 'modules') === 'modules' && wlan) {
-      const s = await store.loadSecrets();
-      if ('wifi_ssid' in s) def.defines!.WIFI_SSID = new store.Secret('wifi_ssid');
-      if ('wifi_password' in s) def.defines!.WIFI_PASSWORD = new store.Secret('wifi_password');
-    }
+    if (b.newProject && withLib) def.sketchyard = await defaultBlocks(def);
     await store.createDevice(def, ` Gerät ${b.name}\n Passwörter als  !secret name  (secrets.yaml), z. B.  password: !secret ota_passwort`);
     if (b.ota) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, b.ota!));
     void publishAll();
@@ -282,6 +317,53 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
     if (req.body.protected) doc.setIn(['protected'], true);
     else doc.deleteIn(['protected']);
   });
+  void publishAll();
+  return { ok: true };
+});
+
+/**
+ * Bausteine setzen. `enabled: false` entfernt den Block (Sketch ohne Bibliothek). Fehlt er noch,
+ * kommt der Vorschlag fürs Board dazu. WLAN-Zugang nur als { secret: name }.
+ */
+type SecretRef = { secret: string } | null | undefined;
+app.put<{
+  Params: { name: string };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string } };
+}>('/api/devices/:name/blocks', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  const b = req.body;
+  if (!b.enabled) {
+    await store.patchDevice(req.params.name, (doc) => void doc.deleteIn(['sketchyard']));
+    return { ok: true };
+  }
+  if (!blocksSupported(def.board.fqbn)) throw new UserError('Bausteine gibt es für RP2040/RP2350 (arduino-pico), ESP32 und ESP8266');
+  const cur = def.sketchyard ?? (await defaultBlocks(def));
+  const secrets = await store.loadSecrets();
+  const ref = (r: SecretRef, what: string) => {
+    if (!r?.secret) return undefined;
+    if (!(r.secret in secrets)) throw new UserError(`${what}: „${r.secret}“ gibt es nicht in secrets.yaml`);
+    return new store.Secret(r.secret);
+  };
+  const next: store.Blocks = { version: b.version ?? cur.version ?? (await bundledVersion()) };
+  const n = b.network === undefined ? cur.network : b.network;
+  if (n) {
+    next.network =
+      n.type === 'wifi'
+        ? { type: 'wifi', ...(b.network ? { ssid: ref(b.network.ssid as SecretRef, 'WLAN-Name'), password: ref(b.network.password as SecretRef, 'WLAN-Passwort') } : { ssid: n.ssid, password: n.password }) }
+        : { type: 'ethernet', chip: (n.chip as 'w5500') ?? 'w5500', cs: n.cs ?? 17 };
+    if (n.restart_s !== undefined && n.restart_s !== null) next.network.restart_s = Number(n.restart_s);
+    if (next.network.type === 'wifi') {
+      if (!next.network.ssid) delete next.network.ssid;
+      if (!next.network.password) delete next.network.password;
+    }
+  }
+  const pick = <K extends 'ota' | 'status' | 'logs'>(k: K) => (b[k] === undefined ? cur[k] : b[k]);
+  const ota = pick('ota');
+  if (ota) next.ota = ota as store.Blocks['ota'];
+  if (pick('status')) next.status = true;
+  const logs = pick('logs');
+  if (logs) next.logs = logs as store.Blocks['logs'];
+  await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();
   return { ok: true };
 });
@@ -386,6 +468,24 @@ app.post<{ Params: { name: string }; Body: { port: string; firmware?: string; co
 });
 
 app.get('/api/serial-ports', async () => listSerialPorts());
+
+// ---------- Live: Meldungen und Befehle (Baustein status/logs) ----------
+
+app.get<{ Params: { name: string }; Querystring: { n?: string } }>('/api/devices/:name/logs', async (req) => getLogs(store.checkDeviceName(req.params.name), Math.min(500, Number(req.query.n) || 300)));
+app.delete<{ Params: { name: string } }>('/api/devices/:name/logs', async (req) => {
+  await clearLogs(store.checkDeviceName(req.params.name));
+  return { ok: true };
+});
+app.post<{ Params: { name: string }; Body: { cmd: 'restart' | 'normal' | 'safe' | 'state'; confirm?: string } }>('/api/devices/:name/command', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  const cmd = req.body.cmd;
+  if (!['restart', 'normal', 'safe', 'state'].includes(cmd)) throw new UserError('Unbekannter Befehl');
+  if (!def.sketchyard?.status) throw new UserError('Befehle brauchen den Baustein status');
+  // Neustart setzt auch Ausgänge neu → bei geschützten Geräten wie beim Flashen den Namen verlangen
+  if (cmd !== 'state' && def.protected && (req.body.confirm ?? '').trim() !== def.name) throw new UserError(`„${def.name}“ ist geschützt – zum Neustarten den Gerätenamen eintippen`);
+  await sendDeviceCommand(def.name, cmd);
+  return { ok: true };
+});
 
 app.get<{ Params: { name: string } }>('/api/devices/:name/firmware', async (req) => {
   const def = await store.loadDevice(req.params.name);
