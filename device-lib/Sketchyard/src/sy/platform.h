@@ -100,7 +100,7 @@ inline bool plausibleAddr(uint32_t a) {
 #endif
 }
 
-enum class Reset : uint8_t { PowerOn, Watchdog, Crash, Software, Pin, Brownout, Other };
+enum class Reset : uint8_t { PowerOn, Watchdog, Crash, Software, Pin, Brownout, Usb, Other };
 
 inline Reset resetReason() {
 #if defined(ARDUINO_ARCH_RP2040)
@@ -132,6 +132,7 @@ inline Reset resetReason() {
     case ESP_RST_SW: return Reset::Software;
     case ESP_RST_EXT: return Reset::Pin;
     case ESP_RST_BROWNOUT: return Reset::Brownout;
+    case ESP_RST_USB: return Reset::Usb;
     default: return Reset::Other;
   }
 #endif
@@ -145,6 +146,7 @@ inline const char* resetText(Reset r) {
     case Reset::Software: return "Neustart";
     case Reset::Pin: return "Reset-Taste";
     case Reset::Brownout: return "Unterspannung";
+    case Reset::Usb: return "USB (Flashen/Monitor)";
     default: return "anderer";
   }
 }

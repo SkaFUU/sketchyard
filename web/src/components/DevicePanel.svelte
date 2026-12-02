@@ -41,6 +41,7 @@
   import { go } from '../lib/router.svelte';
   import CodeBox from './CodeBox.svelte';
   import BoardPicker from './BoardPicker.svelte';
+  import UsbFlash from './UsbFlash.svelte';
   import { specLabel, type BoardValue } from '../lib/types';
 
   let {
@@ -320,6 +321,16 @@
     if (!ports.some((p) => p.address === usbPort)) usbPort = ports.some((p) => p.address === last) ? last : '';
   }
   let usbOpen = $state(false);
+  // Flash-Weg: im Browser (Board am eigenen Rechner) oder am Server-Rechner (nur PC-Instanz)
+  let usbWay = $state<'browser' | 'server'>((localStorage.getItem('sketchyard.usbway') as 'browser' | 'server') ?? 'browser');
+  $effect(() => localStorage.setItem('sketchyard.usbway', usbWay));
+  let usbFwId = $state<string | undefined>();
+  let serverLocal = $state(false);
+  let serverHost = $state('');
+  void get<{ ha: boolean; platform: string }>('api/info').then((i) => {
+    serverLocal = !i.ha;
+    serverHost = i.platform === 'win32' ? 'Windows-PC' : i.platform;
+  });
   async function ota(f?: Fw) {
     const j = await flashOta(dev, f);
     if (j) onjob(j);
@@ -582,13 +593,14 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
           <div class="row">
             <strong>{fwDate(f.id)}</strong>
             {#if f.version}<span class="mono">v{f.version}</span>{/if}
-            {#if f.flashed}<span class="badge ok">läuft (zuletzt geflasht)</span>{/if}
+            {#if f.flashed}<span class="badge ok">zuletzt geflasht</span>{/if}
             <span class="grow"></span>
             {#if dev.ota}
               {#if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>nicht per OTA</span>
               {:else}<button class="small flat" onclick={() => ota(f)} disabled={!dev.host || busyFlash} title={f.flashed ? '' : 'Diesen Stand flashen (auch Zurückrollen)'}>OTA</button>{/if}
             {/if}
-            {#if usbOpen}<button class="small flat" onclick={() => usb(f)} disabled={!usbPort || busyFlash}>USB</button>{/if}
+            {#if usbOpen && usbWay === 'server'}<button class="small flat" onclick={() => usb(f)} disabled={!usbPort || busyFlash}>USB</button>
+            {:else}<button class="small flat" onclick={() => (usbFwId = f.id === fws[0]?.id ? undefined : f.id)} title="Diesen Stand per USB (unten)">USB</button>{/if}
           </div>
           <div class="muted small">
             {fmtBytes(f.flashBytes)}{f.flashMax ? ` (${Math.round((100 * (f.flashBytes ?? 0)) / f.flashMax)} %)` : ''} · RAM {fmtBytes(f.ramBytes)} · Core {f.core.split('@')[1]} ·
@@ -597,9 +609,20 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
         </div>
       {/each}
 
-      <h3>Per USB flashen</h3>
-      {#if !usbOpen}
-        <p class="muted small">Für die Erstinstallation oder Boards ohne OTA: Board per USB an den Rechner, auf dem Sketchyard läuft.</p>
+      <h3>Per USB flashen <span class="muted small">{usbFwId ? `Stand ${fwDate(usbFwId)}` : 'neuester Stand'}</span></h3>
+      <p class="muted small">Für die Erstinstallation, Boards ohne OTA oder wenn OTA nicht mehr geht.</p>
+      {#if serverLocal}
+        <div class="seg">
+          <button class:on={usbWay === 'browser'} onclick={() => (usbWay = 'browser')} title="Board steckt am Rechner mit diesem Browser">Über den Browser</button>
+          <button class:on={usbWay === 'server'} onclick={() => (usbWay = 'server')} title="Board steckt am Rechner, auf dem Sketchyard läuft">Am Server-Rechner</button>
+        </div>
+      {/if}
+      {#if !fws.length}
+        <p class="muted small">Zuerst bauen.</p>
+      {:else if usbWay === 'browser' || !serverLocal}
+        {#key usbFwId}<UsbFlash device={name} fwId={usbFwId} {onjob} ondone={onchanged} />{/key}
+      {:else if !usbOpen}
+        <p class="muted small">Board per USB an den Rechner, auf dem Sketchyard läuft (hier: {serverHost}).</p>
         <button class="small flat" onclick={() => ((usbOpen = true), loadPorts())}>Schnittstellen suchen …</button>
       {:else}
         {#if ports === null}<p class="muted small"><span class="spin"></span> Suche …</p>

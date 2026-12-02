@@ -18,5 +18,8 @@
     "test": "npm test -w server",
     "pack:ha": "npm run build && node tools/pack-ha-app.mjs",
     "pack:release": "npm run build && node tools/pack-ha-app.mjs --release"
+  },
+  "devDependencies": {
+    "serialport": "13.0.0"
   }
 }

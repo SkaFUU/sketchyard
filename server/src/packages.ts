@@ -290,6 +290,17 @@ async function boardProps(core: string, boardId: string, options: Record<string,
   return props;
 }
 
+/** Chip und serielles Upload-Verfahren eines Boards (für das Flashen im Browser). */
+export async function uploadInfo(def: DeviceDef) {
+  const p = await boardProps(def.board.core, def.board.fqbn.split(':')[2], def.board.options);
+  return {
+    mcu: p.get('build.mcu') ?? '',
+    protocol: p.get('upload.protocol') ?? '',
+    speed: Number(p.get('upload.speed')) || undefined,
+    maxSize: Number(p.get('upload.maximum_size')) || undefined,
+  };
+}
+
 /** Kennung am Ende der arduino-cli-Ordnernamen; bei langen Namen gekürzt (z. B. 13 Zeichen). */
 const HASH_RE = /^[0-9a-f]{6,16}$/;
 

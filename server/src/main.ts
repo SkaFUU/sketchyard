@@ -20,6 +20,7 @@ import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
 import { blocksSupported, bundledVersion, defaultBlocks } from './blocks.js';
+import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
 
@@ -468,6 +469,16 @@ app.post<{ Params: { name: string }; Body: { port: string; firmware?: string; co
 });
 
 app.get('/api/serial-ports', async () => listSerialPorts());
+
+// ---------- USB-Flash im Browser (Web Serial) ----------
+app.get<{ Params: { name: string }; Querystring: { firmware?: string } }>('/api/devices/:name/webflash', async (req) => planWebFlash(req.params.name, req.query.firmware));
+app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string } }>('/api/devices/:name/webflash', async (req) =>
+  startWebFlash(req.params.name, req.body?.firmware, { source: 'ui', confirm: req.body?.confirm }),
+);
+app.post<{ Params: { id: string }; Body: { log?: string[]; progress?: { done: number; total: number; text?: string }; done?: { ok: boolean; error?: string } } }>(
+  '/api/jobs/:id/webflash',
+  async (req) => reportWebFlash(req.params.id, req.body ?? {}),
+);
 
 // ---------- Live: Meldungen und Befehle (Baustein status/logs) ----------
 
