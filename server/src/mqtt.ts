@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import mqtt, { type MqttClient } from 'mqtt';
 import { APP_VERSION } from './config.js';
 import { listFirmware, startBuild } from './build.js';
-import { objectId } from './blocks.js';
+import { haDeviceId, objectId } from './blocks.js';
 import { addLog, devEvents, runningVersion, runtime, setAvail, setReport, type DevReport } from './devstate.js';
 import { events as discEvents, status } from './discovery.js';
 import { otaPossible, startFlash } from './flash.js';
@@ -78,13 +78,15 @@ export interface DiscoInfo {
   protected?: boolean;
   /** Baustein status: Diagnose-Entitäten aus den Meldungen des Geräts */
   status?: boolean;
+  /** Kennung des HA-Geräts (Baustein ha mit device_id, z. B. beim Umzug) */
+  haDeviceId?: string;
 }
 
 /** Discovery-Nachrichten eines Geräts (exportiert für Tests). */
 export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, avTopic = statusTopic) {
   const id = objectId(name);
   const t = `${BASE}/${id}`;
-  const device = { identifiers: [`sketchyard_${id}`], name, manufacturer: 'Sketchyard', model: info.board, sw_version: info.installed ?? undefined };
+  const device = { identifiers: [info.haDeviceId ?? `sketchyard_${id}`], name, manufacturer: 'Sketchyard', model: info.board, sw_version: info.installed ?? undefined };
   const avail = { availability_topic: avTopic, payload_available: 'online', payload_not_available: 'offline' };
   // Diagnose: verfügbar, wenn App und Gerät erreichbar sind
   const devAvail = {
@@ -161,6 +163,7 @@ const discoInfo = (d: DeviceDef, installed: string | null): DiscoInfo => ({
   installed,
   protected: !!d.protected,
   status: !!d.sketchyard?.status,
+  haDeviceId: haDeviceId(d),
 });
 
 const active = () => !!client?.connected && !mqttState.passive;

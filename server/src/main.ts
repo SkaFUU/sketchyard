@@ -286,11 +286,12 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     const b = req.body;
     store.checkDeviceName(b.name);
     // Vorlage mit Bibliothek, wenn das Board Bausteine kann – dann auch die Bausteine einschalten
-    const withLib = blocksSupported(b.fqbn) && (b.template ?? 'modules') === 'modules';
-    if (b.newProject && !(await store.listProjects()).includes(b.project)) await createProjectFrom(b.project, b.template ?? 'modules', withLib);
+    const tpl = b.template ?? 'modules';
+    const withLib = blocksSupported(b.fqbn) && tpl !== 'empty';
+    if (b.newProject && !(await store.listProjects()).includes(b.project)) await createProjectFrom(b.project, tpl, withLib);
     const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: { FW_VERSION: '1.0.0' }, ota: { host: (b.ota?.host ?? b.host ?? '').trim() } };
     if (b.protected) def.protected = true;
-    if (b.newProject && withLib) def.sketchyard = await defaultBlocks(def);
+    if (b.newProject && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...(tpl === 'ha-demo' ? { ha: true } : {}) };
     await store.createDevice(def, ` Gerät ${b.name}\n Passwörter als  !secret name  (secrets.yaml), z. B.  password: !secret ota_passwort`);
     if (b.ota) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, b.ota!));
     void publishAll();
@@ -329,7 +330,7 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
 type SecretRef = { secret: string } | null | undefined;
 app.put<{
   Params: { name: string };
-  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string } };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string } };
 }>('/api/devices/:name/blocks', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const b = req.body;
@@ -358,12 +359,17 @@ app.put<{
       if (!next.network.password) delete next.network.password;
     }
   }
-  const pick = <K extends 'ota' | 'status' | 'logs'>(k: K) => (b[k] === undefined ? cur[k] : b[k]);
+  const pick = <K extends 'ota' | 'status' | 'logs' | 'ha'>(k: K) => (b[k] === undefined ? cur[k] : b[k]);
   const ota = pick('ota');
   if (ota) next.ota = ota as store.Blocks['ota'];
   if (pick('status')) next.status = true;
   const logs = pick('logs');
   if (logs) next.logs = logs as store.Blocks['logs'];
+  const ha = pick('ha');
+  if (ha) {
+    if (typeof ha === 'object' && ha.device_id && !/^[A-Za-z0-9_-]+$/.test(ha.device_id)) throw new UserError('Kennung des HA-Geräts: nur Buchstaben, Ziffern, _ und -');
+    next.ha = typeof ha === 'object' && (ha.device_id || ha.prefix) ? { ...(ha.device_id ? { device_id: ha.device_id } : {}), ...(ha.prefix ? { prefix: ha.prefix } : {}) } : true;
+  }
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();
   return { ok: true };
@@ -531,7 +537,8 @@ app.get('/api/projects', async () => {
   return (await store.listProjects()).map((p) => ({ name: p, devices: devs.filter((d) => d!.project === p).map((d) => d!.name) }));
 });
 app.post<{ Body: { name: string; template?: ProjectTemplate } }>('/api/projects', async (req) => {
-  await createProjectFrom(req.body.name, req.body.template === 'empty' ? 'empty' : 'modules');
+  const t = req.body.template;
+  await createProjectFrom(req.body.name, t === 'empty' || t === 'ha-demo' ? t : 'modules');
   return { ok: true };
 });
 app.post<{ Params: { p: string }; Body: { name: string } }>('/api/projects/:p/module/preview', async (req) => moduleChange(req.params.p, req.body.name));

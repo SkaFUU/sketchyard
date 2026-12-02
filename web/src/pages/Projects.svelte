@@ -6,7 +6,7 @@
 
   let projects = $state<{ name: string; devices: string[] }[]>([]);
   let newName = $state('');
-  let newTpl = $state<'modules' | 'empty'>('modules');
+  let newTpl = $state<'modules' | 'empty' | 'ha-demo'>('modules');
   let path = $state('');
   let busy = $state(false);
   let result = $state<{ project: string; device?: string; notes: string[] } | null>(null);
@@ -186,6 +186,7 @@
         <select bind:value={newTpl} title="Aufbau des neuen Projekts">
           <option value="modules">mit Vorlage (Module, Netzwerk + OTA)</option>
           <option value="empty">leer (nur .ino)</option>
+          <option value="ha-demo">Alles-Demo (je eine HA-Entität pro Typ)</option>
         </select>
         <button disabled={!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(newName)} onclick={create}>Anlegen</button>
       </div>

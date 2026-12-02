@@ -1,0 +1,101 @@
+#pragma once
+// Baustein ha ohne die übrigen Bausteine – für jedes Board mit Netzwerk-Client (z. B. Mega +
+// W5100 mit Ethernet.h), auch für Sketches, die Netzwerk/OTA selbst machen. Wie ArduinoHA:
+//
+//   #include <Ethernet.h>
+//   #include <SketchyardHA.h>
+//   EthernetClient eth;
+//   SketchyardHA ha(eth, "pergola", "Pergola");      // Topic-Name, Anzeigename
+//   HaCover dach("dach", true);
+//   void setup() { Ethernet.begin(mac); dach.setName("Dach"); ha.begin(IPAddress(192,168,1,10), "user", "pass"); }
+//   void loop()  { Ethernet.maintain(); ha.loop(); }
+//
+// Mit der Geräte-Bibliothek (Baustein ha in Sketchyard) braucht man diese Datei nicht.
+#include "sy/mqtt.h"
+#include "sy/ha.h"
+
+#ifndef FW_VERSION
+#define FW_VERSION nullptr
+#endif
+
+class SketchyardHA {
+public:
+  /** id: Topic-Name (a-z 0-9 _), name: Anzeigename in HA */
+  SketchyardHA(Client& c, const char* id, const char* name = nullptr) : id_(id), name_(name ? name : id) { mqtt_.setClient(c); }
+
+  HaDevice& device() { return sy::Ha::get().device(); }
+  void setDiscoveryPrefix(const char* p) { sy::Ha::get().setDiscoveryPrefix(p); }
+
+  bool begin(const IPAddress& host, const char* user = nullptr, const char* pass = nullptr, uint16_t port = 1883) {
+    ip_ = host;
+    host_ = nullptr;
+    return start(user, pass, port);
+  }
+  bool begin(const char* host, const char* user = nullptr, const char* pass = nullptr, uint16_t port = 1883) {
+    host_ = host;
+    return start(user, pass, port);
+  }
+
+  /** In jedem loop()-Durchlauf. Verbindet bei Bedarf neu (2 s … 60 s Abstand). */
+  void loop() {
+    if (!started_) return;
+    if (!mqtt_.connected()) {
+      if (up_) sy::Ha::get().disconnected();
+      up_ = false;
+      if (millis() - try_ < wait_) return;
+      try_ = millis();
+      if (!connect()) {
+        wait_ = wait_ < 60000UL ? wait_ * 2 : 60000UL;
+        return;
+      }
+      wait_ = 2000;
+    }
+    mqtt_.loop();
+    if (!mqtt_.connected()) return;
+    if (!up_) {
+      sy::Ha::get().connected();
+      up_ = true;
+    }
+    sy::Ha::get().loop();
+  }
+
+  bool connected() { return mqtt_.connected(); }
+  /** Eigene Nachricht senden (Topic frei) */
+  bool publish(const char* topic, const char* payload, bool retain = false) { return mqtt_.publish(topic, payload, retain); }
+
+private:
+  sy::Mqtt mqtt_;
+  const char *id_, *name_, *host_ = nullptr, *user_ = nullptr, *pass_ = nullptr;
+  IPAddress ip_;
+  uint16_t port_ = 1883;
+  char avail_[64] = "";
+  bool started_ = false, up_ = false;
+  uint32_t try_ = 0, wait_ = 2000;
+
+  bool start(const char* user, const char* pass, uint16_t port) {
+    user_ = user;
+    pass_ = pass;
+    port_ = port;
+    snprintf(avail_, sizeof(avail_), "sketchyard/%s/dev/avail", id_);
+    mqtt_.onMessage(&SketchyardHA::onMsg, this);
+    sy::Ha::get().begin(mqtt_, id_, avail_, name_, FW_VERSION);
+    started_ = true;
+    try_ = millis();
+    return connect();
+  }
+  bool connect() {
+    char cid[40];
+    snprintf(cid, sizeof(cid), "sy-%s", id_);
+    // Name oder IP: Mqtt::connect nimmt einen Namen – IP als Text übergeben
+    char ipText[16];
+    const char* h = host_;
+    if (!h) {
+      snprintf(ipText, sizeof(ipText), "%u.%u.%u.%u", ip_[0], ip_[1], ip_[2], ip_[3]);
+      h = ipText;
+    }
+    if (!mqtt_.connect(h, port_, cid, user_, pass_, avail_, "offline")) return false;
+    mqtt_.publish(avail_, "online", true);
+    return true;
+  }
+  static void onMsg(const char* topic, const char* payload, void*) { sy::Ha::get().message(topic, payload); }
+};

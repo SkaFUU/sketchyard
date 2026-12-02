@@ -17,7 +17,7 @@
   let name = $state(q.name ?? '');
   let projects = $state<{ name: string; devices: string[] }[]>([]);
   let project = $state(q.project ?? (fromScan ? '' : '__new'));
-  let template = $state<'modules' | 'empty'>('modules');
+  let template = $state<'modules' | 'empty' | 'ha-demo'>('modules');
   let host = $state(q.host ?? '');
   let port = $state(q.port && !['3232', '8266', '2040', '65280'].includes(q.port) ? q.port : '');
   let method = $state(q.method ?? '');
@@ -86,6 +86,10 @@
       <label class:on={template === 'empty'}>
         <input type="radio" bind:group={template} value="empty" />
         <span><strong>Leer</strong><br /><span class="muted small">Nur eine .ino mit setup() und loop().</span></span>
+      </label>
+      <label class:on={template === 'ha-demo'}>
+        <input type="radio" bind:group={template} value="ha-demo" />
+        <span><strong>Alles-Demo (Home Assistant)</strong><br /><span class="muted small">Je eine HA-Entität pro Typ (Sensor, Schalter, Zahl, Licht, Rollladen …) mit simulierten Werten – zum Ausprobieren und Abschauen. Nur ESP32, ESP8266, Pico.</span></span>
       </label>
     </div>
     {#if template === 'empty'}<div class="notice small">Ohne OTA im Code kann das Gerät nach dem ersten Flash nur noch per USB aktualisiert werden.</div>{/if}

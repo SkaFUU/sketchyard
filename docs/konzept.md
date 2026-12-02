@@ -383,7 +383,7 @@ in den Logs prüfen.
 | 4b | Flashen per USB über den Browser (Web Serial): ESP, Pico, dann AVR | Erstinstallation ohne Tools am PC |
 | 5 | Baustein `ha` (eigener ArduinoHA-Ersatz, voller Umfang); Vitocal umstellen mit gleichen unique IDs | erstes echtes Gerät auf Sketchyard |
 | 6 | Komponenten: Pin-Tabelle (E/A-Liste), Standard-E/A (Taster, Relais, PWM, Analog, Impuls), häufige Sensoren, Palette mit Ziehen in den Code | Standard-Hardware ohne Tipparbeit |
-| 7 | Projekt-Git-Verlauf, Core-Updates pro Gerät mit Testbuild, Schnipsel-Sammlung, Bibliotheksvorschlag beim Import | Alltag ohne IDE |
+| 7 | Projekt-Git-Verlauf, Core-Updates pro Gerät mit Testbuild, Schnipsel-Sammlung, Bibliotheksvorschlag beim Import, **Projekt-Paket** (Export mit Lock-Datei → Import in anderer Instanz installiert Core/Libs selbst, Testbuild, Secrets abfragen) | Alltag ohne IDE, Projekte weitergeben |
 | 8 | MCP-Server | KI kann bauen und (mit Freigabe) flashen |
 | 9 | Pull-OTA, clangd, SAMD/Uno R4, Doku, Release 1.0 | öffentlich nutzbar |
 

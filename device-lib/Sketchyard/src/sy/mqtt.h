@@ -81,6 +81,17 @@ public:
     return n == pl;
   }
 
+  /** Nachricht in Stücken senden (z. B. Discovery-JSON, das nicht in den RAM passt):
+   *  beginPublish → client()->write(…) genau len Bytes → endPublish. */
+  bool beginPublish(const char* topic, size_t len, bool retain) {
+    if (!connected()) return false;
+    head(retain ? 0x31 : 0x30, str(topic) + len);
+    put(topic);
+    return true;
+  }
+  Client* client() { return c_; }
+  void endPublish() { lastOut_ = millis(); }
+
   bool subscribe(const char* topic) {
     if (!connected()) return false;
     head(0x82, 2 + str(topic) + 1);
@@ -88,6 +99,16 @@ public:
     c_->write(id, 2);
     put(topic);
     c_->write((uint8_t)0);
+    lastOut_ = millis();
+    return true;
+  }
+
+  bool unsubscribe(const char* topic) {
+    if (!connected()) return false;
+    head(0xA2, 2 + str(topic));
+    const uint8_t id[] = {0, ++pid_ ? pid_ : ++pid_};
+    c_->write(id, 2);
+    put(topic);
     lastOut_ = millis();
     return true;
   }

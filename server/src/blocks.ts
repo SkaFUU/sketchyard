@@ -26,7 +26,13 @@ export async function bundledVersion(): Promise<string> {
   return bundled;
 }
 
-export const hasBlocks = (def: DeviceDef) => !!def.sketchyard && !!(def.sketchyard.network || def.sketchyard.ota || def.sketchyard.status || def.sketchyard.logs);
+export const hasBlocks = (def: DeviceDef) => !!def.sketchyard && !!(def.sketchyard.network || def.sketchyard.ota || def.sketchyard.status || def.sketchyard.logs || def.sketchyard.ha);
+
+/** Kennung des Geräts in HA (identifiers) – gleich in der App-Discovery und im Gerät. */
+export function haDeviceId(def: DeviceDef) {
+  const h = def.sketchyard?.ha;
+  return (h && typeof h === 'object' && h.device_id) || `sketchyard_${objectId(def.name)}`;
+}
 const libId = (v: string) => `Sketchyard@${v}`;
 
 async function treeHash(dir: string): Promise<string> {
@@ -121,9 +127,17 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
   out.SY_STATUS = b.status ? 1 : 0;
   out.SY_LOGS = b.logs ? 1 : 0;
   if (b.logs && typeof b.logs === 'object' && b.logs.level) out.SY_LOG_LEVEL = { debug: 0, info: 1, warn: 2, error: 3 }[b.logs.level];
-  if (b.status || b.logs) {
+  out.SY_HA = b.ha ? 1 : 0;
+  if (b.ha && typeof b.ha === 'object') {
+    if (b.ha.device_id) {
+      if (!/^[A-Za-z0-9_-]+$/.test(b.ha.device_id)) throw new UserError('Baustein ha: Geräte-Kennung nur aus Buchstaben, Ziffern, _ und -');
+      out.SY_HA_DEVICE_ID = b.ha.device_id;
+    }
+    if (b.ha.prefix) out.SY_HA_PREFIX = b.ha.prefix;
+  }
+  if (b.status || b.logs || b.ha) {
     const m = (await getSettings()).deviceMqtt;
-    if (!m?.host) throw new UserError('Bausteine status/logs: in den Einstellungen „MQTT für Geräte“ den Broker (IP von Home Assistant) eintragen');
+    if (!m?.host) throw new UserError('Bausteine status/logs/ha: in den Einstellungen „MQTT für Geräte“ den Broker (IP von Home Assistant) eintragen');
     out.SY_MQTT_HOST = m.host;
     out.SY_MQTT_PORT = m.port ?? 1883;
     if (m.username) out.SY_MQTT_USER = m.username;

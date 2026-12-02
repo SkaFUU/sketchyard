@@ -6,7 +6,10 @@ import 'monaco-editor/languages/definitions/markdown/register';
 import 'monaco-editor/languages/definitions/ini/register';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 
+import { registerSnippets } from './snippets';
+
 (self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = { getWorker: () => new EditorWorker() };
+registerSnippets(monaco);
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
 export const themeName = () => (dark.matches ? 'vs-dark' : 'vs');

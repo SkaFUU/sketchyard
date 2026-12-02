@@ -1,5 +1,6 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { BUNDLED_DIR } from './blocks.js';
 import { projectDir, readProjectFile } from './store.js';
 import { ensureDir, exists, safeJoin, UserError, writeFileAtomic } from './util.js';
 
@@ -8,7 +9,8 @@ import { ensureDir, exists, safeJoin, UserError, writeFileAtomic } from './util.
  * Knopfdruck, vorher sieht man den Unterschied (moduleChange liefert vorher/nachher).
  */
 
-export type ProjectTemplate = 'modules' | 'empty';
+/** modules: Vorlage mit Modulen; ha-demo: je eine HA-Entität pro Typ (Bibliotheksbeispiel AllesDemo) */
+export type ProjectTemplate = 'modules' | 'empty' | 'ha-demo';
 
 /** Hauptdatei. Mit Bibliothek: Netzwerk, OTA, Status, Logs kommen aus den Bausteinen (node). */
 const ino = (name: string, withLib: boolean) =>
@@ -137,6 +139,12 @@ export async function createProjectFrom(name: string, template: ProjectTemplate,
   await ensureDir(dir);
   if (template === 'empty') {
     await fsp.writeFile(path.join(dir, `${name}.ino`), `void setup() {\n}\n\nvoid loop() {\n}\n`);
+    return;
+  }
+  if (template === 'ha-demo') {
+    if (!withLib) throw new UserError('Die Alles-Demo braucht die Geräte-Bibliothek (RP2040/RP2350, ESP32, ESP8266)');
+    const src = await fsp.readFile(path.join(BUNDLED_DIR, 'examples', 'AllesDemo', 'AllesDemo.ino'), 'utf8');
+    await fsp.writeFile(path.join(dir, `${name}.ino`), src);
     return;
   }
   await ensureDir(path.join(dir, 'src'));

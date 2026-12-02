@@ -30,6 +30,7 @@
     ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
     status?: boolean;
     logs?: boolean | { level?: string };
+    ha?: boolean | { device_id?: string; prefix?: string };
   }
 </script>
 
@@ -198,12 +199,15 @@
     status: boolean;
     logs: boolean;
     level: string;
+    ha: boolean;
+    haDevice: string;
+    haPrefix: string;
   }
   let bf = $state<BlockForm>(emptyBlocks());
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info' };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '' };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -211,6 +215,7 @@
     if (b) {
       const o = typeof b.ota === 'object' ? b.ota : {};
       const l = typeof b.logs === 'object' ? b.logs : {};
+      const h = typeof b.ha === 'object' ? b.ha : {};
       Object.assign(f, {
         enabled: true,
         version: b.version ?? dev.libBundled,
@@ -228,6 +233,9 @@
         status: !!b.status,
         logs: !!b.logs,
         level: l.level ?? 'info',
+        ha: !!b.ha,
+        haDevice: h.device_id ?? '',
+        haPrefix: h.prefix ?? '',
       });
     }
     bf = f;
@@ -250,6 +258,7 @@
             ota: f.ota ? (f.window !== 30 || f.wdt !== 8 || f.boots !== 3 ? { window_s: Number(f.window), watchdog_s: Number(f.wdt), safe_boots: Number(f.boots) } : true) : false,
             status: f.status,
             logs: f.logs ? (f.level !== 'info' ? { level: f.level } : true) : false,
+            ha: f.ha ? (f.haDevice.trim() || f.haPrefix.trim() ? { ...(f.haDevice.trim() ? { device_id: f.haDevice.trim() } : {}), ...(f.haPrefix.trim() ? { prefix: f.haPrefix.trim() } : {}) } : true) : false,
           };
     if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? 'Bausteine gespeichert' : 'Bausteine abgewählt')) {
       blocksBase = '';
@@ -546,12 +555,24 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             {#if bf.status || bf.logs}<p class="muted small">Brauchen den Broker für Geräte (<a href="#/settings">Einstellungen</a>).</p>{/if}
           </section>
 
+          <section>
+            <label class="switch"><input type="checkbox" bind:checked={bf.ha} /><span><strong>Home Assistant</strong> – eigene Entitäten aus dem Sketch: <code>HaSensor</code>, <code>HaSwitch</code>, <code>HaNumber</code> … (Schnipsel „Entität anlegen“ im Editor)</span></label>
+            {#if bf.ha}
+              <div class="two">
+                <label class="field">Kennung des HA-Geräts <span class="muted small">(leer = sketchyard_…)</span>
+                  <input bind:value={bf.haDevice} placeholder="nur beim Umzug: alte Kennung, z. B. vitocal" />
+                </label>
+                <label class="field">Discovery-Prefix<input bind:value={bf.haPrefix} placeholder="homeassistant" /></label>
+              </div>
+              <p class="muted small">Entitäten erscheinen nach dem OTA-Fenster (nicht im Safe-Mode) am selben HA-Gerät wie Status und Firmware. Umstieg von ArduinoHA: gleiche Kennung und gleiche Schlüssel → HA behält Entitäten und Verlauf.</p>
+            {/if}
+          </section>
+
           <div class="row">
             <span class="muted small grow">Gleiche Daten wie <code>sketchyard:</code> in der YAML-Definition.</span>
             <button class="flat small" disabled={!blocksDirty} onclick={resetBlocks}>Verwerfen</button>
             <button class="small" disabled={!blocksDirty} onclick={() => saveBlocks()}>Speichern</button>
           </div>
-          <div class="block"><span class="grow"><strong>Home Assistant</strong><span class="muted small"> · eigene Entitäten (Sensor, Schalter, Zahl …) aus dem Sketch</span></span><span class="badge">Meilenstein 5</span></div>
         {/if}
       {/if}
     {:else if tab === 'libs'}
@@ -767,15 +788,6 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
     background: none;
     color: var(--text2);
     padding: 2px 6px;
-  }
-  .block {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    padding: 8px;
-    border: 1px solid var(--divider);
-    border-radius: 8px;
-    opacity: 0.8;
   }
   .lib {
     padding: 2px 0;

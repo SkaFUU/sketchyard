@@ -60,6 +60,32 @@ test('Bibliothek: mitgelieferte Version wird als feste Kopie bereitgestellt', as
   await assert.rejects(blocks.ensureLibrary('0.0.1'), /nicht vorhanden/);
 });
 
+test('Baustein ha: SY_HA, Kennung des HA-Geräts (Umzug), Prefix; App-Discovery nutzt dieselbe Kennung', async () => {
+  const plain = await blocks.blockDefines(dev('esp32:esp32:esp32c3', { sketchyard: { ha: true } }));
+  assert.equal(plain.SY_HA, 1);
+  assert.equal(plain.SY_HA_DEVICE_ID, undefined);
+  assert.equal(plain.SY_MQTT_HOST, '10.0.0.5'); // ha allein braucht auch den Broker
+  const moved = dev('rp2040:rp2040:wiznet_5500_evb_pico2', { sketchyard: { ha: { device_id: 'vitocal', prefix: 'ha' } } });
+  const v = await blocks.blockDefines(moved);
+  assert.equal(v.SY_HA_DEVICE_ID, 'vitocal');
+  assert.equal(v.SY_HA_PREFIX, 'ha');
+  assert.match(configHeader(moved, v), /#define SY_HA_DEVICE_ID "vitocal"/);
+  assert.equal(blocks.haDeviceId(moved), 'vitocal');
+  assert.equal(blocks.haDeviceId(dev('esp32:esp32:esp32c3')), 'sketchyard_pumpe_keller');
+  await assert.rejects(blocks.blockDefines(dev('esp32:esp32:esp32c3', { sketchyard: { ha: { device_id: 'a b"c' } } })), /Geräte-Kennung/);
+  const { discoveryMessages } = await import('../src/mqtt.js');
+  const m = discoveryMessages('Pumpe-Keller', { status: true, haDeviceId: 'vitocal' }, 'homeassistant', 'x/status');
+  for (const x of m) if (x.payload && typeof x.payload === 'object') assert.deepEqual((x.payload as { device: { identifiers: string[] } }).device.identifiers, ['vitocal']);
+});
+
+test('Vorlage Alles-Demo: Hauptdatei aus dem Bibliotheksbeispiel', async () => {
+  const { createProjectFrom } = await import('../src/projects.js');
+  await createProjectFrom('demo', 'ha-demo', true);
+  const ino = fs.readFileSync(path.join(data, 'projects', 'demo', 'demo.ino'), 'utf8');
+  assert.match(ino, /HaClimate heizung/);
+  await assert.rejects(createProjectFrom('demo2', 'ha-demo', false), /Geräte-Bibliothek/);
+});
+
 test('Gerätedefinition prüft den Block', () => {
   assert.throws(() => store.validateDevice(dev('esp32:esp32:esp32', { sketchyard: { network: { type: 'lte' as 'wifi' } } })), /wifi oder ethernet/);
   assert.throws(() => store.validateDevice(dev('esp32:esp32:esp32', { sketchyard: { version: 'neu' } })), /version/);

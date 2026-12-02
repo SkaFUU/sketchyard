@@ -13,6 +13,8 @@
 //            Watchdog SY_WDT_S, Safe-Mode nach SY_SAFE_BOOTS Fehlstarts
 //   status   SY_STATUS: Version, Uptime, IP, Reset-Grund (mit Stelle), Safe-Mode → MQTT
 //   logs     SY_LOGS: node.log(...) → Serial + MQTT
+//   ha       SY_HA: HA-Entitäten (HaSensor, HaSwitch, HaNumber …, siehe sy/ha.h). Discovery und
+//            Befehle erst nach begin() (OTA-Fenster), nie im Safe-Mode.
 // Nur in der Hauptdatei (.ino) einbinden; Module nutzen  extern Sketchyard node;  und SY_MARK.
 
 #if !defined(SKETCHYARD) && __has_include("sketchyard_config.h")
@@ -54,13 +56,16 @@
 #ifndef SY_LOG_LEVEL
 #define SY_LOG_LEVEL 1  // 0 Debug, 1 Info, 2 Warnung, 3 Fehler
 #endif
+#ifndef SY_HA
+#define SY_HA 0
+#endif
 #ifndef SY_MQTT_PORT
 #define SY_MQTT_PORT 1883
 #endif
-#if (SY_STATUS || SY_LOGS) && !defined(SY_MQTT_HOST)
-#error "Sketchyard status/logs: SY_MQTT_HOST fehlt – in den Einstellungen den Broker für Geräte eintragen"
+#if (SY_STATUS || SY_LOGS || SY_HA) && !defined(SY_MQTT_HOST)
+#error "Sketchyard status/logs/ha: SY_MQTT_HOST fehlt – in den Einstellungen den Broker für Geräte eintragen"
 #endif
-#define SY_MQTT (SY_STATUS || SY_LOGS)
+#define SY_MQTT (SY_STATUS || SY_LOGS || SY_HA)
 
 #include "sy/platform.h"
 #include "sy/net.h"
@@ -74,6 +79,9 @@
 #endif
 #if SY_MQTT
 #include "sy/mqtt.h"
+#endif
+#if SY_HA
+#include "sy/ha.h"
 #endif
 #include <stdarg.h>
 
@@ -96,8 +104,16 @@ public:
     sy::wdtBegin(SY_WDT_S * 1000UL);
     net_.begin(SKETCHYARD_DEVICE);
 #if SY_MQTT
+    snprintf(avail_, sizeof(avail_), "%s/avail", topic_);
+    snprintf(cmdTopic_, sizeof(cmdTopic_), "%s/cmd", topic_);
     mqtt_.setClient(tcp_);
     mqtt_.onMessage(&Sketchyard::onMsgStatic, this);
+#endif
+#if SY_HA
+#ifdef SY_HA_DEVICE_ID
+    sy::Ha::get().device().setUniqueId(SY_HA_DEVICE_ID);  // Umzug: Kennung des alten HA-Geräts
+#endif
+    sy::Ha::get().begin(mqtt_, SKETCHYARD_ID, avail_, SKETCHYARD_DEVICE, FW_VERSION);
 #endif
     // OTA-Fenster: erst nur Netzwerk + OTA, damit man auch bei hängendem eigenem Code flashen kann
     while (SY_OTA && millis() - t0_ < SY_OTA_WINDOW_S * 1000UL) {
@@ -110,6 +126,9 @@ public:
       service();
       delay(5);
     }
+#if SY_HA
+    haActive_ = true;  // ab dem ersten node.loop(): Namen usw. aus setup() sind dann gesetzt
+#endif
     mark("setup");
   }
 
@@ -155,6 +174,10 @@ public:
   const char* resetReason() const { return resetText_; }
   const char* lastMark() const { return lastMark_; }
   IPAddress ip() { return net_.ip(); }
+#if SY_HA
+  /** Hauptgerät in HA (Name, Modell, Raum …; Kennung für den Umzug: setUniqueId). */
+  HaDevice& haDevice() { return sy::Ha::get().device(); }
+#endif
 
   /** Eigene Nachricht unter sketchyard/<gerät>/dev/<sub> (Grundlage für den HA-Baustein). */
   bool publish(const char* sub, const char* payload, bool retain = false) {
@@ -277,15 +300,23 @@ private:
   sy::Mqtt mqtt_;
   uint32_t mqttTry_ = 0, mqttWait_ = 2000, lastState_ = 0;
   bool mqttWarned_ = false;
+  char avail_[72] = "", cmdTopic_[72] = "";
+#if SY_HA
+  bool haActive_ = false, haUp_ = false;
+#endif
 
   void mqttLoop() {
     if (!mqtt_.connected()) {
+#if SY_HA
+      if (haUp_) sy::Ha::get().disconnected();
+      haUp_ = false;
+#endif
       if (millis() - mqttTry_ < mqttWait_) return;
       mqttTry_ = millis();
       mark("sy:mqtt-verbinden");
       sy::wdtFeed();
-      char will[80], cid[48];
-      snprintf(will, sizeof(will), "%s/avail", topic_);
+      const char* will = avail_;
+      char cid[48];
       snprintf(cid, sizeof(cid), "sy-%s", SKETCHYARD_ID);
 #ifdef SY_MQTT_USER
       const char* user = SY_MQTT_USER;
@@ -306,12 +337,20 @@ private:
       mqttWait_ = 2000;
       mqttWarned_ = false;
       mqtt_.publish(will, "online", true);
-      char cmd[80];
-      snprintf(cmd, sizeof(cmd), "%s/cmd", topic_);
-      mqtt_.subscribe(cmd);
+      mqtt_.subscribe(cmdTopic_);
       lastState_ = 0;
     }
     mqtt_.loop();
+#if SY_HA
+    if (haActive_ && mqtt_.connected()) {
+      if (!haUp_) {
+        mark("sy:ha-discovery");
+        sy::Ha::get().connected();
+        haUp_ = true;
+      }
+      sy::Ha::get().loop();
+    }
+#endif
 #if SY_STATUS
     if (!lastState_ || millis() - lastState_ > 60000UL) publishState();
 #endif
@@ -332,7 +371,11 @@ private:
   }
 
   static void onMsgStatic(const char* topic, const char* payload, void* ctx) { static_cast<Sketchyard*>(ctx)->onMsg(topic, payload); }
-  void onMsg(const char*, const char* payload) {
+  void onMsg(const char* topic, const char* payload) {
+#if SY_HA
+    if (haActive_ && sy::Ha::get().message(topic, payload)) return;
+#endif
+    if (strcmp(topic, cmdTopic_)) return;
     sy::Persist p;
     if (!strcmp(payload, "restart")) {
       log(SyLevel::Warn, "Neustart auf Befehl");

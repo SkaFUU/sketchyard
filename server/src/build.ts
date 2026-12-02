@@ -124,7 +124,7 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   if (hasBlocks(def)) {
     const id = await ensureLibrary(String(def.sketchyard!.version ?? (await bundledVersion())));
     libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
-    ctx?.log(`Bausteine: ${['network', 'ota', 'status', 'logs'].filter((k) => def.sketchyard![k as 'ota']).join(', ')} (Bibliothek ${id})`);
+    ctx?.log(`Bausteine: ${['network', 'ota', 'status', 'logs', 'ha'].filter((k) => def.sketchyard![k as 'ota']).join(', ')} (Bibliothek ${id})`);
   }
   const libs = await resolveLibs(libDef, ctx);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));

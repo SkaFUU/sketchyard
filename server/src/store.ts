@@ -48,6 +48,9 @@ export interface Blocks {
   ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
   status?: boolean;
   logs?: boolean | { level?: 'debug' | 'info' | 'warn' | 'error' };
+  /** HA-Entitäten aus dem Sketch (HaSensor …). device_id: Kennung des HA-Geräts (Umzug: alte
+   *  Kennung behalten), prefix: Discovery-Prefix (Standard homeassistant). */
+  ha?: boolean | { device_id?: string; prefix?: string };
 }
 
 export interface DeviceEntry {

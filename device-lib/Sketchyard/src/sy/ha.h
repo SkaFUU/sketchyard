@@ -1,0 +1,1421 @@
+#pragma once
+// Baustein ha: Home-Assistant-Entitäten per MQTT-Discovery (eigener Code, MIT).
+//
+//   HaSensor temp("temp");                 // Schlüssel: Teil von unique_id und Topics (a-z 0-9 _)
+//   void setup() { node.begin(); temp.setName("Temperatur"); temp.setUnit("°C"); … }
+//   void loop()  { node.loop(); temp.setValue(21.5); }   // gesendet wird nur bei Änderung
+//
+// Schema wie bei ArduinoHA (Umstieg ohne neue IDs):
+//   Discovery  <prefix>/<typ>/<geräte-id>/<schlüssel>/config
+//   unique_id  <geräte-id>_<schlüssel>          (setUniqueId() setzt sie frei)
+//   Zustände   sketchyard/<id>/ha/<schlüssel>/s/<was>   Befehle …/c/<was>
+// Discovery-JSON wird gestreamt (Länge zählen, dann schreiben) – braucht keinen RAM-Puffer.
+// Läuft ohne platform.h, also auch auf AVR (Mega) mit SketchyardHA.h.
+#include <Arduino.h>
+#include <Client.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include "mqtt.h"
+
+#ifndef SY_HA_PREFIX
+#define SY_HA_PREFIX "homeassistant"
+#endif
+
+class HaEntity;
+class HaDevice;
+
+namespace sy {
+
+/** JSON-Ausgabe: zählt nur (Client null) oder schreibt gepuffert in den Client. */
+class HaOut {
+public:
+  explicit HaOut(Client* c) : c_(c) {}
+  size_t size() const { return n_; }
+  void ch(char x) {
+    n_++;
+    if (!c_) return;
+    b_[l_++] = x;
+    if (l_ == sizeof(b_)) flush();
+  }
+  void raw(const char* s) {
+    while (*s) ch(*s++);
+  }
+  void flush() {
+    if (c_ && l_) c_->write(reinterpret_cast<const uint8_t*>(b_), l_);
+    l_ = 0;
+  }
+  void str(const char* s) {
+    ch('"');
+    for (; *s; s++) {
+      char x = *s;
+      if (x == '"' || x == '\\') {
+        ch('\\');
+        ch(x);
+      } else if ((uint8_t)x < 0x20) {
+        static const char H[] = "0123456789abcdef";
+        raw("\\u00");
+        ch(H[(x >> 4) & 15]);
+        ch(H[x & 15]);
+      } else
+        ch(x);
+    }
+    ch('"');
+  }
+  void open() {
+    ch('{');
+    first_ = true;
+  }
+  void close() {
+    ch('}');
+    first_ = false;
+  }
+  void key(const char* k) {
+    if (!first_) ch(',');
+    first_ = false;
+    str(k);
+    ch(':');
+  }
+  void kv(const char* k, const char* v) {
+    if (!v) return;
+    key(k);
+    str(v);
+  }
+  /** Topic relativ zur Entität: "~/s/st" */
+  void kt(const char* k, char sc, const char* what) {
+    key(k);
+    raw("\"~/");
+    ch(sc);
+    ch('/');
+    raw(what);
+    ch('"');
+  }
+  void kb(const char* k, bool v) {
+    key(k);
+    raw(v ? "true" : "false");
+  }
+  void ki(const char* k, long v) {
+    char b[12];
+    ltoa(v, b, 10);
+    key(k);
+    raw(b);
+  }
+  void kf(const char* k, float v, int8_t prec);
+  /** "a;b;c" → ["a","b","c"] */
+  void list(const char* k, const char* semi) {
+    if (!semi) return;
+    key(k);
+    ch('[');
+    const char* s = semi;
+    bool any = false;
+    while (*s) {
+      const char* e = strchr(s, ';');
+      size_t n = e ? (size_t)(e - s) : strlen(s);
+      if (any) ch(',');
+      any = true;
+      ch('"');
+      for (size_t i = 0; i < n; i++) {
+        if (s[i] == '"' || s[i] == '\\') ch('\\');
+        ch(s[i]);
+      }
+      ch('"');
+      s += n;
+      if (*s == ';') s++;
+    }
+    ch(']');
+  }
+
+private:
+  Client* c_;
+  char b_[64];
+  uint8_t l_ = 0;
+  size_t n_ = 0;
+  bool first_ = true;
+};
+
+/** Zahl als Text: prec ≥ 0 feste Nachkommastellen, prec < 0 bis 3 Stellen ohne Nullen am Ende. */
+inline void fmtNum(char* b, size_t n, float v, int8_t prec) {
+  int8_t p = prec < 0 ? 3 : prec;
+#if defined(__AVR__)
+  (void)n;
+  dtostrf(v, 1, p, b);
+#else
+  snprintf(b, n, "%.*f", (int)p, (double)v);
+#endif
+  if (prec < 0 && strchr(b, '.')) {
+    char* e = b + strlen(b) - 1;
+    while (*e == '0') *e-- = 0;
+    if (*e == '.') *e = 0;
+  }
+  if (!strcmp(b, "-0")) strcpy(b, "0");
+}
+
+inline void HaOut::kf(const char* k, float v, int8_t prec) {
+  char b[24];
+  fmtNum(b, sizeof(b), v, prec);
+  key(k);
+  raw(b);
+}
+
+/** Text kopieren (eigener Puffer, wächst bei Bedarf). */
+inline bool setText(char*& dst, const char* src) {
+  if (!src) src = "";
+  if (dst && !strcmp(dst, src)) return false;
+  size_t n = strlen(src) + 1;
+  char* p = static_cast<char*>(realloc(dst, n));
+  if (!p) return false;
+  memcpy(p, src, n);
+  dst = p;
+  return true;
+}
+
+inline HaEntity*& haFirst() {
+  static HaEntity* f = nullptr;
+  return f;
+}
+inline HaDevice*& haFirstDevice() {
+  static HaDevice* f = nullptr;
+  return f;
+}
+
+class Ha;
+
+}  // namespace sy
+
+/** Gerät in HA. Das Hauptgerät gibt es immer (Sketchyard-Gerät); weitere als Unter-Geräte (via_device). */
+class HaDevice {
+public:
+  /** id: Kennung in HA (identifiers), auch Teil von unique_id und Discovery-Topic. */
+  HaDevice(const char* id, const char* name = nullptr) : id_(id), name_(name) {
+    next_ = sy::haFirstDevice();
+    sy::haFirstDevice() = this;
+  }
+  void setUniqueId(const char* id) { id_ = id; }
+  void setName(const char* s) { name_ = s; }
+  void setManufacturer(const char* s) { mf_ = s; }
+  void setModel(const char* s) { model_ = s; }
+  void setSoftwareVersion(const char* s) { sw_ = s; }
+  void setSuggestedArea(const char* s) { area_ = s; }
+  void setConfigurationUrl(const char* s) { url_ = s; }
+  /** Unter-Gerät eines anderen (Standard: das Hauptgerät). */
+  void setViaDevice(HaDevice& d) { via_ = &d; }
+  const char* uniqueId() const { return id_; }
+
+private:
+  friend class sy::Ha;
+  friend class HaEntity;
+  const char *id_, *name_, *mf_ = nullptr, *model_ = nullptr, *sw_ = nullptr, *area_ = nullptr, *url_ = nullptr;
+  HaDevice* via_ = nullptr;
+  HaDevice* next_ = nullptr;
+  bool main_ = false;
+  HaDevice() : id_(nullptr), name_(nullptr) {}  // Hauptgerät (nicht in der Liste)
+  void write(sy::HaOut& o, const HaDevice* mainDev) const {
+    o.key("device");
+    o.open();
+    o.key("identifiers");
+    o.ch('[');
+    o.str(id_);
+    o.ch(']');
+    o.kv("name", name_);
+    o.kv("manufacturer", mf_);
+    o.kv("model", model_);
+    o.kv("sw_version", sw_);
+    o.kv("suggested_area", area_);
+    o.kv("configuration_url", url_);
+    const HaDevice* via = via_ ? via_ : (main_ ? nullptr : mainDev);
+    if (via) o.kv("via_device", via->id_);
+    o.close();
+  }
+};
+
+namespace sy {
+
+/** Verwaltung: Verbindung, Discovery, Befehle, Wiederherstellen. Eine Instanz (Ha::get()). */
+class Ha {
+public:
+  static Ha& get() {
+    static Ha h;
+    return h;
+  }
+
+  /** id = Topic-Name des Geräts (SKETCHYARD_ID), avail = LWT-Topic des Geräts. */
+  void begin(Mqtt& m, const char* id, const char* availTopic, const char* name, const char* sw) {
+    m_ = &m;
+    snprintf(base_, sizeof(base_), "sketchyard/%s/ha", id);
+    avail_ = availTopic;
+    if (!dev_.id_) {
+      snprintf(devId_, sizeof(devId_), "sketchyard_%s", id);
+      dev_.id_ = devId_;
+    }
+    if (!dev_.name_) dev_.name_ = name;
+    if (!dev_.sw_) dev_.sw_ = sw;
+    if (!dev_.mf_) dev_.mf_ = "Sketchyard";
+    dev_.main_ = true;
+    up_ = false;
+  }
+  HaDevice& device() { return dev_; }
+  void setDiscoveryPrefix(const char* p) { prefix_ = p; }
+
+  /** Nach jeder (Neu-)Verbindung zum Broker. */
+  void connected() {
+    if (!m_) return;
+    char t[72];
+    snprintf(t, sizeof(t), "%s/+/c/#", base_);
+    m_->subscribe(t);
+    snprintf(t, sizeof(t), "%s/status", prefix_);
+    m_->subscribe(t);
+    if (!restored_) {
+      snprintf(t, sizeof(t), "%s/+/s/#", base_);
+      m_->subscribe(t);
+      restoreUntil_ = millis() + 2500;
+      restoring_ = true;
+    }
+    up_ = true;
+    allPending();
+  }
+  void disconnected() { up_ = false; }
+
+  /** Nachricht vom Broker; true = gehörte zu ha. */
+  bool message(const char* topic, const char* payload);
+
+  /** In jedem Durchlauf (wenn verbunden): Discovery und Zustände schrittweise senden. */
+  void loop();
+
+  bool ready() const { return up_ && !restoring_ && m_ && m_->connected(); }
+
+  // ---- für Entitäten ----
+  bool publishState(HaEntity* e, const char* what, const char* payload, bool retain);
+  bool publishConfig(HaEntity* e, bool remove = false);
+  const char* base() const { return base_; }
+  const char* availTopic() const { return avail_; }
+  const HaDevice* mainDevice() const { return &dev_; }
+
+private:
+  Mqtt* m_ = nullptr;
+  char base_[56] = "";
+  char devId_[48] = "";
+  const char* avail_ = nullptr;
+  const char* prefix_ = SY_HA_PREFIX;
+  HaDevice dev_;
+  bool up_ = false, restoring_ = false, restored_ = false;
+  uint32_t restoreUntil_ = 0;
+  HaEntity* cursor_ = nullptr;  // nächste Entität, deren Discovery/Zustand noch fehlt
+
+  void allPending();
+  void endRestore();
+};
+
+}  // namespace sy
+
+/** Gemeinsame Felder aller Entitäten. */
+class HaEntity {
+public:
+  enum Category : uint8_t { None = 0, Diagnostic = 1, Config = 2 };
+
+  /** key: eindeutig im Sketch, nur a-z 0-9 _ ; component: HA-Typ (sensor, switch …). */
+  HaEntity(const char* key, const char* component) : key_(key), comp_(component) {
+    next_ = sy::haFirst();
+    sy::haFirst() = this;
+  }
+
+  void setName(const char* s) { name_ = s; }
+  void setIcon(const char* s) { icon_ = s; }
+  void setDeviceClass(const char* s) { devClass_ = s; }
+  /** unique_id ganz frei (Umzug: alte IDs behalten). Standard: <geräte-id>_<key>. */
+  void setUniqueId(const char* s) { uid_ = s; }
+  /** Vorschlag für die entity_id in HA (z. B. "vitocal_aussen" → sensor.vitocal_aussen). */
+  void setObjectId(const char* s) { oid_ = s; }
+  void setEntityCategory(Category c) { cat_ = c; }
+  void setEnabledByDefault(bool on) { flag(F_DISABLED, !on); }
+  /** Zu einem Unter-Gerät statt zum Hauptgerät. */
+  void setDevice(HaDevice& d) { dev_ = &d; }
+  /** Zustand als retained senden (Standard ja: HA kennt ihn nach seinem Neustart sofort). */
+  void setRetain(bool on) { flag(F_NORETAIN, !on); }
+  /** Alle n Sekunden erneut senden, auch ohne Änderung (0 = aus). */
+  void setForceInterval(uint16_t s) { force_ = s; }
+  /** Eigene Verfügbarkeit (zusätzlich zur Verfügbarkeit des Geräts). */
+  void setAvailability(bool on) {
+    bool was = has(F_AVAIL_ON);
+    flag(F_AVAIL, true);
+    flag(F_AVAIL_ON, on);
+    if (was != on || !has(F_AVAIL_SENT)) sendAvail();
+  }
+  bool isAvailable() const { return !has(F_AVAIL) || has(F_AVAIL_ON); }
+  /** JSON-Attribute (z. B. "{\"quelle\":\"optolink\"}") – wird kopiert. */
+  bool setJsonAttributes(const char* json) {
+    flag(F_ATTR, true);
+    if (sy::setText(attr_, json) || !has(F_ATTR_SENT)) return sendAttr();
+    return true;
+  }
+  /** Discovery mit leerer Nachricht entfernen (Entität verschwindet aus HA). */
+  void removeFromHa() { sy::Ha::get().publishConfig(this, true); }
+
+  const char* key() const { return key_; }
+  const char* getName() const { return name_; }
+  HaEntity* next() const { return next_; }
+
+protected:
+  friend class sy::Ha;
+  enum : uint16_t {
+    F_DISABLED = 1,
+    F_NORETAIN = 2,
+    F_AVAIL = 4,
+    F_AVAIL_ON = 8,
+    F_AVAIL_SENT = 16,
+    F_ATTR = 32,
+    F_ATTR_SENT = 64,
+    F_CFG = 128,       // Discovery fehlt noch
+    F_STATE = 256,     // Zustand fehlt noch
+    F_TOUCHED = 512,   // Anwender hat im Callback selbst gesetzt
+    F_RESTORE = 1024,  // Wert nach Neustart vom Broker holen
+    F_HASVAL = 2048,   // Wert gesetzt (vom Anwender oder wiederhergestellt)
+    F_OPT = 4096,      // optimistic
+  };
+  bool has(uint16_t f) const { return flags_ & f; }
+  void flag(uint16_t f, bool on) { flags_ = on ? (flags_ | f) : (flags_ & ~f); }
+
+  /** Typ-eigene Discovery-Felder. */
+  virtual void config(sy::HaOut&) {}
+  /** Alle Zustände senden. */
+  virtual void states() {}
+  /** Befehl (c) oder Wiederherstellen (s, nur mit setRestore). */
+  virtual void command(const char*, const char*, bool) {}
+  virtual bool hasState() const { return true; }  // button, scene … senden keinen Zustand
+  virtual bool hasAvailability() const { return true; }
+  virtual bool hasUniqueId() const { return true; }
+
+  bool pub(const char* what, const char* payload) {
+    if (!sy::Ha::get().ready()) {
+      flag(F_STATE, true);
+      return false;
+    }
+    lastPub_ = millis();
+    return sy::Ha::get().publishState(this, what, payload, !has(F_NORETAIN));
+  }
+  bool pubBool(const char* what, bool on, const char* t = "ON", const char* f = "OFF") { return pub(what, on ? t : f); }
+  bool pubNum(const char* what, float v, int8_t prec) {
+    char b[24];
+    sy::fmtNum(b, sizeof(b), v, prec);
+    return pub(what, b);
+  }
+  /** Gesetzt → senden (verbunden) oder vormerken. */
+  bool changed() {
+    flag(F_HASVAL | F_TOUCHED, true);
+    if (!sy::Ha::get().ready()) {
+      flag(F_STATE, true);
+      return false;
+    }
+    flag(F_STATE, false);
+    lastPub_ = millis();
+    states();
+    sendAttrAvail();
+    return true;
+  }
+  bool sendAvail() {
+    if (!sy::Ha::get().ready()) return false;
+    flag(F_AVAIL_SENT, true);
+    return sy::Ha::get().publishState(this, "avail", has(F_AVAIL_ON) ? "online" : "offline", true);
+  }
+  bool sendAttr() {
+    if (!sy::Ha::get().ready() || !attr_) return false;
+    flag(F_ATTR_SENT, true);
+    return sy::Ha::get().publishState(this, "attr", attr_, true);
+  }
+  void sendAttrAvail() {
+    if (has(F_AVAIL) && !has(F_AVAIL_SENT)) sendAvail();
+    if (has(F_ATTR) && !has(F_ATTR_SENT)) sendAttr();
+  }
+  /** Callback-Regel wie bei ArduinoHA: setzt der Callback den Wert selbst, gilt das; sonst wird der
+   *  Befehl übernommen. Gibt true zurück, wenn der Befehlswert übernommen werden soll. */
+  void beforeCb() { flag(F_TOUCHED, false); }
+  bool takeCmd() const { return !has(F_TOUCHED); }
+
+  HaEntity* next_;
+  const char *key_, *comp_, *name_ = nullptr, *icon_ = nullptr, *devClass_ = nullptr, *uid_ = nullptr, *oid_ = nullptr;
+  char* attr_ = nullptr;
+  HaDevice* dev_ = nullptr;
+  uint16_t flags_ = 0, force_ = 0;
+  uint32_t lastPub_ = 0;
+  Category cat_ = None;
+};
+
+// ======================= Entitätstypen =======================
+
+/** Messwert (Zahl oder Text). */
+class HaSensor : public HaEntity {
+public:
+  explicit HaSensor(const char* key) : HaEntity(key, "sensor") {}
+  void setUnitOfMeasurement(const char* s) { unit_ = s; }
+  void setUnit(const char* s) { unit_ = s; }
+  /** measurement, total, total_increasing */
+  void setStateClass(const char* s) { stateClass_ = s; }
+  /** Nachkommastellen beim Senden und in HA (suggested_display_precision). */
+  void setPrecision(int8_t p) { prec_ = p; }
+  /** Nach n Sekunden ohne neuen Wert zeigt HA „nicht verfügbar“. */
+  void setExpireAfter(uint16_t s) { expire_ = s; }
+  void setForceUpdate(bool on) { forceUpd_ = on; }
+
+  bool setValue(float v, bool force = false) {
+    char b[24];
+    sy::fmtNum(b, sizeof(b), v, prec_);
+    return setValue(b, force);
+  }
+  bool setValue(double v, bool force = false) { return setValue((float)v, force); }
+  bool setValue(int v, bool force = false) { return setValue((long)v, force); }
+  bool setValue(long v, bool force = false) {
+    char b[12];
+    ltoa(v, b, 10);
+    return setValue((const char*)b, force);
+  }
+  bool setValue(unsigned int v, bool force = false) { return setValue((unsigned long)v, force); }
+  bool setValue(unsigned long v, bool force = false) {
+    char b[12];
+    ultoa(v, b, 10);
+    return setValue((const char*)b, force);
+  }
+  bool setValue(const char* v, bool force = false) {
+    if (!sy::setText(val_, v) && !force && has(F_HASVAL)) return true;
+    return changed();
+  }
+  const char* getValue() const { return val_ ? val_ : ""; }
+
+protected:
+  const char *unit_ = nullptr, *stateClass_ = nullptr;
+  char* val_ = nullptr;
+  int8_t prec_ = -1;
+  uint16_t expire_ = 0;
+  bool forceUpd_ = false;
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    o.kv("unit_of_measurement", unit_);
+    o.kv("state_class", stateClass_);
+    if (prec_ >= 0) o.ki("suggested_display_precision", prec_);
+    if (expire_) o.ki("expire_after", expire_);
+    if (forceUpd_) o.kb("force_update", true);
+  }
+  void states() override {
+    if (val_) pub("st", val_);
+  }
+};
+
+/** An/aus-Meldung (Kontakt, Bewegung, Störung …). */
+class HaBinarySensor : public HaEntity {
+public:
+  explicit HaBinarySensor(const char* key) : HaEntity(key, "binary_sensor") {}
+  void setExpireAfter(uint16_t s) { expire_ = s; }
+  bool setState(bool on, bool force = false) {
+    if (on == st_ && !force && has(F_HASVAL)) return true;
+    st_ = on;
+    return changed();
+  }
+  void setCurrentState(bool on) {
+    st_ = on;
+    flag(F_HASVAL, true);
+  }
+  bool getCurrentState() const { return st_; }
+
+protected:
+  bool st_ = false;
+  uint16_t expire_ = 0;
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    if (expire_) o.ki("expire_after", expire_);
+  }
+  void states() override {
+    if (has(F_HASVAL)) pubBool("st", st_);
+  }
+};
+
+/** Gemeinsam für Entitäten mit Befehl: optimistic, Wiederherstellen nach Neustart. */
+class HaCommandEntity : public HaEntity {
+public:
+  HaCommandEntity(const char* key, const char* comp) : HaEntity(key, comp) {}
+  /** HA zeigt den Befehl sofort als Zustand (ohne Rückmeldung). */
+  void setOptimistic(bool on) { flag(F_OPT, on); }
+  /** Nach einem Neustart den zuletzt gemeldeten Wert vom Broker holen und den Befehls-Callback
+   *  damit aufrufen – nur, wenn der Sketch bis dahin selbst keinen Wert gesetzt hat. */
+  void setRestore(bool on) { flag(F_RESTORE, on); }
+
+protected:
+  void common(sy::HaOut& o) {
+    if (has(F_OPT)) o.kb("optimistic", true);
+  }
+  /** Wiederherstellen erlaubt? (nur einmal, nur ohne eigenen Wert) */
+  bool restoreOk(bool restore) const { return !restore || (has(F_RESTORE) && !has(F_HASVAL)); }
+};
+
+/** Schalter. Callback: void f(bool state, HaSwitch* sender) */
+class HaSwitch : public HaCommandEntity {
+public:
+  typedef void (*Callback)(bool state, HaSwitch* sender);
+  explicit HaSwitch(const char* key) : HaCommandEntity(key, "switch") {}
+  void onCommand(Callback cb) { cb_ = cb; }
+  bool setState(bool on, bool force = false) {
+    if (on == st_ && !force && has(F_HASVAL)) {
+      flag(F_TOUCHED, true);
+      return true;
+    }
+    st_ = on;
+    return changed();
+  }
+  void setCurrentState(bool on) {
+    st_ = on;
+    flag(F_HASVAL, true);
+  }
+  bool getCurrentState() const { return st_; }
+
+protected:
+  bool st_ = false;
+  Callback cb_ = nullptr;
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    o.kt("command_topic", 'c', "st");
+    common(o);
+  }
+  void states() override {
+    if (has(F_HASVAL)) pubBool("st", st_);
+  }
+  void command(const char* what, const char* p, bool restore) override {
+    if (strcmp(what, "st") || !restoreOk(restore)) return;
+    bool on = !strcmp(p, "ON");
+    beforeCb();
+    if (cb_) cb_(on, this);
+    if (takeCmd()) setState(on);
+  }
+};
+
+/** Taster in HA. Callback: void f(HaButton* sender) */
+class HaButton : public HaEntity {
+public:
+  typedef void (*Callback)(HaButton* sender);
+  explicit HaButton(const char* key) : HaEntity(key, "button") {}
+  void onCommand(Callback cb) { cb_ = cb; }
+
+protected:
+  Callback cb_ = nullptr;
+  bool hasState() const override { return false; }
+  void config(sy::HaOut& o) override { o.kt("command_topic", 'c', "press"); }
+  void command(const char* what, const char*, bool restore) override {
+    if (!restore && !strcmp(what, "press") && cb_) cb_(this);
+  }
+};
+
+/** Szene aktivieren. Callback: void f(HaScene* sender) */
+class HaScene : public HaEntity {
+public:
+  typedef void (*Callback)(HaScene* sender);
+  explicit HaScene(const char* key) : HaEntity(key, "scene") {}
+  void onCommand(Callback cb) { cb_ = cb; }
+
+protected:
+  Callback cb_ = nullptr;
+  bool hasState() const override { return false; }
+  void config(sy::HaOut& o) override { o.kt("command_topic", 'c', "on"); }
+  void command(const char* what, const char*, bool restore) override {
+    if (!restore && !strcmp(what, "on") && cb_) cb_(this);
+  }
+};
+
+/** Zahl einstellen (Sollwert, Parameter). Callback: void f(float value, HaNumber* sender) */
+class HaNumber : public HaCommandEntity {
+public:
+  typedef void (*Callback)(float value, HaNumber* sender);
+  enum Mode : uint8_t { Auto = 0, Box = 1, Slider = 2 };
+  explicit HaNumber(const char* key) : HaCommandEntity(key, "number") {}
+  void onCommand(Callback cb) { cb_ = cb; }
+  void setMin(float v) { min_ = v; }
+  void setMax(float v) { max_ = v; }
+  void setStep(float v) { step_ = v; }
+  void setMode(Mode m) { mode_ = m; }
+  void setUnitOfMeasurement(const char* s) { unit_ = s; }
+  void setUnit(const char* s) { unit_ = s; }
+  void setPrecision(int8_t p) { prec_ = p; }
+  bool setState(float v, bool force = false) {
+    if (v == val_ && !force && has(F_HASVAL)) {
+      flag(F_TOUCHED, true);
+      return true;
+    }
+    val_ = v;
+    return changed();
+  }
+  void setCurrentState(float v) {
+    val_ = v;
+    flag(F_HASVAL, true);
+  }
+  float getCurrentState() const { return val_; }
+  bool hasValue() const { return has(F_HASVAL); }
+
+protected:
+  float val_ = 0, min_ = 1, max_ = 100, step_ = 1;
+  const char* unit_ = nullptr;
+  int8_t prec_ = -1;
+  Mode mode_ = Auto;
+  Callback cb_ = nullptr;
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    o.kt("command_topic", 'c', "st");
+    o.kf("min", min_, -1);
+    o.kf("max", max_, -1);
+    o.kf("step", step_, -1);
+    if (mode_) o.kv("mode", mode_ == Box ? "box" : "slider");
+    o.kv("unit_of_measurement", unit_);
+    common(o);
+  }
+  void states() override {
+    if (has(F_HASVAL)) pubNum("st", val_, prec_);
+  }
+  void command(const char* what, const char* p, bool restore) override {
+    if (strcmp(what, "st") || !restoreOk(restore) || !*p) return;
+    float v = (float)atof(p);
+    beforeCb();
+    if (cb_) cb_(v, this);
+    if (takeCmd()) setState(v);
+  }
+};
+
+/** Auswahl. Optionen "Aus;Heizen;Kühlen". Callback: void f(int8_t index, HaSelect* sender) */
+class HaSelect : public HaCommandEntity {
+public:
+  typedef void (*Callback)(int8_t index, HaSelect* sender);
+  explicit HaSelect(const char* key) : HaCommandEntity(key, "select") {}
+  void onCommand(Callback cb) { cb_ = cb; }
+  void setOptions(const char* semi) { opts_ = semi; }
+  bool setState(int8_t i, bool force = false) {
+    if (i == idx_ && !force && has(F_HASVAL)) {
+      flag(F_TOUCHED, true);
+      return true;
+    }
+    idx_ = i;
+    return changed();
+  }
+  void setCurrentState(int8_t i) {
+    idx_ = i;
+    flag(F_HASVAL, true);
+  }
+  int8_t getCurrentState() const { return idx_; }
+  /** Text der Option i (in einen Puffer kopiert) */
+  const char* option(int8_t i, char* buf, size_t n) const {
+    buf[0] = 0;
+    const char* s = opts_;
+    for (int8_t k = 0; s && *s; k++) {
+      const char* e = strchr(s, ';');
+      size_t l = e ? (size_t)(e - s) : strlen(s);
+      if (k == i) {
+        if (l >= n) l = n - 1;
+        memcpy(buf, s, l);
+        buf[l] = 0;
+        return buf;
+      }
+      s += l;
+      if (*s == ';') s++;
+    }
+    return buf;
+  }
+  int8_t indexOf(const char* text) const {
+    char b[48];
+    for (int8_t i = 0; i < 100; i++) {
+      option(i, b, sizeof(b));
+      if (!b[0]) return -1;
+      if (!strcmp(b, text)) return i;
+    }
+    return -1;
+  }
+
+protected:
+  const char* opts_ = nullptr;
+  int8_t idx_ = -1;
+  Callback cb_ = nullptr;
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    o.kt("command_topic", 'c', "st");
+    o.list("options", opts_);
+    common(o);
+  }
+  void states() override {
+    if (!has(F_HASVAL) || idx_ < 0) return;
+    char b[48];
+    pub("st", option(idx_, b, sizeof(b)));
+  }
+  void command(const char* what, const char* p, bool restore) override {
+    if (strcmp(what, "st") || !restoreOk(restore)) return;
+    int8_t i = indexOf(p);
+    if (i < 0) return;
+    beforeCb();
+    if (cb_) cb_(i, this);
+    if (takeCmd()) setState(i);
+  }
+};
+
+/** Text eingeben. Callback: void f(const char* text, HaText* sender) */
+class HaText : public HaCommandEntity {
+public:
+  typedef void (*Callback)(const char* text, HaText* sender);
+  explicit HaText(const char* key) : HaCommandEntity(key, "text") {}
+  void onCommand(Callback cb) { cb_ = cb; }
+  void setMinLength(uint8_t n) { min_ = n; }
+  void setMaxLength(uint8_t n) { max_ = n; }
+  void setPattern(const char* re) { pattern_ = re; }
+  void setPassword(bool on) { pw_ = on; }
+  bool setState(const char* t, bool force = false) {
+    if (!sy::setText(val_, t) && !force && has(F_HASVAL)) {
+      flag(F_TOUCHED, true);
+      return true;
+    }
+    return changed();
+  }
+  const char* getCurrentState() const { return val_ ? val_ : ""; }
+
+protected:
+  char* val_ = nullptr;
+  uint8_t min_ = 0, max_ = 255;
+  const char* pattern_ = nullptr;
+  bool pw_ = false;
+  Callback cb_ = nullptr;
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    o.kt("command_topic", 'c', "st");
+    if (min_) o.ki("min", min_);
+    o.ki("max", max_);
+    o.kv("pattern", pattern_);
+    if (pw_) o.kv("mode", "password");
+    common(o);
+  }
+  void states() override {
+    if (val_) pub("st", val_);
+  }
+  void command(const char* what, const char* p, bool restore) override {
+    if (strcmp(what, "st") || !restoreOk(restore)) return;
+    beforeCb();
+    if (cb_) cb_(p, this);
+    if (takeCmd()) setState(p);
+  }
+};
+
+struct HaRgb {
+  uint8_t r, g, b;
+  bool operator==(const HaRgb& o) const { return r == o.r && g == o.g && b == o.b; }
+};
+
+/** Licht: an/aus, optional Helligkeit, Farbtemperatur (Mireds), RGB. */
+class HaLight : public HaCommandEntity {
+public:
+  enum Feature : uint8_t { Brightness = 1, ColorTemp = 2, Rgb = 4 };
+  typedef void (*StateCb)(bool state, HaLight* sender);
+  typedef void (*BrightnessCb)(uint8_t brightness, HaLight* sender);
+  typedef void (*ColorTempCb)(uint16_t mireds, HaLight* sender);
+  typedef void (*RgbCb)(HaRgb color, HaLight* sender);
+  HaLight(const char* key, uint8_t features = 0) : HaCommandEntity(key, "light"), feat_(features) {}
+  void onStateCommand(StateCb cb) { stCb_ = cb; }
+  void onBrightnessCommand(BrightnessCb cb) { briCb_ = cb; }
+  void onColorTemperatureCommand(ColorTempCb cb) { ctCb_ = cb; }
+  void onRGBColorCommand(RgbCb cb) { rgbCb_ = cb; }
+  /** Helligkeit 0…scale (Standard 255) */
+  void setBrightnessScale(uint8_t s) { scale_ = s; }
+  void setMinMireds(uint16_t m) { minM_ = m; }
+  void setMaxMireds(uint16_t m) { maxM_ = m; }
+
+  bool setState(bool on, bool force = false) { return upd(st_, on, force); }
+  bool setBrightness(uint8_t v, bool force = false) { return upd(bri_, v, force); }
+  bool setColorTemperature(uint16_t m, bool force = false) { return upd(ct_, m, force); }
+  bool setRGBColor(HaRgb c, bool force = false) { return upd(rgb_, c, force); }
+  void setCurrentState(bool on) {
+    st_ = on;
+    flag(F_HASVAL, true);
+  }
+  void setCurrentBrightness(uint8_t v) { bri_ = v; }
+  void setCurrentColorTemperature(uint16_t m) { ct_ = m; }
+  void setCurrentRGBColor(HaRgb c) { rgb_ = c; }
+  bool getCurrentState() const { return st_; }
+  uint8_t getCurrentBrightness() const { return bri_; }
+  uint16_t getCurrentColorTemperature() const { return ct_; }
+  HaRgb getCurrentRGBColor() const { return rgb_; }
+
+protected:
+  uint8_t feat_, bri_ = 255, scale_ = 255;
+  bool st_ = false;
+  uint16_t ct_ = 300, minM_ = 153, maxM_ = 500;
+  HaRgb rgb_ = {255, 255, 255};
+  StateCb stCb_ = nullptr;
+  BrightnessCb briCb_ = nullptr;
+  ColorTempCb ctCb_ = nullptr;
+  RgbCb rgbCb_ = nullptr;
+  template <typename T>
+  bool upd(T& cur, T v, bool force) {
+    if (cur == v && !force && has(F_HASVAL)) {
+      flag(F_TOUCHED, true);
+      return true;
+    }
+    cur = v;
+    return changed();
+  }
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    o.kt("command_topic", 'c', "st");
+    if (feat_ & Brightness) {
+      o.kt("brightness_state_topic", 's', "bri");
+      o.kt("brightness_command_topic", 'c', "bri");
+      o.ki("brightness_scale", scale_);
+    }
+    if (feat_ & ColorTemp) {
+      o.kt("color_temp_state_topic", 's', "ct");
+      o.kt("color_temp_command_topic", 'c', "ct");
+      o.ki("min_mireds", minM_);
+      o.ki("max_mireds", maxM_);
+    }
+    if (feat_ & Rgb) {
+      o.kt("rgb_state_topic", 's', "rgb");
+      o.kt("rgb_command_topic", 'c', "rgb");
+    }
+    common(o);
+  }
+  void states() override {
+    if (!has(F_HASVAL)) return;
+    pubBool("st", st_);
+    if (feat_ & Brightness) pubNum("bri", bri_, 0);
+    if (feat_ & ColorTemp) pubNum("ct", ct_, 0);
+    if (feat_ & Rgb) {
+      char b[16];
+      snprintf(b, sizeof(b), "%u,%u,%u", rgb_.r, rgb_.g, rgb_.b);
+      pub("rgb", b);
+    }
+  }
+  void command(const char* what, const char* p, bool restore) override {
+    if (!restoreOk(restore)) return;
+    beforeCb();
+    if (!strcmp(what, "st")) {
+      bool on = !strcmp(p, "ON");
+      if (stCb_) stCb_(on, this);
+      if (takeCmd()) setState(on);
+    } else if (!strcmp(what, "bri") && (feat_ & Brightness)) {
+      uint8_t v = (uint8_t)atoi(p);
+      if (briCb_) briCb_(v, this);
+      if (takeCmd()) setBrightness(v);
+    } else if (!strcmp(what, "ct") && (feat_ & ColorTemp)) {
+      uint16_t v = (uint16_t)atoi(p);
+      if (ctCb_) ctCb_(v, this);
+      if (takeCmd()) setColorTemperature(v);
+    } else if (!strcmp(what, "rgb") && (feat_ & Rgb)) {
+      HaRgb c = {0, 0, 0};
+      const char* s = p;
+      c.r = (uint8_t)atoi(s);
+      if ((s = strchr(s, ','))) c.g = (uint8_t)atoi(++s);
+      if (s && (s = strchr(s, ','))) c.b = (uint8_t)atoi(++s);
+      if (rgbCb_) rgbCb_(c, this);
+      if (takeCmd()) setRGBColor(c);
+    }
+  }
+};
+
+/** Rollladen, Tor, Dach. Zustand + optional Position 0…100. */
+class HaCover : public HaCommandEntity {
+public:
+  enum State : uint8_t { Unknown = 0, Open, Opening, Closed, Closing, Stopped };
+  enum Command : uint8_t { CmdOpen, CmdClose, CmdStop };
+  typedef void (*Callback)(Command cmd, HaCover* sender);
+  typedef void (*PositionCb)(int16_t position, HaCover* sender);
+  /** position: Position melden/einstellen können */
+  HaCover(const char* key, bool position = false) : HaCommandEntity(key, "cover"), pos_(position) {}
+  void onCommand(Callback cb) { cb_ = cb; }
+  void onPositionCommand(PositionCb cb) { posCb_ = cb; }
+  bool setState(State s, bool force = false) {
+    if (s == st_ && !force && has(F_HASVAL)) return true;
+    st_ = s;
+    return changed();
+  }
+  bool setPosition(int16_t p, bool force = false) {
+    if (p == position_ && !force && has(F_HASVAL)) return true;
+    position_ = p;
+    return changed();
+  }
+  void setCurrentState(State s) {
+    st_ = s;
+    flag(F_HASVAL, true);
+  }
+  void setCurrentPosition(int16_t p) { position_ = p; }
+  State getCurrentState() const { return st_; }
+  int16_t getCurrentPosition() const { return position_; }
+
+protected:
+  State st_ = Unknown;
+  int16_t position_ = -1;
+  bool pos_;
+  Callback cb_ = nullptr;
+  PositionCb posCb_ = nullptr;
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    o.kt("command_topic", 'c', "st");
+    if (pos_) {
+      o.kt("position_topic", 's', "pos");
+      o.kt("set_position_topic", 'c', "pos");
+    }
+    common(o);
+  }
+  void states() override {
+    static const char* const S[] = {"None", "open", "opening", "closed", "closing", "stopped"};
+    if (st_ != Unknown) pub("st", S[st_]);
+    if (pos_ && position_ >= 0) pubNum("pos", position_, 0);
+  }
+  void command(const char* what, const char* p, bool restore) override {
+    if (restore) return;
+    if (!strcmp(what, "st")) {
+      Command c = !strcmp(p, "OPEN") ? CmdOpen : !strcmp(p, "CLOSE") ? CmdClose : CmdStop;
+      if (cb_) cb_(c, this);
+    } else if (!strcmp(what, "pos") && pos_) {
+      int16_t v = (int16_t)atoi(p);
+      beforeCb();
+      if (posCb_) posCb_(v, this);
+      if (takeCmd()) setPosition(v);
+    }
+  }
+};
+
+/** Lüfter: an/aus, Drehzahl in % (Stufen über setSpeedRange), Oszillation. */
+class HaFan : public HaCommandEntity {
+public:
+  enum Feature : uint8_t { Speed = 1, Oscillation = 2 };
+  typedef void (*StateCb)(bool state, HaFan* sender);
+  typedef void (*SpeedCb)(uint16_t speed, HaFan* sender);
+  typedef void (*OscCb)(bool on, HaFan* sender);
+  HaFan(const char* key, uint8_t features = 0) : HaCommandEntity(key, "fan"), feat_(features) {}
+  void onStateCommand(StateCb cb) { stCb_ = cb; }
+  void onSpeedCommand(SpeedCb cb) { spCb_ = cb; }
+  void onOscillationCommand(OscCb cb) { oscCb_ = cb; }
+  void setSpeedRangeMin(uint16_t v) { min_ = v; }
+  void setSpeedRangeMax(uint16_t v) { max_ = v; }
+  bool setState(bool on, bool force = false) { return upd(st_, on, force); }
+  bool setSpeed(uint16_t v, bool force = false) { return upd(speed_, v, force); }
+  bool setOscillation(bool on, bool force = false) { return upd(osc_, on, force); }
+  void setCurrentState(bool on) {
+    st_ = on;
+    flag(F_HASVAL, true);
+  }
+  void setCurrentSpeed(uint16_t v) { speed_ = v; }
+  bool getCurrentState() const { return st_; }
+  uint16_t getCurrentSpeed() const { return speed_; }
+  bool getCurrentOscillation() const { return osc_; }
+
+protected:
+  uint8_t feat_;
+  bool st_ = false, osc_ = false;
+  uint16_t speed_ = 0, min_ = 1, max_ = 100;
+  StateCb stCb_ = nullptr;
+  SpeedCb spCb_ = nullptr;
+  OscCb oscCb_ = nullptr;
+  template <typename T>
+  bool upd(T& cur, T v, bool force) {
+    if (cur == v && !force && has(F_HASVAL)) {
+      flag(F_TOUCHED, true);
+      return true;
+    }
+    cur = v;
+    return changed();
+  }
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    o.kt("command_topic", 'c', "st");
+    if (feat_ & Speed) {
+      o.kt("percentage_state_topic", 's', "spd");
+      o.kt("percentage_command_topic", 'c', "spd");
+      o.ki("speed_range_min", min_);
+      o.ki("speed_range_max", max_);
+    }
+    if (feat_ & Oscillation) {
+      o.kt("oscillation_state_topic", 's', "osc");
+      o.kt("oscillation_command_topic", 'c', "osc");
+    }
+    common(o);
+  }
+  void states() override {
+    if (!has(F_HASVAL)) return;
+    pubBool("st", st_);
+    if (feat_ & Speed) pubNum("spd", speed_, 0);
+    if (feat_ & Oscillation) pubBool("osc", osc_, "oscillate_on", "oscillate_off");
+  }
+  void command(const char* what, const char* p, bool restore) override {
+    if (!restoreOk(restore)) return;
+    beforeCb();
+    if (!strcmp(what, "st")) {
+      bool on = !strcmp(p, "ON");
+      if (stCb_) stCb_(on, this);
+      if (takeCmd()) setState(on);
+    } else if (!strcmp(what, "spd") && (feat_ & Speed)) {
+      uint16_t v = (uint16_t)atoi(p);
+      if (spCb_) spCb_(v, this);
+      if (takeCmd()) setSpeed(v);
+    } else if (!strcmp(what, "osc") && (feat_ & Oscillation)) {
+      bool on = !strcmp(p, "oscillate_on");
+      if (oscCb_) oscCb_(on, this);
+      if (takeCmd()) setOscillation(on);
+    }
+  }
+};
+
+/** Heizung/Klima (HVAC). Betriebsarten als Text-Liste: "off;heat;cool;auto". */
+class HaClimate : public HaCommandEntity {
+public:
+  typedef void (*TempCb)(float target, HaClimate* sender);
+  typedef void (*ModeCb)(const char* mode, HaClimate* sender);
+  typedef void (*PowerCb)(bool on, HaClimate* sender);
+  explicit HaClimate(const char* key) : HaCommandEntity(key, "climate") {}
+  void onTargetTemperatureCommand(TempCb cb) { tCb_ = cb; }
+  void onModeCommand(ModeCb cb) { mCb_ = cb; }
+  void onFanModeCommand(ModeCb cb) { fCb_ = cb; }
+  void onSwingModeCommand(ModeCb cb) { sCb_ = cb; }
+  void onPowerCommand(PowerCb cb) { pCb_ = cb; }
+  /** "off;heat;cool;auto;dry;fan_only;heat_cool" */
+  void setModes(const char* semi) { modes_ = semi; }
+  void setFanModes(const char* semi) { fanModes_ = semi; }
+  void setSwingModes(const char* semi) { swingModes_ = semi; }
+  void setMinTemp(float v) { min_ = v; }
+  void setMaxTemp(float v) { max_ = v; }
+  void setTempStep(float v) { step_ = v; }
+  /** 'C' oder 'F' */
+  void setTemperatureUnit(char u) { unit_ = u; }
+  /** Ohne Soll-Temperatur (nur Ist-Wert und Betriebsart) */
+  void setTargetTemperatureEnabled(bool on) { target_ = on; }
+
+  bool setCurrentTemperature(float v, bool force = false) { return upd(cur_, v, force, 1); }
+  bool setTargetTemperature(float v, bool force = false) { return upd(tgt_, v, force, 2); }
+  bool setMode(const char* m, bool force = false) { return updS(mode_, m, force); }
+  bool setFanMode(const char* m, bool force = false) { return updS(fan_, m, force); }
+  bool setSwingMode(const char* m, bool force = false) { return updS(swing_, m, force); }
+  /** off, heating, cooling, drying, idle, fan, preheating, defrosting */
+  bool setAction(const char* a, bool force = false) { return updS(action_, a, force); }
+  float getCurrentTemperature() const { return cur_; }
+  float getTargetTemperature() const { return tgt_; }
+  const char* getMode() const { return mode_ ? mode_ : ""; }
+
+protected:
+  const char *modes_ = "off;heat", *fanModes_ = nullptr, *swingModes_ = nullptr;
+  char *mode_ = nullptr, *fan_ = nullptr, *swing_ = nullptr, *action_ = nullptr;
+  float cur_ = NAN, tgt_ = NAN, min_ = 7, max_ = 35, step_ = 0.5f;
+  char unit_ = 'C';
+  bool target_ = true;
+  TempCb tCb_ = nullptr;
+  ModeCb mCb_ = nullptr, fCb_ = nullptr, sCb_ = nullptr;
+  PowerCb pCb_ = nullptr;
+  bool upd(float& cur, float v, bool force, uint8_t) {
+    if (cur == v && !force && has(F_HASVAL)) {
+      flag(F_TOUCHED, true);
+      return true;
+    }
+    cur = v;
+    return changed();
+  }
+  bool updS(char*& cur, const char* v, bool force) {
+    if (!sy::setText(cur, v) && !force && has(F_HASVAL)) {
+      flag(F_TOUCHED, true);
+      return true;
+    }
+    return changed();
+  }
+  int8_t prec() const { return step_ < 0.5f ? 2 : step_ < 1 ? 1 : 0; }
+  void config(sy::HaOut& o) override {
+    o.kt("current_temperature_topic", 's', "cur");
+    if (target_) {
+      o.kt("temperature_state_topic", 's', "tgt");
+      o.kt("temperature_command_topic", 'c', "tgt");
+    }
+    o.kt("mode_state_topic", 's', "mode");
+    o.kt("mode_command_topic", 'c', "mode");
+    o.list("modes", modes_);
+    o.kt("action_topic", 's', "act");
+    o.kt("power_command_topic", 'c', "pow");
+    if (fanModes_) {
+      o.kt("fan_mode_state_topic", 's', "fan");
+      o.kt("fan_mode_command_topic", 'c', "fan");
+      o.list("fan_modes", fanModes_);
+    }
+    if (swingModes_) {
+      o.kt("swing_mode_state_topic", 's', "swing");
+      o.kt("swing_mode_command_topic", 'c', "swing");
+      o.list("swing_modes", swingModes_);
+    }
+    o.kf("min_temp", min_, -1);
+    o.kf("max_temp", max_, -1);
+    o.kf("temp_step", step_, -1);
+    o.kv("temperature_unit", unit_ == 'F' ? "F" : "C");
+    o.kf("precision", step_ < 0.5f ? 0.1f : step_ < 1 ? 0.5f : 1.0f, 1);
+    common(o);
+  }
+  void states() override {
+    if (cur_ == cur_) pubNum("cur", cur_, prec());  // NaN = noch kein Wert
+    if (target_ && tgt_ == tgt_) pubNum("tgt", tgt_, prec());
+    if (mode_) pub("mode", mode_);
+    if (action_) pub("act", action_);
+    if (fan_) pub("fan", fan_);
+    if (swing_) pub("swing", swing_);
+  }
+  void command(const char* what, const char* p, bool restore) override {
+    if (!restoreOk(restore)) return;
+    if (restore && (!strcmp(what, "cur") || !strcmp(what, "act"))) return;  // Messwerte nie zurückholen
+    beforeCb();
+    if (!strcmp(what, "tgt")) {
+      float v = (float)atof(p);
+      if (tCb_) tCb_(v, this);
+      if (takeCmd()) setTargetTemperature(v);
+    } else if (!strcmp(what, "mode")) {
+      if (mCb_) mCb_(p, this);
+      if (takeCmd()) setMode(p);
+    } else if (!strcmp(what, "fan")) {
+      if (fCb_) fCb_(p, this);
+      if (takeCmd()) setFanMode(p);
+    } else if (!strcmp(what, "swing")) {
+      if (sCb_) sCb_(p, this);
+      if (takeCmd()) setSwingMode(p);
+    } else if (!strcmp(what, "pow") && !restore) {
+      if (pCb_) pCb_(!strcmp(p, "ON"), this);
+    }
+  }
+};
+
+/** Schloss. */
+class HaLock : public HaCommandEntity {
+public:
+  enum State : uint8_t { Unknown = 0, Locked, Unlocked, Locking, Unlocking, Jammed, Open, Opening };
+  enum Command : uint8_t { CmdLock, CmdUnlock, CmdOpen };
+  typedef void (*Callback)(Command cmd, HaLock* sender);
+  /** open: Tür kann auch „öffnen“ (Falle ziehen) */
+  HaLock(const char* key, bool open = false) : HaCommandEntity(key, "lock"), open_(open) {}
+  void onCommand(Callback cb) { cb_ = cb; }
+  bool setState(State s, bool force = false) {
+    if (s == st_ && !force && has(F_HASVAL)) return true;
+    st_ = s;
+    return changed();
+  }
+  void setCurrentState(State s) {
+    st_ = s;
+    flag(F_HASVAL, true);
+  }
+  State getCurrentState() const { return st_; }
+
+protected:
+  State st_ = Unknown;
+  bool open_;
+  Callback cb_ = nullptr;
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "st");
+    o.kt("command_topic", 'c', "st");
+    if (open_) o.kv("payload_open", "OPEN");
+    common(o);
+  }
+  void states() override {
+    static const char* const S[] = {"", "LOCKED", "UNLOCKED", "LOCKING", "UNLOCKING", "JAMMED", "OPEN", "OPENING"};
+    if (st_ != Unknown) pub("st", S[st_]);
+  }
+  void command(const char* what, const char* p, bool restore) override {
+    if (restore || strcmp(what, "st")) return;
+    Command c = !strcmp(p, "LOCK") ? CmdLock : !strcmp(p, "OPEN") ? CmdOpen : CmdUnlock;
+    if (cb_) cb_(c, this);
+  }
+};
+
+/** Ereignis (HA-Entität „event“): Typen "press;double;long", auslösen mit trigger("press"). */
+class HaEvent : public HaEntity {
+public:
+  explicit HaEvent(const char* key) : HaEntity(key, "event") { flag(F_NORETAIN, true); }
+  void setEventTypes(const char* semi) { types_ = semi; }
+  bool trigger(const char* type) {
+    if (!sy::Ha::get().ready()) return false;
+    char b[64];
+    snprintf(b, sizeof(b), "{\"event_type\":\"%s\"}", type);
+    return pub("ev", b);
+  }
+
+protected:
+  const char* types_ = "press";
+  bool hasState() const override { return false; }
+  void config(sy::HaOut& o) override {
+    o.kt("state_topic", 's', "ev");
+    o.list("event_types", types_);
+  }
+};
+
+/** Geräte-Auslöser für HA-Automationen (device_automation), z. B. type "button_short_press",
+ *  subtype "button_1". Auslösen mit trigger(). */
+class HaDeviceTrigger : public HaEntity {
+public:
+  HaDeviceTrigger(const char* key, const char* type, const char* subtype) : HaEntity(key, "device_automation"), type_(type), sub_(subtype) { flag(F_NORETAIN, true); }
+  bool trigger() { return sy::Ha::get().ready() && pub("trg", "1"); }
+
+protected:
+  const char *type_, *sub_;
+  bool hasState() const override { return false; }
+  bool hasAvailability() const override { return false; }
+  bool hasUniqueId() const override { return false; }
+  void config(sy::HaOut& o) override {
+    o.kv("automation_type", "trigger");
+    o.kt("topic", 's', "trg");
+    o.kv("type", type_);
+    o.kv("subtype", sub_);
+  }
+};
+
+/** Tag-Leser (RFID/NFC): tag(id) meldet einen gelesenen Tag an HA. */
+class HaTagScanner : public HaEntity {
+public:
+  explicit HaTagScanner(const char* key) : HaEntity(key, "tag") { flag(F_NORETAIN, true); }
+  bool tag(const char* id) { return sy::Ha::get().ready() && pub("tag", id); }
+
+protected:
+  bool hasState() const override { return false; }
+  bool hasAvailability() const override { return false; }
+  bool hasUniqueId() const override { return false; }
+  void config(sy::HaOut& o) override { o.kt("topic", 's', "tag"); }
+};
+
+// ======================= Verwaltung =======================
+
+namespace sy {
+
+inline bool Ha::publishState(HaEntity* e, const char* what, const char* payload, bool retain) {
+  if (!m_ || !m_->connected()) return false;
+  char t[112];
+  snprintf(t, sizeof(t), "%s/%s/s/%s", base_, e->key_, what);
+  return m_->publish(t, payload, retain);
+}
+
+inline bool Ha::publishConfig(HaEntity* e, bool remove) {
+  if (!m_ || !m_->connected()) return false;
+  const HaDevice* d = e->dev_ ? e->dev_ : &dev_;
+  char t[128];
+  snprintf(t, sizeof(t), "%s/%s/%s/%s/config", prefix_, e->comp_, d->id_, e->key_);
+  if (remove) return m_->publish(t, "", true);
+  // zweimal erzeugen: erst Länge zählen, dann schreiben (kein Puffer für das ganze JSON)
+  for (uint8_t pass = 0; pass < 2; pass++) {
+    HaOut o(pass ? m_->client() : nullptr);
+    o.open();
+    o.key("~");
+    o.ch('"');
+    o.raw(base_);
+    o.ch('/');
+    o.raw(e->key_);
+    o.ch('"');
+    o.kv("name", e->name_);
+    if (e->hasUniqueId()) {
+      o.key("unique_id");
+      if (e->uid_)
+        o.str(e->uid_);
+      else {
+        o.ch('"');
+        o.raw(d->id_);
+        o.ch('_');
+        o.raw(e->key_);
+        o.ch('"');
+      }
+    }
+    if (e->oid_) {
+      o.key("default_entity_id");
+      o.ch('"');
+      o.raw(e->comp_);
+      o.ch('.');
+      o.raw(e->oid_);
+      o.ch('"');
+    }
+    o.kv("icon", e->icon_);
+    o.kv("device_class", e->devClass_);
+    if (e->cat_) o.kv("entity_category", e->cat_ == HaEntity::Diagnostic ? "diagnostic" : "config");
+    if (e->has(HaEntity::F_DISABLED)) o.kb("enabled_by_default", false);
+    if (e->hasAvailability()) {
+      if (e->has(HaEntity::F_AVAIL)) {
+        o.key("availability");
+        o.raw("[{\"topic\":");
+        o.str(avail_);
+        o.raw("},{\"topic\":\"~/s/avail\"}]");
+        o.kv("availability_mode", "all");
+      } else
+        o.kv("availability_topic", avail_);
+    }
+    if (e->has(HaEntity::F_ATTR)) o.kt("json_attributes_topic", 's', "attr");
+    e->config(o);
+    d->write(o, &dev_);
+    o.key("origin");
+    o.raw("{\"name\":\"Sketchyard\"}");
+    o.close();
+    if (!pass) {
+      if (!m_->beginPublish(t, o.size(), true)) return false;
+    } else {
+      o.flush();
+      m_->endPublish();
+    }
+  }
+  return true;
+}
+
+inline void Ha::allPending() {
+  for (HaEntity* e = haFirst(); e; e = e->next_) {
+    e->flag(HaEntity::F_CFG, true);
+    e->flag(HaEntity::F_STATE, e->hasState());
+    e->flag(HaEntity::F_AVAIL_SENT | HaEntity::F_ATTR_SENT, false);
+  }
+  cursor_ = haFirst();
+}
+
+inline void Ha::endRestore() {
+  restoring_ = false;
+  restored_ = true;
+  char t[72];
+  snprintf(t, sizeof(t), "%s/+/s/#", base_);
+  m_->unsubscribe(t);
+  // Nichts gespeichert (erster Start, Broker leer) → Startwert melden statt leer lassen
+  for (HaEntity* e = haFirst(); e; e = e->next_)
+    if (e->has(HaEntity::F_RESTORE) && !e->has(HaEntity::F_HASVAL)) e->flag(HaEntity::F_HASVAL, true);
+  cursor_ = haFirst();  // Zustände jetzt senden
+}
+
+inline bool Ha::message(const char* topic, const char* payload) {
+  size_t bl = strlen(base_);
+  if (!strncmp(topic, prefix_, strlen(prefix_)) && !strcmp(topic + strlen(prefix_), "/status")) {
+    if (!strcmp(payload, "online") && up_) allPending();  // HA neu gestartet → alles neu melden
+    return true;
+  }
+  if (strncmp(topic, base_, bl) || topic[bl] != '/') return false;
+  const char* k = topic + bl + 1;
+  const char* s = strchr(k, '/');
+  if (!s || (s[1] != 'c' && s[1] != 's') || s[2] != '/') return true;
+  bool restore = s[1] == 's';
+  if (restore && !restoring_) return true;  // eigene Zustände (Echo) ignorieren
+  size_t kl = (size_t)(s - k);
+  for (HaEntity* e = haFirst(); e; e = e->next_)
+    if (strlen(e->key_) == kl && !strncmp(e->key_, k, kl)) {
+      if (restore && (!strcmp(s + 3, "attr") || !strcmp(s + 3, "avail"))) break;
+      e->command(s + 3, payload, restore);
+      break;
+    }
+  return true;
+}
+
+inline void Ha::loop() {
+  if (!up_ || !m_ || !m_->connected()) return;
+  if (restoring_ && (int32_t)(millis() - restoreUntil_) >= 0) endRestore();
+  uint32_t t0 = millis();
+  // Schrittweise: höchstens ~15 ms pro Durchlauf, damit loop() des Anwenders flüssig bleibt
+  while (cursor_ && millis() - t0 < 15) {
+    HaEntity* e = cursor_;
+    if (e->has(HaEntity::F_CFG)) {
+      if (!publishConfig(e)) return;
+      e->flag(HaEntity::F_CFG, false);
+    }
+    if (restoring_) {  // Zustände erst nach dem Wiederherstellen
+      cursor_ = e->next_;
+      continue;
+    }
+    if (e->has(HaEntity::F_STATE)) {
+      e->flag(HaEntity::F_STATE, false);
+      e->lastPub_ = millis();
+      e->states();
+    }
+    e->sendAttrAvail();
+    cursor_ = e->next_;
+  }
+  if (cursor_ || restoring_) return;
+  // Erzwungenes Senden (setForceInterval), auch ohne Änderung
+  uint32_t now = millis();
+  for (HaEntity* e = haFirst(); e; e = e->next_)
+    if (e->force_ && e->has(HaEntity::F_HASVAL) && now - e->lastPub_ >= e->force_ * 1000UL) {
+      e->lastPub_ = now;
+      e->states();
+    }
+}
+
+}  // namespace sy
