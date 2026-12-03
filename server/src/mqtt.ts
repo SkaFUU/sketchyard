@@ -218,7 +218,7 @@ export async function publishState(name: string) {
 }
 
 /** Befehl an ein Gerät mit Baustein status (restart, normal, safe, state). */
-export async function sendDeviceCommand(name: string, cmd: 'restart' | 'normal' | 'safe' | 'state') {
+export async function sendDeviceCommand(name: string, cmd: 'restart' | 'normal' | 'safe' | 'state' | 'wifi_forget') {
   if (!client?.connected) throw new Error('MQTT nicht verbunden');
   await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(name)}/dev/cmd`, cmd, { qos: 1 }, (e) => (e ? rej(e) : res())));
 }

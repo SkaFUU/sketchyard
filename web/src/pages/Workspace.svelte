@@ -411,6 +411,10 @@
           {#if dev?.protected}<span class="badge lock" title="Geschützt: Flashen nur mit Eintippen des Namens, nicht aus HA">🔒 geschützt</span>{/if}
           {#if rt?.report?.safe_mode}<span class="badge err" title="Eigener Code läuft nicht – neue Firmware flashen oder „Normal starten“">Safe-Mode</span>{/if}
           {#if dev?.updateDue}<span class="badge info">Update bereit</span>{/if}
+          {#if rt?.report?.wifi_stored}
+            <span class="badge warn" title={rt.report.wifi_from_store ? 'Das Gerät ist mit einem WLAN verbunden, das am Gerät eingegeben wurde (Notfall-Hotspot) – nicht mit dem aus der Definition' : 'Am Gerät ist ein WLAN gespeichert (Notfall-Hotspot); es nutzt gerade das aus der Definition'}>WLAN am Gerät geändert</span>
+            <button class="flat small" onclick={() => deviceCommand(dev!, 'wifi_forget')} disabled={!rt?.online} title="Gespeichertes WLAN löschen – danach gilt wieder das WLAN aus der Definition">gespeichertes WLAN löschen</button>
+          {/if}
         </div>
         <div class="muted small sub">
           {#if dev}

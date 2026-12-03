@@ -47,7 +47,7 @@ export interface DeviceDef {
 
 export interface Blocks {
   version?: string;
-  network?: { type: 'wifi' | 'ethernet'; chip?: 'w5500' | 'w5100s' | 'enc28j60'; cs?: number; ssid?: unknown; password?: unknown; restart_s?: number; tx_power?: number };
+  network?: { type: 'wifi' | 'ethernet'; chip?: 'w5500' | 'w5100s' | 'enc28j60'; cs?: number; ssid?: unknown; password?: unknown; restart_s?: number; tx_power?: number; hotspot?: { after_min?: number; password?: unknown }; improv?: boolean };
   ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
   status?: boolean;
   logs?: boolean | { level?: 'debug' | 'info' | 'warn' | 'error' };

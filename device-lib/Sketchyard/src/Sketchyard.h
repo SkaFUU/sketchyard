@@ -80,6 +80,9 @@
 
 #include "sy/platform.h"
 #include "sy/net.h"
+#if SY_IMPROV
+#include "sy/improv.h"
+#endif
 #if SY_OTA
 #include <ArduinoOTA.h>
 #if defined(ESP8266)
@@ -130,6 +133,9 @@ public:
     clock_.begin();
 #endif
     net_.begin(SKETCHYARD_DEVICE);
+#if SY_IMPROV
+    improv_.begin(SKETCHYARD_DEVICE, FW_VERSION);
+#endif
 #if SY_MQTT
     snprintf(avail_, sizeof(avail_), "%s/avail", topic_);
     snprintf(cmdTopic_, sizeof(cmdTopic_), "%s/cmd", topic_);
@@ -288,6 +294,10 @@ public:
 
   /** Neustart ohne als Fehlstart zu zählen. */
   void restart() {
+    // ESP32: gewollter Neustart mit Netz (z. B. Befehl über MQTT) → diese Firmware funktioniert; sonst
+    // spränge der Bootloader in den ersten 60 s nach einem Update auf die vorherige zurück.
+    // Ohne Netz (Portal, lange kein WLAN) bleibt der Rücksprung möglich.
+    if (net_.connected()) sy::markAppValid();
     sy::ioSaveAll();
     sy::Persist p;
     sy::persistRead(p);
@@ -299,6 +309,9 @@ public:
 
 private:
   sy::Net net_;
+#if SY_IMPROV
+  sy::Improv improv_;
+#endif
   uint32_t t0_ = 0, lastLoop_ = 0, loopMax_ = 0;
   uint32_t boots_ = 0;
   bool safe_ = false, stable_ = false, otaUp_ = false, ready_ = false;
@@ -387,6 +400,14 @@ private:
   void service() {
     sy::wdtFeed();
     net_.loop();
+#if SY_IMPROV
+    // Improv-Serial: nur im OTA-Fenster, im Safe-Mode und ohne WLAN (sonst gehört Serial dem Sketch)
+    if (!ready_ || safe_ || !net_.connected() || improv_.busy()) improv_.loop(net_);
+#endif
+    if (net_.restartWanted()) {
+      log(SyLevel::Warn, "WLAN: Neustart (neue Zugangsdaten oder lange kein WLAN)");
+      restart();
+    }
 #if SY_TIME
     if (net_.connected()) clock_.netUp();
     clock_.loop();
@@ -540,7 +561,7 @@ private:
 
   void publishState() {
     lastState_ = millis();
-    char js[448];
+    char js[512];
     int n = snprintf(js, sizeof(js),
                      "{\"version\":\"%s\",\"lib\":\"%s\",\"uptime\":%lu,\"ip\":\"%s\",\"reset\":\"%s\",\"at\":\"%s\",\"safe_mode\":%s,"
                      "\"boots\":%lu,\"loop_max_ms\":%lu,\"rssi\":%d,\"heap\":%lu,\"stable\":%s",
@@ -551,6 +572,10 @@ private:
     int r = net_.rssi();
     int pct = r ? constrain(2 * (r + 100), 0, 100) : 0;
     n += snprintf(js + n, sizeof(js) - n, ",\"rssi_pct\":%d,\"reconnects\":%lu", pct, (unsigned long)(net_.connects() ? net_.connects() - 1 : 0));
+#if SY_WIFI_STORE
+    // WLAN am Gerät geändert (Portal/Improv): nur ob, nie Name oder Passwort
+    n += snprintf(js + n, sizeof(js) - n, ",\"wifi_stored\":%s,\"wifi_from_store\":%s", net_.hasStored() ? "true" : "false", net_.fromStore() ? "true" : "false");
+#endif
 #endif
     float tc;
     if (sy::chipTemp(tc)) n += snprintf(js + n, sizeof(js) - n, ",\"temp\":%.1f", tc);
@@ -585,6 +610,7 @@ private:
       sy::persistRead(p);
       p.flags = sy::fwTag() | sy::F_FORCE_NORMAL;
       sy::persistWrite(p);
+      sy::markAppValid();  // Befehl kam übers Netz → Firmware gut (kein Rücksprung)
       delay(100);
       sy::restart();
     } else if (!strcmp(payload, "safe")) {
@@ -594,10 +620,21 @@ private:
       sy::persistRead(p);
       p.flags = sy::fwTag() | sy::F_FORCE_SAFE;
       sy::persistWrite(p);
+      sy::markAppValid();
       delay(100);
       sy::restart();
     } else if (!strcmp(payload, "state")) {
       publishState();
+#if SY_WIFI_STORE
+    } else if (!strcmp(payload, "wifi_forget")) {
+      bool used = net_.forgetStored();
+      log(SyLevel::Warn, used ? "Gespeichertes WLAN gelöscht – Neustart mit dem einkompilierten" : "Gespeichertes WLAN gelöscht");
+      if (used) {
+        flushLogs();
+        restart();
+      }
+      publishState();
+#endif
     } else if (userCmd_) {
       userCmd_(payload);
     }

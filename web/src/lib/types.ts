@@ -44,6 +44,13 @@ export interface DevReport {
   rssi?: number;
   heap?: number;
   stable?: boolean;
+  rssi_pct?: number;
+  reconnects?: number;
+  temp?: number;
+  /** WLAN am Gerät eingegeben (Notfall-Hotspot/Improv) */
+  wifi_stored?: boolean;
+  /** verbunden mit dem am Gerät eingegebenen WLAN */
+  wifi_from_store?: boolean;
 }
 export interface Runtime {
   online?: boolean;

@@ -7,7 +7,7 @@ import path from 'node:path';
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-blocks-'));
 process.env.SKETCHYARD_DATA = data;
 after(() => fs.rmSync(data, { recursive: true, force: true }));
-fs.writeFileSync(path.join(data, 'secrets.yaml'), 'wifi_ssid: "MeinNetz"\nwifi_password: "WlanGeheim1"\nmqtt_geraete: "MqttGeheim1"\n');
+fs.writeFileSync(path.join(data, 'secrets.yaml'), 'wifi_ssid: "MeinNetz"\nwifi_password: "WlanGeheim1"\nmqtt_geraete: "MqttGeheim1"\nap_password: "SetupGeheim1"\nap_kurz: "kurz"\n');
 
 const store = await import('../src/store.js');
 const blocks = await import('../src/blocks.js');
@@ -74,6 +74,25 @@ test('Baustein time: POSIX-Zeitzone, NTP-Server, Koordinaten, Prüfungen', async
   await bad({ lat: 95, lon: 10 }, /Koordinaten ungültig/);
   await bad({ ntp: ['a b'] }, /kein gültiger Name/);
   await assert.rejects(blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { time: true } })), /braucht den Baustein network/);
+});
+
+test('WLAN-Notfall-Hotspot: Minuten → Sekunden, Passwort nur als Secret mit 8–63 Zeichen, nie offen', async () => {
+  const net = (hotspot: unknown) => dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: { type: 'wifi', ssid: new store.Secret('wifi_ssid'), hotspot } as never } });
+  const v = await blocks.blockDefines(net({ after_min: 3, password: new store.Secret('ap_password') }));
+  assert.equal(v.SY_AP_AFTER_S, 180);
+  assert.equal(v.SY_AP_PASSWORD, 'SetupGeheim1');
+  assert.match(configHeader(net({}), v), /#define SY_AP_AFTER_S 180/);
+  // Standard 3 min
+  assert.equal((await blocks.blockDefines(net({ password: new store.Secret('ap_password') }))).SY_AP_AFTER_S, 180);
+  // ohne Hotspot: keine Defines (bestehende Geräte unverändert)
+  const off = await blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: { type: 'wifi', ssid: new store.Secret('wifi_ssid') } } }));
+  assert.equal(off.SY_AP_AFTER_S, undefined);
+  assert.equal(off.SY_AP_PASSWORD, undefined);
+  await assert.rejects(blocks.blockDefines(net({ after_min: 3 })), /braucht ein Passwort/);
+  await assert.rejects(blocks.blockDefines(net({ password: new store.Secret('ap_kurz') })), /8 bis 63 Zeichen/);
+  await assert.rejects(blocks.blockDefines(net({ password: 'Klartext123' })), /als !secret/);
+  await assert.rejects(blocks.blockDefines(net({ password: new store.Secret('fehlt') })), /fehlt in secrets\.yaml/);
+  await assert.rejects(blocks.blockDefines(net({ after_min: 0, password: new store.Secret('ap_password') })), /1 bis 60 Minuten/);
 });
 
 test('Bibliothek: mitgelieferte Version wird als feste Kopie bereitgestellt', async () => {

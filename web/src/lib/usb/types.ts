@@ -10,6 +10,8 @@ export interface Plan {
   erase: { offset: number; size: number; what: string }[];
   warnings: string[];
   protected: boolean;
+  /** Firmware hört auf Improv-Serial → nach dem Flashen „WLAN einrichten“ */
+  improv?: boolean;
 }
 
 export interface FlashCallbacks {

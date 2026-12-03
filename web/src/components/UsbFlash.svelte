@@ -22,6 +22,82 @@
   let lines: string[] = [];
   let lastSend = 0;
   let result = $state<'ok' | 'fail' | null>(null);
+  let usedPort: SerialPort | null = null;
+
+  // ---------- WLAN einrichten (Improv-Serial) nach dem Flashen ----------
+  type Improv = import('../lib/usb/improv').ImprovClient;
+  let wifi = $state<{ step: 'idle' | 'ask' | 'form' | 'connect' | 'done'; msg: string; err: string; nets: { ssid: string; rssi: number; secured: boolean }[]; ssid: string; other: string; pw: string }>({
+    step: 'idle',
+    msg: '',
+    err: '',
+    nets: [],
+    ssid: '',
+    other: '',
+    pw: '',
+  });
+  let improv: Improv | null = null;
+  const sigPct = (rssi: number) => Math.max(0, Math.min(100, 2 * (rssi + 100)));
+
+  async function wifiClose() {
+    const c = improv;
+    improv = null;
+    await c?.close().catch(() => undefined);
+  }
+  $effect(() => () => void wifiClose());
+
+  async function wifiStart() {
+    wifi.err = '';
+    wifi.msg = '';
+    let port = usedPort;
+    if (!port || plan?.kind === 'uf2') {
+      // Pico meldet sich nach dem Flashen neu an → Schnittstelle neu wählen
+      try {
+        port = await navigator.serial.requestPort();
+      } catch (e) {
+        if ((e as Error).name !== 'NotFoundError') wifi.err = (e as Error).message;
+        return;
+      }
+    }
+    wifi.step = 'ask';
+    wifi.msg = 'Frage das Gerät über USB …';
+    try {
+      await wifiClose();
+      const { ImprovClient } = await import('../lib/usb/improv');
+      improv = new ImprovClient(port);
+      await improv.open();
+      const st = await improv.state(10000);
+      if (!st) throw new Error('Das Gerät antwortet nicht über USB. Es hört nur in den ersten 30 s nach dem Start, im Safe-Mode oder ohne WLAN zu: Reset-Taste am Board drücken und gleich nochmal „WLAN einrichten“.');
+      wifi.msg = st === 'provisioned' ? 'Das Gerät ist schon im WLAN. Du kannst ein anderes eintragen.' : 'Suche Netze …';
+      wifi.nets = await improv.scan();
+      wifi.ssid = wifi.nets[0]?.ssid ?? '';
+      wifi.step = 'form';
+      if (st !== 'provisioned') wifi.msg = '';
+    } catch (e) {
+      wifi.step = 'idle';
+      wifi.err = friendly(e as Error);
+      await wifiClose();
+    }
+  }
+
+  async function wifiConnect() {
+    if (!improv) return;
+    const ssid = wifi.ssid || wifi.other.trim();
+    wifi.err = '';
+    wifi.step = 'connect';
+    wifi.msg = `Verbinde mit „${ssid}“ …`;
+    const pw = wifi.pw;
+    wifi.pw = ''; // nicht länger als nötig im Formular halten
+    try {
+      await improv.provision(ssid, pw);
+      wifi.step = 'done';
+      wifi.msg = `Verbunden mit „${ssid}“. Das Gerät meldet sich gleich in der App. Gespeichert im Gerät – gilt vor dem WLAN aus der Definition.`;
+      await wifiClose();
+    } catch (e) {
+      wifi.step = 'form';
+      wifi.msg = '';
+      wifi.err = friendly(e as Error);
+    }
+  }
 
   $effect(() => {
     void fwId;
@@ -131,6 +207,8 @@
       }
     }
     busy = true;
+    usedPort = port;
+    wifi.step = 'idle';
     try {
       // 3. Aufgabe am Server (prüft Schutz und Firmware), Dateien holen
       const s = await post<{ job: string; plan: Plan }>(`api/devices/${enc(device)}/webflash`, { firmware: plan.firmware.id, confirm });
@@ -245,12 +323,45 @@
     {/if}
     {#if result === 'ok'}<div class="notice {err ? '' : 'info'} small">{err || 'Flash erfolgreich.'}</div>{/if}
     {#if err && result === 'fail'}<div class="notice err small">{err}</div>{/if}
+    {#if plan.improv && (result === 'ok' || wifi.step !== 'idle')}
+      <div class="wifi stack">
+        {#if wifi.step === 'idle'}
+          <div class="row">
+            <button class="small" onclick={wifiStart}>WLAN einrichten</button>
+            <span class="muted small">gleich nach dem Flashen über das USB-Kabel – ohne neu zu kompilieren</span>
+          </div>
+        {/if}
+        {#if wifi.msg}<div class="small">{wifi.msg}</div>{/if}
+        {#if wifi.step === 'form' || wifi.step === 'connect'}
+          <label class="field small">WLAN
+            <select bind:value={wifi.ssid} disabled={wifi.step === 'connect'}>
+              {#each wifi.nets as n (n.ssid)}<option value={n.ssid}>{n.ssid} – {sigPct(n.rssi)} %{n.secured ? '' : ' (offen)'}</option>{/each}
+              <option value="">anderes Netz …</option>
+            </select>
+          </label>
+          {#if !wifi.ssid}<label class="field small">WLAN-Name<input type="text" maxlength="32" bind:value={wifi.other} autocomplete="off" /></label>{/if}
+          <label class="field small">Passwort<input type="password" maxlength="63" bind:value={wifi.pw} autocomplete="new-password" disabled={wifi.step === 'connect'} /></label>
+          <div class="row">
+            <button class="small" onclick={wifiConnect} disabled={wifi.step === 'connect' || !(wifi.ssid || wifi.other.trim())}>{#if wifi.step === 'connect'}<span class="spin"></span>{/if}Verbinden</button>
+            <button class="flat small" onclick={() => ((wifi.step = 'idle'), (wifi.msg = ''), wifiClose())} disabled={wifi.step === 'connect'}>Abbrechen</button>
+          </div>
+          <p class="muted small">Das Passwort geht nur über das USB-Kabel ans Gerät und wird dort gespeichert – nicht in der App, nicht in secrets.yaml.</p>
+        {/if}
+        {#if wifi.step === 'done'}<div class="notice info small">{wifi.msg}</div>{/if}
+        {#if wifi.err}<div class="notice err small">{wifi.err}</div>{/if}
+      </div>
+    {/if}
   {/if}
 </div>
 
 <style>
   .usb {
     padding: 4px 0;
+  }
+  .wifi {
+    border-top: 1px solid var(--border, #ddd);
+    padding-top: 8px;
+    margin-top: 4px;
   }
   .howto {
     margin: 0;

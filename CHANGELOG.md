@@ -2,6 +2,23 @@
 
 ## Unreleased (0.6.1) – WLAN fallback and clock
 
+- **WLAN fallback hotspot** (block network, option `hotspot`): after N minutes without WLAN
+  (default 3) the device opens the hotspot `<device>-setup` – always with a password from the secret
+  `ap_password` (8–63 characters, no open hotspot). The setup page works offline (networks with
+  signal, password, *Speichern und neu starten*); stored passwords are never shown. The credentials
+  survive restarts and OTA; stored ones are tried first, then the compiled ones. The device keeps
+  searching while the hotspot runs and turns it off one minute after reconnecting. The app shows
+  *WLAN am Gerät geändert* and offers *gespeichertes WLAN löschen*. With several access points of the
+  same name, getting back online can take a few minutes. Real test on ESP8266 and ESP32-C3; Pico W /
+  Pico 2 W build only
+- **WLAN over USB (Improv-Serial)**, option `network.improv` (on for new devices): after flashing in
+  the browser the app offers *WLAN einrichten* – networks with signal, password, connect. The
+  device listens only during the OTA window, in safe mode and without WLAN; wrong credentials are
+  rejected and not kept
+- ESP32: new firmware only counts as good once it has been on the network. A restart by command
+  (restart, normal, safe, wifi_forget) in the first 60 s after an OTA update no longer returns to the
+  previous firmware; a restart without network still does
+
 - **Block `time` (clock):** NTP (servers selectable, default pool.ntp.org), fallback over MQTT from
   the app (`sketchyard/time`), time zone chosen by name and turned into a POSIX rule (daylight saving
   by itself), sunrise/noon/sunset from coordinates (suggested from Home Assistant). In the sketch

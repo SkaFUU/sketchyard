@@ -83,7 +83,7 @@ export async function defaultBlocks(def: DeviceDef): Promise<Blocks> {
   const fqbn = def.board.fqbn;
   const secrets = await loadSecrets();
   const network: NonNullable<Blocks['network']> = WIFI_BOARD(fqbn)
-    ? { type: 'wifi', ...('wifi_ssid' in secrets ? { ssid: new Secret('wifi_ssid') } : {}), ...('wifi_password' in secrets ? { password: new Secret('wifi_password') } : {}) }
+    ? { type: 'wifi', improv: true, ...('wifi_ssid' in secrets ? { ssid: new Secret('wifi_ssid') } : {}), ...('wifi_password' in secrets ? { password: new Secret('wifi_password') } : {}) }
     : { type: 'ethernet', chip: /5100s/.test(fqbn) ? 'w5100s' : 'w5500', cs: 17 };
   return { version: await bundledVersion(), network, ota: true, status: true, logs: true };
 }
@@ -120,6 +120,20 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
         const p = Number(n.tx_power);
         if (!Number.isFinite(p) || p < 2 || p > 20.5) throw new UserError('Baustein Netzwerk: tx_power in dBm zwischen 2 und 20,5 (z. B. 8.5)');
         out.SY_WIFI_TX_QDBM = Math.round(p * 4);
+      }
+      // Improv-Serial: WLAN über USB einrichten (z. B. gleich nach dem Flashen im Browser)
+      if (n.improv) out.SY_IMPROV = 1;
+      // WLAN-Notfall: Hotspot „<gerät>-setup“ nach N min ohne WLAN – immer mit Passwort (nie offen)
+      if (n.hotspot) {
+        const after = Number(n.hotspot.after_min ?? 3);
+        if (!Number.isFinite(after) || after < 1 || after > 60) throw new UserError('Baustein Netzwerk: Hotspot nach 1 bis 60 Minuten ohne WLAN');
+        if (n.hotspot.password !== undefined && !(n.hotspot.password instanceof Secret))
+          throw new UserError('Baustein Netzwerk: Hotspot-Passwort bitte als !secret (z. B. !secret ap_password), nicht als Klartext in der Gerätedatei');
+        const pw = val(n.hotspot.password, 'Hotspot-Passwort');
+        if (!pw) throw new UserError('Baustein Netzwerk: Der Hotspot braucht ein Passwort (Secret ap_password, mindestens 8 Zeichen) – ein offener Hotspot ist nicht vorgesehen');
+        if (pw.length < 8 || pw.length > 63) throw new UserError('Baustein Netzwerk: Hotspot-Passwort muss 8 bis 63 Zeichen haben');
+        out.SY_AP_AFTER_S = Math.round(after * 60);
+        out.SY_AP_PASSWORD = pw;
       }
     } else {
       out.SY_ETH_CHIP = n.chip === 'w5100s' ? 5100 : n.chip === 'enc28j60' ? 28 : 5500;

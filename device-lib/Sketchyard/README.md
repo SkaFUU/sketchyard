@@ -30,15 +30,63 @@ void loop() {
 
 | Block | What it does |
 |---|---|
-| network (`SY_NETWORK` 1 = WLAN, 2 = Ethernet) | DHCP, hostname = device name, reconnect; WLAN with several access points: strongest first, then one by one; restart after `SY_NET_RESTART_S` (60 s) without network; ESP32/ESP8266: `SY_WIFI_TX_QDBM` limits the transmit power (unit 0.25 dBm, app option `tx_power`, e.g. 8.5 dBm for the ESP32-C3 SuperMini) |
+| network (`SY_NETWORK` 1 = WLAN, 2 = Ethernet) | DHCP, hostname = device name, reconnect; WLAN with several access points: strongest first, then one by one; restart after `SY_NET_RESTART_S` (60 s) without network; ESP32/ESP8266: `SY_WIFI_TX_QDBM` limits the transmit power (unit 0.25 dBm, app option `tx_power`, e.g. 8.5 dBm for the ESP32-C3 SuperMini); WLAN fallback hotspot (`SY_AP_AFTER_S`, see below) |
 | ota (`SY_OTA`) | ArduinoOTA with the device password; first `SY_OTA_WINDOW_S` (30 s) after start only network + OTA, so you can flash even if your code hangs; watchdog `SY_WDT_S` (8 s), fed during uploads; **safe mode** after `SY_SAFE_BOOTS` (3) failed starts in a row: your `setup()`/`loop()` don't run, network/status/OTA do. Leave it with new firmware (USB or OTA – also safe mode by command `safe`) or the command `normal`. ESP32: new firmware is confirmed only after 60 s stable, otherwise the bootloader returns to the previous one |
-| status (`SY_STATUS`) | `sketchyard/<id>/dev/state` (retained JSON: version, uptime, IP, reset reason with location, safe mode, boots, longest loop, RSSI, heap; WLAN: `rssi_pct`, `reconnects`; chip temperature `temp` where the chip has a sensor), availability `…/dev/avail` (last will), commands on `…/dev/cmd`: `restart`, `normal`, `safe`, `state` |
+| status (`SY_STATUS`) | `sketchyard/<id>/dev/state` (retained JSON: version, uptime, IP, reset reason with location, safe mode, boots, longest loop, RSSI, heap; WLAN: `rssi_pct`, `reconnects`; chip temperature `temp` where the chip has a sensor), availability `…/dev/avail` (last will), commands on `…/dev/cmd`: `restart`, `normal`, `safe`, `state`; with the WLAN hotspot also `wifi_stored`/`wifi_from_store` and the command `wifi_forget` |
 | logs (`SY_LOGS`) | `node.log(level, fmt, …)` → Serial and `…/dev/log` (`L|seconds|text`), ring buffer until MQTT is up, max 10 lines/s |
 | ha (`SY_HA`) | Home Assistant entities from your sketch via MQTT discovery – see below |
 | time (`SY_TIME`) | Clock via NTP (fallback: the Sketchyard app sends the time over MQTT), time zone with daylight saving, sunrise/sunset – see below |
 
 MQTT: `SY_MQTT_HOST`, `SY_MQTT_PORT`, `SY_MQTT_USER`, `SY_MQTT_PASSWORD`; own small MQTT 3.1.1
 client (QoS 0), no other library needed.
+
+## WLAN fallback hotspot (block `network`, WLAN only)
+
+For when the WLAN password changed or the device moved: no new firmware needed.
+
+```yaml
+sketchyard:
+  network:
+    type: wifi
+    ssid: !secret wifi_ssid
+    password: !secret wifi_password
+    hotspot:
+      after_min: 3                 # default 3
+      password: !secret ap_password  # required, 8–63 characters
+```
+
+- After `after_min` minutes without WLAN the device opens the hotspot **`<device>-setup`**, always
+  WPA2 with `ap_password` – an open hotspot is not possible (the build fails without the password).
+- Connect a phone; the setup page opens by itself (otherwise `http://192.168.4.1/`, Pico W
+  `http://192.168.42.1/`). It works offline: networks with signal, password field, **Speichern und
+  neu starten**. Stored passwords are never shown – not on the page, in the log or over MQTT.
+- The credentials are stored in flash (ESP32 NVS, ESP8266/Pico W LittleFS) and survive restarts and
+  OTA updates. Order when connecting: stored first, then the compiled ones. With several access
+  points of the same name, getting back online after the setup page can take a few minutes (every
+  AP is tried in turn).
+- ESP32: new firmware only counts as good once it has been on the network. If an update that never
+  got online restarts (e.g. after the setup page), the device goes back to the previous firmware –
+  with the WLAN entered on the setup page.
+- ESP32/ESP8266 keep searching for the WLAN while the hotspot runs (paused while a phone is
+  connected); once connected, the hotspot turns off after one minute. The Pico W cannot do both at
+  once: it tries the WLAN for a minute every 5 minutes when no phone is connected.
+- With the hotspot, the restart without network (`SY_NET_RESTART_S`) only happens after 30 minutes,
+  never while a phone is connected. Status, OTA and safe mode work as usual; outputs keep running.
+- The app shows **WLAN am Gerät geändert** (state `wifi_from_store`) and offers **gespeichertes
+  WLAN löschen** (command `wifi_forget`; restarts if the stored WLAN was in use).
+
+### WLAN over USB (Improv)
+
+`network.improv: true` (default for new devices): the device speaks
+[Improv-Serial](https://www.improv-wifi.com/serial/) – the app offers **WLAN einrichten** right after
+flashing in the browser (Chrome/Edge). It only listens during the OTA window (30 s after start), in
+safe mode and while it has no WLAN; otherwise the serial port belongs to your sketch. Credentials go
+over the USB cable only and are stored like those from the hotspot page (same order, same
+`wifi_forget`). Wrong credentials are rejected after 40 s and not kept.
+
+**Weak signal on the ESP32-C3 SuperMini:** many reconnects or a signal below about −75 dBm are
+often caused by the poorly matched antenna, not by distance. Set `tx_power: 8.5` (Sendeleistung
+8,5 dBm) – it usually helps right away.
 
 ## Clock (block `time`)
 

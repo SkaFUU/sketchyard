@@ -26,7 +26,7 @@
   export type Tab = 'def' | 'params' | 'io' | 'blocks' | 'libs' | 'fw';
   export interface BlocksRaw {
     version?: string;
-    network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: string; password?: string; restart_s?: number; tx_power?: number };
+    network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: string; password?: string; restart_s?: number; tx_power?: number; improv?: boolean; hotspot?: { after_min?: number; password?: string } };
     ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
     status?: boolean;
     logs?: boolean | { level?: string };
@@ -221,6 +221,10 @@
     wpw: string;
     netRestart: number;
     txPower: string;
+    improv: boolean;
+    ap: boolean;
+    apAfter: number;
+    apPw: string;
     ota: boolean;
     window: number;
     wdt: number;
@@ -247,7 +251,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -274,6 +278,10 @@
         wpw: b.network?.password ?? '',
         netRestart: b.network?.restart_s ?? 60,
         txPower: b.network?.tx_power != null ? String(b.network.tx_power) : '',
+        improv: !!b.network?.improv,
+        ap: !!b.network?.hotspot,
+        apAfter: b.network?.hotspot?.after_min ?? 3,
+        apPw: b.network?.hotspot?.password ?? '',
         ota: !!b.ota,
         window: o.window_s ?? 30,
         wdt: o.watchdog_s ?? 8,
@@ -300,7 +308,7 @@
             version: f.version,
             network: f.net
               ? f.netType === 'wifi'
-                ? { type: 'wifi', ssid: f.ssid ? { secret: f.ssid } : null, password: f.wpw ? { secret: f.wpw } : null, restart_s: f.netRestart, tx_power: f.txPower ? Number(f.txPower) : null }
+                ? { type: 'wifi', ssid: f.ssid ? { secret: f.ssid } : null, password: f.wpw ? { secret: f.wpw } : null, restart_s: f.netRestart, tx_power: f.txPower ? Number(f.txPower) : null, improv: f.improv, hotspot: f.ap ? { after_min: Number(f.apAfter), password: f.apPw ? { secret: f.apPw } : null } : null }
                 : { type: 'ethernet', chip: f.chip, cs: Number(f.cs), restart_s: f.netRestart }
               : null,
             ota: f.ota ? (f.window !== 30 || f.wdt !== 8 || f.boots !== 3 ? { window_s: Number(f.window), watchdog_s: Number(f.wdt), safe_boots: Number(f.boots) } : true) : false,
@@ -598,6 +606,17 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                   </select>
                 </label>
                 <p class="muted small">Weniger Sendeleistung hilft bei Boards mit schlecht angepasster Antenne (z. B. ESP32-C3 SuperMini verliert sonst das WLAN): 8,5 dBm probieren.</p>
+                <label class="switch"><input type="checkbox" bind:checked={bf.improv} /><span><strong>WLAN über USB einrichten</strong> (Improv) – nach dem Flashen im Browser „WLAN einrichten“; das Gerät hört nur in den ersten 30 s nach dem Start, im Safe-Mode und ohne WLAN auf die serielle Schnittstelle</span></label>
+                <label class="switch"><input type="checkbox" bind:checked={bf.ap} /><span><strong>WLAN-Notfall-Hotspot</strong> – findet das Gerät sein WLAN nicht, öffnet es den Hotspot „{dev.name}-setup“; dort am Handy das WLAN neu eingeben, ohne neu zu kompilieren</span></label>
+                {#if bf.ap}
+                  <div class="two">
+                    <label class="field">Hotspot nach (min ohne WLAN)<input type="number" min="1" max="60" bind:value={bf.apAfter} /></label>
+                    <label class="field">Hotspot-Passwort (Secret, mind. 8 Zeichen)
+                      <select bind:value={bf.apPw}><option value="">– wählen –</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                    </label>
+                  </div>
+                  <p class="muted small">Ein offener Hotspot ist nicht möglich. Lege in secrets.yaml z. B. <code>ap_password</code> an. Während der Hotspot läuft, sucht das Gerät weiter sein WLAN; ist es wieder da, geht der Hotspot nach einer Minute aus. Der Neustart ohne Netz gilt dann erst nach 30 Minuten.</p>
+                {/if}
               {:else}
                 <div class="two">
                   <label class="field">Chip

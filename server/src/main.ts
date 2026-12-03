@@ -238,6 +238,12 @@ app.get<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
                 ...d.sketchyard.network,
                 ssid: d.sketchyard.network.ssid instanceof store.Secret ? d.sketchyard.network.ssid.name : undefined,
                 password: d.sketchyard.network.password instanceof store.Secret ? d.sketchyard.network.password.name : undefined,
+                hotspot: d.sketchyard.network.hotspot
+                  ? {
+                      after_min: d.sketchyard.network.hotspot.after_min ?? 3,
+                      password: d.sketchyard.network.hotspot.password instanceof store.Secret ? d.sketchyard.network.hotspot.password.name : undefined,
+                    }
+                  : undefined,
               }
             : undefined,
         }
@@ -358,7 +364,7 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
 type SecretRef = { secret: string } | null | undefined;
 app.put<{
   Params: { name: string };
-  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null };
 }>('/api/devices/:name/blocks', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const b = req.body;
@@ -390,6 +396,18 @@ app.put<{
         if (!Number.isFinite(p) || p < 2 || p > 20.5) throw new UserError('Sendeleistung in dBm zwischen 2 und 20,5');
         next.network.tx_power = p;
       }
+      // Hotspot (WLAN-Notfall): aus dem Formular (null = aus), sonst bisheriger Wert
+      const hs = b.network ? b.network.hotspot : n.hotspot;
+      if (hs) {
+        const after = Number(hs.after_min ?? 3);
+        if (!Number.isFinite(after) || after < 1 || after > 60) throw new UserError('Hotspot nach 1 bis 60 Minuten ohne WLAN');
+        const pw = b.network ? ref(hs.password as SecretRef, 'Hotspot-Passwort') : (hs.password as store.Secret | undefined);
+        if (!pw) throw new UserError('Der Hotspot braucht ein Passwort aus secrets.yaml (z. B. ap_password, mindestens 8 Zeichen)');
+        const len = String(secrets[pw.name] ?? '').length;
+        if (len < 8 || len > 63) throw new UserError(`Hotspot-Passwort „${pw.name}“ muss 8 bis 63 Zeichen haben`);
+        next.network.hotspot = { after_min: after, password: pw };
+      }
+      if (b.network ? b.network.improv : n.improv) next.network.improv = true;
       if (!next.network.ssid) delete next.network.ssid;
       if (!next.network.password) delete next.network.password;
     }
@@ -578,10 +596,10 @@ app.delete<{ Params: { name: string } }>('/api/devices/:name/logs', async (req) 
   await clearLogs(store.checkDeviceName(req.params.name));
   return { ok: true };
 });
-app.post<{ Params: { name: string }; Body: { cmd: 'restart' | 'normal' | 'safe' | 'state'; confirm?: string } }>('/api/devices/:name/command', async (req) => {
+app.post<{ Params: { name: string }; Body: { cmd: 'restart' | 'normal' | 'safe' | 'state' | 'wifi_forget'; confirm?: string } }>('/api/devices/:name/command', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const cmd = req.body.cmd;
-  if (!['restart', 'normal', 'safe', 'state'].includes(cmd)) throw new UserError('Unbekannter Befehl');
+  if (!['restart', 'normal', 'safe', 'state', 'wifi_forget'].includes(cmd)) throw new UserError('Unbekannter Befehl');
   if (!def.sketchyard?.status) throw new UserError('Befehle brauchen den Baustein status');
   // Neustart setzt auch Ausgänge neu → bei geschützten Geräten wie beim Flashen den Namen verlangen
   if (cmd !== 'state' && def.protected && (req.body.confirm ?? '').trim() !== def.name) throw new UserError(`„${def.name}“ ist geschützt – zum Neustarten den Gerätenamen eintippen`);

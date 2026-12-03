@@ -38,6 +38,7 @@ const CMD_TEXT = {
   restart: ['Neustart', 'startet neu (Ausgänge werden dabei neu gesetzt)'],
   normal: ['Normal starten', 'verlässt den Safe-Mode und startet mit dem eigenen Code neu'],
   safe: ['Safe-Mode', 'startet im Safe-Mode (nur Netzwerk, Status, OTA – eigener Code läuft nicht)'],
+  wifi_forget: ['Gespeichertes WLAN löschen', 'vergisst das am Gerät eingegebene WLAN und verbindet sich wieder mit dem aus der Definition (startet dafür neu). Stimmt das nicht, kommt der Notfall-Hotspot'],
 } as const;
 
 /** Befehl an ein Gerät mit Baustein status. Geschützt: Namen eintippen. */

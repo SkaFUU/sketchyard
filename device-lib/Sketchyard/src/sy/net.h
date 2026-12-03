@@ -3,6 +3,9 @@
 // W5500, W5100S, ENC28J60). DHCP, Hostname, Neuverbindung, Neustart nach SY_NET_RESTART_S ohne Link.
 // WLAN mit mehreren Access-Points gleichen Namens: stärksten zuerst, dann einzeln durchprobieren
 // (manche APs lehnen ESP8266 ab – Befund 2026-12-01).
+// WLAN-Notfall (SY_AP_AFTER_S): nach so vielen Sekunden ohne WLAN Hotspot „<gerät>-setup“ mit
+// Passwort SY_AP_PASSWORD und Einrichtungsseite; dort eingegebene Zugangsdaten werden gespeichert
+// (wifisetup.h) und vor den einkompilierten probiert.
 #include "platform.h"
 
 #ifndef SY_NETWORK
@@ -14,6 +17,9 @@
 #endif
 #ifndef SY_NET_RESTART_S
 #define SY_NET_RESTART_S 60
+#endif
+#ifndef SY_IMPROV
+#define SY_IMPROV 0
 #endif
 
 #if SY_NETWORK == 1
@@ -28,7 +34,30 @@
 #ifndef SY_WIFI_PASSWORD
 #define SY_WIFI_PASSWORD ""
 #endif
+#if defined(SY_AP_AFTER_S)
+#define SY_HOTSPOT 1
+#ifndef SY_AP_PASSWORD
+#error "Sketchyard network: Der Hotspot braucht ein Passwort (Secret ap_password, mindestens 8 Zeichen) – ein offener Hotspot ist nicht vorgesehen"
+#endif
+static_assert(sizeof(SY_AP_PASSWORD) >= 9 && sizeof(SY_AP_PASSWORD) <= 64, "Sketchyard network: Hotspot-Passwort (ap_password) muss 8 bis 63 Zeichen haben");
+#if defined(ESP8266)
+#include <ESP8266WebServer.h>
+#else
+#include <WebServer.h>
+#endif
+#include <DNSServer.h>
+#else
+#define SY_HOTSPOT 0
+#endif
+#define SY_WIFI_STORE (SY_HOTSPOT || SY_IMPROV)
+#if SY_WIFI_STORE
+#include "wifisetup.h"
+#endif
 #elif SY_NETWORK == 2
+#define SY_HOTSPOT 0
+#define SY_WIFI_STORE 0
+#undef SY_IMPROV
+#define SY_IMPROV 0  // nur WLAN
 #if !defined(ARDUINO_ARCH_RP2040)
 #error "Sketchyard network: Ethernet gibt es in dieser Version nur für arduino-pico (RP2040/RP2350)"
 #endif
@@ -62,6 +91,7 @@ public:
     host_ = hostname;
     since_ = millis();
 #if SY_NETWORK == 1
+    loadCreds();
     WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
 #if defined(ESP8266) || defined(ESP32)
@@ -89,12 +119,19 @@ public:
 
   /** Bei jedem Durchlauf: Zustand weiterschalten, nie lange warten. */
   void loop() {
+#if SY_HOTSPOT
+    hotspotLoop();
+#endif
     bool up = connected();
     if (up) {
       since_ = millis();
       if (!wasUp_) {
         wasUp_ = true;
+        upAt_ = millis();
         ++connects_;
+#if SY_WIFI_STORE
+        fromStore_ = ci_ < nCreds_ && creds_[ci_].stored;
+#endif
       }
       return;
     }
@@ -105,7 +142,15 @@ public:
       startScan();
 #endif
     }
-#if SY_NET_RESTART_S > 0
+#if SY_HOTSPOT
+    // Mit Hotspot kein schneller Neustart (der würde ihn abschalten): erst nach 30 min ohne WLAN,
+    // und nie, während jemand am Hotspot hängt
+    if (millis() - since_ > 1800000UL && !apClients() && !restartAt_) restartAt_ = millis() | 1;  // gewollter Neustart (Sketchyard)
+    if (apOn_ && apClients()) return;  // jemand richtet ein → nicht suchen (Kanalwechsel stört)
+#if defined(ARDUINO_ARCH_RP2040)
+    if (apOn_) return;  // Pico W: Hotspot und WLAN-Suche nicht gleichzeitig
+#endif
+#elif SY_NET_RESTART_S > 0
     if (millis() - since_ > SY_NET_RESTART_S * 1000UL) restart();
 #endif
 #if SY_NETWORK == 1
@@ -115,6 +160,9 @@ public:
 
   bool connected() {
 #if SY_NETWORK == 1
+#if SY_HOTSPOT && defined(ARDUINO_ARCH_RP2040)
+    if (apOn_) return false;  // Pico W meldet im Hotspot-Betrieb WL_CONNECTED
+#endif
     return WiFi.status() == WL_CONNECTED;
 #else
     return !hwError_ && eth_.connected();
@@ -137,14 +185,139 @@ public:
   bool hardwareError() const { return hwError_; }
   uint32_t connects() const { return connects_; }
 
+  /** Gespeicherte Zugangsdaten vorhanden (Portal/Improv)? */
+  bool hasStored() const {
+#if SY_WIFI_STORE
+    return nCreds_ && creds_[0].stored;
+#else
+    return false;
+#endif
+  }
+  /** Verbunden mit den gespeicherten Zugangsdaten (= WLAN am Gerät geändert)? */
+  bool fromStore() const {
+#if SY_WIFI_STORE
+    return fromStore_ && wasUp_;
+#else
+    return false;
+#endif
+  }
+  bool hotspotOn() const {
+#if SY_HOTSPOT
+    return apOn_;
+#else
+    return false;
+#endif
+  }
+  /** Gespeicherte Zugangsdaten löschen. true = sie waren in Gebrauch (Neustart nötig). */
+  bool forgetStored() {
+#if SY_WIFI_STORE
+    bool used = fromStore();
+    wifiForget();
+    loadCreds();
+    return used;
+#else
+    return false;
+#endif
+  }
+  /** Neue Zugangsdaten speichern (Portal, Improv). false = ungültig oder Speicher fehlt. */
+  bool storeCreds(const char* ssid, const char* pass) {
+#if SY_WIFI_STORE
+    if (!wifiCredOk(ssid, pass) || !wifiSave(ssid, pass)) return false;
+    loadCreds();
+    return true;
+#else
+    (void)ssid;
+    (void)pass;
+    return false;
+#endif
+  }
+  /**
+   * Netze suchen für eine Anzeige (Improv): wartet einen laufenden Hintergrund-Suchlauf ab (ESP32 kann
+   * nicht zwei gleichzeitig). Ergebnis mit WiFi.SSID(i) usw. lesen, danach scanUiDone().
+   */
+  int scanUi() {
+#if SY_NETWORK == 1
+#if defined(ESP8266) || defined(ESP32)
+    if (scanning_) {
+      uint32_t t = millis();
+      while (WiFi.scanComplete() == WIFI_SCAN_RUNNING && millis() - t < 12000UL) {
+        wdtFeed();
+        delay(50);
+      }
+      WiFi.scanDelete();
+      scanning_ = false;
+    }
+#endif
+    wdtFeed();
+    int n = WiFi.scanNetworks();
+    wdtFeed();
+    return n;
+#else
+    return 0;
+#endif
+  }
+  void scanUiDone() {
+#if SY_NETWORK == 1
+#if defined(ESP8266) || defined(ESP32)
+    WiFi.scanDelete();
+#endif
+    if (!connected()) startScan();  // eigene Suche neu beginnen (die abgebrochene fehlt sonst)
+#endif
+  }
+
+  /** Sofort neu verbinden, gespeicherte Zugangsdaten zuerst (Improv). */
+  void retryNow() {
+#if SY_NETWORK == 1
+    ci_ = 0;
+    since_ = millis();
+    wasUp_ = false;
+#if SY_HOTSPOT && defined(ARDUINO_ARCH_RP2040)
+    if (apOn_) apStop();
+#endif
+    startScan();
+#endif
+  }
+  /** Das Portal will neu starten (Sketchyard sichert dann Zählerstände und startet neu). */
+  bool restartWanted() const {
+#if SY_HOTSPOT
+    return restartAt_ && (int32_t)(millis() - restartAt_) >= 0;
+#else
+    return false;
+#endif
+  }
+
 private:
   const char* host_ = "";
-  uint32_t since_ = 0;
+  uint32_t since_ = 0, upAt_ = 0;
   bool wasUp_ = false;
   bool hwError_ = false;
   uint32_t connects_ = 0;
 
 #if SY_NETWORK == 1
+  struct Cred {
+    const char* ssid;
+    const char* pass;
+    bool stored;
+  };
+  Cred creds_[2];
+  uint8_t nCreds_ = 0, ci_ = 0;
+#if SY_WIFI_STORE
+  WifiCred saved_;
+  bool fromStore_ = false;
+#endif
+
+  /** Reihenfolge: gespeichert (Portal/Improv), dann einkompiliert. */
+  void loadCreds() {
+    nCreds_ = 0;
+    ci_ = 0;
+#if SY_WIFI_STORE
+    if (wifiLoad(saved_)) creds_[nCreds_++] = {saved_.ssid, saved_.pass, true};
+#endif
+    creds_[nCreds_++] = {SY_WIFI_SSID, SY_WIFI_PASSWORD, false};
+  }
+  const Cred& cred() const { return creds_[ci_ < nCreds_ ? ci_ : 0]; }
+  void nextCred() { ci_ = (uint8_t)((ci_ + 1) % nCreds_); }
+
   struct Ap {
     uint8_t bssid[6];
     int32_t ch;
@@ -164,7 +337,7 @@ private:
     scanning_ = true;
 #else
     scanning_ = false;  // Pico W: direkt verbinden
-    WiFi.begin(SY_WIFI_SSID, SY_WIFI_PASSWORD);
+    WiFi.begin(cred().ssid, cred().pass);
     tryStart_ = millis();
 #endif
   }
@@ -175,8 +348,11 @@ private:
       int n = WiFi.scanComplete();
       if (n == WIFI_SCAN_RUNNING) return;
       scanning_ = false;
+#if SY_HOTSPOT
+      if (n > 0) takeSeen(n);
+#endif
       for (int i = 0; i < n && nAps_ < 6; i++) {
-        if (WiFi.SSID(i) != SY_WIFI_SSID) continue;
+        if (WiFi.SSID(i) != cred().ssid) continue;
         memcpy(aps_[nAps_].bssid, WiFi.BSSID(i), 6);
         aps_[nAps_].ch = WiFi.channel(i);
         aps_[nAps_].rssi = WiFi.RSSI(i);
@@ -197,7 +373,8 @@ private:
 #else
     if (millis() - tryStart_ > 20000UL) {
       WiFi.disconnect();
-      WiFi.begin(SY_WIFI_SSID, SY_WIFI_PASSWORD);
+      nextCred();
+      WiFi.begin(cred().ssid, cred().pass);
       tryStart_ = millis();
     }
 #endif
@@ -218,14 +395,231 @@ private:
     cur_++;
     tryStart_ = millis();
     if (cur_ < nAps_) {
-      WiFi.begin(SY_WIFI_SSID, SY_WIFI_PASSWORD, aps_[cur_].ch, aps_[cur_].bssid);
+      WiFi.begin(cred().ssid, cred().pass, aps_[cur_].ch, aps_[cur_].bssid);
       txLimit();
     } else if (nAps_ == 0 && cur_ == 0) {
-      WiFi.begin(SY_WIFI_SSID, SY_WIFI_PASSWORD);  // nicht gefunden (versteckt?) → normal versuchen
+      WiFi.begin(cred().ssid, cred().pass);  // nicht gefunden (versteckt?) → normal versuchen
       txLimit();
     } else {
-      startScan();  // alle durch → neu suchen
+      nextCred();   // alle APs dieser Zugangsdaten durch → nächste Zugangsdaten
+      startScan();  // neu suchen
     }
+  }
+#endif
+
+#if SY_HOTSPOT
+  // ---------- Hotspot mit Einrichtungsseite ----------
+#if defined(ESP8266)
+  ESP8266WebServer web_{80};
+#else
+  WebServer web_{80};
+#endif
+  DNSServer dns_;
+  bool apOn_ = false;
+  uint32_t apAt_ = 0, apOffAt_ = 0, apClientAt_ = 0, restartAt_ = 0;
+  char apName_[33] = "";
+  struct Seen {
+    char ssid[33];
+    int8_t rssi;
+    bool open;
+  };
+  Seen seen_[12];
+  uint8_t nSeen_ = 0;
+  char msg_[96] = "";
+
+  uint8_t apClients() {
+    if (!apOn_) return 0;
+    uint8_t n = WiFi.softAPgetStationNum();
+    if (n) apClientAt_ = millis();
+    return n;
+  }
+
+  void hotspotLoop() {
+    bool up = connected();
+    if (apOn_) {
+      dns_.processNextRequest();
+      web_.handleClient();
+      if (up && wasUp_ && millis() - upAt_ > 60000UL) apStop();  // WLAN wieder da → Hotspot nach 1 min aus
+#if defined(ARDUINO_ARCH_RP2040)
+      // Pico W kann nicht gleichzeitig suchen: ohne Besucher alle 5 min eine Minute lang das WLAN probieren
+      else if (!up && !apClients() && millis() - apClientAt_ > 300000UL && millis() - apAt_ > 300000UL) apStop();
+#endif
+      return;
+    }
+    if (up || restartAt_) return;
+    if (millis() - since_ < (uint32_t)(SY_AP_AFTER_S) * 1000UL) return;
+#if defined(ARDUINO_ARCH_RP2040)
+    if (apOffAt_ && millis() - apOffAt_ < 60000UL) return;
+#endif
+    apStart();
+  }
+
+  void apStart() {
+    snprintf(apName_, sizeof(apName_), "%s-setup", host_);
+#if defined(ARDUINO_ARCH_RP2040)
+    scanSync();  // vorher: im Hotspot-Betrieb kann der Pico W nicht suchen
+    WiFi.disconnect();
+    WiFi.mode(WIFI_AP);
+#else
+    WiFi.mode(WIFI_AP_STA);
+#endif
+    if (!WiFi.softAP(apName_, SY_AP_PASSWORD)) {
+      Serial.printf("[W] Hotspot %s ließ sich nicht starten\n", apName_);
+#if defined(ARDUINO_ARCH_RP2040)
+      WiFi.mode(WIFI_STA);
+      startScan();
+#endif
+      apOffAt_ = millis();
+      since_ = millis();  // in SY_AP_AFTER_S wieder versuchen
+      return;
+    }
+    apOn_ = true;
+    apAt_ = apClientAt_ = millis();
+    IPAddress ip = WiFi.softAPIP();
+    dns_.start(53, "*", ip);  // jede Adresse → diese Seite (Handy öffnet sie von selbst)
+    web_.on("/", HTTP_GET, [this]() { page(); });
+    web_.on("/scan", HTTP_GET, [this]() {
+      scanSync();
+      redirect();
+    });
+    web_.on("/save", HTTP_POST, [this]() { save(); });
+    web_.onNotFound([this]() { redirect(); });
+    web_.begin();
+    Serial.printf("[W] Kein WLAN seit %lu s – Hotspot %s an, Einrichtung unter http://%s/\n", (unsigned long)((millis() - since_) / 1000), apName_,
+                  ip.toString().c_str());
+  }
+
+  void apStop() {
+    web_.stop();
+    dns_.stop();
+    WiFi.softAPdisconnect(true);
+    apOn_ = false;
+    apOffAt_ = millis();
+    WiFi.mode(WIFI_STA);
+    Serial.println(F("[I] Hotspot aus"));
+    if (!connected()) {
+      since_ = millis() - (uint32_t)(SY_AP_AFTER_S) * 1000UL;  // nach der Pause gleich wieder Hotspot
+      startScan();
+    }
+  }
+
+  void takeSeen(int n) {
+    nSeen_ = 0;
+    for (int i = 0; i < n && nSeen_ < 12; i++) {
+      String s = WiFi.SSID(i);
+      if (!s.length() || s.length() > 32) continue;
+      int8_t r = (int8_t)constrain(WiFi.RSSI(i), -127, 0);
+      int k = 0;
+      while (k < nSeen_ && strcmp(seen_[k].ssid, s.c_str())) k++;
+      if (k < nSeen_) {  // gleicher Name, mehrere APs: stärksten merken
+        if (r > seen_[k].rssi) seen_[k].rssi = r;
+        continue;
+      }
+      strncpy(seen_[nSeen_].ssid, s.c_str(), 32);
+      seen_[nSeen_].ssid[32] = 0;
+      seen_[nSeen_].rssi = r;
+#if defined(ESP8266)
+      seen_[nSeen_].open = WiFi.encryptionType(i) == ENC_TYPE_NONE;
+#elif defined(ESP32)
+      seen_[nSeen_].open = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+#else
+      seen_[nSeen_].open = WiFi.encryptionType(i) == ENC_TYPE_NONE;
+#endif
+      nSeen_++;
+    }
+    for (int a = 0; a < nSeen_; a++)  // stärkstes zuerst
+      for (int b = a + 1; b < nSeen_; b++)
+        if (seen_[b].rssi > seen_[a].rssi) {
+          Seen t = seen_[a];
+          seen_[a] = seen_[b];
+          seen_[b] = t;
+        }
+  }
+
+  void scanSync() {
+#if defined(ESP8266) || defined(ESP32)
+    if (scanning_) return;  // läuft schon, Ergebnis kommt über wifiStep
+#endif
+    wdtFeed();
+    int n = WiFi.scanNetworks();
+    wdtFeed();
+    if (n > 0) takeSeen(n);
+#if defined(ESP8266) || defined(ESP32)
+    WiFi.scanDelete();
+#endif
+  }
+
+  void redirect() {
+    web_.sendHeader(F("Location"), String(F("http://")) + WiFi.softAPIP().toString() + F("/"), true);
+    web_.send(302, F("text/plain"), "");
+  }
+
+  void page() {
+    String h;
+    h.reserve(2600);
+    h += F("<!DOCTYPE html><html lang=de><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>");
+    htmlEsc(h, host_);
+    h += F(" – WLAN</title><style>body{font-family:sans-serif;max-width:28em;margin:1em auto;padding:0 1em;color:#222}"
+           "label.n{display:flex;justify-content:space-between;padding:.6em;border:1px solid #ccc;border-radius:6px;margin:.3em 0}"
+           "input[type=text],input[type=password]{width:100%;box-sizing:border-box;padding:.6em;font-size:1em;margin:.3em 0}"
+           "button{width:100%;padding:.8em;font-size:1em;margin-top:.8em;background:#1565c0;color:#fff;border:0;border-radius:6px}"
+           ".m{background:#fff3cd;padding:.6em;border-radius:6px}small{color:#666}</style></head><body><h2>");
+    htmlEsc(h, host_);
+    h += F("</h2>");
+    if (msg_[0]) {
+      h += F("<p class=m>");
+      htmlEsc(h, msg_);
+      h += F("</p>");
+    }
+    h += F("<p>Das Gerät erreicht sein WLAN nicht. Wähle das Netz und gib das Passwort ein.</p><form method=post action=/save>");
+    for (uint8_t i = 0; i < nSeen_; i++) {
+      h += F("<label class=n><span><input type=radio name=s value=\"");
+      htmlEsc(h, seen_[i].ssid);
+      h += F("\"> ");
+      htmlEsc(h, seen_[i].ssid);
+      h += seen_[i].open ? F(" <small>(offen)</small>") : F("");
+      h += F("</span><small>");
+      h += constrain(2 * (seen_[i].rssi + 100), 0, 100);
+      h += F(" %</small></label>");
+    }
+    h += F("<label class=n><span><input type=radio name=s value=\"\"> anderes Netz:</span></label>"
+           "<input type=text name=o maxlength=32 placeholder='WLAN-Name' autocapitalize=off>"
+           "<input type=password name=p maxlength=63 placeholder='Passwort' autocomplete=off>"
+           "<button>Speichern und neu starten</button></form><p><a href=/scan>Neu suchen</a></p><p><small>Gespeichert: ");
+    if (hasStored()) {
+      htmlEsc(h, creds_[0].ssid);  // nur der Name, nie das Passwort
+    } else {
+      h += F("–");
+    }
+    h += F("</small></p></body></html>");
+    web_.send(200, F("text/html; charset=utf-8"), h);
+  }
+
+  void save() {
+    String s = web_.arg("s");
+    if (!s.length()) s = web_.arg("o");
+    String p = web_.arg("p");
+    if (!wifiCredOk(s.c_str(), p.c_str())) {
+      strncpy(msg_, "Bitte ein Netz wählen; das Passwort hat 8 bis 63 Zeichen (offenes Netz: leer).", sizeof(msg_) - 1);
+      redirect();
+      return;
+    }
+    if (!storeCreds(s.c_str(), p.c_str())) {
+      strncpy(msg_, "Speichern ging nicht (kein Dateisystem auf dem Gerät?).", sizeof(msg_) - 1);
+      redirect();
+      return;
+    }
+    p = String();
+    String h;
+    h.reserve(400);
+    h += F("<!DOCTYPE html><html lang=de><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'></head>"
+           "<body style='font-family:sans-serif;max-width:28em;margin:1em auto;padding:0 1em'><h2>Gespeichert</h2><p>Das Gerät startet neu und verbindet sich mit „");
+    htmlEsc(h, s.c_str());
+    h += F("“. Klappt es, geht dieser Hotspot aus; sonst kommt er nach ein paar Minuten wieder.</p></body></html>");
+    web_.send(200, F("text/html; charset=utf-8"), h);
+    Serial.printf("[W] WLAN „%s“ am Gerät gespeichert – Neustart\n", s.c_str());
+    restartAt_ = millis() + 1500;  // Seite noch ausliefern
+    if (!restartAt_) restartAt_ = 1;
   }
 #endif
 #else

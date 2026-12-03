@@ -31,6 +31,8 @@ export interface WebFlashPlan {
   /** Hinweise, die der Anwender bestätigen muss (z. B. Pico ohne Dateisystem → danach kein OTA) */
   warnings: string[];
   protected: boolean;
+  /** Firmware hört auf Improv-Serial (Option network.improv) → nach dem Flashen „WLAN einrichten“ */
+  improv: boolean;
 }
 
 /** ESP-IDF-Partitionstabelle lesen (32-Byte-Einträge, Magic 0xAA50). Exportiert für Tests. */
@@ -60,7 +62,7 @@ export async function planWebFlash(device: string, fwId?: string): Promise<WebFl
   const has = (f: string) => fw.files.includes(f);
   const info = await uploadInfo(def).catch(() => ({ mcu: '', protocol: '', speed: undefined, maxSize: undefined }));
   const [packager, arch] = def.board.fqbn.split(':');
-  const plan: WebFlashPlan = { device, firmware: { id: fw.id, version: fw.version }, kind: 'esp32', mcu: info.mcu, files: [], erase: [], warnings: [], protected: !!def.protected };
+  const plan: WebFlashPlan = { device, firmware: { id: fw.id, version: fw.version }, kind: 'esp32', mcu: info.mcu, files: [], erase: [], warnings: [], protected: !!def.protected, improv: def.sketchyard?.network?.type === 'wifi' && !!def.sketchyard.network.improv };
 
   if (arch === 'esp32') {
     plan.kind = 'esp32';
