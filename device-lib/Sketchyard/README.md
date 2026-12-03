@@ -31,7 +31,7 @@ void loop() {
 | Block | What it does |
 |---|---|
 | network (`SY_NETWORK` 1 = WLAN, 2 = Ethernet) | DHCP, hostname = device name, reconnect; WLAN with several access points: strongest first, then one by one; restart after `SY_NET_RESTART_S` (60 s) without network |
-| ota (`SY_OTA`) | ArduinoOTA with the device password; first `SY_OTA_WINDOW_S` (30 s) after start only network + OTA, so you can flash even if your code hangs; watchdog `SY_WDT_S` (8 s), fed during uploads; **safe mode** after `SY_SAFE_BOOTS` (3) failed starts in a row: your `setup()`/`loop()` don't run, network/status/OTA do. Leave it with new firmware or the command `normal`. ESP32: new firmware is confirmed only after 60 s stable, otherwise the bootloader returns to the previous one |
+| ota (`SY_OTA`) | ArduinoOTA with the device password; first `SY_OTA_WINDOW_S` (30 s) after start only network + OTA, so you can flash even if your code hangs; watchdog `SY_WDT_S` (8 s), fed during uploads; **safe mode** after `SY_SAFE_BOOTS` (3) failed starts in a row: your `setup()`/`loop()` don't run, network/status/OTA do. Leave it with new firmware (USB or OTA – also safe mode by command `safe`) or the command `normal`. ESP32: new firmware is confirmed only after 60 s stable, otherwise the bootloader returns to the previous one |
 | status (`SY_STATUS`) | `sketchyard/<id>/dev/state` (retained JSON: version, uptime, IP, reset reason with location, safe mode, boots, longest loop, RSSI, heap), availability `…/dev/avail` (last will), commands on `…/dev/cmd`: `restart`, `normal`, `safe`, `state` |
 | logs (`SY_LOGS`) | `node.log(level, fmt, …)` → Serial and `…/dev/log` (`L|seconds|text`), ring buffer until MQTT is up, max 10 lines/s |
 | ha (`SY_HA`) | Home Assistant entities from your sketch via MQTT discovery – see below |
@@ -160,7 +160,7 @@ void loop() {
 | button | `SyButton` | + `clicked()` `doubleClicked()` `longPressed()` `isLong()` | event (button) |
 | output / relay | `SyOutput` / `SyRelay` | `on()` `off()` `toggle()` `set(b)` `isOn()` `onTime()` | switch |
 | pwm | `SyPwm` | `set(0…100)` `on()` `off()` `value()` | number or light |
-| analog | `SyAnalog` | `value()` (scaled, filtered) `raw()` | sensor |
+| analog | `SyAnalog` | `value()` (scaled, filtered) `raw()` `setScale(rawMin, rawMax, min, max)` (calibration at runtime) | sensor |
 | pulse | `SyPulse` | `total()` `count()` `perHour()` `setTotal(x)` `restoredFrom()` | sensor, total_increasing |
 | ds18b20 | `SyDS18B20` | `temperature()` `ok()` `romText()` | sensor (°C) |
 | dht22 | `SyDHT22` | `temperature()` `humidity()` `ok()` | 2 sensors |
@@ -171,10 +171,20 @@ void loop() {
 **Pulse counter** keeps its count across restart, crash, OTA update and power loss (`keep`, on by
 default): every change goes to reset-proof RAM (ESP32 RTC, ESP8266 RTC user memory, RP2040
 uninitialized RAM), and to flash every `save_min` minutes (default 10, only when changed) and
-before OTA and restart (ESP32 NVS; ESP8266/RP2040 LittleFS file `/sy/…`, the file system is never
-formatted by Sketchyard). After a power loss at most the pulses of the last `save_min` minutes are
-missing. RAM values only count for the same firmware (`SY_FW_ID`, set by the app per build); after
-an update the count comes from flash, saved right before the OTA update.
+before OTA and restart (ESP32 NVS; ESP8266/RP2040 LittleFS file `/sy/…`). After a power loss at
+most the pulses of the last `save_min` minutes are missing. RAM values only count for the same
+firmware (`SY_FW_ID`, set by the app per build); after an update the count comes from flash, saved
+right before the OTA update.
+
+LittleFS: Sketchyard formats only an **unused** area (first two blocks all `0xFF`, e.g. a new
+board) and logs „Dateisystem fuer Zaehlerstaende angelegt“. An existing file system and your files
+stay untouched; if the area holds anything else (SPIFFS, foreign data) or the board has no file
+system (flash option without FS), nothing is formatted and `node.begin()` logs a warning – the
+count then survives only restarts, not updates or power loss. RP2350 (Pico 2): the reset-proof RAM
+does not survive a reboot (core places it at the start of RAM) – restart and OTA are fine (saved
+before), after a crash/watchdog reset the count comes from the last flash save – up to `save_min`
+minutes of pulses can be missing. For important counters on a Pico 2 set a smaller `save_min`
+(e.g. 2; see flash wear below).
 
 Flash wear: at most one write per `save_min` (144 per day at 10 min, independent of the pulse
 rate). ESP32 NVS (20 KB) ≈ 85 erase cycles per page and year; LittleFS 1 MB ≈ 400 per block and

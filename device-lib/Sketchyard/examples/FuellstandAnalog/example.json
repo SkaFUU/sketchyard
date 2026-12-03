@@ -1,0 +1,12 @@
+{
+  "title": "Füllstand analog mit Kalibrierung",
+  "category": "Sensoren",
+  "description": "Analogsensor (Drucksensor, Potentiometer, 4–20 mA über Widerstand) als Füllstand in %. Kalibrieren per Knopf in HA: „Jetzt leer“ / „Jetzt voll“ – bleibt über Neustart.",
+  "hardware": ["Analogsensor 0–3,3 V an FUELLSTAND (ESP8266: A0, je nach Board 0–1 V oder 0–3,2 V)", "4–20 mA: Widerstand 150 Ω nach GND, Spannung daran messen"],
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 64,
+  "io": [
+    { "name": "FUELLSTAND", "type": "analog", "pin": { "esp32": 32, "esp32c3": 1, "esp8266": 17, "rp2040": 26 }, "filter": 0.8, "interval_ms": 500, "unit": "%", "precision": 0, "ha": true, "label": "Füllstand", "icon": "mdi:car-coolant-level" }
+  ]
+}

@@ -5,7 +5,7 @@ import { KEEP_FIRMWARE, P } from './config.js';
 import { cli } from './cli.js';
 import { hexToBin } from './httpota.js';
 import { blockDefines, bundledVersion, ensureLibrary, hasBlocks } from './blocks.js';
-import { ioForBuild, missingIoLibs } from './iotable.js';
+import { ioForBuild, missingIoLibs, projectSources } from './iotable.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
@@ -153,6 +153,16 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
     libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
     extra.SY_OTA = 0;
     ctx?.log(`Pin-Tabelle ohne Bausteine: io.begin() in setup() und io.loop() in loop() aufrufen (Bibliothek ${id})`);
+  } else if (!(def.libraries ?? []).some((l) => typeof l === 'object' && 'local' in l && /^Sketchyard@/.test(l.local))) {
+    // Ohne Bausteine, aber der Code bindet Teile der Geräte-Bibliothek ein (SketchyardHA.h auf dem
+    // Mega, SketchyardPLC.h …) → Bibliothek in der mitgelieferten Version dazu
+    const inc = /#\s*include\s*[<"](Sketchyard\w*\.h)[>"]/.exec((await projectSources(def.project)).join('\n'));
+    if (inc) {
+      const id = await ensureLibrary(String(def.sketchyard?.version ?? (await bundledVersion())));
+      libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
+      extra.SY_OTA = 0;
+      ctx?.log(`Geräte-Bibliothek ohne Bausteine (${inc[1]}): ${id}`);
+    }
   }
   // Sensoren der Pin-Tabelle: fehlende Bibliotheken (Definition von Hand geändert) für diesen Build dazu
   const ioMiss = missingIoLibs(def);
@@ -161,9 +171,10 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
     ctx?.log(`Pin-Tabelle: Sensor-Bibliotheken ergänzt (nur für diesen Build, beim Speichern der Tabelle werden sie eingetragen): ${ioMiss.join(', ')}`);
   }
   const libs = await resolveLibs(libDef, ctx);
-  // Impulszähler: Kennung der Firmware für den Reset-festen RAM (nach einem Update gilt der Flash).
+  // Kennung der Firmware: Reset-fester RAM (Zähler, Safe-Mode-Merker) gilt nur für dieselbe Firmware –
+  // nach einem Update kommen Zähler aus dem Flash, ein Safe-Mode-Befehl ist vergessen.
   // Fester Hash über alles, was die Firmware bestimmt – gleiche Quellen = gleiche Kennung, kein Neubau.
-  if ((def.io ?? []).some((i) => i.type === 'pulse' && i.keep !== false)) extra.SY_FW_ID = await firmwareId(sketch, [def.board.core, fqbnFull(def), io.header, JSON.stringify(defines), JSON.stringify(extra), ...libs.map((l) => l.line)]);
+  if (libs.some((l) => /^local: Sketchyard@/.test(l.label))) extra.SY_FW_ID = await firmwareId(sketch, [def.board.core, fqbnFull(def), io.header, JSON.stringify(defines), JSON.stringify(extra), ...libs.map((l) => l.line)]);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
   await writeIfChanged(path.join(sketch, 'sketchyard_io.h'), io.header || '// Keine Pin-Tabelle\n#pragma once\n');
   await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }, !!io.header));

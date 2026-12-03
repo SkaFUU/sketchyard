@@ -12,6 +12,10 @@
     boards: string[];
     blocks: string[];
     files: string[];
+    /** nur diese Boards (FQBN-Anfang) */
+    only?: string[];
+    /** bringt eine Pin-Tabelle mit (Pins passend zum Board) */
+    io?: unknown[];
   }
 
   let { selected = $bindable(''), fqbn = '' }: { selected?: string; fqbn?: string } = $props();
@@ -28,7 +32,8 @@
     if (!m) return '';
     return m[1] === 'esp32' || m[1] === 'esp8266' || m[1] === 'rp2040' ? m[1] : m[2] === 'avr' ? 'avr' : 'andere';
   });
-  const fits = (e: Example) => !family || e.boards.includes(family);
+  const fits = (e: Example) => !family || (e.boards.includes(family) && (!e.only?.length || e.only.some((o) => fqbn === o || fqbn.startsWith(`${o}:`))));
+  const ONLY_NAMES: Record<string, string> = { 'arduino:avr:mega': 'Mega 2560' };
   const cats = $derived([...new Set(list.map((e) => e.category))]);
   const shown = $derived(list.filter((e) => (!cat || e.category === cat) && fits(e)));
   const hidden = $derived(list.filter((e) => (!cat || e.category === cat) && !fits(e)).length);
@@ -83,7 +88,12 @@
           <span class="small"><span class="muted">Braucht:</span> {e.hardware.join(' · ')}</span>
           <span class="tags">
             <span class="tag">{e.category}</span>
-            {#each e.boards as b (b)}<span class="tag board">{BOARD_NAMES[b] ?? b}</span>{/each}
+            {#if e.only?.length}
+              {#each e.only as o (o)}<span class="tag board">{ONLY_NAMES[o] ?? o}</span>{/each}
+            {:else}
+              {#each e.boards as b (b)}<span class="tag board">{BOARD_NAMES[b] ?? b}</span>{/each}
+            {/if}
+            {#if e.io?.length}<span class="tag" title="Pins stehen danach in der Pin-Tabelle (Gerät → E/A), passend zum Board">Pin-Tabelle</span>{/if}
             {#if e.blocks.includes('ha')}<span class="tag ha">Home Assistant</span>{/if}
           </span>
         </span>

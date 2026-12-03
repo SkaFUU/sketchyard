@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { boardFamily, copyExample, exampleBoardProblem, exampleFile, getExample, listExamples } from '../src/examples.js';
+import { boardFamily, copyExample, exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples } from '../src/examples.js';
+import { boardPins, checkIo, validateIo } from '../src/io.js';
 
 test('Galerie: alle Beispiele mit example.json, vollständig beschrieben', async () => {
   const list = await listExamples();
@@ -32,8 +33,41 @@ test('Galerie: Board-Familie und Board-Prüfung', async () => {
   assert.match(exampleBoardProblem(e, 'arduino:avr:mega') ?? '', /nicht auf diesem Board/);
 });
 
+test('Galerie: Pin-Tabelle des Beispiels je Pin-Familie, gültig für jede Familie', async () => {
+  const fams: Record<string, string[]> = { esp32: ['esp32', 'esp32c3'], esp8266: ['esp8266'], rp2040: ['rp2040', 'rp2350'] };
+  for (const e of await listExamples()) {
+    if (!e.io) continue;
+    for (const b of e.boards)
+      for (const f of fams[b] ?? []) {
+        const items = exampleIo(e, f);
+        assert.ok(items, `${e.id}: keine Pins für ${f}`);
+        assert.doesNotThrow(() => validateIo(items, ['FW_VERSION']), `${e.id} (${f})`);
+        // gegen das Board geprüft: keine Fehler, keine Hinweise
+        const board = boardPins(f, 'x');
+        assert.ok(board, `Pin-Daten für ${f}`);
+        const iss = checkIo(items!, { board, wifi: f !== 'rp2040' && f !== 'rp2350', ha: true, buses: new Set<string>() } as never);
+        assert.deepEqual(iss, [], `${e.id} (${f}): ${iss.map((i) => i.text).join(' · ')}`);
+      }
+  }
+  const r = await getExample('RelaisHA');
+  assert.equal(exampleIo(r, 'esp32c3')![0].pin, 4);
+  assert.equal(exampleIo(r, 'rp2350')![0].pin, 6, 'rp2350 nimmt die Pins von rp2040');
+  assert.equal(exampleIo(r, 'avr'), null);
+  const k = await getExample('KlimaSensoren');
+  assert.equal(exampleIo(k, 'esp8266')!.find((i) => i.name === 'KELLER')!.pin2, 5);
+});
+
+test('Galerie: Beispiel nur für bestimmte Boards, mit Bibliotheken', async () => {
+  const m = await getExample('MegaEthernet');
+  assert.equal(exampleBoardProblem(m, 'arduino:avr:mega'), null);
+  assert.equal(exampleBoardProblem(m, 'arduino:avr:mega:cpu=atmega2560'), null);
+  assert.match(exampleBoardProblem(m, 'arduino:avr:uno') ?? '', /braucht arduino:avr:mega/);
+  assert.match(exampleBoardProblem(m, 'esp32:esp32:esp32') ?? '', /nicht auf diesem Board/);
+  assert.deepEqual(m.libraries, ['Ethernet@2.0.2']);
+});
+
 test('Galerie: Dateivorschau nur für Dateien des Beispiels', async () => {
-  assert.match(await exampleFile('RelaisHA', 'src/ausgang.h'), /class Ausgang/);
+  assert.match(await exampleFile('RolloHA', 'src/ausgang.h'), /class Ausgang/);
   await assert.rejects(exampleFile('RelaisHA', '../AllesDemo/AllesDemo.ino'), /gehört nicht/);
   await assert.rejects(exampleFile('RelaisHA', 'example.json'), /gehört nicht/);
   await assert.rejects(getExample('../x'), /gibt es nicht/);

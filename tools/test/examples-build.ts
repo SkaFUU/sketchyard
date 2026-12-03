@@ -30,6 +30,7 @@ const BOARDS: Board[] = [
   { family: 'esp32', label: 'ESP32-C3', core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32c3', options: {} },
   { family: 'esp8266', label: 'ESP8266', core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:nodemcuv2', options: {} },
   { family: 'rp2040', label: 'Pico 2 W5500', core: 'rp2040:rp2040@5.6.1', fqbn: 'rp2040:rp2040:wiznet_5500_evb_pico2', options: { flash: '2097152_1048576' } },
+  { family: 'avr', label: 'Mega 2560', core: 'arduino:avr@1.8.6', fqbn: 'arduino:avr:mega', options: { cpu: 'atmega2560' } },
   ...(VOLL
     ? [
         { family: 'esp32', label: 'ESP32', core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32', options: {} },

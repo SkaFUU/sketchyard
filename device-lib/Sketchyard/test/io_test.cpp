@@ -237,6 +237,16 @@ static void testAnalog() {
   CHECK(f.value() == 50.0f);
   tick(10);
   CHECK(f.value() == 75.0f);
+  // Kalibrierung zur Laufzeit: leer = 1000, voll = 3000 → 0–100 %
+  fresh();
+  SyAnalog k(28, 0, 4095, 0, 4095, 0, 10);
+  fakePins[28].adc = 2000;
+  sy::ioBeginAll();
+  k.setScale(1000, 3000, 0, 100);
+  CHECK(k.value() == 50.0f);  // sofort umgerechnet, nicht erst nach dem nächsten Messen
+  fakePins[28].adc = 3000;
+  tick(10);
+  CHECK(k.value() == 100.0f);
 }
 
 static void testPulse() {

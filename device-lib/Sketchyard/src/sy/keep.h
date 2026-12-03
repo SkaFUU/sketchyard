@@ -5,7 +5,9 @@
 //     Stromausfall und nur für dieselbe Firmware: die Prüfsumme enthält Schlüssel, Wert und die
 //     Firmware-Kennung SY_FW_ID (zufälliger Inhalt nach dem Einschalten oder ein Update → Flash).
 //  2. Flash: ESP32 NVS (Preferences, Namensraum "sy"), ESP8266/RP2040 LittleFS-Datei /sy/<id>.
-//     LittleFS wird NIE formatiert – fehlt das Dateisystem, gibt es nur Stufe 1.
+//     Formatiert wird nur ein unbenutzter Bereich (alles 0xFF, neues Board). Liegt dort etwas
+//     anderes (SPIFFS, fremde Daten) oder hat das Board kein Dateisystem, gibt es nur Stufe 1 –
+//     dann warnt node.begin() im Log.
 // Schlüssel: Hash des Namens. Höchstens KEEP_SLOTS Werte.
 #include <Arduino.h>
 #if defined(ESP32)
@@ -16,8 +18,11 @@ extern "C" {
 #include <user_interface.h>
 }
 #include <LittleFS.h>
+#include <flash_hal.h>
 #elif defined(ARDUINO_ARCH_RP2040)
 #include <LittleFS.h>
+extern uint8_t _FS_start;  // Dateisystem-Bereich (Linker-Skript des Cores)
+extern uint8_t _FS_end;
 #endif
 
 namespace sy {
@@ -130,17 +135,50 @@ inline bool keepFlashSet(uint32_t tag, uint32_t v) {
   return ok;
 }
 #else
+/**
+ * Ist der Dateisystem-Bereich unbenutzt (die ersten beiden Blöcke alle 0xFF, wie nach dem Löschen)? Nur dann
+ * darf Sketchyard formatieren – es geht nichts verloren. Ein fremdes Dateisystem (SPIFFS, Daten des
+ * Anwenders) bleibt unangetastet.
+ */
+inline bool keepFsBlank() {
+#if defined(ESP8266)
+  // die beiden ersten Blöcke (Superblock und Kopie; Blockgröße je nach Layout 4 oder 8 KB)
+  const uint32_t len = 2 * FS_PHYS_BLOCK;
+  if (FS_PHYS_SIZE < len) return false;
+  uint32_t buf[64];
+  for (uint32_t off = 0; off < len; off += sizeof(buf)) {
+    if (flash_hal_read(FS_PHYS_ADDR + off, sizeof(buf), reinterpret_cast<uint8_t*>(buf)) != FLASH_HAL_OK) return false;
+    for (uint32_t w : buf)
+      if (w != 0xFFFFFFFFu) return false;
+  }
+  return true;
+#else
+  if (&_FS_end - &_FS_start < 8192) return false;
+  const uint32_t* p = reinterpret_cast<const uint32_t*>(&_FS_start);  // im Adressraum eingeblendet (XIP)
+  for (uint32_t i = 0; i < 8192 / 4; i++)
+    if (p[i] != 0xFFFFFFFFu) return false;
+  return true;
+#endif
+}
+/** 0 = kein Dateisystem, 1 = eingehängt, 2 = leerer Bereich, eben formatiert */
+inline int8_t& keepFsState() {
+  static int8_t s = -1;
+  return s;
+}
 inline bool keepFs() {
-  static int8_t up = -1;
+  int8_t& up = keepFsState();
   if (up < 0) {
 #if defined(ESP8266)
     LittleFSConfig cfg;
-    cfg.setAutoFormat(false);  // nie formatieren – Daten des Anwenders bleiben
+    cfg.setAutoFormat(false);  // nie fremde Daten formatieren – Daten des Anwenders bleiben
     LittleFS.setConfig(cfg);
 #else
     LittleFS.setConfig(LittleFSConfig(false));
 #endif
     up = LittleFS.begin() ? 1 : 0;
+    // Neues Board: Bereich noch nie benutzt → formatieren ist verlustfrei (sonst gäbe es nur den
+    // RAM, und der gilt nach einem Update nicht)
+    if (!up && keepFsBlank() && LittleFS.format()) up = LittleFS.begin() ? 2 : 0;
     // Standard wiederherstellen: OTA beim Pico (Updater) und eigener Code dürfen wie bisher
     // selbst formatieren – nur Sketchyard tut es nie.
 #if defined(ESP8266)

@@ -57,7 +57,8 @@ public:
       ok_ = false;
       t_ = h_ = p_ = NAN;
 #if SY_HA
-      for (HaSensor* s : {haT_, haH_, haP_})
+      HaSensor* const all[] = {haT_, haH_, haP_};
+      for (HaSensor* s : all)
         if (s) s->setAvailability(false);
 #endif
     }
@@ -92,6 +93,9 @@ private:
     s.setUnit(unit);
     s.setStateClass("measurement");
     s.setPrecision(prec);
+    // Eigene Verfügbarkeit schon in der Discovery – sonst kennt HA sie nicht und zeigt bei einem
+    // fehlenden Fühler den letzten Wert statt „nicht verfügbar“
+    s.setAvailability(true);
     return s;
   }
   void report(HaSensor* s, float v) {

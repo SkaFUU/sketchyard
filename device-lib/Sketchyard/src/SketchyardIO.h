@@ -543,6 +543,14 @@ public:
   void setPrecision(int8_t p) { prec_ = p; }
   /** Höchstens alle s Sekunden an HA melden (Standard 10). */
   void setReportInterval(uint16_t s) { reportS_ = s; }
+  /** Skalierung zur Laufzeit ändern (Kalibrierung, z. B. aus HA-Zahlen). Der Filter läuft weiter. */
+  void setScale(float inMin, float inMax, float outMin, float outMax) {
+    inMin_ = inMin;
+    inMax_ = inMax;
+    outMin_ = outMin;
+    outMax_ = outMax;
+    val_ = scaled(raw_);
+  }
 
 #if SY_HA
   void attach(HaSensor& s) { sens_ = &s; }

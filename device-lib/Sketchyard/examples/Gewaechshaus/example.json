@@ -1,0 +1,15 @@
+{
+  "title": "Zwei Gewächshäuser (Unter-Geräte in HA)",
+  "category": "Home Assistant",
+  "description": "Ein Board, in HA zwei Geräte „Gewächshaus Nord/Süd“ (via_device) mit je Temperatur, Fensterantrieb und Sollwert. Zeigt, wie man Entitäten der Pin-Tabelle Unter-Geräten zuordnet.",
+  "hardware": ["zwei DS18B20 an einem Pin (NORD_TEMP/SUED_TEMP), 4,7 kΩ nach 3,3 V", "zwei Relais für die Fensterantriebe an NORD_FENSTER/SUED_FENSTER"],
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 45,
+  "io": [
+    { "name": "NORD_TEMP", "type": "ds18b20", "pin": { "esp32": 4, "esp32c3": 3, "esp8266": 14, "rp2040": 2 }, "index": 0, "label": "Temperatur", "ha": true },
+    { "name": "SUED_TEMP", "type": "ds18b20", "pin": { "esp32": 4, "esp32c3": 3, "esp8266": 14, "rp2040": 2 }, "index": 1, "label": "Temperatur", "ha": true },
+    { "name": "NORD_FENSTER", "type": "relay", "pin": { "esp32": 26, "esp32c3": 4, "esp8266": 13, "rp2040": 6 }, "active": "low", "start": "off", "ha": true, "label": "Fenster", "icon": "mdi:window-open-variant" },
+    { "name": "SUED_FENSTER", "type": "relay", "pin": { "esp32": 25, "esp32c3": 5, "esp8266": 12, "rp2040": 7 }, "active": "low", "start": "off", "ha": true, "label": "Fenster", "icon": "mdi:window-open-variant" }
+  ]
+}

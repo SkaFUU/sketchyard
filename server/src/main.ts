@@ -21,11 +21,11 @@ import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
 import { blocksSupported, bundledVersion, defaultBlocks, hasBlocks } from './blocks.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
-import type { IoItem } from './io.js';
+import { ioLibs, validateIo, type IoItem } from './io.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
-import { exampleBoardProblem, exampleFile, getExample, listExamples } from './examples.js';
+import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples } from './examples.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Hintergrundfehler:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -297,9 +297,19 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     }
     const withLib = blocksSupported(b.fqbn) && tpl !== 'empty';
     const newProject = b.newProject && !(await store.listProjects()).includes(b.project);
-    if (newProject) await createProjectFrom(b.project, tpl, withLib, example);
     const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: { FW_VERSION: '1.0.0' }, ota: { host: (b.ota?.host ?? b.host ?? '').trim() } };
     if (b.protected) def.protected = true;
+    if (example?.libraries.length) def.libraries = [...example.libraries];
+    // Beispiel mit Pin-Tabelle: Pins passend zum Chip eintragen, Sensor-Bibliotheken dazu
+    if (example?.io?.length) {
+      const { board } = await devicePins(def);
+      const items = board ? exampleIo(example, board.family) : null;
+      if (!items) throw new UserError(`Das Beispiel „${example.title}“ hat keine Pins für dieses Board (${board?.title ?? 'keine Pin-Daten'})`);
+      validateIo(items, Object.keys(def.defines ?? {}));
+      def.io = items;
+      def.libraries = [...new Set([...(def.libraries ?? []), ...ioLibs(items)])];
+    }
+    if (newProject) await createProjectFrom(b.project, tpl, withLib, example);
     // Bausteine, die das Beispiel braucht (z. B. ha), gleich mit einschalten
     const extra = Object.fromEntries((example?.blocks ?? []).filter((k) => k === 'ha').map((k) => [k, true]));
     if (b.newProject && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...extra };

@@ -29,7 +29,23 @@ enum Flag : uint32_t {
   F_FORCE_NORMAL = 2,  // Befehl „normal starten“
   F_FORCE_SAFE = 4,    // Befehl „Safe-Mode“
   F_CLEAN = 8,         // gewollter Neustart (Befehl) → kein Fehlstart
+  F_MASK = 0xFFFF,     // obere 16 Bit von flags: Kennung der Firmware, die sie geschrieben hat
 };
+
+/**
+ * Kennung dieser Firmware (16 Bit, nie 0). Die App setzt SY_FW_ID je Build (Hash über die Quellen);
+ * ohne App (Arduino IDE) Übersetzungszeit. Merker einer anderen Firmware gelten nicht – z. B. ein
+ * „Safe-Mode“-Befehl überlebt kein neues Flashen (USB oder OTA).
+ */
+inline uint32_t fwTag() {
+#ifdef SY_FW_ID
+  uint32_t t = ((uint32_t)(SY_FW_ID) ^ ((uint32_t)(SY_FW_ID) >> 16)) & 0xFFFFu;
+#else
+  uint32_t t = 0x5a5a;
+  for (const char* s = __DATE__ " " __TIME__; *s; s++) t = ((t << 5) ^ (t >> 11) ^ (uint8_t)*s) & 0xFFFFu;
+#endif
+  return (t ? t : 1) << 16;
+}
 
 struct Persist {
   uint32_t magic;  // MAGIC | Prüfsumme der Stelle (16 Bit)

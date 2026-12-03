@@ -1,6 +1,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { BUNDLED_DIR } from './blocks.js';
+import type { IoItem } from './io.js';
 import { safeJoin, UserError } from './util.js';
 
 /*
@@ -20,9 +21,21 @@ export interface ExampleMeta {
   hardware: string[];
   boards: BoardFamily[];
   blocks: string[];
+  /** Bibliotheken (name@version), die das Gerät beim Anlegen bekommt (z. B. Ethernet auf dem Mega) */
+  libraries: string[];
+  /** Nur diese Boards (FQBN-Anfang, z. B. arduino:avr:mega) – leer: alle Boards der Familien */
+  only: string[];
   order: number;
   files: string[];
+  /**
+   * Pin-Tabelle des Beispiels (optional). pin/pin2 je Pin-Familie: { esp32: 26, esp32c3: 4,
+   * esp8266: 13, rp2040: 6 } – rp2350 nimmt rp2040, wenn es keinen eigenen Eintrag gibt.
+   */
+  io?: ExampleIoRow[];
 }
+
+type PinByFamily = number | Record<string, number>;
+export type ExampleIoRow = Omit<IoItem, 'pin' | 'pin2'> & { pin: PinByFamily; pin2?: PinByFamily };
 
 const EX_DIR = () => path.join(BUNDLED_DIR, 'examples');
 const ID_RE = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
@@ -64,9 +77,34 @@ async function readMeta(id: string): Promise<ExampleMeta | null> {
     hardware: arr(raw.hardware),
     boards: arr(raw.boards) as BoardFamily[],
     blocks: arr(raw.blocks),
+    libraries: arr(raw.libraries),
+    only: arr(raw.only),
     order: Number(raw.order ?? 999),
     files,
+    ...(Array.isArray(raw.io) ? { io: raw.io as ExampleIoRow[] } : {}),
   };
+}
+
+/**
+ * Pin-Tabelle des Beispiels für eine Pin-Familie (esp32, esp32c3, esp8266, rp2040, rp2350).
+ * null = das Beispiel hat für diese Familie keine Pins.
+ */
+export function exampleIo(m: ExampleMeta, family: string): IoItem[] | null {
+  if (!m.io) return [];
+  const pick = (p: PinByFamily | undefined): number | undefined | null => {
+    if (p === undefined) return undefined;
+    if (typeof p === 'number') return p;
+    const v = p[family] ?? (family === 'rp2350' ? p.rp2040 : undefined);
+    return typeof v === 'number' ? v : null;
+  };
+  const out: IoItem[] = [];
+  for (const r of m.io) {
+    const pin = pick(r.pin);
+    const pin2 = pick(r.pin2);
+    if (pin === null || pin === undefined || pin2 === null) return null;
+    out.push({ ...r, pin, ...(pin2 !== undefined ? { pin2 } : {}) } as IoItem);
+  }
+  return out;
 }
 
 export async function listExamples(): Promise<ExampleMeta[]> {
@@ -91,6 +129,8 @@ export async function exampleFile(id: string, rel: string): Promise<string> {
 /** Passt das Beispiel zum Board? Fehlermeldung oder null */
 export function exampleBoardProblem(m: ExampleMeta, fqbn: string): string | null {
   const fam = boardFamily(fqbn);
+  if (fam && m.boards.includes(fam) && m.only.length && !m.only.some((o) => fqbn === o || fqbn.startsWith(`${o}:`)))
+    return `Das Beispiel „${m.title}“ braucht ${m.only.join(' oder ')} – nicht dieses Board`;
   if (fam && m.boards.includes(fam)) return null;
   const names: Record<string, string> = { esp32: 'ESP32', esp8266: 'ESP8266', rp2040: 'Pico (RP2040/RP2350)', avr: 'AVR (Uno, Nano, Mega)' };
   return `Das Beispiel „${m.title}“ läuft auf ${m.boards.map((b) => names[b] ?? b).join(', ')} – nicht auf diesem Board`;

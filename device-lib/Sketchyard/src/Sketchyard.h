@@ -107,6 +107,13 @@ public:
     snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
     log(SyLevel::Info, "%s %s, Start: %s%s%s%s", SKETCHYARD_DEVICE, FW_VERSION, resetText_, lastMark_[0] ? " (zuletzt: " : "", lastMark_, lastMark_[0] ? ")" : "");
     if (safe_) log(SyLevel::Error, "Safe-Mode: %lu Fehlstarts – nur Netzwerk, Status und OTA laufen", (unsigned long)boots_ - 1);
+#if SY_KEEP && !defined(ESP32)
+    // Zählerstände (Impuls mit „behalten“): ohne Dateisystem nur im RAM – nach Update/Stromausfall weg
+    if (sy::keepFsState() == 0)
+      log(SyLevel::Warn, "Zaehler nur im RAM: kein LittleFS (fehlt/fremde Daten) - nach Update/Stromausfall weg");
+    else if (sy::keepFsState() == 2)
+      log(SyLevel::Info, "Dateisystem fuer Zaehlerstaende angelegt (Bereich war leer)");
+#endif
     sy::wdtBegin(SY_WDT_S * 1000UL);
     net_.begin(SKETCHYARD_DEVICE);
 #if SY_MQTT
@@ -277,7 +284,14 @@ private:
     sy::persistRead(p);
     sy::Reset r = sy::resetReason();
     strncpy(resetText_, sy::resetText(r), sizeof(resetText_) - 1);
-    if ((p.magic & 0xFFFF0000u) != sy::MAGIC || r == sy::Reset::PowerOn) p = {sy::MAGIC, 0, 0, 0};
+    if ((p.magic & 0xFFFF0000u) != sy::MAGIC || r == sy::Reset::PowerOn) p = {sy::MAGIC, 0, 0, sy::fwTag()};
+    // Merker einer anderen Firmware (neu geflasht per USB oder OTA): Safe-Mode-Befehl und
+    // Fehlstarts gelten nicht für die neue Firmware
+    if ((p.flags & ~(uint32_t)sy::F_MASK) != sy::fwTag()) {
+      p.flags = (p.flags & sy::F_OTA_DONE) | sy::F_FORCE_NORMAL;
+      p.mark = 0;
+      strncpy(resetText_, "neue Firmware", sizeof(resetText_) - 1);
+    }
     // letzte Stelle (nur wenn Adresse und Prüfsumme passen → gleiche Firmware)
     if (p.mark && sy::plausibleAddr(p.mark) && !(p.flags & sy::F_OTA_DONE)) {
       const char* s = reinterpret_cast<const char*>(p.mark);
@@ -291,7 +305,7 @@ private:
     safe_ = (p.flags & sy::F_FORCE_SAFE) || (SY_OTA && p.boots > SY_SAFE_BOOTS);
     if (safe_ && !(p.flags & sy::F_FORCE_SAFE) && p.boots > SY_SAFE_BOOTS + 1) p.boots = SY_SAFE_BOOTS + 1;
     boots_ = p.boots;
-    p.flags = safe_ && (p.flags & sy::F_FORCE_SAFE) ? sy::F_FORCE_SAFE : 0;
+    p.flags = sy::fwTag() | (safe_ && (p.flags & sy::F_FORCE_SAFE) ? sy::F_FORCE_SAFE : 0);
     p.mark = 0;
     sy::persistWrite(p);
   }
@@ -484,7 +498,7 @@ private:
       flushLogs();
       sy::ioSaveAll();
       sy::persistRead(p);
-      p.flags = sy::F_FORCE_NORMAL;
+      p.flags = sy::fwTag() | sy::F_FORCE_NORMAL;
       sy::persistWrite(p);
       delay(100);
       sy::restart();
@@ -493,7 +507,7 @@ private:
       flushLogs();
       sy::ioSaveAll();
       sy::persistRead(p);
-      p.flags = sy::F_FORCE_SAFE;
+      p.flags = sy::fwTag() | sy::F_FORCE_SAFE;
       sy::persistWrite(p);
       delay(100);
       sy::restart();

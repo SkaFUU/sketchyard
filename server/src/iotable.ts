@@ -16,7 +16,8 @@ const verLess = (a: string, b: string) => {
   return false;
 };
 
-async function projectSources(project: string): Promise<string[]> {
+/** Quelltexte des Projekts (.ino/.h/.cpp …), ohne build/ und versteckte Ordner. */
+export async function projectSources(project: string): Promise<string[]> {
   const out: string[] = [];
   const walk = async (d: string, depth: number) => {
     if (depth > 4) return;

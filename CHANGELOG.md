@@ -27,6 +27,25 @@
   `SyAnalog`, `SyPulse`), sensor headers (`SketchyardDS18B20.h`, `SketchyardDHT.h`,
   `SketchyardBME280.h`, `SketchyardBMP280.h`, `SketchyardSHT3x.h`), unit tests `test/io_test.cpp`;
   test build `tools/test/io-build.ts`
+- **Examples, round 2**: *Klima-Sensoren und Kellerlüftung* (DS18B20, SHT3x, BME280, DHT22,
+  fan by absolute humidity), *Dimmbares Licht (PWM)* (HA light, push button dims),
+  *Füllstand analog* (two-point calibration from HA buttons, `SyAnalog::setScale()`),
+  *Zwei Gewächshäuser* (HA sub-devices via `via_device`), *Mega + Ethernet-Shield* (only
+  `SketchyardHA.h`, Mega 2560). *Relais* and *Impulszähler* now use the pin table (shorter code,
+  the counter keeps its count). Examples bring their pin table with pins per chip family; the app
+  fills it in when the device is created
+- Fixes from the real tests on the test boards: sensors report their own availability in the HA
+  discovery (a missing probe now shows *unavailable*); sensor build on the Pico (`initializer_list`);
+  pulse counter on a new ESP8266/Pico board: the unused file-system area is formatted once so the
+  count survives updates (existing file systems and foreign data are never touched – warning in
+  the log instead). Real-test script `tools/test/io-real.ts` (test boards, test broker)
+- **Safe mode by command no longer survives new firmware:** the reset-proof memory carries a
+  firmware ID (set by the app for every build). After flashing a different firmware (USB or OTA)
+  the device starts normally, failed starts of the old firmware no longer count, start reason
+  *new firmware*. Previously the flag stayed on the Pico after USB flashing until the command
+  *normal*
+- Boards without blocks (e.g. Mega): including `SketchyardHA.h` or another library header is
+  enough – the app adds the device library to the build
 - Deleting a device also removes its build cache
 
 ## 0.5.3 – easier to use, works on the phone

@@ -1,9 +1,12 @@
 {
   "title": "Impulszähler S0 → Energie-Dashboard",
   "category": "Energie",
-  "description": "Zählt die S0-Impulse eines Stromzählers und meldet kWh und Watt – direkt im Energie-Dashboard von HA nutzbar.",
-  "hardware": ["Stromzähler mit S0-Ausgang: S0+ an S0_PIN (4), S0− an GND"],
+  "description": "Zählt die S0-Impulse eines Stromzählers und meldet kWh und Watt – direkt im Energie-Dashboard von HA nutzbar. Der Stand übersteht Neustart, OTA und Stromausfall.",
+  "hardware": ["Stromzähler mit S0-Ausgang: S0+ an S0 (Pin-Tabelle), S0− an GND"],
   "boards": ["esp32", "esp8266", "rp2040"],
   "blocks": ["ha"],
-  "order": 60
+  "order": 60,
+  "io": [
+    { "name": "S0", "type": "pulse", "pin": { "esp32": 25, "esp32c3": 3, "esp8266": 14, "rp2040": 3 }, "label": "S0-Zähler", "lockout_ms": 50, "keep": true, "save_min": 10 }
+  ]
 }
