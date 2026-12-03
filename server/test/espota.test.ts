@@ -9,7 +9,7 @@ const md5 = (s: string | Buffer) => crypto.createHash('md5').update(s).digest('h
 const sha256 = (s: string | Buffer) => crypto.createHash('sha256').update(s).digest('hex');
 
 /** Simuliert ArduinoOTA (ESP8266/arduino-pico) auf localhost. */
-function fakeDevice(password?: string, opts: { failMd5?: boolean; sha?: boolean } = {}) {
+function fakeDevice(password?: string, opts: { failMd5?: boolean; sha?: boolean; lockstep?: boolean; noAck?: boolean } = {}) {
   const udp = dgram.createSocket('udp4');
   let received = Buffer.alloc(0);
   const result = new Promise<Buffer>((resolve, reject) => {
@@ -43,9 +43,24 @@ function fakeDevice(password?: string, opts: { failMd5?: boolean; sha?: boolean 
       if (parts[0] === '0' && password) return;
       setTimeout(() => {
         const c = net.connect(tcpPort, rinfo.address);
+        let acked = 0;
         c.on('data', (d) => {
           received = Buffer.concat([received, d]);
-          c.write(String(d.length));
+          // lockstep: wie v2-Sketch mit Watchdog nur in onProgress – mehr als ein Block ohne Quittung = Neustart
+          if (opts.lockstep && received.length - acked > 1460) {
+            c.destroy();
+            return reject(new Error('nicht im Gleichschritt'));
+          }
+          if (opts.noAck) {
+            if (received.length >= size) c.end('OK');
+            return;
+          }
+          const ack = () => {
+            acked = received.length;
+            c.write(String(d.length));
+          };
+          if (opts.lockstep) setTimeout(ack, 2);
+          else ack();
           if (received.length >= size) {
             const ok = md5(received) === fileMd5 && !opts.failMd5;
             c.end(ok ? 'OK' : 'ERROR[MD5]');
@@ -108,6 +123,20 @@ test('ESP32 ≥ 3.3.1: Anmeldung mit PBKDF2-SHA256', async () => {
   const dev = await fakeDevice('geheim', { sha: true });
   await espota({ host: '127.0.0.1', port: dev.port, password: 'geheim', data: firmware });
   assert.deepEqual(await dev.result, firmware);
+  dev.close();
+});
+
+test('OTA im Gleichschritt: nach jedem Block auf die Quittung warten (wie espota.py)', async () => {
+  const dev = await fakeDevice('geheim', { lockstep: true });
+  await espota({ host: '127.0.0.1', port: dev.port, password: 'geheim', data: firmware });
+  assert.deepEqual(await dev.result, firmware);
+  dev.close();
+});
+
+test('Gerät quittiert nicht → Abbruch mit Meldung', async () => {
+  const dev = await fakeDevice(undefined, { noAck: true });
+  dev.result.catch(() => {});
+  await assert.rejects(espota({ host: '127.0.0.1', port: dev.port, data: firmware, ackTimeoutMs: 500 }), /bestätigt die Daten nicht/);
   dev.close();
 });
 

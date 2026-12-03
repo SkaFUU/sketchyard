@@ -38,6 +38,8 @@ export interface OtaOptions {
   onProgress?: (sent: number, total: number) => void;
   log?: (s: string) => void;
   inviteTimeoutMs?: number;
+  /** Höchstens so lange auf die Quittung eines Blocks warten (Standard 10 s wie espota.py) */
+  ackTimeoutMs?: number;
 }
 
 export async function espota(o: OtaOptions): Promise<void> {
@@ -114,8 +116,15 @@ export async function espota(o: OtaOptions): Promise<void> {
     conn.setNoDelay(true);
     let answer = '';
     let closed = false;
+    // Gleichschritt wie espota.py: nach jedem Block auf die Quittung des Geräts warten. Sonst liest
+    // ArduinoOTA (z. B. arduino-pico: Update.write(client)) ohne Pause durch, solange Daten da sind –
+    // Sketche, die den Watchdog nur in onProgress füttern, starten dann mitten im Update neu.
+    let acks = 0;
+    let ackWaiter: (() => void) | null = null;
     const done = new Promise<void>((resolve, reject) => {
       conn.on('data', (b) => {
+        acks++;
+        ackWaiter?.();
         answer += b.toString('utf8');
         if (answer.includes('OK')) resolve();
         else if (/E(RR|rror)/.test(answer)) reject(new Error(`Gerät meldet Fehler: ${answer.replace(/\d+/g, '').trim()}`));
@@ -128,12 +137,33 @@ export async function espota(o: OtaOptions): Promise<void> {
     });
     done.catch(() => {});
     const CHUNK = 1460;
+    const ackTimeout = o.ackTimeoutMs ?? 10000;
     for (let off = 0; off < o.data.length && !closed; off += CHUNK) {
       const part = o.data.subarray(off, off + CHUNK);
+      const before = acks;
       // Nicht ewig auf „drain“ warten: Verbindung weg (Gerät neu gestartet) oder 30 s Stillstand → abbrechen
       if (!conn.write(part)) await drained(conn);
+      if (acks === before && !closed) {
+        await new Promise<void>((resolve, reject) => {
+          const t = setTimeout(() => {
+            ackWaiter = null;
+            conn.off('close', end);
+            conn.destroy();
+            reject(new Error(`Gerät bestätigt die Daten nicht (${ackTimeout / 1000} s) – Übertragung abgebrochen`));
+          }, ackTimeout);
+          const end = () => {
+            clearTimeout(t);
+            ackWaiter = null;
+            conn.off('close', end);
+            resolve();
+          };
+          ackWaiter = end;
+          conn.once('close', end);  // Abbruch meldet dann `done` mit der passenden Meldung
+        });
+      }
       o.onProgress?.(Math.min(off + CHUNK, o.data.length), o.data.length);
     }
+    if (closed) await done;
     log('Übertragen, Gerät prüft und startet neu …');
     let to: NodeJS.Timeout | undefined;
     try {
