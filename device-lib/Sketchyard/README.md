@@ -173,7 +173,13 @@ default): every change goes to reset-proof RAM (ESP32 RTC, ESP8266 RTC user memo
 uninitialized RAM), and to flash every `save_min` minutes (default 10, only when changed) and
 before OTA and restart (ESP32 NVS; ESP8266/RP2040 LittleFS file `/sy/…`, the file system is never
 formatted by Sketchyard). After a power loss at most the pulses of the last `save_min` minutes are
-missing.
+missing. RAM values only count for the same firmware (`SY_FW_ID`, set by the app per build); after
+an update the count comes from flash, saved right before the OTA update.
+
+Flash wear: at most one write per `save_min` (144 per day at 10 min, independent of the pulse
+rate). ESP32 NVS (20 KB) ≈ 85 erase cycles per page and year; LittleFS 1 MB ≈ 400 per block and
+year – flash lasts ≥ 100 000 cycles. With a very small file system (64 KB) raise `save_min`
+(10 min ≈ 15 years, 30 min ≈ 45 years).
 
 **Sensors** measure without blocking `loop()` (DS18B20: start conversion, read 750 ms later), every
 `interval_ms` (default 10 s). After 3 failed readings in a row `ok()` is false, values are `NAN` and
