@@ -7,6 +7,7 @@
  * Das echte WLAN und der Router werden nicht geändert.
  *
  *   npx tsx tools/test/improv-real.ts run     <c3|esp8266>
+ *   npx tsx tools/test/improv-real.ts prepare <c3|esp8266>   nur anlegen + bauen (Test im Browser von Hand)
  *   npx tsx tools/test/improv-real.ts restore <c3|esp8266>
  */
 import mqtt from 'mqtt';
@@ -21,7 +22,7 @@ const BOARDS: Record<string, { src: string; port: string }> = {
   esp8266: { src: 'ota-esp8266', port: 'COM17' },
 };
 const B = BOARDS[boardKey];
-if (!B || !['run', 'restore'].includes(cmd)) {
+if (!B || !['run', 'prepare', 'restore'].includes(cmd)) {
   console.log('npx tsx tools/test/improv-real.ts <run|restore> <c3|esp8266>');
   process.exit(2);
 }
@@ -72,7 +73,7 @@ async function secret(name: string) {
   return m[1] !== undefined ? JSON.parse(`"${m[1]}"`) : (m[2] ?? m[3]);
 }
 
-if (cmd === 'run') {
+if (cmd === 'run' || cmd === 'prepare') {
   const names = await api<string[]>('GET', 'api/secrets/names');
   if (!names.includes('wifi_falsch')) throw new Error('Secret wifi_falsch fehlt – erst wifi-real.ts setup');
   const src = await api<{ yaml: string }>('GET', `api/devices/${B.src}`);
@@ -97,6 +98,10 @@ if (cmd === 'run') {
   if (!/improv: true/.test(y)) throw new Error('improv nicht eingesetzt');
   await api('PUT', `api/devices/${NAME}`, { yaml: y });
   await job(`api/devices/${NAME}/build`, {}, 'Build (falsches WLAN-Passwort, improv)');
+  if (cmd === 'prepare') {
+    console.log(`  ${NAME} gebaut – jetzt im Browser (Edge) per USB flashen, dann „WLAN einrichten“`);
+    process.exit(0);
+  }
   await job(`api/devices/${NAME}/usb-flash`, { port: B.port }, `USB-Flash ${B.port}`);
 
   const port = await NodeSerialPort.find(B.port);
