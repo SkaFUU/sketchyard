@@ -40,7 +40,7 @@
         if (groupId && !version) {
           const vs = groups.find((g) => g.id === groupId)?.versions ?? [];
           version = (vs.find((v) => v.ready) ?? vs[0])?.version ?? '';
-          if (groupId === 'rp2040:rp2040' && /5500/.test(boardId) && vs.some((v) => v.version === W5500_CORE)) version = W5500_CORE;
+          if (groupId === 'rp2040:rp2040' && vs.some((v) => v.version === W5500_CORE)) version = W5500_CORE;
         }
       })
       .catch((e) => (err = (e as Error).message));
@@ -63,7 +63,9 @@
 
   function pickGroup(id: string) {
     groupId = id;
-    version = groups.find((g) => g.id === id)?.versions[0]?.version ?? '';
+    const vs = groups.find((g) => g.id === id)?.versions ?? [];
+    // arduino-pico: 5.6.1 vorwählen (in Sketchyard erprobt; 6.3.2 macht den W5500 taub, neuere ungetestet)
+    version = (id === 'rp2040:rp2040' && vs.some((v) => v.version === W5500_CORE) ? W5500_CORE : vs[0]?.version) ?? '';
     boardId = '';
     options = {};
   }
@@ -163,6 +165,7 @@
         </select>
       </label>
       {#if knownBad}<div class="notice small" style="margin-top:8px">⚠ Bekannt problematisch: {knownBad}</div>{/if}
+      {#if isPico && version && version !== W5500_CORE}<div class="muted small" style="margin-top:6px">Erprobt ist {W5500_CORE} – für Boards mit W5500 (WIZnet) diese nehmen.</div>{/if}
     </div>
   </div>
 

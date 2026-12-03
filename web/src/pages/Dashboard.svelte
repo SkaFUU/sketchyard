@@ -60,14 +60,17 @@
   const hiddenCount = $derived(unknownAll.filter((f) => hidden.includes(f.instance)).length);
   /** Vorschlag: vorhandenes Gerät, dessen Name/Projekt/Adresse zum gefundenen passt (z. B. „Vitocal“ ↔ HA_MQTT_Vitocal_Pico_v2). */
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  function suggest(f: Found): DeviceSummary | undefined {
+  /** Alle passenden Geräte; nur bei genau einem gibt es den Ein-Klick-Vorschlag. */
+  function candidates(f: Found): DeviceSummary[] {
     const n = norm(label(f));
-    if (!n || !devices) return undefined;
-    const ok = devices.filter((d) => !d.error);
-    return (
-      ok.find((d) => norm(d.name) === n) ??
-      ok.find((d) => d.host && norm(d.host.replace(/\.local$/, '')) === n) ??
-      ok.find((d) => n.length >= 4 && (norm(d.name).includes(n) || norm(d.project ?? '').includes(n)))
+    if (!n || !devices) return [];
+    const ip = f.ip ?? '';
+    return devices.filter(
+      (d) =>
+        !d.error &&
+        (norm(d.name) === n ||
+          (!!d.host && (norm(d.host.replace(/\.local$/, '')) === n || d.host === ip)) ||
+          (n.length >= 4 && (norm(d.name).includes(n) || norm(d.project ?? '').includes(n)))),
     );
   }
   const label = (f: Found) => f.instance.replace(/\._arduino\._tcp\.local\.?$/, '');
@@ -183,7 +186,8 @@
         <thead><tr><th>Name</th><th>Adresse</th><th>Board</th><th>Passwort</th><th class="act">Was tun?</th></tr></thead>
         <tbody>
           {#each unknown as f (f.instance)}
-            {@const sug = suggest(f)}
+            {@const cands = candidates(f)}
+            {@const sug = cands.length === 1 ? cands[0] : undefined}
             {@const isHidden = hidden.includes(f.instance)}
             <tr class:dim={isHidden}>
               <td><strong>{label(f)}</strong></td>
@@ -197,6 +201,8 @@
                       <span class="small">Gehört zu <a href="#/device/{enc(sug.name)}">{sug.name}</a>?</span>
                       <button class="small flat" onclick={() => assign(f, sug.name)}>Ja, Adresse übernehmen</button>
                     </div>
+                  {:else if cands.length > 1}
+                    <div class="small">Passt zu mehreren Geräten: {#each cands as c, i (c.name)}{i ? ', ' : ''}<a href="#/device/{enc(c.name)}">{c.name}</a>{/each} – unten das richtige wählen.</div>
                   {/if}
                   <div class="row">
                     {#if devices?.length}
