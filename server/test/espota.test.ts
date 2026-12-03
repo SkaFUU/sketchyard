@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import dgram from 'node:dgram';
 import net from 'node:net';
 import crypto from 'node:crypto';
-import { espota } from '../src/espota.js';
+import { espota, drained } from '../src/espota.js';
 
 const md5 = (s: string | Buffer) => crypto.createHash('md5').update(s).digest('hex');
 const sha256 = (s: string | Buffer) => crypto.createHash('sha256').update(s).digest('hex');
@@ -109,6 +109,32 @@ test('ESP32 ≥ 3.3.1: Anmeldung mit PBKDF2-SHA256', async () => {
   await espota({ host: '127.0.0.1', port: dev.port, password: 'geheim', data: firmware });
   assert.deepEqual(await dev.result, firmware);
   dev.close();
+});
+
+/** Gegenstelle, die nichts liest → Sendepuffer läuft voll („drain“ kommt nie). */
+async function stuckPair() {
+  const srv = net.createServer();
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  const peer = new Promise<net.Socket>((r) => srv.once('connection', (s) => (s.pause(), r(s))));
+  const c = net.connect((srv.address() as net.AddressInfo).port, '127.0.0.1');
+  await new Promise((r) => c.once('connect', r));
+  const p = await peer;
+  while (c.write(Buffer.alloc(65536)));
+  return { c, p, close: () => (c.destroy(), p.destroy(), srv.close()) };
+}
+
+test('OTA: Gerät startet mitten in der Übertragung neu → Abbruch statt ewig warten', async () => {
+  const s = await stuckPair();
+  const w = drained(s.c, 10000);
+  s.p.destroy();
+  await assert.rejects(w, /abgebrochen/);
+  s.close();
+});
+
+test('OTA: Gerät nimmt keine Daten mehr an → Abbruch nach Stillstand', async () => {
+  const s = await stuckPair();
+  await assert.rejects(drained(s.c, 300), /keine Daten mehr/);
+  s.close();
 });
 
 test('ESP32 ≥ 3.3.1: falsches Passwort wird erkannt', async () => {

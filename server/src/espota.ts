@@ -130,7 +130,8 @@ export async function espota(o: OtaOptions): Promise<void> {
     const CHUNK = 1460;
     for (let off = 0; off < o.data.length && !closed; off += CHUNK) {
       const part = o.data.subarray(off, off + CHUNK);
-      if (!conn.write(part)) await new Promise((r) => conn.once('drain', r));
+      // Nicht ewig auf „drain“ warten: Verbindung weg (Gerät neu gestartet) oder 30 s Stillstand → abbrechen
+      if (!conn.write(part)) await drained(conn);
       o.onProgress?.(Math.min(off + CHUNK, o.data.length), o.data.length);
     }
     log('Übertragen, Gerät prüft und startet neu …');
@@ -146,4 +147,27 @@ export async function espota(o: OtaOptions): Promise<void> {
     sock.close();
     server.close();
   }
+}
+
+/** Wartet, bis der Sendepuffer wieder frei ist – mit Abbruch bei Verbindungsende oder Stillstand. */
+export function drained(conn: net.Socket, stallMs = 30000): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const off = () => {
+      clearTimeout(t);
+      conn.off('drain', ok);
+      conn.off('close', gone);
+      conn.off('error', gone);
+    };
+    const ok = () => (off(), resolve());
+    const gone = () => (off(), reject(new Error('Verbindung zum Gerät abgebrochen (Gerät neu gestartet?)')));
+    const t = setTimeout(() => {
+      off();
+      conn.destroy();
+      reject(new Error(`Gerät nimmt seit ${stallMs / 1000} s keine Daten mehr an – Übertragung abgebrochen`));
+    }, stallMs);
+    if (conn.destroyed) return gone();
+    conn.once('drain', ok);
+    conn.once('close', gone);
+    conn.once('error', gone);
+  });
 }
