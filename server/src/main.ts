@@ -19,7 +19,8 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { blocksSupported, bundledVersion, defaultBlocks, hasBlocks } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks } from './blocks.js';
+import { posixTz, timeZones } from './tz.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
 import { ioLibs, validateIo, type IoItem } from './io.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
@@ -316,7 +317,7 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     }
     if (newProject) await createProjectFrom(b.project, tpl, withLib, example);
     // Bausteine, die das Beispiel braucht (z. B. ha), gleich mit einschalten
-    const extra = Object.fromEntries((example?.blocks ?? []).filter((k) => k === 'ha').map((k) => [k, true]));
+    const extra = Object.fromEntries((example?.blocks ?? []).filter((k) => k === 'ha' || k === 'time').map((k) => [k, true]));
     if ((b.newProject || fromProject) && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...extra };
     await store.createDevice(def, ` Gerät ${b.name}\n Passwörter als  !secret name  (secrets.yaml), z. B.  password: !secret ota_passwort`);
     if (b.ota) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, b.ota!));
@@ -356,7 +357,7 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
 type SecretRef = { secret: string } | null | undefined;
 app.put<{
   Params: { name: string };
-  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string } };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null };
 }>('/api/devices/:name/blocks', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const b = req.body;
@@ -403,9 +404,45 @@ app.put<{
     if (typeof ha === 'object' && ha.device_id && !/^[A-Za-z0-9_-]+$/.test(ha.device_id)) throw new UserError('Kennung des HA-Geräts: nur Buchstaben, Ziffern, _ und -');
     next.ha = typeof ha === 'object' && (ha.device_id || ha.prefix) ? { ...(ha.device_id ? { device_id: ha.device_id } : {}), ...(ha.prefix ? { prefix: ha.prefix } : {}) } : true;
   }
+  const time = b.time === undefined ? cur.time : b.time;
+  if (time) {
+    const t = typeof time === 'object' ? time : {};
+    if (t.tz) posixTz(t.tz);  // unbekannte Zone → Fehler beim Speichern, nicht erst beim Bauen
+    const ntp = (t.ntp ?? []).map((s) => String(s).trim()).filter(Boolean);
+    const num = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : Number(v));
+    const lat = num(t.lat);
+    const lon = num(t.lon);
+    if ((lat === undefined) !== (lon === undefined)) throw new UserError('Sonnenzeiten: Breite UND Länge angeben (oder beide leer)');
+    if (lat !== undefined && (!(lat >= -90 && lat <= 90) || !(lon! >= -180 && lon! <= 180))) throw new UserError('Koordinaten ungültig (Breite −90…90, Länge −180…180)');
+    const o: Exclude<store.Blocks['time'], boolean | undefined> = {
+      ...(t.tz ? { tz: t.tz } : {}),
+      ...(ntp.length ? { ntp } : {}),
+      ...(lat !== undefined ? { lat, lon } : {}),
+      ...(t.ha === false ? { ha: false } : {}),
+    };
+    next.time = Object.keys(o).length ? o : true;
+  }
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();
   return { ok: true };
+});
+
+/** Baustein time: Zeitzonen-Liste, Zeitzone der App, Standort aus HA (nur in der HA-App). */
+app.get('/api/time-info', async () => {
+  let ha: { lat: number; lon: number; tz?: string } | null = null;
+  const token = process.env.SUPERVISOR_TOKEN;
+  if (token) {
+    try {
+      const r = await fetch('http://supervisor/core/api/config', { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) {
+        const c = (await r.json()) as { latitude?: number; longitude?: number; time_zone?: string };
+        if (typeof c.latitude === 'number' && typeof c.longitude === 'number') ha = { lat: c.latitude, lon: c.longitude, tz: c.time_zone };
+      }
+    } catch {
+      /* HA nicht erreichbar → kein Vorschlag */
+    }
+  }
+  return { tz: appTimeZone(), zones: timeZones(), ha };
 });
 
 /** Parameter (defines) als Formular: Wert ist Text/Zahl/bool oder { secret: name }. */

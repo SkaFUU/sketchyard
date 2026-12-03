@@ -32,12 +32,40 @@ void loop() {
 |---|---|
 | network (`SY_NETWORK` 1 = WLAN, 2 = Ethernet) | DHCP, hostname = device name, reconnect; WLAN with several access points: strongest first, then one by one; restart after `SY_NET_RESTART_S` (60 s) without network; ESP32/ESP8266: `SY_WIFI_TX_QDBM` limits the transmit power (unit 0.25 dBm, app option `tx_power`, e.g. 8.5 dBm for the ESP32-C3 SuperMini) |
 | ota (`SY_OTA`) | ArduinoOTA with the device password; first `SY_OTA_WINDOW_S` (30 s) after start only network + OTA, so you can flash even if your code hangs; watchdog `SY_WDT_S` (8 s), fed during uploads; **safe mode** after `SY_SAFE_BOOTS` (3) failed starts in a row: your `setup()`/`loop()` don't run, network/status/OTA do. Leave it with new firmware (USB or OTA – also safe mode by command `safe`) or the command `normal`. ESP32: new firmware is confirmed only after 60 s stable, otherwise the bootloader returns to the previous one |
-| status (`SY_STATUS`) | `sketchyard/<id>/dev/state` (retained JSON: version, uptime, IP, reset reason with location, safe mode, boots, longest loop, RSSI, heap), availability `…/dev/avail` (last will), commands on `…/dev/cmd`: `restart`, `normal`, `safe`, `state` |
+| status (`SY_STATUS`) | `sketchyard/<id>/dev/state` (retained JSON: version, uptime, IP, reset reason with location, safe mode, boots, longest loop, RSSI, heap; WLAN: `rssi_pct`, `reconnects`; chip temperature `temp` where the chip has a sensor), availability `…/dev/avail` (last will), commands on `…/dev/cmd`: `restart`, `normal`, `safe`, `state` |
 | logs (`SY_LOGS`) | `node.log(level, fmt, …)` → Serial and `…/dev/log` (`L|seconds|text`), ring buffer until MQTT is up, max 10 lines/s |
 | ha (`SY_HA`) | Home Assistant entities from your sketch via MQTT discovery – see below |
+| time (`SY_TIME`) | Clock via NTP (fallback: the Sketchyard app sends the time over MQTT), time zone with daylight saving, sunrise/sunset – see below |
 
 MQTT: `SY_MQTT_HOST`, `SY_MQTT_PORT`, `SY_MQTT_USER`, `SY_MQTT_PASSWORD`; own small MQTT 3.1.1
 client (QoS 0), no other library needed.
+
+## Clock (block `time`)
+
+```cpp
+void loop() {
+  node.loop();
+  SyTime t = node.time();                 // local time: year, month, day, hour, minute, second,
+                                          // weekday (1 = Monday … 7 = Sunday), dayMinute (0–1439)
+  if (t.valid && t.dayMinute == 6 * 60 + 30) { /* 6:30 */ }
+  sy::SunTimes s = node.sun();            // rise / noon / set in minutes after midnight, -1 = unknown
+}
+```
+
+- **Valid** (`t.valid`, `node.timeValid()`) only after the clock was set since the start (NTP or MQTT).
+  Before that – no network, NTP not reachable – don't switch anything by time. The example
+  *Zeitschaltuhr* shows a switching time that fires once a day and only in the first minutes after
+  it (no catch-up after a restart at noon).
+- Time zone: the app turns a name (Europe/Vienna) into a POSIX rule (`SY_TIME_TZ`,
+  e.g. `CET-1CEST,M3.5.0,M10.5.0/3`); daylight saving switches by itself. Zones without a fixed rule
+  (e.g. Africa/Casablanca) get the rule of the current year.
+- NTP servers `SY_NTP1`/`SY_NTP2` (default pool.ntp.org). Fallback: the app publishes the time on
+  `sketchyard/time` (seconds UTC, every minute); it is used if NTP never worked or is older than 1 h.
+  `node.timeSource()` says `ntp` or `mqtt`, `node.timeSinceSync()` the seconds since.
+- Sun times from `SY_LAT`/`SY_LON` (degrees, east positive), NOAA approximation (±2 min); -1 in polar
+  day/night or without coordinates.
+- With block `ha`: diagnostic entities *Zeit gültig* and *Letzte Zeit-Synchronisation*
+  (`SY_TIME_HA 0` turns them off).
 
 ## Home Assistant entities (block `ha`)
 

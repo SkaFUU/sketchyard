@@ -52,6 +52,30 @@ test('Ohne Bausteine: keine SY_*-Werte; nicht unterstützte Boards abgelehnt', a
   assert.equal(blocks.blocksSupported('arduino:avr:mega'), false);
 });
 
+test('Baustein time: POSIX-Zeitzone, NTP-Server, Koordinaten, Prüfungen', async () => {
+  const wifi = { type: 'wifi' as const, ssid: new store.Secret('wifi_ssid') };
+  const v = await blocks.blockDefines(dev('esp32:esp32:esp32c3', { sketchyard: { network: wifi, time: { tz: 'Europe/Vienna', ntp: ['at.pool.ntp.org', 'time.cloudflare.com'], lat: 48.2, lon: 16.37 } } }));
+  assert.equal(v.SY_TIME, 1);
+  assert.equal(v.SY_TIME_TZ, 'CET-1CEST,M3.5.0,M10.5.0/3');
+  assert.equal(v.SY_NTP1, 'at.pool.ntp.org');
+  assert.equal(v.SY_NTP2, 'time.cloudflare.com');
+  assert.equal(v.SY_LAT, 48.2);
+  assert.match(configHeader(dev('esp32:esp32:esp32c3'), v), /#define SY_LAT 48.2\n#define SY_LON 16.37/);
+  // ohne Angaben: Zeitzone der App, kein NTP-Define (Bibliothek nimmt pool.ntp.org), ohne Koordinaten
+  const d = await blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: wifi, time: true } }));
+  assert.equal(typeof d.SY_TIME_TZ, 'string');
+  assert.equal(d.SY_NTP1, undefined);
+  assert.equal(d.SY_LAT, undefined);
+  // ohne time: SY_TIME 0
+  assert.equal((await blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: wifi } }))).SY_TIME, 0);
+  const bad = (time: unknown, re: RegExp) => assert.rejects(blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: wifi, time } as never })), re);
+  await bad({ tz: 'Mond/Krater' }, /unbekannt/);
+  await bad({ lat: 48 }, /Breite UND Länge/);
+  await bad({ lat: 95, lon: 10 }, /Koordinaten ungültig/);
+  await bad({ ntp: ['a b'] }, /kein gültiger Name/);
+  await assert.rejects(blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { time: true } })), /braucht den Baustein network/);
+});
+
 test('Bibliothek: mitgelieferte Version wird als feste Kopie bereitgestellt', async () => {
   const v = await blocks.bundledVersion();
   const id = await blocks.ensureLibrary(v);

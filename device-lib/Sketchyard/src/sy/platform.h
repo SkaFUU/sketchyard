@@ -227,6 +227,20 @@ inline uint32_t freeHeap() {
 #endif
 }
 
+/** Chip-Temperatur in °C (false = kann der Chip nicht, z. B. ESP8266). Grob (±5 °C), für Trends. */
+inline bool chipTemp(float& c) {
+#if defined(ARDUINO_ARCH_RP2040)
+  c = analogReadTemp();
+  return true;
+#elif defined(ESP32) && SOC_TEMP_SENSOR_SUPPORTED  // C3, S2, S3, C6 … (klassischer ESP32 nicht)
+  c = temperatureRead();
+  return true;
+#else
+  (void)c;
+  return false;
+#endif
+}
+
 /** ESP32: neue Firmware als gut markieren (sonst Rücksprung auf die alte beim nächsten Reset). */
 inline void markAppValid() {
 #if defined(ESP32)

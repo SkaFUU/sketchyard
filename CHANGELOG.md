@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased (0.6.1) – WLAN fallback and clock
+
+- **Block `time` (clock):** NTP (servers selectable, default pool.ntp.org), fallback over MQTT from
+  the app (`sketchyard/time`), time zone chosen by name and turned into a POSIX rule (daylight saving
+  by itself), sunrise/noon/sunset from coordinates (suggested from Home Assistant). In the sketch
+  `node.time()`, `node.timeValid()`, `node.sun()`. Valid only after a sync since the start – without
+  network nothing switches by time. With `ha`: diagnostics *Zeit gültig* and *Letzte
+  Zeit-Synchronisation*. Real test on ESP8266, ESP32-C3, Pico 2 W5500: valid 2–16 s after the start
+- Example **Zeitschaltuhr** (blinds and outdoor light by sun times, interlocked, safe without valid
+  time, switching time fires once a day only right after it)
+- **More diagnostics** (block status, like ESPHome): WLAN signal in dBm and %, WLAN reconnects,
+  chip temperature (ESP32-C3/S2/S3/C6, RP2040/RP2350 – not ESP8266 or the classic ESP32), free RAM
+- The HA app may read the location and time zone of Home Assistant (`homeassistant_api`, read only)
+  for the suggestion in the time block
+
 ## 0.6.0 – components
 
 - **Pin table** per device (tab *I/O*), like a PLC I/O list: name, pin, type (input, push button,

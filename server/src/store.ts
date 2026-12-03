@@ -54,6 +54,9 @@ export interface Blocks {
   /** HA-Entitäten aus dem Sketch (HaSensor …). device_id: Kennung des HA-Geräts (Umzug: alte
    *  Kennung behalten), prefix: Discovery-Prefix (Standard homeassistant). */
   ha?: boolean | { device_id?: string; prefix?: string };
+  /** Uhrzeit: Zeitzone als Name (Europe/Vienna), NTP-Server, Koordinaten für Sonnenzeiten,
+   *  ha: Diagnose „Zeit gültig“/„letzte Synchronisation“ (Standard an, nur mit Baustein ha). */
+  time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
 }
 
 export interface DeviceEntry {

@@ -80,6 +80,10 @@ export interface DiscoInfo {
   status?: boolean;
   /** Kennung des HA-Geräts (Baustein ha mit device_id, z. B. beim Umzug) */
   haDeviceId?: string;
+  /** Gerät im WLAN (Signal, Neuverbindungen) */
+  wifi?: boolean;
+  /** Chip misst seine Temperatur (ESP32-C3/S2/S3/C6 …, RP2040/RP2350; ESP8266 und klassischer ESP32 nicht) */
+  chipTemp?: boolean;
 }
 
 /** Discovery-Nachrichten eines Geräts (exportiert für Tests). */
@@ -101,6 +105,8 @@ export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, a
     payload: info.status ? { unique_id: `sketchyard_${id}_${key}`, object_id: `${id}_${key}`, entity_category: 'diagnostic', ...devAvail, device, ...payload } : '',
   });
   const st = { state_topic: `${t}/dev/state` };
+  // Entität nur, wenn das Gerät den Wert haben kann – sonst leere Nachricht (aus HA entfernen)
+  const only = (on: boolean | undefined, m: { topic: string; payload: unknown }) => (on ? m : { topic: m.topic, payload: '' });
   return [
     {
       topic: `${pre}/binary_sensor/sketchyard_${id}/online/config`,
@@ -134,6 +140,13 @@ export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, a
       icon: 'mdi:restart-alert',
     }),
     diag('binary_sensor', 'safe_mode', { name: 'Safe-Mode', ...st, value_template: "{{ 'ON' if value_json.safe_mode else 'OFF' }}", device_class: 'problem' }),
+    // wie ESPHome: Signal, Chip-Temperatur, freier RAM, Neuverbindungen (Werte ab Bibliothek 0.6.1;
+    // ältere Geräte melden sie nicht → HA zeigt „unbekannt“)
+    only(info.wifi, diag('sensor', 'rssi', { name: 'WLAN-Signal', ...st, value_template: '{{ value_json.rssi }}', device_class: 'signal_strength', unit_of_measurement: 'dBm', state_class: 'measurement' })),
+    only(info.wifi, diag('sensor', 'rssi_pct', { name: 'WLAN-Signal (%)', ...st, value_template: '{{ value_json.rssi_pct if value_json.rssi_pct is defined else None }}', unit_of_measurement: '%', state_class: 'measurement', icon: 'mdi:wifi' })),
+    only(info.wifi, diag('sensor', 'reconnects', { name: 'WLAN-Neuverbindungen', ...st, value_template: '{{ value_json.reconnects if value_json.reconnects is defined else None }}', state_class: 'total_increasing', icon: 'mdi:wifi-refresh' })),
+    only(info.chipTemp, diag('sensor', 'chip_temp', { name: 'Chip-Temperatur', ...st, value_template: '{{ value_json.temp if value_json.temp is defined else None }}', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement', suggested_display_precision: 1 })),
+    diag('sensor', 'heap', { name: 'Freier RAM', ...st, value_template: '{{ value_json.heap }}', device_class: 'data_size', unit_of_measurement: 'B', state_class: 'measurement', icon: 'mdi:memory' }),
     // Neustart nur für ungeschützte Geräte (ein Neustart setzt auch Ausgänge neu)
     info.protected
       ? { topic: `${pre}/button/sketchyard_${id}/restart/config`, payload: '' }
@@ -164,6 +177,9 @@ const discoInfo = (d: DeviceDef, installed: string | null): DiscoInfo => ({
   protected: !!d.protected,
   status: !!d.sketchyard?.status,
   haDeviceId: haDeviceId(d),
+  wifi: d.sketchyard?.network?.type === 'wifi',
+  // klassischer ESP32 hat keinen nutzbaren Fühler (Bibliothek meldet dort nichts)
+  chipTemp: /^rp2040:/.test(d.board.fqbn) || (/^esp32:/.test(d.board.fqbn) && !/^esp32:esp32:(esp32|esp32da|esp32wrover\w*)$/.test(d.board.fqbn) && !/:(esp32|lolin32|nodemcu-32s|esp32doit-devkit-v1)$/.test(d.board.fqbn)),
 });
 
 const active = () => !!client?.connected && !mqttState.passive;
@@ -291,6 +307,7 @@ export async function startMqtt() {
       await pub(statusTopic, 'online');
       if (IN_HA || !(await peerIsHa())) await pub(`${BASE}/instance`, { id: instanceId, ha: IN_HA, version: APP_VERSION, at: new Date().toISOString() });
       await publishAll();
+      startTimeBeacon(cl);
     }
   });
   cl.on('message', (topic, buf) => {
@@ -305,6 +322,20 @@ export async function startMqtt() {
 
 let msgChain: Promise<void> = Promise.resolve();
 
+/** Zeit für Geräte mit Baustein time ohne NTP-Zugang: Sekunden UTC, jede Minute, nicht gehalten
+ *  (eine gehaltene, alte Zeit wäre falsch). */
+export const TIME_TOPIC = `${BASE}/time`;
+let timeTimer: NodeJS.Timeout | null = null;
+function startTimeBeacon(cl: MqttClient) {
+  if (timeTimer) clearInterval(timeTimer);
+  const send = () => {
+    if (client === cl && cl.connected && !mqttState.passive) cl.publish(TIME_TOPIC, String(Math.floor(Date.now() / 1000)));
+  };
+  send();
+  timeTimer = setInterval(send, 60_000);
+  timeTimer.unref();
+}
+
 // zuletzt gesehene Instanz-Meldung (für „trotzdem melden“ ohne die HA-Meldung zu überschreiben)
 let lastPeer: { id?: string; ha?: boolean } = {};
 const peerIsHa = async () => !!lastPeer.ha && lastPeer.id !== instanceId;
@@ -314,6 +345,8 @@ export function stopMqtt() {
   const c = client;
   client = null;
   mqttState.connected = false;
+  if (timeTimer) clearInterval(timeTimer);
+  timeTimer = null;
   void new Promise<void>((res) => c.publish(statusTopic, 'offline', { retain: true, qos: 1 }, () => res())).finally(() => c.end());
 }
 

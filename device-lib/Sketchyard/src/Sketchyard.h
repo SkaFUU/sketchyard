@@ -15,6 +15,8 @@
 //   logs     SY_LOGS: node.log(...) → Serial + MQTT
 //   ha       SY_HA: HA-Entitäten (HaSensor, HaSwitch, HaNumber …, siehe sy/ha.h). Discovery und
 //            Befehle erst nach begin() (OTA-Fenster), nie im Safe-Mode.
+//   time     SY_TIME: Uhrzeit per NTP (Ersatz MQTT), Zeitzone SY_TIME_TZ, Sonnenzeiten (SY_LAT/SY_LON):
+//            node.time(), node.timeValid(), node.sun() – siehe sy/time.h
 // Nur in der Hauptdatei (.ino) einbinden; Module nutzen  extern Sketchyard node;  und SY_MARK.
 
 #if !defined(SKETCHYARD) && __has_include("sketchyard_config.h")
@@ -59,6 +61,12 @@
 #ifndef SY_HA
 #define SY_HA 0
 #endif
+#ifndef SY_TIME
+#define SY_TIME 0
+#endif
+#ifndef SY_TIME_HA
+#define SY_TIME_HA 1  // mit ha: Diagnose „Zeit gültig“ und „letzte Synchronisation“
+#endif
 #ifndef SY_MAX_SUBS
 #define SY_MAX_SUBS 12
 #endif
@@ -85,6 +93,9 @@
 #endif
 #if SY_HA
 #include "sy/ha.h"
+#endif
+#if SY_TIME
+#include "sy/time.h"
 #endif
 #include "SketchyardPLC.h"  // plc::TON, TOF, TP, R_TRIG, F_TRIG, SR, RS
 #include "SketchyardIO.h"   // Pin-Tabelle: io.NAME (Ruhepegel in begin(), Zyklus in loop())
@@ -115,6 +126,9 @@ public:
       log(SyLevel::Info, "Dateisystem fuer Zaehlerstaende angelegt (Bereich war leer)");
 #endif
     sy::wdtBegin(SY_WDT_S * 1000UL);
+#if SY_TIME
+    clock_.begin();
+#endif
     net_.begin(SKETCHYARD_DEVICE);
 #if SY_MQTT
     snprintf(avail_, sizeof(avail_), "%s/avail", topic_);
@@ -127,6 +141,15 @@ public:
     sy::Ha::get().device().setUniqueId(SY_HA_DEVICE_ID);  // Umzug: Kennung des alten HA-Geräts
 #endif
     sy::Ha::get().begin(mqtt_, SKETCHYARD_ID, avail_, SKETCHYARD_DEVICE, FW_VERSION);
+#if SY_TIME && SY_TIME_HA
+    haTimeOk_.setName("Zeit gültig");
+    haTimeOk_.setEntityCategory(HaEntity::Diagnostic);
+    haTimeOk_.setIcon("mdi:clock-check-outline");
+    haTimeOk_.setCurrentState(false);
+    haTimeSync_.setName("Letzte Zeit-Synchronisation");
+    haTimeSync_.setEntityCategory(HaEntity::Diagnostic);
+    haTimeSync_.setDeviceClass("timestamp");
+#endif
 #endif
     // OTA-Fenster: erst nur Netzwerk + OTA, damit man auch bei hängendem eigenem Code flashen kann
     while (SY_OTA && millis() - t0_ < SY_OTA_WINDOW_S * 1000UL) {
@@ -192,6 +215,18 @@ public:
   const char* resetReason() const { return resetText_; }
   const char* lastMark() const { return lastMark_; }
   IPAddress ip() { return net_.ip(); }
+#if SY_TIME
+  /** Ortszeit (Zeitzone aus dem Baustein time). Vor time.valid nichts schalten! */
+  SyTime time() const { return clock_.now(); }
+  /** Uhr seit dem Start mindestens einmal gestellt (NTP oder MQTT). */
+  bool timeValid() const { return clock_.valid(); }
+  /** Sonnenaufgang/-mittag/-untergang heute in Minuten seit Mitternacht (-1 = unbekannt). */
+  sy::SunTimes sun() { return clock_.sun(); }
+  /** Sekunden seit der letzten Synchronisation (0xFFFFFFFF = noch nie). */
+  uint32_t timeSinceSync() const { return clock_.sinceSync(); }
+  /** Woher die Zeit zuletzt kam: "ntp", "mqtt" (von der Sketchyard-App) oder "" (noch nie). */
+  const char* timeSource() const { return clock_.source(); }
+#endif
 #if SY_HA
   /** Hauptgerät in HA (Name, Modell, Raum …; Kennung für den Umzug: setUniqueId). */
   HaDevice& haDevice() { return sy::Ha::get().device(); }
@@ -321,10 +356,42 @@ private:
     log(SyLevel::Info, "stabil seit %d s", SY_STABLE_S);
   }
 
+#if SY_TIME
+  sy::Clock clock_;
+  uint32_t timeSyncs_ = 0;
+#if SY_HA && SY_TIME_HA
+  HaBinarySensor haTimeOk_{"sy_zeit_gueltig"};
+  HaSensor haTimeSync_{"sy_letzte_sync"};
+#endif
+  /** Neue Synchronisation: einmal ins Log und an HA. */
+  void timeChanged() {
+    if (clock_.syncs() == timeSyncs_) return;
+    bool first = !timeSyncs_;
+    timeSyncs_ = clock_.syncs();
+    SyTime t = clock_.now();
+    if (first)
+      log(SyLevel::Info, "Zeit gueltig (%s): %04u-%02u-%02u %02u:%02u, UTC%+d min", clock_.source(), t.year, t.month, t.day, t.hour, t.minute, t.utcOffset);
+#if SY_HA && SY_TIME_HA
+    haTimeOk_.setState(true);
+    time_t e = (time_t)t.epoch;
+    struct tm u;
+    gmtime_r(&e, &u);
+    char iso[28];
+    snprintf(iso, sizeof(iso), "%04d-%02d-%02dT%02d:%02d:%02d+00:00", u.tm_year + 1900, u.tm_mon + 1, u.tm_mday, u.tm_hour, u.tm_min, u.tm_sec);
+    haTimeSync_.setValue(iso);
+#endif
+  }
+#endif
+
   // ---------- Netzwerk, OTA, MQTT ----------
   void service() {
     sy::wdtFeed();
     net_.loop();
+#if SY_TIME
+    if (net_.connected()) clock_.netUp();
+    clock_.loop();
+    timeChanged();
+#endif
     if (net_.connected()) {
 #if SY_OTA
       if (!otaUp_) startOta();
@@ -441,6 +508,9 @@ private:
       mqttWarned_ = false;
       mqtt_.publish(will, "online", true);
       mqtt_.subscribe(cmdTopic_);
+#if SY_TIME
+      mqtt_.subscribe("sketchyard/time");  // Ersatz für NTP: die App sendet die Zeit jede Minute
+#endif
       for (uint8_t i = 0; i < nSubs_; i++) mqtt_.subscribe(subs_[i]);
       connPending_ = true;
       lastState_ = 0;
@@ -470,12 +540,21 @@ private:
 
   void publishState() {
     lastState_ = millis();
-    char js[384];
-    snprintf(js, sizeof(js),
-             "{\"version\":\"%s\",\"lib\":\"%s\",\"uptime\":%lu,\"ip\":\"%s\",\"reset\":\"%s\",\"at\":\"%s\",\"safe_mode\":%s,"
-             "\"boots\":%lu,\"loop_max_ms\":%lu,\"rssi\":%d,\"heap\":%lu,\"stable\":%s}",
-             FW_VERSION, SKETCHYARD_LIB_VERSION, (unsigned long)(millis() / 1000), net_.ip().toString().c_str(), resetText_, lastMark_, safe_ ? "true" : "false",
-             (unsigned long)boots_, (unsigned long)loopMax_, net_.rssi(), (unsigned long)sy::freeHeap(), stable_ ? "true" : "false");
+    char js[448];
+    int n = snprintf(js, sizeof(js),
+                     "{\"version\":\"%s\",\"lib\":\"%s\",\"uptime\":%lu,\"ip\":\"%s\",\"reset\":\"%s\",\"at\":\"%s\",\"safe_mode\":%s,"
+                     "\"boots\":%lu,\"loop_max_ms\":%lu,\"rssi\":%d,\"heap\":%lu,\"stable\":%s",
+                     FW_VERSION, SKETCHYARD_LIB_VERSION, (unsigned long)(millis() / 1000), net_.ip().toString().c_str(), resetText_, lastMark_, safe_ ? "true" : "false",
+                     (unsigned long)boots_, (unsigned long)loopMax_, net_.rssi(), (unsigned long)sy::freeHeap(), stable_ ? "true" : "false");
+#if SY_NETWORK == 1
+    // wie ESPHome: Signal in % (-100 dBm = 0 %, -50 dBm = 100 %), Neuverbindungen seit dem Start
+    int r = net_.rssi();
+    int pct = r ? constrain(2 * (r + 100), 0, 100) : 0;
+    n += snprintf(js + n, sizeof(js) - n, ",\"rssi_pct\":%d,\"reconnects\":%lu", pct, (unsigned long)(net_.connects() ? net_.connects() - 1 : 0));
+#endif
+    float tc;
+    if (sy::chipTemp(tc)) n += snprintf(js + n, sizeof(js) - n, ",\"temp\":%.1f", tc);
+    snprintf(js + n, sizeof(js) - n, "}");
     publish("state", js, true);
   }
 
@@ -483,6 +562,12 @@ private:
   void onMsg(const char* topic, const char* payload) {
 #if SY_HA
     if (haActive_ && sy::Ha::get().message(topic, payload)) return;
+#endif
+#if SY_TIME
+    if (!strcmp(topic, "sketchyard/time")) {
+      clock_.fromMqtt(payload);
+      return;
+    }
 #endif
     if (strcmp(topic, cmdTopic_)) {
       if (ready_ && userMsg_) userMsg_(topic, payload);

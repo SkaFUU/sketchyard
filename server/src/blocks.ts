@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { P } from './config.js';
 import { getSettings, loadSecrets, Secret, type Blocks, type DeviceDef } from './store.js';
 import { ensureDir, exists, UserError } from './util.js';
+import { posixTz } from './tz.js';
 
 /*
  * Bausteine der Geräte-Bibliothek „Sketchyard“ (device-lib/Sketchyard, mit der App ausgeliefert).
@@ -26,7 +27,10 @@ export async function bundledVersion(): Promise<string> {
   return bundled;
 }
 
-export const hasBlocks = (def: DeviceDef) => !!def.sketchyard && !!(def.sketchyard.network || def.sketchyard.ota || def.sketchyard.status || def.sketchyard.logs || def.sketchyard.ha);
+export const hasBlocks = (def: DeviceDef) => !!def.sketchyard && !!(def.sketchyard.network || def.sketchyard.ota || def.sketchyard.status || def.sketchyard.logs || def.sketchyard.ha || def.sketchyard.time);
+
+/** Zeitzone dieser App (in HA: die von Home Assistant) – Vorschlag für den Baustein time. */
+export const appTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 /** Kennung des Geräts in HA (identifiers) – gleich in der App-Discovery und im Gerät. */
 export function haDeviceId(def: DeviceDef) {
@@ -140,6 +144,28 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
       out.SY_HA_DEVICE_ID = b.ha.device_id;
     }
     if (b.ha.prefix) out.SY_HA_PREFIX = b.ha.prefix;
+  }
+  out.SY_TIME = b.time ? 1 : 0;
+  if (b.time) {
+    if (!n) throw new UserError('Baustein time braucht den Baustein network (NTP bzw. Zeit über MQTT)');
+    const t = typeof b.time === 'object' ? b.time : {};
+    out.SY_TIME_TZ = posixTz(t.tz || appTimeZone());
+    const ntp = (t.ntp ?? []).map((s) => String(s).trim()).filter(Boolean);
+    for (const s of ntp) if (!/^[A-Za-z0-9.-]+$/.test(s)) throw new UserError(`Baustein time: NTP-Server „${s}“ ist kein gültiger Name`);
+    if (ntp.length > 2) throw new UserError('Baustein time: höchstens zwei NTP-Server');
+    if (ntp[0]) out.SY_NTP1 = ntp[0];
+    if (ntp[1]) out.SY_NTP2 = ntp[1];
+    const hasLat = t.lat !== undefined && t.lat !== null;
+    const hasLon = t.lon !== undefined && t.lon !== null;
+    if (hasLat !== hasLon) throw new UserError('Baustein time: für Sonnenzeiten Breite UND Länge angeben');
+    if (hasLat) {
+      const lat = Number(t.lat);
+      const lon = Number(t.lon);
+      if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) throw new UserError('Baustein time: Koordinaten ungültig (Breite −90…90, Länge −180…180)');
+      out.SY_LAT = lat;
+      out.SY_LON = lon;
+    }
+    if (t.ha === false) out.SY_TIME_HA = 0;
   }
   if (b.status || b.logs || b.ha) {
     const m = (await getSettings()).deviceMqtt;

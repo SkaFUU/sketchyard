@@ -19,6 +19,8 @@ panel_icon: mdi:chip
 panel_title: Sketchyard
 services:
   - mqtt:want
+# Read-only: location and time zone of Home Assistant as a suggestion for the time block
+homeassistant_api: true
 # Toolchains, build caches and extracted board definitions are re-downloaded when needed
 backup_exclude:
   - "arduino/**"

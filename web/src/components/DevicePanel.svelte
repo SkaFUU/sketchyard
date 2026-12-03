@@ -31,6 +31,7 @@
     status?: boolean;
     logs?: boolean | { level?: string };
     ha?: boolean | { device_id?: string; prefix?: string };
+    time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
   }
 </script>
 
@@ -230,12 +231,23 @@
     ha: boolean;
     haDevice: string;
     haPrefix: string;
+    time: boolean;
+    tz: string;
+    ntp: string;
+    lat: string;
+    lon: string;
+    timeHa: boolean;
   }
   let bf = $state<BlockForm>(emptyBlocks());
+  // Baustein time: Zeitzonen und Standort-Vorschlag aus HA (einmal laden, wenn der Abschnitt aufgeht)
+  let timeInfo = $state<{ tz: string; zones: string[]; ha: { lat: number; lon: number; tz?: string } | null } | null>(null);
+  $effect(() => {
+    if (bf.time && !timeInfo) void get<NonNullable<typeof timeInfo>>('api/time-info').then((i) => (timeInfo = i));
+  });
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '' };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -244,7 +256,14 @@
       const o = typeof b.ota === 'object' ? b.ota : {};
       const l = typeof b.logs === 'object' ? b.logs : {};
       const h = typeof b.ha === 'object' ? b.ha : {};
+      const t = typeof b.time === 'object' ? b.time : {};
       Object.assign(f, {
+        time: !!b.time,
+        tz: t.tz ?? '',
+        ntp: (t.ntp ?? []).join(', '),
+        lat: t.lat != null ? String(t.lat) : '',
+        lon: t.lon != null ? String(t.lon) : '',
+        timeHa: t.ha !== false,
         enabled: true,
         version: b.version ?? dev.libBundled,
         net: !!b.network,
@@ -288,6 +307,15 @@
             status: f.status,
             logs: f.logs ? (f.level !== 'info' ? { level: f.level } : true) : false,
             ha: f.ha ? (f.haDevice.trim() || f.haPrefix.trim() ? { ...(f.haDevice.trim() ? { device_id: f.haDevice.trim() } : {}), ...(f.haPrefix.trim() ? { prefix: f.haPrefix.trim() } : {}) } : true) : false,
+            time: f.time
+              ? {
+                  ...(f.tz ? { tz: f.tz } : {}),
+                  ntp: f.ntp.split(/[,\s]+/).filter(Boolean),
+                  lat: f.lat.trim() ? Number(f.lat.replace(',', '.')) : null,
+                  lon: f.lon.trim() ? Number(f.lon.replace(',', '.')) : null,
+                  ...(f.timeHa ? {} : { ha: false }),
+                }
+              : null,
           };
     if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? 'Bausteine gespeichert' : 'Bausteine abgewählt')) {
       blocksBase = '';
@@ -614,6 +642,32 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                 <label class="field">Discovery-Prefix<input bind:value={bf.haPrefix} placeholder="homeassistant" /></label>
               </div>
               <p class="muted small">Entitäten erscheinen nach dem OTA-Fenster (nicht im Safe-Mode) am selben HA-Gerät wie Status und Firmware. Umstieg von ArduinoHA: gleiche Kennung und gleiche Schlüssel → HA behält Entitäten und Verlauf.</p>
+            {/if}
+          </section>
+
+          <section>
+            <label class="switch"><input type="checkbox" bind:checked={bf.time} disabled={!bf.net} /><span><strong>Uhrzeit</strong> – per NTP (sonst von dieser App über MQTT), mit Sommer-/Winterzeit und Sonnenzeiten: <code>node.time()</code>, <code>node.timeValid()</code>, <code>node.sun()</code></span></label>
+            {#if bf.time}
+              <div class="two">
+                <label class="field">Zeitzone
+                  <select bind:value={bf.tz}>
+                    <option value="">wie diese App ({timeInfo?.tz ?? '…'})</option>
+                    {#each timeInfo?.zones ?? [] as z (z)}<option value={z}>{z}</option>{/each}
+                  </select>
+                </label>
+                <label class="field">NTP-Server <span class="muted small">(leer = pool.ntp.org, höchstens zwei)</span>
+                  <input bind:value={bf.ntp} placeholder="pool.ntp.org" />
+                </label>
+              </div>
+              <div class="two">
+                <label class="field">Breite (Sonnenzeiten, optional)<input bind:value={bf.lat} inputmode="decimal" placeholder="z. B. 48.21" /></label>
+                <label class="field">Länge<input bind:value={bf.lon} inputmode="decimal" placeholder="z. B. 16.37" /></label>
+              </div>
+              {#if timeInfo?.ha && (bf.lat !== String(timeInfo.ha.lat) || bf.lon !== String(timeInfo.ha.lon))}
+                <button class="flat small" onclick={() => ((bf.lat = String(timeInfo!.ha!.lat)), (bf.lon = String(timeInfo!.ha!.lon)))}>Standort von Home Assistant übernehmen</button>
+              {/if}
+              {#if bf.ha}<label class="switch"><input type="checkbox" bind:checked={bf.timeHa} /><span>In HA: Diagnose „Zeit gültig“ und „Letzte Zeit-Synchronisation“</span></label>{/if}
+              <p class="muted small">Bis die Uhr gestellt ist (<code>node.timeValid()</code>), sollen eigene Schaltzeiten nicht auslösen – Beispiel „Zeitschaltuhr“ zeigt, wie. Ohne Netz bleibt die Zeit ungültig.</p>
             {/if}
           </section>
 
