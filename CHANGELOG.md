@@ -12,8 +12,9 @@
   time, switching time fires once a day only right after it)
 - **More diagnostics** (block status, like ESPHome): WLAN signal in dBm and %, WLAN reconnects,
   chip temperature (ESP32-C3/S2/S3/C6, RP2040/RP2350 – not ESP8266 or the classic ESP32), free RAM
-- The HA app may read the location and time zone of Home Assistant (`homeassistant_api`, read only)
-  for the suggestion in the time block
+- **New permission `homeassistant_api`** in the HA app: used for exactly one read, `GET /api/config`,
+  to suggest the location (latitude/longitude) of Home Assistant in the time block. Nothing else is
+  called and nothing is written. The time zone comes from the Supervisor without this permission
 
 ## 0.6.0 – components
 

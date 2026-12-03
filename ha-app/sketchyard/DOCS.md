@@ -37,6 +37,14 @@ With the Mosquitto broker app installed, every device gets:
   last build. **Install** flashes over the air, with the same checks as in the app.
 - **Build** – button
 
+## Permissions
+
+- **MQTT service** (`mqtt:want`): the broker login for the entities above.
+- **Home Assistant API** (`homeassistant_api`): read only, for one thing: the time block's button
+  *Standort von Home Assistant übernehmen* reads latitude/longitude with `GET /api/config` (for sunrise and
+  sunset). The app makes no other call to Home Assistant and changes nothing there. The time zone
+  comes from the Supervisor and needs no permission.
+
 ## Data and backups
 
 Everything lives in the app's data folder. Toolchains and build caches are excluded from backups;

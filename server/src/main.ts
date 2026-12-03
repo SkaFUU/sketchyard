@@ -21,6 +21,7 @@ import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
 import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks } from './blocks.js';
 import { posixTz, timeZones } from './tz.js';
+import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
 import { ioLibs, validateIo, type IoItem } from './io.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
@@ -429,20 +430,9 @@ app.put<{
 
 /** Baustein time: Zeitzonen-Liste, Zeitzone der App, Standort aus HA (nur in der HA-App). */
 app.get('/api/time-info', async () => {
-  let ha: { lat: number; lon: number; tz?: string } | null = null;
-  const token = process.env.SUPERVISOR_TOKEN;
-  if (token) {
-    try {
-      const r = await fetch('http://supervisor/core/api/config', { headers: { Authorization: `Bearer ${token}` } });
-      if (r.ok) {
-        const c = (await r.json()) as { latitude?: number; longitude?: number; time_zone?: string };
-        if (typeof c.latitude === 'number' && typeof c.longitude === 'number') ha = { lat: c.latitude, lon: c.longitude, tz: c.time_zone };
-      }
-    } catch {
-      /* HA nicht erreichbar → kein Vorschlag */
-    }
-  }
-  return { tz: appTimeZone(), zones: timeZones(), ha };
+  const [loc, tz] = await Promise.all([haLocation(), haTimeZone()]);
+  const ha: { lat: number; lon: number; tz?: string } | null = loc ? { ...loc, ...(tz ? { tz } : {}) } : null;
+  return { tz: tz ?? appTimeZone(), zones: timeZones(), ha };
 });
 
 /** Parameter (defines) als Formular: Wert ist Text/Zahl/bool oder { secret: name }. */

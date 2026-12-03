@@ -19,7 +19,9 @@ panel_icon: mdi:chip
 panel_title: Sketchyard
 services:
   - mqtt:want
-# Read-only: location and time zone of Home Assistant as a suggestion for the time block
+# Only used for ONE read: GET /api/config → latitude/longitude as a suggestion for the time block
+# (sunrise/sunset). No other Core API call, nothing is written (see server/src/ha.ts). The time zone
+# comes from the Supervisor /info without this permission.
 homeassistant_api: true
 # Toolchains, build caches and extracted board definitions are re-downloaded when needed
 backup_exclude:
