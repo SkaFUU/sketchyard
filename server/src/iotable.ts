@@ -3,7 +3,7 @@ import path from 'node:path';
 import { blocksSupported, bundledVersion } from './blocks.js';
 import { boardChip, ensureCoreDefs } from './packages.js';
 import { projectDir, type DeviceDef } from './store.js';
-import { boardPins, checkIo, ioHeader, usedBuses, type BoardPins, type IoContext, type IoIssue } from './io.js';
+import { boardPins, checkIo, ioHeader, ioLibs, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
 import { exists, UserError } from './util.js';
 import type { Ctx } from './jobs.js';
 
@@ -30,6 +30,15 @@ async function projectSources(project: string): Promise<string[]> {
   const dir = projectDir(project);
   if (await exists(dir)) await walk(dir, 0);
   return out;
+}
+
+/**
+ * Sensor-Bibliotheken, die dem Gerät noch fehlen (name@version). Eine schon eingetragene Bibliothek
+ * gleichen Namens bleibt in ihrer Version (das Gerät legt sie fest).
+ */
+export function missingIoLibs(def: DeviceDef, items: IoItem[] = def.io ?? []): string[] {
+  const have = new Set((def.libraries ?? []).filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, s.lastIndexOf('@'))));
+  return ioLibs(items).filter((l) => !have.has(l.slice(0, l.lastIndexOf('@'))));
 }
 
 /** Pins des Boards (null = keine Pin-Daten für diesen Chip). Lädt bei Bedarf boards.txt des Cores. */
@@ -74,5 +83,5 @@ export async function ioForBuild(def: DeviceDef, ctx?: Ctx): Promise<{ header: s
   const withLib = blocksSupported(def.board.fqbn);
   const { board } = await devicePins(def);
   ctx?.log(`Pin-Tabelle: ${items.length} Einträge (${board?.title ?? '?'})`);
-  return { header: ioHeader(def, items, { withLib, ha: !!def.sketchyard?.ha, boardTitle: board?.title }), needsLib: withLib };
+  return { header: ioHeader(def, items, { withLib, ha: !!def.sketchyard?.ha, boardTitle: board?.title, family: board?.family }), needsLib: withLib };
 }

@@ -22,6 +22,13 @@
     precision?: number;
     per_unit?: number;
     lockout_ms?: number;
+    keep?: boolean;
+    save_min?: number;
+    pin2?: number;
+    address?: number;
+    index?: number;
+    rom?: string;
+    offset?: number;
     ha?: boolean;
     ha_as?: string;
     device_class?: string;
@@ -65,6 +72,9 @@
   let { device, onchanged }: { device: string; onchanged: () => Promise<void> | void } = $props();
 
   const TYPES = ['input', 'button', 'output', 'relay', 'pwm', 'analog', 'pulse'];
+  const SENSORS = ['ds18b20', 'dht22', 'bme280', 'bmp280', 'sht3x'];
+  const I2C = ['bme280', 'bmp280', 'sht3x'];
+  const I2C_ADDR: Record<string, number[]> = { bme280: [0x76, 0x77], bmp280: [0x76, 0x77], sht3x: [0x44, 0x45] };
   const OUT = ['output', 'relay'];
   let data = $state<IoData | null>(null);
   let rows = $state<IoRow[]>([]);
@@ -86,6 +96,7 @@
   /** Kann der Pin diese Art? (sonst in der Auswahl gesperrt) */
   function fits(p: BoardPin, type: string): boolean {
     if (p.error) return false;
+    if (SENSORS.includes(type)) return p.caps.includes('in') && p.caps.includes('out') && p.caps.includes('pu');
     if (type === 'analog') return !!p.adc;
     if (type === 'pwm') return p.caps.includes('pwm');
     if (OUT.includes(type)) return p.caps.includes('out');
@@ -93,12 +104,13 @@
     return p.caps.includes('in');
   }
   function pinText(p: BoardPin, row: number): string {
-    const used = rows.findIndex((r, i) => i !== row && r.pin === p.gpio);
-    const tags = [p.adc, p.onboard ? `${T.pinHint.busy}: ${p.onboard}` : '', used >= 0 ? `${T.pinHint.busy}: ${rows[used].name || '?'}` : '', p.strap ? T.pinHint.strap : '', p.error ?? ''].filter(Boolean);
+    const used = rows.findIndex((r, i) => i !== row && (r.pin === p.gpio || r.pin2 === p.gpio));
+    const adc2 = p.adc2 && data?.board?.family?.startsWith('esp32') && rows[row]?.type === 'analog' ? T.pinHint.adc2 : '';
+    const tags = [p.adc, adc2, p.onboard ? `${T.pinHint.busy}: ${p.onboard}` : '', used >= 0 ? `${T.pinHint.busy}: ${rows[used].name || '?'}` : '', p.strap ? T.pinHint.strap : '', p.error ?? ''].filter(Boolean);
     return `${p.label}${tags.length ? ` – ${tags.join(', ')}` : ''}`;
   }
-  function freePin(type: string): number | null {
-    const p = pins.find((x) => fits(x, type) && !x.strap && !x.warn && !x.onboard && !rows.some((r) => r.pin === x.gpio));
+  function freePin(type: string, not?: number | null): number | null {
+    const p = pins.find((x) => fits(x, type) && x.gpio !== not && !x.strap && !x.warn && !x.onboard && !rows.some((r) => r.pin === x.gpio || r.pin2 === x.gpio));
     return p?.gpio ?? null;
   }
   function addRow() {
@@ -120,6 +132,22 @@
       delete r.interlock;
       delete r.max_on_s;
     }
+    if (I2C.includes(t)) {
+      // vorhandenen I2C-Bus der Tabelle mitbenutzen
+      const bus = rows.find((x) => x !== r && I2C.includes(x.type) && x.pin2 !== undefined);
+      if (bus) {
+        r.pin = bus.pin;
+        r.pin2 = bus.pin2;
+      } else if (r.pin2 === undefined) r.pin2 = freePin(t, r.pin) ?? undefined;
+      if (r.address !== undefined && !I2C_ADDR[t].includes(r.address)) delete r.address;
+    } else {
+      delete r.pin2;
+      delete r.address;
+    }
+    if (t !== 'ds18b20') {
+      delete r.index;
+      delete r.rom;
+    }
   }
   /** Leere Zahlenfelder entfernen, Verriegelung beidseitig eintragen. */
   function cleaned(): IoRow[] {
@@ -136,18 +164,20 @@
   }
   async function save() {
     const bad = rows.find((r) => r.pin === null);
-    if (bad) return toast(`${bad.name || '?'}: ${T.colPin} fehlt`, true);
-    const r = await tryDo(() => put<{ issues: IoIssue[] }>(`api/devices/${enc(device)}/io`, { io: cleaned() }));
+    if (bad) return toast(T.pinMissing(bad.name || '?'), true);
+    const r = await tryDo(() => put<{ issues: IoIssue[]; addedLibs?: string[] }>(`api/devices/${enc(device)}/io`, { io: cleaned() }));
     if (!r) return;
     const errs = r.issues.filter((i) => i.level === 'error').length;
-    toast(errs ? T.savedIssues(errs) : T.saved, !!errs);
+    toast(errs ? T.savedIssues(errs) : r.addedLibs?.length ? T.savedLibs(r.addedLibs) : T.saved, !!errs);
     await onchanged();
     await load();
   }
   const issuesFor = (i: number) => (dirty ? [] : (data?.issues ?? []).filter((x) => x.row === i));
   const global = $derived((data?.issues ?? []).filter((x) => x.row < 0));
   const codeHint = (r: IoRow) =>
-    r.type === 'button'
+    SENSORS.includes(r.type)
+      ? `io.${r.name}.temperature()${['dht22', 'bme280', 'sht3x'].includes(r.type) ? '  .humidity()' : ''}${['bme280', 'bmp280'].includes(r.type) ? '  .pressure()' : ''}  .ok()`
+      : r.type === 'button'
       ? `io.${r.name}.clicked()  .longPressed()  .isOn()`
       : r.type === 'input'
         ? `io.${r.name}.isOn()  .rose()  .fell()`
@@ -181,12 +211,23 @@
       <div class="iorow" class:bad={iss.some((x) => x.level === 'error')}>
         <div class="line">
           <input class="mono name" bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => (r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))} />
-          <select class="pin" value={r.pin ?? ''} aria-label={T.colPin} onchange={(e) => (r.pin = Number((e.target as HTMLSelectElement).value))}>
-            <option value="" disabled>{T.pinChoose}</option>
-            {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, r.type)}>{pinText(bp, i)}</option>{/each}
-          </select>
+          <div class="pin" class:two={I2C.includes(r.type)}>
+            <select value={r.pin ?? ''} aria-label={I2C.includes(r.type) ? T.f.sda : T.colPin} title={I2C.includes(r.type) ? T.f.sda : undefined} onchange={(e) => (r.pin = Number((e.target as HTMLSelectElement).value))}>
+              <option value="" disabled>{I2C.includes(r.type) ? T.f.sdaChoose : T.pinChoose}</option>
+              {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, r.type)}>{I2C.includes(r.type) ? 'SDA ' : ''}{pinText(bp, i)}</option>{/each}
+            </select>
+            {#if I2C.includes(r.type)}
+              <select value={r.pin2 ?? ''} aria-label={T.f.scl} title={T.f.scl} onchange={(e) => (r.pin2 = Number((e.target as HTMLSelectElement).value))}>
+                <option value="" disabled>{T.f.sclChoose}</option>
+                {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, r.type)}>SCL {pinText(bp, i)}</option>{/each}
+              </select>
+            {/if}
+          </div>
           <select class="type" value={r.type} aria-label={T.colType} title={T.typeHelp[r.type]} onchange={(e) => setType(r, (e.target as HTMLSelectElement).value)}>
             {#each TYPES as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+            <optgroup label={T.sensorGroup}>
+              {#each SENSORS as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+            </optgroup>
           </select>
           <label class="ha" title={T.colHa}><input type="checkbox" bind:checked={r.ha} />{T.colHa}</label>
           <button class="flat small tog" aria-expanded={!!open[i]} title={T.options} onclick={() => (open[i] = !open[i])}>{open[i] ? '▾' : '▸'} {T.options}</button>
@@ -279,6 +320,29 @@
                 <label class="field">{T.f.perUnit}<input inputmode="decimal" value={r.per_unit ?? ''} placeholder="1000" oninput={(e) => (r.per_unit = numIn(e))} /></label>
                 <label class="field">{T.f.lockout}<input inputmode="numeric" value={r.lockout_ms ?? ''} placeholder="30" oninput={(e) => (r.lockout_ms = numIn(e))} /></label>
               </div>
+              <label class="switch small"><input type="checkbox" checked={r.keep !== false} onchange={(e) => ((e.target as HTMLInputElement).checked ? delete r.keep : (r.keep = false))} />{T.f.keep}</label>
+              {#if r.keep !== false}
+                <label class="field">{T.f.saveMin}<input inputmode="numeric" value={r.save_min ?? ''} placeholder="10" oninput={(e) => (r.save_min = numIn(e))} /></label>
+              {/if}
+            {/if}
+            {#if SENSORS.includes(r.type)}
+              <p class="muted small">{T.sensorWiring[r.type]}</p>
+              <div class="grid">
+                {#if I2C.includes(r.type)}
+                  <label class="field">{T.f.address}
+                    <select value={r.address ?? I2C_ADDR[r.type][0]} onchange={(e) => (r.address = Number((e.target as HTMLSelectElement).value))}>
+                      {#each I2C_ADDR[r.type] as a (a)}<option value={a}>0x{a.toString(16)}</option>{/each}
+                    </select>
+                  </label>
+                {/if}
+                {#if r.type === 'ds18b20'}
+                  <label class="field">{T.f.index}<input inputmode="numeric" value={r.index ?? ''} placeholder="0" disabled={!!r.rom} oninput={(e) => (r.index = numIn(e))} /></label>
+                  <label class="field">{T.f.rom}<input class="mono" value={r.rom ?? ''} placeholder="28FF…" maxlength="16" oninput={(e) => (r.rom = (e.target as HTMLInputElement).value.toUpperCase().replace(/[^0-9A-F]/g, '') || undefined)} /></label>
+                {/if}
+                <label class="field">{T.f.offset}<input inputmode="decimal" value={r.offset ?? ''} placeholder="0" oninput={(e) => (r.offset = numIn(e))} /></label>
+                <label class="field">{T.f.interval}<input inputmode="numeric" value={r.interval_ms ?? ''} placeholder="10000" oninput={(e) => (r.interval_ms = numIn(e))} /></label>
+                <label class="field">{T.f.precision}<input inputmode="numeric" value={r.precision ?? ''} placeholder="1" oninput={(e) => (r.precision = numIn(e))} /></label>
+              </div>
             {/if}
             {#if r.type === 'analog' || r.type === 'pulse'}
               <div class="grid">
@@ -288,7 +352,7 @@
             {/if}
             {#if r.ha}
               <div class="grid">
-                <label class="field">{T.f.deviceClass}<input bind:value={r.device_class} placeholder={r.type === 'pulse' ? 'energy' : r.type === 'input' ? 'door' : ''} /></label>
+                {#if !SENSORS.includes(r.type)}<label class="field">{T.f.deviceClass}<input bind:value={r.device_class} placeholder={r.type === 'pulse' ? 'energy' : r.type === 'input' ? 'door' : ''} /></label>{/if}
                 <label class="field">{T.f.icon}<input bind:value={r.icon} placeholder="mdi:…" /></label>
               </div>
             {/if}
@@ -344,6 +408,13 @@
   }
   .line .pin {
     grid-area: pin;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    min-width: 0;
+  }
+  .line .pin.two {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .line .ha {
     grid-area: ha;

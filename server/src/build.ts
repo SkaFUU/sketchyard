@@ -4,7 +4,7 @@ import { KEEP_FIRMWARE, P } from './config.js';
 import { cli } from './cli.js';
 import { hexToBin } from './httpota.js';
 import { blockDefines, bundledVersion, ensureLibrary, hasBlocks } from './blocks.js';
-import { ioForBuild } from './iotable.js';
+import { ioForBuild, missingIoLibs } from './iotable.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
@@ -136,6 +136,12 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
     libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
     extra.SY_OTA = 0;
     ctx?.log(`Pin-Tabelle ohne Bausteine: io.begin() in setup() und io.loop() in loop() aufrufen (Bibliothek ${id})`);
+  }
+  // Sensoren der Pin-Tabelle: fehlende Bibliotheken (Definition von Hand geändert) für diesen Build dazu
+  const ioMiss = missingIoLibs(def);
+  if (ioMiss.length) {
+    libDef = { ...libDef, libraries: [...(libDef.libraries ?? []), ...ioMiss] };
+    ctx?.log(`Pin-Tabelle: Sensor-Bibliotheken ergänzt (nur für diesen Build, beim Speichern der Tabelle werden sie eingetragen): ${ioMiss.join(', ')}`);
   }
   const libs = await resolveLibs(libDef, ctx);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));

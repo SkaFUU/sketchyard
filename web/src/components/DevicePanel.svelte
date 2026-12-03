@@ -711,17 +711,17 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
   }
   .small-tabs {
     margin: 0;
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    /* umbrechen statt seitlich schieben: kein Reiter wird abgeschnitten (auch mit längeren Texten in EN) */
+    flex-wrap: wrap;
     padding: 0 2px;
-    scrollbar-width: thin;
+    row-gap: 0;
   }
   .small-tabs button {
     background: none;
     color: var(--text2);
     border-radius: 0;
     border-bottom: 2px solid transparent;
-    padding: 9px 8px;
+    padding: 9px 7px;
     font-size: 12.5px;
     flex: none;
   }

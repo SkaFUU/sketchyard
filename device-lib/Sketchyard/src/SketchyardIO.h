@@ -31,6 +31,7 @@
 #include "sy/ha.h"
 #endif
 #include "SketchyardPLC.h"
+#include "sy/keep.h"
 
 #if defined(ESP8266) || defined(ESP32)
 #define SY_IO_ISR IRAM_ATTR
@@ -63,6 +64,8 @@ public:
   virtual void idle() {}
   virtual bool isOutput() const { return false; }
   virtual ::SyPwm* asPwm() { return nullptr; }
+  /** Werte sichern (vor OTA-Update und Neustart). */
+  virtual void save() {}
 
 protected:
   uint8_t pin_;
@@ -87,6 +90,10 @@ inline void ioLoopAll() {
 }
 inline void ioIdleAll() {
   for (IoItem* i = IoItem::first(); i; i = i->next()) i->idle();
+}
+inline void ioSaveAll() {
+  if (!ioStarted()) return;
+  for (IoItem* i = IoItem::first(); i; i = i->next()) i->save();
 }
 
 /** Ausgang mit Pegel vorbelegen und erst dann treiben (kein kurzer LOW-/HIGH-Impuls). */
@@ -607,13 +614,27 @@ public:
   float total() const { return count() / per_; }
   operator float() const { return total(); }
   float value() const { return total(); }
-  /** Zählerstand setzen (z. B. Stand vom echten Zähler ablesen). */
+  /** Zählerstand setzen (z. B. Stand vom echten Zähler ablesen). Wird sofort gesichert. */
   void setTotal(float t) {
     noInterrupts();
     n_ = 0;
     interrupts();
     base_ = (uint32_t)(t * per_ + 0.5f);
+    keepNow(true);
   }
+  /** Zählerstand neustart-, OTA- und stromausfallfest halten (Schlüssel: eindeutiger Name).
+   *  Sicherung im Flash alle saveMin Minuten (bei Änderung), vor OTA und Neustart;
+   *  dazwischen im Reset-festen RAM (Absturz, Watchdog). */
+  void setKeep(const char* key, uint16_t saveMin = 10) {
+#if SY_KEEP
+    tag_ = sy::keepHash(key);
+#else
+    (void)key;
+#endif
+    saveMs_ = saveMin * 60000UL;
+  }
+  /** Woher der Zählerstand beim Start kam: 0 neu, 1 RAM (Neustart), 2 Flash. */
+  uint8_t restoredFrom() const { return from_; }
   /** Rate in Einheit pro Stunde aus dem Abstand der letzten Impulse (z. B. kWh/h = kW);
    *  ohne neue Impulse fällt sie ab, nach 5 min 0. */
   float perHour() const {
@@ -637,6 +658,16 @@ public:
 #endif
 
   void begin() override {
+#if SY_KEEP
+    if (tag_) {
+      uint32_t v;
+      if (sy::keepRamGet(tag_, v)) from_ = 1;
+      else if (sy::keepFlashGet(tag_, v)) from_ = 2;
+      if (from_) base_ = v;
+      ramVal_ = flashVal_ = base_;
+      flashAt_ = millis();
+    }
+#endif
     sy::inputWithPull(pin_, (uint8_t)pull_);
 #if defined(ARDUINO_ARCH_RP2040)
     attachInterruptParam(digitalPinToInterrupt(pin_), &SyPulse::isr, inv_ ? FALLING : RISING, this);
@@ -644,7 +675,9 @@ public:
     attachInterruptArg(digitalPinToInterrupt(pin_), &SyPulse::isr, this, inv_ ? FALLING : RISING);
 #endif
   }
+  void save() override { keepNow(true); }
   void update(uint32_t now) override {
+    keepNow(saveMs_ && now - flashAt_ >= saveMs_);
 #if SY_HA
     if (!sens_) return;
     uint32_t c = count();
@@ -672,6 +705,25 @@ protected:
   uint32_t base_ = 0;
   volatile uint32_t n_ = 0, at_ = 0, gap_ = 0;
   volatile bool seen_ = false;
+  uint32_t tag_ = 0, saveMs_ = 0, ramVal_ = 0, flashVal_ = 0, flashAt_ = 0;
+  uint8_t from_ = 0;
+  /** RAM bei jeder Änderung, Flash nur wenn flash=true und geändert. */
+  void keepNow(bool flash) {
+#if SY_KEEP
+    if (!tag_) return;
+    uint32_t c = count();
+    if (c != ramVal_) {
+      sy::keepRamSet(tag_, c);
+      ramVal_ = c;
+    }
+    if (flash) {
+      flashAt_ = millis();
+      if (c != flashVal_ && sy::keepFlashSet(tag_, c)) flashVal_ = c;
+    }
+#else
+    (void)flash;
+#endif
+  }
 #if SY_HA
   HaSensor* sens_ = nullptr;
   uint32_t reported_ = 0, reportAt_ = 0;

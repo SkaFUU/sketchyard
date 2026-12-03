@@ -125,8 +125,10 @@ public:
     while (SY_OTA && millis() - t0_ < SY_OTA_WINDOW_S * 1000UL) {
       mark("sy:ota-fenster");
       service();
+      sy::ioLoopAll();  // Laufzeitgrenze und Verriegelung gelten schon im OTA-Fenster
       delay(5);
     }
+    if (safe_) sy::ioIdleAll();  // Safe-Mode: alle Ausgänge im Ruhepegel (auch „Start: an“)
     while (safe_) {  // Safe-Mode: eigenes setup()/loop() laufen nicht
       mark("sy:safe-mode");
       service();
@@ -244,6 +246,7 @@ public:
 
   /** Neustart ohne als Fehlstart zu zählen. */
   void restart() {
+    sy::ioSaveAll();
     sy::Persist p;
     sy::persistRead(p);
     p.flags |= sy::F_CLEAN;
@@ -336,6 +339,7 @@ private:
     // ihn deshalb, solange der Updater vorankommt. Kommen OTA_STALL_MS lang keine Daten (Netz weg,
     // Sender hängt), hört er auf → Watchdog → Neustart mit der alten Firmware.
     ArduinoOTA.onStart([]() {
+      sy::ioSaveAll();  // Zählerstände in den Flash, bevor die neue Firmware kommt
       sy::ioIdleAll();  // während des Updates läuft kein loop() → Ausgänge sicher aus
       otaPos_ = 0;
       otaLast_ = millis();
@@ -344,6 +348,7 @@ private:
     ArduinoOTA.onError([](ota_error_t) { cancel_repeating_timer(&otaTimer_); });
 #else
     ArduinoOTA.onStart([]() {
+      sy::ioSaveAll();  // Zählerstände in den Flash, bevor die neue Firmware kommt
       sy::ioIdleAll();  // während des Updates läuft kein loop() → Ausgänge sicher aus
       sy::wdtFeed();
     });
@@ -477,6 +482,7 @@ private:
     } else if (!strcmp(payload, "normal")) {
       log(SyLevel::Warn, "Normal starten auf Befehl");
       flushLogs();
+      sy::ioSaveAll();
       sy::persistRead(p);
       p.flags = sy::F_FORCE_NORMAL;
       sy::persistWrite(p);
@@ -485,6 +491,7 @@ private:
     } else if (!strcmp(payload, "safe")) {
       log(SyLevel::Warn, "Safe-Mode auf Befehl");
       flushLogs();
+      sy::ioSaveAll();
       sy::persistRead(p);
       p.flags = sy::F_FORCE_SAFE;
       sy::persistWrite(p);

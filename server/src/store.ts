@@ -154,6 +154,8 @@ export async function createDevice(def: DeviceDef, comment?: string): Promise<vo
 
 export async function deleteDevice(name: string) {
   await fsp.rm(devFile(name), { force: true });
+  // Build-Zwischenstand (nur Cache) mit weg; Firmware-Archiv bleibt
+  await fsp.rm(path.join(P.builds, path.basename(name)), { recursive: true, force: true });
 }
 
 /** Ändert einzelne Felder, Kommentare und !secret-Einträge bleiben erhalten. */

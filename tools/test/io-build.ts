@@ -27,11 +27,22 @@ interface Pins {
   pwm: number;
   analog: number;
   pulse: number;
+  /** Sensoren: I2C-Paar, 1-Wire-Pin, DHT22 (fehlt, wenn kein Pin frei) */
+  sda: number;
+  scl: number;
+  ow: number;
+  dht?: number;
 }
 const BOARDS: { label: string; core: string; fqbn: string; options: Record<string, string>; pins: Pins }[] = [
-  { label: 'Pico 2 W5500', core: 'rp2040:rp2040@5.6.1', fqbn: 'rp2040:rp2040:wiznet_5500_evb_pico2', options: { flash: '2097152_1048576' }, pins: { button: 14, input: 13, auf: 2, ab: 3, lampe: 4, pwm: 6, analog: 26, pulse: 7 } },
-  { label: 'ESP32-C3', core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32c3', options: {}, pins: { button: 10, input: 3, auf: 6, ab: 7, lampe: 4, pwm: 5, analog: 0, pulse: 1 } },
-  { label: 'ESP8266', core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:nodemcuv2', options: {}, pins: { button: 14, input: 12, auf: 5, ab: 4, lampe: 13, pwm: 16, analog: 17, pulse: 3 } },
+  {
+    label: 'Pico 2 W5500',
+    core: 'rp2040:rp2040@5.6.1',
+    fqbn: 'rp2040:rp2040:wiznet_5500_evb_pico2',
+    options: { flash: '2097152_1048576' },
+    pins: { button: 14, input: 13, auf: 2, ab: 3, lampe: 4, pwm: 6, analog: 26, pulse: 7, sda: 10, scl: 11, ow: 8, dht: 9 },
+  },
+  { label: 'ESP32-C3', core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32c3', options: {}, pins: { button: 10, input: 3, auf: 6, ab: 7, lampe: 4, pwm: 5, analog: 0, pulse: 1, sda: 8, scl: 9, ow: 2, dht: 21 } },
+  { label: 'ESP8266', core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:nodemcuv2', options: {}, pins: { button: 14, input: 12, auf: 5, ab: 4, lampe: 13, pwm: 16, analog: 17, pulse: 3, sda: 0, scl: 2, ow: 1 } },
 ];
 
 const table = (p: Pins) => [
@@ -42,7 +53,13 @@ const table = (p: Pins) => [
   { name: 'LAMPE', pin: p.lampe, type: 'output', active: 'high', start: 'restore', ha: true },
   { name: 'DIMMER', pin: p.pwm, type: 'pwm', active: 'high', freq: 1000, ha: true, ha_as: 'light' },
   { name: 'DRUCK', pin: p.analog, type: 'analog', scale: [0, 4095, 0, 10], unit: 'bar', precision: 2, filter: 0.5, ha: true },
-  { name: 'ZAEHLER', pin: p.pulse, type: 'pulse', per_unit: 1000, unit: 'kWh', precision: 3, ha: true, device_class: 'energy' },
+  { name: 'ZAEHLER', pin: p.pulse, type: 'pulse', per_unit: 1000, unit: 'kWh', precision: 3, ha: true, device_class: 'energy', save_min: 15 },
+  { name: 'KLIMA', pin: p.sda, pin2: p.scl, type: 'bme280', ha: true, offset: -0.3 },
+  { name: 'DRUCK_AUSSEN', pin: p.sda, pin2: p.scl, type: 'bmp280', address: 0x77, ha: true },
+  { name: 'RAUM', pin: p.sda, pin2: p.scl, type: 'sht3x', ha: true },
+  { name: 'VORLAUF', pin: p.ow, type: 'ds18b20', ha: true, precision: 2 },
+  { name: 'RUECKLAUF', pin: p.ow, type: 'ds18b20', rom: '28FF641E8316034A', ha: true },
+  ...(p.dht !== undefined ? [{ name: 'LUFT', pin: p.dht, type: 'dht22', ha: true, interval_ms: 30000 }] : []),
 ];
 
 const INO_NODE = (proj: string) => `// Testbau Pin-Tabelle (tools/test/io-build.ts)
@@ -66,6 +83,9 @@ void loop() {
   if (lang(io.EIN, 2000)) io.AUF.off();  // SPS-Baustein direkt mit io.*
   io.DIMMER.set(io.DRUCK.value() * 10);
   modulUpdate();
+  if (io.KLIMA.ok() && io.KLIMA.humidity() > 90 && io.VORLAUF.temperature() > io.RUECKLAUF.temperature() + 5) io.LAMPE.on();
+  (void)io.RAUM.humidity();
+  (void)io.DRUCK_AUSSEN.pressure();
   if (digitalRead(EIN) == LOW && io.ZAEHLER.total() > 1e9f) io.AB.off();  // roh geht auch
 }
 `;
@@ -81,6 +101,9 @@ void modulUpdate() {
   t = millis();
   if (io.AUF.isOn() && io.AB.isOn()) io.allOff();  // darf nie passieren
   (void)io.ZAEHLER.perHour();
+  (void)io.ZAEHLER.restoredFrom();
+  char rom[17];
+  io.VORLAUF.romText(rom, sizeof(rom));
 }
 `;
 const INO_RAW = `// Testbau Pin-Tabelle ohne Bausteine
@@ -138,7 +161,12 @@ for (const r of runs) {
     }
     const b = await build(r.name);
     ok = b.ok;
-    info = b.ok ? `${put.issues.length} Hinweise` : b.info;
+    // Warnungen aus der Geräte-Bibliothek oder der erzeugten sketchyard_io.h sind Fehler
+    const own = b.log.filter((l) => /warning:/.test(l) && /Sketchyard[\\/]src|sketchyard_io\.h|sketchyard_config\.h/.test(l));
+    if (own.length) {
+      ok = false;
+      info = `Warnungen:\n${own.slice(0, 8).map((l) => `      ${l}`).join('\n')}`;
+    } else info = b.ok ? `${put.issues.length} Hinweise` : b.info;
   } catch (e) {
     info = String((e as Error).message ?? e);
   } finally {

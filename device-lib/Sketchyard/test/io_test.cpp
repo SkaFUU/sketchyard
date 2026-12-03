@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #define SY_PLC_MILLIS() millis()
 #include "SketchyardIO.h"
+#include "sy/sensor.h"
 
 static int fails = 0, checks = 0;
 #define CHECK(cond)                                                                        \
@@ -260,6 +261,62 @@ static void testPulse() {
   CHECK(s0.count() == 12345679u);
 }
 
+// Sensor-Basis: Ablauf (Start → läuft → Werte), Fehlergrenze, schnellere Wiederholung, Korrektur
+class FakeSensor : public SySensor {
+public:
+  explicit FakeSensor(uint32_t every) : SySensor(20, every) {}
+  int script = 1;  // 1 = Wert, -1 = Fehler
+  float temp = 21.5f;
+  int starts = 0;
+  uint32_t busyMs = 0;
+  void begin() override {}
+
+protected:
+  uint32_t t0 = 0;
+  int8_t measure(uint32_t now, bool first) override {
+    if (first) {
+      starts++;
+      t0 = now;
+    }
+    if (now - t0 < busyMs) return 0;
+    if (script < 0) return -1;
+    return got(temp, 55.0f);
+  }
+};
+
+static void testSensor() {
+  fresh();
+  FakeSensor s(10000);
+  s.busyMs = 750;
+  sy::ioBeginAll();
+  CHECK(isnan(s.temperature()) && !s.ok());
+  tick(1);
+  CHECK(s.starts == 1 && !s.ok());  // läuft noch
+  tick(800);
+  CHECK(s.ok() && s.temperature() == 21.5f && s.humidity() == 55.0f && isnan(s.pressure()));
+  tick(5000);
+  CHECK(s.starts == 1);  // Intervall 10 s
+  tick(5000);
+  CHECK(s.starts == 2);
+  // Fehler: Werte bleiben bis zur 3. Fehlmessung, Wiederholung nach 2,5 s statt 10 s
+  s.script = -1;
+  tick(10000);
+  CHECK(s.errors() == 1 && s.ok() && s.temperature() == 21.5f);
+  int st = s.starts;
+  tick(3300);
+  CHECK(s.starts == st + 1 && s.errors() == 2);
+  tick(3300);
+  CHECK(s.errors() == 3 && !s.ok() && isnan(s.temperature()));
+  s.script = 1;
+  s.setOffset(-0.5f);
+  tick(3300);
+  CHECK(s.ok() && s.temperature() == 21.0f && s.errors() == 0);
+  // unplausibel (DS18B20 -127 = getrennt) zählt als Fehler
+  s.temp = -127;
+  tick(10000);
+  CHECK(s.errors() == 1);
+}
+
 int main() {
   testStartLevel();
   testOnOff();
@@ -270,6 +327,7 @@ int main() {
   testPwm();
   testAnalog();
   testPulse();
+  testSensor();
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

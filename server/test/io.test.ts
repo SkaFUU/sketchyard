@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boardPins, checkIo, checkIoName, ioHeader, usedBuses, validateIo, type IoItem } from '../src/io.js';
+import { boardPins, checkIo, checkIoName, i2cBuses, ioHeader, ioLibs, usedBuses, validateIo, type IoItem } from '../src/io.js';
 import type { DeviceDef } from '../src/store.js';
 
 const def = { name: 'test', project: 'p', board: { core: 'rp2040:rp2040@5.6.1', fqbn: 'rp2040:rp2040:wiznet_5500_evb_pico2' } } as DeviceDef;
@@ -146,10 +146,108 @@ test('sketchyard_io.h: Konstanten, Objekte, Verriegelung, HA', () => {
   assert.match(h, /ha\.druck\.setUnit\("bar"\);/);
   assert.ok(!/HaSwitch ab\b/.test(h), 'AB ohne HA-Haken');
   assert.match(h, /inline SyIoTable io;/);
+  assert.match(h, /ZAEHLER\.setKeep\("zaehler", 10\);/, 'Impulszähler standardmäßig neustartfest');
+  assert.ok(!ioHeader(def, [{ name: 'Z', pin: 7, type: 'pulse', keep: false }], { withLib: true, ha: false }).includes('setKeep'));
   // ohne Baustein ha: keine HA-Objekte
   assert.ok(!ioHeader(def, items, { withLib: true, ha: false }).includes('#if SY_HA'));
   // Board ohne Bibliothek: nur Konstanten
   const raw = ioHeader(def, items, { withLib: false, ha: false });
   assert.match(raw, /static constexpr uint8_t AUF/);
   assert.ok(!raw.includes('SyIoTable'));
+});
+
+test('Sensoren: Struktur, HA-Schlüssel, Bibliotheken', () => {
+  validateIo([{ name: 'KLIMA', pin: 4, pin2: 5, type: 'bme280', address: 0x77 }]);
+  assert.throws(() => validateIo([{ name: 'KLIMA', pin: 4, type: 'bme280' }]), /pin2/);
+  assert.throws(() => validateIo([{ name: 'KLIMA', pin: 4, pin2: 4, type: 'sht3x' }]), /selben Pin/);
+  assert.throws(() => validateIo([{ name: 'KLIMA', pin: 4, pin2: 5, type: 'sht3x', address: 0x76 }]), /0x44/);
+  assert.throws(() => validateIo([{ name: 'F', pin: 4, type: 'ds18b20', rom: '28FF' }]), /rom/);
+  assert.throws(() => validateIo([{ name: 'K', pin: 4, pin2: 5, type: 'dht22' }, { name: 'K_T', pin: 6, type: 'input' }]), /HA-Schlüssel/);
+  assert.deepEqual(ioLibs([{ name: 'A', pin: 4, type: 'ds18b20' }, { name: 'B', pin: 4, pin2: 5, type: 'bme280' }, { name: 'C', pin: 4, pin2: 5, type: 'bmp280' }]), [
+    'OneWire@2.3.8',
+    'DallasTemperature@4.0.6',
+    'Adafruit BME280 Library@2.3.0',
+    'Adafruit Unified Sensor@1.1.15',
+    'Adafruit BusIO@1.17.4',
+    'Adafruit BMP280 Library@3.0.0',
+  ]);
+});
+
+test('Sensoren: Pins, I2C-Busse, Adressen, 1-Wire', () => {
+  const pico2 = boardPins('rp2350', 'wiznet_5500_evb_pico2');
+  const ok: IoItem[] = [
+    { name: 'KLIMA', pin: 4, pin2: 5, type: 'bme280' },
+    { name: 'RAUM', pin: 4, pin2: 5, type: 'sht3x' }, // gleicher Bus, andere Adresse
+    { name: 'AUSSEN', pin: 2, pin2: 3, type: 'bmp280' }, // I2C1
+    { name: 'VORLAUF', pin: 6, type: 'ds18b20' },
+    { name: 'RUECKLAUF', pin: 6, type: 'ds18b20', index: 1 }, // gleicher 1-Wire-Pin
+    { name: 'LUFT', pin: 7, type: 'dht22' },
+  ];
+  assert.deepEqual(codes(ok, { board: pico2, ethernetCs: 17, ha: true }), []);
+  const bus = i2cBuses(ok, 'rp2350');
+  assert.equal(bus.rowWire.get(0), 'Wire');
+  assert.equal(bus.rowWire.get(2), 'Wire1');
+  const bad = codes(
+    [
+      { name: 'A', pin: 4, pin2: 5, type: 'bme280' },
+      { name: 'B', pin: 4, pin2: 5, type: 'bmp280' }, // gleiche Adresse 0x76
+      { name: 'C', pin: 5, pin2: 6, type: 'sht3x' }, // kein Paar (SDA ungerade)
+      { name: 'D', pin: 8, pin2: 9, type: 'sht3x' }, // I2C0 schon auf 4/5
+      { name: 'E', pin: 10, type: 'ds18b20' },
+      { name: 'F', pin: 10, type: 'ds18b20' }, // gleiche Nummer
+      { name: 'G', pin: 5, type: 'input' }, // SCL des Busses
+      { name: 'H', pin: 18, type: 'dht22' }, // W5500 SCK
+    ],
+    { board: pico2, ethernetCs: 17 },
+  );
+  assert.ok(bad.includes('1:error:i2caddr'), 'Adresse doppelt');
+  assert.ok(bad.includes('2:error:i2cpins'), 'kein I2C-Paar');
+  assert.ok(bad.includes('3:error:i2cpins'), 'Controller schon belegt');
+  assert.ok(bad.includes('5:error:owdouble'));
+  assert.ok(bad.includes('6:error:double') && bad.includes('0:error:double'), 'GP5 = SCL und Eingang');
+  assert.ok(bad.includes('7:error:network'));
+  // ESP32: zwei Paare ok, drittes nicht; Nur-Eingang-Pin geht nicht
+  const e32 = boardPins('esp32', 'esp32');
+  const e = codes(
+    [
+      { name: 'A', pin: 21, pin2: 22, type: 'bme280' },
+      { name: 'B', pin: 25, pin2: 26, type: 'sht3x' },
+      { name: 'C', pin: 32, pin2: 33, type: 'sht3x' },
+      { name: 'D', pin: 34, type: 'ds18b20' },
+    ],
+    { board: e32, wifi: true },
+  );
+  assert.ok(!e.some((x) => x.startsWith('0:') || x.startsWith('1:')), e.join(' '));
+  assert.ok(e.includes('2:error:i2cpins'));
+  assert.ok(e.includes('3:error:nobidir'));
+  // ESP8266: GPIO16 kann kein I2C/1-Wire
+  const n = codes([{ name: 'A', pin: 16, type: 'dht22' }], { board: boardPins('esp8266', 'nodemcuv2') });
+  assert.ok(n.includes('0:error:nopu'), n.join(' '));
+});
+
+test('sketchyard_io.h: Sensoren', () => {
+  const items: IoItem[] = [
+    { name: 'KLIMA', pin: 4, pin2: 5, type: 'bme280', address: 0x77, ha: true, label: 'Stall', offset: -0.5 },
+    { name: 'AUSSEN', pin: 2, pin2: 3, type: 'sht3x', ha: true },
+    { name: 'VORLAUF', pin: 6, type: 'ds18b20', rom: '28ff641e8316034a', ha: true, precision: 2 },
+    { name: 'RUECKLAUF', pin: 6, type: 'ds18b20', index: 1 },
+    { name: 'LUFT', pin: 7, type: 'dht22', interval_ms: 30000 },
+  ];
+  const h = ioHeader(def, items, { withLib: true, ha: true, family: 'rp2350' });
+  for (const inc of ['SketchyardBME280.h', 'SketchyardSHT3x.h', 'SketchyardDS18B20.h', 'SketchyardDHT.h']) assert.match(h, new RegExp(`#include <${inc}>`));
+  assert.equal(h.match(/SketchyardDS18B20/g)!.length, 1, 'Kopf nur einmal');
+  assert.match(h, /SyBME280 KLIMA\{Wire, 4, 5, 0x77, 10000\};/);
+  assert.match(h, /SySHT3x AUSSEN\{Wire1, 2, 3, 0x44, 10000\};/);
+  assert.match(h, /static const uint8_t sy_rom_VORLAUF\[8\] = \{0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A\};/);
+  assert.match(h, /SyDS18B20 VORLAUF\{6, 0, sy_rom_VORLAUF, 10000\};/);
+  assert.match(h, /SyDS18B20 RUECKLAUF\{6, 1, nullptr, 10000\};/);
+  assert.match(h, /SyDHT22 LUFT\{7, 30000\};/);
+  assert.match(h, /HaSensor klima_t\{"klima_t"\};/);
+  assert.match(h, /HaSensor klima_p\{"klima_p"\};/);
+  assert.match(h, /ha\.klima_h\.setName\("Stall Feuchte"\);/);
+  assert.match(h, /KLIMA\.attachP\(ha\.klima_p\);/);
+  assert.match(h, /HaSensor vorlauf\{"vorlauf"\};/, 'ein Wert: Schlüssel ohne Endung');
+  assert.match(h, /KLIMA\.setOffset\(-0\.5f\);/);
+  assert.match(h, /VORLAUF\.setPrecision\(2\);[\s\S]*VORLAUF\.attachT/, 'Nachkommastellen vor attach');
+  assert.match(h, /AUSSEN\s+=\s+2;\s+\/\/ SHT3x SDA \(SCL 3\)/);
 });

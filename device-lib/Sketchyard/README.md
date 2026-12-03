@@ -161,7 +161,26 @@ void loop() {
 | output / relay | `SyOutput` / `SyRelay` | `on()` `off()` `toggle()` `set(b)` `isOn()` `onTime()` | switch |
 | pwm | `SyPwm` | `set(0…100)` `on()` `off()` `value()` | number or light |
 | analog | `SyAnalog` | `value()` (scaled, filtered) `raw()` | sensor |
-| pulse | `SyPulse` | `total()` `count()` `perHour()` `setTotal(x)` | sensor, total_increasing |
+| pulse | `SyPulse` | `total()` `count()` `perHour()` `setTotal(x)` `restoredFrom()` | sensor, total_increasing |
+| ds18b20 | `SyDS18B20` | `temperature()` `ok()` `romText()` | sensor (°C) |
+| dht22 | `SyDHT22` | `temperature()` `humidity()` `ok()` | 2 sensors |
+| bme280 | `SyBME280` | `temperature()` `humidity()` `pressure()` (hPa) `ok()` | 3 sensors |
+| bmp280 | `SyBMP280` | `temperature()` `pressure()` `ok()` | 2 sensors |
+| sht3x | `SySHT3x` | `temperature()` `humidity()` `ok()` | 2 sensors |
+
+**Pulse counter** keeps its count across restart, crash, OTA update and power loss (`keep`, on by
+default): every change goes to reset-proof RAM (ESP32 RTC, ESP8266 RTC user memory, RP2040
+uninitialized RAM), and to flash every `save_min` minutes (default 10, only when changed) and
+before OTA and restart (ESP32 NVS; ESP8266/RP2040 LittleFS file `/sy/…`, the file system is never
+formatted by Sketchyard). After a power loss at most the pulses of the last `save_min` minutes are
+missing.
+
+**Sensors** measure without blocking `loop()` (DS18B20: start conversion, read 750 ms later), every
+`interval_ms` (default 10 s). After 3 failed readings in a row `ok()` is false, values are `NAN` and
+the HA entities show *unavailable*; retries every 2.5 s. Several DS18B20 share one pin (row per
+probe with `index` or fixed `rom`); I2C sensors share one SDA/SCL pair (`Wire`; RP2040/RP2350 pick
+I2C0/I2C1 by pin, ESP32 allows a second pair on `Wire1`). The app adds the sensor libraries in a
+fixed version to the device (see THIRD_PARTY.md of the app).
 
 Safety for all outputs:
 
@@ -170,7 +189,8 @@ Safety for all outputs:
 - Default **active LOW** (most relay modules); `active: high` for transistor/MOSFET stages.
 - **Interlock** of two outputs (roller up/down): never both on, switch-over pause, also with fast
   commands from HA. **Max on time** per output.
-- During an **OTA update** and in **safe mode** all outputs stay at idle level.
+- During an **OTA update** and in **safe mode** all outputs stay at idle level. In the OTA window
+  after start, max on time and interlock already apply.
 - Before `node.begin()` (boot ROM, bootloader) the firmware does not drive the pins yet. Outputs
   that must not switch then need a resistor to the idle level (active LOW → pull-up).
 

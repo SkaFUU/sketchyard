@@ -18,5 +18,21 @@ Programs that are called, not linked:
 |---|---|---|
 | [arduino-cli](https://github.com/arduino/arduino-cli) | Building, USB flashing on the server computer | GPL-3.0 |
 
+Arduino libraries for the sensors of the pin table. They are not part of Sketchyard; arduino-cli
+downloads them from the Arduino library registry in exactly this version when a device uses the
+sensor, and they end up in that device's firmware (license notices: in each library's folder).
+Checked 2026-12-03:
+
+| Library (version) | Used for | License |
+|---|---|---|
+| [OneWire](https://github.com/PaulStoffregen/OneWire) 2.3.8 | DS18B20 (1-Wire bus) | MIT-style (permission notice in OneWire.cpp) |
+| [DallasTemperature](https://github.com/milesburton/Arduino-Temperature-Control-Library) 4.0.6 | DS18B20 | MIT |
+| [DHT sensor library](https://github.com/adafruit/DHT-sensor-library) 1.4.7 (Adafruit) | DHT22 | MIT |
+| [Adafruit Unified Sensor](https://github.com/adafruit/Adafruit_Sensor) 1.1.15 | DHT22, BME280, BMP280 (dependency) | Apache-2.0 |
+| [Adafruit BME280 Library](https://github.com/adafruit/Adafruit_BME280_Library) 2.3.0 | BME280 | BSD-3-Clause |
+| [Adafruit BMP280 Library](https://github.com/adafruit/Adafruit_BMP280_Library) 3.0.0 | BMP280 | MIT |
+| [Adafruit SHT31 Library](https://github.com/adafruit/Adafruit_SHT31) 2.2.2 | SHT30/31/35 | BSD |
+| [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) 1.17.4 | I2C sensors (dependency) | MIT |
+
 The STK500 (AVR) and UF2/1200-baud (RP2040/RP2350) flashing code in `web/src/lib/usb/` is
 Sketchyard's own code (MIT).

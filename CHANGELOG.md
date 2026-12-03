@@ -10,10 +10,20 @@
     use, pins used by the network block (W5500 SPI); hints for boot/strapping pins, ADC2 with
     WLAN, RP2350 pull-down erratum E9, bus pins the code uses (Wire, SPI, Serial1)
   - Outputs: idle level before the pin becomes an output (first thing in `node.begin()`),
-    active LOW by default, interlock with switch-over pause, max on time, all outputs idle
-    during OTA and in safe mode
+    active LOW by default, interlock with switch-over pause, max on time (already in the OTA
+    window), all outputs idle during OTA and in safe mode
+- **Sensors** in the pin table: DS18B20 (several per pin), DHT22, BME280, BMP280, SHT3x – measured
+  without blocking `loop()`, HA sensors with device class/unit (temperature, humidity, pressure),
+  *unavailable* after 3 failed readings, temperature correction. I2C pins checked per chip
+  (RP2040/RP2350 pairs, two buses on ESP32), address conflicts, shared buses. The libraries are
+  added to the device in a fixed version (licenses checked, THIRD_PARTY.md)
+- **Pulse counter** keeps its count across restart, crash, OTA and power loss (reset-proof RAM +
+  flash every 10 min and before OTA/restart)
 - Device library 0.6.0: `SketchyardIO.h` (`SyInput`, `SyButton`, `SyOutput`/`SyRelay`, `SyPwm`,
-  `SyAnalog`, `SyPulse`), unit tests `test/io_test.cpp`; test build `tools/test/io-build.ts`
+  `SyAnalog`, `SyPulse`), sensor headers (`SketchyardDS18B20.h`, `SketchyardDHT.h`,
+  `SketchyardBME280.h`, `SketchyardBMP280.h`, `SketchyardSHT3x.h`), unit tests `test/io_test.cpp`;
+  test build `tools/test/io-build.ts`
+- Deleting a device also removes its build cache
 
 ## 0.5.3 – easier to use, works on the phone
 
