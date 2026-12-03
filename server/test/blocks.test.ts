@@ -90,3 +90,16 @@ test('Gerätedefinition prüft den Block', () => {
   assert.throws(() => store.validateDevice(dev('esp32:esp32:esp32', { sketchyard: { network: { type: 'lte' as 'wifi' } } })), /wifi oder ethernet/);
   assert.throws(() => store.validateDevice(dev('esp32:esp32:esp32', { sketchyard: { version: 'neu' } })), /version/);
 });
+
+test('Bibliotheks-Verwendung: Geräte-Bibliothek über Bausteine zählt als verwendet', async () => {
+  const libs = await import('../src/libraries.js');
+  const bv = await blocks.bundledVersion();
+  await store.createDevice(dev('esp8266:esp8266:nodemcuv2', { name: 'mit-bausteinen', sketchyard: { version: bv, ota: true } }));
+  await store.createDevice(dev('esp8266:esp8266:nodemcuv2', { name: 'ohne-bausteine' }));
+  const u = await libs.usage();
+  const e = u.find((x) => x.lib === `local: Sketchyard@${bv}`);
+  assert.ok(e, 'Sketchyard fehlt in der Verwendung');
+  assert.equal(e.blocks, true);
+  assert.deepEqual(e.devices, ['mit-bausteinen']);
+  await assert.rejects(libs.removeOwn('local', `Sketchyard@${bv}`), /verwendet|nicht gefunden|nicht gelöscht/);
+});

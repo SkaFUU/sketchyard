@@ -8,6 +8,7 @@ import http from 'isomorphic-git/http/node';
 import { P } from './config.js';
 import { cli } from './cli.js';
 import type { Ctx } from './jobs.js';
+import { bundledVersion, hasBlocks } from './blocks.js';
 import { listDevices, type DeviceDef, type LibSpec } from './store.js';
 import { compareVersions, ensureDir, exists, singleflight, UserError } from './util.js';
 
@@ -271,13 +272,22 @@ export async function resolveLibs(def: DeviceDef, ctx?: Ctx): Promise<ProfileLib
 }
 
 /** Welches Gerät nutzt welche Bibliothek in welcher Version. */
+/** Wer nutzt welche Bibliothek – auch die Geräte-Bibliothek Sketchyard über die Bausteine
+ *  (steht nicht unter libraries:, wird beim Build dazugenommen). */
 export async function usage() {
-  const map = new Map<string, string[]>();
-  for (const d of await listDevices()) for (const s of d.def?.libraries ?? []) {
-    const k = specLabel(s);
-    map.set(k, [...(map.get(k) ?? []), d.def!.name]);
+  const bv = await bundledVersion();
+  const map = new Map<string, { devices: string[]; blocks: boolean }>();
+  const add = (k: string, dev: string, blocks: boolean) => {
+    const e = map.get(k) ?? { devices: [], blocks };
+    if (!e.devices.includes(dev)) e.devices.push(dev);
+    map.set(k, e);
+  };
+  for (const d of await listDevices()) {
+    if (!d.def) continue;
+    for (const s of d.def.libraries ?? []) add(specLabel(s), d.def.name, false);
+    if (hasBlocks(d.def)) add(`local: Sketchyard@${String(d.def.sketchyard?.version ?? bv)}`, d.def.name, true);
   }
-  return [...map.entries()].map(([lib, devices]) => ({ lib, devices })).sort((a, b) => a.lib.localeCompare(b.lib));
+  return [...map.entries()].map(([lib, e]) => ({ lib, devices: e.devices, blocks: e.blocks })).sort((a, b) => a.lib.localeCompare(b.lib));
 }
 
 export async function removeOwn(kind: 'git' | 'local', id: string) {
@@ -285,7 +295,9 @@ export async function removeOwn(kind: 'git' | 'local', id: string) {
   const lib = (await listOwn()).find((l) => l.kind === kind && l.id === id);
   if (!lib) throw new UserError('Bibliothek nicht gefunden');
   const label = specLabel(lib.spec);
-  const users = u.filter((x) => x.lib === label || (kind === 'local' && x.lib === `local: ${id.split('@')[0]}`)).flatMap((x) => x.devices);
+  const users = u.filter((x) => x.lib === label || (kind === 'local' && (x.lib === `local: ${id}` || x.lib === `local: ${id.split('@')[0]}`))).flatMap((x) => x.devices);
+  // Die mitgelieferte Version der Geräte-Bibliothek nie löschen (wird beim nächsten Build ohnehin neu angelegt)
+  if (kind === 'local' && id === `Sketchyard@${await bundledVersion()}`) throw new UserError('Die Geräte-Bibliothek der App (aktuelle Version) kann nicht gelöscht werden');
   if (users.length) throw new UserError(`Wird noch verwendet von: ${users.join(', ')}`);
   await fsp.rm(lib.path, { recursive: true, force: true });
 }

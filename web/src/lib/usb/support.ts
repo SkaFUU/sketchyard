@@ -1,5 +1,6 @@
 // Kann dieser Browser hier per USB flashen? (Web Serial: Chrome/Edge, Firefox ab 2026, nur HTTPS/localhost,
-// im eingebetteten Rahmen nur, wenn der Rahmen „serial“ erlaubt – das HA-Ingress-iframe erlaubt es nicht.)
+// im eingebetteten Rahmen nur, wenn der Rahmen „serial“ erlaubt. Im HA-Ingress-Fenster ging es im Test
+// 03.12. (HA 2026.12, Edge) direkt – „neuer Tab“ wird nur angeboten, wenn Web Serial dort wirklich fehlt.)
 export interface UsbSupport {
   ok: boolean;
   /** Seite läuft in einem Rahmen ohne Web-Serial-Erlaubnis → in neuem Tab öffnen hilft */

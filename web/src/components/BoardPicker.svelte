@@ -40,6 +40,7 @@
         if (groupId && !version) {
           const vs = groups.find((g) => g.id === groupId)?.versions ?? [];
           version = (vs.find((v) => v.ready) ?? vs[0])?.version ?? '';
+          if (groupId === 'rp2040:rp2040' && /5500/.test(boardId) && vs.some((v) => v.version === W5500_CORE)) version = W5500_CORE;
         }
       })
       .catch((e) => (err = (e as Error).message));
@@ -119,6 +120,10 @@
     return m.options[0].id;
   }
   const noFs = $derived(isPico && /_0$/.test(value?.options?.flash ?? ''));
+  /** W5500-Boards: arduino-pico 5.6.1 ist erprobt (6.3.2 macht den W5500 taub, neuere ungetestet). */
+  const W5500_CORE = '5.6.1';
+  const w5500Warn = $derived(isPico && /5500/.test(boardId) && version !== W5500_CORE);
+  const w5500Avail = $derived(!!group?.versions.some((v) => v.version === W5500_CORE));
 
   // Optionen auf gültige Werte bringen, Wert nach außen geben
   $effect(() => {
@@ -205,6 +210,12 @@
         {/if}
       </div>
     </div>
+    {#if w5500Warn}
+      <div class="notice small row">
+        <span class="grow">⚠ Für Boards mit W5500 ist arduino-pico <strong>{W5500_CORE}</strong> erprobt. 6.3.2 macht den W5500 zeitweise taub (Ping/MQTT weg), neuere Versionen sind damit nicht getestet.</span>
+        {#if w5500Avail}<button class="small" onclick={() => (version = W5500_CORE)}>{W5500_CORE} nehmen</button>{/if}
+      </div>
+    {/if}
     {#if noFs}<div class="notice err small">Ohne Dateisystem (no FS) kann das Gerät nach dem Flashen kein OTA mehr – dann geht es nur noch per USB. Sketchyard sperrt das Flashen solcher Firmware.</div>{/if}
   {/if}
 </div>

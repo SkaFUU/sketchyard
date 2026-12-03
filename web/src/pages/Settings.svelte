@@ -19,9 +19,10 @@
   }
   const mask = (v: string) => (v ? '••••••••' : '(leer)');
   async function editSecret(key: string) {
-    const cur = entries.find((e) => e.key === key)?.value ?? '';
-    const v = await ask({ title: `Secret „${key}“ ändern`, input: { label: 'Neuer Wert', value: cur }, ok: 'Speichern' });
+    // alter Wert wird nicht vorausgefüllt (stünde sonst im Klartext im Feld)
+    const v = await ask({ title: `Secret „${key}“ ändern`, input: { label: 'Neuer Wert (leer lassen = unverändert)', value: '' }, ok: 'Speichern' });
     if (v === null) return;
+    if (v === '') return toast('Nichts geändert');
     if (await tryDo(() => put('api/secrets/entry', { key, value: v }), 'Gespeichert')) await loadSecrets();
   }
   async function addSecret() {

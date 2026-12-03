@@ -48,7 +48,28 @@
   }
 
   // ---------- Im Netzwerk gefunden → übernehmen ----------
-  const unknown = $derived(discovered.filter((f) => !f.device));
+  // Ausgeblendete (z. B. fremde Produktivgeräte) – pro Browser gemerkt
+  let hidden = $state<string[]>(JSON.parse(localStorage.getItem('sy-hidden-found') ?? '[]'));
+  let showHidden = $state(false);
+  function setHidden(f: Found, on: boolean) {
+    hidden = on ? [...hidden, f.instance] : hidden.filter((h) => h !== f.instance);
+    localStorage.setItem('sy-hidden-found', JSON.stringify(hidden));
+  }
+  const unknownAll = $derived(discovered.filter((f) => !f.device));
+  const unknown = $derived(unknownAll.filter((f) => showHidden || !hidden.includes(f.instance)));
+  const hiddenCount = $derived(unknownAll.filter((f) => hidden.includes(f.instance)).length);
+  /** Vorschlag: vorhandenes Gerät, dessen Name/Projekt/Adresse zum gefundenen passt (z. B. „Vitocal“ ↔ HA_MQTT_Vitocal_Pico_v2). */
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  function suggest(f: Found): DeviceSummary | undefined {
+    const n = norm(label(f));
+    if (!n || !devices) return undefined;
+    const ok = devices.filter((d) => !d.error);
+    return (
+      ok.find((d) => norm(d.name) === n) ??
+      ok.find((d) => d.host && norm(d.host.replace(/\.local$/, '')) === n) ??
+      ok.find((d) => n.length >= 4 && (norm(d.name).includes(n) || norm(d.project ?? '').includes(n)))
+    );
+  }
   const label = (f: Found) => f.instance.replace(/\._arduino\._tcp\.local\.?$/, '');
   /** Adresse: mDNS-Name, wenn das Gerät einen hat (ESP/Pico), sonst IP (z. B. Mega mit JAndrassy-OTA). */
   const addrOf = (f: Found) => (f.port === 65280 || !f.host ? (f.ip ?? '') : f.host.replace(/\.$/, ''));
@@ -58,8 +79,8 @@
     go(`/new?${q}`);
   }
   let assignTo = $state<Record<string, string>>({});
-  async function assign(f: Found) {
-    const name = assignTo[f.instance];
+  async function assign(f: Found, to?: string) {
+    const name = to ?? assignTo[f.instance];
     if (!name) return;
     const host = addrOf(f);
     if (!(await confirmBox('Gerät zuordnen', `Adresse ${host}${f.port ? ` und Port ${f.port}` : ''} in die Definition von „${name}“ übernehmen?`, 'Übernehmen'))) return;
@@ -154,34 +175,48 @@
   </div>
 {/if}
 
-{#if unknown.length}
-  <h2 class="sect">Im Netzwerk gefunden <span class="muted small">ArduinoOTA per mDNS, noch keinem Gerät zugeordnet</span></h2>
+{#if unknownAll.length}
+  <h2 class="sect">Im Netzwerk gefunden <span class="muted small">ArduinoOTA per mDNS, noch keinem Gerät zugeordnet – zuerst prüfen, ob es schon als Gerät existiert</span></h2>
   <div class="card found">
-    <table>
-      <thead><tr><th>Name</th><th>Adresse</th><th>Board</th><th>Passwort</th><th class="act">Übernehmen</th></tr></thead>
-      <tbody>
-        {#each unknown as f (f.instance)}
-          <tr>
-            <td><strong>{label(f)}</strong></td>
-            <td>{addrOf(f) || '–'}{#if f.ip && f.ip !== addrOf(f)} <span class="muted small">({f.ip})</span>{/if}{#if f.port} <span class="muted small">:{f.port}</span>{/if}</td>
-            <td class="mono small">{f.txt.board ?? '–'}</td>
-            <td>{f.txt.auth_upload === 'yes' ? 'ja' : 'nein'}</td>
-            <td class="act">
-              <div class="row">
-                <button class="small" onclick={() => adopt(f)}>Als neues Gerät …</button>
-                {#if devices?.length}
-                  <select bind:value={assignTo[f.instance]} title="Adresse in ein vorhandenes Gerät übernehmen">
-                    <option value={undefined}>oder zuordnen zu …</option>
-                    {#each devices.filter((d) => !d.error) as d (d.name)}<option value={d.name}>{d.name}</option>{/each}
-                  </select>
-                  <button class="small flat" disabled={!assignTo[f.instance]} onclick={() => assign(f)}>Zuordnen</button>
-                {/if}
-              </div>
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+    {#if unknown.length}
+      <table>
+        <thead><tr><th>Name</th><th>Adresse</th><th>Board</th><th>Passwort</th><th class="act">Was tun?</th></tr></thead>
+        <tbody>
+          {#each unknown as f (f.instance)}
+            {@const sug = suggest(f)}
+            {@const isHidden = hidden.includes(f.instance)}
+            <tr class:dim={isHidden}>
+              <td><strong>{label(f)}</strong></td>
+              <td>{addrOf(f) || '–'}{#if f.ip && f.ip !== addrOf(f)} <span class="muted small">({f.ip})</span>{/if}{#if f.port} <span class="muted small">:{f.port}</span>{/if}</td>
+              <td class="mono small">{f.txt.board ?? '–'}</td>
+              <td>{f.txt.auth_upload === 'yes' ? 'ja' : 'nein'}</td>
+              <td class="act">
+                <div class="stack-act">
+                  {#if sug}
+                    <div class="row">
+                      <span class="small">Gehört zu <a href="#/device/{enc(sug.name)}">{sug.name}</a>?</span>
+                      <button class="small flat" onclick={() => assign(f, sug.name)}>Ja, Adresse übernehmen</button>
+                    </div>
+                  {/if}
+                  <div class="row">
+                    {#if devices?.length}
+                      <select bind:value={assignTo[f.instance]} title="Adresse in ein vorhandenes Gerät übernehmen">
+                        <option value={undefined}>{sug ? 'anderes Gerät …' : 'vorhandenem Gerät zuordnen …'}</option>
+                        {#each devices.filter((d) => !d.error) as d (d.name)}<option value={d.name}>{d.name}</option>{/each}
+                      </select>
+                      <button class="small flat" disabled={!assignTo[f.instance]} onclick={() => assign(f)}>Zuordnen</button>
+                    {/if}
+                    <button class="small flat" onclick={() => adopt(f)} title="Nur wenn es noch kein Gerät dafür gibt">neu anlegen</button>
+                    <button class="small flat" onclick={() => setHidden(f, !isHidden)} title="Fremdes Gerät (nicht mit Sketchyard verwalten) – nur in diesem Browser">{isHidden ? 'einblenden' : 'ausblenden'}</button>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+    {#if hiddenCount}<button class="small flat" onclick={() => (showHidden = !showHidden)}>{showHidden ? 'Ausgeblendete verbergen' : `${hiddenCount} ausgeblendete zeigen`}</button>{/if}
   </div>
 {/if}
 
@@ -275,7 +310,15 @@
   }
   .act .row {
     justify-content: flex-end;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+  }
+  .stack-act {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  tr.dim td {
+    opacity: 0.55;
   }
   .badge.lock {
     background: color-mix(in srgb, var(--warn) 22%, transparent);

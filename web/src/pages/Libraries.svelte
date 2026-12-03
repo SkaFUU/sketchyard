@@ -21,7 +21,7 @@
   }
 
   let own = $state<OwnLib[]>([]);
-  let usage = $state<{ lib: string; devices: string[] }[]>([]);
+  let usage = $state<{ lib: string; devices: string[]; blocks?: boolean }[]>([]);
   let folder = $state('');
   let gitUrl = $state('');
   let gitRef = $state('');
@@ -35,8 +35,9 @@
   }
   onMount(load);
 
-  const usedBy = (o: OwnLib) =>
-    usage.filter((u) => (o.kind === 'local' ? u.lib === `local: ${o.id}` : u.lib.startsWith('git: ') && u.lib.includes(o.id.split('@')[0]))).flatMap((u) => u.devices);
+  const usesOf = (o: OwnLib) => usage.filter((u) => (o.kind === 'local' ? u.lib === `local: ${o.id}` : u.lib.startsWith('git: ') && u.lib.includes(o.id.split('@')[0])));
+  const usedBy = (o: OwnLib) => [...new Set(usesOf(o).flatMap((u) => u.devices))];
+  const viaBlocks = (o: OwnLib) => usesOf(o).some((u) => u.blocks);
 
   async function addFolder() {
     busy = true;
@@ -91,7 +92,7 @@
           <tr>
             <td><span class="badge">{o.kind}</span></td>
             <td><span class="mono">{o.id}</span><div class="muted small">{o.name}{o.sentence ? ' – ' + o.sentence : ''}</div></td>
-            <td class="small">{#each users as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{:else}<span class="muted">nicht verwendet</span>{/each}</td>
+            <td class="small">{#if users.length && viaBlocks(o)}<span class="muted">Bausteine: </span>{/if}{#each users as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{:else}<span class="muted">nicht verwendet</span>{/each}</td>
             <td style="width:1%">{#if !users.length}<button class="small danger" onclick={() => remove(o)}>Löschen</button>{/if}</td>
           </tr>
         {/each}
@@ -122,7 +123,7 @@
     <table>
       <tbody>
         {#each usage as u (u.lib)}
-          <tr><td class="mono">{u.lib}</td><td>{#each u.devices as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{/each}</td></tr>
+          <tr><td class="mono">{u.lib}{#if u.blocks}<span class="muted small"> (Bausteine)</span>{/if}</td><td>{#each u.devices as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{/each}</td></tr>
         {/each}
       </tbody>
     </table>
