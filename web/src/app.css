@@ -157,6 +157,7 @@ button.link:hover:not(:disabled) {
   button.small,
   button.link {
     min-height: 32px;
+    min-width: 32px;
   }
   td a,
   li a {

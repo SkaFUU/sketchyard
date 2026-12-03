@@ -179,13 +179,16 @@
           {#if d.ota || d.error}
             {@const why = flashBlock(d)}
             <button class="flat" onclick={() => flash(d)} disabled={!!d.error || !!why || busy(d, 'flash')} title={why}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}{d.protected ? '🔒 ' : ''}Flashen</button>
-            {#if why}<span class="muted small">{why}</span>{/if}
-          {:else}
-            <span class="muted small" title="Dieses Board kann kein OTA. Flashen per USB im Arbeitsplatz (Reiter Firmware).">Flashen nur per USB</span>
           {/if}
           <span class="grow"></span>
           <a class="btn flat" href="#/device/{enc(d.name)}">Öffnen</a>
         </div>
+        {#if d.ota || d.error}
+          {@const why = flashBlock(d)}
+          {#if why}<div class="muted small why">Flashen: {why}</div>{/if}
+        {:else}
+          <div class="muted small why" title="Dieses Board kann kein OTA. Flashen per USB im Arbeitsplatz (Reiter Firmware).">Flashen nur per USB</div>
+        {/if}
       </div>
     {/each}
   </div>
@@ -319,6 +322,10 @@
     margin-top: auto;
     border-top: 1px solid var(--divider);
     padding-top: 10px;
+    flex-wrap: nowrap;
+  }
+  .why {
+    margin-top: -6px;
   }
   .empty {
     max-width: 640px;
@@ -342,6 +349,10 @@
   }
   /* Handy: jede Fundstelle als Block statt 5 Spalten */
   @media (max-width: 700px) {
+    .name {
+      display: inline-block;
+      padding: 6px 0;
+    }
     .found thead {
       display: none;
     }

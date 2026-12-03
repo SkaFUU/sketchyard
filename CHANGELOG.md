@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.3 – easier to use, works on the phone
+
+- **Phone:** navigation with labels, larger tap targets, no sideways scrolling – tables wrap,
+  devices found in the network are shown as blocks
+- **Device cards:** if “Flash” is greyed out, the reason is shown below it (OTA address missing,
+  build first, USB only); start reason in plain words (“new firmware” instead of a reset code);
+  “no version” instead of “v?”; online/offline as text
+- **Found in the network:** address on two lines (name, then IP · port); choosing a device in the
+  list assigns the address directly (with a question first); “create new” / “hide” as links
+- **New device:** order name → board → example → OTA (“can be added later”); common boards as
+  one-click chips; the button says what is still missing
+- **Device panel:** fields wrap when the panel is narrow; board shown by name (FQBN as tooltip),
+  board options can be expanded; the workspace header shows the board name; panel button with text
+- **Pico via USB:** three numbered steps, clear button texts
+- **Boards page:** wide search field; total size shown only once counted
+
 ## 0.5.2 – examples gallery, PLC blocks
 
 - **New project → From example:** gallery with categories, only examples that fit the chosen

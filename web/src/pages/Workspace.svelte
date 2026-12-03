@@ -22,6 +22,20 @@
   let dev = $state<Detail | null>(null);
   let fws = $state<Fw[]>([]);
   let loadErr = $state('');
+  // Board-Klartextname für den Kopf (statt Board-ID)
+  let boardName = $state('');
+  let boardNameFor = '';
+  $effect(() => {
+    const core = dev?.core;
+    const board = dev?.board;
+    const key = `${core}|${board}`;
+    if (!core || !board || key === boardNameFor) return;
+    boardNameFor = key;
+    boardName = '';
+    get<{ boards?: { id: string; name: string }[] }>(`api/cores/${enc(core)}/boards`)
+      .then((r) => (boardName = r.boards?.find((b) => b.id === board)?.name ?? ''))
+      .catch(() => {});
+  });
 
   // ---------- Layout (verstellbar, gemerkt) ----------
   const LS = 'sketchyard.ws';
@@ -347,7 +361,7 @@
         </div>
         <div class="muted small sub">
           {#if dev}
-            Projekt <strong>{project}</strong> · {dev.board ?? '–'}
+            Projekt <strong>{project}</strong> · <span title={dev.fqbn}>{boardName || dev.board || '–'}</span>
             {#if runningV}
               · läuft v{runningV}{#if rt?.report?.uptime !== undefined}&nbsp;seit {fmtUptime(rt.report.uptime)}{/if}
               {#if rt?.report?.reset} · Start: <span title="Grund des letzten Starts">{resetText(rt.report.reset)}{rt.report.at ? ` (${rt.report.at})` : ''}</span>{/if}
