@@ -4,6 +4,7 @@
   import { tryDo } from '../lib/toast.svelte';
   import { go, route } from '../lib/router.svelte';
   import BoardPicker from '../components/BoardPicker.svelte';
+  import ExamplePicker from '../components/ExamplePicker.svelte';
   import type { BoardValue } from '../lib/types';
 
   // Vorbelegung aus „Im Netzwerk gefunden“: ?from=1&name=…&host=…&port=…&board=…&auth=yes&method=http
@@ -17,7 +18,8 @@
   let name = $state(q.name ?? '');
   let projects = $state<{ name: string; devices: string[] }[]>([]);
   let project = $state(q.project ?? (fromScan ? '' : '__new'));
-  let template = $state<'modules' | 'empty' | 'ha-demo'>('modules');
+  let template = $state<'modules' | 'empty' | 'example'>(q.example ? 'example' : 'modules');
+  let example = $state(q.example ?? '');
   let host = $state(q.host ?? '');
   let port = $state(q.port && !['3232', '8266', '2040', '65280'].includes(q.port) ? q.port : '');
   let method = $state(q.method ?? '');
@@ -32,7 +34,7 @@
   });
 
   const nameOk = $derived(/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(name));
-  const ready = $derived(nameOk && !!board.fqbn && !!board.core && !!project);
+  const ready = $derived(nameOk && !!board.fqbn && !!board.core && !!project && (project !== '__new' || template !== 'example' || !!example));
 
   async function create() {
     saving = true;
@@ -43,7 +45,8 @@
           name,
           project: newProject ? name : project,
           newProject,
-          template,
+          template: template === 'example' ? 'modules' : template,
+          example: template === 'example' ? example : undefined,
           core: board.core,
           fqbn: board.fqbn,
           options: board.options,
@@ -87,13 +90,13 @@
         <input type="radio" bind:group={template} value="empty" />
         <span><strong>Leer</strong><br /><span class="muted small">Nur eine .ino mit setup() und loop().</span></span>
       </label>
-      <label class:on={template === 'ha-demo'}>
-        <input type="radio" bind:group={template} value="ha-demo" />
-        <span><strong>Alles-Demo (Home Assistant)</strong><br /><span class="muted small">Je eine HA-Entität pro Typ (Sensor, Schalter, Zahl, Licht, Rollladen …) mit simulierten Werten – zum Ausprobieren und Abschauen. Nur ESP32, ESP8266, Pico.</span></span>
+      <label class:on={template === 'example'}>
+        <input type="radio" bind:group={template} value="example" />
+        <span><strong>Aus Beispiel</strong><br /><span class="muted small">Fertiges, lauffähiges Projekt: Relais, Taster, Rollladen, S0-Zähler, Schrittkette … – danach frei änderbar.</span></span>
       </label>
     </div>
     {#if template === 'empty'}<div class="notice small">Ohne OTA im Code kann das Gerät nach dem ersten Flash nur noch per USB aktualisiert werden.</div>{/if}
-    {#if template === 'ha-demo' && board.fqbn && !/^(esp32|esp8266|rp2040):/.test(board.fqbn)}<div class="notice small">Die Alles-Demo läuft nur auf ESP32, ESP8266 und Pico (RP2040/RP2350) – für dieses Board „Mit Vorlage“ oder „Leer“ wählen.</div>{/if}
+    {#if template === 'example'}<ExamplePicker bind:selected={example} fqbn={board.fqbn} />{/if}
   {/if}
   {#if fromScan && project === ''}<p class="muted small">Code des Geräts noch nicht in Sketchyard? Zuerst unter <a href="#/projects">Projekte</a> importieren, dann hier auswählen.</p>{/if}
 

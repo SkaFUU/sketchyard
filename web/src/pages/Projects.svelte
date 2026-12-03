@@ -3,10 +3,12 @@
   import { get, post, enc } from '../lib/api';
   import { tryDo, toast } from '../lib/toast.svelte';
   import { go } from '../lib/router.svelte';
+  import ExamplePicker from '../components/ExamplePicker.svelte';
 
   let projects = $state<{ name: string; devices: string[] }[]>([]);
   let newName = $state('');
-  let newTpl = $state<'modules' | 'empty' | 'ha-demo'>('modules');
+  let newTpl = $state<'modules' | 'empty' | 'example'>('modules');
+  let newExample = $state('');
   let path = $state('');
   let busy = $state(false);
   let result = $state<{ project: string; device?: string; notes: string[] } | null>(null);
@@ -24,7 +26,7 @@
   });
 
   async function create() {
-    if (await tryDo(() => post('api/projects', { name: newName, template: newTpl }), `Projekt „${newName}“ angelegt`)) go(`/editor/${enc(newName)}`);
+    if (await tryDo(() => post('api/projects', newTpl === 'example' ? { name: newName, example: newExample } : { name: newName, template: newTpl }), `Projekt „${newName}“ angelegt`)) go(`/editor/${enc(newName)}`);
   }
   // ---------- Import in zwei Schritten: Vorschau, dann übernehmen ----------
   interface OtaField<T> {
@@ -186,10 +188,14 @@
         <select bind:value={newTpl} title="Aufbau des neuen Projekts">
           <option value="modules">mit Vorlage (Module, Netzwerk + OTA)</option>
           <option value="empty">leer (nur .ino)</option>
-          <option value="ha-demo">Alles-Demo (je eine HA-Entität pro Typ)</option>
+          <option value="example">aus Beispiel …</option>
         </select>
-        <button disabled={!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(newName)} onclick={create}>Anlegen</button>
+        <button disabled={!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(newName) || (newTpl === 'example' && !newExample)} onclick={create}>Anlegen</button>
       </div>
+      {#if newTpl === 'example'}
+        <p class="muted small">Tipp: Beispiel lieber beim <a href="#/new">Anlegen eines Geräts</a> wählen – dann sind Board-Filter und die nötigen Bausteine (z. B. Home Assistant) gleich dabei.</p>
+        <ExamplePicker bind:selected={newExample} />
+      {/if}
     </div>
   </div>
 </div>

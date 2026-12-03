@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.2 (in progress) – examples gallery, PLC blocks
+
+- **New project → From example:** gallery with categories, only examples that fit the chosen
+  board, what hardware you need, preview of every file. The result is a normal project (modules
+  under `src/`, `config.h` with pins) – change anything afterwards; blocks the example needs (e.g.
+  Home Assistant) are switched on
+  - Examples: basic structure, relay/switch in HA, push buttons with HA 2026.12 button events,
+    parameters from HA that survive a restart, roller shutter/blind with run time and tilt, S0
+    pulse counter → energy dashboard, step sequence in PLC style, all-demo
+  - Every example is test-built on each fitting board before a release
+    (`tools/test/examples-build.ts`)
+- Device library: **PLC blocks** `plc::TON`, `TOF`, `TP`, `R_TRIG`, `F_TRIG`, `SR`, `RS` – like
+  IEC 61131-3, non-blocking, `millis()` overflow handled, unit tests
+- Device library: cover `setPosition()`/`setTilt()`/`setState()` with an unchanged value inside a
+  command callback now counts as “set by the sketch” (HA shows the real position, not the target)
+
 ## 0.5.1 – OTA in lockstep, HA 2026.12 buttons, cover tilt
 
 - **Fix OTA (all boards with ArduinoOTA):** the app now sends firmware in lockstep like `espota.py`

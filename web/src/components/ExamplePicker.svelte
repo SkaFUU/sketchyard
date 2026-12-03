@@ -1,0 +1,189 @@
+<script lang="ts">
+  // Galerie „Aus Beispiel“: Kategorien, nur passende Boards, Hardware-Hinweis, Dateivorschau.
+  import { onMount } from 'svelte';
+  import { get, enc } from '../lib/api';
+
+  interface Example {
+    id: string;
+    title: string;
+    category: string;
+    description: string;
+    hardware: string[];
+    boards: string[];
+    blocks: string[];
+    files: string[];
+  }
+
+  let { selected = $bindable(''), fqbn = '' }: { selected?: string; fqbn?: string } = $props();
+
+  let list = $state<Example[]>([]);
+  let cat = $state('');
+  let file = $state('');
+  let content = $state('');
+  let loadErr = $state('');
+
+  const BOARD_NAMES: Record<string, string> = { esp32: 'ESP32', esp8266: 'ESP8266', rp2040: 'Pico', avr: 'AVR' };
+  const family = $derived.by(() => {
+    const m = /^([^:]+):([^:]+):/.exec(fqbn);
+    if (!m) return '';
+    return m[1] === 'esp32' || m[1] === 'esp8266' || m[1] === 'rp2040' ? m[1] : m[2] === 'avr' ? 'avr' : 'andere';
+  });
+  const fits = (e: Example) => !family || e.boards.includes(family);
+  const cats = $derived([...new Set(list.map((e) => e.category))]);
+  const shown = $derived(list.filter((e) => (!cat || e.category === cat) && fits(e)));
+  const hidden = $derived(list.filter((e) => (!cat || e.category === cat) && !fits(e)).length);
+  const sel = $derived(list.find((e) => e.id === selected));
+
+  onMount(async () => {
+    try {
+      list = await get<Example[]>('api/examples');
+    } catch (e) {
+      loadErr = String((e as Error).message ?? e);
+    }
+  });
+
+  // Auswahl passt nicht mehr zum Board → abwählen
+  $effect(() => {
+    if (sel && !fits(sel)) selected = '';
+  });
+
+  async function show(f: string) {
+    if (!sel) return;
+    file = f;
+    content = '…';
+    try {
+      content = (await get<{ content: string }>(`api/examples/${enc(sel.id)}/file?path=${encodeURIComponent(f)}`)).content;
+    } catch (e) {
+      content = `Fehler: ${(e as Error).message ?? e}`;
+    }
+  }
+  // Neue Auswahl → README zeigen
+  $effect(() => {
+    if (sel) void show(sel.files.includes('README.md') ? 'README.md' : sel.files[0]);
+    else {
+      file = '';
+      content = '';
+    }
+  });
+</script>
+
+<div class="gallery">
+  {#if loadErr}<div class="notice small">Beispiele nicht ladbar: {loadErr}</div>{/if}
+  <div class="cats" role="tablist">
+    <button class="chip" class:on={!cat} onclick={() => (cat = '')}>Alle</button>
+    {#each cats as c (c)}<button class="chip" class:on={cat === c} onclick={() => (cat = c)}>{c}</button>{/each}
+  </div>
+  <div class="cards">
+    {#each shown as e (e.id)}
+      <label class="card-ex" class:on={selected === e.id}>
+        <input type="radio" bind:group={selected} value={e.id} />
+        <span class="body">
+          <strong>{e.title}</strong>
+          <span class="muted small">{e.description}</span>
+          <span class="small"><span class="muted">Braucht:</span> {e.hardware.join(' · ')}</span>
+          <span class="tags">
+            <span class="tag">{e.category}</span>
+            {#each e.boards as b (b)}<span class="tag board">{BOARD_NAMES[b] ?? b}</span>{/each}
+            {#if e.blocks.includes('ha')}<span class="tag ha">Home Assistant</span>{/if}
+          </span>
+        </span>
+      </label>
+    {/each}
+  </div>
+  {#if !shown.length && list.length}<p class="muted small">Kein Beispiel für dieses Board{cat ? ' in dieser Kategorie' : ''}.</p>{/if}
+  {#if hidden}<p class="muted small">{hidden} weitere{hidden === 1 ? 's' : ''} Beispiel{hidden === 1 ? '' : 'e'} passen nicht zum gewählten Board.</p>{/if}
+  {#if !family}<p class="muted small">Tipp: Erst das Board wählen – dann siehst du nur passende Beispiele.</p>{/if}
+
+  {#if sel}
+    <div class="preview">
+      <div class="files">
+        {#each sel.files as f (f)}<button class="flat small mono" class:on={file === f} onclick={() => show(f)}>{f === `${sel.id}.ino` ? `${sel.id}.ino → Projektname.ino` : f}</button>{/each}
+      </div>
+      <pre class="mono">{content}</pre>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .gallery {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    border-radius: 999px;
+    padding: 3px 12px;
+    background: transparent;
+    color: inherit;
+    border: 1px solid var(--divider);
+  }
+  .chip.on {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 10px;
+  }
+  .card-ex {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    border: 1px solid var(--divider);
+    border-radius: 8px;
+    padding: 10px;
+    cursor: pointer;
+  }
+  .card-ex.on {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 6%, transparent);
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .tag {
+    font-size: 11px;
+    border-radius: 4px;
+    padding: 0 6px;
+    border: 1px solid var(--divider);
+  }
+  .tag.ha {
+    border-color: var(--primary);
+  }
+  .preview {
+    border: 1px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 4px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .files button.on {
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+  pre {
+    margin: 0;
+    padding: 10px;
+    max-height: 360px;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-size: 12px;
+  }
+</style>

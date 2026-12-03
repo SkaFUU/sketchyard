@@ -23,6 +23,7 @@ import { blocksSupported, bundledVersion, defaultBlocks } from './blocks.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
+import { exampleBoardProblem, exampleFile, getExample, listExamples } from './examples.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Hintergrundfehler:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -280,18 +281,26 @@ async function applyOta(doc: { setIn(p: unknown[], v: unknown): void; deleteIn(p
   }
 }
 
-app.post<{ Body: { name: string; project: string; core: string; fqbn: string; options?: Record<string, string>; host?: string; newProject?: boolean; template?: ProjectTemplate; ota?: OtaBody; protected?: boolean } }>(
+app.post<{ Body: { name: string; project: string; core: string; fqbn: string; options?: Record<string, string>; host?: string; newProject?: boolean; template?: ProjectTemplate; example?: string; ota?: OtaBody; protected?: boolean } }>(
   '/api/devices',
   async (req) => {
     const b = req.body;
     store.checkDeviceName(b.name);
     // Vorlage mit Bibliothek, wenn das Board Bausteine kann – dann auch die Bausteine einschalten
     const tpl = b.template ?? 'modules';
+    const example = b.newProject ? (b.example ? await getExample(b.example) : tpl === 'ha-demo' ? await getExample('AllesDemo') : undefined) : undefined;
+    if (example) {
+      const problem = exampleBoardProblem(example, b.fqbn);
+      if (problem) throw new UserError(problem);
+    }
     const withLib = blocksSupported(b.fqbn) && tpl !== 'empty';
-    if (b.newProject && !(await store.listProjects()).includes(b.project)) await createProjectFrom(b.project, tpl, withLib);
+    const newProject = b.newProject && !(await store.listProjects()).includes(b.project);
+    if (newProject) await createProjectFrom(b.project, tpl, withLib, example);
     const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: { FW_VERSION: '1.0.0' }, ota: { host: (b.ota?.host ?? b.host ?? '').trim() } };
     if (b.protected) def.protected = true;
-    if (b.newProject && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...(tpl === 'ha-demo' ? { ha: true } : {}) };
+    // Bausteine, die das Beispiel braucht (z. B. ha), gleich mit einschalten
+    const extra = Object.fromEntries((example?.blocks ?? []).filter((k) => k === 'ha').map((k) => [k, true]));
+    if (b.newProject && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...extra };
     await store.createDevice(def, ` Gerät ${b.name}\n Passwörter als  !secret name  (secrets.yaml), z. B.  password: !secret ota_passwort`);
     if (b.ota) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, b.ota!));
     void publishAll();
@@ -536,11 +545,23 @@ app.get('/api/projects', async () => {
   const devs = (await store.listDevices()).map((d) => d.def).filter((d) => !!d);
   return (await store.listProjects()).map((p) => ({ name: p, devices: devs.filter((d) => d!.project === p).map((d) => d!.name) }));
 });
-app.post<{ Body: { name: string; template?: ProjectTemplate } }>('/api/projects', async (req) => {
+app.post<{ Body: { name: string; template?: ProjectTemplate; example?: string } }>('/api/projects', async (req) => {
   const t = req.body.template;
-  await createProjectFrom(req.body.name, t === 'empty' || t === 'ha-demo' ? t : 'modules');
+  const example = req.body.example ? await getExample(req.body.example) : undefined;
+  await createProjectFrom(req.body.name, t === 'empty' || t === 'ha-demo' ? t : 'modules', true, example);
   return { ok: true };
 });
+app.delete<{ Params: { p: string }; Body: { confirm?: string } }>('/api/projects/:p', async (req) => {
+  const p = req.params.p;
+  if ((req.body?.confirm ?? '').trim() !== p) throw new UserError('Zum Löschen des Projekts den Projektnamen eintippen');
+  const users = (await store.listDevices()).map((d) => d.def).filter((d) => d?.project === p).map((d) => d!.name);
+  if (users.length) throw new UserError(`Projekt „${p}“ wird noch von ${users.join(', ')} genutzt`);
+  await fs.promises.rm(store.projectDir(p), { recursive: true, force: true });
+  return { ok: true };
+});
+// Beispiel-Galerie (Beispiele der Geräte-Bibliothek)
+app.get('/api/examples', async () => listExamples());
+app.get<{ Params: { id: string }; Querystring: { path: string } }>('/api/examples/:id/file', async (req) => ({ content: await exampleFile(req.params.id, req.query.path ?? '') }));
 app.post<{ Params: { p: string }; Body: { name: string } }>('/api/projects/:p/module/preview', async (req) => moduleChange(req.params.p, req.body.name));
 app.post<{ Params: { p: string }; Body: { name: string; before: string } }>('/api/projects/:p/module', async (req) => applyModule(req.params.p, req.body.name, req.body.before));
 app.post<{ Params: { p: string }; Body: { from: string; to: string } }>('/api/projects/:p/rename', async (req) => {

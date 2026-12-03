@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { BUNDLED_DIR } from './blocks.js';
+import { copyExample, getExample, type ExampleMeta } from './examples.js';
 import { projectDir, readProjectFile } from './store.js';
 import { ensureDir, exists, safeJoin, UserError, writeFileAtomic } from './util.js';
 
@@ -9,7 +9,7 @@ import { ensureDir, exists, safeJoin, UserError, writeFileAtomic } from './util.
  * Knopfdruck, vorher sieht man den Unterschied (moduleChange liefert vorher/nachher).
  */
 
-/** modules: Vorlage mit Modulen; ha-demo: je eine HA-Entität pro Typ (Bibliotheksbeispiel AllesDemo) */
+/** modules: Vorlage mit Modulen; ha-demo: = Beispiel AllesDemo (älterer Name, bleibt für die API) */
 export type ProjectTemplate = 'modules' | 'empty' | 'ha-demo';
 
 /** Hauptdatei. Mit Bibliothek: Netzwerk, OTA, Status, Logs kommen aus den Bausteinen (node). */
@@ -132,19 +132,21 @@ void ${cls}::update() {
 }
 `;
 
-/** Neues Projekt. withLib: Vorlage mit Geräte-Bibliothek (Bausteine) – nur für unterstützte Boards. */
-export async function createProjectFrom(name: string, template: ProjectTemplate, withLib = true) {
+/** Neues Projekt. withLib: Vorlage mit Geräte-Bibliothek (Bausteine) – nur für unterstützte Boards.
+ *  example: Beispiel der Bibliothek als Vorlage (template wird dann ignoriert). */
+export async function createProjectFrom(name: string, template: ProjectTemplate, withLib = true, example?: ExampleMeta) {
   const dir = projectDir(name);
   if (await exists(dir)) throw new UserError(`Projekt „${name}“ gibt es schon`);
+  if (template === 'ha-demo' && !example) example = await getExample('AllesDemo');
+  if (example && !withLib && !example.boards.includes('avr'))
+    throw new UserError(`„${example.title}“ braucht die Geräte-Bibliothek (RP2040/RP2350, ESP32, ESP8266)`);
   await ensureDir(dir);
-  if (template === 'empty') {
-    await fsp.writeFile(path.join(dir, `${name}.ino`), `void setup() {\n}\n\nvoid loop() {\n}\n`);
+  if (example) {
+    await copyExample(example, dir, name);
     return;
   }
-  if (template === 'ha-demo') {
-    if (!withLib) throw new UserError('Die Alles-Demo braucht die Geräte-Bibliothek (RP2040/RP2350, ESP32, ESP8266)');
-    const src = await fsp.readFile(path.join(BUNDLED_DIR, 'examples', 'AllesDemo', 'AllesDemo.ino'), 'utf8');
-    await fsp.writeFile(path.join(dir, `${name}.ino`), src);
+  if (template === 'empty') {
+    await fsp.writeFile(path.join(dir, `${name}.ino`), `void setup() {\n}\n\nvoid loop() {\n}\n`);
     return;
   }
   await ensureDir(path.join(dir, 'src'));
