@@ -6,7 +6,7 @@
   import { go } from '../lib/router.svelte';
   import { buildDevice, flashOta } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
-  import { fmtUptime, type DeviceSummary } from '../lib/types';
+  import { fmtUptime, resetText, type DeviceSummary } from '../lib/types';
 
   interface Found {
     instance: string;
@@ -42,6 +42,16 @@
   async function flash(d: DeviceSummary) {
     if (await flashOta(d)) go(`/device/${enc(d.name)}`);
   }
+  /** Firmware ohne FW_VERSION gebaut */
+  const NOVER = 'ohne Versionsnummer – Parameter FW_VERSION fehlt';
+  /** Warum „Flashen“ nicht geht – steht sichtbar neben dem Knopf */
+  function flashBlock(d: DeviceSummary): string {
+    if (d.error) return '';
+    if (!d.host) return 'OTA-Adresse fehlt';
+    if (!d.latestFirmware) return 'erst bauen';
+    return '';
+  }
+
   async function refresh() {
     await tryDo(() => post('api/status/refresh'), 'Status aktualisiert');
     await load();
@@ -114,6 +124,7 @@
         <div class="top">
           <span class="dot" class:on={s?.online || live.runtime[d.name]?.online} title={live.runtime[d.name]?.online ? 'online (meldet sich per MQTT)' : s?.online ? `online (${s.via})` : 'offline'}></span>
           <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
+          <span class="muted small">{s?.online || live.runtime[d.name]?.online ? 'online' : 'offline'}</span>
           {#if d.protected}<span class="badge lock" title="Geschützt: Flashen nur mit Eintippen des Namens, nicht aus Home Assistant">🔒 geschützt</span>{/if}
           <span class="grow"></span>
           {#if d.error}<span class="badge err">Definition fehlerhaft</span>
@@ -141,21 +152,21 @@
                 <div class="muted small">{r?.report?.uptime !== undefined ? `seit ${fmtUptime(r.report.uptime)}` : 'laut Gerät'}</div>
               {:else}
                 <div class="k" title="Zuletzt über Sketchyard geflasht – ob es noch läuft, meldet das Gerät nicht (Baustein status)">geflasht</div>
-                <div class="v">{#if d.installed}v{d.installed.version ?? '?'}{:else}<span class="muted">unbekannt</span>{/if}</div>
+                <div class="v">{#if d.installed}{#if d.installed.version}v{d.installed.version}{:else}<span class="muted small" title={NOVER}>ohne Version</span>{/if}{:else}<span class="muted">unbekannt</span>{/if}</div>
                 <div class="muted small">{d.installed ? fwDate(d.installed.id) : 'noch nie über Sketchyard'}</div>
               {/if}
             </div>
             <div>
               <div class="k">gebaut</div>
-              <div class="v">{#if d.latestFirmware}v{d.latestFirmware.version ?? '?'}{:else}<span class="muted">–</span>{/if}</div>
+              <div class="v">{#if d.latestFirmware}{#if d.latestFirmware.version}v{d.latestFirmware.version}{:else}<span class="muted small" title={NOVER}>ohne Version</span>{/if}{:else}<span class="muted">–</span>{/if}</div>
               <div class="muted small">{d.latestFirmware ? fwDate(d.latestFirmware.id) : 'noch nie'}</div>
             </div>
           </div>
           {#if d.lastFlash && !d.lastFlash.ok}<div class="small"><span class="badge err">letzter Flash fehlgeschlagen</span> <span class="muted">{fmtTime(d.lastFlash.at)}</span></div>{/if}
           <dl>
             {#if r?.report?.reset}
-              <dt>Neustart</dt>
-              <dd class:warn-text={/Watchdog|Absturz|Unterspannung/.test(r.report.reset)}>{r.report.reset}{#if r.report.at}&nbsp;<span class="muted small">(zuletzt: {r.report.at})</span>{/if}</dd>
+              <dt title="Grund des letzten Starts, vom Gerät gemeldet">Start</dt>
+              <dd class:warn-text={/Watchdog|Absturz|Unterspannung/.test(r.report.reset)}>{resetText(r.report.reset)}{#if r.report.at}&nbsp;<span class="muted small">(zuletzt bei: {r.report.at})</span>{/if}</dd>
             {/if}
             <dt>Adresse</dt>
             <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else}<span class="muted">nicht eingetragen</span>{/if}</dd>
@@ -166,9 +177,11 @@
         <div class="row actions">
           <button onclick={() => build(d)} disabled={!!d.error || busy(d, 'build')}>{#if busy(d, 'build')}<span class="spin"></span>{/if}Bauen</button>
           {#if d.ota || d.error}
-            <button class="flat" onclick={() => flash(d)} disabled={!!d.error || !d.latestFirmware || !d.host || busy(d, 'flash')} title={!d.host ? 'OTA-Adresse fehlt' : ''}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}{d.protected ? '🔒 ' : ''}Flashen</button>
+            {@const why = flashBlock(d)}
+            <button class="flat" onclick={() => flash(d)} disabled={!!d.error || !!why || busy(d, 'flash')} title={why}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}{d.protected ? '🔒 ' : ''}Flashen</button>
+            {#if why}<span class="muted small">{why}</span>{/if}
           {:else}
-            <span class="muted small" title="Dieses Board kann kein OTA. Flashen per USB im Arbeitsplatz (Reiter Firmware).">nur USB</span>
+            <span class="muted small" title="Dieses Board kann kein OTA. Flashen per USB im Arbeitsplatz (Reiter Firmware).">Flashen nur per USB</span>
           {/if}
           <span class="grow"></span>
           <a class="btn flat" href="#/device/{enc(d.name)}">Öffnen</a>
@@ -191,9 +204,12 @@
             {@const isHidden = hidden.includes(f.instance)}
             <tr class:dim={isHidden}>
               <td><strong>{label(f)}</strong></td>
-              <td>{addrOf(f) || '–'}{#if f.ip && f.ip !== addrOf(f)} <span class="muted small">({f.ip})</span>{/if}{#if f.port} <span class="muted small">:{f.port}</span>{/if}</td>
-              <td class="mono small">{f.txt.board ?? '–'}</td>
-              <td>{f.txt.auth_upload === 'yes' ? 'ja' : 'nein'}</td>
+              <td>
+                <div>{addrOf(f) || '–'}</div>
+                <div class="muted small">{[f.ip && f.ip !== addrOf(f) ? f.ip : '', f.port ? `Port ${f.port}` : ''].filter(Boolean).join(' · ')}</div>
+              </td>
+              <td class="mono small" data-k="Board">{f.txt.board ?? '–'}</td>
+              <td data-k="Passwort">{f.txt.auth_upload === 'yes' ? 'ja' : 'nein'}</td>
               <td class="act">
                 <div class="stack-act">
                   {#if sug}
@@ -206,14 +222,24 @@
                   {/if}
                   <div class="row">
                     {#if devices?.length}
-                      <select bind:value={assignTo[f.instance]} title="Adresse in ein vorhandenes Gerät übernehmen">
-                        <option value={undefined}>{sug ? 'anderes Gerät …' : 'vorhandenem Gerät zuordnen …'}</option>
+                      <!-- Auswahl = zuordnen (mit Rückfrage) – kein eigener Knopf -->
+                      <select
+                        bind:value={assignTo[f.instance]}
+                        title="Adresse in ein vorhandenes Gerät übernehmen"
+                        onchange={async () => {
+                          await assign(f);
+                          assignTo[f.instance] = '';
+                        }}
+                      >
+                        <option value="">{sug ? 'anderem Gerät zuordnen …' : 'vorhandenem Gerät zuordnen …'}</option>
                         {#each devices.filter((d) => !d.error) as d (d.name)}<option value={d.name}>{d.name}</option>{/each}
                       </select>
-                      <button class="small flat" disabled={!assignTo[f.instance]} onclick={() => assign(f)}>Zuordnen</button>
                     {/if}
-                    <button class="small flat" onclick={() => adopt(f)} title="Nur wenn es noch kein Gerät dafür gibt">neu anlegen</button>
-                    <button class="small flat" onclick={() => setHidden(f, !isHidden)} title="Fremdes Gerät (nicht mit Sketchyard verwalten) – nur in diesem Browser">{isHidden ? 'einblenden' : 'ausblenden'}</button>
+                    <span class="links small">
+                      <button class="link" onclick={() => adopt(f)} title="Nur wenn es noch kein Gerät dafür gibt">neu anlegen</button>
+                      ·
+                      <button class="link" onclick={() => setHidden(f, !isHidden)} title="Fremdes Gerät (nicht mit Sketchyard verwalten) – nur in diesem Browser">{isHidden ? 'einblenden' : 'ausblenden'}</button>
+                    </span>
                   </div>
                 </div>
               </td>
@@ -235,7 +261,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
     gap: 16px;
   }
   .dev {
@@ -313,6 +339,31 @@
   }
   .act {
     text-align: right;
+  }
+  /* Handy: jede Fundstelle als Block statt 5 Spalten */
+  @media (max-width: 700px) {
+    .found thead {
+      display: none;
+    }
+    .found tr {
+      display: block;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--divider);
+    }
+    .found td {
+      display: block;
+      border: 0;
+      padding: 2px 4px;
+      text-align: left;
+    }
+    .found td[data-k]::before {
+      content: attr(data-k) ': ';
+      color: var(--text2);
+      font-family: inherit;
+    }
+    .found .act .row {
+      justify-content: flex-start;
+    }
   }
   .act .row {
     justify-content: flex-end;

@@ -69,9 +69,9 @@
 <h1>Boards und Cores</h1>
 <div class="stack">
   <div class="card">
-    <div class="row"><h2 class="grow">Installiert</h2><span class="muted small">gesamt {fmtBytes(total)} · Download-Cache {fmtBytes(ov?.downloads)}</span></div>
+    <div class="row"><h2 class="grow">Installiert</h2>{#if ov}<span class="muted small">gesamt {fmtBytes(total)} · Download-Cache {fmtBytes(ov.downloads)}</span>{/if}</div>
     <p class="muted small">Jede Core-Version liegt einmal da und wird von allen Geräten mit dieser Version geteilt. Geladen werden nur die Werkzeuge, die die verwendeten Boards zum Kompilieren brauchen.</p>
-    {#if !ov}<p class="muted"><span class="spin"></span> Lade …</p>{/if}
+    {#if !ov}<p class="muted"><span class="spin"></span> Größen werden gezählt – beim ersten Öffnen ein paar Sekunden …</p>{/if}
     {#if ov && !ov.cores.length}<p class="muted">Noch nichts – wird beim ersten Build eines Geräts automatisch geladen.</p>{/if}
     {#if ov?.cores.length}
       <table>
@@ -112,7 +112,7 @@
   <div class="card stack">
     <div class="row"><h2 class="grow">Verfügbare Cores</h2><button class="flat" onclick={refresh}>Indizes aktualisieren</button></div>
     {#each errors as e (e)}<div class="notice err small">{e}</div>{/each}
-    <input bind:value={filter} placeholder="suchen, z. B. esp32, rp2040, avr …" />
+    <input class="search" bind:value={filter} placeholder="suchen, z. B. esp32, rp2040, avr …" />
     <div class="scroll">
       <table>
         <thead><tr><th>Name</th><th>ID</th><th>neueste</th><th>Versionen</th><th>Boards</th></tr></thead>
@@ -145,7 +145,11 @@
     max-height: 420px;
     overflow: auto;
   }
-  textarea {
+  textarea,
+  .search {
     width: 100%;
+  }
+  .search {
+    max-width: 420px;
   }
 </style>

@@ -54,7 +54,20 @@
   });
 
   const group = $derived(groups.find((g) => g.id === groupId));
-  const shownGroups = $derived(groups.filter((g) => !filter || `${g.name} ${g.id} ${g.maintainer ?? ''}`.toLowerCase().includes(filter.toLowerCase())));
+  /** Häufige Pakete (Sketchyard-Bausteine laufen darauf) – als Schnellwahl und oben in der Liste */
+  const COMMON = [
+    { id: 'rp2040:rp2040', label: 'Pico / RP2040 / RP2350' },
+    { id: 'esp32:esp32', label: 'ESP32' },
+    { id: 'esp8266:esp8266', label: 'ESP8266' },
+    { id: 'arduino:avr', label: 'Arduino AVR (Uno, Nano, Mega)' },
+  ];
+  const rank = (id: string) => {
+    const i = COMMON.findIndex((c) => c.id === id);
+    return i < 0 ? COMMON.length : i;
+  };
+  const shownGroups = $derived(
+    groups.filter((g) => !filter || `${g.name} ${g.id} ${g.maintainer ?? ''}`.toLowerCase().includes(filter.toLowerCase())).sort((a, b) => rank(a.id) - rank(b.id)),
+  );
   const core = $derived(groupId && version ? `${groupId}@${version}` : '');
   const board = $derived(boards?.find((b) => b.id === boardId));
   const shownBoards = $derived((boards ?? []).filter((b) => !boardFilter || `${b.name} ${b.id}`.toLowerCase().includes(boardFilter.toLowerCase())));
@@ -145,12 +158,18 @@
 
 <div class="picker stack">
   {#if err}<div class="notice err">{err}</div>{/if}
+  <div class="row quick">
+    <span class="muted small">Häufig:</span>
+    {#each COMMON.filter((c) => groups.some((g) => g.id === c.id)) as c (c.id)}
+      <button class="small chip" class:on={groupId === c.id} onclick={() => pickGroup(c.id)}>{c.label}</button>
+    {/each}
+  </div>
   <div class="cols">
     <div>
-      <label class="field">Board-Paket (Core)
-        <input placeholder="suchen …" bind:value={filter} />
+      <label class="field">Board-Paket (Core) – alle
+        <input placeholder="Paket suchen …" bind:value={filter} />
       </label>
-      <select size="7" class="list" value={groupId} onchange={(e) => pickGroup((e.target as HTMLSelectElement).value)}>
+      <select size="6" class="list" value={groupId} onchange={(e) => pickGroup((e.target as HTMLSelectElement).value)}>
         {#each shownGroups as g (g.id)}
           <option value={g.id}>{g.name} ({g.id})</option>
         {/each}
@@ -232,6 +251,21 @@
   .list {
     width: 100%;
     margin-top: 6px;
+  }
+  .chip {
+    background: transparent;
+    color: inherit;
+    border: 1px solid var(--divider);
+    border-radius: 999px;
+    font-weight: 400;
+  }
+  .chip:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .chip.on {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
   }
   .opts {
     display: flex;

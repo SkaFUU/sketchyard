@@ -15,12 +15,12 @@
   import Dialog from './components/Dialog.svelte';
 
   const nav = [
-    { href: '#/', label: 'Übersicht', icon: 'M4 5h7v6H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 13h7v6H4z', match: (p: string) => p === '/' || p === '/new' },
-    { href: '#/projects', label: 'Projekte', icon: 'M8 7l-4 5 4 5M16 7l4 5-4 5M13.5 5l-3 14', match: (p: string) => p.startsWith('/projects') },
-    { href: '#/boards', label: 'Boards', icon: 'M7 4h10v16H7zM4 8h3M4 12h3M4 16h3M17 8h3M17 12h3M17 16h3', match: (p: string) => p.startsWith('/boards') },
-    { href: '#/libraries', label: 'Bibliotheken', icon: 'M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5 1-3.5 14-3.5-1', match: (p: string) => p.startsWith('/libraries') },
-    { href: '#/jobs', label: 'Aufgaben', icon: 'M5 6h14M5 12h14M5 18h9', match: (p: string) => p.startsWith('/jobs') },
-    { href: '#/settings', label: 'Einstellungen', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4', match: (p: string) => p.startsWith('/settings') },
+    { href: '#/', label: 'Übersicht', short: 'Übersicht', icon: 'M4 5h7v6H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 13h7v6H4z', match: (p: string) => p === '/' || p === '/new' },
+    { href: '#/projects', label: 'Projekte', short: 'Projekte', icon: 'M8 7l-4 5 4 5M16 7l4 5-4 5M13.5 5l-3 14', match: (p: string) => p.startsWith('/projects') },
+    { href: '#/boards', label: 'Boards', short: 'Boards', icon: 'M7 4h10v16H7zM4 8h3M4 12h3M4 16h3M17 8h3M17 12h3M17 16h3', match: (p: string) => p.startsWith('/boards') },
+    { href: '#/libraries', label: 'Bibliotheken', short: 'Bibliothek', icon: 'M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5 1-3.5 14-3.5-1', match: (p: string) => p.startsWith('/libraries') },
+    { href: '#/jobs', label: 'Aufgaben', short: 'Aufgaben', icon: 'M5 6h14M5 12h14M5 18h9', match: (p: string) => p.startsWith('/jobs') },
+    { href: '#/settings', label: 'Einstellungen', short: 'Einstell.', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4', match: (p: string) => p.startsWith('/settings') },
   ];
   const running = $derived(activeJobs());
   const p = $derived(route.parts);
@@ -54,6 +54,7 @@
         <a href={n.href} class:active={n.match(route.path)} title={compact ? n.label : undefined}>
           <svg viewBox="0 0 24 24" width="20" height="20"><path d={n.icon} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
           {#if !compact}<span class="lbl">{n.label}</span>{/if}
+          <span class="mlbl">{n.short}</span>
           {#if n.label === 'Aufgaben' && running.length}<span class="count">{running.length}</span>{/if}
         </a>
       {/each}
@@ -191,6 +192,9 @@
     padding: 0 7px;
     font-size: 11px;
   }
+  .mlbl {
+    display: none;
+  }
   .compact .count {
     position: absolute;
     top: 2px;
@@ -270,13 +274,37 @@
     .brand {
       border: none;
     }
-    nav {
-      flex-direction: row;
-      flex-wrap: wrap;
-      padding: 4px;
+    .brand {
+      display: none;
     }
-    nav a {
-      padding: 8px;
+    /* Handy: Leiste oben, je Ziel Symbol + kurzer Text, ganze Breite */
+    nav,
+    .compact nav {
+      flex-direction: row;
+      flex: 1;
+      padding: 2px;
+      gap: 0;
+    }
+    nav a,
+    .compact nav a {
+      flex: 1;
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px 0 4px;
+      min-height: 52px;
+      justify-content: center;
+    }
+    .mlbl {
+      display: block;
+      font-size: 10.5px;
+    }
+    .count,
+    .compact .count {
+      position: absolute;
+      top: 2px;
+      right: 6px;
+      margin: 0;
+      padding: 0 5px;
     }
     .lbl {
       display: none;

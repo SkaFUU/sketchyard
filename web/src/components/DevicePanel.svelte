@@ -120,6 +120,31 @@
       await onchanged();
     }
   }
+  // Lesbarer Boardname + Optionen mit Beschriftung (aus den Board-Daten des Cores; sonst roh)
+  interface BoardInfo {
+    id: string;
+    name: string;
+    menus: { id: string; label: string; options: { id: string; label: string }[] }[];
+  }
+  let boardInfo = $state<BoardInfo | null>(null);
+  let showOpts = $state(false);
+  let boardInfoFor = '';
+  $effect(() => {
+    const key = `${dev.core}|${dev.board}`;
+    if (!dev.core || !dev.board || key === boardInfoFor) return;
+    boardInfoFor = key;
+    boardInfo = null;
+    get<{ ready: boolean; boards?: BoardInfo[] }>(`api/cores/${enc(dev.core)}/boards`)
+      .then((r) => (boardInfo = r.boards?.find((b) => b.id === dev.board) ?? null))
+      .catch(() => {});
+  });
+  const optList = $derived(
+    Object.entries(dev.options ?? {}).map(([k, v]) => {
+      const m = boardInfo?.menus.find((x) => x.id === k);
+      return { label: m?.label ?? k, value: m?.options.find((o) => o.id === v)?.label ?? v };
+    }),
+  );
+
   function openBoard() {
     if (!showBoard && dev.core && dev.board) {
       const [pk, arch] = dev.core.split('@')[0].split(':');
@@ -390,10 +415,19 @@
         <section>
           <h3>Board</h3>
           <div class="kv">
-            <span class="muted">Board</span><span class="mono">{dev.fqbn}</span>
+            <span class="muted">Board</span><span title={dev.fqbn}>{boardInfo?.name ?? dev.board}</span>
             <span class="muted">Core</span><span class="mono">{dev.core}</span>
             <span class="muted">Projekt</span><span><a href="#/editor/{enc(dev.project ?? '')}">{dev.project}</a></span>
           </div>
+          {#if optList.length}
+            <button class="link small" onclick={() => (showOpts = !showOpts)}>{showOpts ? '▾' : '▸'} Optionen ({optList.length})</button>
+            {#if showOpts}
+              <div class="kv opts">
+                {#each optList as o (o.label)}<span class="muted">{o.label}</span><span>{o.value}</span>{/each}
+                <span class="muted">FQBN</span><span class="mono small">{dev.fqbn}</span>
+              </div>
+            {/if}
+          {/if}
           <div class="row"><span class="grow"></span><button class="flat small" onclick={openBoard}>{showBoard ? 'Schließen' : 'Board ändern …'}</button></div>
           {#if showBoard}
             <div class="stack">
@@ -537,7 +571,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             {#if bf.ota}
               <div class="three">
                 <label class="field">Fenster (s)<input type="number" min="0" bind:value={bf.window} /></label>
-                <label class="field">Watchdog (s)<input type="number" min="2" max="8" bind:value={bf.wdt} /></label>
+                <label class="field" title="Watchdog-Zeit in Sekunden">Watchdog s<input type="number" min="2" max="8" bind:value={bf.wdt} /></label>
                 <label class="field">Fehlstarts<input type="number" min="1" bind:value={bf.boots} /></label>
               </div>
               <p class="muted small">Nach dem Start {bf.window} s nur Netzwerk + OTA – so lässt sich auch flashen, wenn der eigene Code hängt. Nach {bf.boots} Fehlstarts in Folge: Safe-Mode (eigener Code läuft nicht, OTA und Status schon). 60 s stabil setzt den Zähler zurück.{dev.fqbn?.startsWith('esp32') ? ' ESP32: stürzt neue Firmware vorher ab, startet die vorherige.' : ''}</p>
@@ -720,10 +754,19 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
     gap: 4px 8px;
     overflow-wrap: anywhere;
   }
+  .kv.opts {
+    grid-template-columns: minmax(80px, 40%) 1fr;
+    font-size: 12.5px;
+  }
+  /* Felder brechen bei schmalem Panel um statt quer zu scrollen */
   .two {
     display: grid;
-    grid-template-columns: 1fr 1.4fr;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 8px;
+  }
+  .two select {
+    min-width: 0;
+    width: 100%;
   }
   .seg {
     display: inline-flex;
@@ -749,7 +792,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
   }
   .three {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
     gap: 8px;
   }
   .three input,

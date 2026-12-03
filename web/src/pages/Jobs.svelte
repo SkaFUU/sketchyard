@@ -57,6 +57,11 @@
   .job.active {
     background: color-mix(in srgb, var(--primary) 12%, transparent);
   }
+  @media (max-width: 700px) {
+    .cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .t {
     overflow: hidden;
     text-overflow: ellipsis;

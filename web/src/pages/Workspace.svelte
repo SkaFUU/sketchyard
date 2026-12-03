@@ -6,7 +6,7 @@
   import { route, go } from '../lib/router.svelte';
   import { askText, confirmBox } from '../lib/dialog.svelte';
   import { buildDevice, deviceCommand, flashOta } from '../lib/actions';
-  import { fmtUptime } from '../lib/types';
+  import { fmtUptime, resetText } from '../lib/types';
   import DevLog from '../components/DevLog.svelte';
   import { monaco, themeName, baseOptions, langFor } from '../lib/monaco';
   import JobLog from '../components/JobLog.svelte';
@@ -333,7 +333,7 @@
         <span class="dot" class:on={st?.online || rt?.online} title={rt?.online ? 'meldet sich per MQTT' : st?.online ? `online${st.ip ? ' · ' + st.ip : ''}` : 'offline'}></span>
       {/if}
       <div class="title">
-        <div class="row nowrap">
+        <div class="row">
           {#if devices.length > 1}
             <select class="devsel" value={device} onchange={(e) => switchDevice((e.target as HTMLSelectElement).value)} title="Gerät dieses Projekts">
               {#each devices as d (d)}<option value={d}>{d}</option>{/each}
@@ -350,8 +350,8 @@
             Projekt <strong>{project}</strong> · {dev.board ?? '–'}
             {#if runningV}
               · läuft v{runningV}{#if rt?.report?.uptime !== undefined}&nbsp;seit {fmtUptime(rt.report.uptime)}{/if}
-              {#if rt?.report?.reset} · Neustart: <span title="Grund des letzten Neustarts">{rt.report.reset}{rt.report.at ? ` (${rt.report.at})` : ''}</span>{/if}
-            {:else if dev.installed} · geflasht v{dev.installed.version ?? '?'} ({fwDate(dev.installed.id)}){/if}
+              {#if rt?.report?.reset} · Start: <span title="Grund des letzten Starts">{resetText(rt.report.reset)}{rt.report.at ? ` (${rt.report.at})` : ''}</span>{/if}
+            {:else if dev.installed} · geflasht {dev.installed.version ? `v${dev.installed.version}` : '(ohne Version)'} ({fwDate(dev.installed.id)}){/if}
             {#if dev.host} · {dev.host}{#if st?.ip && st.ip !== dev.host}&nbsp;({st.ip}){/if}{/if}
           {:else}
             Projekt ohne Gerät – zum Bauen <a href="#/new?project={enc(project)}">Gerät anlegen</a>
@@ -378,7 +378,7 @@
         {/if}
       {/if}
       {#if !narrow}
-        <button class="flat icon" onclick={() => (panelOpen = !panelOpen)} title={panelOpen ? 'Gerät-Panel ausblenden' : 'Gerät-Panel einblenden'}>{panelOpen ? '⇥' : '⇤'}</button>
+        <button class="flat icon" onclick={() => (panelOpen = !panelOpen)} title={panelOpen ? 'Gerät-Panel ausblenden' : 'Gerät-Panel einblenden'}>{panelOpen ? 'Gerät ausblenden ⇥' : '⇤ Gerät einblenden'}</button>
       {/if}
     </header>
 
@@ -476,9 +476,6 @@
   .devsel {
     font-size: 16px;
     font-weight: 500;
-  }
-  .nowrap {
-    flex-wrap: nowrap;
   }
   .sub {
     overflow: hidden;

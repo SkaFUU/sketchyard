@@ -34,6 +34,15 @@
   });
 
   const nameOk = $derived(/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(name));
+  /** Was zum Anlegen noch fehlt – steht sichtbar neben „Anlegen“ */
+  const missing = $derived(
+    [
+      !nameOk ? 'Name' : '',
+      !project ? 'Projekt' : '',
+      !board.core ? 'Board-Paket' : !board.fqbn ? 'Board' : '',
+      project === '__new' && template === 'example' && !example ? 'Beispiel' : '',
+    ].filter(Boolean),
+  );
   const ready = $derived(nameOk && !!board.fqbn && !!board.core && !!project && (project !== '__new' || template !== 'example' || !!example));
 
   async function create() {
@@ -74,7 +83,7 @@
     <label class="field">Projekt (Code)
       <select bind:value={project}>
         {#if fromScan}<option value="" disabled>– wählen –</option>{/if}
-        <option value="__new">Neues Projekt „{name || '…'}“</option>
+        <option value="__new">{name ? `Neues Projekt „${name}“` : 'Neues Projekt (heißt wie das Gerät)'}</option>
         {#each projects as p (p.name)}<option value={p.name}>{p.name}{p.devices.length ? ` (genutzt von ${p.devices.join(', ')})` : ''}</option>{/each}
       </select>
     </label>
@@ -100,7 +109,15 @@
   {/if}
   {#if fromScan && project === ''}<p class="muted small">Code des Geräts noch nicht in Sketchyard? Zuerst unter <a href="#/projects">Projekte</a> importieren, dann hier auswählen.</p>{/if}
 
-  <h2>OTA</h2>
+  <h2>Board</h2>
+  <BoardPicker bind:value={board} />
+
+  {#if project === '__new' && template === 'example'}
+    <h2>Beispiel</h2>
+    {#if board.fqbn}<ExamplePicker bind:selected={example} fqbn={board.fqbn} />{:else}<p class="muted small">Zuerst oben das Board wählen – dann erscheinen die passenden Beispiele.</p>{/if}
+  {/if}
+
+  <h2>OTA <span class="muted small">(Flashen übers Netzwerk – kann auch später eingetragen werden)</span></h2>
   <div class="grid">
     <label class="field">Adresse (IP oder name.local)
       <input bind:value={host} placeholder="z. B. 192.168.1.50 oder geraet.local" />
@@ -121,20 +138,13 @@
     <span><strong>Geschützt</strong> – Gerät bewegt oder heizt etwas (Rollläden, Dach, Heizung): Flashen nur nach Eintippen des Namens, kein „Installieren“ aus Home Assistant.</span>
   </label>
 
-  <h2>Board</h2>
-  <BoardPicker bind:value={board} />
-
-  {#if project === '__new' && template === 'example'}
-    <h2>Beispiel</h2>
-    {#if board.fqbn}<ExamplePicker bind:selected={example} fqbn={board.fqbn} />{:else}<p class="muted small">Zuerst oben das Board wählen – dann erscheinen die passenden Beispiele.</p>{/if}
-  {/if}
-
   <div class="row">
     <span class="muted small grow" style="overflow-wrap:anywhere">
-      {#if board.fqbn}Wird gebaut mit <code>{board.fqbn}{Object.keys(board.options).length ? ':' + Object.entries(board.options).map(([k, v]) => `${k}=${v}`).join(',') : ''}</code>, Core {board.core}.{/if}
+      {#if missing.length}<span class="warn-text">Zum Anlegen fehlt noch: {missing.join(', ')}</span>
+      {:else if board.fqbn}Wird gebaut mit <code>{board.fqbn}{Object.keys(board.options).length ? ':' + Object.entries(board.options).map(([k, v]) => `${k}=${v}`).join(',') : ''}</code>, Core {board.core}.{/if}
     </span>
     <a class="btn flat" href="#/">Abbrechen</a>
-    <button disabled={!ready || saving} onclick={create}>Anlegen</button>
+    <button disabled={!ready || saving} onclick={create} title={missing.length ? `Es fehlt: ${missing.join(', ')}` : ''}>Anlegen</button>
   </div>
 </div>
 

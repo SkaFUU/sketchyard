@@ -58,6 +58,10 @@ export interface LogLine {
   msg: string;
 }
 
+/** Startgrund der Geräte-Bibliothek → verständlich (Kaltstart heißt im Gerät „Einschalten“) */
+const RESET: Record<string, string> = { Einschalten: 'Strom an', Neustart: 'Neustart per Software', anderer: 'unbekannt' };
+export const resetText = (s: string) => RESET[s] ?? s;
+
 export function fmtUptime(s?: number) {
   if (s === undefined) return '–';
   const d = Math.floor(s / 86400);

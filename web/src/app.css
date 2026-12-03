@@ -135,6 +135,48 @@ button.small {
   padding: 3px 8px;
   font-size: 12px;
 }
+/* Knopf, der wie ein Link aussieht (Nebenaktionen) */
+button.link {
+  background: transparent;
+  color: var(--primary);
+  padding: 2px 2px;
+  font-weight: 400;
+  font-size: inherit;
+}
+button.link:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+/* Handy: genug Fläche zum Tippen (≥ 36 px) */
+@media (max-width: 700px) {
+  button,
+  .btn,
+  select {
+    min-height: 36px;
+  }
+  button.small,
+  button.link {
+    min-height: 32px;
+  }
+  td a,
+  li a {
+    display: inline-block;
+    padding: 8px 0;
+  }
+  /* Handy: Tabellen umbrechen statt die Seite zu verbreitern */
+  .card {
+    min-width: 0;
+  }
+  th,
+  td {
+    padding: 6px 4px;
+    overflow-wrap: anywhere;
+  }
+  td code,
+  td .mono {
+    word-break: break-all;
+  }
+}
 input,
 select,
 textarea {

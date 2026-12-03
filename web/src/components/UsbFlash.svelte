@@ -210,14 +210,21 @@
   {:else if plan}
     <p class="muted small">
       Board per USB an <strong>diesen</strong> Rechner stecken. Firmware {fwDate(plan.firmware.id)}{plan.firmware.version ? ` (v${plan.firmware.version})` : ''} ·
-      {plan.kind === 'uf2' ? 'Pico: Reset in den BOOTSEL-Modus, dann aufs Laufwerk speichern' : plan.kind === 'avr' ? `AVR-Bootloader (${plan.protocol}, ${plan.baud} Baud)` : 'ESP: esptool im Browser'}{plan.kind === 'esp32' ? ' · Einstellungen im Gerät (NVS) bleiben erhalten' : ''}
+      {plan.kind === 'uf2' ? 'Pico' : plan.kind === 'avr' ? `AVR-Bootloader (${plan.protocol}, ${plan.baud} Baud)` : 'ESP: esptool im Browser'}{plan.kind === 'esp32' ? ' · Einstellungen im Gerät (NVS) bleiben erhalten' : ''}
     </p>
     {#if !busy && !waitDrive}
+      {#if plan.kind === 'uf2'}
+        <ol class="howto small">
+          <li><strong>Flashen starten</strong> und im Fenster des Browsers die Schnittstelle des Boards wählen (z. B. „USB-Serielles Gerät (COM12)“).</li>
+          <li>Das Board meldet sich kurz als <strong>Laufwerk</strong> (wie ein USB-Stick) – Sketchyard schreibt die Firmware darauf. Nur beim ersten Mal fragt der Browser nach dem Laufwerk: <strong>RP2350</strong> bzw. <strong>RPI-RP2</strong> wählen.</li>
+          <li>Das Board startet neu – fertig, sobald es wieder da ist.</li>
+        </ol>
+      {/if}
       <div class="row">
-        <button class="small" onclick={() => start()}>{plan.protected ? '🔒 ' : ''}Schnittstelle wählen und flashen</button>
-        {#if plan.kind === 'uf2'}<button class="flat small" onclick={() => start(true)} title="Board mit gedrückter BOOTSEL-Taste angesteckt – Laufwerk ist schon da">Board ist schon im BOOTSEL-Modus</button>{/if}
+        <button class="small" onclick={() => start()}>{plan.protected ? '🔒 ' : ''}{plan.kind === 'uf2' ? 'Flashen starten' : 'Schnittstelle wählen und flashen'}</button>
+        {#if plan.kind === 'uf2'}<button class="flat small" onclick={() => start(true)} title="Board mit gedrückter BOOTSEL-Taste angesteckt – Laufwerk ist schon da">Board ist schon ein Laufwerk (BOOTSEL)</button>{/if}
       </div>
-      {#if plan.kind === 'uf2'}<p class="muted small">Läuft noch kein arduino-pico-Programm auf dem Board (neu, oder ein anderes Programm): BOOTSEL-Taste gedrückt halten, USB anstecken, dann „Board ist schon im BOOTSEL-Modus“.</p>{/if}
+      {#if plan.kind === 'uf2'}<p class="muted small">Neues Board oder anderes Programm darauf (kein arduino-pico)? BOOTSEL-Taste gedrückt halten, USB anstecken – es erscheint als Laufwerk – dann „Board ist schon ein Laufwerk“.</p>{/if}
     {/if}
     {#if plan.kind === 'uf2' && picoStep}
       <ol class="steps small">
@@ -244,6 +251,13 @@
 <style>
   .usb {
     padding: 4px 0;
+  }
+  .howto {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
   .steps {
     margin: 0;
