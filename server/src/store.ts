@@ -4,6 +4,7 @@ import YAML, { Scalar, type Tags } from 'yaml';
 import { P } from './config.js';
 import { setRedactor } from './jobs.js';
 import { checkName, ensureDir, exists, readJson, safeJoin, UserError, writeFileAtomic, writeJson } from './util.js';
+import { validateIo, type IoItem } from './io.js';
 
 // ---------- Gerätedefinition ----------
 
@@ -40,6 +41,8 @@ export interface DeviceDef {
   protected?: boolean;
   /** Bausteine der Geräte-Bibliothek Sketchyard (feste Bibliotheksversion je Gerät). */
   sketchyard?: Blocks;
+  /** Pin-Tabelle (E/A) → sketchyard_io.h */
+  io?: IoItem[];
 }
 
 export interface Blocks {
@@ -92,6 +95,7 @@ export function validateDevice(d: DeviceDef) {
     if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60'].includes(b.network.chip)) throw new UserError('sketchyard.network.chip: w5500, w5100s oder enc28j60');
     if (b.version !== undefined && !/^\d+\.\d+\.\d+$/.test(String(b.version))) throw new UserError('sketchyard.version z. B. 0.3.0');
   }
+  validateIo(d.io, Object.keys(d.defines ?? {}));
 }
 
 export async function listDevices(): Promise<DeviceEntry[]> {

@@ -1,0 +1,421 @@
+<script module lang="ts">
+  export interface IoRow {
+    name: string;
+    pin: number | null;
+    type: string;
+    label?: string;
+    pull?: string;
+    invert?: boolean;
+    debounce_ms?: number;
+    long_ms?: number;
+    multi_ms?: number;
+    active?: string;
+    start?: string;
+    interlock?: string;
+    pause_ms?: number;
+    max_on_s?: number;
+    freq?: number;
+    scale?: [number, number, number, number];
+    filter?: number;
+    interval_ms?: number;
+    unit?: string;
+    precision?: number;
+    per_unit?: number;
+    lockout_ms?: number;
+    ha?: boolean;
+    ha_as?: string;
+    device_class?: string;
+    icon?: string;
+  }
+  export interface BoardPin {
+    gpio: number;
+    label: string;
+    caps: string[];
+    adc?: string;
+    adc2?: boolean;
+    bus?: string;
+    strap?: string;
+    warn?: string;
+    error?: string;
+    note?: string;
+    onboard?: string;
+  }
+  export interface IoIssue {
+    row: number;
+    level: 'error' | 'warn';
+    code: string;
+    text: string;
+  }
+  interface IoData {
+    items: IoRow[];
+    chip: string;
+    board: { family: string; title: string; adcMax: number; pins: BoardPin[]; source: string } | null;
+    issues: IoIssue[];
+    ha: boolean;
+    withLib: boolean;
+    blocks: boolean;
+  }
+</script>
+
+<script lang="ts">
+  import { get, put, enc } from '../lib/api';
+  import { toast, tryDo } from '../lib/toast.svelte';
+  import { ioText as T } from '../lib/texts';
+
+  let { device, onchanged }: { device: string; onchanged: () => Promise<void> | void } = $props();
+
+  const TYPES = ['input', 'button', 'output', 'relay', 'pwm', 'analog', 'pulse'];
+  const OUT = ['output', 'relay'];
+  let data = $state<IoData | null>(null);
+  let rows = $state<IoRow[]>([]);
+  let base = $state('[]');
+  let open = $state<Record<number, boolean>>({});
+  const dirty = $derived(JSON.stringify(rows) !== base);
+
+  async function load() {
+    const d = await tryDo(() => get<IoData>(`api/devices/${enc(device)}/io`));
+    if (!d) return;
+    data = d;
+    rows = d.items.map((r) => ({ ...r }));
+    base = JSON.stringify(rows);
+  }
+  void load();
+
+  const pins = $derived(data?.board?.pins ?? []);
+  const pinOf = (g: number | null) => pins.find((p) => p.gpio === g);
+  /** Kann der Pin diese Art? (sonst in der Auswahl gesperrt) */
+  function fits(p: BoardPin, type: string): boolean {
+    if (p.error) return false;
+    if (type === 'analog') return !!p.adc;
+    if (type === 'pwm') return p.caps.includes('pwm');
+    if (OUT.includes(type)) return p.caps.includes('out');
+    if (type === 'pulse') return p.caps.includes('in') && p.caps.includes('irq');
+    return p.caps.includes('in');
+  }
+  function pinText(p: BoardPin, row: number): string {
+    const used = rows.findIndex((r, i) => i !== row && r.pin === p.gpio);
+    const tags = [p.adc, p.onboard ? `${T.pinHint.busy}: ${p.onboard}` : '', used >= 0 ? `${T.pinHint.busy}: ${rows[used].name || '?'}` : '', p.strap ? T.pinHint.strap : '', p.error ?? ''].filter(Boolean);
+    return `${p.label}${tags.length ? ` – ${tags.join(', ')}` : ''}`;
+  }
+  function freePin(type: string): number | null {
+    const p = pins.find((x) => fits(x, type) && !x.strap && !x.warn && !x.onboard && !rows.some((r) => r.pin === x.gpio));
+    return p?.gpio ?? null;
+  }
+  function addRow() {
+    const type = 'relay';
+    rows.push({ name: '', pin: freePin(type), type, ha: !!data?.ha });
+    open[rows.length - 1] = true;
+  }
+  function removeRow(i: number) {
+    const n = rows[i].name;
+    rows.splice(i, 1);
+    for (const r of rows) if (r.interlock === n) delete r.interlock;
+    open = {};
+  }
+  function setType(r: IoRow, t: string) {
+    r.type = t;
+    const p = pinOf(r.pin);
+    if (!p || !fits(p, t)) r.pin = freePin(t);
+    if (!OUT.includes(t)) {
+      delete r.interlock;
+      delete r.max_on_s;
+    }
+  }
+  /** Leere Zahlenfelder entfernen, Verriegelung beidseitig eintragen. */
+  function cleaned(): IoRow[] {
+    const out = rows.map((r) => {
+      const c: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(r)) if (v !== undefined && v !== null && v !== '' && !(typeof v === 'number' && Number.isNaN(v))) c[k] = v;
+      return c as unknown as IoRow;
+    });
+    for (const r of out) if (r.interlock) {
+      const p = out.find((x) => x.name === r.interlock);
+      if (p && !p.interlock) p.interlock = r.name;
+    }
+    return out;
+  }
+  async function save() {
+    const bad = rows.find((r) => r.pin === null);
+    if (bad) return toast(`${bad.name || '?'}: ${T.colPin} fehlt`, true);
+    const r = await tryDo(() => put<{ issues: IoIssue[] }>(`api/devices/${enc(device)}/io`, { io: cleaned() }));
+    if (!r) return;
+    const errs = r.issues.filter((i) => i.level === 'error').length;
+    toast(errs ? T.savedIssues(errs) : T.saved, !!errs);
+    await onchanged();
+    await load();
+  }
+  const issuesFor = (i: number) => (dirty ? [] : (data?.issues ?? []).filter((x) => x.row === i));
+  const global = $derived((data?.issues ?? []).filter((x) => x.row < 0));
+  const codeHint = (r: IoRow) =>
+    r.type === 'button'
+      ? `io.${r.name}.clicked()  .longPressed()  .isOn()`
+      : r.type === 'input'
+        ? `io.${r.name}.isOn()  .rose()  .fell()`
+        : r.type === 'analog'
+          ? `io.${r.name}.value()  .raw()`
+          : r.type === 'pulse'
+            ? `io.${r.name}.total()  .perHour()  .count()`
+            : r.type === 'pwm'
+              ? `io.${r.name}.set(50)  .on()  .off()  .value()`
+              : `io.${r.name}.on()  .off()  .toggle()  .isOn()`;
+  const numIn = (e: Event) => {
+    const v = (e.target as HTMLInputElement).value.trim().replace(',', '.');
+    return v === '' ? undefined : Number(v);
+  };
+</script>
+
+{#if !data}
+  <p class="muted small"><span class="spin"></span></p>
+{:else}
+  <p class="muted small">{T.intro} <code>io.NAME.on()</code>, <code>io.NAME.isOn()</code> … {T.introRaw} <code>digitalRead(NAME)</code>.</p>
+  {#if !data.board}<div class="notice err small">{T.noBoard}</div>{/if}
+  {#if data.board && !data.blocks && data.withLib && rows.length}<div class="notice info small">{T.noLib}</div>{/if}
+  {#if !data.ha && rows.some((r) => r.ha)}<div class="notice small">{T.noHa}</div>{/if}
+  {#each global as g, gi (gi)}<div class="notice small" class:err={g.level === 'error'}>{g.text}</div>{/each}
+
+  {#if !rows.length}<p class="muted small">{T.empty}</p>{/if}
+  <div class="io">
+    {#each rows as r, i (i)}
+      {@const p = pinOf(r.pin)}
+      {@const iss = issuesFor(i)}
+      <div class="iorow" class:bad={iss.some((x) => x.level === 'error')}>
+        <div class="line">
+          <input class="mono name" bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => (r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))} />
+          <select class="pin" value={r.pin ?? ''} aria-label={T.colPin} onchange={(e) => (r.pin = Number((e.target as HTMLSelectElement).value))}>
+            <option value="" disabled>{T.pinChoose}</option>
+            {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, r.type)}>{pinText(bp, i)}</option>{/each}
+          </select>
+          <select class="type" value={r.type} aria-label={T.colType} title={T.typeHelp[r.type]} onchange={(e) => setType(r, (e.target as HTMLSelectElement).value)}>
+            {#each TYPES as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+          </select>
+          <label class="ha" title={T.colHa}><input type="checkbox" bind:checked={r.ha} />{T.colHa}</label>
+          <button class="flat small tog" aria-expanded={!!open[i]} title={T.options} onclick={() => (open[i] = !open[i])}>{open[i] ? '▾' : '▸'} {T.options}</button>
+          <button class="x" title={T.remove} onclick={() => removeRow(i)}>×</button>
+        </div>
+        {#each iss as x, xi (xi)}<div class="small iss" class:err={x.level === 'error'}>{x.level === 'error' ? '✖' : '⚠'} {x.text}</div>{/each}
+        {#if open[i]}
+          <div class="opts">
+            <p class="muted small">{T.typeHelp[r.type]}{p?.note ? ` · ${p.note}` : ''}</p>
+            <label class="field">{T.f.label}<input bind:value={r.label} placeholder={T.f.labelPh} /></label>
+            {#if r.type === 'input' || r.type === 'button' || r.type === 'pulse'}
+              <label class="field">{T.f.pull}
+                <select bind:value={r.pull}>
+                  <option value={undefined}>{T.f.pullUp}</option>
+                  <option value="down">{T.f.pullDown}</option>
+                  <option value="none">{T.f.pullNone}</option>
+                </select>
+              </label>
+              <label class="switch small"><input type="checkbox" checked={r.invert ?? r.pull !== 'down'} onchange={(e) => (r.invert = (e.target as HTMLInputElement).checked)} />{T.f.invert}</label>
+            {/if}
+            {#if r.type === 'input' || r.type === 'button'}
+              <div class="grid">
+                <label class="field">{T.f.debounce}<input inputmode="numeric" value={r.debounce_ms ?? ''} placeholder="30" oninput={(e) => (r.debounce_ms = numIn(e))} /></label>
+                {#if r.type === 'button'}
+                  <label class="field">{T.f.longMs}<input inputmode="numeric" value={r.long_ms ?? ''} placeholder="500" oninput={(e) => (r.long_ms = numIn(e))} /></label>
+                  <label class="field">{T.f.multiMs}<input inputmode="numeric" value={r.multi_ms ?? ''} placeholder="400" oninput={(e) => (r.multi_ms = numIn(e))} /></label>
+                {/if}
+              </div>
+            {/if}
+            {#if OUT.includes(r.type) || r.type === 'pwm'}
+              <label class="field">{T.f.active}
+                <select bind:value={r.active}>
+                  <option value={undefined}>{T.f.activeLow}</option>
+                  <option value="high">{T.f.activeHigh}</option>
+                </select>
+              </label>
+              <label class="field">{T.f.start}
+                <select bind:value={r.start}>
+                  <option value={undefined}>{T.f.startOff}</option>
+                  <option value="on">{T.f.startOn}</option>
+                  <option value="restore">{T.f.startRestore}</option>
+                </select>
+              </label>
+            {/if}
+            {#if OUT.includes(r.type)}
+              <div class="grid">
+                <label class="field">{T.f.interlock}
+                  <select bind:value={r.interlock}>
+                    <option value={undefined}>{T.f.interlockNone}</option>
+                    {#each rows.filter((x, k) => k !== i && OUT.includes(x.type) && x.name) as o (o.name)}<option value={o.name}>{o.name}</option>{/each}
+                  </select>
+                </label>
+                {#if r.interlock}<label class="field">{T.f.pause}<input inputmode="numeric" value={r.pause_ms ?? ''} placeholder="500" oninput={(e) => (r.pause_ms = numIn(e))} /></label>{/if}
+                <label class="field">{T.f.maxOn}<input inputmode="numeric" value={r.max_on_s ?? ''} placeholder="0" oninput={(e) => (r.max_on_s = numIn(e))} /></label>
+              </div>
+            {/if}
+            {#if r.type === 'pwm'}
+              <div class="grid">
+                <label class="field">{T.f.freq}<input inputmode="numeric" value={r.freq ?? ''} placeholder="1000" oninput={(e) => (r.freq = numIn(e))} /></label>
+                <label class="field">{T.f.haAs}
+                  <select bind:value={r.ha_as}>
+                    <option value={undefined}>{T.f.haNumber}</option>
+                    <option value="light">{T.f.haLight}</option>
+                  </select>
+                </label>
+              </div>
+            {/if}
+            {#if r.type === 'analog'}
+              <div class="small muted">{T.f.scale}</div>
+              <div class="grid four">
+                {#each [T.f.rawMin, T.f.rawMax, T.f.valMin, T.f.valMax] as lbl, k (k)}
+                  <label class="field">{lbl}<input
+                      inputmode="decimal"
+                      value={r.scale?.[k] ?? ''}
+                      placeholder={String(k === 1 || k === 3 ? (data.board?.adcMax ?? 4095) : 0)}
+                      oninput={(e) => {
+                        const s = r.scale ?? [0, data!.board?.adcMax ?? 4095, 0, data!.board?.adcMax ?? 4095];
+                        s[k] = numIn(e) ?? 0;
+                        r.scale = [...s] as [number, number, number, number];
+                      }} /></label>
+                {/each}
+              </div>
+              <div class="grid">
+                <label class="field">{T.f.filter}<input inputmode="decimal" value={r.filter ?? ''} placeholder="0" oninput={(e) => (r.filter = numIn(e))} /></label>
+                <label class="field">{T.f.interval}<input inputmode="numeric" value={r.interval_ms ?? ''} placeholder="200" oninput={(e) => (r.interval_ms = numIn(e))} /></label>
+              </div>
+            {/if}
+            {#if r.type === 'pulse'}
+              <div class="grid">
+                <label class="field">{T.f.perUnit}<input inputmode="decimal" value={r.per_unit ?? ''} placeholder="1000" oninput={(e) => (r.per_unit = numIn(e))} /></label>
+                <label class="field">{T.f.lockout}<input inputmode="numeric" value={r.lockout_ms ?? ''} placeholder="30" oninput={(e) => (r.lockout_ms = numIn(e))} /></label>
+              </div>
+            {/if}
+            {#if r.type === 'analog' || r.type === 'pulse'}
+              <div class="grid">
+                <label class="field">{T.f.unit}<input bind:value={r.unit} placeholder={r.type === 'pulse' ? 'kWh' : 'bar'} /></label>
+                <label class="field">{T.f.precision}<input inputmode="numeric" value={r.precision ?? ''} placeholder={r.type === 'pulse' ? '3' : '2'} oninput={(e) => (r.precision = numIn(e))} /></label>
+              </div>
+            {/if}
+            {#if r.ha}
+              <div class="grid">
+                <label class="field">{T.f.deviceClass}<input bind:value={r.device_class} placeholder={r.type === 'pulse' ? 'energy' : r.type === 'input' ? 'door' : ''} /></label>
+                <label class="field">{T.f.icon}<input bind:value={r.icon} placeholder="mdi:…" /></label>
+              </div>
+            {/if}
+            {#if r.name}<div class="small"><span class="muted">{T.inCode}:</span> <code>{codeHint(r)}</code></div>{/if}
+          </div>
+        {/if}
+      </div>
+    {/each}
+  </div>
+  <div class="row">
+    <button class="flat small" onclick={addRow} disabled={!data.board}>{T.add}</button>
+    <span class="grow"></span>
+    <button class="flat small" disabled={!dirty} onclick={load}>{T.discard}</button>
+    <button class="small" disabled={!dirty} onclick={save}>{T.save}</button>
+  </div>
+  <p class="muted small">{T.bootNote}</p>
+  {#if data.board}<p class="muted small">{T.source}: {data.board.title} – {data.board.source}</p>{/if}
+{/if}
+
+<style>
+  .io {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  .iorow {
+    border: 1px solid var(--divider);
+    border-radius: 8px;
+    padding: 6px;
+  }
+  .iorow.bad {
+    border-color: var(--err);
+  }
+  .io {
+    container-type: inline-size;
+  }
+  /* schmal (Panel, Handy): zwei Zeilen – Name/Art/Optionen/×, darunter Pin/HA */
+  .line {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'name type tog x'
+      'pin pin ha ha';
+    gap: 6px;
+    align-items: center;
+  }
+  .line .name {
+    grid-area: name;
+  }
+  .line .type {
+    grid-area: type;
+  }
+  .line .pin {
+    grid-area: pin;
+  }
+  .line .ha {
+    grid-area: ha;
+  }
+  .line .tog {
+    grid-area: tog;
+  }
+  .line .x {
+    grid-area: x;
+  }
+  .line input,
+  .line select {
+    min-width: 0;
+    width: 100%;
+    min-height: 34px;
+  }
+  @container (min-width: 620px) {
+    .line {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) auto auto auto;
+      grid-template-areas: 'name pin type ha tog x';
+    }
+  }
+  .ha {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    min-height: 34px;
+  }
+  .ha input {
+    min-height: 0;
+    width: auto;
+  }
+  .tog {
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .x {
+    background: none;
+    color: var(--text2);
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .iss {
+    margin-top: 4px;
+    color: var(--warn-text);
+  }
+  .iss.err {
+    color: var(--err);
+  }
+  .opts {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 6px;
+  }
+  .grid.four {
+    grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  }
+  .grid input,
+  .opts select {
+    min-width: 0;
+    width: 100%;
+  }
+  .switch {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+</style>

@@ -23,7 +23,7 @@
     flashed?: boolean;
     problems: string[];
   }
-  export type Tab = 'def' | 'params' | 'blocks' | 'libs' | 'fw';
+  export type Tab = 'def' | 'params' | 'io' | 'blocks' | 'libs' | 'fw';
   export interface BlocksRaw {
     version?: string;
     network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: string; password?: string; restart_s?: number };
@@ -43,6 +43,8 @@
   import CodeBox from './CodeBox.svelte';
   import BoardPicker from './BoardPicker.svelte';
   import UsbFlash from './UsbFlash.svelte';
+  import IoTable from './IoTable.svelte';
+  import { ioText } from '../lib/texts';
   import { specLabel, type BoardValue } from '../lib/types';
 
   let {
@@ -379,6 +381,7 @@
   <div class="tabs small-tabs" role="tablist">
     <button class:active={tab === 'def'} onclick={() => (tab = 'def')}>Definition{yamlDirty || formDirty ? ' •' : ''}</button>
     <button class:active={tab === 'params'} onclick={() => (tab = 'params')}>Parameter{paramsDirty ? ' •' : ''}</button>
+    <button class:active={tab === 'io'} onclick={() => (tab = 'io')}>{ioText.tab}</button>
     <button class:active={tab === 'blocks'} onclick={() => (tab = 'blocks')}>Bausteine</button>
     <button class:active={tab === 'libs'} onclick={() => (tab = 'libs')}>Bibliotheken{dev.libraries.length ? ` (${dev.libraries.length})` : ''}</button>
     <button class:active={tab === 'fw'} onclick={() => (tab = 'fw')}>Firmware</button>
@@ -515,6 +518,8 @@
         <button class="small" disabled={!paramsDirty} onclick={saveParams}>Speichern</button>
       </div>
       <p class="muted small">Secrets verwaltest du unter <a href="#/settings">Einstellungen</a>; hier wird nur der Name gewählt.</p>
+    {:else if tab === 'io'}
+      <IoTable device={name} {onchanged} />
     {:else if tab === 'blocks'}
       {#if !dev.blocksSupported}
         <div class="notice small">Bausteine gibt es für RP2040/RP2350 (arduino-pico), ESP32 und ESP8266. Dieses Board nutzt eigenen Code für Netzwerk und OTA.</div>

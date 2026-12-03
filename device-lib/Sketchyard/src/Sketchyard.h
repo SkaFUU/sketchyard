@@ -21,7 +21,7 @@
 #include "sketchyard_config.h"
 #endif
 
-#define SKETCHYARD_LIB_VERSION "0.5.3"
+#define SKETCHYARD_LIB_VERSION "0.6.0"
 
 #ifndef SKETCHYARD_DEVICE
 #define SKETCHYARD_DEVICE "sketchyard-device"
@@ -87,6 +87,7 @@
 #include "sy/ha.h"
 #endif
 #include "SketchyardPLC.h"  // plc::TON, TOF, TP, R_TRIG, F_TRIG, SR, RS
+#include "SketchyardIO.h"   // Pin-Tabelle: io.NAME (Ruhepegel in begin(), Zyklus in loop())
 #include <stdarg.h>
 
 /** Stelle im eigenen Code merken – nach einem Watchdog-Reset zeigt der Reset-Grund sie an.
@@ -99,6 +100,7 @@ class Sketchyard {
 public:
   /** In setup() zuerst aufrufen. Wartet das OTA-Fenster ab; im Safe-Mode kehrt es nie zurück. */
   void begin() {
+    sy::ioBeginAll();  // Pin-Tabelle: Ausgänge sofort in den Ruhepegel (auch im OTA-Fenster/Safe-Mode)
     t0_ = millis();
     bootLogic();
     Serial.begin(115200);  // eigenes Serial.begin danach mit anderer Rate ist erlaubt
@@ -145,6 +147,8 @@ public:
       if (d > loopMax_) loopMax_ = d;
     }
     service();
+    mark("sy:io");
+    sy::ioLoopAll();  // Eingänge lesen (Prozessabbild für diesen Zyklus), Zeiten der Ausgänge
     mark("loop");
     lastLoop_ = millis();
   }
@@ -332,13 +336,17 @@ private:
     // ihn deshalb, solange der Updater vorankommt. Kommen OTA_STALL_MS lang keine Daten (Netz weg,
     // Sender hängt), hört er auf → Watchdog → Neustart mit der alten Firmware.
     ArduinoOTA.onStart([]() {
+      sy::ioIdleAll();  // während des Updates läuft kein loop() → Ausgänge sicher aus
       otaPos_ = 0;
       otaLast_ = millis();
       add_repeating_timer_ms(-1000, &Sketchyard::otaTick, nullptr, &otaTimer_);
     });
     ArduinoOTA.onError([](ota_error_t) { cancel_repeating_timer(&otaTimer_); });
 #else
-    ArduinoOTA.onStart([]() { sy::wdtFeed(); });
+    ArduinoOTA.onStart([]() {
+      sy::ioIdleAll();  // während des Updates läuft kein loop() → Ausgänge sicher aus
+      sy::wdtFeed();
+    });
 #endif
     ArduinoOTA.onProgress([](unsigned int, unsigned int) { sy::wdtFeed(); });  // Upload blockiert loop()
     ArduinoOTA.onEnd([]() {

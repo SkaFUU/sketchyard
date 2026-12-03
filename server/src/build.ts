@@ -4,6 +4,7 @@ import { KEEP_FIRMWARE, P } from './config.js';
 import { cli } from './cli.js';
 import { hexToBin } from './httpota.js';
 import { blockDefines, bundledVersion, ensureLibrary, hasBlocks } from './blocks.js';
+import { ioForBuild } from './iotable.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
@@ -69,7 +70,7 @@ function cString(v: string) {
   return `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
 }
 
-export function configHeader(def: DeviceDef, defines: Record<string, unknown>): string {
+export function configHeader(def: DeviceDef, defines: Record<string, unknown>, withIo = false): string {
   const lines = [
     '// Automatisch von Sketchyard erzeugt – nicht von Hand ändern.',
     '// Werte stammen aus der Gerätedefinition (defines:).',
@@ -82,6 +83,8 @@ export function configHeader(def: DeviceDef, defines: Record<string, unknown>): 
     const val = typeof v === 'string' ? cString(v) : typeof v === 'boolean' ? (v ? '1' : '0') : v === null || v === undefined ? '' : String(v);
     lines.push(`#define ${k} ${val}`);
   }
+  // Pin-Tabelle (io.NAME) – Pfad relativ zu dieser Datei, klappt auch aus src/ über ../sketchyard_config.h
+  if (withIo) lines.push('#include "sketchyard_io.h"');
   return lines.join('\n') + '\n';
 }
 
@@ -109,8 +112,10 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   const src = projectDir(def.project);
   if (!(await exists(path.join(src, `${def.project}.ino`)))) throw new UserError(`Projekt „${def.project}“ hat keine ${def.project}.ino`);
   const sketch = path.join(stageRoot(def.name), 'sketch', def.project);
-  const generated = new Set(['sketch.yaml', 'sketchyard_config.h']);
+  const generated = new Set(['sketch.yaml', 'sketchyard_config.h', 'sketchyard_io.h']);
   await mirror(src, sketch, generated);
+  // Pin-Tabelle zuerst: Fehler (falscher Pin, doppelt …) stoppen vor dem Kompilieren
+  const io = await ioForBuild(def, ctx);
   // Nur die defines brauchen Secrets – ein fehlendes OTA-Passwort soll den Build nicht stoppen
   const defines = await resolveSecrets((def.defines ?? {}) as Record<string, unknown>);
   // OTA-Passwort/-Port aus der Definition, damit der Sketch dasselbe verwendet wie das Flashen
@@ -125,10 +130,17 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
     const id = await ensureLibrary(String(def.sketchyard!.version ?? (await bundledVersion())));
     libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
     ctx?.log(`Bausteine: ${['network', 'ota', 'status', 'logs', 'ha'].filter((k) => def.sketchyard![k as 'ota']).join(', ')} (Bibliothek ${id})`);
+  } else if (io.needsLib) {
+    // Pin-Tabelle ohne Bausteine: Bibliothek nur für io.* (kein Netzwerk, kein OTA-Fenster)
+    const id = await ensureLibrary(String(def.sketchyard?.version ?? (await bundledVersion())));
+    libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
+    extra.SY_OTA = 0;
+    ctx?.log(`Pin-Tabelle ohne Bausteine: io.begin() in setup() und io.loop() in loop() aufrufen (Bibliothek ${id})`);
   }
   const libs = await resolveLibs(libDef, ctx);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
-  await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }));
+  await writeIfChanged(path.join(sketch, 'sketchyard_io.h'), io.header || '// Keine Pin-Tabelle\n#pragma once\n');
+  await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }, !!io.header));
   return { sketch, buildPath: path.join(stageRoot(def.name), 'cache'), libs };
 }
 

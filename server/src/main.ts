@@ -19,7 +19,9 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { blocksSupported, bundledVersion, defaultBlocks } from './blocks.js';
+import { blocksSupported, bundledVersion, defaultBlocks, hasBlocks } from './blocks.js';
+import { devicePins, ioIssues } from './iotable.js';
+import type { IoItem } from './io.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
@@ -404,6 +406,25 @@ app.put<{ Params: { name: string }; Body: { defines: { key: string; value?: stri
       );
   });
   return { ok: true };
+});
+
+/** Pin-Tabelle mit den Pins des Boards und der Prüfung (Fehler/Hinweise je Zeile). */
+app.get<{ Params: { name: string } }>('/api/devices/:name/io', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  const { chip, board } = await devicePins(def);
+  return { items: def.io ?? [], chip, board, issues: await ioIssues(def), ha: !!def.sketchyard?.ha, withLib: blocksSupported(def.board.fqbn), blocks: hasBlocks(def) };
+});
+
+app.put<{ Params: { name: string }; Body: { io: IoItem[] } }>('/api/devices/:name/io', async (req) => {
+  const list = req.body?.io ?? [];
+  // leere Felder nicht in die Datei schreiben
+  const clean = list.map((it) => Object.fromEntries(Object.entries(it).filter(([, v]) => v !== undefined && v !== null && v !== ''))) as unknown as IoItem[];
+  const def = await store.patchDevice(req.params.name, (doc) => {
+    if (!clean.length) doc.deleteIn(['io']);
+    else doc.setIn(['io'], doc.createNode(clean, { flow: false }));
+  });
+  void publishAll();
+  return { ok: true, issues: await ioIssues(def) };
 });
 
 app.delete<{ Params: { name: string }; Body: { confirm?: string } }>('/api/devices/:name', async (req) => {

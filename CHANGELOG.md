@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased (0.6.0) – components
+
+- **Pin table** per device (tab *I/O*), like a PLC I/O list: name, pin, type (input, push button,
+  output, relay, PWM, analog, pulse), options, HA tick. The app generates constants and
+  `io.NAME` objects (`sketchyard_io.h`); user code is never rewritten
+  - Board knowledge from a file per chip family (RP2040, RP2350, ESP32, ESP32-C3, ESP8266): only
+    existing pins selectable; errors for flash/internal pins, missing ADC/pull/interrupt, double
+    use, pins used by the network block (W5500 SPI); hints for boot/strapping pins, ADC2 with
+    WLAN, RP2350 pull-down erratum E9, bus pins the code uses (Wire, SPI, Serial1)
+  - Outputs: idle level before the pin becomes an output (first thing in `node.begin()`),
+    active LOW by default, interlock with switch-over pause, max on time, all outputs idle
+    during OTA and in safe mode
+- Device library 0.6.0: `SketchyardIO.h` (`SyInput`, `SyButton`, `SyOutput`/`SyRelay`, `SyPwm`,
+  `SyAnalog`, `SyPulse`), unit tests `test/io_test.cpp`; test build `tools/test/io-build.ts`
+
 ## 0.5.3 – easier to use, works on the phone
 
 - **Phone:** navigation with labels, larger tap targets, no sideways scrolling – tables wrap,

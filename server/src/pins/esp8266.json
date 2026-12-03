@@ -1,0 +1,34 @@
+{
+  "family": "esp8266",
+  "title": "ESP8266",
+  "chips": ["esp8266"],
+  "label": "GPIO{n}",
+  "adcMax": 1023,
+  "caps": ["in", "out", "pwm", "pu", "irq"],
+  "source": "esp8266 3.1.2 variants/nodemcu + generic/common.h, cores/esp8266/core_esp8266_wiring_digital.cpp (GPIO16 ohne Pull-up/Interrupt, Pull-down nur GPIO16)",
+  "pins": [
+    { "gpio": 0, "strap": "Strapping-Pin: muss beim Start HIGH sein, LOW = Flash-Modus (FLASH-Taste)" },
+    { "gpio": 1, "bus": "Serial TX", "warn": "Serial TX – USB-Monitor und Logs laufen darüber" },
+    { "gpio": 2, "strap": "Strapping-Pin: muss beim Start HIGH sein; Onboard-LED (aktiv LOW)" },
+    { "gpio": 3, "bus": "Serial RX", "warn": "Serial RX – USB-Monitor läuft darüber" },
+    { "gpio": 4, "bus": "Wire SDA" },
+    { "gpio": 5, "bus": "Wire SCL" },
+    { "gpio": 6, "error": "intern: Flash-Speicher" },
+    { "gpio": 7, "error": "intern: Flash-Speicher" },
+    { "gpio": 8, "error": "intern: Flash-Speicher" },
+    { "gpio": 9, "error": "intern: Flash-Speicher" },
+    { "gpio": 10, "error": "intern: Flash-Speicher" },
+    { "gpio": 11, "error": "intern: Flash-Speicher" },
+    { "gpio": 12, "bus": "SPI MISO" },
+    { "gpio": 13, "bus": "SPI MOSI" },
+    { "gpio": 14, "bus": "SPI SCK" },
+    { "gpio": 15, "bus": "SPI CS", "strap": "Strapping-Pin: muss beim Start LOW sein (Pull-down am Board) – kein Pull-up, Last darf nicht nach HIGH ziehen" },
+    { "gpio": 16, "caps": ["in", "out", "pwm", "pd"], "note": "kein Pull-up und kein Interrupt; Pull-down möglich; weckt aus Deep-Sleep" },
+    { "gpio": 17, "label": "A0", "caps": [], "adc": "A0", "note": "nur Analog (0–1 V am Chip; NodeMCU/D1 mini: Teiler für 0–3,3 V)" }
+  ],
+  "variants": {
+    "nodemcuv2": { "labels": { "16": "D0", "5": "D1", "4": "D2", "0": "D3", "2": "D4", "14": "D5", "12": "D6", "13": "D7", "15": "D8", "3": "RX", "1": "TX" } },
+    "nodemcu": { "labels": { "16": "D0", "5": "D1", "4": "D2", "0": "D3", "2": "D4", "14": "D5", "12": "D6", "13": "D7", "15": "D8", "3": "RX", "1": "TX" } },
+    "d1_mini": { "labels": { "16": "D0", "5": "D1", "4": "D2", "0": "D3", "2": "D4", "14": "D5", "12": "D6", "13": "D7", "15": "D8", "3": "RX", "1": "TX" } }
+  }
+}

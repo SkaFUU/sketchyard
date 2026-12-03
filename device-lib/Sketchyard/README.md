@@ -138,4 +138,43 @@ Fields `IN`, `PT`, `Q`, `ET` are public as in a PLC; `t(in)` uses the stored `PT
 `plc` so it doesn't clash with libraries that define a global `TON`; without such a library
 `using namespace plc;` is fine. Unit tests: `test/plc_test.cpp` (g++, simulated clock).
 
+## Pin table (`io.NAME`)
+
+Inputs and outputs are listed per device in the app (tab *I/O*), like the I/O list or symbol table
+of a PLC. The app generates `sketchyard_io.h` (included by `sketchyard_config.h`): a `constexpr`
+constant per name (the GPIO number) and an object in `io`. User code is never rewritten.
+
+```cpp
+void loop() {
+  node.loop();                                  // reads all inputs once (process image)
+  if (io.TASTER.clicked()) io.PUMPE.toggle();
+  if (lang(io.TUER, 2000)) io.ALARM.on();       // PLC blocks take io.* directly
+  io.LUEFTER.set(io.TEMP.value() > 30 ? 100 : 0);
+  digitalRead(TUER);                            // raw access still works
+}
+```
+
+| Type | Class | Main calls | HA |
+|---|---|---|---|
+| input | `SyInput` | `isOn()` `rose()` `fell()` `raw()` | binary_sensor |
+| button | `SyButton` | + `clicked()` `doubleClicked()` `longPressed()` `isLong()` | event (button) |
+| output / relay | `SyOutput` / `SyRelay` | `on()` `off()` `toggle()` `set(b)` `isOn()` `onTime()` | switch |
+| pwm | `SyPwm` | `set(0…100)` `on()` `off()` `value()` | number or light |
+| analog | `SyAnalog` | `value()` (scaled, filtered) `raw()` | sensor |
+| pulse | `SyPulse` | `total()` `count()` `perHour()` `setTotal(x)` | sensor, total_increasing |
+
+Safety for all outputs:
+
+- `node.begin()` sets every output to its **idle level first**, before the OTA window, and only
+  then makes the pin an output (no glitch at start; RP2040: no `pinMode(OUTPUT)` LOW pulse).
+- Default **active LOW** (most relay modules); `active: high` for transistor/MOSFET stages.
+- **Interlock** of two outputs (roller up/down): never both on, switch-over pause, also with fast
+  commands from HA. **Max on time** per output.
+- During an **OTA update** and in **safe mode** all outputs stay at idle level.
+- Before `node.begin()` (boot ROM, bootloader) the firmware does not drive the pins yet. Outputs
+  that must not switch then need a resistor to the idle level (active LOW → pull-up).
+
+Without the other blocks call `io.begin()` in `setup()` and `io.loop()` at the start of `loop()`.
+Edges and click events are true for exactly one cycle. Unit tests: `test/io_test.cpp`.
+
 License: MIT

@@ -1,0 +1,56 @@
+{
+  "family": "rp2040",
+  "title": "RP2040",
+  "chips": ["rp2040"],
+  "label": "GP{n}",
+  "adcMax": 4095,
+  "caps": ["in", "out", "pwm", "pu", "pd", "irq"],
+  "source": "arduino-pico 5.6.1 variants/generic/pins_arduino.h, RP2040-Datenblatt Kap. 2.19 / 4.9",
+  "pins": [
+    { "gpio": 0, "bus": "Serial1 TX" },
+    { "gpio": 1, "bus": "Serial1 RX" },
+    { "gpio": 2 },
+    { "gpio": 3 },
+    { "gpio": 4, "bus": "Wire SDA" },
+    { "gpio": 5, "bus": "Wire SCL" },
+    { "gpio": 6 },
+    { "gpio": 7 },
+    { "gpio": 8, "bus": "Serial2 TX" },
+    { "gpio": 9, "bus": "Serial2 RX" },
+    { "gpio": 10 },
+    { "gpio": 11 },
+    { "gpio": 12, "bus": "SPI1 MISO" },
+    { "gpio": 13, "bus": "SPI1 CS" },
+    { "gpio": 14, "bus": "SPI1 SCK" },
+    { "gpio": 15, "bus": "SPI1 MOSI" },
+    { "gpio": 16, "bus": "SPI MISO" },
+    { "gpio": 17, "bus": "SPI CS" },
+    { "gpio": 18, "bus": "SPI SCK" },
+    { "gpio": 19, "bus": "SPI MOSI" },
+    { "gpio": 20 },
+    { "gpio": 21 },
+    { "gpio": 22 },
+    { "gpio": 23 },
+    { "gpio": 24 },
+    { "gpio": 25 },
+    { "gpio": 26, "adc": "ADC0", "bus": "Wire1 SDA" },
+    { "gpio": 27, "adc": "ADC1", "bus": "Wire1 SCL" },
+    { "gpio": 28, "adc": "ADC2" },
+    { "gpio": 29, "adc": "ADC3" }
+  ],
+  "spi": { "miso": 16, "sck": 18, "mosi": 19 },
+  "variants": {
+    "rpipico": {
+      "error": { "23": "intern (Spannungsregler) – nicht am Stecker", "24": "intern (VBUS-Erkennung) – nicht am Stecker", "29": "intern (VSYS-Messung) – nicht am Stecker" },
+      "warn": { "25": "Onboard-LED" }
+    },
+    "rpipicow": {
+      "error": { "23": "WLAN-Chip (CYW43)", "24": "WLAN-Chip (CYW43)", "25": "WLAN-Chip (CYW43)", "29": "WLAN-Chip (CYW43)" }
+    },
+    "wiznet_5500_evb_pico": {
+      "error": { "23": "intern (Spannungsregler) – nicht am Stecker", "24": "intern (VBUS-Erkennung) – nicht am Stecker", "29": "intern (VSYS-Messung) – nicht am Stecker" },
+      "warn": { "25": "Onboard-LED" },
+      "onboard": { "16": "W5500 MISO", "17": "W5500 CS", "18": "W5500 SCK", "19": "W5500 MOSI", "20": "W5500 RESET", "21": "W5500 INT" }
+    }
+  }
+}

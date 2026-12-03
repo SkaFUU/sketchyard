@@ -301,6 +301,12 @@ export async function uploadInfo(def: DeviceDef) {
   };
 }
 
+/** Chip des Boards (für die Pin-Daten): build.chip (arduino-pico, mit Menü-Auswahl) oder build.mcu (ESP). */
+export async function boardChip(def: DeviceDef): Promise<string> {
+  const p = await boardProps(def.board.core, def.board.fqbn.split(':')[2], def.board.options);
+  return p.get('build.chip') ?? p.get('build.mcu') ?? '';
+}
+
 /** Kennung am Ende der arduino-cli-Ordnernamen; bei langen Namen gekürzt (z. B. 13 Zeichen). */
 const HASH_RE = /^[0-9a-f]{6,16}$/;
 
