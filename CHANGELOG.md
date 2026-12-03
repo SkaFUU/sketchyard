@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.2 (in progress) – examples gallery, PLC blocks
+## 0.5.2 – examples gallery, PLC blocks
 
 - **New project → From example:** gallery with categories, only examples that fit the chosen
   board, what hardware you need, preview of every file. The result is a normal project (modules
@@ -9,6 +9,8 @@
   - Examples: basic structure, relay/switch in HA, push buttons with HA 2026.12 button events,
     parameters from HA that survive a restart, roller shutter/blind with run time and tilt, S0
     pulse counter → energy dashboard, step sequence in PLC style, all-demo
+  - Relay outputs in the examples: polarity per output in `config.h` (default active LOW like
+    most relay modules); at start the idle level is written before the pin becomes an output
   - Every example is test-built on each fitting board before a release
     (`tools/test/examples-build.ts`)
 - Device library: **PLC blocks** `plc::TON`, `TOF`, `TP`, `R_TRIG`, `F_TRIG`, `SR`, `RS` – like
