@@ -5,6 +5,8 @@
 //   Vergleich mit Zwilling (am Testbroker):
 //     npx tsx tools/test/ha-compare.ts compare <mqtt://host:port> <ha-geräte-kennung> <referenz> [--restart <sketchyard-id>]
 //       referenz = Mitschnitt (.json) oder Sketch-Ordner (Schlüssel aus dem ArduinoHA-Quelltext)
+//   Einstellwerte übernehmen (Umzug; ohne --apply nur anzeigen):
+//     npx tsx tools/test/ha-compare.ts migrate <mqtt://host:port> <ha-geräte-kennung> <mitschnitt.json> <sketchyard-id> [--apply]
 //   Zugang: Umgebung MQTT_USER / MQTT_PASS. Nichts davon wird gespeichert.
 import mqtt from 'mqtt';
 import fs from 'node:fs';
@@ -85,7 +87,31 @@ function fromSource(dir: string): Map<string, Ent> {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b) || (typeof a === 'number' || typeof b === 'number' ? Number(a) === Number(b) : false);
 
+// Umzug der Einstellwerte: ArduinoHA hält Parameter mit setRetain(true) als retained Befehl
+// (<präfix>/<gerät>/<key>/cmd_t). Sketchyard stellt nach dem Start aus dem retained Zustand
+// sketchyard/<id>/ha/<key>/s/st wieder her → Werte aus dem Mitschnitt dorthin kopieren.
+// Ohne --apply nur anzeigen (sendet nichts).
+async function migrate(capture: string, syId: string, apply: boolean) {
+  const cap = JSON.parse(fs.readFileSync(capture, 'utf8')) as { entities: Ent[]; states: Record<string, string> };
+  const out: [string, string, string][] = [];
+  for (const e of cap.entities) {
+    if (!['number', 'select', 'switch', 'text'].includes(e.comp)) continue;
+    const cmd = String(e.cfg.command_topic ?? '').replace(/^~/, String(e.cfg['~'] ?? ''));
+    const v = cap.states[cmd];
+    if (v === undefined || v === '') continue;
+    out.push([e.uid, v, `sketchyard/${syId}/ha/${e.uid}/s/st`]);
+  }
+  for (const [uid, v, t] of out) console.log(`  ${uid} = ${v}  →  ${t}`);
+  console.log(`${out.length} Werte ${apply ? 'werden übertragen' : '(nur angezeigt, mit --apply übertragen)'}`);
+  if (!apply || !out.length) return;
+  const c = await mqtt.connectAsync(url, { clientId: `ha-compare-m-${process.pid}`, username: process.env.MQTT_USER, password: process.env.MQTT_PASS });
+  for (const [, v, t] of out) await c.publishAsync(t, v, { retain: true });
+  await c.endAsync();
+  console.log('✔ übertragen (retained)');
+}
+
 async function main() {
+  if (mode === 'migrate') return migrate(file, rest[0], rest.includes('--apply'));
   if (mode === 'capture') {
     const secs = Number(file.endsWith('.json') ? rest[0] ?? 8 : 8);
     const { ents, raw } = await collect(secs, ['ArduinoHA/' + devId + '/#', 'aha/' + devId + '/#']);
