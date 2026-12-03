@@ -118,10 +118,41 @@ async function migrate(capture: string, syId: string, apply: boolean) {
   for (const [uid, v, t] of out) console.log(`  ${uid} = ${v}  →  ${t}`);
   console.log(`${out.length} Werte ${apply ? 'werden übertragen' : '(nur angezeigt, mit --apply übertragen)'}`);
   if (!apply || !out.length) return;
+  if (/^wss?:\/\//.test(url)) return publishViaHa(url, out);
   const c = await mqtt.connectAsync(url, { clientId: `ha-compare-m-${process.pid}`, username: process.env.MQTT_USER, password: process.env.MQTT_PASS });
   for (const [, v, t] of out) await c.publishAsync(t, v, { retain: true });
   await c.endAsync();
   console.log('✔ übertragen (retained)');
+}
+
+// Statt eigenem Broker-Zugang: über Home Assistant (Websocket, Dienst mqtt.publish, retained).
+// url = ws://<ha>:8123/api/websocket, Token aus HA_TOKEN. Nur mit --apply; schreibt NUR die gelisteten Topics.
+async function publishViaHa(wsUrl: string, out: [string, string, string][]) {
+  const token = process.env.HA_TOKEN;
+  if (!token) throw new Error('HA_TOKEN fehlt');
+  if (out.some(([, , t]) => !/^sketchyard\/[a-z0-9_]+\/ha\/[A-Za-z0-9_]+\/s\/st$/.test(t))) throw new Error('unerwartetes Ziel-Topic');
+  const ws = new WebSocket(wsUrl);
+  let id = 0;
+  const pending = new Map<number, (ok: boolean, err?: string) => void>();
+  const call = (msg: Json) =>
+    new Promise<void>((res, rej) => {
+      const n = ++id;
+      pending.set(n, (ok, err) => (ok ? res() : rej(new Error(err ?? 'Fehler'))));
+      ws.send(JSON.stringify({ id: n, ...msg }));
+    });
+  await new Promise<void>((res, rej) => {
+    ws.onerror = () => rej(new Error('Websocket-Fehler'));
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(String(ev.data));
+      if (m.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: token }));
+      else if (m.type === 'auth_invalid') rej(new Error('HA-Anmeldung abgelehnt'));
+      else if (m.type === 'auth_ok') res();
+      else if (m.type === 'result') pending.get(m.id)?.(m.success, m.error?.message);
+    };
+  });
+  for (const [, v, t] of out) await call({ type: 'call_service', domain: 'mqtt', service: 'publish', service_data: { topic: t, payload: v, retain: true } });
+  ws.close();
+  console.log('✔ über Home Assistant übertragen (retained)');
 }
 
 async function main() {
