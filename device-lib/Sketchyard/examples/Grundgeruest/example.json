@@ -1,0 +1,9 @@
+{
+  "title": "Grundgerüst (Profi-Struktur)",
+  "category": "Grundlagen",
+  "description": "Schlanke Hauptdatei, Module unter src/, config.h mit Pins – Blinker und entprellter Taster mit SPS-Bausteinen.",
+  "hardware": ["nichts nötig (Board-LED)", "optional Taster gegen GND an TASTER_PIN (4)"],
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": [],
+  "order": 10
+}

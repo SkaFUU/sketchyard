@@ -942,19 +942,21 @@ public:
   }
   void onTiltCommand(TiltCb cb) { tiltCb_ = cb; }
   bool setTilt(int16_t t, bool force = false) {
-    if (t == tilt_ && !force && has(F_HASVAL)) return true;
+    if (t == tilt_ && !force && has(F_HASVAL)) return touched();
     tilt_ = t;
     return changed();
   }
   void setCurrentTilt(int16_t t) { tilt_ = t; }
   int16_t getCurrentTilt() const { return tilt_; }
   bool setState(State s, bool force = false) {
-    if (s == st_ && !force && has(F_HASVAL)) return true;
+    if (s == st_ && !force && has(F_HASVAL)) return touched();
     st_ = s;
     return changed();
   }
+  /** Im Positions-Callback: setPosition(aktuelle Position) → HA zeigt nicht das Ziel, sondern den
+   *  echten Stand (den meldet der Sketch während der Fahrt selbst). */
   bool setPosition(int16_t p, bool force = false) {
-    if (p == position_ && !force && has(F_HASVAL)) return true;
+    if (p == position_ && !force && has(F_HASVAL)) return touched();
     position_ = p;
     return changed();
   }
@@ -976,6 +978,10 @@ protected:
   Callback cb_ = nullptr;
   PositionCb posCb_ = nullptr;
   TiltCb tiltCb_ = nullptr;
+  bool touched() {  // unverändert gesetzt – zählt im Callback trotzdem als „selbst gesetzt“
+    flag(F_TOUCHED, true);
+    return true;
+  }
   void config(sy::HaOut& o) override {
     o.kt("state_topic", 's', "st");
     o.kt("command_topic", 'c', "st");

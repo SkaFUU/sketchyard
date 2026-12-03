@@ -1,0 +1,9 @@
+{
+  "title": "Relais / Schalter in Home Assistant",
+  "category": "Home Assistant",
+  "description": "Ein Relais als Schalter in HA, vor Ort per Taster umschaltbar; nach Neustart wieder im letzten Zustand.",
+  "hardware": ["Relaismodul an RELAIS_PIN (5)", "optional Taster gegen GND an TASTER_PIN (4)"],
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 20
+}
