@@ -132,6 +132,12 @@ async function publishViaHa(wsUrl: string, out: [string, string, string][]) {
   if (!token) throw new Error('HA_TOKEN fehlt');
   if (out.some(([, , t]) => !/^sketchyard\/[a-z0-9_]+\/ha\/[A-Za-z0-9_]+\/s\/st$/.test(t))) throw new Error('unerwartetes Ziel-Topic');
   const ws = new WebSocket(wsUrl);
+  // Hängt HA (Netz weg, falsche Adresse): nach 15 s klar abbrechen statt ewig warten
+  const limit = setTimeout(() => {
+    console.log('✖ Home Assistant antwortet nicht (15 s) – abgebrochen. Nochmal ausführen ist ungefährlich (schreibt dieselben Werte).');
+    ws.close();
+    process.exit(1);
+  }, 15000);
   let id = 0;
   const pending = new Map<number, (ok: boolean, err?: string) => void>();
   const call = (msg: Json) =>
@@ -151,6 +157,7 @@ async function publishViaHa(wsUrl: string, out: [string, string, string][]) {
     };
   });
   for (const [, v, t] of out) await call({ type: 'call_service', domain: 'mqtt', service: 'publish', service_data: { topic: t, payload: v, retain: true } });
+  clearTimeout(limit);
   ws.close();
   console.log('✔ über Home Assistant übertragen (retained)');
 }
