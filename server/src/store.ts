@@ -67,7 +67,13 @@ export const checkDeviceName = (name: string) => checkName(name, 'Gerätename');
 const devFile = (name: string) => path.join(P.devices, `${checkDeviceName(name)}.yaml`);
 
 export function parseDeviceYaml(text: string): DeviceDef {
-  const doc = YAML.parse(text, { customTags: yamlTags }) as DeviceDef;
+  let doc: DeviceDef;
+  try {
+    doc = YAML.parse(text, { customTags: yamlTags }) as DeviceDef;
+  } catch (e) {
+    // Syntaxfehler (z. B. Schlüssel doppelt) ist ein Eingabefehler, kein Serverfehler
+    throw new UserError(`Gerätedefinition: ${(e as Error).message}`);
+  }
   validateDevice(doc);
   return doc;
 }
