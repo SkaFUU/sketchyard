@@ -1,6 +1,47 @@
 // Oberflächentexte an einer Stelle (Grundlage für Deutsch/Englisch, A10).
 // Neue Texte hier eintragen statt im Svelte-Code verstreuen.
 
+/** Palette im Arbeitsbereich (Reiter E/A neben Module/Dateien) */
+export const paletteText = {
+  tab: 'E/A',
+  tabTitle: 'Pins und Komponenten der Pin-Tabelle – Klick fügt den Aufruf an der Cursorstelle ein, oder in den Code ziehen',
+  noDevice: 'Kein Gerät – die Pin-Tabelle gehört zum Gerät.',
+  empty: 'Noch keine Pins. Anlegen im Gerät-Panel, Reiter E/A.',
+  edit: 'Pin-Tabelle bearbeiten',
+  hint: 'Klick = einfügen, oder in den Code ziehen',
+  constant: 'GPIO-Nummer (roh, z. B. digitalRead)',
+  inserted: (c: string) => `Eingefügt: ${c}`,
+  noEditor: 'Erst eine Datei öffnen',
+  calls: {
+    on: 'einschalten',
+    off: 'ausschalten',
+    toggle: 'umschalten',
+    set: 'schalten (true/false)',
+    isOn: 'ist an?',
+    onTime: 'ms seit eingeschaltet',
+    timedOut: 'durch Laufzeitgrenze aus?',
+    setPct: 'auf Prozent stellen',
+    value: 'Wert',
+    raw: 'Rohwert',
+    rose: 'gerade eingeschaltet (Flanke)',
+    fell: 'gerade ausgeschaltet (Flanke)',
+    stateTime: 'ms im jetzigen Zustand',
+    clicked: 'kurz gedrückt',
+    doubleClicked: 'doppelt gedrückt',
+    longPressed: 'lang gedrückt (einmal)',
+    isLong: 'wird gerade lang gehalten',
+    total: 'Zählerstand in der Einheit',
+    count: 'Impulse',
+    perHour: 'Rate pro Stunde',
+    setTotal: 'Zählerstand setzen',
+    temperature: 'Temperatur °C',
+    humidity: 'Feuchte %',
+    pressure: 'Luftdruck hPa',
+    ok: 'Messwert gültig?',
+    allOff: 'alle Ausgänge aus',
+  } as Record<string, string>,
+};
+
 export const ioText = {
   tab: 'E/A',
   intro: 'Ein- und Ausgänge wie in der E/A-Liste einer SPS. Daraus entstehen Konstanten und Objekte – im Code',

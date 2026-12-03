@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   let {
     project,
     files,
@@ -19,6 +20,9 @@
     onnewmodule,
     onrename,
     ondelete,
+    palette,
+    paletteLabel = '',
+    paletteTitle = '',
   }: {
     project: string;
     files: PFile[];
@@ -31,9 +35,14 @@
     onnewmodule: () => void;
     onrename: (p: string) => void;
     ondelete: (p: string, dir: boolean) => void;
+    /** Dritter Reiter (Palette der Pin-Tabelle) */
+    palette?: Snippet;
+    paletteLabel?: string;
+    paletteTitle?: string;
   } = $props();
 
-  let mode = $state<'modules' | 'files'>((localStorage.getItem('sketchyard.tree') as 'modules' | 'files') ?? 'modules');
+  type Mode = 'modules' | 'files' | 'io';
+  let mode = $state<Mode>((localStorage.getItem('sketchyard.tree') as Mode) ?? 'modules');
   $effect(() => localStorage.setItem('sketchyard.tree', mode));
   let closed = $state<Record<string, boolean>>({});
 
@@ -109,8 +118,12 @@
     <div class="seg" role="tablist">
       <button class:on={mode === 'modules'} onclick={() => (mode = 'modules')} title="Module als Einheit (Header + Code)">Module</button>
       <button class:on={mode === 'files'} onclick={() => (mode = 'files')} title="Echte Ordnerstruktur, alle Dateien">Dateien</button>
+      {#if palette}<button class:on={mode === 'io'} onclick={() => (mode = 'io')} title={paletteTitle}>{paletteLabel}</button>{/if}
     </div>
   </div>
+  {#if mode === 'io' && palette}
+    {@render palette()}
+  {:else}
   <div class="adds">
     <button class="icon" title="Neues Modul: .h + .cpp mit Gerüst, wird in die .ino eingetragen (mit Vorschau)" onclick={onnewmodule}>+ Modul</button>
     <button class="icon" title="Neue Datei" onclick={() => onnewfile()}>+ Datei</button>
@@ -169,6 +182,7 @@
         <div style="padding-left:{n.depth * 12 + 12}px">{@render item(n.path, n.name)}</div>
       {/if}
     {/each}
+  {/if}
   {/if}
 </div>
 

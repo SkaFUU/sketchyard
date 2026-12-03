@@ -11,6 +11,8 @@
   import { monaco, themeName, baseOptions, langFor } from '../lib/monaco';
   import JobLog from '../components/JobLog.svelte';
   import FileTree, { type PFile } from '../components/FileTree.svelte';
+  import IoPalette from '../components/IoPalette.svelte';
+  import { paletteText } from '../lib/texts';
   import DevicePanel, { type Detail, type Fw, type Tab } from '../components/DevicePanel.svelte';
 
   // Aufruf: #/device/<gerät> (Projekt des Geräts) oder #/editor/<projekt> (erstes Gerät des Projekts)
@@ -106,6 +108,17 @@
   let ed: monaco.editor.IStandaloneCodeEditor | undefined;
   const models = new Map<string, { model: monaco.editor.ITextModel; saved: string }>();
   const anyDirty = $derived(Object.values(dirty).some(Boolean));
+
+  /** Palette: Aufruf an der Cursorstelle einfügen (ersetzt eine Markierung). */
+  function insertCode(code: string) {
+    if (!ed?.getModel()) return toast(paletteText.noEditor, true);
+    const sel = ed.getSelection();
+    if (!sel) return;
+    ed.executeEdits('palette', [{ range: sel, text: code, forceMoveMarkers: true }]);
+    ed.pushUndoStop();
+    if (narrow) pane = 'code';
+    ed.focus();
+  }
 
   async function loadFiles() {
     files = await get<PFile[]>(`api/projects/${enc(project)}/files`);
@@ -298,6 +311,31 @@
       }
       await loadFiles().catch((e) => (loadErr = (e as Error).message));
       ed = monaco.editor.create(el!, { ...baseOptions, theme: themeName(), model: null });
+      // Palette: Aufruf aus der Liste in den Code ziehen – an der Drop-Stelle einfügen
+      const PAL = 'application/x-sketchyard-code';
+      el!.addEventListener(
+        'dragover',
+        (e) => {
+          if (!e.dataTransfer?.types.includes(PAL)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = 'copy';
+        },
+        true,
+      );
+      el!.addEventListener(
+        'drop',
+        (e) => {
+          const code = e.dataTransfer?.getData(PAL);
+          if (!code || !ed?.getModel()) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const pos = ed.getTargetAtClientPoint(e.clientX, e.clientY)?.position;
+          if (pos) ed.setPosition(pos);
+          insertCode(code);
+        },
+        true,
+      );
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void save());
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyB, () => void build());
       const last = live.jobs.find((j) => j.kind === 'build' && j.device === device && (j.state === 'done' || j.state === 'failed'));
@@ -406,7 +444,10 @@
 
     <div class="cols" style={narrow ? '' : `grid-template-columns:${wFiles}px 5px minmax(0,1fr)${panelOpen && dev ? ` 5px ${wPanel}px` : ''}`}>
       <div class="files" class:hide={narrow && pane !== 'files'}>
-        <FileTree {project} {files} {current} {dirty} {errFiles} onopen={open} onnewfile={newFile} onnewdir={newDir} onnewmodule={newModule} onrename={rename} ondelete={remove} />
+        <FileTree {project} {files} {current} {dirty} {errFiles} onopen={open} onnewfile={newFile} onnewdir={newDir} onnewmodule={newModule} onrename={rename} ondelete={remove} palette={dev ? palette : undefined} paletteLabel={paletteText.tab} paletteTitle={paletteText.tabTitle} />
+        {#snippet palette()}
+          <IoPalette {device} rev={dev} oninsert={insertCode} onedit={() => ((panelTab = 'io'), (panelOpen = true), (pane = 'device'))} />
+        {/snippet}
       </div>
       {#if !narrow}<div class="grip v" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag(e, 'files')}></div>{/if}
       <div class="code" class:hide={narrow && pane !== 'code'}>

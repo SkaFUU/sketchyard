@@ -17,6 +17,10 @@
   *unavailable* after 3 failed readings, temperature correction. I2C pins checked per chip
   (RP2040/RP2350 pairs, two buses on ESP32), address conflicts, shared buses. The libraries are
   added to the device in a fixed version (licenses checked, THIRD_PARTY.md)
+- **Palette** in the workspace (tab *I/O* next to Modules/Files): pins and components of the pin
+  table with their calls (`io.NAME.on()`, `.clicked()`, `.temperature()` …) – click inserts at the
+  cursor, or drag into the code; on the phone the code view opens after inserting. Creating stays
+  in the table (link “Edit pin table”)
 - **Pulse counter** keeps its count across restart, crash, OTA and power loss (reset-proof RAM +
   flash every 10 min and before OTA/restart)
 - Device library 0.6.0: `SketchyardIO.h` (`SyInput`, `SyButton`, `SyOutput`/`SyRelay`, `SyPwm`,
