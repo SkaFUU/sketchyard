@@ -93,6 +93,7 @@
       </label>
     </div>
     {#if template === 'empty'}<div class="notice small">Ohne OTA im Code kann das Gerät nach dem ersten Flash nur noch per USB aktualisiert werden.</div>{/if}
+    {#if template === 'ha-demo' && board.fqbn && !/^(esp32|esp8266|rp2040):/.test(board.fqbn)}<div class="notice small">Die Alles-Demo läuft nur auf ESP32, ESP8266 und Pico (RP2040/RP2350) – für dieses Board „Mit Vorlage“ oder „Leer“ wählen.</div>{/if}
   {/if}
   {#if fromScan && project === ''}<p class="muted small">Code des Geräts noch nicht in Sketchyard? Zuerst unter <a href="#/projects">Projekte</a> importieren, dann hier auswählen.</p>{/if}
 

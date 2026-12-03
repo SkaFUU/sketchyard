@@ -73,12 +73,14 @@ public:
 #endif
     startScan();
 #else
-#ifdef SY_ETH_MAC
-    uint8_t mac[6] = {SY_ETH_MAC};  // feste MAC, z. B. vom alten Sketch (DHCP-Reservierung bleibt gültig)
-#else
     pico_unique_board_id_t id;
     pico_get_unique_board_id(&id);
     uint8_t mac[6] = {0x02, id.id[3], id.id[4], id.id[5], id.id[6], id.id[7]};  // lokal verwaltet
+#ifdef SY_ETH_MAC
+    // feste MAC aus der Gerätedefinition (defines: SY_ETH_MAC: "02:00:00:00:00:01"),
+    // z. B. vom alten Sketch – die DHCP-Reservierung im Router bleibt gültig
+    uint8_t fixed[6];
+    if (sy::macFrom(SY_ETH_MAC, fixed)) memcpy(mac, fixed, 6);
 #endif
     eth_.setHostname(host_);
     if (!eth_.begin(mac)) hwError_ = true;

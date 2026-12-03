@@ -7,7 +7,7 @@ Begriffe sind ähnlich gewählt, damit der Umstieg meist aus Suchen und Ersetzen
 
 **Das Wichtigste beim Umzug eines laufenden Geräts:** Home Assistant erkennt eine Entität an ihrer
 `unique_id`. Bleibt sie gleich, behält HA die Entität mit Namen, Raum, Automationen und Verlauf.
-Dafür müssen zwei Dinge passen:
+Dafür müssen drei Dinge passen:
 
 1. **Kennung des Geräts:** das, was bei ArduinoHA in `HADevice device("…")` bzw. `device.setUniqueId(…)`
    steht → im Reiter *Bausteine* bei *Home Assistant* unter *Kennung des HA-Geräts* eintragen
@@ -54,7 +54,11 @@ automatisch.
 | `setJsonAttributes(…)` (nur manche Typen) | `setJsonAttributes(…)` bei allen |
 | `setAvailability(bool)` | gleich (je Entität, zusätzlich zum Gerät) |
 | – | `setEntityCategory(HaEntity::Diagnostic/Config)`, `setEnabledByDefault(false)`, `setForceInterval(s)`, `setRestore(true)`, `setDevice(unterGeraet)` |
-| `mqtt.onConnected(…)` / `onMessage(…)` | `node.publish(…)`, `node.onCommand(…)` für eigene Topics |
+| `mqtt.subscribe("plc/…")` + `mqtt.onMessage(f)` | `node.subscribe("plc/…")` + `node.onMessage(f)` – `f(const char* topic, const char* payload)`, bleibt nach Neuverbindung abonniert |
+| `mqtt.publish("topic", "wert", retain)` | `node.publishTo("topic", "wert", retain)` |
+| `mqtt.onConnected(f)` | `node.onConnected(f)` (nach jedem Verbinden, nach der Discovery) |
+| `mqtt.isConnected()` | `node.mqttConnected()` |
+| feste MAC `eth.begin(mac)` | Gerätedefinition `defines: SY_ETH_MAC: "02:00:00:00:00:01"` (DHCP-Reservierung bleibt) |
 
 ## Unterschiede, die man kennen sollte
 

@@ -177,12 +177,20 @@ inline void wdtFeed() {
 #endif
 }
 
-/** Watchdog anhalten (nur RP2040/RP2350, während OTA: der Updater nimmt die Firmware ohne
- *  Rückruf in einem Zug an). Mit wdtBegin() wieder einschalten. */
-inline void wdtPause() {
-#if defined(ARDUINO_ARCH_RP2040)
-  hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
-#endif
+/** MAC aus Text "02:00:00:00:00:01" (auch mit - oder ohne Trenner). false bei Fehler. */
+inline bool macFrom(const char* s, uint8_t* m) {
+  for (int i = 0; i < 6; i++) {
+    unsigned v = 0;
+    for (int k = 0; k < 2; k++, s++) {
+      char c = *s;
+      int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+      if (d < 0) return false;
+      v = v * 16 + d;
+    }
+    m[i] = (uint8_t)v;
+    if (*s == ':' || *s == '-') s++;
+  }
+  return true;
 }
 
 inline void restart() {

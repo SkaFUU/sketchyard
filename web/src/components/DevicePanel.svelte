@@ -556,7 +556,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
           </section>
 
           <section>
-            <label class="switch"><input type="checkbox" bind:checked={bf.ha} /><span><strong>Home Assistant</strong> – eigene Entitäten aus dem Sketch: <code>HaSensor</code>, <code>HaSwitch</code>, <code>HaNumber</code> … (Schnipsel „Entität anlegen“ im Editor)</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.ha} /><span><strong>Home Assistant</strong> – eigene Entitäten aus dem Sketch: <code>HaSensor</code>, <code>HaSwitch</code>, <code>HaNumber</code> … (im Editor <code>ha</code> tippen → Vorschläge „HA: … anlegen“)</span></label>
             {#if bf.ha}
               <div class="two">
                 <label class="field">Kennung des HA-Geräts <span class="muted small">(leer = sketchyard_…)</span>

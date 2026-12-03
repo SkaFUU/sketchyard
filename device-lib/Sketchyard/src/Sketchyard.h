@@ -327,10 +327,15 @@ private:
 #endif
 #if defined(ARDUINO_ARCH_RP2040)
     // RP2040/RP2350: Update.write(client) nimmt die Firmware ohne Rückruf an, solange Daten kommen –
-    // bei großer Firmware (> ~8 s) schlug sonst der Watchdog zu. Darum während OTA anhalten; bei
-    // Erfolg startet das Board ohnehin neu, bei Fehler wieder einschalten.
-    ArduinoOTA.onStart([]() { sy::wdtPause(); });
-    ArduinoOTA.onError([](ota_error_t) { sy::wdtBegin(SY_WDT_S * 1000UL); });
+    // bei großer Firmware (> ~8 s) schlug sonst der Watchdog zu. Ein Timer (Interrupt, 1 s) füttert
+    // ihn deshalb, solange der Updater vorankommt. Kommen OTA_STALL_MS lang keine Daten (Netz weg,
+    // Sender hängt), hört er auf → Watchdog → Neustart mit der alten Firmware.
+    ArduinoOTA.onStart([]() {
+      otaPos_ = 0;
+      otaLast_ = millis();
+      add_repeating_timer_ms(-1000, &Sketchyard::otaTick, nullptr, &otaTimer_);
+    });
+    ArduinoOTA.onError([](ota_error_t) { cancel_repeating_timer(&otaTimer_); });
 #else
     ArduinoOTA.onStart([]() { sy::wdtFeed(); });
 #endif
@@ -347,6 +352,22 @@ private:
 #endif
     log(SyLevel::Info, "Netzwerk da: %s, OTA bereit", net_.ip().toString().c_str());
   }
+#if defined(ARDUINO_ARCH_RP2040)
+  static constexpr uint32_t OTA_STALL_MS = 30000;
+  static inline repeating_timer_t otaTimer_;
+  static inline volatile size_t otaPos_ = 0;
+  static inline volatile uint32_t otaLast_ = 0;
+  static bool otaTick(repeating_timer_t*) {
+    size_t p = Update.progress();
+    uint32_t now = millis();
+    if (p != otaPos_) {
+      otaPos_ = p;
+      otaLast_ = now;
+    }
+    if (now - otaLast_ < OTA_STALL_MS) sy::wdtFeed();  // sonst: Watchdog löst nach SY_WDT_S aus
+    return true;
+  }
+#endif
 #endif
 
 #if SY_MQTT
