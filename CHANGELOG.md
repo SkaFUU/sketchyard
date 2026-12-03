@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.6.0) – components
+## 0.6.0 – components
 
 - **Pin table** per device (tab *I/O*), like a PLC I/O list: name, pin, type (input, push button,
   output, relay, PWM, analog, pulse), options, HA tick. The app generates constants and
@@ -53,6 +53,9 @@
 - Boards without blocks (e.g. Mega): including `SketchyardHA.h` or another library header is
   enough – the app adds the device library to the build (includes in comments don't count)
 - Deleting a device also removes its build cache
+- Known limit: on the RP2350 (Pico 2) the reset-proof RAM does not survive a reset, so after a
+  crash or watchdog reset the pulse counter restarts from the last flash save (up to `save_min`
+  minutes of pulses missing) – use a smaller `save_min` for important counters
 
 ## 0.5.3 – easier to use, works on the phone
 
