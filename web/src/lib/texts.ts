@@ -10,6 +10,7 @@ export const paletteText = {
   edit: 'Pin-Tabelle bearbeiten',
   hint: 'Klick = einfügen, oder in den Code ziehen',
   constant: 'GPIO-Nummer (roh, z. B. digitalRead)',
+  constantSda: 'GPIO-Nummer des SDA-Pins',
   inserted: (c: string) => `Eingefügt: ${c}`,
   noEditor: 'Erst eine Datei öffnen',
   calls: {

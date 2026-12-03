@@ -112,10 +112,25 @@
   /** Palette: Aufruf an der Cursorstelle einfügen (ersetzt eine Markierung). */
   function insertCode(code: string) {
     if (!ed?.getModel()) return toast(paletteText.noEditor, true);
-    const sel = ed.getSelection();
+    const model = ed.getModel()!;
+    let sel = ed.getSelection();
     if (!sel) return;
-    ed.executeEdits('palette', [{ range: sel, text: code, forceMoveMarkers: true }]);
+    let text = code;
+    // Noch kein Cursor gesetzt (1:1, keine Markierung): neue Zeile am Ende von loop() bzw. der Datei
+    if (sel.isEmpty() && sel.startLineNumber === 1 && sel.startColumn === 1) {
+      const lines = model.getLinesContent();
+      const lp = lines.findIndex((l) => /^\s*void\s+loop\s*\(/.test(l));
+      const end = lp >= 0 ? lines.findIndex((l, i) => i > lp && /^\}/.test(l)) : -1;
+      const at = end >= 0 ? end + 1 : model.getLineCount();
+      const col = end >= 0 ? 1 : model.getLineMaxColumn(at);
+      sel = new monaco.Selection(at, col, at, col);
+      text = end >= 0 ? `  ${code}\n` : `\n${code}`;
+    }
+    ed.pushUndoStop(); // eigener Rückgängig-Schritt (nicht mit Getipptem verschmelzen)
+    ed.executeEdits('palette', [{ range: sel, text, forceMoveMarkers: true }]);
     ed.pushUndoStop();
+    if (text !== code) ed.setPosition(text.startsWith('\n') ? model.getPositionAt(model.getValueLength()) : new monaco.Position(sel.startLineNumber, code.length + 3));
+    ed.revealPositionInCenterIfOutsideViewport(ed.getPosition()!);
     if (narrow) pane = 'code';
     ed.focus();
   }

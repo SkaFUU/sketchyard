@@ -42,8 +42,10 @@
   } = $props();
 
   type Mode = 'modules' | 'files' | 'io';
-  let mode = $state<Mode>((localStorage.getItem('sketchyard.tree') as Mode) ?? 'modules');
-  $effect(() => localStorage.setItem('sketchyard.tree', mode));
+  let stored = $state<Mode>((localStorage.getItem('sketchyard.tree') as Mode) ?? 'modules');
+  // „E/A“ gibt es nur mit Gerät – sonst gilt „Module“ (gemerkte Wahl bleibt für Projekte mit Gerät)
+  const mode = $derived<Mode>(stored === 'io' && !palette ? 'modules' : stored);
+  $effect(() => localStorage.setItem('sketchyard.tree', stored));
   let closed = $state<Record<string, boolean>>({});
 
   const main = $derived(`${project}.ino`);
@@ -116,9 +118,9 @@
 <div class="tree">
   <div class="head row">
     <div class="seg" role="tablist">
-      <button class:on={mode === 'modules'} onclick={() => (mode = 'modules')} title="Module als Einheit (Header + Code)">Module</button>
-      <button class:on={mode === 'files'} onclick={() => (mode = 'files')} title="Echte Ordnerstruktur, alle Dateien">Dateien</button>
-      {#if palette}<button class:on={mode === 'io'} onclick={() => (mode = 'io')} title={paletteTitle}>{paletteLabel}</button>{/if}
+      <button class:on={mode === 'modules'} onclick={() => (stored = 'modules')} title="Module als Einheit (Header + Code)">Module</button>
+      <button class:on={mode === 'files'} onclick={() => (stored = 'files')} title="Echte Ordnerstruktur, alle Dateien">Dateien</button>
+      {#if palette}<button class:on={mode === 'io'} onclick={() => (stored = 'io')} title={paletteTitle}>{paletteLabel}</button>{/if}
     </div>
   </div>
   {#if mode === 'io' && palette}

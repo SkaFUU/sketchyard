@@ -40,7 +40,10 @@
     bmp280: [['.temperature()', 'temperature'], ['.pressure()', 'pressure'], ['.ok()', 'ok']],
     sht3x: [['.temperature()', 'temperature'], ['.humidity()', 'humidity'], ['.ok()', 'ok']],
   };
-  const calls = (r: Row) => (CALLS[r.type] ?? []).map(([c, k]) => ({ code: `io.${r.name}${c}`, text: T.calls[k] ?? '' }));
+  /** Aufrufe, die etwas tun (Anweisung) – mit ; eingefügt; Abfragen ohne (stehen meist in if (…)) */
+  const ACTIONS = new Set(['on', 'off', 'toggle', 'set', 'setPct', 'setTotal']);
+  const I2C = ['bme280', 'bmp280', 'sht3x'];
+  const calls = (r: Row) => (CALLS[r.type] ?? []).map(([c, k]) => ({ code: `io.${r.name}${c}${ACTIONS.has(k) ? ';' : ''}`, text: T.calls[k] ?? '' }));
   const main = (r: Row) => calls(r)[0]?.code ?? `io.${r.name}`;
   const drag = (e: DragEvent, code: string) => {
     e.dataTransfer?.setData('text/plain', code);
@@ -72,8 +75,8 @@
                 <code>{c.code.slice(`io.${r.name}`.length)}</code><span class="muted">{c.text}</span>
               </button>
             {/each}
-            <button class="call" draggable="true" ondragstart={(e) => drag(e, r.name)} onclick={() => oninsert(r.name)} title={T.constant}>
-              <code>{r.name}</code><span class="muted">{T.constant}</span>
+            <button class="call" draggable="true" ondragstart={(e) => drag(e, r.name)} onclick={() => oninsert(r.name)} title={I2C.includes(r.type) ? T.constantSda : T.constant}>
+              <code>{r.name}</code><span class="muted">{I2C.includes(r.type) ? T.constantSda : T.constant}</span>
             </button>
           </div>
         {/if}
