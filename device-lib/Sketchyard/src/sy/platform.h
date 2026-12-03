@@ -177,6 +177,14 @@ inline void wdtFeed() {
 #endif
 }
 
+/** Watchdog anhalten (nur RP2040/RP2350, während OTA: der Updater nimmt die Firmware ohne
+ *  Rückruf in einem Zug an). Mit wdtBegin() wieder einschalten. */
+inline void wdtPause() {
+#if defined(ARDUINO_ARCH_RP2040)
+  hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
+#endif
+}
+
 inline void restart() {
 #if defined(ARDUINO_ARCH_RP2040)
   rp2040.reboot();

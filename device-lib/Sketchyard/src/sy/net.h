@@ -73,9 +73,13 @@ public:
 #endif
     startScan();
 #else
+#ifdef SY_ETH_MAC
+    uint8_t mac[6] = {SY_ETH_MAC};  // feste MAC, z. B. vom alten Sketch (DHCP-Reservierung bleibt gültig)
+#else
     pico_unique_board_id_t id;
     pico_get_unique_board_id(&id);
     uint8_t mac[6] = {0x02, id.id[3], id.id[4], id.id[5], id.id[6], id.id[7]};  // lokal verwaltet
+#endif
     eth_.setHostname(host_);
     if (!eth_.begin(mac)) hwError_ = true;
 #endif

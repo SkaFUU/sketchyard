@@ -1,0 +1,181 @@
+// Umzug eines ArduinoHA-Geräts: Discovery mitschneiden und mit dem Sketchyard-Zwilling vergleichen.
+//
+//   Mitschnitt (NUR LESEN, sendet nichts):
+//     npx tsx tools/test/ha-compare.ts capture <mqtt://host:port> <ha-geräte-kennung> <datei.json> [sekunden]
+//   Vergleich mit Zwilling (am Testbroker):
+//     npx tsx tools/test/ha-compare.ts compare <mqtt://host:port> <ha-geräte-kennung> <referenz> [--restart <sketchyard-id>]
+//       referenz = Mitschnitt (.json) oder Sketch-Ordner (Schlüssel aus dem ArduinoHA-Quelltext)
+//   Zugang: Umgebung MQTT_USER / MQTT_PASS. Nichts davon wird gespeichert.
+import mqtt from 'mqtt';
+import fs from 'node:fs';
+import path from 'node:path';
+
+type Json = Record<string, unknown>;
+interface Ent {
+  comp: string;
+  uid: string;
+  cfg: Json;
+}
+
+// ArduinoHA kürzt Discovery-Schlüssel ab – beide Seiten auf volle Namen bringen
+const ABBR: Record<string, string> = {
+  uniq_id: 'unique_id', dev_cla: 'device_class', unit_of_meas: 'unit_of_measurement', stat_cla: 'state_class',
+  ic: 'icon', ops: 'options', exp_aft: 'expire_after', frc_upd: 'force_update', ret: 'retain', opt: 'optimistic',
+  stat_t: 'state_topic', cmd_t: 'command_topic', avty_t: 'availability_topic', dev: 'device', ent_cat: 'entity_category',
+  en: 'enabled_by_default', obj_id: 'object_id', val_tpl: 'value_template', json_attr_t: 'json_attributes_topic',
+  pl_on: 'payload_on', pl_off: 'payload_off', pl_prs: 'payload_press', sug_dsp_prc: 'suggested_display_precision',
+};
+const full = (o: Json): Json => Object.fromEntries(Object.entries(o).map(([k, v]) => [ABBR[k] ?? k, v]));
+// Felder, die für HA-Nutzer zählen (Topics, Gerät, Verfügbarkeit unterscheiden sich absichtlich)
+const FIELDS = ['name', 'device_class', 'unit_of_measurement', 'state_class', 'icon', 'min', 'max', 'step', 'mode', 'options', 'expire_after', 'entity_category', 'pattern', 'max', 'min'];
+
+const [mode, url, devId, file, ...rest] = process.argv.slice(2);
+if (!mode || !url || !devId || !file) {
+  console.log('capture <url> <kennung> <datei.json> [s]  |  compare <url> <kennung> <referenz> [--restart <id>]');
+  process.exit(2);
+}
+
+function collect(seconds: number, extra: string[] = []): Promise<{ ents: Map<string, Ent>; raw: Map<string, string> }> {
+  return new Promise((resolve, reject) => {
+    const c = mqtt.connect(url, { clientId: `ha-compare-${process.pid}`, username: process.env.MQTT_USER, password: process.env.MQTT_PASS, reconnectPeriod: 0, clean: true });
+    const ents = new Map<string, Ent>();
+    const raw = new Map<string, string>();
+    c.on('error', reject);
+    c.on('connect', () => {
+      c.subscribe(['homeassistant/+/+/+/config', ...extra], { qos: 0 });
+      setTimeout(() => c.end(true, () => resolve({ ents, raw })), seconds * 1000);
+    });
+    c.on('message', (t, m) => {
+      const s = m.toString();
+      if (!t.endsWith('/config')) {
+        raw.set(t, s);
+        return;
+      }
+      const parts = t.split('/');
+      if (!s) return; // gelöscht
+      let j: Json;
+      try {
+        j = full(JSON.parse(s));
+      } catch {
+        return;
+      }
+      const dev = full((j.device as Json) ?? {});
+      const ids = ([] as unknown[]).concat(dev.identifiers ?? dev.ids ?? []);
+      if (parts[2] !== devId && !ids.includes(devId)) return;
+      const uid = String(j.unique_id ?? '');
+      ents.set(uid || t, { comp: parts[1], uid, cfg: j });
+    });
+  });
+}
+
+// Schlüssel und Typen aus ArduinoHA-Quelltext (falls noch kein Mitschnitt da ist)
+function fromSource(dir: string): Map<string, Ent> {
+  const map = new Map<string, Ent>();
+  const T: Record<string, string> = {
+    HASensor: 'sensor', HASensorNumber: 'sensor', HABinarySensor: 'binary_sensor', HASwitch: 'switch', HAButton: 'button',
+    HANumber: 'number', HASelect: 'select', HALight: 'light', HACover: 'cover', HAFan: 'fan', HAHVAC: 'climate', HALock: 'lock',
+  };
+  for (const f of fs.readdirSync(dir).filter((f) => /\.(ino|h|cpp)$/.test(f))) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const m of src.matchAll(/^\s*(HA\w+)\s+\w+\(\s*"([^"]+)"/gm)) if (T[m[1]]) map.set(m[2], { comp: T[m[1]], uid: m[2], cfg: {} });
+    for (const m of src.matchAll(/publishTextConfig\(\s*"([^"]+)"/g)) map.set(m[1], { comp: 'text', uid: m[1], cfg: {} });
+  }
+  return map;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b) || (typeof a === 'number' || typeof b === 'number' ? Number(a) === Number(b) : false);
+
+async function main() {
+  if (mode === 'capture') {
+    const secs = Number(file.endsWith('.json') ? rest[0] ?? 8 : 8);
+    const { ents, raw } = await collect(secs, ['ArduinoHA/' + devId + '/#', 'aha/' + devId + '/#']);
+    const out = { at: new Date().toISOString(), device: devId, entities: [...ents.values()].sort((a, b) => a.uid.localeCompare(b.uid)), states: Object.fromEntries(raw) };
+    fs.writeFileSync(file, JSON.stringify(out, null, 1));
+    console.log(`${ents.size} Entitäten, ${raw.size} Zustände → ${file}`);
+    return;
+  }
+  const ref = file.endsWith('.json') ? new Map<string, Ent>((JSON.parse(fs.readFileSync(file, 'utf8')).entities as Ent[]).map((e) => [e.uid, e])) : fromSource(file);
+  const { ents } = await collect(6);
+  console.log(`Referenz ${ref.size} Entitäten, Zwilling ${ents.size} (Gerät ${devId})`);
+  let bad = 0;
+  const diffs: string[] = [];
+  for (const [uid, r] of ref) {
+    const z = ents.get(uid);
+    if (!z) {
+      console.log(`  ✖ fehlt: ${r.comp} ${uid}`);
+      bad++;
+      continue;
+    }
+    if (z.comp !== r.comp) {
+      console.log(`  ✖ Typ: ${uid} ${r.comp} → ${z.comp}`);
+      bad++;
+    }
+    for (const k of new Set(FIELDS)) {
+      if (!(k in r.cfg) && !(k in z.cfg)) continue;
+      if (!Object.keys(r.cfg).length) continue; // Quelltext-Referenz: nur IDs
+      if (!same(r.cfg[k], z.cfg[k])) diffs.push(`${uid}.${k}: ${JSON.stringify(r.cfg[k])} → ${JSON.stringify(z.cfg[k])}`);
+    }
+  }
+  const extra = [...ents.values()].filter((e) => !ref.has(e.uid));
+  for (const e of extra) console.log(`  + neu im Zwilling: ${e.comp} ${e.uid}`);
+  console.log(bad ? `✖ ${bad} unique_id/Typ passen nicht` : `✔ alle ${ref.size} unique_id passen (Typ gleich)`);
+  if (diffs.length) {
+    console.log(`Abweichungen in Feldern (${diffs.length}):`);
+    for (const d of diffs) console.log('  · ' + d);
+  }
+
+  const ri = rest.indexOf('--restart');
+  if (ri >= 0) bad += await restartCheck(rest[ri + 1], ents);
+  process.exit(bad ? 1 : 0);
+}
+
+// Parameter (number/select/switch/text mit Befehl) auf Testwerte setzen, Neustart, Werte wieder da?
+async function restartCheck(syId: string, ents: Map<string, Ent>): Promise<number> {
+  const params = [...ents.values()].filter((e) => ['number', 'select', 'switch', 'text'].includes(e.comp) && e.cfg.command_topic);
+  const c = await mqtt.connectAsync(url, { clientId: `ha-compare-r-${process.pid}`, username: process.env.MQTT_USER, password: process.env.MQTT_PASS });
+  const topic = (e: Ent, k: 'state_topic' | 'command_topic') => String(e.cfg[k]).replace(/^~/, String(e.cfg['~'] ?? ''));
+  const want = new Map<string, string>();
+  for (const e of params) {
+    if (/Freigabe|Kuehlung|HausTemp_Soll|BoilerTemp_Soll/.test(e.uid)) continue; // Anlage-Werte / Sicherheitsschalter: kein Wiederherstellen
+    let v: string;
+    if (e.comp === 'number') {
+      const mn = Number(e.cfg.min), st = Number(e.cfg.step) || 1;
+      v = String(Math.round((mn + st) * 10) / 10);
+    } else if (e.comp === 'select') v = String((e.cfg.options as string[])[2] ?? (e.cfg.options as string[])[0]);
+    else if (e.comp === 'switch') v = 'OFF';
+    else v = e.uid.includes('Adresse') ? '2006' : '42';
+    want.set(e.uid, v);
+    await c.publishAsync(topic(e, 'command_topic'), v);
+  }
+  await new Promise((r) => setTimeout(r, 2000));
+  console.log(`Neustart von ${syId} (${want.size} Parameter auf Testwerte gesetzt) …`);
+  await c.publishAsync(`sketchyard/${syId}/dev/cmd`, 'restart');
+  await c.endAsync();
+  await new Promise((r) => setTimeout(r, 75_000)); // OTA-Fenster 30 s + Start + Wiederherstellen
+  const states = new Map<string, string>();
+  const c2 = await mqtt.connectAsync(url, { clientId: `ha-compare-s-${process.pid}`, username: process.env.MQTT_USER, password: process.env.MQTT_PASS });
+  c2.on('message', (t, m) => states.set(t, m.toString()));
+  await c2.subscribeAsync(`sketchyard/${syId}/#`);
+  await new Promise((r) => setTimeout(r, 3000));
+  await c2.endAsync();
+  let bad = 0;
+  for (const e of params) {
+    if (!want.has(e.uid) && !/Freigabe/.test(e.uid)) continue; // Anlage-Werte kommen erst über die Optolink
+    const s = states.get(topic(e, 'state_topic'));
+    const w = want.get(e.uid);
+    if (s === undefined || s === '') {
+      console.log(`  ✖ leer nach Neustart: ${e.uid}`);
+      bad++;
+    } else if (w !== undefined && !same(s, w) && Number(s) !== Number(w)) {
+      console.log(`  ✖ ${e.uid}: ${s} statt ${w}`);
+      bad++;
+    }
+  }
+  console.log(bad ? `✖ ${bad} Parameter nach Neustart falsch/leer` : `✔ ${params.length} Parameter nach Neustart da (${want.size} mit Testwert wiederhergestellt)`);
+  return bad;
+}
+
+main().catch((e) => {
+  console.error('Fehler:', e.message);
+  process.exit(1);
+});

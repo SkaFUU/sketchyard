@@ -59,6 +59,9 @@
 #ifndef SY_HA
 #define SY_HA 0
 #endif
+#ifndef SY_MAX_SUBS
+#define SY_MAX_SUBS 12
+#endif
 #ifndef SY_MQTT_PORT
 #define SY_MQTT_PORT 1883
 #endif
@@ -129,6 +132,7 @@ public:
 #if SY_HA
     haActive_ = true;  // ab dem ersten node.loop(): Namen usw. aus setup() sind dann gesetzt
 #endif
+    ready_ = true;  // eigene Callbacks (onMessage, onConnected) erst ab jetzt
     mark("setup");
   }
 
@@ -196,6 +200,43 @@ public:
   /** Befehle von der App (Neustart, Safe-Mode …) – eigene zusätzlich hier anmelden. */
   void onCommand(void (*fn)(const char* cmd)) { userCmd_ = fn; }
 
+  /** Fremdes Topic abonnieren (z. B. Werte einer SPS oder aus HA). Gilt auch nach jeder
+   *  Neuverbindung. Nur feste Texte (String-Literale) übergeben. Max. SY_MAX_SUBS Topics. */
+  bool subscribe(const char* topic) {
+#if SY_MQTT
+    if (nSubs_ >= SY_MAX_SUBS) return false;
+    subs_[nSubs_++] = topic;
+    if (mqtt_.connected()) mqtt_.subscribe(topic);
+    return true;
+#else
+    (void)topic;
+    return false;
+#endif
+  }
+  /** Nachrichten der mit subscribe() abonnierten Topics. */
+  void onMessage(void (*fn)(const char* topic, const char* payload)) { userMsg_ = fn; }
+  /** Nachricht auf ein beliebiges Topic senden. */
+  bool publishTo(const char* topic, const char* payload, bool retain = false) {
+#if SY_MQTT
+    return mqtt_.publish(topic, payload, retain);
+#else
+    (void)topic;
+    (void)payload;
+    (void)retain;
+    return false;
+#endif
+  }
+  /** Verbindung zum Broker steht. */
+  bool mqttConnected() {
+#if SY_MQTT
+    return mqtt_.connected();
+#else
+    return false;
+#endif
+  }
+  /** Wird nach jedem (Neu-)Verbinden mit dem Broker aufgerufen (nach der HA-Discovery). */
+  void onConnected(void (*fn)()) { userConn_ = fn; }
+
   /** Neustart ohne als Fehlstart zu zählen. */
   void restart() {
     sy::Persist p;
@@ -210,12 +251,17 @@ private:
   sy::Net net_;
   uint32_t t0_ = 0, lastLoop_ = 0, loopMax_ = 0;
   uint32_t boots_ = 0;
-  bool safe_ = false, stable_ = false, otaUp_ = false;
+  bool safe_ = false, stable_ = false, otaUp_ = false, ready_ = false;
   const char* mark_ = nullptr;
   char lastMark_[33] = "";
   char resetText_[24] = "";
   char topic_[64] = "";
   void (*userCmd_)(const char*) = nullptr;
+  void (*userMsg_)(const char*, const char*) = nullptr;
+  void (*userConn_)() = nullptr;
+  const char* subs_[SY_MAX_SUBS];
+  uint8_t nSubs_ = 0;
+  bool connPending_ = false;
 
   // ---------- Start: Bootzähler, Safe-Mode ----------
   void bootLogic() {
@@ -279,7 +325,15 @@ private:
 #ifdef SKETCHYARD_OTA_PASSWORD
     ArduinoOTA.setPassword(SKETCHYARD_OTA_PASSWORD);
 #endif
+#if defined(ARDUINO_ARCH_RP2040)
+    // RP2040/RP2350: Update.write(client) nimmt die Firmware ohne Rückruf an, solange Daten kommen –
+    // bei großer Firmware (> ~8 s) schlug sonst der Watchdog zu. Darum während OTA anhalten; bei
+    // Erfolg startet das Board ohnehin neu, bei Fehler wieder einschalten.
+    ArduinoOTA.onStart([]() { sy::wdtPause(); });
+    ArduinoOTA.onError([](ota_error_t) { sy::wdtBegin(SY_WDT_S * 1000UL); });
+#else
     ArduinoOTA.onStart([]() { sy::wdtFeed(); });
+#endif
     ArduinoOTA.onProgress([](unsigned int, unsigned int) { sy::wdtFeed(); });  // Upload blockiert loop()
     ArduinoOTA.onEnd([]() {
       sy::Persist p;
@@ -338,6 +392,8 @@ private:
       mqttWarned_ = false;
       mqtt_.publish(will, "online", true);
       mqtt_.subscribe(cmdTopic_);
+      for (uint8_t i = 0; i < nSubs_; i++) mqtt_.subscribe(subs_[i]);
+      connPending_ = true;
       lastState_ = 0;
     }
     mqtt_.loop();
@@ -351,6 +407,10 @@ private:
       sy::Ha::get().loop();
     }
 #endif
+    if (connPending_ && ready_ && mqtt_.connected()) {
+      connPending_ = false;
+      if (userConn_) userConn_();
+    }
 #if SY_STATUS
     if (!lastState_ || millis() - lastState_ > 60000UL) publishState();
 #endif
@@ -375,7 +435,10 @@ private:
 #if SY_HA
     if (haActive_ && sy::Ha::get().message(topic, payload)) return;
 #endif
-    if (strcmp(topic, cmdTopic_)) return;
+    if (strcmp(topic, cmdTopic_)) {
+      if (ready_ && userMsg_) userMsg_(topic, payload);
+      return;
+    }
     sy::Persist p;
     if (!strcmp(payload, "restart")) {
       log(SyLevel::Warn, "Neustart auf Befehl");
