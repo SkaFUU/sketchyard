@@ -33,7 +33,7 @@ test('Galerie: Board-Familie und Board-Prüfung', async () => {
 });
 
 test('Galerie: Dateivorschau nur für Dateien des Beispiels', async () => {
-  assert.match(await exampleFile('RelaisHA', 'src/relais.h'), /class Relais/);
+  assert.match(await exampleFile('RelaisHA', 'src/ausgang.h'), /class Ausgang/);
   await assert.rejects(exampleFile('RelaisHA', '../AllesDemo/AllesDemo.ino'), /gehört nicht/);
   await assert.rejects(exampleFile('RelaisHA', 'example.json'), /gehört nicht/);
   await assert.rejects(getExample('../x'), /gibt es nicht/);
