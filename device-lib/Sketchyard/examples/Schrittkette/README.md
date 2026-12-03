@@ -18,7 +18,7 @@ Stopp: aus jedem Schritt sofort in die Grundstellung
 **Home Assistant:** Knöpfe *Start*/*Stopp*, Anzeige *Schritt* und *Restzeit*, Laufzeiten der
 Kreise in Minuten (unter *Konfiguration*, neustartfest). Laufzeit 0 = Kreis 2 überspringen.
 
-**Hardware:** Pumpe und Ventile über Relais (HIGH = ein), Taster gegen GND. Pins in
+**Hardware:** Pumpe und Ventile über Relais – Standard **aktiv LOW** wie bei den meisten Relaismodulen (`AUSGANG_AKTIV_HIGH = 1` für aktiv HIGH); beim Start erst Ruhepegel, dann Ausgang. Taster gegen GND. Pins in
 `src/config.h` bzw. als Parameter.
 
 **Sicherheit:** Der Stopp-Taster ist ein Bedienelement, **kein Not-Aus**. Ein Not-Aus gehört in die

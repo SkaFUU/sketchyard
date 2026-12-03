@@ -96,7 +96,7 @@
       </label>
     </div>
     {#if template === 'empty'}<div class="notice small">Ohne OTA im Code kann das Gerät nach dem ersten Flash nur noch per USB aktualisiert werden.</div>{/if}
-    {#if template === 'example'}<ExamplePicker bind:selected={example} fqbn={board.fqbn} />{/if}
+    {#if template === 'example'}<p class="muted small">Das Beispiel wählst du unten, nach dem Board – dann siehst du nur passende.</p>{/if}
   {/if}
   {#if fromScan && project === ''}<p class="muted small">Code des Geräts noch nicht in Sketchyard? Zuerst unter <a href="#/projects">Projekte</a> importieren, dann hier auswählen.</p>{/if}
 
@@ -123,6 +123,11 @@
 
   <h2>Board</h2>
   <BoardPicker bind:value={board} />
+
+  {#if project === '__new' && template === 'example'}
+    <h2>Beispiel</h2>
+    {#if board.fqbn}<ExamplePicker bind:selected={example} fqbn={board.fqbn} />{:else}<p class="muted small">Zuerst oben das Board wählen – dann erscheinen die passenden Beispiele.</p>{/if}
+  {/if}
 
   <div class="row">
     <span class="muted small grow" style="overflow-wrap:anywhere">

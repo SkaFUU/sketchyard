@@ -2,7 +2,7 @@
   "title": "Schrittkette im SPS-Stil (Bewässerung)",
   "category": "SPS-Stil",
   "description": "Pumpe und zwei Ventile als Schrittkette: Transitionen, Aktionen je Schritt, Schrittzeit mit plc::TON – Start/Stopp vor Ort und aus HA.",
-  "hardware": ["Pumpe (5), Ventil 1 (4), Ventil 2 (14, C3: 10) über Relais", "Taster Start (13, C3: 6) und Stopp (12, C3: 7) gegen GND"],
+  "hardware": ["Pumpe (5), Ventil 1 (4), Ventil 2 (14, C3: 10) über Relais, Standard aktiv LOW (AUSGANG_AKTIV_HIGH = 1 für aktiv HIGH)", "Taster Start (13, C3: 6) und Stopp (12, C3: 7) gegen GND"],
   "boards": ["esp32", "esp8266", "rp2040"],
   "blocks": ["ha"],
   "order": 70

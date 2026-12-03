@@ -4,11 +4,11 @@
 #include "sketchyard_config.h"
 #include <Sketchyard.h>
 #include "src/config.h"
-#include "src/relais.h"
+#include "src/ausgang.h"
 #include "src/eingang.h"
 
 Sketchyard node;
-Relais relais(RELAIS_PIN, RELAIS_AKTIV_HIGH);
+Ausgang relais(RELAIS_PIN, RELAIS_AKTIV_HIGH);
 Eingang taster(TASTER_PIN, 30);
 HaSwitch schalter("relais");  // Schlüssel: Teil von unique_id und Topics – später nicht mehr ändern
 

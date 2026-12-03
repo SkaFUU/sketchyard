@@ -9,12 +9,16 @@
 #define FW_VERSION "0.0.0"
 #endif
 
-// Motor-Relais (HIGH = Relais zieht an). Elektrisch zusätzlich verriegeln (Wechsler-Schaltung)!
+// Motor-Relais. Elektrisch zusätzlich verriegeln (Wechsler-Schaltung)!
 #ifndef AUF_PIN
 #define AUF_PIN 5
 #endif
 #ifndef AB_PIN
 #define AB_PIN 4
+#endif
+// ►► Polarität der Motor-Relais: 0 = aktiv LOW (die meisten fertigen Relaismodule), 1 = aktiv HIGH
+#ifndef MOTOR_AKTIV_HIGH
+#define MOTOR_AKTIV_HIGH 0
 #endif
 
 // Taster vor Ort gegen GND (interner Pull-up)

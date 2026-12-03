@@ -92,7 +92,7 @@
   </div>
   {#if !shown.length && list.length}<p class="muted small">Kein Beispiel für dieses Board{cat ? ' in dieser Kategorie' : ''}.</p>{/if}
   {#if hidden}<p class="muted small">{hidden} weitere{hidden === 1 ? 's' : ''} Beispiel{hidden === 1 ? '' : 'e'} passen nicht zum gewählten Board.</p>{/if}
-  {#if !family}<p class="muted small">Tipp: Erst das Board wählen – dann siehst du nur passende Beispiele.</p>{/if}
+  {#if !family}<p class="muted small">Alle Beispiele – welches Board passt, steht auf der Karte.</p>{/if}
 
   {#if sel}
     <div class="preview">

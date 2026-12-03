@@ -1,8 +1,7 @@
 #include "regler.h"
 
 void Regler::begin() {
-  pinMode(AUSGANG_PIN, OUTPUT);
-  digitalWrite(AUSGANG_PIN, LOW);
+  relais_.begin(false);  // Ruhepegel, dann Ausgang
   messen();
 }
 
@@ -24,7 +23,7 @@ void Regler::update(bool mqtt) {
   // dazwischen: bleibt wie es ist (Hysterese)
   if (soll != an_) {
     an_ = soll;
-    digitalWrite(AUSGANG_PIN, an_ ? HIGH : LOW);
+    relais_.setze(an_);
   }
 }
 

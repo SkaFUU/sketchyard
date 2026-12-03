@@ -4,9 +4,8 @@
 static const float NACHLAUF = 5;
 
 void Rollo::begin() {
-  pinMode(auf_, OUTPUT);
-  pinMode(ab_, OUTPUT);
-  motorAus();
+  auf_.begin(false);  // Ruhepegel, dann Ausgang – kein Zucken beim Start
+  ab_.begin(false);
 }
 
 void Rollo::fahre(int16_t z) {
@@ -57,8 +56,8 @@ void Rollo::los(int8_t dir) {
 }
 
 void Rollo::motorAus() {
-  digitalWrite(auf_, LOW);
-  digitalWrite(ab_, LOW);
+  auf_.setze(false);
+  ab_.setze(false);
   if (dir_) last_ = millis();  // ab hier läuft die Umschaltpause
   dir_ = 0;
   pos_ = constrain(pos_, 0.0f, 100.0f);
@@ -67,8 +66,8 @@ void Rollo::motorAus() {
 void Rollo::update() {
   uint32_t now = millis();
   if (wunsch_ && !dir_ && now - last_ >= UMSCHALT_MS) {
-    digitalWrite(wunsch_ > 0 ? ab_ : auf_, LOW);  // Verriegelung: Gegenrichtung sicher aus
-    digitalWrite(wunsch_ > 0 ? auf_ : ab_, HIGH);
+    (wunsch_ > 0 ? ab_ : auf_).setze(false);  // Verriegelung: Gegenrichtung sicher aus
+    (wunsch_ > 0 ? auf_ : ab_).setze(true);
     dir_ = wunsch_;
     wunsch_ = 0;
     last_ = start_ = now;

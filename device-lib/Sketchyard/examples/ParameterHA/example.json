@@ -2,7 +2,7 @@
   "title": "Parameter aus HA (neustartfest)",
   "category": "Home Assistant",
   "description": "Thermostat mit Sollwert, Hysterese und Betriebsart aus HA – nach Neustart wieder die eingestellten Werte, bis dahin sicher aus.",
-  "hardware": ["nichts nötig (Temperatur simuliert)", "Ausgang/Relais an AUSGANG_PIN (5)", "echter Fühler: Messumformer 0–3,3 V an MESS_PIN, Parameter SIMULATION = 0"],
+  "hardware": ["nichts nötig (Temperatur simuliert)", "Relais an AUSGANG_PIN (5), Standard aktiv LOW (AUSGANG_AKTIV_HIGH = 1 für aktiv HIGH)", "echter Fühler: Messumformer 0–3,3 V an MESS_PIN, Parameter SIMULATION = 0"],
   "boards": ["esp32", "esp8266", "rp2040"],
   "blocks": ["ha"],
   "order": 40

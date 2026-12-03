@@ -14,6 +14,6 @@ So kann ein Neustart nie mit einem falschen Sollwert loslaufen.
 
 **Hardware:** keine nötig – die Temperatur wird simuliert (steigt beim Heizen, fällt sonst).
 Für einen echten Fühler: Messumformer 0–3,3 V an `MESS_PIN`, Parameter `SIMULATION = 0`,
-Messbereich `MESS_MIN`/`MESS_MAX`. Ausgang an `AUSGANG_PIN` (5).
+Messbereich `MESS_MIN`/`MESS_MAX`. Ausgang an `AUSGANG_PIN` (5), Standard **aktiv LOW** wie bei den meisten Relaismodulen (`AUSGANG_AKTIV_HIGH = 1` für aktiv HIGH).
 
 Die Einstellungen stehen in HA unter *Konfiguration* des Geräts (`setEntityCategory(Config)`).

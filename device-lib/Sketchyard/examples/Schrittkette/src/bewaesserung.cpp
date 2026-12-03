@@ -1,10 +1,9 @@
 #include "bewaesserung.h"
 
 void Bewaesserung::begin() {
-  pinMode(PUMPE_PIN, OUTPUT);
-  pinMode(VENTIL1_PIN, OUTPUT);
-  pinMode(VENTIL2_PIN, OUTPUT);
-  aktionen();
+  pumpe_.begin(false);  // Ruhepegel, dann Ausgang – kein Zucken beim Start
+  ventil1_.begin(false);
+  ventil2_.begin(false);
 }
 
 void Bewaesserung::update(bool start, bool stopp) {
@@ -45,12 +44,9 @@ void Bewaesserung::update(bool start, bool stopp) {
 }
 
 void Bewaesserung::aktionen() {
-  bool pumpe = s_ == Kreis1 || s_ == Kreis2;
-  bool v1 = s_ == Vorlauf || s_ == Kreis1;
-  bool v2 = s_ == Kreis2 || s_ == Druckabbau;
-  digitalWrite(PUMPE_PIN, pumpe ? HIGH : LOW);
-  digitalWrite(VENTIL1_PIN, v1 ? HIGH : LOW);
-  digitalWrite(VENTIL2_PIN, v2 ? HIGH : LOW);
+  pumpe_.setze(s_ == Kreis1 || s_ == Kreis2);
+  ventil1_.setze(s_ == Vorlauf || s_ == Kreis1);
+  ventil2_.setze(s_ == Kreis2 || s_ == Druckabbau);
 }
 
 const char* Bewaesserung::text() const {

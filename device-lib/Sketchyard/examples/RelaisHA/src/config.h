@@ -12,9 +12,9 @@
 #ifndef RELAIS_PIN
 #define RELAIS_PIN 5
 #endif
-// 1 = Relais zieht bei HIGH an, 0 = bei LOW (viele fertige Relaismodule)
+// ►► Polarität: 0 = aktiv LOW (die meisten fertigen Relaismodule), 1 = aktiv HIGH
 #ifndef RELAIS_AKTIV_HIGH
-#define RELAIS_AKTIV_HIGH 1
+#define RELAIS_AKTIV_HIGH 0
 #endif
 // Zustand nach dem Einschalten, bis HA den gespeicherten Zustand liefert
 #ifndef RELAIS_START

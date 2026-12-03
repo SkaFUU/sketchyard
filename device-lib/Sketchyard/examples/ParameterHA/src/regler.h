@@ -3,6 +3,7 @@
 // HA schreibt sie über die Callbacks in der Hauptdatei.
 #include "config.h"
 #include <SketchyardPLC.h>
+#include "ausgang.h"
 
 class Regler {
 public:
@@ -19,6 +20,7 @@ public:
   bool bereit() const { return bereit_; }
 
 private:
+  Ausgang relais_{AUSGANG_PIN, AUSGANG_AKTIV_HIGH};
   float ist_ = 0;
   bool an_ = false, bereit_ = false;
   uint32_t lastMess_ = 0;

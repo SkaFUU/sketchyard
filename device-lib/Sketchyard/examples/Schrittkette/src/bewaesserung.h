@@ -6,6 +6,7 @@
 //   3. Schrittzeit: plc::TON, läuft ab Betreten des Schritts
 #include "config.h"
 #include <SketchyardPLC.h>
+#include "ausgang.h"
 
 class Bewaesserung {
 public:
@@ -26,6 +27,9 @@ private:
   bool neu_ = true;  // Schritt gerade betreten → Schrittzeit zurücksetzen
   plc::TON zeit_;
   plc::R_TRIG startFlanke_;
+  Ausgang pumpe_{PUMPE_PIN, AUSGANG_AKTIV_HIGH};
+  Ausgang ventil1_{VENTIL1_PIN, AUSGANG_AKTIV_HIGH};
+  Ausgang ventil2_{VENTIL2_PIN, AUSGANG_AKTIV_HIGH};
   void weiter(Schritt n) {
     s_ = n;
     neu_ = true;

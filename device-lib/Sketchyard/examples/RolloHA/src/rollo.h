@@ -5,12 +5,13 @@
 // Sicherheit: nie beide Relais gleichzeitig, Pause beim Richtungswechsel, Abschaltung nach
 // spätestens 130 % der Laufzeit. Position nach dem Einschalten unbekannt → erste Fahrt zum Ende.
 #include "config.h"
+#include "ausgang.h"
 
 class Rollo {
 public:
-  /** wendeMs = 0: Rollladen ohne Lamellen */
-  Rollo(uint8_t pinAuf, uint8_t pinAb, uint32_t laufMs, uint32_t wendeMs)
-      : auf_(pinAuf), ab_(pinAb), lauf_(laufMs), wende_(wendeMs) {}
+  /** aktivHigh: Polarität der Relais (false = aktiv LOW); wendeMs = 0: Rollladen ohne Lamellen */
+  Rollo(uint8_t pinAuf, uint8_t pinAb, bool aktivHigh, uint32_t laufMs, uint32_t wendeMs)
+      : auf_(pinAuf, aktivHigh), ab_(pinAb, aktivHigh), lauf_(laufMs), wende_(wendeMs) {}
   void begin();
   void update();                // in jedem loop()
   void fahre(int16_t ziel);     // Position 0 = zu … 100 = auf
@@ -23,7 +24,7 @@ public:
 
 private:
   enum Ziel : uint8_t { Keins, Pos, Neig };
-  uint8_t auf_, ab_;
+  Ausgang auf_, ab_;
   uint32_t lauf_, wende_;
   int8_t dir_ = 0, wunsch_ = 0;  // dir_ = Motor läuft, wunsch_ = startet nach der Pause
   float pos_ = 0, tilt_ = 0;

@@ -13,6 +13,10 @@
 #ifndef AUSGANG_PIN
 #define AUSGANG_PIN 5
 #endif
+// ►► Polarität: 0 = aktiv LOW (die meisten fertigen Relaismodule), 1 = aktiv HIGH
+#ifndef AUSGANG_AKTIV_HIGH
+#define AUSGANG_AKTIV_HIGH 0
+#endif
 
 // 1 = Temperatur wird simuliert (läuft ohne Hardware), 0 = Analogeingang MESS_PIN
 #ifndef SIMULATION

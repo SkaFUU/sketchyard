@@ -8,7 +8,7 @@
 #include "src/eingang.h"
 
 Sketchyard node;
-Rollo rollo(AUF_PIN, AB_PIN, LAUFZEIT_MS, WENDEZEIT_MS);
+Rollo rollo(AUF_PIN, AB_PIN, MOTOR_AKTIV_HIGH, LAUFZEIT_MS, WENDEZEIT_MS);
 Eingang tasterAuf(TASTER_AUF_PIN, 30);
 Eingang tasterAb(TASTER_AB_PIN, 30);
 HaCover cover("rollo", true);  // true = mit Position

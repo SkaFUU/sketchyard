@@ -9,7 +9,11 @@
 #define FW_VERSION "0.0.0"
 #endif
 
-// Ausgänge (HIGH = ein)
+// Ausgänge (Relais)
+// ►► Polarität: 0 = aktiv LOW (die meisten fertigen Relaismodule), 1 = aktiv HIGH
+#ifndef AUSGANG_AKTIV_HIGH
+#define AUSGANG_AKTIV_HIGH 0
+#endif
 #ifndef PUMPE_PIN
 #define PUMPE_PIN 5
 #endif

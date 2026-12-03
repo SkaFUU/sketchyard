@@ -5,7 +5,7 @@ bei Jalousien – **Lamellen-Neigung**. Die Position wird über die Laufzeit ber
 nicht nötig.
 
 **Hardware**
-- Zwei Relais: `AUF_PIN` (5) und `AB_PIN` (4), HIGH = zieht an. **Zusätzlich elektrisch
+- Zwei Relais: `AUF_PIN` (5) und `AB_PIN` (4). Standard **aktiv LOW** (zieht bei LOW an, wie die meisten fertigen Module); für aktiv HIGH Parameter `MOTOR_AKTIV_HIGH = 1`. Beim Start erst Ruhepegel, dann Ausgang – kein Zucken. **Zusätzlich elektrisch
   verriegeln** (Richtungs-Relais als Wechsler), damit nie beide Wicklungen Strom bekommen –
   auch nicht bei einem Fehler in der Software.
 - Optional zwei Taster gegen GND: `TASTER_AUF_PIN`, `TASTER_AB_PIN`. Drücken fährt, nochmal drücken
