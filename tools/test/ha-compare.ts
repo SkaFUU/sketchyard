@@ -87,20 +87,34 @@ function fromSource(dir: string): Map<string, Ent> {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b) || (typeof a === 'number' || typeof b === 'number' ? Number(a) === Number(b) : false);
 
-// Umzug der Einstellwerte: ArduinoHA hält Parameter mit setRetain(true) als retained Befehl
-// (<präfix>/<gerät>/<key>/cmd_t). Sketchyard stellt nach dem Start aus dem retained Zustand
-// sketchyard/<id>/ha/<key>/s/st wieder her → Werte aus dem Mitschnitt dorthin kopieren.
+// Anlage-Werte (liest die Firmware von der Wärmepumpe zurück) und Sicherheitsschalter: nie übernehmen
+const NO_RESTORE = /Freigabe|Kuehlung|HausTemp_Soll|BoilerTemp_Soll/;
+
+// Umzug der Einstellwerte: Sketchyard stellt nach dem Start aus dem retained Zustand
+// sketchyard/<id>/ha/<key>/s/st wieder her → aktuelle Werte aus dem Mitschnitt dorthin kopieren.
+// Quelle ist der Zustand (state_topic, retained, so meldet das Gerät seinen echten Wert) – NICHT der
+// retained Befehl: ArduinoHA schickt Kommazahlen als Ganzzahl × 10^Genauigkeit (23,0 → „230“), und
+// nur Werte, die je aus HA geändert wurden, liegen dort.
 // Ohne --apply nur anzeigen (sendet nichts).
 async function migrate(capture: string, syId: string, apply: boolean) {
   const cap = JSON.parse(fs.readFileSync(capture, 'utf8')) as { entities: Ent[]; states: Record<string, string> };
   const out: [string, string, string][] = [];
+  const skipped: string[] = [];
   for (const e of cap.entities) {
     if (!['number', 'select', 'switch', 'text'].includes(e.comp)) continue;
-    const cmd = String(e.cfg.command_topic ?? '').replace(/^~/, String(e.cfg['~'] ?? ''));
-    const v = cap.states[cmd];
-    if (v === undefined || v === '') continue;
+    if (NO_RESTORE.test(e.uid)) {
+      skipped.push(e.uid);
+      continue;
+    }
+    const st = String(e.cfg.state_topic ?? '').replace(/^~/, String(e.cfg['~'] ?? ''));
+    const v = cap.states[st];
+    if (v === undefined || v === '') {
+      skipped.push(`${e.uid} (kein Zustand im Mitschnitt)`);
+      continue;
+    }
     out.push([e.uid, v, `sketchyard/${syId}/ha/${e.uid}/s/st`]);
   }
+  if (skipped.length) console.log(`  nicht übernommen: ${skipped.join(', ')}`);
   for (const [uid, v, t] of out) console.log(`  ${uid} = ${v}  →  ${t}`);
   console.log(`${out.length} Werte ${apply ? 'werden übertragen' : '(nur angezeigt, mit --apply übertragen)'}`);
   if (!apply || !out.length) return;
@@ -162,7 +176,7 @@ async function restartCheck(syId: string, ents: Map<string, Ent>): Promise<numbe
   const topic = (e: Ent, k: 'state_topic' | 'command_topic') => String(e.cfg[k]).replace(/^~/, String(e.cfg['~'] ?? ''));
   const want = new Map<string, string>();
   for (const e of params) {
-    if (/Freigabe|Kuehlung|HausTemp_Soll|BoilerTemp_Soll/.test(e.uid)) continue; // Anlage-Werte / Sicherheitsschalter: kein Wiederherstellen
+    if (NO_RESTORE.test(e.uid)) continue; // Anlage-Werte / Sicherheitsschalter: kein Wiederherstellen
     let v: string;
     if (e.comp === 'number') {
       const mn = Number(e.cfg.min), st = Number(e.cfg.step) || 1;
