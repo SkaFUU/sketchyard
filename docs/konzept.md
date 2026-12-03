@@ -536,6 +536,30 @@ Läuft lokal (Windows getestet), `npm run build` + `npm start`, Daten unter
   (Reset- und BOOTSEL-Weg), falsches Board in beide Richtungen. Klicktest in Edge/Firefox durch den
   Anwender (Auswahl, Abbrechen, Kabel ziehen, geschützt, Firefox).
 
+## Umsetzung Meilenstein 5 „Baustein ha“ (0.5.0)
+
+- **Eigener Code (MIT):** ArduinoHA steht unter AGPL-3.0 → nichts übernommen, nur ähnliche Namen.
+  Gleiches Schema (Discovery-Topic, unique_id `<gerät>_<schlüssel>`, optional nur Schlüssel wie
+  `setExtendedUniqueIds(false)`) → Umstieg ohne neue IDs, HA behält Namen, Räume, Verlauf.
+- **Wenig RAM:** Discovery wird gestreamt (Länge zählen, dann über 64-Byte-Puffer schreiben) und
+  schrittweise im `loop()` gesendet. Gemessen mit 70 Entitäten: ESP32-C3 +24 KB Flash / +5 KB RAM,
+  ESP8266 +11 KB / +8 KB, Pico2 +21 KB / +6 KB; Mega standalone (`SketchyardHA.h`) 15 Entitäten
+  32 KB / 2,8 KB RAM.
+- **Startwert vs. Wiederherstellen:** `setCurrentState` = Startwert (ein gespeicherter Wert vom
+  Broker ersetzt ihn), `setState` = echter Wert (gewinnt). Start erst nach dem OTA-Fenster, nie im
+  Safe-Mode; HA-Neustart (`homeassistant/status`) → alles neu gemeldet.
+- **Fremde Topics:** `subscribe()` (Platzhalter, nach Neuverbindung neu abonniert), `onMessage()`,
+  `publishTo()`, `onConnected()`. **Feste MAC** `SY_ETH_MAC` (Text) nur über die Gerätedefinition.
+- **Fehler gefunden und behoben (Pico):** `Update.write(client)` von arduino-pico liest die ganze
+  Firmware ohne Rückruf → > ~8 s Übertragung = Watchdog-Reset. Ein Timer füttert den Watchdog nur,
+  solange Daten ankommen; 30 s Stillstand → Neustart mit alter Firmware. Getestet: 475 KB per OTA,
+  Sender hängt bei 40 % → Gerät kommt allein zurück. Dabei in der App gefunden: der OTA-Sender
+  wartete ewig, wenn das Gerät mitten drin neu startet → jetzt Abbruch mit Meldung.
+- **Prüfwerkzeuge:** `tools/test/ha-check.ts` (verhält sich wie HA), `ha-compare.ts`
+  (Discovery mitschneiden, Zwilling vergleichen, Einstellwerte beim Umzug übernehmen).
+- **Vitocal-Umstieg:** Zwilling auf Test-Pico2 gegen Testbroker (unique_id 1:1, Parameter nach
+  Neustart wieder da); der echte Umstieg folgt nach Vergleich mit dem HA-Broker und Freigabe.
+
 ## Offene Punkte
 
 - Logs ohne Geräte-Bibliothek: Serial über Netzwerk ist nicht allgemein möglich → nur mit Bibliothek?

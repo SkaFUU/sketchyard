@@ -1,6 +1,6 @@
 {
   "name": "sketchyard",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Manage, build and flash Arduino-compatible C++ firmware from the browser",

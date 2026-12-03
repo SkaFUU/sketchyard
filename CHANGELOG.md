@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.5.0 – Home Assistant block
+
+- **Device library: block `ha`** – Home Assistant entities straight from the sketch (own code, MIT):
+  sensor, binary_sensor, switch, button, number, select, text, light, cover, fan, climate, lock,
+  scene, event, device trigger, tag. Discovery is streamed (little RAM), entities come back after a
+  restart of the device or of Home Assistant, values can be restored from the broker
+  (`setRestore`) or start from a default (`setCurrentState`)
+  - Same topics/unique_id scheme as ArduinoHA → switching keeps names, rooms, automations and
+    history; guide in `docs/arduinoha-umstieg.md`
+  - `SketchyardHA.h`: the `ha` block alone for any board (e.g. Mega + Ethernet)
+  - App: *Blocks* tab → tick *Home Assistant*; template *All-demo*; editor snippets (type `ha`)
+- Device library: subscribe to other topics (`node.subscribe()`, wildcards, kept after reconnect),
+  `onMessage()`, `publishTo()`, `onConnected()`, `mqttConnected()`
+- Device library: fixed Ethernet MAC from the device definition (`defines: SY_ETH_MAC`)
+- **Fix Pico / Pico 2:** OTA of large firmware (transfer > ~8 s) ended in a watchdog reset.
+  Now the watchdog stays on and is fed only while data arrives; if the transfer stalls for 30 s
+  the board restarts by itself with the old firmware (never stuck, never in BOOTSEL)
+- **Fix OTA (all boards):** if the device restarted in the middle of a transfer, the app waited
+  forever and the job stayed “running”; now it stops with a message
+- Pico USB flash in the browser: step display, drive chosen once and remembered, chip check
+  (INFO_UF2.TXT), “done” only when the serial port is back
+- Dashboard *Found in the network*: suggests the existing device it belongs to (one click only if
+  exactly one matches), *create new* and *hide* as secondary buttons
+- Libraries: the bundled device library counts as used by devices with blocks and can't be deleted
+- Secrets: *change* starts with an empty field, empty = unchanged
+- arduino-pico: 5.6.1 preselected (tested with W5500; 6.3.2 makes the W5500 deaf), hint at the
+  version and on W5500 boards
+
 ## 0.4.1 – fix: USB flash in the browser stuck on “running”
 
 - A browser flash whose page was left (e.g. Pico waiting for the drive) kept the device busy for
