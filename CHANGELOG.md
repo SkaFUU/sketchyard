@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.1 – OTA in lockstep, HA 2026.12 buttons, cover tilt
+
+- **Fix OTA (all boards with ArduinoOTA):** the app now sends firmware in lockstep like `espota.py`
+  (one block, wait for the device's acknowledgement). Before, it streamed without pause; sketches
+  that feed their watchdog only in `onProgress` (common with ArduinoHA sketches on the Pico)
+  restarted in the middle of the update and stayed on the old firmware. No acknowledgement for
+  10 s → the update stops with a message
+- Device library: **`HaButtonEvent`** – a push button with Home Assistant's standard button events
+  (`press_start`, `press_end`, `long_press_start`, `long_press_end`, `single_press`, `multi_press`
+  with `press_count`), so the HA 2026.12 triggers *Button pressed* (also double/triple press),
+  *Button held* (repeating) and *Button hold ended* work directly. Debouncing and detection built in:
+  `button.update(digitalRead(PIN) == LOW)`
+- Device library: **cover tilt** – `enableTilt()`, `setTilt()`, `onTiltCommand()`, optional slat
+  angles (`setTiltAngles()`), *stop tilt* as `CmdStopTilt`
+- All-demo template: wall button (simulated) and tilt
+- Tools for moving from ArduinoHA (`tools/test`): read-only capture of an existing device through
+  Home Assistant (`ha-ws-capture.mjs`); `ha-compare migrate` takes the reported values (not the
+  scaled command values) and can write them through Home Assistant instead of a broker login
+
 ## 0.5.0 – Home Assistant block
 
 - **Device library: block `ha`** – Home Assistant entities straight from the sketch (own code, MIT):
