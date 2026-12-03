@@ -7,8 +7,9 @@
   scene, event, device trigger, tag. Discovery is streamed (little RAM), entities come back after a
   restart of the device or of Home Assistant, values can be restored from the broker
   (`setRestore`) or start from a default (`setCurrentState`)
-  - Same topics/unique_id scheme as ArduinoHA → switching keeps names, rooms, automations and
-    history; guide in `docs/arduinoha-umstieg.md`
+  - Same discovery topics and unique_ids as ArduinoHA → switching keeps names, rooms,
+    automations and history (state/command topics change, HA follows automatically); guide in
+    `docs/arduinoha-umstieg.md`
   - `SketchyardHA.h`: the `ha` block alone for any board (e.g. Mega + Ethernet)
   - App: *Blocks* tab → tick *Home Assistant*; template *All-demo*; editor snippets (type `ha`)
 - Device library: subscribe to other topics (`node.subscribe()`, wildcards, kept after reconnect),
