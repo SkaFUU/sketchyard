@@ -111,6 +111,12 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
       if (!ssid) throw new UserError('Baustein Netzwerk (WLAN): WLAN-Name fehlt');
       out.SY_WIFI_SSID = ssid;
       out.SY_WIFI_PASSWORD = val(n.password, 'WLAN-Passwort') ?? '';
+      // Sendeleistung begrenzen (dBm): hilft bei Boards mit schlecht angepasster Antenne (ESP32-C3 SuperMini)
+      if (n.tx_power !== undefined && n.tx_power !== null) {
+        const p = Number(n.tx_power);
+        if (!Number.isFinite(p) || p < 2 || p > 20.5) throw new UserError('Baustein Netzwerk: tx_power in dBm zwischen 2 und 20,5 (z. B. 8.5)');
+        out.SY_WIFI_TX_QDBM = Math.round(p * 4);
+      }
     } else {
       out.SY_ETH_CHIP = n.chip === 'w5100s' ? 5100 : n.chip === 'enc28j60' ? 28 : 5500;
       out.SY_ETH_CS = n.cs ?? 17;

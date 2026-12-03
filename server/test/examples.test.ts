@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { boardFamily, copyExample, exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples } from '../src/examples.js';
+import { boardFamily, copyExample, EXAMPLE_MARK, exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from '../src/examples.js';
 import { boardPins, checkIo, validateIo } from '../src/io.js';
 
 test('Galerie: alle Beispiele mit example.json, vollständig beschrieben', async () => {
@@ -83,6 +83,21 @@ test('Galerie: Kopie benennt die Hauptdatei wie das Projekt', async () => {
     assert.ok(!files.includes('Schrittkette.ino'));
     assert.ok(files.includes('src/bewaesserung.cpp') && files.includes('README.md'));
     assert.ok(!files.includes('example.json'));
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Galerie: Projekt merkt sich das Beispiel (Gerät später dazu bekommt die Pin-Tabelle)', async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'sy-ex-'));
+  try {
+    assert.equal(await projectExample(dir), undefined);
+    await copyExample(await getExample('RelaisHA'), dir, 'licht');
+    const m = await projectExample(dir);
+    assert.equal(m?.id, 'RelaisHA');
+    assert.ok(exampleIo(m!, 'esp8266')?.some((i) => i.name === 'RELAIS'));
+    await fsp.writeFile(path.join(dir, EXAMPLE_MARK), 'GibtEsNicht\n');
+    assert.equal(await projectExample(dir), undefined);
   } finally {
     await fsp.rm(dir, { recursive: true, force: true });
   }

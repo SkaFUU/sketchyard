@@ -44,8 +44,14 @@
   the device starts normally, failed starts of the old firmware no longer count, start reason
   *new firmware*. Previously the flag stayed on the Pico after USB flashing until the command
   *normal*
+- **WLAN transmit power** (block network, ESP32/ESP8266): optional `tx_power` in dBm (form:
+  *Sendeleistung*). Lower power helps boards with a poorly matched antenna – the ESP32-C3 SuperMini
+  test board lost WLAN at full power and runs stable with 8.5 dBm. Default unchanged (full power)
+- Project created from an example on the projects page: the first device added later gets the
+  example's pin table, libraries and blocks (before: empty pin table, build error). A build that uses
+  `io.…` without a pin table now says so instead of only the compiler error
 - Boards without blocks (e.g. Mega): including `SketchyardHA.h` or another library header is
-  enough – the app adds the device library to the build
+  enough – the app adds the device library to the build (includes in comments don't count)
 - Deleting a device also removes its build cache
 
 ## 0.5.3 – easier to use, works on the phone

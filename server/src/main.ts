@@ -25,7 +25,7 @@ import { ioLibs, validateIo, type IoItem } from './io.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
-import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples } from './examples.js';
+import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Hintergrundfehler:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -290,13 +290,18 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     store.checkDeviceName(b.name);
     // Vorlage mit Bibliothek, wenn das Board Bausteine kann – dann auch die Bausteine einschalten
     const tpl = b.template ?? 'modules';
-    const example = b.newProject ? (b.example ? await getExample(b.example) : tpl === 'ha-demo' ? await getExample('AllesDemo') : undefined) : undefined;
+    const exists = (await store.listProjects()).includes(b.project);
+    // Gerät zu einem Projekt aus einem Beispiel (Projektseite): erstes Gerät bekommt das Beispiel
+    // (Pin-Tabelle, Bibliotheken, Bausteine) – weitere Geräte haben ihre eigene Tabelle schon
+    const fromProject =
+      exists && !(await store.listDevices()).some((d) => d.def?.project === b.project) ? await projectExample(store.projectDir(b.project)) : undefined;
+    const example = b.newProject && !exists ? (b.example ? await getExample(b.example) : tpl === 'ha-demo' ? await getExample('AllesDemo') : undefined) : fromProject;
     if (example) {
       const problem = exampleBoardProblem(example, b.fqbn);
       if (problem) throw new UserError(problem);
     }
     const withLib = blocksSupported(b.fqbn) && tpl !== 'empty';
-    const newProject = b.newProject && !(await store.listProjects()).includes(b.project);
+    const newProject = b.newProject && !exists;
     const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: { FW_VERSION: '1.0.0' }, ota: { host: (b.ota?.host ?? b.host ?? '').trim() } };
     if (b.protected) def.protected = true;
     if (example?.libraries.length) def.libraries = [...example.libraries];
@@ -312,7 +317,7 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     if (newProject) await createProjectFrom(b.project, tpl, withLib, example);
     // Bausteine, die das Beispiel braucht (z. B. ha), gleich mit einschalten
     const extra = Object.fromEntries((example?.blocks ?? []).filter((k) => k === 'ha').map((k) => [k, true]));
-    if (b.newProject && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...extra };
+    if ((b.newProject || fromProject) && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...extra };
     await store.createDevice(def, ` Gerät ${b.name}\n Passwörter als  !secret name  (secrets.yaml), z. B.  password: !secret ota_passwort`);
     if (b.ota) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, b.ota!));
     void publishAll();
@@ -351,7 +356,7 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
 type SecretRef = { secret: string } | null | undefined;
 app.put<{
   Params: { name: string };
-  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string } };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string } };
 }>('/api/devices/:name/blocks', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const b = req.body;
@@ -376,6 +381,13 @@ app.put<{
         : { type: 'ethernet', chip: (n.chip as 'w5500') ?? 'w5500', cs: n.cs ?? 17 };
     if (n.restart_s !== undefined && n.restart_s !== null) next.network.restart_s = Number(n.restart_s);
     if (next.network.type === 'wifi') {
+      // Sendeleistung: aus dem Formular (null = Standard), sonst bisheriger Wert
+      const tx = b.network ? b.network.tx_power : n.tx_power;
+      if (tx !== undefined && tx !== null) {
+        const p = Number(tx);
+        if (!Number.isFinite(p) || p < 2 || p > 20.5) throw new UserError('Sendeleistung in dBm zwischen 2 und 20,5');
+        next.network.tx_power = p;
+      }
       if (!next.network.ssid) delete next.network.ssid;
       if (!next.network.password) delete next.network.password;
     }

@@ -94,7 +94,7 @@
               {#each e.boards as b (b)}<span class="tag board">{BOARD_NAMES[b] ?? b}</span>{/each}
             {/if}
             {#if e.io?.length}<span class="tag" title="Pins stehen danach in der Pin-Tabelle (Gerät → E/A), passend zum Board">Pin-Tabelle</span>{/if}
-            {#if e.blocks.includes('ha')}<span class="tag ha">Home Assistant</span>{/if}
+            {#if e.blocks.includes('ha') && e.category !== 'Home Assistant'}<span class="tag ha">Home Assistant</span>{/if}
           </span>
         </span>
       </label>

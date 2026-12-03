@@ -26,7 +26,7 @@
   export type Tab = 'def' | 'params' | 'io' | 'blocks' | 'libs' | 'fw';
   export interface BlocksRaw {
     version?: string;
-    network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: string; password?: string; restart_s?: number };
+    network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: string; password?: string; restart_s?: number; tx_power?: number };
     ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
     status?: boolean;
     logs?: boolean | { level?: string };
@@ -219,6 +219,7 @@
     ssid: string;
     wpw: string;
     netRestart: number;
+    txPower: string;
     ota: boolean;
     window: number;
     wdt: number;
@@ -234,7 +235,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '' };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '' };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -253,6 +254,7 @@
         ssid: b.network?.ssid ?? '',
         wpw: b.network?.password ?? '',
         netRestart: b.network?.restart_s ?? 60,
+        txPower: b.network?.tx_power != null ? String(b.network.tx_power) : '',
         ota: !!b.ota,
         window: o.window_s ?? 30,
         wdt: o.watchdog_s ?? 8,
@@ -279,7 +281,7 @@
             version: f.version,
             network: f.net
               ? f.netType === 'wifi'
-                ? { type: 'wifi', ssid: f.ssid ? { secret: f.ssid } : null, password: f.wpw ? { secret: f.wpw } : null, restart_s: f.netRestart }
+                ? { type: 'wifi', ssid: f.ssid ? { secret: f.ssid } : null, password: f.wpw ? { secret: f.wpw } : null, restart_s: f.netRestart, tx_power: f.txPower ? Number(f.txPower) : null }
                 : { type: 'ethernet', chip: f.chip, cs: Number(f.cs), restart_s: f.netRestart }
               : null,
             ota: f.ota ? (f.window !== 30 || f.wdt !== 8 || f.boots !== 3 ? { window_s: Number(f.window), watchdog_s: Number(f.wdt), safe_boots: Number(f.boots) } : true) : false,
@@ -560,6 +562,14 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                   </label>
                 </div>
                 <p class="muted small">Mehrere Access-Points mit gleichem Namen: der stärkste zuerst, dann einzeln durchprobiert.</p>
+                <label class="field">Sendeleistung (ESP32/ESP8266)
+                  <select bind:value={bf.txPower}>
+                    <option value="">voll (Standard)</option>
+                    {#each ['15', '11', '8.5', '5'] as p (p)}<option value={p}>{p.replace('.', ',')} dBm</option>{/each}
+                    {#if bf.txPower && !['15', '11', '8.5', '5'].includes(bf.txPower)}<option value={bf.txPower}>{bf.txPower.replace('.', ',')} dBm</option>{/if}
+                  </select>
+                </label>
+                <p class="muted small">Weniger Sendeleistung hilft bei Boards mit schlecht angepasster Antenne (z. B. ESP32-C3 SuperMini verliert sonst das WLAN): 8,5 dBm probieren.</p>
               {:else}
                 <div class="two">
                   <label class="field">Chip

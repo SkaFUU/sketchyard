@@ -47,7 +47,7 @@ export interface DeviceDef {
 
 export interface Blocks {
   version?: string;
-  network?: { type: 'wifi' | 'ethernet'; chip?: 'w5500' | 'w5100s' | 'enc28j60'; cs?: number; ssid?: unknown; password?: unknown; restart_s?: number };
+  network?: { type: 'wifi' | 'ethernet'; chip?: 'w5500' | 'w5100s' | 'enc28j60'; cs?: number; ssid?: unknown; password?: unknown; restart_s?: number; tx_power?: number };
   ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
   status?: boolean;
   logs?: boolean | { level?: 'debug' | 'info' | 'warn' | 'error' };
@@ -255,7 +255,7 @@ export async function removeSecret(key: string) {
 
 // ---------- Projekte ----------
 
-const SKIP = new Set(['.git', 'build', 'node_modules', '.vscode', '.pio']);
+const SKIP = new Set(['.git', 'build', 'node_modules', '.vscode', '.pio', '.sketchyard-beispiel']);
 
 export async function listProjects(): Promise<string[]> {
   await ensureDir(P.projects);

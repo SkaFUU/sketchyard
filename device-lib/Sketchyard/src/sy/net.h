@@ -204,13 +204,25 @@ private:
   }
 
 #if defined(ESP8266) || defined(ESP32)
+  /** Sendeleistung begrenzen (Option tx_power): nach WiFi.begin, sonst setzt der Treiber sie zurück. */
+  static void txLimit() {
+#ifdef SY_WIFI_TX_QDBM
+#if defined(ESP32)
+    WiFi.setTxPower((wifi_power_t)(SY_WIFI_TX_QDBM));  // Einheit 0,25 dBm
+#else
+    WiFi.setOutputPower((SY_WIFI_TX_QDBM) / 4.0f);
+#endif
+#endif
+  }
   void next() {
     cur_++;
     tryStart_ = millis();
     if (cur_ < nAps_) {
       WiFi.begin(SY_WIFI_SSID, SY_WIFI_PASSWORD, aps_[cur_].ch, aps_[cur_].bssid);
+      txLimit();
     } else if (nAps_ == 0 && cur_ == 0) {
       WiFi.begin(SY_WIFI_SSID, SY_WIFI_PASSWORD);  // nicht gefunden (versteckt?) → normal versuchen
+      txLimit();
     } else {
       startScan();  // alle durch → neu suchen
     }

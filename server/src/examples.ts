@@ -145,4 +145,16 @@ export async function copyExample(m: ExampleMeta, dir: string, name: string) {
     await fsp.mkdir(path.dirname(target), { recursive: true });
     await fsp.copyFile(path.join(src, rel), target);
   }
+  // Herkunft merken: ein später dazukommendes Gerät bekommt Pin-Tabelle, Bibliotheken und Bausteine
+  // des Beispiels (Projekt über die Projektseite angelegt, Gerät erst danach)
+  await fsp.writeFile(path.join(dir, EXAMPLE_MARK), `${m.id}\n`);
+}
+
+/** Datei im Projekt: aus welchem Beispiel es entstand (in der Dateiliste ausgeblendet). */
+export const EXAMPLE_MARK = '.sketchyard-beispiel';
+
+/** Beispiel, aus dem das Projekt entstand (oder undefined). */
+export async function projectExample(dir: string): Promise<ExampleMeta | undefined> {
+  const id = (await fsp.readFile(path.join(dir, EXAMPLE_MARK), 'utf8').catch(() => '')).trim();
+  return id ? await getExample(id).catch(() => undefined) : undefined;
 }

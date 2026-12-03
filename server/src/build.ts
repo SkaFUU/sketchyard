@@ -156,7 +156,8 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   } else if (!(def.libraries ?? []).some((l) => typeof l === 'object' && 'local' in l && /^Sketchyard@/.test(l.local))) {
     // Ohne Bausteine, aber der Code bindet Teile der Geräte-Bibliothek ein (SketchyardHA.h auf dem
     // Mega, SketchyardPLC.h …) → Bibliothek in der mitgelieferten Version dazu
-    const inc = /#\s*include\s*[<"](Sketchyard\w*\.h)[>"]/.exec((await projectSources(def.project)).join('\n'));
+    const code = (await projectSources(def.project)).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');  // ohne Kommentare
+    const inc = /^\s*#\s*include\s*[<"](Sketchyard\w*\.h)[>"]/m.exec(code);
     if (inc) {
       const id = await ensureLibrary(String(def.sketchyard?.version ?? (await bundledVersion())));
       libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
@@ -245,8 +246,12 @@ export function startBuild(device: string): Job {
     if (r.code !== 0) {
       const out = r.out + r.err;
       if (out.includes('{runtime.tools.')) ctx.log('HINWEIS: Ein Werkzeug fehlt. In der Gerätedefinition „board: all_tools: true“ setzen und neu bauen.');
+      // Code nutzt io.*, das Gerät hat aber keine Pin-Tabelle → verständlicher als der Compiler-Fehler
+      const noIo = !def.io?.length && diags.some((d) => d.severity === 'error' && /'io' (was not declared|has not been declared)/.test(d.message));
+      const hint = noIo ? ' – der Code nutzt io.… (Pin-Tabelle), dieses Gerät hat aber keine. Im Reiter „E/A“ die Pins eintragen (Namen wie im Code)' : '';
+      if (noIo) ctx.log(`HINWEIS: D${hint.slice(4)}`);
       await updateState(device, (s) => (s.lastBuild = { id: '', at: Date.now(), ok: false, version: String(def.defines?.FW_VERSION ?? '') || undefined }));
-      const err = new Error(`Build fehlgeschlagen nach ${secs} s${diags.filter((d) => d.severity === 'error').length ? ` (${diags.filter((d) => d.severity === 'error').length} Fehler)` : ''}`);
+      const err = new Error(`Build fehlgeschlagen nach ${secs} s${diags.filter((d) => d.severity === 'error').length ? ` (${diags.filter((d) => d.severity === 'error').length} Fehler)` : ''}${hint}`);
       ctx.job.result = { diags };
       throw Object.assign(err, { diags });
     }
