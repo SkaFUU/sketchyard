@@ -175,9 +175,32 @@ async function commands() {
   await cmd('lock', 'schloss', 'command_topic', 'UNLOCK', 'state_topic', 'UNLOCKED');
   await cmd('lock', 'schloss', 'command_topic', 'LOCK', 'state_topic', 'LOCKED');
   await cmd('cover', 'rollladen', 'set_position_topic', '40', 'position_topic', '40');
+  if (find('cover', 'rollladen')?.p.tilt_command_topic) await cmd('cover', 'rollladen', 'tilt_command_topic', '30', 'tilt_status_topic', '30');
   await cmd('button', 'taster', 'command_topic', 'PRESS', null, 'Taster');
   await cmd('scene', 'szene', 'command_topic', 'ON', null, 'Szene');
   // Ereignis/Auslöser kommen vom Gerät (alle 2 min) – nur Discovery geprüft
+  await buttonEvents();
+}
+
+/** Standard-Tastenereignisse (HA 2026.12): Alles-Demo drückt jede Minute doppelt (s 10) und hält (s 30). */
+async function buttonEvents() {
+  const cfg = find('event', 'wandtaster');
+  if (!cfg) return;
+  const types = (cfg.p.event_types as string[]) ?? [];
+  const std = ['press_start', 'press_end', 'long_press_start', 'long_press_end', 'single_press', 'multi_press'];
+  cfg.p.device_class === 'button' && std.every((t) => types.includes(t))
+    ? ok(`event/wandtaster: device_class button, Typen ${types.join(', ')}`)
+    : bad(`event/wandtaster: device_class ${cfg.p.device_class}, Typen ${types.join(', ')}`);
+  const st = exp(cfg, 'state_topic')!;
+  const t0 = Date.now();
+  console.log('  · warte auf Doppeldruck und Halten (bis 65 s) …');
+  const evs = () => seen.filter((s) => s.at >= t0 && s.t === st).map((s) => JSON.parse(s.v) as { event_type: string; press_count?: number });
+  const seq = () => evs().map((e) => e.event_type + (e.press_count ? `:${e.press_count}` : '')).join(',');
+  const dbl = 'press_start,press_end,press_start,press_end,multi_press:2';
+  const hold = 'press_start,long_press_start,long_press_end';
+  await waitFor(() => seq().includes(dbl) && seq().includes(hold), 65000);
+  seq().includes(dbl) ? ok(`Doppeldruck: ${dbl}`) : bad(`Doppeldruck nicht erkannt: ${seq()}`);
+  seq().includes(hold) ? ok(`Halten: ${hold}`) : bad(`Halten nicht erkannt: ${seq()}`);
 }
 
 async function restart() {

@@ -913,17 +913,41 @@ protected:
   }
 };
 
-/** Rollladen, Tor, Dach. Zustand + optional Position 0…100. */
+/** Rollladen, Tor, Dach. Zustand + optional Position 0…100 + optional Neigung (Lamellen). */
 class HaCover : public HaCommandEntity {
 public:
   enum State : uint8_t { Unknown = 0, Open, Opening, Closed, Closing, Stopped };
-  enum Command : uint8_t { CmdOpen, CmdClose, CmdStop };
+  /** CmdStopTilt: HA „Neigung stoppen“ (nur mit enableTilt) */
+  enum Command : uint8_t { CmdOpen, CmdClose, CmdStop, CmdStopTilt };
   typedef void (*Callback)(Command cmd, HaCover* sender);
   typedef void (*PositionCb)(int16_t position, HaCover* sender);
+  typedef void (*TiltCb)(int16_t tilt, HaCover* sender);
   /** position: Position melden/einstellen können */
   HaCover(const char* key, bool position = false) : HaCommandEntity(key, "cover"), pos_(position) {}
   void onCommand(Callback cb) { cb_ = cb; }
   void onPositionCommand(PositionCb cb) { posCb_ = cb; }
+  /** Neigung (Lamellen, Lamellendach): Wert tiltMin…tiltMax (Standard 0…100, HA zeigt 0…100 %).
+   *  HA sendet „Neigung öffnen“ = tiltMax, „schließen“ = tiltMin, Schieber = Zwischenwerte. */
+  void enableTilt(int16_t tiltMin = 0, int16_t tiltMax = 100) {
+    tilt_on_ = true;
+    tmin_ = tiltMin;
+    tmax_ = tiltMax;
+  }
+  /** Optional: Winkel der Lamellen bei tiltMin/tiltMax in Grad (−90…90) – HA berechnet daraus,
+   *  welche Stellung „offen“ (0°) und welche „zu“ ist (HA 2026.12). */
+  void setTiltAngles(int8_t startAngle, int8_t endAngle) {
+    a0_ = startAngle;
+    a1_ = endAngle;
+    angles_ = true;
+  }
+  void onTiltCommand(TiltCb cb) { tiltCb_ = cb; }
+  bool setTilt(int16_t t, bool force = false) {
+    if (t == tilt_ && !force && has(F_HASVAL)) return true;
+    tilt_ = t;
+    return changed();
+  }
+  void setCurrentTilt(int16_t t) { tilt_ = t; }
+  int16_t getCurrentTilt() const { return tilt_; }
   bool setState(State s, bool force = false) {
     if (s == st_ && !force && has(F_HASVAL)) return true;
     st_ = s;
@@ -946,8 +970,12 @@ protected:
   State st_ = Unknown;
   int16_t position_ = -1;
   bool pos_;
+  bool tilt_on_ = false, angles_ = false;
+  int16_t tilt_ = INT16_MIN, tmin_ = 0, tmax_ = 100;  // INT16_MIN = noch unbekannt
+  int8_t a0_ = 0, a1_ = 0;
   Callback cb_ = nullptr;
   PositionCb posCb_ = nullptr;
+  TiltCb tiltCb_ = nullptr;
   void config(sy::HaOut& o) override {
     o.kt("state_topic", 's', "st");
     o.kt("command_topic", 'c', "st");
@@ -955,12 +983,23 @@ protected:
       o.kt("position_topic", 's', "pos");
       o.kt("set_position_topic", 'c', "pos");
     }
+    if (tilt_on_) {
+      o.kt("tilt_status_topic", 's', "tilt");
+      o.kt("tilt_command_topic", 'c', "tilt");
+      if (tmin_ != 0) o.ki("tilt_min", tmin_);
+      if (tmax_ != 100) o.ki("tilt_max", tmax_);
+      if (angles_) {
+        o.ki("tilt_start_angle", a0_);
+        o.ki("tilt_end_angle", a1_);
+      }
+    }
     common(o);
   }
   void states() override {
     static const char* const S[] = {"None", "open", "opening", "closed", "closing", "stopped"};
     if (st_ != Unknown) pub("st", S[st_]);
     if (pos_ && position_ >= 0) pubNum("pos", position_, 0);
+    if (tilt_on_ && tilt_ != INT16_MIN) pubNum("tilt", tilt_, 0);
   }
   void command(const char* what, const char* p, bool restore) override {
     if (restore) return;
@@ -972,6 +1011,15 @@ protected:
       beforeCb();
       if (posCb_) posCb_(v, this);
       if (takeCmd()) setPosition(v);
+    } else if (!strcmp(what, "tilt") && tilt_on_) {
+      if (!strcmp(p, "stop")) {  // payload_stop_tilt (Standard „stop“)
+        if (cb_) cb_(CmdStopTilt, this);
+        return;
+      }
+      int16_t v = (int16_t)atoi(p);
+      beforeCb();
+      if (tiltCb_) tiltCb_(v, this);
+      if (takeCmd()) setTilt(v);
     }
   }
 };
@@ -1222,10 +1270,14 @@ class HaEvent : public HaEntity {
 public:
   explicit HaEvent(const char* key) : HaEntity(key, "event") { flag(F_NORETAIN, true); }
   void setEventTypes(const char* semi) { types_ = semi; }
-  bool trigger(const char* type) {
+  /** pressCount > 0: zusätzlich Attribut press_count (für "multi_press", HA-Standard). */
+  bool trigger(const char* type, uint8_t pressCount = 0) {
     if (!sy::Ha::get().ready()) return false;
-    char b[64];
-    snprintf(b, sizeof(b), "{\"event_type\":\"%s\"}", type);
+    char b[80];
+    if (pressCount)
+      snprintf(b, sizeof(b), "{\"event_type\":\"%s\",\"press_count\":%u}", type, (unsigned)pressCount);
+    else
+      snprintf(b, sizeof(b), "{\"event_type\":\"%s\"}", type);
     return pub("ev", b);
   }
 
@@ -1235,6 +1287,81 @@ protected:
   void config(sy::HaOut& o) override {
     o.kt("state_topic", 's', "ev");
     o.list("event_types", types_);
+  }
+};
+
+/** Taster mit den Standard-Ereignissen von Home Assistant (ab 2026.12: Auslöser „Taste gedrückt“
+ *  inkl. Doppel-/Dreifachdruck, „Taste gehalten“ mit Wiederholung, „Halten beendet“).
+ *  In jedem loop() den Tasterzustand übergeben – Entprellen und Erkennen macht die Klasse:
+ *    HaButtonEvent taster("taster");            // im setup(): taster.setName("Taster");
+ *    void loop() { node.loop(); taster.update(digitalRead(PIN) == LOW); }
+ *  Gesendet (event_type): press_start / press_end (Taste runter / wieder los, kurz),
+ *  long_press_start / long_press_end (lang gedrückt / losgelassen), danach die Auswertung
+ *  single_press (genau 1 kurzer Druck) oder multi_press mit press_count 2…n.
+ *  Wiederholung beim Halten macht HA selbst (Intervall im Auslöser), nicht das Gerät. */
+class HaButtonEvent : public HaEvent {
+public:
+  explicit HaButtonEvent(const char* key) : HaEvent(key) {
+    setDeviceClass("button");
+    syncTypes();
+  }
+  /** Ab dieser Dauer gilt ein Druck als lang (Standard 500 ms). */
+  void setLongPressTime(uint16_t ms) { longMs_ = ms; }
+  /** So lange nach dem Loslassen auf einen weiteren Druck warten (Standard 400 ms). */
+  void setMultiPressWindow(uint16_t ms) { multiMs_ = ms; }
+  /** Höchstens so viele Drücke zählen (Standard 4 = bis Vierfachdruck; 1 = kein Mehrfachdruck,
+   *  dann kommt single_press sofort beim Loslassen). */
+  void setMaxPresses(uint8_t n) {
+    maxPresses_ = n ? n : 1;
+    syncTypes();
+  }
+  void setDebounce(uint8_t ms) { debMs_ = ms; }
+  /** Zustand des Tasters (true = gedrückt), in jedem loop() aufrufen. */
+  void update(bool pressed) {
+    uint32_t now = millis();
+    if (pressed != raw_) {
+      raw_ = pressed;
+      rawAt_ = now;
+    }
+    if (raw_ != down_ && now - rawAt_ >= debMs_) {
+      down_ = raw_;
+      if (down_) {
+        downAt_ = now;
+        long_ = false;
+        trigger("press_start");
+      } else if (long_) {
+        trigger("long_press_end");
+      } else {
+        trigger("press_end");
+        upAt_ = now;
+        if (++count_ >= maxPresses_) gesture();
+      }
+    }
+    if (down_ && !long_ && now - downAt_ >= longMs_) {
+      long_ = true;
+      if (count_) gesture();  // vorher kurz gedrückt → diese Serie ist fertig
+      trigger("long_press_start");
+    }
+    if (!down_ && count_ && now - upAt_ >= multiMs_) gesture();
+  }
+  bool isPressed() const { return down_; }
+
+protected:
+  uint16_t longMs_ = 500, multiMs_ = 400;
+  uint8_t debMs_ = 30, maxPresses_ = 4, count_ = 0;
+  bool raw_ = false, down_ = false, long_ = false;
+  uint32_t rawAt_ = 0, downAt_ = 0, upAt_ = 0;
+  void gesture() {
+    if (count_ == 1)
+      trigger("single_press");
+    else
+      trigger("multi_press", count_);
+    count_ = 0;
+  }
+  void syncTypes() {
+    // Nur Typen melden, deren Bedeutung immer stimmt (HA-Regel); multi_press nur mit single_press
+    setEventTypes(maxPresses_ > 1 ? "press_start;press_end;long_press_start;long_press_end;single_press;multi_press"
+                                  : "press_start;press_end;long_press_start;long_press_end;single_press");
   }
 };
 

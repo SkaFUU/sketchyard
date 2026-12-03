@@ -49,6 +49,8 @@ automatisch.
 | `HADeviceTrigger t(HADeviceTrigger::ButtonShortPressType, "btn1")` | `HaDeviceTrigger t("btn1_kurz", "button_short_press", "btn1")` |
 | `HATagScanner` + `tagScanned(id)` | `HaTagScanner` + `tag(id)` |
 | – | `HaText` (Texteingabe), `HaEvent` (Ereignis-Entität) |
+| – | `HaButtonEvent` (Taster: HA-Auslöser „Taste gedrückt“ inkl. Doppeldruck, „gehalten“, „Halten beendet“ ab HA 2026.12; im `loop()` `taster.update(digitalRead(PIN) == LOW)`) |
+| – | `HaCover`: Neigung mit `enableTilt()`, `setTilt()`, `onTiltCommand()`, optional `setTiltAngles(start, ende)` |
 | `setName`, `setIcon`, `setDeviceClass`, `setUnitOfMeasurement`, `setStateClass`, `setExpireAfter`, `setForceUpdate`, `setRetain`, `setOptimistic`, `setCurrentState`/`setCurrentValue`, `setState(x, force)` | gleich |
 | `setObjectId("x")` | gleich (wird zu `default_entity_id`) |
 | `setJsonAttributes(…)` (nur manche Typen) | `setJsonAttributes(…)` bei allen |

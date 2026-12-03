@@ -63,9 +63,9 @@ void loop() {
 ```
 
 Types: `HaSensor` (number or text), `HaBinarySensor`, `HaSwitch`, `HaButton`, `HaNumber`,
-`HaSelect`, `HaText`, `HaLight` (brightness, colour temperature, RGB), `HaCover` (position),
-`HaFan` (speed, oscillation), `HaClimate`, `HaLock`, `HaScene`, `HaEvent`, `HaDeviceTrigger`,
-`HaTagScanner`. Every entity: name, icon, device class, unit, state class, precision, entity
+`HaSelect`, `HaText`, `HaLight` (brightness, colour temperature, RGB), `HaCover` (position,
+tilt with optional slat angles), `HaFan` (speed, oscillation), `HaClimate`, `HaLock`, `HaScene`,
+`HaEvent`, `HaButtonEvent`, `HaDeviceTrigger`, `HaTagScanner`. Every entity: name, icon, device class, unit, state class, precision, entity
 category, enabled by default, expire after, JSON attributes, retain, force interval, own
 availability, free `unique_id`/entity id, sub-devices (`HaDevice` + `setDevice`, `via_device`).
 
@@ -78,6 +78,25 @@ availability, free `unique_id`/entity id, sub-devices (`HaDevice` + `setDevice`,
 - Without the other blocks, on any board with a network `Client` (e.g. Mega + Ethernet):
   `#include <SketchyardHA.h>`, `SketchyardHA ha(ethClient, "id", "Name"); ha.begin(ip, user, pass);
   ha.loop();`
+
+**Push buttons (HA 2026.12 button triggers):** `HaButtonEvent` sends Home Assistant's standard
+button events, so the triggers *Button pressed* (also double/triple/quadruple press), *Button held*
+(repeating) and *Button hold ended* work without templates. Pass the button state in every loop,
+debouncing and detection are built in:
+
+```cpp
+HaButtonEvent button("button");                 // setup(): button.setName("Button");
+void loop() { node.loop(); button.update(digitalRead(PIN) == LOW); }
+```
+
+Events: `press_start` / `press_end` (down / up after a short press), `long_press_start` /
+`long_press_end` (held ≥ 500 ms / released), then `single_press` or `multi_press` with
+`press_count`. Adjust with `setLongPressTime()`, `setMultiPressWindow()` (400 ms),
+`setMaxPresses()` (4; 1 = no multi press, `single_press` right on release), `setDebounce()`.
+
+**Tilt:** `cover.enableTilt()` (0…100, or `enableTilt(min, max)`), `setTilt()`, `onTiltCommand()`;
+optional `setTiltAngles(start, end)` in degrees so HA knows which position is open.
+HA's *stop tilt* arrives as `CmdStopTilt` in `onCommand()`.
 
 Example with one entity of every type: `examples/AllesDemo`.
 

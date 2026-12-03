@@ -20,6 +20,7 @@ HaClimate heizung("heizung");
 HaLock schloss("schloss", true);
 HaScene szene("szene");
 HaEvent ereignis("ereignis");
+HaButtonEvent wandtaster("wandtaster");  // HA-Auslöser „Taste gedrückt/gehalten“ (ab HA 2026.12)
 HaDeviceTrigger ausloeser("ausloeser", "button_short_press", "button_1");
 HaTagScanner leser("leser");
 
@@ -82,6 +83,9 @@ void setup() {
   });
   rollladen.setCurrentState(HaCover::Closed);
   rollladen.setCurrentPosition(0);
+  rollladen.enableTilt();  // Lamellen-Neigung 0…100
+  rollladen.onTiltCommand([](int16_t t, HaCover*) { node.log(SyLevel::Info, "Neigung %d", t); });
+  rollladen.setCurrentTilt(50);
 
   luefter.setName("Lüfter");
   luefter.setSpeedRangeMax(3);
@@ -105,11 +109,16 @@ void setup() {
   ereignis.setName("Ereignis");
   ereignis.setEventTypes("kurz;lang");
 
+  wandtaster.setName("Wandtaster");  // echter Taster: im loop() wandtaster.update(digitalRead(PIN) == LOW)
+
   leser.setName("Leser");
 }
 
 void loop() {
   node.loop();
+  // Simulierter Wandtaster: jede Minute ab Sekunde 10 Doppeldruck, ab Sekunde 30 eine Sekunde halten
+  uint32_t s = millis() % 60000;
+  wandtaster.update((s >= 10000 && s < 10150) || (s >= 10300 && s < 10450) || (s >= 30000 && s < 31000));
   static uint32_t t = 0;
   if (millis() - t < 2000) return;
   t = millis();
