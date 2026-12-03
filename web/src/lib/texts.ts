@@ -17,6 +17,7 @@ export const ioText = {
   saved: 'Pin-Tabelle gespeichert',
   savedIssues: (n: number) => `Gespeichert – ${n} Fehler, siehe rote Hinweise`,
   savedLibs: (l: string[]) => `Gespeichert – Bibliotheken eingetragen: ${l.join(', ')}`,
+  savedLibsRemoved: (l: string[]) => `Gespeichert – nicht mehr gebrauchte Bibliotheken ausgetragen: ${l.join(', ')}`,
   pinMissing: (name: string) => `${name}: Pin fehlt`,
   sensorGroup: 'Sensoren',
   sensorWiring: {
@@ -44,11 +45,12 @@ export const ioText = {
     pwm: 'PWM',
     analog: 'Analog',
     pulse: 'Impuls',
-    ds18b20: 'DS18B20 Temperatur',
-    dht22: 'DHT22 Temp./Feuchte',
-    bme280: 'BME280 Temp./Feuchte/Druck',
-    bmp280: 'BMP280 Temp./Druck',
-    sht3x: 'SHT3x Temp./Feuchte',
+    // kurz, damit die Auswahl nicht abschneidet – was sie messen, steht im Hinweis (typeHelp)
+    ds18b20: 'DS18B20',
+    dht22: 'DHT22',
+    bme280: 'BME280',
+    bmp280: 'BMP280',
+    sht3x: 'SHT3x',
   } as Record<string, string>,
   typeHelp: {
     input: 'Kontakt, Schalter, Sensor mit Schaltausgang – entprellt, mit Flanken',

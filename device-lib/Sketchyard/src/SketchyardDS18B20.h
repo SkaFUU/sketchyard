@@ -42,7 +42,8 @@ public:
       have_ = fixed_ = true;
     }
   }
-  void begin() override { bus_ = sy::owBus(pin_); }
+  // Bus-Suche erst bei der ersten Messung (nach den Ruhepegeln aller Ausgänge, wie bei I2C)
+  void begin() override {}
   /** ROM-Adresse als Text ("28FF64...") – zum Eintragen als feste Adresse. Leer, solange nicht gefunden. */
   void romText(char* b, size_t n) const {
     if (n == 0) return;
@@ -75,7 +76,7 @@ protected:
     return false;
   }
   int8_t measure(uint32_t now, bool first) override {
-    if (!bus_) return -1;
+    if (!bus_ && !(bus_ = sy::owBus(pin_))) return -1;
     if (first) {
       if (!have_ && !(have_ = find())) return -1;
       if (!bus_->requestTemperaturesByAddress(addr_)) {

@@ -139,7 +139,12 @@
         r.pin = bus.pin;
         r.pin2 = bus.pin2;
       } else if (r.pin2 === undefined) r.pin2 = freePin(t, r.pin) ?? undefined;
-      if (r.address !== undefined && !I2C_ADDR[t].includes(r.address)) delete r.address;
+      // freie Adresse am selben Bus vorschlagen
+      const taken = rows.filter((x) => x !== r && I2C.includes(x.type) && x.pin === r.pin && x.pin2 === r.pin2).map((x) => x.address ?? I2C_ADDR[x.type][0]);
+      const cur = r.address !== undefined && I2C_ADDR[t].includes(r.address) ? r.address : I2C_ADDR[t][0];
+      const free = taken.includes(cur) ? I2C_ADDR[t].find((a) => !taken.includes(a)) : cur;
+      if (free === undefined || free === I2C_ADDR[t][0]) delete r.address;
+      else r.address = free;
     } else {
       delete r.pin2;
       delete r.address;
@@ -165,10 +170,10 @@
   async function save() {
     const bad = rows.find((r) => r.pin === null);
     if (bad) return toast(T.pinMissing(bad.name || '?'), true);
-    const r = await tryDo(() => put<{ issues: IoIssue[]; addedLibs?: string[] }>(`api/devices/${enc(device)}/io`, { io: cleaned() }));
+    const r = await tryDo(() => put<{ issues: IoIssue[]; addedLibs?: string[]; removedLibs?: string[] }>(`api/devices/${enc(device)}/io`, { io: cleaned() }));
     if (!r) return;
     const errs = r.issues.filter((i) => i.level === 'error').length;
-    toast(errs ? T.savedIssues(errs) : r.addedLibs?.length ? T.savedLibs(r.addedLibs) : T.saved, !!errs);
+    toast(errs ? T.savedIssues(errs) : r.addedLibs?.length ? T.savedLibs(r.addedLibs) : r.removedLibs?.length ? T.savedLibsRemoved(r.removedLibs) : T.saved, !!errs);
     await onchanged();
     await load();
   }
@@ -413,8 +418,9 @@
     gap: 6px;
     min-width: 0;
   }
+  /* SDA/SCL untereinander, damit die Pinnummer nie abgeschnitten wird (Handy) */
   .line .pin.two {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .line .ha {
     grid-area: ha;

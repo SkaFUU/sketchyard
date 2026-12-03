@@ -665,6 +665,9 @@ public:
       else if (sy::keepFlashGet(tag_, v)) from_ = 2;
       if (from_) base_ = v;
       ramVal_ = flashVal_ = base_;
+      // aus dem RAM: im Flash kann ein älterer Stand stehen → beim ersten Zyklus einmal sichern
+      if (from_ == 1) flashVal_ = sy::keepFlashGet(tag_, v) ? v : ~base_;
+      flashDue_ = flashVal_ != base_;
       flashAt_ = millis();
     }
 #endif
@@ -677,7 +680,8 @@ public:
   }
   void save() override { keepNow(true); }
   void update(uint32_t now) override {
-    keepNow(saveMs_ && now - flashAt_ >= saveMs_);
+    keepNow(flashDue_ || (saveMs_ && now - flashAt_ >= saveMs_));
+    flashDue_ = false;
 #if SY_HA
     if (!sens_) return;
     uint32_t c = count();
@@ -707,6 +711,7 @@ protected:
   volatile bool seen_ = false;
   uint32_t tag_ = 0, saveMs_ = 0, ramVal_ = 0, flashVal_ = 0, flashAt_ = 0;
   uint8_t from_ = 0;
+  bool flashDue_ = false;
   /** RAM bei jeder Änderung, Flash nur wenn flash=true und geändert. */
   void keepNow(bool flash) {
 #if SY_KEEP

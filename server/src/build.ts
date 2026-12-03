@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { KEEP_FIRMWARE, P } from './config.js';
@@ -64,6 +65,22 @@ async function mirror(src: string, dst: string, keep: Set<string>) {
   for (const e of await fsp.readdir(dst, { withFileTypes: true })) {
     if (!seen.has(e.name) && !keep.has(e.name)) await fsp.rm(path.join(dst, e.name), { recursive: true, force: true });
   }
+}
+
+/** 32-Bit-Kennung aus den Projektdateien (ohne erzeugte) und weiteren Angaben. */
+async function firmwareId(sketch: string, parts: string[]): Promise<number> {
+  const h = createHash('sha256');
+  for (const p of parts) h.update(p).update('\0');
+  const walk = async (d: string, rel: string) => {
+    for (const e of (await fsp.readdir(d, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!rel && ['sketch.yaml', 'sketchyard_config.h', 'sketchyard_io.h'].includes(e.name)) continue;
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) await walk(f, `${rel}${e.name}/`);
+      else if (e.isFile()) h.update(`${rel}${e.name}\0`).update(await fsp.readFile(f));
+    }
+  };
+  await walk(sketch, '');
+  return parseInt(h.digest('hex').slice(0, 8), 16);
 }
 
 function cString(v: string) {
@@ -144,6 +161,9 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
     ctx?.log(`Pin-Tabelle: Sensor-Bibliotheken ergänzt (nur für diesen Build, beim Speichern der Tabelle werden sie eingetragen): ${ioMiss.join(', ')}`);
   }
   const libs = await resolveLibs(libDef, ctx);
+  // Impulszähler: Kennung der Firmware für den Reset-festen RAM (nach einem Update gilt der Flash).
+  // Fester Hash über alles, was die Firmware bestimmt – gleiche Quellen = gleiche Kennung, kein Neubau.
+  if ((def.io ?? []).some((i) => i.type === 'pulse' && i.keep !== false)) extra.SY_FW_ID = await firmwareId(sketch, [def.board.core, fqbnFull(def), io.header, JSON.stringify(defines), JSON.stringify(extra), ...libs.map((l) => l.line)]);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
   await writeIfChanged(path.join(sketch, 'sketchyard_io.h'), io.header || '// Keine Pin-Tabelle\n#pragma once\n');
   await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }, !!io.header));

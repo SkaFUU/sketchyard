@@ -2,7 +2,8 @@
 // Werte, die Neustart, Absturz, OTA und Stromausfall überleben (z. B. Zählerstände).
 //  1. RAM, der einen Reset übersteht: ESP32 RTC_NOINIT, ESP8266 RTC-User-Speicher (Block 68–91,
 //     64–67 nutzt platform.h), RP2040/RP2350 .uninitialized_data. Gilt nach jedem Reset ohne
-//     Stromausfall – aber nur, solange es dieselbe Firmware ist (Prüfsumme).
+//     Stromausfall und nur für dieselbe Firmware: die Prüfsumme enthält Schlüssel, Wert und die
+//     Firmware-Kennung SY_FW_ID (zufälliger Inhalt nach dem Einschalten oder ein Update → Flash).
 //  2. Flash: ESP32 NVS (Preferences, Namensraum "sy"), ESP8266/RP2040 LittleFS-Datei /sy/<id>.
 //     LittleFS wird NIE formatiert – fehlt das Dateisystem, gibt es nur Stufe 1.
 // Schlüssel: Hash des Namens. Höchstens KEEP_SLOTS Werte.
@@ -28,7 +29,13 @@ struct KeepSlot {
   uint32_t val;
   uint32_t chk;  // ~(tag ^ val ^ Magic)
 };
-static constexpr uint32_t KEEP_MAGIC = 0x4B45u;  // "KE"
+// Kennung der Firmware (die App setzt SY_FW_ID je Build): RAM-Werte einer anderen Firmware gelten
+// nicht – nach einem Update kommt der Stand aus dem Flash (dort vor dem OTA-Update gesichert).
+#ifdef SY_FW_ID
+static constexpr uint32_t KEEP_MAGIC = 0x4B45u ^ (uint32_t)(SY_FW_ID);
+#else
+static constexpr uint32_t KEEP_MAGIC = 0x4B45u;
+#endif
 
 inline uint32_t keepHash(const char* s) {
   uint32_t h = 2166136261u;  // FNV-1a

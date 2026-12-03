@@ -41,6 +41,33 @@ export function missingIoLibs(def: DeviceDef, items: IoItem[] = def.io ?? []): s
   return ioLibs(items).filter((l) => !have.has(l.slice(0, l.lastIndexOf('@'))));
 }
 
+/** Haupt-Header der Sensor-Bibliotheken – bindet der eigene Code einen ein, bleibt sie stehen. */
+const LIB_HEADER: Record<string, string> = {
+  OneWire: 'OneWire.h',
+  DallasTemperature: 'DallasTemperature.h',
+  'DHT sensor library': 'DHT.h',
+  'Adafruit Unified Sensor': 'Adafruit_Sensor.h',
+  'Adafruit BME280 Library': 'Adafruit_BME280.h',
+  'Adafruit BMP280 Library': 'Adafruit_BMP280.h',
+  'Adafruit SHT31 Library': 'Adafruit_SHT31.h',
+  'Adafruit BusIO': 'Adafruit_I2CDevice.h',
+};
+
+/**
+ * Sensor-Bibliotheken, die nach dem Ändern der Tabelle niemand mehr braucht: nur genau die von der
+ * Tabelle eingetragene Version, und nur wenn der eigene Code den Header nicht einbindet.
+ */
+export async function unusedIoLibs(def: DeviceDef, oldItems: IoItem[], newItems: IoItem[]): Promise<string[]> {
+  const still = new Set(ioLibs(newItems));
+  const cand = ioLibs(oldItems).filter((l) => !still.has(l) && (def.libraries ?? []).includes(l));
+  if (!cand.length) return [];
+  const code = (await projectSources(def.project)).join('\n');
+  return cand.filter((l) => {
+    const h = LIB_HEADER[l.slice(0, l.lastIndexOf('@'))];
+    return !h || !new RegExp(`#\\s*include\\s*[<"]${h.replace('.', '\\.')}[>"]`).test(code);
+  });
+}
+
 /** Pins des Boards (null = keine Pin-Daten für diesen Chip). Lädt bei Bedarf boards.txt des Cores. */
 export async function devicePins(def: DeviceDef, ctx?: Ctx): Promise<{ chip: string; board: BoardPins | null }> {
   await ensureCoreDefs(def.board.core, ctx);

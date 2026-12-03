@@ -20,7 +20,7 @@ import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
 import { blocksSupported, bundledVersion, defaultBlocks, hasBlocks } from './blocks.js';
-import { devicePins, ioIssues, missingIoLibs } from './iotable.js';
+import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
 import type { IoItem } from './io.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -422,13 +422,15 @@ app.put<{ Params: { name: string }; Body: { io: IoItem[] } }>('/api/devices/:nam
   // Sensoren: ihre Bibliotheken in fester Version ins Gerät eintragen (stehen dann unter Bibliotheken)
   const before = await store.loadDevice(req.params.name);
   const addLibs = missingIoLibs(before, clean);
+  // Sensorzeile entfernt: ihre (von der Tabelle eingetragenen) Bibliotheken wieder austragen
+  const dropLibs = await unusedIoLibs(before, before.io ?? [], clean);
   const def = await store.patchDevice(req.params.name, (doc) => {
     if (!clean.length) doc.deleteIn(['io']);
     else doc.setIn(['io'], doc.createNode(clean, { flow: false }));
-    if (addLibs.length) doc.setIn(['libraries'], doc.createNode([...(before.libraries ?? []), ...addLibs]));
+    if (addLibs.length || dropLibs.length) doc.setIn(['libraries'], doc.createNode([...(before.libraries ?? []).filter((l) => !(typeof l === 'string' && dropLibs.includes(l))), ...addLibs]));
   });
   void publishAll();
-  return { ok: true, issues: await ioIssues(def), addedLibs: addLibs };
+  return { ok: true, issues: await ioIssues(def), addedLibs: addLibs, removedLibs: dropLibs };
 });
 
 app.delete<{ Params: { name: string }; Body: { confirm?: string } }>('/api/devices/:name', async (req) => {
