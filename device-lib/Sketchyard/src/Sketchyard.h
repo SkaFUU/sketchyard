@@ -86,6 +86,7 @@
 #if SY_HA
 #include "sy/ha.h"
 #endif
+#include "SketchyardPLC.h"  // plc::TON, TOF, TP, R_TRIG, F_TRIG, SR, RS
 #include <stdarg.h>
 
 /** Stelle im eigenen Code merken – nach einem Watchdog-Reset zeigt der Reset-Grund sie an.

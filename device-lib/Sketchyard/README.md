@@ -108,4 +108,32 @@ Rules: include `Sketchyard.h` only in the main `.ino`; modules use `extern Sketc
 `loop()` must never block longer than the watchdog time – use `millis()`, or call `node.feed()`
 during long initialisation.
 
+## PLC blocks (`plc::`)
+
+Timers and edges like IEC 61131-3, non-blocking, for every board (`SketchyardPLC.h` alone also
+works without the other blocks). Call each block once per `loop()`; times in ms, the `millis()`
+overflow after 49 days is handled.
+
+| Block | Call | Output |
+|---|---|---|
+| `plc::TON` on-delay | `t(in, ms)` | `Q` after `in` was true for `ms` without break |
+| `plc::TOF` off-delay | `t(in, ms)` | `Q` follows `in` on at once, drops `ms` after `in` went off |
+| `plc::TP` pulse | `p(in, ms)` | rising edge → `Q` exactly `ms` long (not retriggerable) |
+| `plc::R_TRIG` / `F_TRIG` | `r(clk)` | true for one call on the rising / falling edge |
+| `plc::SR` / `plc::RS` | `sr(s1, r)` / `rs(s, r1)` | latch, set dominant / reset dominant |
+
+```cpp
+plc::TON entprellt;
+plc::TOF nachlauf;
+void loop() {
+  node.loop();
+  bool taster = entprellt(digitalRead(PIN_TASTER) == LOW, 50);
+  digitalWrite(PIN_LUEFTER, nachlauf(taster, 120000));   // fan runs 2 min after
+}
+```
+
+Fields `IN`, `PT`, `Q`, `ET` are public as in a PLC; `t(in)` uses the stored `PT`. Namespace
+`plc` so it doesn't clash with libraries that define a global `TON`; without such a library
+`using namespace plc;` is fine. Unit tests: `test/plc_test.cpp` (g++, simulated clock).
+
 License: MIT
