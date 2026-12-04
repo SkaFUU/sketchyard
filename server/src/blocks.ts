@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { P } from './config.js';
 import { getSettings, loadSecrets, Secret, type Blocks, type DeviceDef } from './store.js';
 import { ensureDir, exists, UserError } from './util.js';
-import { tr } from './i18n.js';
+import { deviceLang, tr } from './i18n.js';
 import { posixTz } from './tz.js';
 
 /*
@@ -108,14 +108,16 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
     return v === undefined || v === null ? undefined : String(v);
   };
   const out: Record<string, unknown> = { SKETCHYARD_ID: objectId(def.name) };
+  // Sprache der Texte der Bibliothek (HA-Entitätsnamen, Hotspot-Seite) = Gerätesprache der App
+  if (deviceLang() === 'de') out.SY_LANG_DE = 1;
   const n = b.network;
   if (n) {
     out.SY_NETWORK = n.type === 'wifi' ? 1 : 2;
     if (n.type === 'wifi') {
-      const ssid = val(n.ssid, 'WLAN-Name');
+      const ssid = val(n.ssid, tr('WiFi name'));
       if (!ssid) throw new UserError(tr('Network block (WiFi): WiFi name missing'));
       out.SY_WIFI_SSID = ssid;
-      out.SY_WIFI_PASSWORD = val(n.password, 'WLAN-Passwort') ?? '';
+      out.SY_WIFI_PASSWORD = val(n.password, tr('WiFi password')) ?? '';
       // Sendeleistung begrenzen (dBm): hilft bei Boards mit schlecht angepasster Antenne (ESP32-C3 SuperMini)
       if (n.tx_power !== undefined && n.tx_power !== null) {
         const p = Number(n.tx_power);
@@ -130,7 +132,7 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
         if (!Number.isFinite(after) || after < 1 || after > 60) throw new UserError(tr('Network block: hotspot after 1 to 60 minutes without WiFi'));
         if (n.hotspot.password !== undefined && !(n.hotspot.password instanceof Secret))
           throw new UserError(tr('Network block: please give the hotspot password as !secret (e.g. !secret ap_password), not as plain text in the device file'));
-        const pw = val(n.hotspot.password, 'Hotspot-Passwort');
+        const pw = val(n.hotspot.password, tr('Hotspot password'));
         if (!pw) throw new UserError(tr('Network block: the hotspot needs a password (secret ap_password, at least 8 characters) – an open hotspot is not intended'));
         if (pw.length < 8 || pw.length > 63) throw new UserError(tr('Network block: hotspot password must have 8 to 63 characters'));
         out.SY_AP_AFTER_S = Math.round(after * 60);

@@ -371,5 +371,8 @@ const de: Record<string, string> = {
   "No sketch found in the ZIP (folder with a .ino of the same name)": "Kein Sketch im ZIP gefunden (Ordner mit gleichnamiger .ino)",
   "Upload no longer there – please upload again": "Upload nicht mehr vorhanden – bitte erneut hochladen",
   "USB flash {device}": "USB-Flash {device}",
+  "WiFi name": "WLAN-Name",
+  "WiFi password": "WLAN-Passwort",
+  "Hotspot password": "Hotspot-Passwort",
 };
 export default de;

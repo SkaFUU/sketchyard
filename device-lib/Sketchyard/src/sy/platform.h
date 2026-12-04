@@ -5,6 +5,14 @@
 // ESP32: RTC_NOINIT-Variable (überlebt Resets, nicht Power-on).
 #include <Arduino.h>
 
+// Sprache der Texte, die der Anwender sieht (HA-Entitätsnamen der Bibliothek, Hotspot-Seite):
+// Englisch, mit -DSY_LANG_DE Deutsch (die App setzt das nach ihrer Gerätesprache). Logs immer Englisch.
+#if defined(SY_LANG_DE)
+#define SY_T(en, de) de
+#else
+#define SY_T(en, de) en
+#endif
+
 #if defined(ARDUINO_ARCH_RP2040)
 #include <hardware/structs/watchdog.h>
 #elif defined(ESP8266)
@@ -17,7 +25,7 @@ extern "C" {
 #include <esp_attr.h>
 #include <esp_ota_ops.h>
 #else
-#error "Sketchyard: Board wird nicht unterstützt (RP2040/RP2350, ESP32, ESP8266)"
+#error "Sketchyard: board not supported (RP2040/RP2350, ESP32, ESP8266)"
 #endif
 
 namespace sy {
@@ -156,14 +164,15 @@ inline Reset resetReason() {
 
 inline const char* resetText(Reset r) {
   switch (r) {
-    case Reset::PowerOn: return "Einschalten";
-    case Reset::Watchdog: return "Watchdog";
-    case Reset::Crash: return "Absturz";
-    case Reset::Software: return "Neustart";
-    case Reset::Pin: return "Reset-Taste";
-    case Reset::Brownout: return "Unterspannung";
-    case Reset::Usb: return "USB (Flashen/Monitor)";
-    default: return "anderer";
+    // Werte für Log/Status (Englisch; die App übersetzt sie)
+    case Reset::PowerOn: return "power on";
+    case Reset::Watchdog: return "watchdog";
+    case Reset::Crash: return "crash";
+    case Reset::Software: return "restart";
+    case Reset::Pin: return "reset button";
+    case Reset::Brownout: return "brownout";
+    case Reset::Usb: return "USB (flash/monitor)";
+    default: return "other";
   }
 }
 

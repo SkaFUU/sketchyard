@@ -74,7 +74,7 @@
 #define SY_MQTT_PORT 1883
 #endif
 #if (SY_STATUS || SY_LOGS || SY_HA) && !defined(SY_MQTT_HOST)
-#error "Sketchyard status/logs/ha: SY_MQTT_HOST fehlt – in den Einstellungen den Broker für Geräte eintragen"
+#error "Sketchyard status/logs/ha: SY_MQTT_HOST missing – enter the broker for devices in the settings"
 #endif
 #define SY_MQTT (SY_STATUS || SY_LOGS || SY_HA)
 
@@ -119,14 +119,14 @@ public:
     bootLogic();
     Serial.begin(115200);  // eigenes Serial.begin danach mit anderer Rate ist erlaubt
     snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
-    log(SyLevel::Info, "%s %s, Start: %s%s%s%s", SKETCHYARD_DEVICE, FW_VERSION, resetText_, lastMark_[0] ? " (zuletzt: " : "", lastMark_, lastMark_[0] ? ")" : "");
-    if (safe_) log(SyLevel::Error, "Safe-Mode: %lu Fehlstarts – nur Netzwerk, Status und OTA laufen", (unsigned long)boots_ - 1);
+    log(SyLevel::Info, "%s %s, Start: %s%s%s%s", SKETCHYARD_DEVICE, FW_VERSION, resetText_, lastMark_[0] ? " (last: " : "", lastMark_, lastMark_[0] ? ")" : "");
+    if (safe_) log(SyLevel::Error, "Safe mode: %lu failed starts – only network, status and OTA run", (unsigned long)boots_ - 1);
 #if SY_KEEP && !defined(ESP32)
     // Zählerstände (Impuls mit „behalten“): ohne Dateisystem nur im RAM – nach Update/Stromausfall weg
     if (sy::keepFsState() == 0)
-      log(SyLevel::Warn, "Zaehler nur im RAM: kein LittleFS (fehlt/fremde Daten) - nach Update/Stromausfall weg");
+      log(SyLevel::Warn, "Counters in RAM only: no LittleFS (missing/foreign data) - lost after update/power loss");
     else if (sy::keepFsState() == 2)
-      log(SyLevel::Info, "Dateisystem fuer Zaehlerstaende angelegt (Bereich war leer)");
+      log(SyLevel::Info, "File system for counter values created (area was empty)");
 #endif
     sy::wdtBegin(SY_WDT_S * 1000UL);
 #if SY_TIME
@@ -148,11 +148,11 @@ public:
 #endif
     sy::Ha::get().begin(mqtt_, SKETCHYARD_ID, avail_, SKETCHYARD_DEVICE, FW_VERSION);
 #if SY_TIME && SY_TIME_HA
-    haTimeOk_.setName("Zeit gültig");
+    haTimeOk_.setName(SY_T("Time valid", "Zeit gültig"));
     haTimeOk_.setEntityCategory(HaEntity::Diagnostic);
     haTimeOk_.setIcon("mdi:clock-check-outline");
     haTimeOk_.setCurrentState(false);
-    haTimeSync_.setName("Letzte Zeit-Synchronisation");
+    haTimeSync_.setName(SY_T("Last time sync", "Letzte Zeit-Synchronisation"));
     haTimeSync_.setEntityCategory(HaEntity::Diagnostic);
     haTimeSync_.setDeviceClass("timestamp");
 #endif
@@ -338,7 +338,7 @@ private:
     if ((p.flags & ~(uint32_t)sy::F_MASK) != sy::fwTag()) {
       p.flags = (p.flags & sy::F_OTA_DONE) | sy::F_FORCE_NORMAL;
       p.mark = 0;
-      strncpy(resetText_, "neue Firmware", sizeof(resetText_) - 1);
+      strncpy(resetText_, "new firmware", sizeof(resetText_) - 1);
     }
     // letzte Stelle (nur wenn Adresse und Prüfsumme passen → gleiche Firmware)
     if (p.mark && sy::plausibleAddr(p.mark) && !(p.flags & sy::F_OTA_DONE)) {
@@ -347,7 +347,7 @@ private:
       while (n < sizeof(lastMark_) - 1 && s[n] >= 32 && s[n] < 127) n++;
       if (s[n] == 0 && n && sy::checksum(s) == (p.magic & 0xFFFF)) memcpy(lastMark_, s, n + 1);
     }
-    if (p.flags & sy::F_OTA_DONE) strncpy(resetText_, "neue Firmware", sizeof(resetText_) - 1);
+    if (p.flags & sy::F_OTA_DONE) strncpy(resetText_, "new firmware", sizeof(resetText_) - 1);
     if (p.flags & (sy::F_OTA_DONE | sy::F_FORCE_NORMAL | sy::F_CLEAN)) p.boots = 0;
     if (p.boots < 1000) p.boots++;
     safe_ = (p.flags & sy::F_FORCE_SAFE) || (SY_OTA && p.boots > SY_SAFE_BOOTS);
@@ -366,7 +366,7 @@ private:
     p.boots = 0;
     sy::persistWrite(p);
     sy::markAppValid();
-    log(SyLevel::Info, "stabil seit %d s", SY_STABLE_S);
+    log(SyLevel::Info, "stable for %d s", SY_STABLE_S);
   }
 
 #if SY_TIME
@@ -383,7 +383,7 @@ private:
     timeSyncs_ = clock_.syncs();
     SyTime t = clock_.now();
     if (first)
-      log(SyLevel::Info, "Zeit gueltig (%s): %04u-%02u-%02u %02u:%02u, UTC%+d min", clock_.source(), t.year, t.month, t.day, t.hour, t.minute, t.utcOffset);
+      log(SyLevel::Info, "Time valid (%s): %04u-%02u-%02u %02u:%02u, UTC%+d min", clock_.source(), t.year, t.month, t.day, t.hour, t.minute, t.utcOffset);
 #if SY_HA && SY_TIME_HA
     haTimeOk_.setState(true);
     time_t e = (time_t)t.epoch;
@@ -405,7 +405,7 @@ private:
     if (!ready_ || safe_ || !net_.connected() || improv_.busy()) improv_.loop(net_);
 #endif
     if (net_.restartWanted()) {
-      log(SyLevel::Warn, "WLAN: Neustart (neue Zugangsdaten oder lange kein WLAN)");
+      log(SyLevel::Warn, "WiFi: restart (new credentials or no WiFi for a long time)");
       restart();
     }
 #if SY_TIME
@@ -466,7 +466,7 @@ private:
 #if defined(ESP8266) || defined(ESP32)
     MDNS.addServiceTxt("arduino", "tcp", "sy_version", FW_VERSION);
 #endif
-    log(SyLevel::Info, "Netzwerk da: %s, OTA bereit", net_.ip().toString().c_str());
+    log(SyLevel::Info, "Network up: %s, OTA ready", net_.ip().toString().c_str());
   }
 #if defined(ARDUINO_ARCH_RP2040)
   static constexpr uint32_t OTA_STALL_MS = 30000;
@@ -521,7 +521,7 @@ private:
 #endif
       if (!mqtt_.connect(SY_MQTT_HOST, SY_MQTT_PORT, cid, user, pass, will, "offline")) {
         mqttWait_ = mqttWait_ < 60000 ? mqttWait_ * 2 : 60000;
-        if (!mqttWarned_) Serial.printf("[W] MQTT %s:%d nicht erreichbar (rc %u)\n", SY_MQTT_HOST, SY_MQTT_PORT, mqtt_.lastRc());
+        if (!mqttWarned_) Serial.printf("[W] MQTT %s:%d not reachable (rc %u)\n", SY_MQTT_HOST, SY_MQTT_PORT, mqtt_.lastRc());
         mqttWarned_ = true;
         return;
       }
@@ -600,11 +600,11 @@ private:
     }
     sy::Persist p;
     if (!strcmp(payload, "restart")) {
-      log(SyLevel::Warn, "Neustart auf Befehl");
+      log(SyLevel::Warn, "Restart on command");
       flushLogs();
       restart();
     } else if (!strcmp(payload, "normal")) {
-      log(SyLevel::Warn, "Normal starten auf Befehl");
+      log(SyLevel::Warn, "Normal start on command");
       flushLogs();
       sy::ioSaveAll();
       sy::persistRead(p);
@@ -614,7 +614,7 @@ private:
       delay(100);
       sy::restart();
     } else if (!strcmp(payload, "safe")) {
-      log(SyLevel::Warn, "Safe-Mode auf Befehl");
+      log(SyLevel::Warn, "Safe mode on command");
       flushLogs();
       sy::ioSaveAll();
       sy::persistRead(p);
@@ -628,7 +628,7 @@ private:
 #if SY_WIFI_STORE
     } else if (!strcmp(payload, "wifi_forget")) {
       bool used = net_.forgetStored();
-      log(SyLevel::Warn, used ? "Gespeichertes WLAN gelöscht – Neustart mit dem einkompilierten" : "Gespeichertes WLAN gelöscht");
+      log(SyLevel::Warn, used ? "Stored WiFi deleted - restart with the compiled-in one" : "Stored WiFi deleted");
       if (used) {
         flushLogs();
         restart();

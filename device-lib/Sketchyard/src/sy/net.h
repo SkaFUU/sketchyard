@@ -29,7 +29,7 @@
 #include <WiFi.h>
 #endif
 #ifndef SY_WIFI_SSID
-#error "Sketchyard network (WLAN): SY_WIFI_SSID fehlt – im Reiter Bausteine WLAN-Name und Passwort wählen"
+#error "Sketchyard network (WiFi): SY_WIFI_SSID missing – choose WiFi name and password in the tab Blocks"
 #endif
 #ifndef SY_WIFI_PASSWORD
 #define SY_WIFI_PASSWORD ""
@@ -37,7 +37,7 @@
 #if defined(SY_AP_AFTER_S)
 #define SY_HOTSPOT 1
 #ifndef SY_AP_PASSWORD
-#error "Sketchyard network: Der Hotspot braucht ein Passwort (Secret ap_password, mindestens 8 Zeichen) – ein offener Hotspot ist nicht vorgesehen"
+#error "Sketchyard network: the hotspot needs a password (secret ap_password, at least 8 characters) – an open hotspot is not intended"
 #endif
 static_assert(sizeof(SY_AP_PASSWORD) >= 9 && sizeof(SY_AP_PASSWORD) <= 64, "Sketchyard network: Hotspot-Passwort (ap_password) muss 8 bis 63 Zeichen haben");
 #if defined(ESP8266)
@@ -59,7 +59,7 @@ static_assert(sizeof(SY_AP_PASSWORD) >= 9 && sizeof(SY_AP_PASSWORD) <= 64, "Sket
 #undef SY_IMPROV
 #define SY_IMPROV 0  // nur WLAN
 #if !defined(ARDUINO_ARCH_RP2040)
-#error "Sketchyard network: Ethernet gibt es in dieser Version nur für arduino-pico (RP2040/RP2350)"
+#error "Sketchyard network: Ethernet is only available for arduino-pico (RP2040/RP2350) in this version"
 #endif
 #ifndef SY_ETH_CHIP
 #define SY_ETH_CHIP 5500
@@ -79,7 +79,7 @@ static_assert(sizeof(SY_AP_PASSWORD) >= 9 && sizeof(SY_AP_PASSWORD) <= 64, "Sket
 #include <ENC28J60lwIP.h>
 #define SY_ETH_CLASS ENC28J60lwIP
 #else
-#error "Sketchyard network: SY_ETH_CHIP 5500, 5100 oder 28"
+#error "Sketchyard network: SY_ETH_CHIP 5500, 5100 or 28"
 #endif
 #endif
 
@@ -464,7 +464,7 @@ private:
     WiFi.mode(WIFI_AP_STA);
 #endif
     if (!WiFi.softAP(apName_, SY_AP_PASSWORD)) {
-      Serial.printf("[W] Hotspot %s ließ sich nicht starten\n", apName_);
+      Serial.printf("[W] Hotspot %s could not be started\n", apName_);
 #if defined(ARDUINO_ARCH_RP2040)
       WiFi.mode(WIFI_STA);
       startScan();
@@ -485,7 +485,7 @@ private:
     web_.on("/save", HTTP_POST, [this]() { save(); });
     web_.onNotFound([this]() { redirect(); });
     web_.begin();
-    Serial.printf("[W] Kein WLAN seit %lu s – Hotspot %s an, Einrichtung unter http://%s/\n", (unsigned long)((millis() - since_) / 1000), apName_,
+    Serial.printf("[W] No WiFi for %lu s - hotspot %s on, setup at http://%s/\n", (unsigned long)((millis() - since_) / 1000), apName_,
                   ip.toString().c_str());
   }
 
@@ -496,7 +496,7 @@ private:
     apOn_ = false;
     apOffAt_ = millis();
     WiFi.mode(WIFI_STA);
-    Serial.println(F("[I] Hotspot aus"));
+    Serial.println(F("[I] Hotspot off"));
     if (!connected()) {
       since_ = millis() - (uint32_t)(SY_AP_AFTER_S) * 1000UL;  // nach der Pause gleich wieder Hotspot
       startScan();
@@ -557,9 +557,9 @@ private:
   void page() {
     String h;
     h.reserve(2600);
-    h += F("<!DOCTYPE html><html lang=de><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>");
+    h += F("<!DOCTYPE html><html lang=" SY_T("en", "de") "><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>");
     htmlEsc(h, host_);
-    h += F(" – WLAN</title><style>body{font-family:sans-serif;max-width:28em;margin:1em auto;padding:0 1em;color:#222}"
+    h += F(" – " SY_T("WiFi", "WLAN") "</title><style>body{font-family:sans-serif;max-width:28em;margin:1em auto;padding:0 1em;color:#222}"
            "label.n{display:flex;justify-content:space-between;padding:.6em;border:1px solid #ccc;border-radius:6px;margin:.3em 0}"
            "input[type=text],input[type=password]{width:100%;box-sizing:border-box;padding:.6em;font-size:1em;margin:.3em 0}"
            "button{width:100%;padding:.8em;font-size:1em;margin-top:.8em;background:#1565c0;color:#fff;border:0;border-radius:6px}"
@@ -571,21 +571,21 @@ private:
       htmlEsc(h, msg_);
       h += F("</p>");
     }
-    h += F("<p>Das Gerät erreicht sein WLAN nicht. Wähle das Netz und gib das Passwort ein.</p><form method=post action=/save>");
+    h += F("<p>" SY_T("The device cannot reach its WiFi. Choose the network and enter the password.", "Das Gerät erreicht sein WLAN nicht. Wähle das Netz und gib das Passwort ein.") "</p><form method=post action=/save>");
     for (uint8_t i = 0; i < nSeen_; i++) {
       h += F("<label class=n><span><input type=radio name=s value=\"");
       htmlEsc(h, seen_[i].ssid);
       h += F("\"> ");
       htmlEsc(h, seen_[i].ssid);
-      h += seen_[i].open ? F(" <small>(offen)</small>") : F("");
+      h += seen_[i].open ? F(" <small>(" SY_T("open", "offen") ")</small>") : F("");
       h += F("</span><small>");
       h += constrain(2 * (seen_[i].rssi + 100), 0, 100);
       h += F(" %</small></label>");
     }
-    h += F("<label class=n><span><input type=radio name=s value=\"\"> anderes Netz:</span></label>"
-           "<input type=text name=o maxlength=32 placeholder='WLAN-Name' autocapitalize=off>"
-           "<input type=password name=p maxlength=63 placeholder='Passwort' autocomplete=off>"
-           "<button>Speichern und neu starten</button></form><p><a href=/scan>Neu suchen</a></p><p><small>Gespeichert: ");
+    h += F("<label class=n><span><input type=radio name=s value=\"\"> " SY_T("other network:", "anderes Netz:") "</span></label>"
+           "<input type=text name=o maxlength=32 placeholder='" SY_T("WiFi name", "WLAN-Name") "' autocapitalize=off>"
+           "<input type=password name=p maxlength=63 placeholder='" SY_T("Password", "Passwort") "' autocomplete=off>"
+           "<button>" SY_T("Save and restart", "Speichern und neu starten") "</button></form><p><a href=/scan>" SY_T("Search again", "Neu suchen") "</a></p><p><small>" SY_T("Stored: ", "Gespeichert: "));
     if (hasStored()) {
       htmlEsc(h, creds_[0].ssid);  // nur der Name, nie das Passwort
     } else {
@@ -600,24 +600,24 @@ private:
     if (!s.length()) s = web_.arg("o");
     String p = web_.arg("p");
     if (!wifiCredOk(s.c_str(), p.c_str())) {
-      strncpy(msg_, "Bitte ein Netz wählen; das Passwort hat 8 bis 63 Zeichen (offenes Netz: leer).", sizeof(msg_) - 1);
+      strncpy(msg_, SY_T("Please choose a network; the password has 8 to 63 characters (open network: empty).", "Bitte ein Netz wählen; das Passwort hat 8 bis 63 Zeichen (offenes Netz: leer)."), sizeof(msg_) - 1);
       redirect();
       return;
     }
     if (!storeCreds(s.c_str(), p.c_str())) {
-      strncpy(msg_, "Speichern ging nicht (kein Dateisystem auf dem Gerät?).", sizeof(msg_) - 1);
+      strncpy(msg_, SY_T("Saving failed (no file system on the device?).", "Speichern ging nicht (kein Dateisystem auf dem Gerät?)."), sizeof(msg_) - 1);
       redirect();
       return;
     }
     p = String();
     String h;
     h.reserve(400);
-    h += F("<!DOCTYPE html><html lang=de><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'></head>"
-           "<body style='font-family:sans-serif;max-width:28em;margin:1em auto;padding:0 1em'><h2>Gespeichert</h2><p>Das Gerät startet neu und verbindet sich mit „");
+    h += F("<!DOCTYPE html><html lang=" SY_T("en", "de") "><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'></head>"
+           "<body style='font-family:sans-serif;max-width:28em;margin:1em auto;padding:0 1em'><h2>" SY_T("Saved", "Gespeichert") "</h2><p>" SY_T("The device restarts and connects to “", "Das Gerät startet neu und verbindet sich mit „"));
     htmlEsc(h, s.c_str());
-    h += F("“. Klappt es, geht dieser Hotspot aus; sonst kommt er nach ein paar Minuten wieder.</p></body></html>");
+    h += F(SY_T("”. If that works, this hotspot goes off; otherwise it comes back after a few minutes.", "“. Klappt es, geht dieser Hotspot aus; sonst kommt er nach ein paar Minuten wieder.") "</p></body></html>");
     web_.send(200, F("text/html; charset=utf-8"), h);
-    Serial.printf("[W] WLAN „%s“ am Gerät gespeichert – Neustart\n", s.c_str());
+    Serial.printf("[W] WiFi \"%s\" stored on the device - restart\n", s.c_str());
     restartAt_ = millis() + 1500;  // Seite noch ausliefern
     if (!restartAt_) restartAt_ = 1;
   }
