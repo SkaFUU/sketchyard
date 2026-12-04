@@ -72,7 +72,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ioText as T } from '../lib/texts';
   import BoardImage from './BoardImage.svelte';
-  import { pinState, type PinMark } from '../lib/pinsvg';
+  import { fits, pinMarks } from '../lib/iomarks';
   import { t } from '../lib/i18n.svelte';
 
   let { device, onchanged }: { device: string; onchanged: () => Promise<void> | void } = $props();
@@ -99,16 +99,6 @@
 
   const pins = $derived(data?.board?.pins ?? []);
   const pinOf = (g: number | null) => pins.find((p) => p.gpio === g);
-  /** Kann der Pin diese Art? (sonst in der Auswahl gesperrt) */
-  function fits(p: BoardPin, type: string): boolean {
-    if (p.error) return false;
-    if (SENSORS.includes(type)) return p.caps.includes('in') && p.caps.includes('out') && p.caps.includes('pu');
-    if (type === 'analog') return !!p.adc;
-    if (type === 'pwm') return p.caps.includes('pwm');
-    if (OUT.includes(type)) return p.caps.includes('out');
-    if (type === 'pulse') return p.caps.includes('in') && p.caps.includes('irq');
-    return p.caps.includes('in');
-  }
   function pinText(p: BoardPin, row: number): string {
     const used = rows.findIndex((r, i) => i !== row && (r.pin === p.gpio || r.pin2 === p.gpio));
     const adc2 = p.adc2 && data?.board?.family?.startsWith('esp32') && rows[row]?.type === 'analog' ? T.pinHint.adc2 : '';
@@ -190,36 +180,7 @@
   let sel = $state<number | null>(null);
   let showImg = $state(localStorage.getItem('sketchyard.ioimg') !== '0');
   $effect(() => localStorage.setItem('sketchyard.ioimg', showImg ? '1' : '0'));
-  const rank = { ok: 0, warn: 1, error: 2 } as const;
-  const marks = $derived.by(() => {
-    const m: Record<number, PinMark> = {};
-    const put = (g: number | null | undefined, name: string, level: PinMark['level']) => {
-      if (g === null || g === undefined) return;
-      const old = m[g];
-      if (old) {
-        // zwei Zeilen am selben Pin: nur ein gemeinsamer I2C-Bus ist erlaubt
-        m[g] = { name: old.name === name ? name : `${old.name}+`, level: rank[level] > rank[old.level] ? level : old.level };
-      } else m[g] = { name, level };
-    };
-    rows.forEach((r, i) => {
-      const iss = issuesFor(i);
-      const level: PinMark['level'] = iss.some((x) => x.level === 'error') ? 'error' : iss.length ? 'warn' : 'ok';
-      for (const g of [r.pin, r.pin2]) {
-        const p = pinOf(g ?? null);
-        let lv = level;
-        if (g !== null && g !== undefined && (!p || !fits(p, r.type))) lv = 'error';
-        else if ((pinState(p) === 'care' || (r.type === 'analog' && p?.adc2 && data?.board?.family?.startsWith('esp32'))) && lv === 'ok') lv = 'warn';
-        // gemeinsamer Bus ist erlaubt: I2C (SDA+SCL gleich) oder mehrere DS18B20 an einem 1-Wire-Pin
-        const i2c = I2C.includes(r.type) && rows.some((x, k) => k !== i && I2C.includes(x.type) && x.pin === r.pin && x.pin2 === r.pin2);
-        const ow = r.type === 'ds18b20' && rows.some((x, k) => k !== i && x.type === 'ds18b20' && x.pin === r.pin);
-        const shared = i2c || ow;
-        if (!shared && rows.some((x, k) => k !== i && (x.pin === g || x.pin2 === g))) lv = 'error';
-        const nm = r.name || '?';
-        put(g, I2C.includes(r.type) ? `${i2c ? 'I2C' : nm} ${g === r.pin ? 'SDA' : 'SCL'}` : ow ? '1-Wire' : nm, lv);
-      }
-    });
-    return m;
-  });
+  const marks = $derived(pinMarks(rows, pins, dirty ? [] : (data?.issues ?? []), data?.board?.family));
   function onPin(g: number) {
     sel = g;
     const i = rows.findIndex((r) => r.pin === g || r.pin2 === g);

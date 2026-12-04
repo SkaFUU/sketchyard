@@ -726,7 +726,7 @@ app.get<{ Querystring: { core?: string; fqbn?: string; device?: string } }>('/ap
   if (device) {
     const def = await store.loadDevice(device);
     const { chip, board } = await devicePins(def);
-    return { chip, board, title: def.name, items: def.io ?? [], fqbn: def.board.fqbn };
+    return { chip, board, title: def.name, items: def.io ?? [], issues: await ioIssues(def), fqbn: def.board.fqbn };
   }
   if (!core || !fqbn) throw new UserError('core and fqbn needed');
   if (!(await pk.hasCoreDefs(core))) return { chip: '', board: null, fqbn };

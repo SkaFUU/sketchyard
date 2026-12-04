@@ -4,7 +4,8 @@
   import { get, enc } from '../lib/api';
   import { t } from '../lib/i18n.svelte';
   import BoardImage, { type BoardData } from '../components/BoardImage.svelte';
-  import { pinFunctions, type LayoutPin, type PinMark } from '../lib/pinsvg';
+  import { pinFunctions, type LayoutPin } from '../lib/pinsvg';
+  import { pinMarks } from '../lib/iomarks';
 
   let { query }: { query: Record<string, string> } = $props();
 
@@ -13,6 +14,7 @@
     fqbn: string;
     title?: string;
     items?: { name: string; pin?: number | null; pin2?: number; type: string }[];
+    issues?: { row: number; level: 'error' | 'warn'; text: string }[];
   }
   let data = $state<Resp | null>(null);
   let err = $state('');
@@ -24,15 +26,8 @@
       .catch((e) => (err = (e as Error).message));
   });
 
-  const I2C = ['bme280', 'bmp280', 'sht3x'];
-  const marks = $derived.by(() => {
-    const m: Record<number, PinMark> = {};
-    for (const it of data?.items ?? []) {
-      if (typeof it.pin === 'number') m[it.pin] = { name: I2C.includes(it.type) ? `${it.name} SDA` : it.name, level: 'ok' };
-      if (typeof it.pin2 === 'number') m[it.pin2] = { name: `${it.name} SCL`, level: 'ok' };
-    }
-    return m;
-  });
+  // dieselben Regeln und Server-Hinweise wie der E/A-Reiter
+  const marks = $derived(data?.board ? pinMarks(data.items ?? [], data.board.pins, data.issues ?? [], data.board.family) : {});
   const layout = $derived(data?.board?.layouts[0]);
   /** Stiftleiste in Reihenfolge: links oben → unten, dann rechts */
   const rows = $derived(
@@ -60,6 +55,9 @@
     <div class="img">
       <BoardImage board={data.board} {marks} big />
     </div>
+    {#each data.issues ?? [] as x, i (i)}
+      <div class="small iss" class:err={x.level === 'error'}>{x.level === 'error' ? '✖' : '⚠'} {x.row >= 0 ? `${data.items?.[x.row]?.name ?? '?'}: ` : ''}{x.text}</div>
+    {/each}
     {#if layout}
       <table class="small tab">
         <thead><tr><th title={t('L = left, R = right header, counted from the top')}>#</th><th>{t('Print on board')}</th><th>GPIO</th><th>{t('Functions')}</th><th>{t('Note')}</th>{#if data.items}<th>{t('Used by')}</th>{/if}</tr></thead>
@@ -100,6 +98,13 @@
   }
   .nw {
     white-space: nowrap;
+  }
+  .iss {
+    color: var(--warn-text);
+    margin-top: 4px;
+  }
+  .iss.err {
+    color: var(--err);
   }
   tr.pw {
     color: var(--text2);

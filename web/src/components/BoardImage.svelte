@@ -82,6 +82,8 @@
       {/if}
       <span><i class="ring"></i>{t('take care (boot/serial/onboard)')}</span>
       <span><i style="background:#c4c4c4"></i>{t('not usable')}</span>
+      <span><i style="background:#4f6d8a"></i>{t('supply (+)')}</span>
+      <span><i style="background:#3a3a3a"></i>GND</span>
     </div>
     {#each absent as [g, why] (g)}<div class="small muted">GPIO{g}: {why}</div>{/each}
     <div class="small muted">{layout.title} · {t('own drawing, top view')} · {t('Source')}: {layout.source}{#if pinoutHref} · <a href={pinoutHref} target="_blank" rel="noreferrer">{t('Pinout to print')}</a>{/if}</div>

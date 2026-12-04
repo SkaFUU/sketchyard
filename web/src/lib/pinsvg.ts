@@ -78,7 +78,7 @@ const C = {
   silk: '#1f2e24',
   pad: '#9a9a9a',
   gnd: '#3a3a3a',
-  pwr: '#c62828',
+  pwr: '#4f6d8a',
   ctl: '#8a8a8a',
   off: '#c4c4c4',
   care: '#e08a00',
@@ -183,6 +183,7 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
     }
     if (g !== undefined && o.sel === g) parts.push(`<circle cx="${x}" cy="${y}" r="${r + 4.5}" fill="none" stroke="${C.sel}" stroke-width="2.5"/>`);
     parts.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${ring}" stroke-width="${st === 'care' && !mk ? 2.5 : 2}"/>`);
+    if (lp.kind === 'pwr' && !o.thumb) parts.push(`<path d="M${x - 3} ${y}H${x + 3}M${x} ${y - 3}V${y + 3}" stroke="#fff" stroke-width="1.6"/>`);
     if (st === 'off' && !o.thumb) parts.push(`<path d="M${x - 3} ${y - 3}L${x + 3} ${y + 3}M${x + 3} ${y - 3}L${x - 3} ${y + 3}" stroke="#777" stroke-width="1.2"/>`);
     if (!o.thumb) {
       // Aufdruck innen

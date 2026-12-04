@@ -148,6 +148,8 @@ footer a { color: var(--muted); }
 .pinlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 .pinlegend i.ring { border: 2.5px solid #e08a00; width: 6px; height: 6px; }
 .pinlegend i.off { background: #c4c4c4; }
+.pinlegend i.pwr { background: #4f6d8a; }
+.pinlegend i.gnd { background: #3a3a3a; }
 .pinlegend span { margin-right: 12px; }
 .pintab td:first-child, .pintab td:nth-child(2) { white-space: nowrap; }
 .boardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; margin: 16px 0; }

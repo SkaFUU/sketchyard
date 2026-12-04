@@ -816,6 +816,7 @@ const de: Record<string, string> = {
   "used – error": "belegt – Fehler",
   "take care (boot/serial/onboard)": "Vorsicht (Start/Seriell/auf dem Board belegt)",
   "not usable": "nicht nutzbar",
+  "supply (+)": "Versorgung (+)",
   "own drawing, top view": "eigene Zeichnung, von oben",
   "Source": "Quelle",
   "Pinout to print": "Pinout zum Drucken",
