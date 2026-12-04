@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.2 – how each board picture was checked
+
+- Every board picture says how its pin order was checked: **on a real board** (ESP32-C3 SuperMini,
+  W5500-EVB-Pico2, NodeMCU v3, Arduino Nano), **cross-checked with Wokwi data** (Pico, Pico 2,
+  W5500-EVB-Pico, ESP32-DevKitC, ESP32 DevKit V1, ESP32-S3-DevKitC-1) or **from the manufacturer
+  documents only** (D1 mini). Pictures that were not checked on a real board show a short note below
+  the picture, on the pinout page and on the website. Only facts were compared with Wokwi; nothing
+  was copied (see THIRD_PARTY)
+- Device library **0.8.2**: only the version number – updating is optional
+
 ## 0.8.1 – more boards, device info from the device
 
 - **Home Assistant device info from one source:** with the block `ha` and device library 0.8.1 the

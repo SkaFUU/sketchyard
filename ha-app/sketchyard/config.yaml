@@ -1,5 +1,5 @@
 name: Sketchyard
-version: "0.8.1"
+version: "0.8.2"
 slug: sketchyard
 description: Plain Arduino C++ for ESP32, ESP8266 and Pico – build in Home Assistant, flash over the air, entities via MQTT
 url: https://skafuu.github.io/sketchyard/
