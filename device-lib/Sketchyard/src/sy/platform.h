@@ -6,6 +6,7 @@
 // ESP8266: RTC-User-Speicher ab Block 64 (davor liegt der eboot-Befehl für OTA).
 // ESP32: RTC_NOINIT-Variable (überlebt Resets, nicht Power-on).
 #include <Arduino.h>
+#include "boot.h"  // Merker, Reset-Gründe, Fehlstart-Zähler
 
 // Sprache der Texte, die der Anwender sieht (HA-Entitätsnamen der Bibliothek, Hotspot-Seite):
 // Englisch, mit -DSY_LANG_DE Deutsch (die App setzt das nach ihrer Gerätesprache). Logs immer Englisch.
@@ -34,13 +35,6 @@ namespace sy {
 
 static constexpr uint32_t MAGIC = 0x53590000;  // "SY" in den oberen 16 Bit
 
-enum Flag : uint32_t {
-  F_OTA_DONE = 1,      // neue Firmware per OTA → Zähler zurück
-  F_FORCE_NORMAL = 2,  // Befehl „normal starten“
-  F_FORCE_SAFE = 4,    // Befehl „Safe-Mode“
-  F_CLEAN = 8,         // gewollter Neustart (Befehl) → kein Fehlstart
-  F_MASK = 0xFFFF,     // obere 16 Bit von flags: Kennung der Firmware, die sie geschrieben hat
-};
 
 /**
  * Kennung dieser Firmware (16 Bit, nie 0). Die App setzt SY_FW_ID je Build (Hash über die Quellen);
@@ -126,7 +120,6 @@ inline bool plausibleAddr(uint32_t a) {
 #endif
 }
 
-enum class Reset : uint8_t { PowerOn, Watchdog, Crash, Software, Pin, Brownout, Usb, Other };
 
 inline Reset resetReason() {
 #if defined(ARDUINO_ARCH_RP2040)

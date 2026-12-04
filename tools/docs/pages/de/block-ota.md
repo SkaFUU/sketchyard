@@ -27,7 +27,8 @@ Welcher Neustart zählt:
 | Einschalten (Strom) | nein – setzt den Zähler zurück |
 | Absturz, Watchdog, Brownout (Spannungseinbruch) | ja |
 | `ESP.restart()` / `rp2040.reboot()` aus deinem Code | ja – `node.restart()` nimmt, wer gewollt neu startet |
-| `node.restart()`, Neustart-Befehl, nach OTA, nach neuem WLAN, nach langer Zeit ohne Netz | nein |
+| `node.restart()`, Neustart-Befehl, nach OTA, nach neuem WLAN | nein – setzt den Zähler zurück |
+| Neustart nach langer Zeit ohne Netz | nein – der Zähler bleibt; ein Safe-Mode bleibt, bis das Gerät 60 s mit Netz lief |
 | Monitor öffnen (USB) und Reset-Taste | je Chip, siehe unten |
 
 Monitor und Reset-Taste zählen nur dort nicht, wo der Chip den Grund sicher meldet:

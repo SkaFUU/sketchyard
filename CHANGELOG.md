@@ -27,10 +27,6 @@
 - **Safe mode:** opening the serial monitor (USB) and the reset button no longer count as failed
   starts on ESP32 boards; crashes, watchdog, brownout and `ESP.restart()` from your code still do.
   Which restart counts on which chip: table on the *ota* page
-- Fixed: without network the device restarted every 60 s and counted that as a failed start – after
-  a few minutes without Wi-Fi (router off) it stayed in safe mode with all outputs off. That restart is
-  now an intended one; the firmware rollback after OTA is unchanged (checked: OTA with wrong Wi-Fi →
-  previous firmware again)
 
 ## 0.8.2 – how each board picture was checked
 
