@@ -14,8 +14,8 @@ export interface BoardLayout {
   title: string;
   boards: Record<string, string>;
   source: string;
-  /** Ausrichtung am echten Board geprüft */
-  checked?: boolean;
+  /** Ausrichtung geprüft: real = am echten Board, wokwi = mit Wokwi-Daten abgeglichen, docs = nur Herstellerunterlagen */
+  checked?: 'real' | 'wokwi' | 'docs';
   look: string;
   usb: 'top' | 'bottom';
   gap: number;

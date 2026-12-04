@@ -819,6 +819,7 @@ const de: Record<string, string> = {
   "supply (+)": "Versorgung (+)",
   "own drawing, top view": "eigene Zeichnung, von oben",
   "Orientation from the manufacturer documents, not checked on a real board.": "Ausrichtung nach Herstellerunterlagen, nicht am echten Board geprüft.",
+  "Orientation from the manufacturer documents, cross-checked with Wokwi data; not checked on a real board.": "Ausrichtung nach Herstellerunterlagen, mit Wokwi-Daten abgeglichen; nicht am echten Board geprüft.",
   "Source": "Quelle",
   "Pinout to print": "Pinout zum Drucken",
   "No picture for this board – the list shows the pins of the chip ({chip}).": "Für dieses Board gibt es kein Bild – die Liste zeigt die Pins des Chips ({chip}).",

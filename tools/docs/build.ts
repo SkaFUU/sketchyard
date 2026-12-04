@@ -282,6 +282,7 @@ const BT: Record<string, L> = {
   pos: { en: 'L = left, R = right header, counted from the top.', de: 'L = linke, R = rechte Stiftleiste, von oben gezählt.' },
   source: { en: 'Source', de: 'Quelle' },
   unchecked: { en: 'Orientation from the manufacturer documents, not checked on a real board.', de: 'Ausrichtung nach Herstellerunterlagen, nicht am echten Board geprüft.' },
+  wokwi: { en: 'Orientation from the manufacturer documents, cross-checked with Wokwi data; not checked on a real board.', de: 'Ausrichtung nach Herstellerunterlagen, mit Wokwi-Daten abgeglichen; nicht am echten Board geprüft.' },
   printHint: { en: 'Printable (A4): print this page from the browser.', de: 'Druckbar (A4): diese Seite im Browser drucken.' },
 };
 const bt = (k: string, l: Lang) => BT[k][l];
@@ -308,7 +309,7 @@ function boardPage(chip: string, id: string, l: Lang): { title: string; body: st
     `<div class="tablewrap"><table class="pintab"><tr><th>${bt('pin', l)}</th><th>${bt('print', l)}</th><th>GPIO</th><th>${bt('fn', l)}</th><th>${bt('note', l)}</th></tr>`,
     ...rows,
     '</table></div>',
-    `<p class="muted small">${bt('source', l)}: ${esc(ly.source)} · ${esc(b.source)}${ly.checked ? '' : ` <em>${bt('unchecked', l)}</em>`}</p>`,
+    `<p class="muted small">${bt('source', l)}: ${esc(ly.source)} · ${esc(b.source)}${ly.checked === 'real' ? '' : ` <em>${bt(ly.checked === 'wokwi' ? 'wokwi' : 'unchecked', l)}</em>`}</p>`,
     `<p class="muted small">${u('generatedNote', l)}</p>`,
   ];
   return { title: `Pinout: ${ly.title}`, body: P.filter(Boolean).join('\n') };

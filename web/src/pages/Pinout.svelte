@@ -76,7 +76,7 @@
         </tbody>
       </table>
     {/if}
-    <p class="muted small">{t('Source')}: {layout?.source ?? ''}{layout ? ' · ' : ''}{data.board.source}.{#if layout && !layout.checked}{' '}<em>{t('Orientation from the manufacturer documents, not checked on a real board.')}</em>{/if} {t('Sketchyard draws the board itself from its pin file – check the print on your board.')}</p>
+    <p class="muted small">{t('Source')}: {layout?.source ?? ''}{layout ? ' · ' : ''}{data.board.source}.{#if layout?.checked === 'wokwi'}{' '}<em>{t('Orientation from the manufacturer documents, cross-checked with Wokwi data; not checked on a real board.')}</em>{:else if layout && layout.checked !== 'real'}{' '}<em>{t('Orientation from the manufacturer documents, not checked on a real board.')}</em>{/if} {t('Sketchyard draws the board itself from its pin file – check the print on your board.')}</p>
   {/if}
 </div>
 

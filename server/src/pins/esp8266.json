@@ -34,7 +34,7 @@
   "boards": {
     "d1mini": {
       "title": "Wemos/LOLIN D1 mini",
-      "checked": false,
+      "checked": "docs",
       "for": { "d1_mini": "LOLIN(WEMOS) D1 R2 & mini" },
       "source": "WEMOS D1 mini documentation (pin header); top view, antenna at the top, USB at the bottom (RST top left, TX top right)",
       "look": "esp", "usb": "bottom", "gap": 9, "silk": "{n}",
@@ -43,7 +43,7 @@
     },
     "nodemcu": {
       "title": "NodeMCU v2/v3 (ESP-12E)",
-      "checked": true,
+      "checked": "real",
       "for": { "nodemcuv2": "NodeMCU 1.0 (ESP-12E Module)" },
       "source": "NodeMCU devkit v1.0 schematic (headers J1/J2); top view, antenna at the top (A0 top left, D0 top right); v1.0: both RSV, v3 (LoLin): G (GND) and VU (USB 5V); v3 checked on a real board (turned with USB at the top: 3V3 top left, VIN top right)",
       "look": "esp", "usb": "bottom", "gap": 9, "silk": "{n}",

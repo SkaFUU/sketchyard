@@ -261,11 +261,11 @@
   "boards": {
     "nano": {
       "title": "Arduino Nano",
-      "checked": true,
+      "checked": "real",
       "for": {
         "nano": "Arduino Nano"
       },
-      "source": "Arduino Nano, checked on a real board: top view (component side to the viewer), USB at the top: D13 top left, D12 top right; pin functions from Arduino Nano pinout A000005",
+      "source": "Arduino Nano, checked on a real board: top view (component side to the viewer), USB at the top: D13 top left, D12 top right; pin functions from Arduino Nano pinout A000005; side and order cross-checked with wokwi-elements arduino-nano",
       "look": "mini",
       "usb": "top",
       "gap": 6,

@@ -53,5 +53,12 @@ They are linked with the device library (MIT) and your sketch, never with the ap
 | [Adafruit SHT31 Library](https://github.com/adafruit/Adafruit_SHT31) 2.2.2 | SHT30/31/35 | BSD |
 | [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) 1.17.4 | I2C sensors (dependency) | MIT |
 
+Board pictures (`server/src/pins/*.json`, from 0.8.2): Sketchyard draws them itself from its pin
+files. The side and order of the header pins were cross-checked against
+[Wokwi](https://wokwi.com) data – [wokwi-elements](https://github.com/wokwi/wokwi-elements) (MIT) and
+the board definitions in [wokwi-boards](https://github.com/wokwi/wokwi-boards) (no license stated).
+Only these facts were compared; no Wokwi file, drawing or data was copied. The picture's source line
+says how each board was checked (real board, Wokwi cross-check or manufacturer documents only).
+
 The STK500 (AVR) and UF2/1200-baud (RP2040/RP2350) flashing code in `web/src/lib/usb/` is
 Sketchyard's own code (AGPL-3.0, part of the app).

@@ -44,18 +44,18 @@
   "boards": {
     "devkitc38": {
       "title": "ESP32-DevKitC (38 pins)",
-      "checked": false,
+      "checked": "wokwi",
       "for": { "esp32": "ESP32 Dev Module" },
-      "source": "Espressif ESP32-DevKitC V4 user guide: header J2 left, J3 right, pin 1 at the antenna end; top view, antenna at the top (3V3 top left, GND top right)",
+      "source": "Espressif ESP32-DevKitC V4 user guide: header J2 left, J3 right, pin 1 at the antenna end; top view, antenna at the top (3V3 top left, GND top right); side and order cross-checked with Wokwi esp32-devkit-c-v4",
       "look": "esp", "usb": "bottom", "gap": 10, "silk": "{n}",
       "left": ["3V3", "EN", [36, "VP"], [39, "VN"], 34, 35, 32, 33, 25, 26, 27, 14, 12, "GND", 13, [9, "SD2"], [10, "SD3"], [11, "CMD"], "5V"],
       "right": ["GND", 23, 22, [1, "TX"], [3, "RX"], 21, "GND", 19, 18, 5, 17, 16, 4, 0, 2, 15, [8, "SD1"], [7, "SD0"], [6, "CLK"]]
     },
     "devkit30": {
       "title": "ESP32 DevKit V1 (30 pins)",
-      "checked": false,
+      "checked": "wokwi",
       "for": { "esp32doit-devkit-v1": "DOIT ESP32 DEVKIT V1", "esp32": "ESP32 Dev Module" },
-      "source": "DOIT ESP32 DevKit V1 silkscreen and pinout, esp32 3.3.12 variants/doitESP32devkitV1; top view, antenna at the top (EN top left, D23 top right)",
+      "source": "DOIT ESP32 DevKit V1 silkscreen and pinout, esp32 3.3.12 variants/doitESP32devkitV1; top view, antenna at the top (EN top left, D23 top right); side and order cross-checked with wokwi-elements esp32-devkit-v1",
       "look": "esp", "usb": "bottom", "gap": 9, "silk": "D{n}",
       "left": ["EN", [36, "VP"], [39, "VN"], 34, 35, 32, 33, 25, 26, 27, 14, 12, 13, "GND", "VIN"],
       "right": [23, 22, [1, "TX0"], [3, "RX0"], 21, 19, 18, 5, [17, "TX2"], [16, "RX2"], 4, 2, 15, "GND", "3V3"],

@@ -82,12 +82,16 @@ SOLL['pico-w5500'] = SOLL.pico;
 SOLL.pico2 = SOLL.pico;
 SOLL['pico2-w5500'] = SOLL.pico;
 
-test('Board-Bilder: „am echten Board geprüft“ je Bild gesetzt und in der Quelle genannt', () => {
-  const geprueft = ['nano', 'nodemcu', 'pico2-w5500', 'supermini'];
-  assert.deepEqual(layouts.filter((x) => x.layout.checked).map((x) => x.layout.id).sort(), geprueft);
+test('Board-Bilder: Prüfstufe je Bild (echtes Board / Wokwi-Abgleich / Herstellerunterlagen) und in der Quelle genannt', () => {
+  const level = Object.fromEntries(layouts.map((x) => [x.layout.id, x.layout.checked]));
+  assert.deepEqual(level, {
+    nano: 'real', nodemcu: 'real', 'pico2-w5500': 'real', supermini: 'real',
+    pico: 'wokwi', 'pico-w5500': 'wokwi', pico2: 'wokwi', devkitc38: 'wokwi', devkitc1: 'wokwi', devkit30: 'wokwi',
+    d1mini: 'docs',
+  });
   for (const { layout } of layouts) {
-    assert.equal(typeof layout.checked, 'boolean', layout.id);
-    if (layout.checked) assert.match(layout.source, /real board/, `${layout.id}: Quelle nennt die Prüfung`);
+    if (layout.checked === 'real') assert.match(layout.source, /real board/, `${layout.id}: Quelle nennt die Prüfung`);
+    if (layout.checked === 'wokwi') assert.match(layout.source, /cross-checked with (Wokwi|wokwi-elements)/, `${layout.id}: Quelle nennt den Abgleich`);
   }
 });
 

@@ -56,9 +56,9 @@
   "boards": {
     "pico": {
       "title": "Raspberry Pi Pico / Pico W",
-      "checked": false,
+      "checked": "wokwi",
       "for": { "rpipico": "Raspberry Pi Pico", "rpipicow": "Raspberry Pi Pico W" },
-      "source": "Raspberry Pi Pico datasheet (pinout, physical pins 1–40); top view, USB at the top (pin 1 GP0 top left, pin 40 VBUS top right)",
+      "source": "Raspberry Pi Pico datasheet (pinout, physical pins 1–40); top view, USB at the top (pin 1 GP0 top left, pin 40 VBUS top right); side and order cross-checked with Wokwi pi-pico",
       "look": "pico", "usb": "top", "gap": 7, "silk": "GP{n}",
       "left": [0, 1, "GND", 2, 3, 4, 5, "GND", 6, 7, 8, 9, "GND", 10, 11, 12, 13, "GND", 14, 15],
       "right": ["VBUS", "VSYS", "GND", "3V3_EN", "3V3", "ADC_VREF", 28, "AGND", 27, 26, "RUN", 22, "GND", 21, 20, 19, 18, "GND", 17, 16],
@@ -66,9 +66,9 @@
     },
     "pico-w5500": {
       "title": "WIZnet W5500-EVB-Pico",
-      "checked": false,
+      "checked": "wokwi",
       "for": { "wiznet_5500_evb_pico": "WIZnet W5500-EVB-Pico" },
-      "source": "WIZnet W5500-EVB-Pico pinout (same header as the Raspberry Pi Pico); top view, USB at the top, RJ45 at the bottom (GP0 top left, VBUS top right)",
+      "source": "WIZnet W5500-EVB-Pico pinout (same header as the Raspberry Pi Pico); top view, USB at the top, RJ45 at the bottom (GP0 top left, VBUS top right); side and order cross-checked with Wokwi pi-pico (same header)",
       "look": "pico-eth", "usb": "top", "gap": 7, "silk": "GP{n}",
       "left": [0, 1, "GND", 2, 3, 4, 5, "GND", 6, 7, 8, 9, "GND", 10, 11, 12, 13, "GND", 14, 15],
       "right": ["VBUS", "VSYS", "GND", "3V3_EN", "3V3", "ADC_VREF", 28, "AGND", 27, 26, "RUN", 22, "GND", 21, 20, 19, 18, "GND", 17, 16],
