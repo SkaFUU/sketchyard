@@ -5,7 +5,9 @@
     "chip": "esp32s3",
     "source": "Heltec HT-Tracker V1 pin map; levels confirmed from a running configuration on real Trackers (2026-12-03): Vext GPIO3 HIGH = on, ADC_Ctrl GPIO2 HIGH = battery divider on (VBAT = GPIO1 × 4.9), GNSS reset GPIO35 HIGH = running, backlight GPIO21 HIGH = on",
     "levels": "config",
-    "hardware": ["LoRa SX1262", "GNSS UC6580", "TFT ST7735 0.96\"", "battery measurement", "Vext power switch", "LED", "USER button"],
+    "display": { "chip": "st7735", "width": 160, "height": 80, "cs": 38, "rst": 39, "dc": 42, "sclk": 41, "mosi": 40, "backlight": 21, "offset": [1, 26], "bgr": true, "invert": true, "swapXY": true, "mirrorX": false, "mirrorY": true, "mhz": 40, "levels": "config" },
+    "gnss": { "rx": 33, "tx": 34, "baud": 115200, "reset": 35, "pps": 36 },
+    "hardware": ["LoRa SX1262", "GNSS UC6580","TFT ST7735 0.96\"", "battery measurement", "Vext power switch", "LED", "USER button"],
     "io": [
       { "name": "VEXT_EIN", "pin": 3, "type": "output", "active": "high", "start": "on", "label": "Power display/GNSS (Vext)" },
       { "name": "LED_STATUS", "pin": 18, "type": "output", "active": "high" },
