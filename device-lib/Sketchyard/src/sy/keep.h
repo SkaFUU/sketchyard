@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Werte, die Neustart, Absturz, OTA und Stromausfall überleben (z. B. Zählerstände).
 //  1. RAM, der einen Reset übersteht: ESP32 RTC_NOINIT, ESP8266 RTC-User-Speicher (Block 68–91,

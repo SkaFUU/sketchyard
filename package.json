@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Manage, build and flash Arduino-compatible C++ firmware from the browser",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "workspaces": [
     "server",
     "web"

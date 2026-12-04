@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // AVR-Bootloader auf Byte-Ebene prüfen: Reset, dann STK_GET_SYNC senden und alles mitschreiben.
 // npx tsx tools/test/stk-probe.ts COM18 115200
 import { NodeSerialPort } from './webserial-node';

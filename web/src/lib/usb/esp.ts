@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // ESP32/ESP8266 per Web Serial flashen (esptool-js, Espressif, Apache-2.0 – lokal gebündelt).
 // Läuft auch in Node (Tests mit echtem Board über einen Web-Serial-Adapter).
 import { ESPLoader, Transport } from 'esptool-js';

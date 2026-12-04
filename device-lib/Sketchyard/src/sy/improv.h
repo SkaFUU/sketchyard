@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Improv-Serial (https://www.improv-wifi.com/serial/): WLAN über USB einrichten, z. B. direkt nach dem
 // Flashen im Browser. Offizielles Protokoll, Version 1. Zuhören nur im OTA-Fenster, im Safe-Mode und

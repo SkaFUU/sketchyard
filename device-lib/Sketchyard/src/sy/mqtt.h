@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Kleiner MQTT-3.1.1-Client (QoS 0, Last Will, Keepalive) über einen Arduino-Client.
 // Eigener Code statt Fremdbibliothek: feste Puffer, nichts blockiert länger als der Verbindungsaufbau.

@@ -1,3 +1,5 @@
+<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
   // Palette: Pins/Komponenten der Pin-Tabelle als Liste. Klick fügt den Aufruf an der Cursorstelle
   // ein, Ziehen legt ihn an der Drop-Stelle ab. Angelegt wird nur in der Tabelle (Gerät-Panel).

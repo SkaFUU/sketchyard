@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 import crypto from 'node:crypto';
 import mqtt, { type MqttClient } from 'mqtt';
 import { APP_VERSION } from './config.js';

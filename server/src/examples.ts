@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { BUNDLED_DIR } from './blocks.js';

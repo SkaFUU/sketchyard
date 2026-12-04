@@ -1,8 +1,10 @@
 # Third-party components
 
-Sketchyard itself is MIT licensed (see [LICENSE](LICENSE)). The web interface bundles these
-components; their license texts ship with the app under `licenses/`
-([web/public/licenses](web/public/licenses)).
+The Sketchyard app is licensed under the GNU AGPL-3.0 (see [LICENSE](LICENSE)), the device library
+`device-lib/Sketchyard` under MIT (see [its LICENSE](device-lib/Sketchyard/LICENSE)). The web interface
+bundles these components; their license texts ship with the app under `licenses/`
+([web/public/licenses](web/public/licenses)). All of them (Apache-2.0, MIT, Zlib, BSD) may be combined
+with AGPL-3.0 code; their notices are kept (checked 2026-12-04).
 
 | Component | Used for | License |
 |---|---|---|
@@ -21,7 +23,7 @@ Programs that are called, not linked:
 Arduino libraries for the sensors of the pin table. They are not part of Sketchyard; arduino-cli
 downloads them from the Arduino library registry in exactly this version when a device uses the
 sensor, and they end up in that device's firmware (license notices: in each library's folder).
-Checked 2026-12-03:
+They are linked with the device library (MIT) and your sketch, never with the app. Checked 2026-12-03:
 
 | Library (version) | Used for | License |
 |---|---|---|
@@ -35,4 +37,4 @@ Checked 2026-12-03:
 | [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) 1.17.4 | I2C sensors (dependency) | MIT |
 
 The STK500 (AVR) and UF2/1200-baud (RP2040/RP2350) flashing code in `web/src/lib/usb/` is
-Sketchyard's own code (MIT).
+Sketchyard's own code (AGPL-3.0, part of the app).

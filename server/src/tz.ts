@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Zeitzone (IANA-Name wie Europe/Vienna) → POSIX-Regel für das Gerät (TZ-Variable, z. B.
  * "CET-1CEST,M3.5.0,M10.5.0/3"). Abgeleitet aus den Zeitzonendaten von Node (Intl): Abstand zu UTC

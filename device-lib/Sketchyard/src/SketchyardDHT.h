@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // DHT22/AM2302 (Temperatur, Feuchte) an einem Daten-Pin – Bibliothek: DHT sensor library (MIT, Adafruit).
 // Eine Messung sperrt ~5 ms die Interrupts (Protokoll des Sensors); höchstens alle 2 s.

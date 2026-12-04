@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Live-Zustand vom Server (Server-Sent Events): Hintergrund-Aufgaben und Gerätestatus.
 import type { LogLine, Runtime } from './types';
 

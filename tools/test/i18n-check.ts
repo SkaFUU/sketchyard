@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Übersetzungen prüfen (A10): jeder t('…')-Text in web/src (und tr('…') in server/src) muss im
  * deutschen Wörterbuch stehen; Platzhalter {x} müssen übereinstimmen; deutsche Reste außerhalb von t()

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Erzeugt einen Test-Sketch mit 70 HA-Entitäten (Mischung wie eine Wärmepumpe) für RAM/Flash-Zahlen.
 //   node tools/test/gen-ha70.mjs <ordner> [--standalone N]   (standalone: SketchyardHA.h, N Entitäten, z. B. Mega)
 import fs from 'node:fs';

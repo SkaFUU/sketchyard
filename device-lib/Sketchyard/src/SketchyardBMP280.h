@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // BMP280 (Temperatur, Luftdruck) am I2C-Bus – Bibliothek: Adafruit BMP280 Library (MIT).
 // Viele billige „BMP280“-Platinen tragen einen BME280 (mit Feuchte) – dann SyBME280 nehmen.

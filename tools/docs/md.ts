@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Kleiner Markdown-Umsetzer für die Doku-Seiten (keine Abhängigkeit, kein Skript auf der Seite).
  * Kann: # Überschriften (mit Anker), Absätze, - / 1. Listen (Folgezeilen eingerückt), ```-Blöcke,

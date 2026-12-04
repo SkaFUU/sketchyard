@@ -1,3 +1,5 @@
+<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
   import { confirmBox } from '../lib/dialog.svelte';
   import { onMount } from 'svelte';

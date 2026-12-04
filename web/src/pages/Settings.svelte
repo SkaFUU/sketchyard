@@ -1,9 +1,12 @@
+<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { get, post, put, del, enc } from '../lib/api';
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ask, askText, confirmBox } from '../lib/dialog.svelte';
   import CodeBox from '../components/CodeBox.svelte';
+  import { sourceUrl } from '../lib/source';
   import { t, lang, setLang, langChosen, locale, LANGS, type Lang } from '../lib/i18n.svelte';
 
   // ---------- Sprache ----------
@@ -328,6 +331,7 @@
         <table>
           <tbody>
             <tr><td class="muted">Version</td><td>{info.version}</td></tr>
+            <tr><td class="muted">{t('License')}</td><td>{t('App AGPL-3.0, device library MIT (your firmware stays yours)')} – <a href={sourceUrl(info.version)} target="_blank" rel="noreferrer">{t('Source code')}</a></td></tr>
             <tr><td class="muted">{t('Data folder')}</td><td class="mono">{info.data}</td></tr>
             <tr><td class="muted">Port</td><td>{info.port}</td></tr>
             <tr><td class="muted">Build</td><td>{t('arduino-cli (GPL-3.0, separate program)')} – <a href="https://github.com/arduino/arduino-cli" target="_blank" rel="noreferrer">{t('Source code')}</a></td></tr>

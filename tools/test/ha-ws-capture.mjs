@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // NUR LESEN: Discovery + retained Zustände eines Geräts über die HA-Websocket-API (mqtt/subscribe).
 // Kein publish, keine Service-Aufrufe. Token aus Benutzer-Umgebung HA_TOKEN (wird nie ausgegeben).
 // node tools/test/ha-ws-capture.mjs ws://<ha>:8123/api/websocket <geräte-kennung> <ausgabe.json> [sekunden]

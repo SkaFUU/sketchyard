@@ -107,6 +107,10 @@ supported by arduino-cli can be built and flashed over USB.
 Website and documentation: <https://skafuu.github.io/sketchyard/> ·
 Source and issues: <https://github.com/SkaFUU/sketchyard>
 
+License: the app is [GNU AGPL-3.0](https://github.com/SkaFUU/sketchyard/blob/main/LICENSE), the device library
+[MIT](https://github.com/SkaFUU/sketchyard/blob/main/device-lib/Sketchyard/LICENSE) – your sketches and firmware stay yours
+(the AGPL does not apply to them). *Settings → About* links to the source of the running version.
+
 Sketchyard uses [arduino-cli](https://github.com/arduino/arduino-cli) (GPL-3.0) as a separate
 program. Arduino is a trademark of Arduino SA. Sketchyard is an independent project and not
 affiliated with Arduino.

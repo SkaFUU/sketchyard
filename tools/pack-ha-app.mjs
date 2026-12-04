@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Stellt den Ordner für die Home-Assistant-App zusammen: dist-ha/sketchyard
 // (App-Dateien aus ha-app/sketchyard + gebaute Server-/Web-Dateien unter app/).
 // Vorher: npm run build. Den Ordner dann nach /addons/sketchyard in HA kopieren (Samba/SSH).

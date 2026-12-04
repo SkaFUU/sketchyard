@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Plattform-Schicht: Speicher, der einen Reset überlebt, Reset-Grund, Watchdog, Neustart.
 // RP2040/RP2350: Watchdog-Scratch 0–3 (4–7 nutzt Bootrom/SDK für watchdog_reboot).

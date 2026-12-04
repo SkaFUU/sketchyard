@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Komponenten der Pin-Tabelle für die Doku: je Art ein Beispiel (Zeile + Sketch), Verdrahtung und die
  * Optionen mit Standardwerten. Alles andere auf den Seiten kommt aus den Quellen:

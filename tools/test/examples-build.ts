@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Testbau aller Beispiele der Geräte-Bibliothek auf jedem passenden Board – vor jedem Release.
  * Läuft gegen eine laufende Sketchyard-Instanz (Standard http://localhost:6062): legt je Beispiel und

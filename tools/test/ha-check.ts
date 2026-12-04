@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Prüft den Baustein ha eines Geräts am Broker – so, wie Home Assistant es sieht.
 //   npx tsx tools/test/ha-check.ts <mqtt://host:port> <sketchyard-id> [--restart] [--quick]
 //   Zugang: Umgebung MQTT_USER / MQTT_PASS (optional).

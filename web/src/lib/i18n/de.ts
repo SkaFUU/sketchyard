@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Deutsch: englischer Text → deutscher Text. Platzhalter {name} wie im Englischen.
 // Fehlende Einträge zeigt tools/test/i18n-check.ts (dann erscheint der englische Text).
 const de: Record<string, string> = {
@@ -550,6 +552,9 @@ const de: Record<string, string> = {
   "Data folder": "Datenordner",
   "arduino-cli (GPL-3.0, separate program)": "arduino-cli (GPL-3.0, eigenes Programm)",
   "Source code": "Quellcode",
+  "License": "Lizenz",
+  "App AGPL-3.0, device library MIT (your firmware stays yours)": "App AGPL-3.0, Geräte-Bibliothek MIT (deine Firmware bleibt deine)",
+  "Source code of this version (AGPL-3.0)": "Quellcode dieser Version (AGPL-3.0)",
   "Enter a new password": "Neues Passwort eingeben",
   "Board changed": "Board geändert",
   "Remove protection": "Schutz aufheben",

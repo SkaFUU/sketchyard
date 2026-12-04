@@ -1,3 +1,5 @@
+<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { route } from './lib/router.svelte';
@@ -14,6 +16,7 @@
   import Settings from './pages/Settings.svelte';
   import Dialog from './components/Dialog.svelte';
   import { t, lang } from './lib/i18n.svelte';
+  import { sourceUrl } from './lib/source';
 
   const nav = [
     { href: '#/', label: 'Overview', short: 'Overview', icon: 'M4 5h7v6H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 13h7v6H4z', match: (p: string) => p === '/' || p === '/new' },
@@ -30,11 +33,11 @@
   // In Home Assistant liegt links schon die HA-Seitenleiste → eigene Navigation kompakt (nur Symbole)
   const stored = localStorage.getItem('sketchyard.nav');
   let compact = $state(stored === 'compact');
+  let version = $state('');
   onMount(async () => {
-    if (stored === null) {
-      const info = await get<{ ha: boolean }>('api/info').catch(() => ({ ha: false }));
-      compact = info.ha || innerWidth < 1200;
-    }
+    const info = await get<{ ha: boolean; version?: string }>('api/info').catch(() => ({ ha: false, version: '' }));
+    version = info.version ?? '';
+    if (stored === null) compact = info.ha || innerWidth < 1200;
     // Namen der Status-Entitäten in HA: einmalig die Sprache der App übernehmen (danach über Einstellungen)
     const s = await get<{ deviceLang?: string }>('api/settings').catch(() => null);
     if (s && !s.deviceLang) void put('api/settings', { deviceLang: lang() }).catch(() => undefined);
@@ -76,6 +79,7 @@
       {:else if running.length}
         <a class="run" href="#/jobs" title={running.map((j) => j.title).join('\n')}><span class="spin"></span></a>
       {/if}
+      {#if !compact && version}<a class="src" href={sourceUrl(version)} target="_blank" rel="noreferrer" title={t('Source code of this version (AGPL-3.0)')}>v{version} · {t('Source code')}</a>{/if}
     </div>
   </aside>
 
@@ -230,6 +234,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .src {
+    color: var(--text2);
+    font-size: 11.5px;
   }
   .run .bar {
     grid-column: 2;

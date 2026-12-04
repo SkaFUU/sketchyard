@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 // Minimales Arduino für Host-Tests: Pins mit Zustand + Protokoll aller Pin-Aktionen, simulierte Uhr.
 #pragma once
 #include <stdint.h>

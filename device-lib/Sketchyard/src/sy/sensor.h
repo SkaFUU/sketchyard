@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Gemeinsame Basis der Sensoren in der Pin-Tabelle (DS18B20, DHT22, BME280, BMP280, SHT3x).
 // Messen ohne Blockieren: update() startet alle intervalMs eine Messung und fragt sie in den

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 import { EventEmitter } from 'node:events';
 import net from 'node:net';
 import dns from 'node:dns/promises';

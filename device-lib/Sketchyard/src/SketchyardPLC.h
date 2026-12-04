@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 // SPS-Bausteine wie in IEC 61131-3 – nicht blockierend, für jedes Board (auch ohne die übrigen Bausteine).
 //   #include <SketchyardPLC.h>          // in Sketchyard.h schon enthalten
 //   plc::TON ein;                       // Einschaltverzögerung

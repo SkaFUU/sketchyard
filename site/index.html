@@ -40,7 +40,7 @@
     <a class="btn primary" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FSkaFUU%2Fsketchyard">Add to Home Assistant</a>
     <a class="btn ghost" href="#start">Getting started</a>
   </div>
-  <p class="note">Free and open source (MIT) · needs an MQTT broker, e.g. the Mosquitto app</p>
+  <p class="note">Free and open source – app AGPL-3.0, device library MIT (your firmware stays yours) · needs an MQTT broker, e.g. the Mosquitto app</p>
   <picture class="shot-pic">
     <source srcset="img/workspace-dark.png" media="(prefers-color-scheme: dark)">
     <img class="shot" src="img/workspace-light.png" width="1440" height="900" alt="Sketchyard workspace: project files, code editor and device panel side by side">
@@ -224,6 +224,8 @@ void loop() {
       <p>Only the toolchain parts your boards use are downloaded (e.g. ESP32 classic: about 1.7 GB instead of 7 GB). They are excluded from Home Assistant backups and downloaded again when needed.</p></details>
     <details><summary>Is it safe to flash devices that switch real loads?</summary>
       <p>Mark them as <em>protected</em>: flashing then needs the device name typed in the app, and Home Assistant offers no <em>Install</em>. During OTA and in safe mode all outputs of the pin table go to their idle level. A flash still restarts the board – plan updates when a restart is safe.</p></details>
+    <details><summary>Does the AGPL apply to my firmware?</summary>
+      <p>No. Your sketch only uses the device library, and that is MIT licensed – the firmware you build is yours: keep it private, share it under any license or sell devices with it. The AGPL-3.0 covers the app itself (server and web interface): if you change Sketchyard and run it for other people, you have to offer them your changed source. Versions up to 0.6.1 were released under MIT.</p></details>
   </div>
 </section>
 
@@ -234,6 +236,8 @@ void loop() {
     <ul>
       <li>App, server messages, device texts and examples in English and German.</li>
       <li>Home Assistant entity names follow the device language; IDs stay the same.</li>
+      <li>Documentation on this website: getting started, one page per block and component, FAQ.</li>
+      <li>License: the app is now AGPL-3.0, the device library stays MIT; versions up to 0.6.1 remain MIT.</li>
     </ul>
     <h3>0.6.1</h3>
     <ul>
@@ -251,7 +255,9 @@ void loop() {
 <section id="licenses" class="alt">
   <div class="wrap">
     <h2>Licenses</h2>
-    <p>Sketchyard is free software under the <a href="https://github.com/SkaFUU/sketchyard/blob/main/LICENSE">MIT license</a>.
+    <p>Sketchyard is free software. The app is licensed under the <a href="https://github.com/SkaFUU/sketchyard/blob/main/LICENSE">GNU AGPL-3.0</a>,
+      the device library under the <a href="https://github.com/SkaFUU/sketchyard/blob/main/device-lib/Sketchyard/LICENSE">MIT license</a> – your firmware stays yours.
+      Versions up to 0.6.1 were released under MIT.
       It calls <a href="https://github.com/arduino/arduino-cli">arduino-cli</a> (GPL-3.0) as a separate program and does not link it.
       Board cores and libraries are downloaded when you use them and keep their own licenses.
       Bundled components: <a href="https://github.com/SkaFUU/sketchyard/blob/main/THIRD_PARTY.md">THIRD_PARTY.md</a>.</p>
@@ -264,7 +270,7 @@ void loop() {
   <div class="wrap">
     <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
     <span>No cookies, no tracking, nothing loaded from third parties. Hosted on GitHub Pages.</span>
-    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a> · <a href="#licenses">AGPL-3.0 (app) · MIT (library)</a></span>
   </div>
 </footer>
 </body>

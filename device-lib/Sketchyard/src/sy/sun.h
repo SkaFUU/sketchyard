@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Sonnenaufgang, Mittag, Sonnenuntergang aus Datum und Koordinaten (NOAA-Näherung, ±2 min).
 // Reine Rechnung ohne Hardware – im Host-Test geprüft (test/io_test.cpp).

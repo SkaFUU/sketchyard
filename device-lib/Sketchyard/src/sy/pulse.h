@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Pulse counter state shared with the interrupt. Its layout does not depend on the sketch
 // configuration, so the ISR can live in its own translation unit (sy_pulse_isr.cpp).

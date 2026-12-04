@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // WLAN-Notfall (Baustein network, nur WLAN): gespeicherte Zugangsdaten und Hotspot mit Portal.
 //  - Gespeichert (Portal oder Improv): ESP32 NVS „sy_wifi“, ESP8266/Pico W LittleFS /sy/wifi.

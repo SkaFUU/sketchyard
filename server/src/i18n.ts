@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Sprache der Servermeldungen (A10). Der englische Text ist der Schlüssel: tr('Device not found')
  * → „Gerät nicht gefunden“ auf Deutsch; Englisch ist die Rückfallsprache.

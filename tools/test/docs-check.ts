@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Prüfung der Doku-Seiten (A13) – vor jedem Release.
  *
@@ -64,11 +66,37 @@ console.log(`Standardwerte geprüft: ${nDef}`);
 
 // ---------- 3. Links, Anker, private Daten ----------
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', '..');
-const DENY = [/192\.168\.16\./, /\bstefl\b/i, /vitocal/i, /pergola/i, /@gmail\./i, /C:\\Users/i, /wifi_password:\s*\S+["']?\w/];
+// Allgemeine Muster (im Repo): private IPv4-Netze, Mail-Adressen, Windows-Benutzerpfade, Token-Formate,
+// Klartext-Passwörter in YAML. Beispiele nutzen 192.0.2.x (RFC 5737).
+const DENY: RegExp[] = [
+  /\b192\.168\.\d{1,3}\.\d{1,3}\b/,
+  /\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/,
+  /\b172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}\b/,
+  /[\w.+-]+@(?!users\.noreply\.github\.com)[a-z][\w-]*\.[a-z]{2,}\b/i,
+  /[A-Z]:\\Users\\/i,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}/,
+  /\bsk-ant-[\w-]{10,}/,
+  /\beyJ[\w-]{10,}\.[\w-]{10,}\./,
+  /(wifi|mqtt|ota|ap)_password:\s*["']?(?!!secret)\w{4,}/,
+];
+// Private Begriffe (Namen, Hostnamen, MAC …) nur lokal: .private/deny.json { "patterns": [regex …] }
+const denyFile = path.join(path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', '..'), '.private', 'deny.json');
+if (fs.existsSync(denyFile)) {
+  const p = (JSON.parse(fs.readFileSync(denyFile, 'utf8')) as { patterns?: string[] }).patterns ?? [];
+  for (const s of p) DENY.push(new RegExp(s, 'i'));
+  console.log(`private Sperrliste: ${p.length} Muster`);
+} else console.log('Hinweis: keine .private/deny.json – nur allgemeine Muster geprüft');
+// Werte aus der secrets.yaml der lokalen Instanz (falls vorhanden): nur prüfen, nie ausgeben
+const secFile = path.join(process.env.SKETCHYARD_DATA || path.join(process.env.LOCALAPPDATA || '', 'Sketchyard'), 'secrets.yaml');
+const SECRETS: [string, string][] = fs.existsSync(secFile)
+  ? [...fs.readFileSync(secFile, 'utf8').matchAll(/^(\w+):\s*["']?([^"'\r\n#]+?)["']?\s*$/gm)].map((m) => [m[1], m[2]] as [string, string]).filter(([, v]) => v.length >= 6)
+  : [];
+if (SECRETS.length) console.log(`Secret-Werte geprüft: ${SECRETS.length} (Werte werden nie ausgegeben)`);
 let nLinks = 0;
 for (const [f, c] of files) {
   const rel = path.relative(ROOT, f);
   for (const re of DENY) ok(!re.test(c), `${rel}: verbotener Inhalt ${re}`);
+  for (const [k, v] of SECRETS) ok(!c.includes(v), `${rel}: enthält den Wert des Secrets „${k}“`);
   ok(!/<script/i.test(c), `${rel}: <script> auf der Seite`);
   ok(!/(src|href)="(https?:)?\/\/(?!skafuu\.github\.io)[^"]*\.(css|js|woff2?|png|svg)"/i.test(c), `${rel}: externe Ressource`);
   for (const m of c.matchAll(/href="([^"]+)"/g)) {

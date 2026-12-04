@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Baustein ha: Home-Assistant-Entitäten per MQTT-Discovery (eigener Code, MIT).
 //
@@ -328,7 +330,7 @@ public:
   void setDeviceClass(const char* s) { devClass_ = s; }
   /** unique_id ganz frei (Umzug: alte IDs behalten). Standard: <geräte-id>_<key>. */
   void setUniqueId(const char* s) { uid_ = s; }
-  /** Vorschlag für die entity_id in HA (z. B. "vitocal_aussen" → sensor.vitocal_aussen). */
+  /** Vorschlag für die entity_id in HA (z. B. "heatpump_outdoor" → sensor.heatpump_outdoor). */
   void setObjectId(const char* s) { oid_ = s; }
   void setEntityCategory(Category c) { cat_ = c; }
   void setEnabledByDefault(bool on) { flag(F_DISABLED, !on); }

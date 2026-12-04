@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // I2C-Bus der Pin-Tabelle: einmal mit den gewählten Pins starten, mehrere Sensoren teilen ihn.
 #include <Arduino.h>

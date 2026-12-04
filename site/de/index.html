@@ -40,7 +40,7 @@
     <a class="btn primary" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FSkaFUU%2Fsketchyard">Zu Home Assistant hinzufügen</a>
     <a class="btn ghost" href="#start">Erste Schritte</a>
   </div>
-  <p class="note">Kostenlos und quelloffen (MIT) · braucht einen MQTT-Broker, z. B. die Mosquitto-App</p>
+  <p class="note">Kostenlos und quelloffen – App AGPL-3.0, Geräte-Bibliothek MIT (deine Firmware bleibt deine) · braucht einen MQTT-Broker, z. B. die Mosquitto-App</p>
   <picture class="shot-pic">
     <source srcset="../img/workspace-de-dark.png" media="(prefers-color-scheme: dark)">
     <img class="shot" src="../img/workspace-de-light.png" width="1440" height="900" alt="Arbeitsplatz von Sketchyard: Projektdateien, Code-Editor und Geräteleiste nebeneinander">
@@ -225,6 +225,8 @@ void loop() {
       <p>Geladen werden nur die Teile der Toolchain, die deine Boards brauchen (z. B. ESP32 klassisch: etwa 1,7 GB statt 7 GB). Sie sind von den Home-Assistant-Sicherungen ausgenommen und werden bei Bedarf neu geladen.</p></details>
     <details><summary>Kann ich Geräte flashen, die echte Lasten schalten?</summary>
       <p>Markiere sie als <em>geschützt</em>: Flashen geht dann nur nach Eintippen des Gerätenamens in der App, und Home Assistant bietet kein <em>Installieren</em> an. Während OTA und im sicheren Modus gehen alle Ausgänge der Pin-Tabelle in ihren Ruhezustand. Ein Flashen startet das Board trotzdem neu – Updates dann einplanen, wenn ein Neustart unkritisch ist.</p></details>
+    <details><summary>Gilt die AGPL für meine Firmware?</summary>
+      <p>Nein. Dein Sketch nutzt nur die Geräte-Bibliothek, und die steht unter MIT – die gebaute Firmware gehört dir: privat behalten, unter beliebiger Lizenz weitergeben oder Geräte damit verkaufen. Die AGPL-3.0 gilt für die App selbst (Server und Oberfläche): Wer Sketchyard ändert und für andere betreibt, muss ihnen den geänderten Quellcode anbieten. Versionen bis 0.6.1 sind unter MIT erschienen.</p></details>
   </div>
 </section>
 
@@ -235,6 +237,8 @@ void loop() {
     <ul>
       <li>App, Servermeldungen, Gerätetexte und Beispiele auf Englisch und Deutsch.</li>
       <li>Namen der Home-Assistant-Entitäten folgen der Gerätesprache; die IDs bleiben gleich.</li>
+      <li>Doku auf dieser Webseite: Erste Schritte, je Baustein und Komponente eine Seite, FAQ.</li>
+      <li>Lizenz: Die App steht jetzt unter AGPL-3.0, die Geräte-Bibliothek bleibt MIT; Versionen bis 0.6.1 bleiben MIT.</li>
     </ul>
     <h3>0.6.1</h3>
     <ul>
@@ -252,7 +256,9 @@ void loop() {
 <section id="licenses" class="alt">
   <div class="wrap">
     <h2>Lizenzen</h2>
-    <p>Sketchyard ist freie Software unter der <a href="https://github.com/SkaFUU/sketchyard/blob/main/LICENSE">MIT-Lizenz</a>.
+    <p>Sketchyard ist freie Software. Die App steht unter der <a href="https://github.com/SkaFUU/sketchyard/blob/main/LICENSE">GNU AGPL-3.0</a>,
+      die Geräte-Bibliothek unter der <a href="https://github.com/SkaFUU/sketchyard/blob/main/device-lib/Sketchyard/LICENSE">MIT-Lizenz</a> – deine Firmware bleibt deine.
+      Versionen bis 0.6.1 sind unter MIT erschienen.
       Es ruft <a href="https://github.com/arduino/arduino-cli">arduino-cli</a> (GPL-3.0) als eigenes Programm auf und bindet es nicht ein.
       Board-Cores und Bibliotheken werden bei Bedarf geladen und behalten ihre eigenen Lizenzen.
       Mitgelieferte Teile: <a href="https://github.com/SkaFUU/sketchyard/blob/main/THIRD_PARTY.md">THIRD_PARTY.md</a>.</p>
@@ -265,7 +271,7 @@ void loop() {
   <div class="wrap">
     <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
     <span>Keine Cookies, kein Tracking, nichts von Dritten geladen. Gehostet auf GitHub Pages.</span>
-    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a> · <a href="#licenses">AGPL-3.0 (App) · MIT (Bibliothek)</a></span>
   </div>
 </footer>
 </body>

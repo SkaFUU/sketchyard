@@ -1,3 +1,5 @@
+<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script module lang="ts">
   import type { DeviceSummary, LibSpec } from '../lib/types';
   export type Define = { key: string; type: 'text' | 'number' | 'bool' | 'secret'; value?: string | number | boolean; secret?: string };

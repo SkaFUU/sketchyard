@@ -1,3 +1,5 @@
+<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { get, post, patch, enc, fmtTime, fwDate } from '../lib/api';
@@ -69,7 +71,7 @@
   const unknownAll = $derived(discovered.filter((f) => !f.device));
   const unknown = $derived(unknownAll.filter((f) => showHidden || !hidden.includes(f.instance)));
   const hiddenCount = $derived(unknownAll.filter((f) => hidden.includes(f.instance)).length);
-  /** Vorschlag: vorhandenes Gerät, dessen Name/Projekt/Adresse zum gefundenen passt (z. B. „Vitocal“ ↔ HA_MQTT_Vitocal_Pico_v2). */
+  /** Vorschlag: vorhandenes Gerät, dessen Name/Projekt/Adresse zum gefundenen passt (z. B. „Heatpump“ ↔ heatpump_legacy_v2). */
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
   /** Alle passenden Geräte; nur bei genau einem gibt es den Ein-Klick-Vorschlag. */
   function candidates(f: Found): DeviceSummary[] {

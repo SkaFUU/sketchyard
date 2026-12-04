@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Passiv mitlesen (DTR/RTS aus, kein Reset auf NodeMCU-Schaltung). npx tsx tools/test/listen.ts COM17 12 [baud]
 import { SerialPort } from 'serialport';
 const p = new SerialPort({ path: process.argv[2], baudRate: Number(process.argv[4] ?? 115200), autoOpen: false, hupcl: false });

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Echttest Improv-Serial (A11) – nur Testboards. Gerät „iv-<board>“ mit FALSCHEM WLAN-Passwort
  * (Secret wifi_falsch) und Option improv; per USB geflasht. Dann spricht der Browser-Client

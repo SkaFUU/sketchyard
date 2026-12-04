@@ -87,14 +87,14 @@ Vorher (ArduinoHA):
 #include <ArduinoHA.h>
 byte mac[] = {…};
 EthernetClient client;
-HADevice device("vitocal");
+HADevice device("heatpump");
 HAMqtt mqtt(client, device);
 HASensorNumber aussen("aussen", HASensorNumber::PrecisionP1);
 HANumber soll("soll_hk1", HANumber::PrecisionP1);
 
 void setup() {
   Ethernet.begin(mac);
-  device.setName("Vitocal");
+  device.setName("Heat pump");
   aussen.setName("Außentemperatur");
   aussen.setUnitOfMeasurement("°C");
   soll.setName("Soll HK1");
@@ -108,7 +108,7 @@ void loop() {
 }
 ```
 
-Nachher (Sketchyard, Bausteine network/ota/status/logs/ha, *Kennung des HA-Geräts* = `vitocal`):
+Nachher (Sketchyard, Bausteine network/ota/status/logs/ha, *Kennung des HA-Geräts* = `heatpump`):
 
 ```cpp
 #include "sketchyard_config.h"
@@ -139,9 +139,9 @@ void loop() {
 #include <Ethernet.h>
 #include <SketchyardHA.h>
 EthernetClient eth;
-SketchyardHA ha(eth, "pergola", "Pergola");
-HaCover dach("dach", true);
-void setup() { Ethernet.begin(mac); dach.setName("Dach"); ha.begin(IPAddress(192, 168, 1, 10), "user", "pass"); }
+SketchyardHA ha(eth, "garden", "Garden");
+HaCover roof("roof", true);
+void setup() { Ethernet.begin(mac); roof.setName("Roof"); ha.begin(IPAddress(192, 168, 1, 10), "user", "pass"); }
 void loop()  { Ethernet.maintain(); ha.loop(); }
 ```
 

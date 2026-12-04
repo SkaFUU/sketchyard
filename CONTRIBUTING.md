@@ -28,4 +28,8 @@ cd web && npx svelte-check --threshold error
   you used.
 - Never commit passwords, tokens or home IP addresses (also not in screenshots or logs).
 
-By contributing you agree that your contribution is licensed under the MIT license of this project.
+By contributing you agree that your contribution is licensed under the license of the part you
+change: contributions to the app (`server/`, `web/`, `tools/`, `ha-app/`) under the GNU AGPL-3.0
+([LICENSE](LICENSE)), contributions to the device library (`device-lib/Sketchyard/`) under MIT
+([device-lib/Sketchyard/LICENSE](device-lib/Sketchyard/LICENSE)). New source files start with an
+`SPDX-License-Identifier` line for their part.

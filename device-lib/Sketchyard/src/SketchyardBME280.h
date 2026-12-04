@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // BME280 (Temperatur, Feuchte, Luftdruck) am I2C-Bus – Bibliothek: Adafruit BME280 Library (BSD).
 //   SyBME280 klima{Wire, 4, 5, 0x76};      // SDA, SCL, Adresse (0x76 oder 0x77)

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Echter Test des Browser-Flash-Codes gegen ein Board, über den laufenden Sketchyard-Server
 // (Plan, Aufgabe, Dateien) – wie die Oberfläche, nur ohne Auswahldialog.
 //   npx tsx tools/test/usbflash-real.ts <gerät> <COMx> [bestätigung] [--bootsel-drive=E:]

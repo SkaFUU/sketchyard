@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 import dgram from 'node:dgram';
 import net from 'node:net';
 import crypto from 'node:crypto';

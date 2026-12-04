@@ -55,3 +55,7 @@ ESP32 (klassisch, C3, S3 …), ESP8266, Raspberry Pi Pico W / Pico 2 W und RP204
 ## Wo melde ich einen Fehler oder stelle eine Frage?
 
 [GitHub-Issues](https://github.com/SkaFUU/sketchyard/issues). Sicherheitsprobleme bitte vertraulich: [Security Advisory](https://github.com/SkaFUU/sketchyard/security/advisories/new).
+
+## Welche Lizenz? Gilt die AGPL für meine Firmware? {#license}
+
+Die App (Server und Oberfläche) steht unter der [GNU AGPL-3.0](https://github.com/SkaFUU/sketchyard/blob/main/LICENSE), die Geräte-Bibliothek unter [MIT](https://github.com/SkaFUU/sketchyard/blob/main/device-lib/Sketchyard/LICENSE). Dein Sketch nutzt nur die Geräte-Bibliothek, deshalb **bleibt deine Firmware deine**: privat behalten, unter beliebiger Lizenz veröffentlichen oder Geräte damit verkaufen. Die AGPL spielt nur eine Rolle, wenn du die App selbst änderst und für andere betreibst – dann musst du ihnen den geänderten Quellcode anbieten. Versionen bis 0.6.1 sind unter MIT erschienen.

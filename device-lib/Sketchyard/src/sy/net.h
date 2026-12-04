@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Baustein network: WLAN (ESP8266, ESP32, Pico W) oder Ethernet über lwIP (arduino-pico:
 // W5500, W5100S, ENC28J60). DHCP, Hostname, Neuverbindung, Neustart nach SY_NET_RESTART_S ohne Link.

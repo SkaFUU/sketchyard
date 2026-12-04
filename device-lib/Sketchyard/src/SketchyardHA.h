@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Baustein ha ohne die übrigen Bausteine – für jedes Board mit Netzwerk-Client (z. B. Mega +
 // W5100 mit Ethernet.h), auch für Sketches, die Netzwerk/OTA selbst machen. Wie ArduinoHA:
@@ -5,7 +7,7 @@
 //   #include <Ethernet.h>
 //   #include <SketchyardHA.h>
 //   EthernetClient eth;
-//   SketchyardHA ha(eth, "pergola", "Pergola");      // Topic-Name, Anzeigename
+//   SketchyardHA ha(eth, "garden", "Garden");        // Topic-Name, Anzeigename
 //   HaCover dach("dach", true);
 //   void setup() { Ethernet.begin(mac); dach.setName("Dach"); ha.begin(IPAddress(192,168,1,10), "user", "pass"); }
 //   void loop()  { Ethernet.maintain(); ha.loop(); }

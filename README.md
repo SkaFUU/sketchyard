@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/SkaFUU/sketchyard/releases/latest"><img src="https://img.shields.io/github/v/release/SkaFUU/sketchyard" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/SkaFUU/sketchyard" alt="License: MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/SkaFUU/sketchyard" alt="License: AGPL-3.0 (app), MIT (device library)"></a>
   <a href="https://skafuu.github.io/sketchyard/"><img src="https://img.shields.io/badge/docs-website-0f7c80" alt="Website"></a>
 </p>
 
@@ -86,7 +86,17 @@ Local test install: `npm run pack:ha` and copy `dist-ha/sketchyard` into the `ad
 
 ## Licenses
 
-Sketchyard is MIT licensed. It calls [arduino-cli](https://github.com/arduino/arduino-cli)
+Free and open source – **app AGPL-3.0, device library MIT (your firmware stays yours)**.
+
+- The app (server, web interface, tools) is licensed under the [GNU AGPL-3.0](LICENSE). If you
+  run a modified version for other people (also over a network), you must offer them its source.
+  The app links to the source of the running version under *Settings → About*.
+- The device library [`device-lib/Sketchyard`](device-lib/Sketchyard) is
+  [MIT](device-lib/Sketchyard/LICENSE). Your sketches and the firmware built from them only use the
+  library, so the AGPL does not apply to them – keep them private or sell devices with them.
+- Versions up to 0.6.1 were released under MIT and stay that way.
+
+It calls [arduino-cli](https://github.com/arduino/arduino-cli)
 (GPL-3.0) as a separate program and never links it; your Arduino IDE installation is not touched.
 Other bundled components: [THIRD_PARTY.md](THIRD_PARTY.md).
 
@@ -94,3 +104,5 @@ Arduino is a trademark of Arduino SA. Sketchyard is an independent project and n
 Arduino, Espressif, Raspberry Pi or Home Assistant.
 
 Made by [MT-Automation](https://www.mt-automation.at/) · [Impressum](https://www.mt-automation.at/impressum.html)
+
+Copyright (c) 2026 SkaFUU

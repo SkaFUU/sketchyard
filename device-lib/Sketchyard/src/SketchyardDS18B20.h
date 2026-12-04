@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // DS18B20 (Temperatur) am 1-Wire-Bus – Bibliotheken: OneWire (MIT), DallasTemperature (MIT).
 // Mehrere Fühler an einem Pin: je Fühler eine Zeile mit demselben Pin und eigener Nummer (index)

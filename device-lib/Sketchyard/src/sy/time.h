@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 #pragma once
 // Baustein time: Uhrzeit per NTP (Ersatz: MQTT-Topic sketchyard/time von der App), Zeitzone als
 // POSIX-Regel (Sommer-/Winterzeit), Sonnenzeiten aus Koordinaten.

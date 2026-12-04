@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Echttest Baustein time (A11) – gegen den Test-Broker, nicht gegen HA.
  * Gerät „tm-<board>“ (Board, Netzwerk, OTA wie das Testgerät ota-…), Baustein time mit Zeitzone

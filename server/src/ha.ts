@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Zugriffe der HA-App auf Home Assistant – nur hier, nur lesend.
 //  - Zeitzone: Supervisor GET /info (braucht keine Zusatz-Berechtigung).
 //  - Standort: Core GET /api/config – der EINZIGE Aufruf, für den die App `homeassistant_api` hat.

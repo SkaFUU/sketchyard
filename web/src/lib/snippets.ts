@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Code-Schnipsel im Editor (C++): Tippen von „ha“ schlägt „HA: … anlegen / einrichten“ vor.
 // Anlegen = globale Zeile (über setup()), Einrichten = Zeilen für setup() nach node.begin().
 // Der eingefügte Code ist immer Englisch (Bezeichner, Kommentare); nur die Beschriftung wird übersetzt.

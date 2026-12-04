@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: AGPL-3.0-only
 // Improv-Serial-Client (https://www.improv-wifi.com/serial/, Version 1): WLAN über USB einrichten.
 // Das Gerät (Bibliothek Sketchyard, Option improv) hört im OTA-Fenster (30 s nach dem Start), im
 // Safe-Mode und ohne WLAN zu. Das Passwort geht nur über das USB-Kabel ans Gerät, nirgends sonst hin.

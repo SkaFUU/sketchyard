@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-License-Identifier: MIT
 // Unit-Tests der SPS-Bausteine (SketchyardPLC.h) auf dem PC – mit simulierter Uhr.
 //   g++ -std=gnu++11 -Wall -Wextra -I../src plc_test.cpp -o plc_test && ./plc_test
 // (gnu++11 wie Arduino-AVR, damit nichts Neueres durchrutscht)

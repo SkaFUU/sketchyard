@@ -21,6 +21,9 @@
   language
 - Pin table: the placeholder for pulses per unit now shows the default (1), with an example below
 - Device library **0.7.0** – update it per device in the tab *Blocks* (*Bausteine*)
+- **License:** from 0.7.0 the app is AGPL-3.0; earlier versions remain MIT; the device library stays
+  MIT (your sketches and firmware are not affected). *Settings → About* and the navigation link to the
+  source of the running version
 
 ## 0.6.1 – WLAN fallback and clock
 
