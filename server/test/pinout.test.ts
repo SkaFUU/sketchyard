@@ -75,6 +75,8 @@ const SOLL: Record<string, { view: string; left: string; right: string }> = {
   d1mini: { view: 'antenna top, USB bottom', left: 'RST A0 D0 D5 D6 D7 D8 3V3', right: 'TX RX D1 D2 D3 D4 GND 5V' },
   nodemcu: { view: 'antenna top, USB bottom', left: 'A0 RSV/G RSV/VU SD3 SD2 SD1 CMD SD0 CLK GND 3V3 EN RST GND VIN', right: 'D0 D1 D2 D3 D4 3V3 GND D5 D6 D7 D8 RX TX GND 3V3' },
   pico: { view: 'USB top', left: 'GP0 GP1 GND GP2 GP3 GP4 GP5 GND GP6 GP7 GP8 GP9 GND GP10 GP11 GP12 GP13 GND GP14 GP15', right: 'VBUS VSYS GND 3V3_EN 3V3 ADC_VREF GP28 AGND GP27 GP26 RUN GP22 GND GP21 GP20 GP19 GP18 GND GP17 GP16' },
+  devkitc1: { view: 'antenna top, USB bottom', left: '3V3 3V3 RST 4 5 6 7 15 16 17 18 8 3 46 9 10 11 12 13 14 5V GND', right: 'GND TX RX 1 2 42 41 40 39 38 37 36 35 0 45 48 47 21 20 19 GND GND' },
+  nano: { view: 'USB top', left: 'D12 D11 D10 D9 D8 D7 D6 D5 D4 D3 D2 GND RST RX0 TX1', right: 'D13 3V3 AREF A0 A1 A2 A3 A4 A5 A6 A7 5V RST GND VIN' },
 };
 SOLL['pico-w5500'] = SOLL.pico;
 SOLL.pico2 = SOLL.pico;

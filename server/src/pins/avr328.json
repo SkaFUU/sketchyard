@@ -1,0 +1,314 @@
+{
+  "family": "avr328",
+  "title": "ATmega328P",
+  "chips": [
+    "atmega328p",
+    "atmega328"
+  ],
+  "label": "D{n}",
+  "adcMax": 1023,
+  "caps": [
+    "in",
+    "out",
+    "pu"
+  ],
+  "source": "Arduino AVR boards 1.8.8 variants/standard + eightanaloginputs/pins_arduino.h (PWM D3/5/6/9/10/11, interrupts D2/D3, I2C A4/A5, SPI D10–13), ATmega328P datasheet (no internal pull-down)",
+  "spi": {
+    "miso": 12,
+    "sck": 13,
+    "mosi": 11
+  },
+  "i2c": [
+    {
+      "sda": 18,
+      "scl": 19
+    }
+  ],
+  "pins": [
+    {
+      "gpio": 0,
+      "label": "D0",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "Serial RX",
+      "warn": "Serial RX (D0) – USB upload and monitor run over it"
+    },
+    {
+      "gpio": 1,
+      "label": "D1",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "Serial TX",
+      "warn": "Serial TX (D1) – USB upload and monitor run over it"
+    },
+    {
+      "gpio": 2,
+      "label": "D2",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "irq"
+      ]
+    },
+    {
+      "gpio": 3,
+      "label": "D3",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm",
+        "irq"
+      ]
+    },
+    {
+      "gpio": 4,
+      "label": "D4",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 5,
+      "label": "D5",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 6,
+      "label": "D6",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 7,
+      "label": "D7",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 8,
+      "label": "D8",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 9,
+      "label": "D9",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 10,
+      "label": "D10",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ],
+      "bus": "SPI SS",
+      "warn": "SPI SS (D10) – CS of an Ethernet shield/module; must stay an output for SPI"
+    },
+    {
+      "gpio": 11,
+      "label": "D11",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ],
+      "bus": "SPI MOSI"
+    },
+    {
+      "gpio": 12,
+      "label": "D12",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "SPI MISO"
+    },
+    {
+      "gpio": 13,
+      "label": "D13",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "SPI SCK",
+      "warn": "onboard LED (D13) – as an input with pull-up it reads unreliably"
+    },
+    {
+      "gpio": 14,
+      "label": "A0",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC0"
+    },
+    {
+      "gpio": 15,
+      "label": "A1",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC1"
+    },
+    {
+      "gpio": 16,
+      "label": "A2",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC2"
+    },
+    {
+      "gpio": 17,
+      "label": "A3",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC3"
+    },
+    {
+      "gpio": 18,
+      "label": "A4",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC4",
+      "bus": "Wire SDA"
+    },
+    {
+      "gpio": 19,
+      "label": "A5",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC5",
+      "bus": "Wire SCL"
+    },
+    {
+      "gpio": 20,
+      "label": "A6",
+      "caps": [],
+      "adc": "ADC6",
+      "note": "analog input only"
+    },
+    {
+      "gpio": 21,
+      "label": "A7",
+      "caps": [],
+      "adc": "ADC7",
+      "note": "analog input only"
+    }
+  ],
+  "variants": {
+    "uno": {
+      "error": {
+        "20": "does not exist on the Uno (A6/A7 only on the Nano and Pro Mini)",
+        "21": "does not exist on the Uno (A6/A7 only on the Nano and Pro Mini)"
+      }
+    }
+  },
+  "nopicture": [
+    "uno",
+    "pro"
+  ],
+  "boards": {
+    "nano": {
+      "title": "Arduino Nano",
+      "for": {
+        "nano": "Arduino Nano"
+      },
+      "source": "Arduino Nano pinout (A000005): top view, USB at the top; left header D12 … D2, GND, RST, RX0, TX1; right header D13, 3V3, AREF, A0 … A7, 5V, RST, GND, VIN (D12 top left, D13 top right)",
+      "look": "mini",
+      "usb": "top",
+      "gap": 6,
+      "silk": "D{n}",
+      "left": [
+        12,
+        11,
+        10,
+        9,
+        8,
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        "GND",
+        "RST",
+        [
+          0,
+          "RX0"
+        ],
+        [
+          1,
+          "TX1"
+        ]
+      ],
+      "right": [
+        13,
+        "3V3",
+        "AREF",
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        "5V",
+        "RST",
+        "GND",
+        "VIN"
+      ]
+    }
+  }
+}

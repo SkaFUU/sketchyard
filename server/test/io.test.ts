@@ -40,8 +40,54 @@ test('Pin-Daten: Familien und Varianten', () => {
   assert.equal(node.pins.find((p) => p.gpio === 5)!.label, 'D1 (GPIO5)');
   assert.ok(!node.pins.find((p) => p.gpio === 16)!.caps.includes('irq'));
   assert.ok(node.pins.find((p) => p.gpio === 17)!.caps.includes('adc'));
-  assert.equal(boardPins('esp32s3', 'esp32s3'), null);
-  assert.equal(boardPins('atmega2560', 'mega'), null);
+  assert.equal(boardPins('esp32c6', 'esp32c6'), null);
+});
+
+test('Pin-Daten 0.8.1: ESP32-S3 (oktaler PSRAM, USB, Strapping) und AVR (Nano, Uno, Mega)', () => {
+  const codesOf = (items: IoItem[], board: ReturnType<typeof boardPins>, wifi = false) => checkIo(items, { board, wifi }).map((x) => `${x.row}:${x.level}:${x.code}`);
+  // S3: GPIO35 frei bei Modulen ohne oktalen Speicher (Hinweis), Fehler bei PSRAM/Flash „OPI“
+  const s3 = boardPins('esp32s3', 'esp32s3')!;
+  const s3opi = boardPins('esp32s3', 'esp32s3', { PSRAM: 'opi' })!;
+  const r35: IoItem[] = [{ name: 'R', pin: 35, type: 'relay' }];
+  assert.deepEqual(codesOf(r35, s3), ['0:warn:pinwarn']);
+  assert.deepEqual(codesOf(r35, s3opi), ['0:error:internal']);
+  assert.deepEqual(codesOf(r35, boardPins('esp32s3', 'esp32s3', { FlashMode: 'opi' })), ['0:error:internal']);
+  assert.ok(codesOf([{ name: 'U', pin: 19, type: 'input' }], s3).includes('0:warn:pinwarn'), 'USB D−');
+  assert.ok(codesOf([{ name: 'B', pin: 0, type: 'input' }], s3).includes('0:warn:strap'));
+  assert.deepEqual(codesOf([{ name: 'X', pin: 27, type: 'input' }], s3), ['0:error:internal']);
+  assert.deepEqual(codesOf([{ name: 'X', pin: 23, type: 'input' }], s3), ['0:error:nopin']);
+  assert.deepEqual(codesOf([{ name: 'A', pin: 12, type: 'analog' }], s3, true), ['0:error:adc2']);
+  assert.deepEqual(codesOf([{ name: 'A', pin: 4, type: 'analog' }], s3, true), []);
+  // zwei I2C-Busse wie beim ESP32
+  assert.deepEqual(codesOf([{ name: 'S1', pin: 8, pin2: 9, type: 'bme280' }, { name: 'S2', pin: 1, pin2: 2, type: 'sht3x' }], s3), []);
+  // Nano: PWM nur an 3/5/6/9/10/11, Impulse nur an D2/D3, kein Pull-down, A6/A7 nur analog, I2C fest an A4/A5
+  const nano = boardPins('atmega328p', 'nano')!;
+  assert.equal(nano.family, 'avr328');
+  assert.equal(nano.layouts[0]?.id, 'nano');
+  assert.deepEqual(codesOf([{ name: 'P', pin: 4, type: 'pwm' }], nano), ['0:error:noout']);
+  assert.deepEqual(codesOf([{ name: 'P', pin: 9, type: 'pwm' }], nano), []);
+  assert.deepEqual(codesOf([{ name: 'Z', pin: 4, type: 'pulse' }], nano), ['0:error:noirq']);
+  assert.deepEqual(codesOf([{ name: 'Z', pin: 2, type: 'pulse' }], nano), []);
+  assert.deepEqual(codesOf([{ name: 'I', pin: 5, type: 'input', pull: 'down' }], nano), ['0:error:nopd']);
+  assert.deepEqual(codesOf([{ name: 'I', pin: 20, type: 'input' }], nano), ['0:error:noin']);
+  assert.deepEqual(codesOf([{ name: 'A', pin: 21, type: 'analog' }], nano), []);
+  assert.deepEqual(codesOf([{ name: 'A', pin: 5, type: 'analog' }], nano), ['0:error:noadc']);
+  assert.deepEqual(codesOf([{ name: 'S', pin: 18, pin2: 19, type: 'bme280' }], nano), []);
+  const i2c = checkIo([{ name: 'S', pin: 4, pin2: 5, type: 'bme280' }], { board: nano });
+  assert.ok(i2c.some((x) => x.code === 'i2cpins' && /A4\/SCL A5|SDA A4/.test(x.text)), JSON.stringify(i2c));
+  // Uno: gleicher Chip, ohne A6/A7, kein Nano-Bild vorgeschlagen
+  const uno = boardPins('atmega328p', 'uno')!;
+  assert.deepEqual(codesOf([{ name: 'A', pin: 20, type: 'analog' }], uno), ['0:error:internal']);
+  assert.deepEqual(uno.suggest, []);
+  assert.equal(uno.layouts.length, 0);
+  // Mega: PWM D44–46, Impulse D18–21, I2C D20/D21
+  const mega = boardPins('atmega2560', 'mega')!;
+  assert.equal(mega.family, 'avr2560');
+  assert.deepEqual(codesOf([{ name: 'P', pin: 45, type: 'pwm' }], mega), []);
+  assert.deepEqual(codesOf([{ name: 'P', pin: 30, type: 'pwm' }], mega), ['0:error:noout']);
+  assert.deepEqual(codesOf([{ name: 'Z', pin: 19, type: 'pulse' }], mega), []);
+  assert.deepEqual(codesOf([{ name: 'S', pin: 20, pin2: 21, type: 'sht3x' }], mega), []);
+  assert.deepEqual(codesOf([{ name: 'A', pin: 69, type: 'analog' }], mega), []);
 });
 
 test('Prüfung: RP2350 (W5500-EVB-Pico2) mit Ethernet', () => {

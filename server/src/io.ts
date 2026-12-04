@@ -15,6 +15,9 @@ import rp2350 from './pins/rp2350.json' with { type: 'json' };
 import esp32 from './pins/esp32.json' with { type: 'json' };
 import esp32c3 from './pins/esp32c3.json' with { type: 'json' };
 import esp8266 from './pins/esp8266.json' with { type: 'json' };
+import esp32s3 from './pins/esp32s3.json' with { type: 'json' };
+import avr328 from './pins/avr328.json' with { type: 'json' };
+import avr2560 from './pins/avr2560.json' with { type: 'json' };
 import { UserError } from './util.js';
 import { deviceLang, tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
@@ -217,6 +220,8 @@ interface PinJson {
   warn?: string;
   error?: string;
   note?: string;
+  /** Fehler, wenn das Modul oktalen PSRAM/Flash nutzt (Board-Option PSRAM/FlashMode = opi) */
+  opi?: string;
 }
 interface FamilyJson {
   family: string;
@@ -233,6 +238,10 @@ interface FamilyJson {
   variants?: Record<string, { error?: Record<string, string>; warn?: Record<string, string>; onboard?: Record<string, string>; labels?: Record<string, string> }>;
   /** Board-Bilder: Stiftleisten von oben gesehen (Zahl = GPIO, Text = Versorgung/Steuerung, [GPIO, "Aufdruck"]) */
   boards?: Record<string, LayoutJson>;
+  /** Feste I2C-Pins (AVR): nur diese Paare */
+  i2c?: { sda: number; scl: number }[];
+  /** Boards der Familie ohne eigenes Bild, für die kein anderes Board vorgeschlagen wird (Uno …) */
+  nopicture?: string[];
 }
 interface LayoutJson {
   title: string;
@@ -246,7 +255,7 @@ interface LayoutJson {
   right: (number | string | [number, string])[];
   absent?: Record<string, string>;
 }
-const FAMILIES = [rp2040, rp2350, esp32, esp32c3, esp8266] as FamilyJson[];
+const FAMILIES = [rp2040, rp2350, esp32, esp32c3, esp32s3, esp8266, avr328, avr2560] as FamilyJson[];
 
 /** Ein Stift der Stiftleiste. kind: gpio | gnd | pwr (Versorgung) | ctl (EN, RST, RUN …) */
 export interface LayoutPin {
@@ -322,10 +331,11 @@ export function familyForChip(chip: string): FamilyJson | undefined {
 }
 
 /** Pins eines Boards: Familie (aus build.chip/build.mcu) + Besonderheiten der Board-Variante. */
-export function boardPins(chip: string, boardId: string): BoardPins | null {
+export function boardPins(chip: string, boardId: string, options: Record<string, string> = {}): BoardPins | null {
   const f = familyForChip(chip);
   if (!f) return null;
   const v = f.variants?.[boardId];
+  const opi = options.PSRAM === 'opi' || options.FlashMode === 'opi';
   const pins = f.pins.map((p): BoardPin => {
     const g = String(p.gpio);
     const caps = [...(p.caps ?? f.caps)];
@@ -341,7 +351,7 @@ export function boardPins(chip: string, boardId: string): BoardPins | null {
       // Hinweise aus den Pin-Dateien (englisch) in der Sprache der Anfrage
       ...(p.strap ? { strap: tr(p.strap) } : {}),
       ...(p.warn || v?.warn?.[g] ? { warn: tr((v?.warn?.[g] ?? p.warn)!) } : {}),
-      ...(p.error || v?.error?.[g] ? { error: tr((v?.error?.[g] ?? p.error)!) } : {}),
+      ...(p.error || v?.error?.[g] || (opi && p.opi) ? { error: tr((v?.error?.[g] ?? p.error ?? p.opi)!) } : {}),
       ...(p.note ? { note: tr(p.note) } : {}),
       ...(v?.onboard?.[g] ? { onboard: tr(v.onboard[g]) } : {}),
     };
@@ -349,7 +359,7 @@ export function boardPins(chip: string, boardId: string): BoardPins | null {
   const layouts = Object.entries(f.boards ?? {})
     .filter(([, l]) => Object.hasOwn(l.for, boardId))
     .map(([id, l]) => boardLayout(f, id, l, boardId));
-  const suggest = layouts.length ? [] : Object.values(f.boards ?? {}).flatMap((l) => Object.entries(l.for).map(([board, name]) => ({ board, name })));
+  const suggest = layouts.length || f.nopicture?.includes(boardId) ? [] : Object.values(f.boards ?? {}).flatMap((l) => Object.entries(l.for).map(([board, name]) => ({ board, name })));
   const uniq = suggest.filter((s, i) => suggest.findIndex((x) => x.board === s.board) === i);
   return { family: f.family, title: f.title, adcMax: f.adcMax, pins, pdWarn: f.pdWarn && tr(f.pdWarn), adc2Warn: f.adc2Warn && tr(f.adc2Warn), source: f.source, spi: f.spi, layouts, suggest: uniq };
 }
@@ -405,7 +415,7 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
   const add = (row: number, level: IoIssue['level'], code: string, text: string) => out.push({ row, level, code, text });
   const b = ctx.board;
   if (!b) {
-    if (items.length) add(-1, 'error', 'board', tr('There is no pin data for this board yet – the pin table works with RP2040/RP2350, ESP32, ESP32-C3 and ESP8266'));
+    if (items.length) add(-1, 'error', 'board', tr('There is no pin data for this board yet – the pin table works with RP2040/RP2350, ESP32, ESP32-C3, ESP32-S3, ESP8266, ATmega328P (Nano, Uno) and ATmega2560 (Mega)'));
     return out;
   }
   // Belegung je Pin. Teilen dürfen sich nur Zeilen desselben Busses: I2C mit gleichem SDA/SCL-Paar,
@@ -544,11 +554,18 @@ export function i2cBuses(items: IoItem[], family: string) {
   const wires = new Map<'Wire' | 'Wire1', { sda: number; scl: number }>();
   const rowWire = new Map<number, 'Wire' | 'Wire1'>();
   const errors: { row: number; text: string }[] = [];
-  const maxPairs = family === 'esp32' ? 2 : 1;
+  const maxPairs = family === 'esp32' || family === 'esp32s3' ? 2 : 1;
+  const fam = FAMILIES.find((f) => f.family === family);
+  const fixed = fam?.i2c;
+  const lbl = (g: number) => fam?.pins.find((p) => p.gpio === g)?.label ?? String(g);
   items.forEach((it, i) => {
     if (!isI2c(it.type) || it.pin2 === undefined) return;
     const sda = it.pin, scl = it.pin2;
     let w: 'Wire' | 'Wire1';
+    if (fixed && !fixed.some((x) => x.sda === sda && x.scl === scl)) {
+      errors.push({ row: i, text: tr('I2C only on the fixed pins SDA {sda}/SCL {scl}', { sda: fixed.map((x) => lbl(x.sda)).join('/'), scl: fixed.map((x) => lbl(x.scl)).join('/') }) });
+      return;
+    }
     if (family === 'rp2040' || family === 'rp2350') {
       const cs = (sda >> 1) & 1, cc = (scl >> 1) & 1;
       if (sda % 2 !== 0 || scl % 2 !== 1 || cs !== cc) {

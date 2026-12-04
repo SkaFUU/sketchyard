@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinout: Arduino Nano – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/board-nano.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/board-nano.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/board-nano.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/board-nano.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html" aria-current="page">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Pinout: Arduino Nano</h1>
+<p class="lead">In the board list: <b>Arduino Nano</b> · Chip ATmega328P</p>
+<div class="pinimg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 201 352" class="sy-board" role="img" aria-label="Arduino Nano" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif"><rect x="39.2" y="18" width="152" height="324" rx="10" fill="#dfe8df" stroke="#56745c" stroke-width="1.5"/><rect x="99.2" y="10" width="32" height="26" rx="6" fill="#c9d3ca" stroke="#9aa79c"/><rect x="99.2" y="168" width="32" height="32" rx="2" fill="#9aa79c"/><g class="pin gpio" data-gpio="12"><title>D12 · SPI MISO</title><circle cx="55.2" cy="44" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="47.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D12</text></g><g class="pin gpio" data-gpio="11"><title>D11 · SPI MOSI · PWM</title><circle cx="55.2" cy="64" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="67.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D11</text></g><g class="pin gpio care" data-gpio="10"><title>D10 · SPI SS · PWM</title><circle cx="55.2" cy="84" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="66.2" y="87.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D10</text></g><g class="pin gpio" data-gpio="9"><title>D9 · PWM</title><circle cx="55.2" cy="104" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="107.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D9</text></g><g class="pin gpio" data-gpio="8"><title>D8</title><circle cx="55.2" cy="124" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="127.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D8</text></g><g class="pin gpio" data-gpio="7"><title>D7</title><circle cx="55.2" cy="144" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="147.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D7</text></g><g class="pin gpio" data-gpio="6"><title>D6 · PWM</title><circle cx="55.2" cy="164" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="167.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D6</text></g><g class="pin gpio" data-gpio="5"><title>D5 · PWM</title><circle cx="55.2" cy="184" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="187.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D5</text></g><g class="pin gpio" data-gpio="4"><title>D4</title><circle cx="55.2" cy="204" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="207.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D4</text></g><g class="pin gpio" data-gpio="3"><title>D3 · PWM</title><circle cx="55.2" cy="224" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="227.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D3</text></g><g class="pin gpio" data-gpio="2"><title>D2</title><circle cx="55.2" cy="244" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="247.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">D2</text></g><g class="pin gnd"><title>GND</title><circle cx="55.2" cy="264" r="5.5" fill="#3a3a3a" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="267.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">GND</text></g><g class="pin ctl"><title>RST</title><circle cx="55.2" cy="284" r="5.5" fill="#8a8a8a" stroke="#9a9a9a" stroke-width="2"/><text x="66.2" y="287.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">RST</text></g><g class="pin gpio care" data-gpio="0"><title>D0 · Serial RX</title><circle cx="55.2" cy="304" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="66.2" y="307.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">RX0</text><text x="31.200000000000003" y="308" font-size="11" fill="currentColor" opacity=".75" text-anchor="end">D0</text></g><g class="pin gpio care" data-gpio="1"><title>D1 · Serial TX</title><circle cx="55.2" cy="324" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="66.2" y="327.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">TX1</text><text x="31.200000000000003" y="328" font-size="11" fill="currentColor" opacity=".75" text-anchor="end">D1</text></g><g class="pin gpio care" data-gpio="13"><title>D13 · SPI SCK</title><circle cx="175.2" cy="44" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="164.2" y="47.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">D13</text></g><g class="pin pwr"><title>3V3</title><circle cx="175.2" cy="64" r="5.5" fill="#4f6d8a" stroke="#9a9a9a" stroke-width="2"/><path d="M172.2 64H178.2M175.2 61V67" stroke="#fff" stroke-width="1.6"/><text x="164.2" y="67.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">3V3</text></g><g class="pin ctl"><title>AREF</title><circle cx="175.2" cy="84" r="5.5" fill="#8a8a8a" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="87.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">AREF</text></g><g class="pin gpio" data-gpio="14"><title>A0 · ADC0</title><circle cx="175.2" cy="104" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="107.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">A0</text></g><g class="pin gpio" data-gpio="15"><title>A1 · ADC1</title><circle cx="175.2" cy="124" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="127.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">A1</text></g><g class="pin gpio" data-gpio="16"><title>A2 · ADC2</title><circle cx="175.2" cy="144" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="147.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">A2</text></g><g class="pin gpio" data-gpio="17"><title>A3 · ADC3</title><circle cx="175.2" cy="164" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="167.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">A3</text></g><g class="pin gpio" data-gpio="18"><title>A4 · ADC4 · Wire SDA</title><circle cx="175.2" cy="184" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="187.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">A4</text></g><g class="pin gpio" data-gpio="19"><title>A5 · ADC5 · Wire SCL</title><circle cx="175.2" cy="204" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="207.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">A5</text></g><g class="pin gpio" data-gpio="20"><title>A6 · ADC6</title><circle cx="175.2" cy="224" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="227.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">A6</text></g><g class="pin gpio" data-gpio="21"><title>A7 · ADC7</title><circle cx="175.2" cy="244" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="247.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">A7</text></g><g class="pin pwr"><title>5V</title><circle cx="175.2" cy="264" r="5.5" fill="#4f6d8a" stroke="#9a9a9a" stroke-width="2"/><path d="M172.2 264H178.2M175.2 261V267" stroke="#fff" stroke-width="1.6"/><text x="164.2" y="267.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">5V</text></g><g class="pin ctl"><title>RST</title><circle cx="175.2" cy="284" r="5.5" fill="#8a8a8a" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="287.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">RST</text></g><g class="pin gnd"><title>GND</title><circle cx="175.2" cy="304" r="5.5" fill="#3a3a3a" stroke="#9a9a9a" stroke-width="2"/><text x="164.2" y="307.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">GND</text></g><g class="pin pwr"><title>VIN</title><circle cx="175.2" cy="324" r="5.5" fill="#4f6d8a" stroke="#9a9a9a" stroke-width="2"/><path d="M172.2 324H178.2M175.2 321V327" stroke="#fff" stroke-width="1.6"/><text x="164.2" y="327.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">VIN</text></g></svg></div>
+<p class="pinlegend small"><span><i class="ring"></i>take care (boot/serial/onboard)</span> <span><i class="off"></i>not usable</span> <span><i class="pwr"></i>supply (+)</span> <span><i class="gnd"></i>GND</span></p>
+<p class="small muted">L = left, R = right header, counted from the top. Printable (A4): print this page from the browser.</p>
+<div class="tablewrap"><table class="pintab"><tr><th>Pin</th><th>Print</th><th>GPIO</th><th>Functions</th><th>Note</th></tr>
+<tr><td>L1</td><td><code>D12</code></td><td>12</td><td>SPI MISO</td><td></td></tr>
+<tr><td>L2</td><td><code>D11</code></td><td>11</td><td>SPI MOSI · PWM</td><td></td></tr>
+<tr><td>L3</td><td><code>D10</code></td><td>10</td><td>SPI SS · PWM</td><td>SPI SS (D10) – CS of an Ethernet shield/module; must stay an output for SPI</td></tr>
+<tr><td>L4</td><td><code>D9</code></td><td>9</td><td>PWM</td><td></td></tr>
+<tr><td>L5</td><td><code>D8</code></td><td>8</td><td></td><td></td></tr>
+<tr><td>L6</td><td><code>D7</code></td><td>7</td><td></td><td></td></tr>
+<tr><td>L7</td><td><code>D6</code></td><td>6</td><td>PWM</td><td></td></tr>
+<tr><td>L8</td><td><code>D5</code></td><td>5</td><td>PWM</td><td></td></tr>
+<tr><td>L9</td><td><code>D4</code></td><td>4</td><td></td><td></td></tr>
+<tr><td>L10</td><td><code>D3</code></td><td>3</td><td>PWM</td><td></td></tr>
+<tr><td>L11</td><td><code>D2</code></td><td>2</td><td></td><td></td></tr>
+<tr class="muted"><td>L12</td><td><code>GND</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>L13</td><td><code>RST</code></td><td></td><td></td><td></td></tr>
+<tr><td>L14</td><td><code>RX0</code></td><td>0</td><td>Serial RX</td><td>Serial RX (D0) – USB upload and monitor run over it</td></tr>
+<tr><td>L15</td><td><code>TX1</code></td><td>1</td><td>Serial TX</td><td>Serial TX (D1) – USB upload and monitor run over it</td></tr>
+<tr><td>R1</td><td><code>D13</code></td><td>13</td><td>SPI SCK</td><td>onboard LED (D13) – as an input with pull-up it reads unreliably</td></tr>
+<tr class="muted"><td>R2</td><td><code>3V3</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>R3</td><td><code>AREF</code></td><td></td><td></td><td></td></tr>
+<tr><td>R4</td><td><code>A0</code></td><td>14</td><td>ADC0</td><td></td></tr>
+<tr><td>R5</td><td><code>A1</code></td><td>15</td><td>ADC1</td><td></td></tr>
+<tr><td>R6</td><td><code>A2</code></td><td>16</td><td>ADC2</td><td></td></tr>
+<tr><td>R7</td><td><code>A3</code></td><td>17</td><td>ADC3</td><td></td></tr>
+<tr><td>R8</td><td><code>A4</code></td><td>18</td><td>ADC4 · Wire SDA</td><td></td></tr>
+<tr><td>R9</td><td><code>A5</code></td><td>19</td><td>ADC5 · Wire SCL</td><td></td></tr>
+<tr><td>R10</td><td><code>A6</code></td><td>20</td><td>ADC6</td><td>analog input only</td></tr>
+<tr><td>R11</td><td><code>A7</code></td><td>21</td><td>ADC7</td><td>analog input only</td></tr>
+<tr class="muted"><td>R12</td><td><code>5V</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>R13</td><td><code>RST</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>R14</td><td><code>GND</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>R15</td><td><code>VIN</code></td><td></td><td></td><td></td></tr>
+</table></div>
+<p class="muted small">Source: Arduino Nano pinout (A000005): top view, USB at the top; left header D12 … D2, GND, RST, RX0, TX1; right header D13, 3V3, AREF, A0 … A7, 5V, RST, GND, VIN (D12 top left, D13 top right) · Arduino AVR boards 1.8.8 variants/standard + eightanaloginputs/pins_arduino.h (PWM D3/5/6/9/10/11, interrupts D2/D3, I2C A4/A5, SPI D10–13), ATmega328P datasheet (no internal pull-down)</p>
+<p class="muted small">This page is generated from the Sketchyard sources (app texts, pin table generator, device library).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

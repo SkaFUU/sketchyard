@@ -1,0 +1,716 @@
+{
+  "family": "avr2560",
+  "title": "ATmega2560",
+  "chips": [
+    "atmega2560",
+    "atmega1280"
+  ],
+  "label": "D{n}",
+  "adcMax": 1023,
+  "caps": [
+    "in",
+    "out",
+    "pu"
+  ],
+  "source": "Arduino AVR boards 1.8.8 variants/mega/pins_arduino.h (PWM D2–13/44–46, interrupts D2/3/18–21, I2C D20/21, SPI D50–53), ATmega2560 datasheet (no internal pull-down)",
+  "spi": {
+    "miso": 50,
+    "sck": 52,
+    "mosi": 51
+  },
+  "i2c": [
+    {
+      "sda": 20,
+      "scl": 21
+    }
+  ],
+  "pins": [
+    {
+      "gpio": 0,
+      "label": "D0",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "Serial RX",
+      "warn": "Serial RX (D0) – USB upload and monitor run over it"
+    },
+    {
+      "gpio": 1,
+      "label": "D1",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "Serial TX",
+      "warn": "Serial TX (D1) – USB upload and monitor run over it"
+    },
+    {
+      "gpio": 2,
+      "label": "D2",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm",
+        "irq"
+      ]
+    },
+    {
+      "gpio": 3,
+      "label": "D3",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm",
+        "irq"
+      ]
+    },
+    {
+      "gpio": 4,
+      "label": "D4",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ],
+      "warn": "D4 – SD card CS on the Ethernet shield"
+    },
+    {
+      "gpio": 5,
+      "label": "D5",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 6,
+      "label": "D6",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 7,
+      "label": "D7",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 8,
+      "label": "D8",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 9,
+      "label": "D9",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 10,
+      "label": "D10",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ],
+      "warn": "D10 – CS of the Ethernet shield"
+    },
+    {
+      "gpio": 11,
+      "label": "D11",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 12,
+      "label": "D12",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 13,
+      "label": "D13",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ],
+      "warn": "onboard LED (D13) – as an input with pull-up it reads unreliably"
+    },
+    {
+      "gpio": 14,
+      "label": "D14",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "Serial3 TX"
+    },
+    {
+      "gpio": 15,
+      "label": "D15",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "Serial3 RX"
+    },
+    {
+      "gpio": 16,
+      "label": "D16",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "Serial2 TX"
+    },
+    {
+      "gpio": 17,
+      "label": "D17",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "Serial2 RX"
+    },
+    {
+      "gpio": 18,
+      "label": "D18",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "irq"
+      ],
+      "bus": "Serial1 TX"
+    },
+    {
+      "gpio": 19,
+      "label": "D19",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "irq"
+      ],
+      "bus": "Serial1 RX"
+    },
+    {
+      "gpio": 20,
+      "label": "D20",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "irq"
+      ],
+      "bus": "Wire SDA"
+    },
+    {
+      "gpio": 21,
+      "label": "D21",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "irq"
+      ],
+      "bus": "Wire SCL"
+    },
+    {
+      "gpio": 22,
+      "label": "D22",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 23,
+      "label": "D23",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 24,
+      "label": "D24",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 25,
+      "label": "D25",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 26,
+      "label": "D26",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 27,
+      "label": "D27",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 28,
+      "label": "D28",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 29,
+      "label": "D29",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 30,
+      "label": "D30",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 31,
+      "label": "D31",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 32,
+      "label": "D32",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 33,
+      "label": "D33",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 34,
+      "label": "D34",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 35,
+      "label": "D35",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 36,
+      "label": "D36",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 37,
+      "label": "D37",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 38,
+      "label": "D38",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 39,
+      "label": "D39",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 40,
+      "label": "D40",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 41,
+      "label": "D41",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 42,
+      "label": "D42",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 43,
+      "label": "D43",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 44,
+      "label": "D44",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 45,
+      "label": "D45",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 46,
+      "label": "D46",
+      "caps": [
+        "in",
+        "out",
+        "pu",
+        "pwm"
+      ]
+    },
+    {
+      "gpio": 47,
+      "label": "D47",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 48,
+      "label": "D48",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 49,
+      "label": "D49",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ]
+    },
+    {
+      "gpio": 50,
+      "label": "D50",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "SPI MISO"
+    },
+    {
+      "gpio": 51,
+      "label": "D51",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "SPI MOSI"
+    },
+    {
+      "gpio": 52,
+      "label": "D52",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "SPI SCK"
+    },
+    {
+      "gpio": 53,
+      "label": "D53",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "bus": "SPI SS",
+      "warn": "SPI SS (D53) – must stay an output for SPI (Ethernet shield)"
+    },
+    {
+      "gpio": 54,
+      "label": "A0",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC0"
+    },
+    {
+      "gpio": 55,
+      "label": "A1",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC1"
+    },
+    {
+      "gpio": 56,
+      "label": "A2",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC2"
+    },
+    {
+      "gpio": 57,
+      "label": "A3",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC3"
+    },
+    {
+      "gpio": 58,
+      "label": "A4",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC4"
+    },
+    {
+      "gpio": 59,
+      "label": "A5",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC5"
+    },
+    {
+      "gpio": 60,
+      "label": "A6",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC6"
+    },
+    {
+      "gpio": 61,
+      "label": "A7",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC7"
+    },
+    {
+      "gpio": 62,
+      "label": "A8",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC8"
+    },
+    {
+      "gpio": 63,
+      "label": "A9",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC9"
+    },
+    {
+      "gpio": 64,
+      "label": "A10",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC10"
+    },
+    {
+      "gpio": 65,
+      "label": "A11",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC11"
+    },
+    {
+      "gpio": 66,
+      "label": "A12",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC12"
+    },
+    {
+      "gpio": 67,
+      "label": "A13",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC13"
+    },
+    {
+      "gpio": 68,
+      "label": "A14",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC14"
+    },
+    {
+      "gpio": 69,
+      "label": "A15",
+      "caps": [
+        "in",
+        "out",
+        "pu"
+      ],
+      "adc": "ADC15"
+    }
+  ]
+}

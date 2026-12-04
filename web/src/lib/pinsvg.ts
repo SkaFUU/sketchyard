@@ -107,7 +107,9 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
   const tagOf = (lp: LayoutPin) => {
     if (lp.kind !== 'gpio' || lp.gpio === undefined || o.thumb) return '';
     if (byPin.get(lp.gpio)?.label === lp.silk && !o.tags?.[lp.gpio]) return '';
-    const t = o.tags?.[lp.gpio] ?? (o.compact ? '' : `GPIO${lp.gpio}`);
+    // Arduino-Pinname, wo es keine GPIO-Nummern gibt (AVR: D0, A4 …)
+    const pl = byPin.get(lp.gpio)?.label;
+    const t = o.tags?.[lp.gpio] ?? (o.compact ? '' : pl && !/GPIO/.test(pl) ? pl : `GPIO${lp.gpio}`);
     return t === lp.silk ? '' : t;
   };
   const nameOf = (lp: LayoutPin) => (lp.gpio !== undefined && marks[lp.gpio] && !o.thumb ? cut(marks[lp.gpio].name, o.compact ? 10 : 14) : '');

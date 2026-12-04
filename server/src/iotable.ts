@@ -76,7 +76,7 @@ export async function unusedIoLibs(def: DeviceDef, oldItems: IoItem[], newItems:
 export async function devicePins(def: DeviceDef, ctx?: Ctx): Promise<{ chip: string; board: BoardPins | null }> {
   await ensureCoreDefs(def.board.core, ctx);
   const chip = await boardChip(def);
-  return { chip, board: boardPins(chip, def.board.fqbn.split(':')[2]) };
+  return { chip, board: boardPins(chip, def.board.fqbn.split(':')[2], def.board.options ?? {}) };
 }
 
 export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & { chip: string }> {
