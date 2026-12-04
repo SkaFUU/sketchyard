@@ -27,6 +27,7 @@ export interface PinFacts {
   label: string;
   caps: string[];
   adc?: string;
+  adc2?: boolean;
   bus?: string;
   strap?: string;
   warn?: string;

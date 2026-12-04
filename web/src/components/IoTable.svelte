@@ -208,7 +208,7 @@
         const p = pinOf(g ?? null);
         let lv = level;
         if (g !== null && g !== undefined && (!p || !fits(p, r.type))) lv = 'error';
-        else if (pinState(p) === 'care' && lv === 'ok') lv = 'warn';
+        else if ((pinState(p) === 'care' || (r.type === 'analog' && p?.adc2 && data?.board?.family?.startsWith('esp32'))) && lv === 'ok') lv = 'warn';
         // gemeinsamer Bus ist erlaubt: I2C (SDA+SCL gleich) oder mehrere DS18B20 an einem 1-Wire-Pin
         const i2c = I2C.includes(r.type) && rows.some((x, k) => k !== i && I2C.includes(x.type) && x.pin === r.pin && x.pin2 === r.pin2);
         const ow = r.type === 'ds18b20' && rows.some((x, k) => k !== i && x.type === 'ds18b20' && x.pin === r.pin);
@@ -274,7 +274,8 @@
     {#each rows as r, i (i)}
       {@const p = pinOf(r.pin)}
       {@const iss = issuesFor(i)}
-      <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && (r.pin === sel || r.pin2 === sel)} onfocusin={() => (sel = r.pin)}>
+      <!-- svelte-ignore a11y_no_static_element_interactions (Hover hebt nur den Pin im Bild hervor) -->
+      <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && (r.pin === sel || r.pin2 === sel)} onfocusin={() => (sel = r.pin)} onmouseenter={() => (sel = r.pin)}>
         <div class="line">
           <input class="mono name" bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => (r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))} />
           <div class="pin" class:two={I2C.includes(r.type)}>
