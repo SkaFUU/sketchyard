@@ -92,9 +92,9 @@
         "36": "on board: GNSS PPS (pulse per second)",
         "38": "on board: display ST7735 CS",
         "39": "on board: display ST7735 reset",
-        "40": "on board: display ST7735 data (SDIN)",
+        "40": "on board: display ST7735 DC (data/command; pin map says SDIN, a working configuration uses DC)",
         "41": "on board: display ST7735 clock (SCLK)",
-        "42": "on board: display ST7735 RS (data/command)"
+        "42": "on board: display ST7735 data (MOSI; pin map says RS, a working configuration uses MOSI)"
       },
       "bus": { "8": "SPI CS", "9": "SPI SCK", "10": "SPI MOSI", "11": "SPI MISO", "12": "", "13": "", "41": "Wire SDA", "42": "Wire SCL" },
       "spi": { "miso": 11, "sck": 9, "mosi": 10 }

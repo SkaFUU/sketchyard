@@ -3,9 +3,9 @@
     "title": "Heltec Wireless Tracker (V1.1)",
     "fqbn": "esp32:esp32:heltec_wireless_tracker",
     "chip": "esp32s3",
-    "source": "Heltec HT-Tracker V1 pin map; levels confirmed from a running configuration on real Trackers (2026-12-03): Vext GPIO3 HIGH = on, ADC_Ctrl GPIO2 HIGH = battery divider on (VBAT = GPIO1 × 4.9), GNSS reset GPIO35 HIGH = running, backlight GPIO21 HIGH = on",
+    "source": "Heltec HT-Tracker V1 pin map; levels confirmed from a running configuration on real Trackers (2026-12-03): Vext GPIO3 HIGH = on, ADC_Ctrl GPIO2 HIGH = battery divider on (VBAT = GPIO1 × 4.9), GNSS reset GPIO35 HIGH = running, backlight GPIO21 HIGH = on; display SPI as in that configuration: DC GPIO40, MOSI GPIO42, SCLK GPIO41 (the Heltec pin map labels 40 as TFT_SDIN and 42 as TFT_RS – the working configuration wins)",
     "levels": "config",
-    "display": { "chip": "st7735", "width": 160, "height": 80, "cs": 38, "rst": 39, "dc": 42, "sclk": 41, "mosi": 40, "backlight": 21, "offset": [1, 26], "bgr": true, "invert": true, "swapXY": true, "mirrorX": false, "mirrorY": true, "mhz": 40, "levels": "config" },
+    "display": { "chip": "st7735", "width": 160, "height": 80, "cs": 38, "rst": 39, "dc": 40, "sclk": 41, "mosi": 42, "backlight": 21, "offset": [1, 26], "bgr": true, "invert": true, "swapXY": true, "mirrorX": false, "mirrorY": true, "mhz": 40, "levels": "config" },
     "gnss": { "rx": 33, "tx": 34, "baud": 115200, "reset": 35, "pps": 36 },
     "hardware": ["LoRa SX1262", "GNSS UC6580","TFT ST7735 0.96\"", "battery measurement", "Vext power switch", "LED", "USER button"],
     "io": [
@@ -19,7 +19,7 @@
       "8": "LoRa NSS", "9": "LoRa SCK", "10": "LoRa MOSI", "11": "LoRa MISO", "12": "LoRa reset", "13": "LoRa BUSY", "14": "LoRa DIO1",
       "21": "display backlight",
       "33": "GNSS TX", "34": "GNSS RX", "35": "GNSS reset", "36": "GNSS PPS",
-      "38": "display CS", "39": "display reset", "40": "display data", "41": "display clock", "42": "display RS"
+      "38": "display CS", "39": "display reset", "40": "display DC (data/command)", "41": "display clock", "42": "display data (MOSI)"
     }
   },
   "heltec-lora32-v3": {
