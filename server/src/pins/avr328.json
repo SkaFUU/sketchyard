@@ -264,12 +264,12 @@
       "for": {
         "nano": "Arduino Nano"
       },
-      "source": "Arduino Nano pinout (A000005): top view, USB at the top; left header D12 … D2, GND, RST, RX0, TX1; right header D13, 3V3, AREF, A0 … A7, 5V, RST, GND, VIN (D12 top left, D13 top right)",
+      "source": "Arduino Nano, checked on a real board: top view (component side to the viewer), USB at the top: D13 top left, D12 top right; pin functions from Arduino Nano pinout A000005",
       "look": "mini",
       "usb": "top",
       "gap": 6,
       "silk": "D{n}",
-      "left": [
+      "right": [
         12,
         11,
         10,
@@ -292,7 +292,7 @@
           "TX1"
         ]
       ],
-      "right": [
+      "left": [
         13,
         "3V3",
         "AREF",
