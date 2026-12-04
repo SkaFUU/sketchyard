@@ -37,6 +37,8 @@
   get an entity that always shows *unknown*
 - Fix: pulse counter (pin table type `pulse`) failed to link on the classic ESP32
   (*dangerous relocation: l32r*); the interrupt now lives in its own source file
+- Device library **0.6.1**: existing devices keep their library version – to get the fixes and the new
+  blocks, update it in the device tab *Bausteine*
 
 ## 0.6.0 – components
 
