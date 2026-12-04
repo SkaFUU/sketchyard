@@ -18,7 +18,7 @@ Geräte-Panel → Reiter **Bausteine** → *OTA + Safe-Mode*. Neue Geräte haben
 
 Ein Start gilt als **Fehlstart**, bis das Gerät 60 s mit Netzwerk gelaufen ist. Nach `safe_boots` Fehlstarts bleibt es im **Safe-Mode**: Dein Code läuft nicht, alle Ausgänge bleiben im Ruhepegel; Netzwerk, Status und OTA laufen. Eine korrigierte Version flashen – oder im Arbeitsplatz **Normal starten** klicken, um es noch einmal zu versuchen.
 
-Der Neustart nach langer Zeit ohne Netz zählt nicht als Fehlstart – ein Router-Ausfall bringt das Gerät nicht in den Safe-Mode. Einen bestehenden Safe-Mode beendet er aber auch nicht: Der bleibt, bis das Gerät 60 s mit Netz lief.
+Der Neustart nach langer Zeit ohne Netz zählt nicht als Fehlstart – ein Router-Ausfall bringt das Gerät nicht in den Safe-Mode. Einen bestehenden Safe-Mode beendet er aber auch nicht – der endet nur mit **Normal starten**, dem Neustart-Befehl, Aus- und Einstecken oder einer neuen Firmware.
 
 **ESP32:** Stürzt eine neue Firmware ab, bevor sie 60 s mit Netzwerk lief, startet der Bootloader wieder die vorige (Rollback).
 
