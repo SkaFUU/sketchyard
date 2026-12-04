@@ -1,0 +1,218 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: MIT
+#pragma once
+// LoRa-Protokoll Version 1 (docs/lora-protocol.md): Rahmen mit AES-128-CCM, Zähler gegen Replay,
+// Datensätze (PUB, FRAG, SUB, HELLO, DIAG). Ohne Arduino/Funk – Host-Test test/lorawire_test.cpp.
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "ccm.h"
+
+namespace sy {
+namespace lora {
+
+constexpr uint8_t VERSION = 1;
+constexpr size_t HDR = 9, TAG = 8, MAX_FRAME = 255, MAX_PLAIN = MAX_FRAME - HDR - TAG;  // 238
+enum Dir : uint8_t { Up = 0, Down = 1 };
+enum Rec : uint8_t { PUB = 1, FRAG = 2, SUB = 3, HELLO = 4, DIAG = 5 };
+constexpr uint8_t TOPIC_DEV = 0x01, TOPIC_DISC = 0x02;  // Kürzel am Topic-Anfang
+
+/** Geräte-Kennung im Rahmen: FNV-1a 32 über den Gerätenamen. */
+inline uint32_t devId(const char* name) {
+  uint32_t h = 2166136261u;
+  for (; *name; name++) h = (h ^ (uint8_t)*name) * 16777619u;
+  return h;
+}
+
+inline void put32(uint8_t* p, uint32_t v) {
+  p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8), p[2] = (uint8_t)(v >> 16), p[3] = (uint8_t)(v >> 24);
+}
+inline uint32_t get32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+
+inline void nonce(uint8_t n[13], uint32_t dev, uint32_t ctr, uint8_t dir) {
+  put32(n, dev);
+  put32(n + 4, ctr);
+  n[8] = dir;
+  memcpy(n + 9, "SYLR", 4);
+}
+
+/** Rahmen bauen: liefert die Länge (0 = Klartext zu lang). */
+inline size_t seal(const uint8_t key[16], uint32_t dev, uint32_t ctr, uint8_t dir, const uint8_t* plain, size_t len, uint8_t* frame) {
+  if (len > MAX_PLAIN) return 0;
+  frame[0] = (uint8_t)((VERSION << 4) | (dir & 1));
+  put32(frame + 1, dev);
+  put32(frame + 5, ctr);
+  uint8_t n[13];
+  nonce(n, dev, ctr, dir);
+  Ccm(key, TAG).seal(n, frame, HDR, plain, len, frame + HDR);
+  return HDR + len + TAG;
+}
+
+/** Kopf lesen ohne Schlüssel (Gateway: welcher Schlüssel?). false = kein Sketchyard-Rahmen v1. */
+inline bool peek(const uint8_t* frame, size_t len, uint32_t& dev, uint32_t& ctr, uint8_t& dir) {
+  if (len < HDR + TAG || len > MAX_FRAME || (frame[0] >> 4) != VERSION || (frame[0] & 0x0E)) return false;
+  dir = frame[0] & 1;
+  dev = get32(frame + 1);
+  ctr = get32(frame + 5);
+  return true;
+}
+
+/** Rahmen prüfen und entschlüsseln: Länge des Klartexts oder -1 (falscher Schlüssel/verändert). */
+inline int open(const uint8_t key[16], const uint8_t* frame, size_t len, uint8_t* plain) {
+  uint32_t dev, ctr;
+  uint8_t dir;
+  if (!peek(frame, len, dev, ctr, dir)) return -1;
+  uint8_t n[13];
+  nonce(n, dev, ctr, dir);
+  size_t pl = len - HDR - TAG;
+  return Ccm(key, TAG).open(n, frame, HDR, frame + HDR, pl, plain) ? (int)pl : -1;
+}
+
+/** Schutz gegen Wiederholung: nur strikt steigende Zähler. */
+class Replay {
+public:
+  bool accept(uint32_t ctr) {
+    if (seen_ && ctr <= last_) return false;
+    last_ = ctr, seen_ = true;
+    return true;
+  }
+  uint32_t last() const { return last_; }
+  void set(uint32_t last) { last_ = last, seen_ = true; }
+
+private:
+  uint32_t last_ = 0;
+  bool seen_ = false;
+};
+
+/** Klartext aus Datensätzen zusammensetzen. */
+class Writer {
+public:
+  Writer(uint8_t* buf, size_t cap) : b_(buf), cap_(cap) {}
+  size_t len() const { return n_; }
+  size_t room() const { return cap_ - n_ > 2 ? cap_ - n_ - 2 : 0; }  // Nutzdaten des nächsten Satzes
+  bool rec(uint8_t type, const uint8_t* d, size_t l) {
+    if (l > 255 || n_ + 2 + l > cap_) return false;
+    b_[n_++] = type;
+    b_[n_++] = (uint8_t)l;
+    memcpy(b_ + n_, d, l);
+    n_ += l;
+    return true;
+  }
+  /** PUB-Satz (Topic schon gekürzt); false = passt nicht (dann fragmentieren). */
+  bool pub(const char* topic, const char* payload, bool retain) {
+    size_t t = strlen(topic), p = strlen(payload), l = 1 + t + 1 + p;
+    if (l > 255 || n_ + 2 + l > cap_) return false;
+    b_[n_++] = PUB;
+    b_[n_++] = (uint8_t)l;
+    b_[n_++] = retain ? 1 : 0;
+    memcpy(b_ + n_, topic, t + 1);
+    n_ += t + 1;
+    memcpy(b_ + n_, payload, p);
+    n_ += p;
+    return true;
+  }
+
+private:
+  uint8_t* b_;
+  size_t cap_, n_ = 0;
+};
+
+/** Datensätze lesen: next() liefert Typ und Daten, false am Ende oder bei kaputtem Inhalt. */
+class Reader {
+public:
+  Reader(const uint8_t* buf, size_t len) : b_(buf), n_(len) {}
+  bool next(uint8_t& type, const uint8_t*& d, uint8_t& l) {
+    if (i_ + 2 > n_) return false;
+    type = b_[i_], l = b_[i_ + 1];
+    if (i_ + 2 + l > n_) return false;
+    d = b_ + i_ + 2;
+    i_ += 2 + l;
+    return true;
+  }
+
+private:
+  const uint8_t* b_;
+  size_t n_, i_ = 0;
+};
+
+/** PUB-Daten zerlegen: retain, Topic (nullterminiert in den Daten), Payload (Zeiger + Länge). */
+inline bool parsePub(const uint8_t* d, uint8_t l, bool& retain, const char*& topic, const uint8_t*& payload, size_t& plen) {
+  if (l < 2) return false;
+  retain = d[0] & 1;
+  const uint8_t* z = (const uint8_t*)memchr(d + 1, 0, l - 1);
+  if (!z) return false;
+  topic = (const char*)(d + 1);
+  payload = z + 1;
+  plen = (size_t)(d + l - payload);
+  return true;
+}
+
+/**
+ * Topic kürzen: "sketchyard/<dev>/" → 0x01, "<prefix>/" → 0x02. out mindestens strlen(topic)+1.
+ * Gateway-Seite: expand().
+ */
+inline void shorten(const char* topic, const char* dev, const char* prefix, char* out, size_t cap) {
+  char a[64];
+  int na = snprintf(a, sizeof a, "sketchyard/%s/", dev);
+  size_t np = strlen(prefix);
+  if (na > 0 && strncmp(topic, a, (size_t)na) == 0) {
+    snprintf(out, cap, "%c%s", TOPIC_DEV, topic + na);
+  } else if (np && strncmp(topic, prefix, np) == 0 && topic[np] == '/') {
+    snprintf(out, cap, "%c%s", TOPIC_DISC, topic + np + 1);
+  } else
+    snprintf(out, cap, "%s", topic);
+}
+inline void expand(const char* t, const char* dev, const char* prefix, char* out, size_t cap) {
+  if ((uint8_t)t[0] == TOPIC_DEV)
+    snprintf(out, cap, "sketchyard/%s/%s", dev, t + 1);
+  else if ((uint8_t)t[0] == TOPIC_DISC)
+    snprintf(out, cap, "%s/%s", prefix, t + 1);
+  else
+    snprintf(out, cap, "%s", t);
+}
+
+/**
+ * Zusammensetzen fragmentierter PUB-Sätze (eine Nachricht gleichzeitig je Gegenstelle).
+ * add() liefert true, wenn die Nachricht vollständig ist; dann data()/len() = PUB-Daten.
+ */
+template <size_t CAP>
+class Reassembly {
+public:
+  bool add(const uint8_t* d, uint8_t l) {
+    if (l < 3) return false;
+    uint8_t id = d[0], idx = d[1], cnt = d[2];
+    if (!cnt || idx >= cnt || cnt > 32) return false;
+    if (id != id_ || !active_ || idx == 0) {
+      if (idx != 0) return false;  // Anfang verpasst → verwerfen bis zum nächsten Anfang
+      id_ = id, cnt_ = cnt, next_ = 0, n_ = 0, active_ = true;
+    }
+    if (idx != next_ || cnt != cnt_) {
+      active_ = false;  // Lücke → ganze Nachricht verwerfen
+      return false;
+    }
+    if (n_ + l - 3 > CAP) {
+      active_ = false;
+      return false;
+    }
+    memcpy(buf_ + n_, d + 3, l - 3);
+    n_ += l - 3;
+    next_++;
+    if (next_ == cnt_) {
+      active_ = false;
+      return true;
+    }
+    return false;
+  }
+  const uint8_t* data() const { return buf_; }
+  size_t len() const { return n_; }
+
+private:
+  uint8_t buf_[CAP];
+  size_t n_ = 0;
+  uint8_t id_ = 0, cnt_ = 0, next_ = 0;
+  bool active_ = false;
+};
+
+}  // namespace lora
+}  // namespace sy

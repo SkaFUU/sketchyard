@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: MIT
+#pragma once
+// EU868-Regeln (ETSI EN 300 220, ERC/REC 70-03 Anhang 1) und Sendezeit-Wächter – ohne Arduino-Abhängigkeit
+// (Host-Test test/duty_test.cpp). Der Wächter verweigert ein Senden, das die erlaubte Sendezeit der letzten
+// Stunde überschreiten würde; er rechnet vorsichtig (eine Minute zählt voll, bis sie aus dem Fenster fällt).
+#include <stdint.h>
+
+namespace sy {
+
+/** Ein Teilband mit Grenzen in Hz, Sendezeit-Anteil in Promille und höchster Leistung (ERP) in dBm. */
+struct Eu868Band {
+  uint32_t lo, hi;
+  uint16_t dutyPermille;
+  int8_t maxDbm;
+  const char* name;
+};
+
+/**
+ * Teilband, in dem der ganze Kanal (Mitte ± Bandbreite/2) liegt – oder nullptr (dann nicht senden).
+ * Bänder ohne Sendezeit-Grenze (LBT/AFA) unterstützt Sketchyard nicht: es gilt immer eine Grenze.
+ */
+inline const Eu868Band* eu868Band(uint32_t freqHz, uint32_t bwHz) {
+  static const Eu868Band B[] = {
+      {863000000, 868000000, 10, 14, "863-868 MHz (1 %)"},
+      {868000000, 868600000, 10, 14, "868.0-868.6 MHz (1 %)"},
+      {868700000, 869200000, 1, 14, "868.7-869.2 MHz (0.1 %)"},
+      {869400000, 869650000, 100, 27, "869.4-869.65 MHz (10 %)"},
+      {869700000, 870000000, 10, 14, "869.7-870.0 MHz (1 %)"},
+  };
+  uint32_t half = bwHz / 2;
+  if (freqHz < half) return nullptr;
+  for (const Eu868Band& b : B)
+    if (freqHz - half >= b.lo && freqHz + half <= b.hi) return &b;
+  return nullptr;
+}
+
+/** Sendezeit-Wächter: gleitendes Fenster (61 Minuten-Fächer), je Minute die belegte Sendezeit. */
+class DutyCycle {
+public:
+  /** permille = erlaubter Anteil (100 = 10 %). */
+  explicit DutyCycle(uint16_t permille = 100) { setLimit(permille); }
+  void setLimit(uint16_t permille) { budgetMs_ = 3600UL * permille; }  // 3 600 000 ms × p/1000
+  uint32_t budgetMs() const { return budgetMs_; }
+
+  /** Sendezeit der letzten Stunde (ms) zum Zeitpunkt nowMs. */
+  uint32_t usedMs(uint32_t nowMs) {
+    roll(nowMs);
+    uint32_t s = 0;
+    for (uint32_t v : min_) s += v;
+    return s;
+  }
+  /** Darf jetzt ein Paket mit airMs Sendezeit raus? */
+  bool allowed(uint32_t airMs, uint32_t nowMs) { return budgetMs_ && usedMs(nowMs) + airMs <= budgetMs_; }
+  /** Gesendetes Paket verbuchen. */
+  void add(uint32_t airMs, uint32_t nowMs) {
+    roll(nowMs);
+    min_[cur_] += airMs;
+  }
+  /** Wartezeit (ms), bis airMs wieder passt (0 = sofort; 0xFFFFFFFF = nie, Paket zu lang). */
+  uint32_t waitMs(uint32_t airMs, uint32_t nowMs) {
+    if (airMs > budgetMs_) return 0xFFFFFFFFUL;
+    uint32_t used = usedMs(nowMs);
+    if (used + airMs <= budgetMs_) return 0;
+    // älteste Minuten fallen nacheinander heraus
+    uint32_t free = budgetMs_ - (used > budgetMs_ ? budgetMs_ : used), toEnd = 60000UL - (nowMs - minStart_);
+    for (uint8_t k = 1; k < N; k++) {
+      free += min_[(cur_ + k) % N];
+      if (free >= airMs) return toEnd + (uint32_t)(k - 1) * 60000UL;
+    }
+    return 3600000UL;
+  }
+  /** Verbrauch in Promille des erlaubten Budgets (für die Diagnose „Sendezeit verbraucht“). */
+  uint16_t usedPermilleOfBudget(uint32_t nowMs) {
+    if (!budgetMs_) return 1000;
+    uint32_t u = usedMs(nowMs);
+    return (uint16_t)(u >= budgetMs_ ? 1000 : (uint64_t)u * 1000 / budgetMs_);
+  }
+
+private:
+  // aktuelle Minute + 60 vorige: ein Paket zählt mindestens eine volle Stunde lang
+  static constexpr uint8_t N = 61;
+  uint32_t budgetMs_ = 0;
+  uint32_t min_[N] = {};
+  uint8_t cur_ = 0;
+  uint32_t minStart_ = 0;
+  bool started_ = false;
+
+  void roll(uint32_t nowMs) {
+    if (!started_) {
+      started_ = true;
+      minStart_ = nowMs;
+      return;
+    }
+    uint32_t el = nowMs - minStart_;  // überlaufsicher (millis)
+    if (el < 60000UL) return;
+    uint32_t steps = el / 60000UL;
+    if (steps >= N) {
+      for (uint32_t& v : min_) v = 0;
+    } else {
+      for (uint32_t i = 0; i < steps; i++) {
+        cur_ = (uint8_t)((cur_ + 1) % N);
+        min_[cur_] = 0;
+      }
+    }
+    minStart_ += steps * 60000UL;
+  }
+};
+
+}  // namespace sy
