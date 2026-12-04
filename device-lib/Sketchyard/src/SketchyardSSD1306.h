@@ -8,6 +8,7 @@
 //   SySSD1306 anzeige{Wire, 17, 18, 0x3C, 21, 128, 64, 1, &vext};
 //     // Bus, SDA, SCL, Adresse, Reset, Breite, Höhe, Schriftgröße, Versorgung
 #include "SketchyardDisplay.h"
+#include "sy/i2c.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -25,13 +26,9 @@ public:
 
 protected:
   bool hwBegin() override {
-#if defined(ESP32) || defined(ARDUINO_ARCH_RP2040)
-    wire_.setPins(pin_, scl_);
-#endif
-    wire_.begin();
+    sy::i2cBegin(wire_, pin_, scl_);  // gemeinsamer Bus mit I2C-Sensoren der Pin-Tabelle
     // Gerät da? (sonst würde die Bibliothek ins Leere schreiben)
-    wire_.beginTransmission(addr_);
-    if (wire_.endTransmission() != 0) return false;
+    if (!sy::i2cPing(wire_, addr_)) return false;
     oled_ = new Adafruit_SSD1306(w_, h_, &wire_, rst_ == NO_PIN ? -1 : rst_);
     if (!oled_->begin(SSD1306_SWITCHCAPVCC, addr_, rst_ != NO_PIN, false)) return false;
     oled_->setRotation(rot_);

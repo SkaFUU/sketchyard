@@ -22,9 +22,17 @@ export const ioCalls: Record<string, [string, string][]> = {
   bme280: [['.temperature()', 'temperature'], ['.humidity()', 'humidity'], ['.pressure()', 'pressure'], ['.ok()', 'ok']],
   bmp280: [['.temperature()', 'temperature'], ['.pressure()', 'pressure'], ['.ok()', 'ok']],
   sht3x: [['.temperature()', 'temperature'], ['.humidity()', 'humidity'], ['.ok()', 'ok']],
+  power: [['.use()', 'use'], ['.release()', 'release'], ['.ready()', 'ready'], ['.isOn()', 'isOn']],
+  battery: [['.volts()', 'volts'], ['.percent()', 'percent'], ['.measureNow()', 'measureNow']],
+  gnss: [['.valid()', 'valid'], ['.lat()', 'lat'], ['.lon()', 'lon'], ['.altitude()', 'altitude'], ['.satellites()', 'satellites'], ['.speedKmh()', 'speed'], ['.alive()', 'alive']],
+  st7735: DISPLAY_CALLS(),
+  ssd1306: DISPLAY_CALLS(),
 };
+function DISPLAY_CALLS(): [string, string][] {
+  return [['.line(0, "Text %d", 1)', 'line'], ['.value(1, "Temp", 21.5, 1, "°C")', 'dvalue'], ['.clear()', 'clear'], ['.nextPage()', 'nextPage'], ['.setPage(0)', 'setPage'], ['.page()', 'page']];
+}
 /** Aufrufe, die etwas tun (Anweisung) – mit ; eingefügt; Abfragen ohne (stehen meist in if (…)) */
-export const ioActions = new Set(['on', 'off', 'toggle', 'set', 'setPct', 'setTotal']);
+export const ioActions = new Set(['on', 'off', 'toggle', 'set', 'setPct', 'setTotal', 'use', 'release', 'measureNow', 'line', 'dvalue', 'clear', 'nextPage', 'setPage']);
 
 /** Palette im Arbeitsbereich (Reiter E/A neben Module/Dateien) */
 export const paletteText = {
@@ -65,6 +73,25 @@ export const paletteText = {
     get pressure() { return t('air pressure hPa'); },
     get ok() { return t('reading valid?'); },
     get allOff() { return t('all outputs off'); },
+    get use() { return t('need the supply (switches it on)'); },
+    get release() { return t('no longer needed (off when nobody needs it)'); },
+    get ready() { return t('on and voltage stable?'); },
+    get volts() { return t('battery voltage V'); },
+    get percent() { return t('charge % (Li-Ion curve)'); },
+    get measureNow() { return t('measure now'); },
+    get valid() { return t('position valid (fix)?'); },
+    get lat() { return t('latitude °'); },
+    get lon() { return t('longitude °'); },
+    get altitude() { return t('altitude m'); },
+    get satellites() { return t('satellites in use'); },
+    get speed() { return t('speed km/h'); },
+    get alive() { return t('module sends data?'); },
+    get line() { return t('write a line (like printf)'); },
+    get dvalue() { return t('line with label, value and unit'); },
+    get clear() { return t('clear all lines'); },
+    get nextPage() { return t('next page'); },
+    get setPage() { return t('show page'); },
+    get page() { return t('current page (0 = first)'); },
   } as Record<string, string>,
 };
 
@@ -119,8 +146,19 @@ export const ioText = {
     bme280: 'BME280',
     bmp280: 'BMP280',
     sht3x: 'SHT3x',
+    get power() { return t('Power switch'); },
+    get battery() { return t('Battery'); },
+    gnss: 'GPS',
+    st7735: 'TFT ST7735',
+    ssd1306: 'OLED SSD1306',
   } as Record<string, string>,
+  get hwGroup() { return t('Power, GPS, display'); },
   typeHelp: {
+    get power() { return t('Switched supply (e.g. Vext) – GPS and display switch it on and wait until the voltage is stable'); },
+    get battery() { return t('Battery voltage via voltage divider, charge level for Li-Ion – in HA voltage and %'); },
+    get gnss() { return t('GPS/GNSS receiver on the UART (NMEA) – in HA location, altitude, satellites'); },
+    get st7735() { return t('Colour TFT on SPI as a text display: lines and values, pages with a button'); },
+    get ssd1306() { return t('OLED on I2C as a text display: lines and values, pages with a button'); },
     get input() { return t('Contact, switch, sensor with switching output – debounced, with edges'); },
     get button() { return t('Button: short, double, long – in HA as a button event'); },
     get output() { return t('Switching output (LED, valve, contactor)'); },
@@ -184,6 +222,30 @@ export const ioText = {
     get offset() { return t('Correction °C'); },
     get deviceClass() { return t('HA device class'); },
     get icon() { return t('Icon (mdi:…)'); },
+    get settle() { return t('Settling time ms'); },
+    get powerOn() { return t('On at'); },
+    get divider() { return t('Divider switch (optional)'); },
+    get dividerOn() { return t('Divider on at'); },
+    get factor() { return t('Factor (VBAT = pin voltage × factor)'); },
+    get reportEvery() { return t('Report every ms'); },
+    get tx() { return t('TX (to the GPS, optional)'); },
+    get baud() { return t('Baud rate'); },
+    get resetRun() { return t('Reset: running at'); },
+    get powerRow() { return t('Power from'); },
+    get buttonRow() { return t('Next page with'); },
+    get noneRow() { return t('– none –'); },
+    get panel() { return t('Panel'); },
+    get rotation() { return t('Rotation'); },
+    get textSize() { return t('Text size'); },
+    get width() { return t('Width px'); },
+    get height() { return t('Height px'); },
+    extra: {
+      get dc() { return t('DC (data/command)'); },
+      get rst() { return t('Reset (optional)'); },
+      get sclk() { return t('SCLK (clock)'); },
+      get mosi() { return t('MOSI (data)'); },
+      get bl() { return t('Backlight (optional)'); },
+    } as Record<string, string>,
   },
   pinHint: {
     get strap() { return t('Boot pin'); },

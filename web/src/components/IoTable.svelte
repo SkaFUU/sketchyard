@@ -37,6 +37,17 @@
     device_class?: string;
     icon?: string;
     override?: boolean;
+    settle_ms?: number;
+    factor?: number;
+    baud?: number;
+    power?: string;
+    pins?: Record<string, number | undefined>;
+    panel?: string;
+    rotation?: number;
+    text_size?: number;
+    width?: number;
+    height?: number;
+    button?: string;
   }
   export interface BoardPin {
     gpio: number;
@@ -75,15 +86,18 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ioText as T } from '../lib/texts';
   import BoardImage from './BoardImage.svelte';
-  import { fits, pinMarks } from '../lib/iomarks';
+  import { fits, pinMarks, rowUses, HW, EXTRA_PINS, I2C } from '../lib/iomarks';
   import { t } from '../lib/i18n.svelte';
 
   let { device, onchanged }: { device: string; onchanged: () => Promise<void> | void } = $props();
 
   const TYPES = ['input', 'button', 'output', 'relay', 'pwm', 'analog', 'pulse'];
   const SENSORS = ['ds18b20', 'dht22', 'bme280', 'bmp280', 'sht3x'];
-  const I2C = ['bme280', 'bmp280', 'sht3x'];
-  const I2C_ADDR: Record<string, number[]> = { bme280: [0x76, 0x77], bmp280: [0x76, 0x77], sht3x: [0x44, 0x45] };
+  const I2C_ADDR: Record<string, number[]> = { bme280: [0x76, 0x77], bmp280: [0x76, 0x77], sht3x: [0x44, 0x45], ssd1306: [0x3c, 0x3d] };
+  const DISPLAYS = ['st7735', 'ssd1306'];
+  const PANELS = ['mini160x80_plugin', 'mini160x80', 'greentab', 'redtab', 'blacktab', 'greentab128'];
+  /** Arten ohne HA-Entität */
+  const NO_HA = ['power', 'st7735', 'ssd1306'];
   const OUT = ['output', 'relay'];
   let data = $state<IoData | null>(null);
   let rows = $state<IoRow[]>([]);
@@ -103,13 +117,13 @@
   const pins = $derived(data?.board?.pins ?? []);
   const pinOf = (g: number | null) => pins.find((p) => p.gpio === g);
   function pinText(p: BoardPin, row: number): string {
-    const used = rows.findIndex((r, i) => i !== row && (r.pin === p.gpio || r.pin2 === p.gpio));
+    const used = rows.findIndex((r, i) => i !== row && rowUses(r, p.gpio));
     const adc2 = p.adc2 && data?.board?.family?.startsWith('esp32') && rows[row]?.type === 'analog' ? T.pinHint.adc2 : '';
     const tags = [p.adc, adc2, p.onboard ? `${T.pinHint.busy}: ${p.onboard}` : '', p.fixed ? `${t('built in')}: ${p.fixed}` : '', used >= 0 ? `${T.pinHint.busy}: ${rows[used].name || '?'}` : '', p.strap ? T.pinHint.strap : '', p.error ?? ''].filter(Boolean);
     return `${p.label}${tags.length ? ` – ${tags.join(', ')}` : ''}`;
   }
   function freePin(type: string, not?: number | null): number | null {
-    const p = pins.find((x) => fits(x, type) && x.gpio !== not && !x.strap && !x.warn && !x.onboard && !x.fixed && !rows.some((r) => r.pin === x.gpio || r.pin2 === x.gpio));
+    const p = pins.find((x) => fits(x, type) && x.gpio !== not && !x.strap && !x.warn && !x.onboard && !x.fixed && !rows.some((r) => rowUses(r, x.gpio)));
     return p?.gpio ?? null;
   }
   function addRow() {
@@ -145,13 +159,35 @@
       if (free === undefined || free === I2C_ADDR[t][0]) delete r.address;
       else r.address = free;
     } else {
-      delete r.pin2;
+      if (t !== 'battery' && t !== 'gnss') delete r.pin2;
       delete r.address;
     }
     if (t !== 'ds18b20') {
       delete r.index;
       delete r.rom;
     }
+    // Felder der neuen Arten nur, wo sie gelten
+    const extra = EXTRA_PINS[t] ?? [];
+    if (r.pins) for (const k of Object.keys(r.pins)) if (!extra.includes(k)) delete r.pins[k];
+    if (!extra.length) delete r.pins;
+    if (!DISPLAYS.includes(t)) for (const k of ['panel', 'rotation', 'text_size', 'width', 'height', 'button'] as const) delete r[k];
+    if (t !== 'gnss' && !DISPLAYS.includes(t)) delete r.power;
+    if (t !== 'battery') delete r.factor;
+    if (t !== 'gnss') delete r.baud;
+    if (t !== 'power') delete r.settle_ms;
+    if (NO_HA.includes(t)) delete r.ha;
+    // Display/GPS: vorhandene Versorgung und (Display) Taster gleich eintragen
+    const pw = rows.find((x) => x.type === 'power' && x.name);
+    if ((t === 'gnss' || DISPLAYS.includes(t)) && pw && !r.power) r.power = pw.name;
+    const bt = rows.find((x) => x.type === 'button' && x.name);
+    if (DISPLAYS.includes(t) && bt && !r.button) r.button = bt.name;
+  }
+  /** Zusatz-Pin setzen/entfernen */
+  function setExtra(r: IoRow, k: string, v: string) {
+    const p = { ...(r.pins ?? {}) };
+    if (v === '') delete p[k];
+    else p[k] = Number(v);
+    r.pins = Object.keys(p).length ? p : undefined;
   }
   /** Leere Zahlenfelder entfernen, Verriegelung beidseitig eintragen. */
   function cleaned(): IoRow[] {
@@ -186,7 +222,7 @@
   const marks = $derived(pinMarks(rows, pins, dirty ? [] : (data?.issues ?? []), data?.board?.family, data?.ha ?? true));
   function onPin(g: number) {
     sel = g;
-    const i = rows.findIndex((r) => r.pin === g || r.pin2 === g);
+    const i = rows.findIndex((r) => rowUses(r, g));
     if (i >= 0) {
       open[i] = true;
       document.getElementById(`io-row-${device}-${i}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -199,7 +235,15 @@
     open[rows.length - 1] = true;
   }
   const codeHint = (r: IoRow) =>
-    SENSORS.includes(r.type)
+    r.type === 'power'
+      ? `io.${r.name}.on()  .off()  .ready()`
+      : r.type === 'battery'
+      ? `io.${r.name}.volts()  .percent()`
+      : r.type === 'gnss'
+      ? `io.${r.name}.valid()  .lat()  .lon()  .altitude()  .satellites()`
+      : DISPLAYS.includes(r.type)
+      ? `io.${r.name}.line(0, "Akku %.2f V", v)  .value(1, "Sat", n, 0)  .page()`
+      : SENSORS.includes(r.type)
       ? `io.${r.name}.temperature()${['dht22', 'bme280', 'sht3x'].includes(r.type) ? '  .humidity()' : ''}${['bme280', 'bmp280'].includes(r.type) ? '  .pressure()' : ''}  .ok()`
       : r.type === 'button'
       ? `io.${r.name}.clicked()  .longPressed()  .isOn()`
@@ -239,7 +283,7 @@
       {@const p = pinOf(r.pin)}
       {@const iss = issuesFor(i)}
       <!-- svelte-ignore a11y_no_static_element_interactions (Hover hebt nur den Pin im Bild hervor) -->
-      <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && (r.pin === sel || r.pin2 === sel)} onfocusin={() => (sel = r.pin)} onmouseenter={() => (sel = r.pin)}>
+      <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && rowUses(r, sel)} onfocusin={() => (sel = r.pin)} onmouseenter={() => (sel = r.pin)}>
         <div class="line">
           <input class="mono name" bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => (r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))} />
           <div class="pin" class:two={I2C.includes(r.type)}>
@@ -259,8 +303,11 @@
             <optgroup label={T.sensorGroup}>
               {#each SENSORS as t (t)}<option value={t}>{T.types[t]}</option>{/each}
             </optgroup>
+            <optgroup label={T.hwGroup}>
+              {#each HW as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+            </optgroup>
           </select>
-          <label class="ha" title={T.colHa}><input type="checkbox" bind:checked={r.ha} />{T.colHa}</label>
+          {#if NO_HA.includes(r.type)}<span class="ha"></span>{:else}<label class="ha" title={T.colHa}><input type="checkbox" bind:checked={r.ha} />{T.colHa}</label>{/if}
           <button class="flat small tog" aria-expanded={!!open[i]} title={T.options} onclick={() => (open[i] = !open[i])}>{open[i] ? '▾' : '▸'} {T.options}</button>
           <button class="x" title={T.remove} onclick={() => removeRow(i)}>×</button>
         </div>
@@ -361,6 +408,93 @@
                 <label class="field">{T.f.saveMin}<input inputmode="numeric" value={r.save_min ?? ''} placeholder="10" oninput={(e) => (r.save_min = numIn(e))} /></label>
               {/if}
             {/if}
+            {#snippet levelSel(label: string, value: string | undefined, set: (v: string) => void)}
+              <label class="field">{label}
+                <select value={value ?? 'high'} onchange={(e) => set((e.target as HTMLSelectElement).value)}>
+                  <option value="high">HIGH</option>
+                  <option value="low">LOW</option>
+                </select>
+              </label>
+            {/snippet}
+            {#snippet pinSel(label: string, value: number | undefined, optional: boolean, set: (v: string) => void)}
+              <label class="field">{label}
+                <select value={value ?? ''} onchange={(e) => set((e.target as HTMLSelectElement).value)}>
+                  <option value="" disabled={!optional}>{optional ? T.f.noneRow : T.pinChoose}</option>
+                  {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, 'out')}>{pinText(bp, i)}</option>{/each}
+                </select>
+              </label>
+            {/snippet}
+            {#snippet rowSel(label: string, value: string | undefined, type: string, set: (v: string | undefined) => void)}
+              <label class="field">{label}
+                <select value={value ?? ''} onchange={(e) => set((e.target as HTMLSelectElement).value || undefined)}>
+                  <option value="">{T.f.noneRow}</option>
+                  {#each rows.filter((x) => x.type === type && x.name) as o (o.name)}<option value={o.name}>{o.name}</option>{/each}
+                </select>
+              </label>
+            {/snippet}
+            {#if r.type === 'power'}
+              <div class="grid">
+                {@render levelSel(T.f.powerOn, r.active, (v) => (r.active = v))}
+                <label class="field">{T.f.start}
+                  <select value={r.start ?? 'on'} onchange={(e) => (r.start = (e.target as HTMLSelectElement).value)}>
+                    <option value="on">{T.f.startOn}</option>
+                    <option value="off">{T.f.startOff}</option>
+                  </select>
+                </label>
+                <label class="field">{T.f.settle}<input inputmode="numeric" value={r.settle_ms ?? ''} placeholder="500" oninput={(e) => (r.settle_ms = numIn(e))} /></label>
+              </div>
+            {/if}
+            {#if r.type === 'battery'}
+              <div class="grid">
+                {@render pinSel(T.f.divider, r.pin2, true, (v) => (v === '' ? delete r.pin2 : (r.pin2 = Number(v))))}
+                {#if r.pin2 !== undefined}{@render levelSel(T.f.dividerOn, r.active, (v) => (r.active = v))}{/if}
+                <label class="field">{T.f.factor}<input inputmode="decimal" value={r.factor ?? ''} placeholder="2" oninput={(e) => (r.factor = numIn(e))} /></label>
+                <label class="field">{T.f.interval}<input inputmode="numeric" value={r.interval_ms ?? ''} placeholder="60000" oninput={(e) => (r.interval_ms = numIn(e))} /></label>
+              </div>
+            {/if}
+            {#if r.type === 'gnss'}
+              <div class="grid">
+                {@render pinSel(T.f.tx, r.pin2, true, (v) => (v === '' ? delete r.pin2 : (r.pin2 = Number(v))))}
+                <label class="field">{T.f.baud}<input inputmode="numeric" value={r.baud ?? ''} placeholder="9600" oninput={(e) => (r.baud = numIn(e))} /></label>
+                {@render pinSel(T.f.extra.rst, r.pins?.rst, true, (v) => setExtra(r, 'rst', v))}
+                {#if r.pins?.rst !== undefined}{@render levelSel(T.f.resetRun, r.active, (v) => (r.active = v))}{/if}
+                {@render rowSel(T.f.powerRow, r.power, 'power', (v) => (r.power = v))}
+                <label class="field">{T.f.reportEvery}<input inputmode="numeric" value={r.interval_ms ?? ''} placeholder="10000" oninput={(e) => (r.interval_ms = numIn(e))} /></label>
+              </div>
+            {/if}
+            {#if DISPLAYS.includes(r.type)}
+              <div class="grid">
+                {#if r.type === 'st7735'}
+                  {#each EXTRA_PINS.st7735 as k (k)}{@render pinSel(T.f.extra[k], r.pins?.[k], k === 'rst' || k === 'bl', (v) => setExtra(r, k, v))}{/each}
+                  <label class="field">{T.f.panel}
+                    <select value={r.panel ?? 'mini160x80_plugin'} onchange={(e) => (r.panel = (e.target as HTMLSelectElement).value)}>
+                      {#each PANELS as pn (pn)}<option value={pn}>{pn}</option>{/each}
+                    </select>
+                  </label>
+                {:else}
+                  <label class="field">{T.f.address}
+                    <select value={r.address ?? 0x3c} onchange={(e) => (r.address = Number((e.target as HTMLSelectElement).value))}>
+                      {#each I2C_ADDR.ssd1306 as a (a)}<option value={a}>0x{a.toString(16)}</option>{/each}
+                    </select>
+                  </label>
+                  {@render pinSel(T.f.extra.rst, r.pins?.rst, true, (v) => setExtra(r, 'rst', v))}
+                  <label class="field">{T.f.width}<input inputmode="numeric" value={r.width ?? ''} placeholder="128" oninput={(e) => (r.width = numIn(e))} /></label>
+                  <label class="field">{T.f.height}<input inputmode="numeric" value={r.height ?? ''} placeholder="64" oninput={(e) => (r.height = numIn(e))} /></label>
+                {/if}
+                <label class="field">{T.f.rotation}
+                  <select value={r.rotation ?? (r.type === 'st7735' ? 1 : 0)} onchange={(e) => (r.rotation = Number((e.target as HTMLSelectElement).value))}>
+                    {#each [0, 1, 2, 3] as ro (ro)}<option value={ro}>{ro * 90}°</option>{/each}
+                  </select>
+                </label>
+                <label class="field">{T.f.textSize}
+                  <select value={r.text_size ?? (r.type === 'st7735' ? 2 : 1)} onchange={(e) => (r.text_size = Number((e.target as HTMLSelectElement).value))}>
+                    {#each [1, 2, 3, 4] as ts (ts)}<option value={ts}>{ts}</option>{/each}
+                  </select>
+                </label>
+                {@render rowSel(T.f.powerRow, r.power, 'power', (v) => (r.power = v))}
+                {@render rowSel(T.f.buttonRow, r.button, 'button', (v) => (r.button = v))}
+              </div>
+            {/if}
             {#if SENSORS.includes(r.type)}
               <p class="muted small">{T.sensorWiring[r.type]}</p>
               <div class="grid">
@@ -388,7 +522,7 @@
             {/if}
             {#if r.ha}
               <div class="grid">
-                {#if !SENSORS.includes(r.type)}<label class="field">{T.f.deviceClass}<input bind:value={r.device_class} placeholder={r.type === 'pulse' ? 'energy' : r.type === 'input' ? 'door' : ''} /></label>{/if}
+                {#if !SENSORS.includes(r.type) && r.type !== 'battery' && r.type !== 'gnss'}<label class="field">{T.f.deviceClass}<input bind:value={r.device_class} placeholder={r.type === 'pulse' ? 'energy' : r.type === 'input' ? 'door' : ''} /></label>{/if}
                 <label class="field">{T.f.icon}<input bind:value={r.icon} placeholder="mdi:…" /></label>
               </div>
             {/if}

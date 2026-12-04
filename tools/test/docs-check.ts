@@ -156,9 +156,12 @@ if (BAUEN) {
   console.log(`\n${list.length} Sketche × ${BOARDS.length} Board(s) gegen ${BASE}\n`);
   let bad = 0;
   let n = 0;
+  let total = 0;
   for (const u of list) {
     n++;
     for (const b of BOARDS) {
+      if (b.family !== 'esp32c3' && u.io.some((t) => COMPONENTS.find((x) => x.type === t)?.esp32Only)) continue;  // nur ESP32
+      total++;
       const name = `doc-${n}-${b.family}`;
       const t0 = Date.now();
       let info = '';
@@ -194,6 +197,6 @@ if (BAUEN) {
       console.log(`${good ? '✔' : '✖'} ${u.pages.join(' ').slice(0, 48).padEnd(48)} ${b.label.padEnd(13)} ${String(Math.round((Date.now() - t0) / 1000)).padStart(4)} s  ${info}`);
     }
   }
-  console.log(`\n${list.length * BOARDS.length - bad}/${list.length * BOARDS.length} gebaut`);
+  console.log(`\n${total - bad}/${total} gebaut`);
   if (bad || errors.length) process.exit(1);
 }

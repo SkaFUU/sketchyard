@@ -27,6 +27,8 @@ export interface DocOption {
 
 export interface DocComponent {
   type: IoType;
+  /** Nur ESP32-Familie (docs-check --voll baut den Sketch nicht für ESP8266/Pico) */
+  esp32Only?: boolean;
   row: DocRow;
   wiring?: L;
   /** Zusätzlicher Hinweis unter den Optionen */
@@ -299,6 +301,160 @@ export const COMPONENTS: DocComponent[] = [
   static bool damp = false;
   if (io.CELLAR.ok() && io.CELLAR.humidity() > 70 && !damp) node.log(SyLevel::Warn, "Cellar damp: %.0f %%", io.CELLAR.humidity());
   damp = io.CELLAR.ok() && io.CELLAR.humidity() > 65;
+}
+`,
+  },
+  {
+    type: 'power',
+    row: { name: 'VEXT', type: 'power', pin: { esp32: 26, esp32c3: 4, esp8266: 13, rp2040: 6 }, active: 'high', label: 'Supply' },
+    wiring: {
+      en: 'A switched supply for modules (GPS, display, sensors): on boards like the Heltec Tracker or WiFi LoRa 32 it is built in as *Vext* – the hardware profile sets the row up, with the right level (Tracker: on at HIGH, LoRa 32 V3: on at LOW). On your own board: the pin drives a P-MOSFET or a load switch; never power a module directly from a pin.',
+      de: 'Eine geschaltete Versorgung für Module (GPS, Display, Sensoren): Auf Boards wie dem Heltec Tracker oder WiFi LoRa 32 ist sie als *Vext* fest verbaut – das Hardware-Profil legt die Zeile an, mit dem richtigen Pegel (Tracker: ein bei HIGH, LoRa 32 V3: ein bei LOW). Auf eigenen Boards steuert der Pin einen P-MOSFET oder Lastschalter; ein Modul nie direkt aus einem Pin versorgen.',
+    },
+    note: {
+      en: 'GPS and display rows name the supply under *Supply* – they switch it on when they need it and wait *Settling time* until the voltage is stable. With *Start: off* the supply stays off until a row or your code calls `use()`; it switches off again when nobody needs it. **Safe mode and OTA switch the supply off** (with all outputs) – a dark display can mean safe mode.',
+      de: 'GPS- und Display-Zeilen nennen die Versorgung unter *Versorgung* – sie schalten sie ein, wenn sie sie brauchen, und warten die *Einschwingzeit*, bis die Spannung stabil ist. Mit *Start: aus* bleibt die Versorgung aus, bis eine Zeile oder dein Code `use()` ruft; sie geht wieder aus, wenn sie keiner mehr braucht. **Safe-Mode und OTA schalten die Versorgung ab** (mit allen Ausgängen) – ein dunkles Display kann Safe-Mode bedeuten.',
+    },
+    options: [
+      { key: 'active', label: 'active', def: 'high', ctor: 'high' },
+      { key: 'start', label: 'powerOn', def: 'on', ctor: 'on' },
+      { key: 'settle_ms', label: 'settle', def: '500', ctor: 500 },
+    ],
+    sketch: `${head('Supply VEXT from the pin table: switched power for a module, logged when it is ready.')}
+  static bool was = false;
+  if (io.VEXT.ready() != was) {
+    was = io.VEXT.ready();
+    node.log(SyLevel::Info, "Supply %s", was ? "ready" : "off");
+  }
+}
+`,
+  },
+  {
+    type: 'battery',
+    row: { name: 'BATTERY', type: 'battery', pin: { esp32: 35, esp32c3: 1, esp8266: 17, rp2040: 26 }, factor: 2, label: 'Battery', ha: true },
+    wiring: {
+      en: 'The battery voltage reaches the analog pin through a voltage divider (e.g. 100 kΩ + 100 kΩ → *Divider factor* 2). Many boards have it built in – the hardware profile knows the factor (Heltec Tracker: 4.9, with the divider switched by GPIO2). *Divider switch* names a pin that turns the divider on only while measuring, so it does not drain the battery.',
+      de: 'Die Akkuspannung kommt über einen Spannungsteiler an den Analog-Pin (z. B. 100 kΩ + 100 kΩ → *Teiler-Faktor* 2). Viele Boards haben ihn eingebaut – das Hardware-Profil kennt den Faktor (Heltec Tracker: 4,9, Teiler über GPIO2 geschaltet). *Teiler schalten* nennt einen Pin, der den Teiler nur während der Messung einschaltet, damit er den Akku nicht leert.',
+    },
+    note: {
+      en: 'The charge in % follows a typical Li-Ion curve (3.30 V = 0 %, 4.20 V = 100 %) – a guide value, not a precise gauge. Measure with the charger unplugged for meaningful values. In Home Assistant: voltage and charge as two sensors.',
+      de: 'Die Ladung in % folgt einer typischen Li-Ion-Kurve (3,30 V = 0 %, 4,20 V = 100 %) – ein Richtwert, keine genaue Anzeige. Ohne angestecktes Ladegerät messen, sonst stimmt der Wert nicht. In Home Assistant: Spannung und Ladung als zwei Sensoren.',
+    },
+    options: [
+      { key: 'pin2', label: 'dividerOn', def: '–' },
+      { key: 'active', label: 'active', def: 'high', ctor: 'high' },
+      { key: 'factor', label: 'factor', def: '2', ctor: 2 },
+      { key: 'interval_ms', label: 'reportEvery', def: '60000', ctor: 60000 },
+    ],
+    sketch: `${head('Battery BATTERY from the pin table: voltage and charge in Home Assistant, warning when low.')}
+  static bool low = false;  // with hysteresis
+  if (!low && io.BATTERY.percent() < 15) {
+    low = true;
+    node.log(SyLevel::Warn, "Battery low: %.2f V", io.BATTERY.volts());
+  }
+  if (low && io.BATTERY.percent() > 25) low = false;
+}
+`,
+  },
+  {
+    type: 'gnss',
+    esp32Only: true,
+    row: { name: 'GPS', type: 'gnss', pin: { esp32: 16, esp32c3: 20, esp8266: 0, rp2040: 0 }, pin2: { esp32: 17, esp32c3: 21, esp8266: 0, rp2040: 0 }, label: 'Position', ha: true },
+    wiring: {
+      en: 'GPS module (NMEA over serial, e.g. u-blox, ATGM336H, UC6580): module TX to the *RX* pin, module RX to *TX*, GND, supply 3.3 V. *Baud rate* as the module sends (most: 9600; Heltec Tracker: 115200). The module needs a view of the sky – the first fix can take a few minutes. Only ESP32 boards (uses Serial1).',
+      de: 'GPS-Modul (NMEA über Seriell, z. B. u-blox, ATGM336H, UC6580): TX des Moduls an den *RX*-Pin, RX des Moduls an *TX*, GND, Versorgung 3,3 V. *Baudrate* wie das Modul sendet (meist 9600; Heltec Tracker: 115200). Das Modul braucht freie Sicht zum Himmel – der erste Fix kann ein paar Minuten dauern. Nur ESP32-Boards (nutzt Serial1).',
+    },
+    note: {
+      en: 'Sketchyard reads the NMEA sentences RMC, GGA and GSA itself (own parser, no extra library). In Home Assistant the position is a **device tracker** (shown on the map), altitude and satellites are sensors; the position is sent every *Report every* while there is a fix. With a *Supply* row the module is switched on only when needed.',
+      de: 'Sketchyard liest die NMEA-Sätze RMC, GGA und GSA selbst (eigener Parser, keine zusätzliche Bibliothek). In Home Assistant ist die Position ein **Device Tracker** (auf der Karte), Höhe und Satelliten sind Sensoren; die Position geht alle *Melden alle* raus, solange es einen Fix gibt. Mit einer *Versorgung*-Zeile ist das Modul nur eingeschaltet, wenn es gebraucht wird.',
+    },
+    options: [
+      { key: 'pin2', label: 'tx', def: '–' },
+      { key: 'baud', label: 'baud', def: '9600', ctor: 9600 },
+      { key: 'power', label: 'powerRow', def: '–' },
+      { key: 'interval_ms', label: 'reportEvery', def: '10000', ctor: 10000 },
+    ],
+    sketch: `${head('GPS from the pin table: position on the Home Assistant map, logged once a minute.')}
+  static uint32_t last = 0;
+  if (millis() - last >= 60000) {
+    last = millis();
+    if (io.GPS.valid()) node.log(SyLevel::Info, "%.6f, %.6f, %.0f m, %u satellites", io.GPS.lat(), io.GPS.lon(), io.GPS.altitude(), io.GPS.satellites());
+    else node.log(SyLevel::Info, "GPS: %s", io.GPS.alive() ? "searching" : "no data – wiring, baud rate?");
+  }
+}
+`,
+  },
+  {
+    type: 'st7735',
+    esp32Only: true,
+    row: { name: 'TFT', type: 'st7735', pin: { esp32: 5, esp32c3: 7, esp8266: 0, rp2040: 0 }, pins: { dc: 2, rst: 3, sclk: 4, mosi: 6 }, panel: 'greentab', rotation: 1, label: 'Display' },
+    wiring: {
+      en: 'Colour TFT with ST7735 over SPI: *CS* is the row pin, plus *DC*, *SCLK* and *MOSI* (and *Reset* and *Backlight* if wired). Supply 3.3 V. *Panel* picks the variant (the coloured tab on the protective film, or the 0.96″ 160×80 of the Heltec Tracker). Only ESP32 boards.',
+      de: 'Farb-TFT mit ST7735 über SPI: *CS* ist der Pin der Zeile, dazu *DC*, *SCLK* und *MOSI* (und *Reset* und *Hintergrundlicht*, wenn verdrahtet). Versorgung 3,3 V. *Panel* wählt die Variante (der farbige Reiter an der Schutzfolie, oder das 0,96″ 160×80 des Heltec Tracker). Nur ESP32-Boards.',
+    },
+    note: {
+      en: 'No graphics code needed: the display shows text lines – `line()` like printf, `value()` with label, value and unit. *Pages*: `setPages(2)` once in `setup()`, then `page()` tells which one is shown; with a *Button* row the button turns the pages. Lines are only redrawn when their text changes. The full Adafruit GFX library is there too: `io.TFT.gfx()`.',
+      de: 'Kein Grafik-Code nötig: Das Display zeigt Textzeilen – `line()` wie printf, `value()` mit Text, Wert und Einheit. *Seiten*: einmal `setPages(2)` in `setup()`, dann sagt `page()`, welche gerade zu sehen ist; mit einer *Taster*-Zeile blättert der Taster. Zeilen werden nur neu gezeichnet, wenn sich ihr Text ändert. Die volle Adafruit-GFX-Bibliothek gibt es auch: `io.TFT.gfx()`.',
+    },
+    options: [
+      { key: 'panel', label: 'panel', def: 'mini160x80_plugin' },
+      { key: 'rotation', label: 'rotation', def: '1', ctor: 1 },
+      { key: 'text_size', label: 'textSize', def: '2', ctor: 2 },
+      { key: 'power', label: 'powerRow', def: '–' },
+      { key: 'button', label: 'buttonRow', def: '–' },
+    ],
+    sketch: `${head('Display TFT from the pin table: uptime and free memory as text lines.')}
+  io.TFT.line(0, "Sketchyard");
+  io.TFT.value(1, "Up", millis() / 1000, 0, "s");
+  io.TFT.line(2, "%s", node.mqttConnected() ? "MQTT ok" : "no MQTT");
+}
+`,
+  },
+  {
+    type: 'ssd1306',
+    row: { name: 'OLED', type: 'ssd1306', pin: I2C_PINS.sda, pin2: I2C_PINS.scl, address: 0x3c, label: 'Display' },
+    wiring: {
+      en: 'Monochrome OLED 128×64 or 128×32 with SSD1306 on the I2C bus: SDA, SCL, 3.3 V, GND. Address 0x3C (most modules) or 0x3D. On the Heltec WiFi LoRa 32 it is built in (with *Reset* on GPIO21 and power from Vext) – the hardware profile sets it up.',
+      de: 'Monochromes OLED 128×64 oder 128×32 mit SSD1306 am I2C-Bus: SDA, SCL, 3,3 V, GND. Adresse 0x3C (die meisten Module) oder 0x3D. Am Heltec WiFi LoRa 32 ist es fest verbaut (mit *Reset* an GPIO21 und Versorgung aus Vext) – das Hardware-Profil legt es an.',
+    },
+    note: {
+      en: 'Same text API as the TFT: `line()`, `value()`, pages with `setPages()`/`page()` and a *Button* row. Text size 1 gives 8 lines of 21 characters on 128×64. If the display is missing, the row reports nothing and the rest keeps running.',
+      de: 'Dieselbe Text-Schnittstelle wie beim TFT: `line()`, `value()`, Seiten mit `setPages()`/`page()` und einer *Taster*-Zeile. Textgröße 1 ergibt auf 128×64 acht Zeilen mit 21 Zeichen. Fehlt das Display, meldet die Zeile nichts und der Rest läuft weiter.',
+    },
+    options: [
+      { key: 'address', label: 'address', def: '0x3c', ctor: 0x3c },
+      { key: 'width', label: 'width', def: '128', ctor: 128 },
+      { key: 'height', label: 'height', def: '64', ctor: 64 },
+      { key: 'text_size', label: 'textSize', def: '1', ctor: 1 },
+      { key: 'rotation', label: 'rotation', def: '0', ctor: 0 },
+      { key: 'power', label: 'powerRow', def: '–' },
+      { key: 'button', label: 'buttonRow', def: '–' },
+    ],
+    sketch: `// Display OLED from the pin table: two pages, turned every 5 seconds.
+#include "sketchyard_config.h"
+#include <Sketchyard.h>
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+  io.OLED.setPages(2);
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+  static uint32_t last = 0;
+  if (millis() - last >= 5000) {
+    last = millis();
+    io.OLED.nextPage();  // a Button row in the pin table can do this instead
+  }
+  if (io.OLED.page() == 0) {
+    io.OLED.line(0, "Sketchyard");
+    io.OLED.value(1, "Up", millis() / 1000, 0, "s");
+  } else {
+    io.OLED.line(0, "Page 2");
+    io.OLED.line(1, "%s", node.mqttConnected() ? "MQTT ok" : "no MQTT");
+  }
 }
 `,
   },

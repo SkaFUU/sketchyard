@@ -4,15 +4,33 @@
 
 - **Hardware profiles** when creating a device: choose "Board" or "Hardware profile". A profile is a
   board plus its built-in hardware: **Heltec Wireless Tracker (V1.1)** and **Heltec WiFi LoRa 32 (V3)**.
-  The pin table is prefilled (Vext power switch, LED, button; Tracker also battery divider switch
-  and raw battery reading); the pins of the built-in radio, display and GPS are locked with the
-  reason ("built in: display CS"). Each row can still use such a pin with "Use the pin anyway".
+  The pin table is prefilled with the built-in parts (see the new rows below); the pins of the
+  built-in radio (and the GPS PPS pin) are locked with the reason ("built in: LoRa reset"). Each row can still use such a pin with "Use the pin anyway".
   Everything stays changeable. The switching levels (Vext …) were confirmed from a running
   configuration on real boards.
 - Board pictures for both Heltec boards (from the manufacturer documents, not checked on a real
   board yet); the Tracker shows its two headers per side with the gap between them.
 - ESP32-S3 boards whose core uses other default pins (Heltec: I2C on GPIO41/42, SPI on GPIO8–11) are
   checked with those pins.
+- **New pin table rows** (group *Power, GPS, display*), each with a documentation page and example:
+  - **Power switch** (Vext): GPS and display switch it on when needed and wait until the voltage is
+    stable; works with inverted boards (WiFi LoRa 32 V3: on at LOW)
+  - **Battery**: voltage divider with factor and optional divider switch pin, Li-Ion charge in %;
+    voltage and charge as Home Assistant sensors
+  - **GPS** (ESP32): own NMEA parser (RMC/GGA/GSA, no extra library); position as Home Assistant
+    **device tracker** on the map, altitude and satellites as sensors
+  - **Display** TFT ST7735 (SPI, ESP32) and OLED SSD1306 (I2C): text lines with `line()` like printf
+    and `value()`, pages turned by a button row – no graphics code needed
+  - The hardware profiles use them: Tracker = power, LED, button, battery, GPS, TFT; LoRa 32 V3 =
+    power, LED, button, OLED. Checked on a real Heltec Wireless Tracker (display, button paging,
+    battery, GPS data)
+- **Safe mode:** opening the serial monitor (USB) and the reset button no longer count as failed
+  starts on ESP32 boards; crashes, watchdog, brownout and `ESP.restart()` from your code still do.
+  Which restart counts on which chip: table on the *ota* page
+- Fixed: without network the device restarted every 60 s and counted that as a failed start – after
+  a few minutes without Wi-Fi (router off) it stayed in safe mode with all outputs off. That restart is
+  now an intended one; the firmware rollback after OTA is unchanged (checked: OTA with wrong Wi-Fi →
+  previous firmware again)
 
 ## 0.8.2 – how each board picture was checked
 

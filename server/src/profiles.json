@@ -3,42 +3,39 @@
     "title": "Heltec Wireless Tracker (V1.1)",
     "fqbn": "esp32:esp32:heltec_wireless_tracker",
     "chip": "esp32s3",
-    "source": "Heltec HT-Tracker V1 pin map; levels confirmed from a running configuration on real Trackers (2026-12-03): Vext GPIO3 HIGH = on, ADC_Ctrl GPIO2 HIGH = battery divider on (VBAT = GPIO1 × 4.9), GNSS reset GPIO35 HIGH = running, backlight GPIO21 HIGH = on; display SPI as in that configuration: DC GPIO40, MOSI GPIO42, SCLK GPIO41 (the Heltec pin map labels 40 as TFT_SDIN and 42 as TFT_RS – the working configuration wins)",
+    "source": "Heltec HT-Tracker V1 pin map; levels confirmed from a running configuration on real Trackers (2026-12-03): Vext GPIO3 HIGH = on, ADC_Ctrl GPIO2 HIGH = battery divider on (VBAT = GPIO1 × 4.9), GNSS reset GPIO35 HIGH = running, backlight GPIO21 HIGH = on; display SPI as in that configuration: DC GPIO40, MOSI GPIO42, SCLK GPIO41 (the Heltec pin map labels 40 as TFT_SDIN and 42 as TFT_RS – the working configuration wins). Display (160×80, panel mini 160×80 plugin, rotation 1), GNSS (115200 Bd) and battery tested with Sketchyard on a real Tracker (2026-12-04)",
     "levels": "config",
-    "display": { "chip": "st7735", "width": 160, "height": 80, "cs": 38, "rst": 39, "dc": 40, "sclk": 41, "mosi": 42, "backlight": 21, "offset": [1, 26], "bgr": true, "invert": true, "swapXY": true, "mirrorX": false, "mirrorY": true, "mhz": 40, "levels": "config" },
-    "gnss": { "rx": 33, "tx": 34, "baud": 115200, "reset": 35, "pps": 36 },
-    "hardware": ["LoRa SX1262", "GNSS UC6580","TFT ST7735 0.96\"", "battery measurement", "Vext power switch", "LED", "USER button"],
+    "hardware": ["LoRa SX1262", "GNSS UC6580", "TFT ST7735 0.96\"", "battery measurement", "Vext power switch", "LED", "USER button"],
     "io": [
-      { "name": "VEXT_EIN", "pin": 3, "type": "output", "active": "high", "start": "on", "label": "Power display/GNSS (Vext)" },
+      { "name": "VEXT_EIN", "pin": 3, "type": "power", "active": "high", "start": "on", "label": "Power display/GNSS (Vext)" },
       { "name": "LED_STATUS", "pin": 18, "type": "output", "active": "high" },
       { "name": "TASTER", "pin": 0, "type": "button", "label": "USER button" },
-      { "name": "AKKU_MESSUNG", "pin": 2, "type": "output", "active": "high", "start": "on", "label": "Battery divider on (ADC_Ctrl)" },
-      { "name": "AKKU_ROH", "pin": 1, "type": "analog", "label": "Battery (raw, VBAT = reading × 4.9)" }
+      { "name": "AKKU", "pin": 1, "type": "battery", "pin2": 2, "active": "high", "factor": 4.9, "label": "Battery" },
+      { "name": "GPS", "pin": 33, "type": "gnss", "pin2": 34, "baud": 115200, "pins": { "rst": 35 }, "active": "high", "power": "VEXT_EIN", "label": "Position" },
+      { "name": "ANZEIGE", "pin": 38, "type": "st7735", "pins": { "dc": 40, "rst": 39, "sclk": 41, "mosi": 42, "bl": 21 }, "panel": "mini160x80_plugin", "rotation": 1, "text_size": 2, "power": "VEXT_EIN", "button": "TASTER", "label": "Display" }
     ],
     "fixed": {
       "8": "LoRa NSS", "9": "LoRa SCK", "10": "LoRa MOSI", "11": "LoRa MISO", "12": "LoRa reset", "13": "LoRa BUSY", "14": "LoRa DIO1",
-      "21": "display backlight",
-      "33": "GNSS TX", "34": "GNSS RX", "35": "GNSS reset", "36": "GNSS PPS",
-      "38": "display CS", "39": "display reset", "40": "display DC (data/command)", "41": "display clock", "42": "display data (MOSI)"
+      "36": "GNSS PPS"
     }
   },
   "heltec-lora32-v3": {
     "title": "Heltec WiFi LoRa 32 (V3)",
     "fqbn": "esp32:esp32:heltec_wifi_lora_32_V3",
     "chip": "esp32s3",
-    "source": "Heltec WiFi LoRa 32 V3 pin map; Vext level confirmed from a running configuration on a real board (2026-12-03): GPIO36 LOW = on. Battery switch (ADC_Ctrl) not confirmed yet – stays locked",
+    "source": "Heltec WiFi LoRa 32 V3 pin map; Vext level confirmed from a running configuration on a real board (2026-12-03): GPIO36 LOW = on; OLED SSD1306 128×64 at I2C 0x3C (SDA 17, SCL 18, reset 21) from the same configuration. Battery switch (ADC_Ctrl) not confirmed yet – stays locked",
     "levels": "config",
     "hardware": ["LoRa SX1262", "OLED SSD1306 0.96\" (I2C)", "battery measurement", "Vext power switch", "LED", "PRG button"],
     "io": [
-      { "name": "VEXT_EIN", "pin": 36, "type": "output", "active": "low", "start": "on", "label": "Power OLED (Vext)" },
+      { "name": "VEXT_EIN", "pin": 36, "type": "power", "active": "low", "start": "on", "label": "Power OLED (Vext)" },
       { "name": "LED_STATUS", "pin": 35, "type": "output", "active": "high" },
-      { "name": "TASTER", "pin": 0, "type": "button", "label": "PRG button" }
+      { "name": "TASTER", "pin": 0, "type": "button", "label": "PRG button" },
+      { "name": "ANZEIGE", "pin": 17, "type": "ssd1306", "pin2": 18, "address": 60, "pins": { "rst": 21 }, "width": 128, "height": 64, "text_size": 1, "power": "VEXT_EIN", "button": "TASTER", "label": "Display" }
     ],
     "fixed": {
       "1": "battery voltage (VBAT_Read)",
       "37": "battery measurement switch (ADC_Ctrl)",
-      "8": "LoRa NSS", "9": "LoRa SCK", "10": "LoRa MOSI", "11": "LoRa MISO", "12": "LoRa reset", "13": "LoRa BUSY", "14": "LoRa DIO1",
-      "17": "OLED SDA", "18": "OLED SCL", "21": "OLED reset"
+      "8": "LoRa NSS", "9": "LoRa SCK", "10": "LoRa MOSI", "11": "LoRa MISO", "12": "LoRa reset", "13": "LoRa BUSY", "14": "LoRa DIO1"
     }
   }
 }

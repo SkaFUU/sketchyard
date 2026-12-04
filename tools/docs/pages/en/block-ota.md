@@ -16,7 +16,30 @@ Device panel → tab **Blocks** → *OTA + safe mode*. New devices get it switch
 | `watchdog_s` | restart when `loop()` does not come back for this long | 8 |
 | `safe_boots` | failed starts in a row until safe mode | 3 |
 
-A start counts as **failed** until the device has run for 60 s with network. After `safe_boots` failed starts it stays in **safe mode**: your code does not run, all outputs stay at their idle level; network, status and OTA work. Flash a fixed version – or click **Start normally** in the workspace to try again.
+A restart counts as a **failed start** if the device had not run for 60 s with network before. After `safe_boots` failed starts it stays in **safe mode**: your code does not run, all outputs stay at their idle level; network, status and OTA work. Flash a fixed version – or click **Start normally** in the workspace to try again. Unplugging and plugging in again (power on) also ends safe mode.
+
+Safe mode switches **all** outputs off – including the supply from the hardware profile (Vext), and with it display and GPS. This is intended: a dark display can mean safe mode; *Last restart* and the problem sensor in [status](block-status.html) show it.
+
+Which restart counts:
+
+| Reason | Counts as failed start? |
+|---|---|
+| Power on | no – resets the counter |
+| Crash, watchdog, brownout (voltage drop) | yes |
+| `ESP.restart()` / `rp2040.reboot()` from your code | yes – use `node.restart()` for an intended restart |
+| `node.restart()`, restart command, after OTA, after new Wi-Fi, after a long time without network | no |
+| Opening the monitor (USB) and reset button | per chip, see below |
+
+Monitor and reset button only don't count where the chip reports the reason reliably:
+
+| Chip | Opening the monitor (USB) | Reset button |
+|---|---|---|
+| ESP32-S3, -C3, -C6 (USB directly on the chip) | does not count (reason "USB") | does not count |
+| ESP32, ESP32-S2 with USB-serial converter | does not count (the chip reports it like power on) | does not count |
+| ESP8266 | counts (reason not reliably distinguishable) | counts |
+| RP2040, RP2350 (Pico) | opening the monitor does not restart | counts (reason not reliably distinguishable) |
+
+This does not change the rollback after OTA (below): new firmware stays unverified until it has had network – even if the monitor or reset button restart it in between.
 
 **ESP32:** if new firmware crashes before it has been up with network for 60 s, the bootloader starts the previous firmware again (rollback).
 

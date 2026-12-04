@@ -153,7 +153,9 @@ public:
     if (apOn_) return;  // Pico W: Hotspot und WLAN-Suche nicht gleichzeitig
 #endif
 #elif SY_NET_RESTART_S > 0
-    if (millis() - since_ > SY_NET_RESTART_S * 1000UL) restart();
+    // gewollter Neustart (über Sketchyard, zählt nicht als Fehlstart – sonst brächte ein Router-Ausfall
+    // das Gerät nach wenigen Minuten in den Safe-Mode)
+    if (millis() - since_ > SY_NET_RESTART_S * 1000UL && !restartAt_) restartAt_ = millis() | 1;
 #endif
 #if SY_NETWORK == 1
     wifiStep();
@@ -279,18 +281,12 @@ public:
     startScan();
 #endif
   }
-  /** Das Portal will neu starten (Sketchyard sichert dann Zählerstände und startet neu). */
-  bool restartWanted() const {
-#if SY_HOTSPOT
-    return restartAt_ && (int32_t)(millis() - restartAt_) >= 0;
-#else
-    return false;
-#endif
-  }
+  /** Portal oder lange kein Netz: Neustart gewollt (Sketchyard sichert dann Zählerstände und startet neu). */
+  bool restartWanted() const { return restartAt_ && (int32_t)(millis() - restartAt_) >= 0; }
 
 private:
   const char* host_ = "";
-  uint32_t since_ = 0, upAt_ = 0;
+  uint32_t since_ = 0, upAt_ = 0, restartAt_ = 0;
   bool wasUp_ = false;
   bool hwError_ = false;
   uint32_t connects_ = 0;
@@ -418,7 +414,7 @@ private:
 #endif
   DNSServer dns_;
   bool apOn_ = false;
-  uint32_t apAt_ = 0, apOffAt_ = 0, apClientAt_ = 0, restartAt_ = 0;
+  uint32_t apAt_ = 0, apOffAt_ = 0, apClientAt_ = 0;
   char apName_[33] = "";
   struct Seen {
     char ssid[33];

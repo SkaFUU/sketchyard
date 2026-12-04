@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OLED SSD1306 – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/component-ssd1306.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-ssd1306.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-ssd1306.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/component-ssd1306.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html" aria-current="page">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>OLED SSD1306 <small>ssd1306</small></h1>
+<p class="lead">OLED on I2C as a text display: lines and values, pages with a button</p>
+<h2 id="wiring">Wiring</h2>
+<p>Monochrome OLED 128×64 or 128×32 with SSD1306 on the I2C bus: SDA, SCL, 3.3 V, GND. Address 0x3C (most modules) or 0x3D. On the Heltec WiFi LoRa 32 it is built in (with <em>Reset</em> on GPIO21 and power from Vext) – the hardware profile sets it up.</p>
+<h2 id="pin-table">In the pin table</h2>
+<p>Device panel → tab <strong>I/O</strong> → <strong>+ Row</strong>: name, pin, type and the <strong>HA</strong> checkbox. Everything else is under <strong>Options</strong>. The app only offers pins that can do this type and warns about boot pins and conflicts.</p>
+<h3 id="options">Options</h3>
+<div class="tablewrap"><table><tr><th>Field in the app</th><th>Key in the device file</th><th>Default</th><th>Example</th></tr>
+<tr><td>Display name</td><td><code>label</code></td><td>like name</td><td><code>Display</code></td></tr>
+<tr><td>I2C address</td><td><code>address</code></td><td><code>0x3c</code></td><td><code>0x3c</code></td></tr>
+<tr><td>Width px</td><td><code>width</code></td><td><code>128</code></td><td></td></tr>
+<tr><td>Height px</td><td><code>height</code></td><td><code>64</code></td><td></td></tr>
+<tr><td>Text size</td><td><code>text_size</code></td><td><code>1</code></td><td></td></tr>
+<tr><td>Rotation</td><td><code>rotation</code></td><td><code>0</code></td><td></td></tr>
+<tr><td>Power from</td><td><code>power</code></td><td>–</td><td></td></tr>
+<tr><td>Next page with</td><td><code>button</code></td><td>–</td><td></td></tr>
+</table></div>
+<div class="callout"><p>Same text API as the TFT: <code>line()</code>, <code>value()</code>, pages with <code>setPages()</code>/<code>page()</code> and a <em>Button</em> row. Text size 1 gives 8 lines of 21 characters on 128×64. If the display is missing, the row reports nothing and the rest keeps running.</p></div>
+<h2 id="code">In your code</h2>
+<p>The row becomes an object <code>io.OLED</code> and a constant <code>OLED</code> (the GPIO number). The calls also appear in the editor palette (tab I/O next to the files).</p>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr>
+<tr><td><code>io.OLED.line(0, "Text %d", 1);</code></td><td>write a line (like printf)</td></tr>
+<tr><td><code>io.OLED.value(1, "Temp", 21.5, 1, "°C");</code></td><td>line with label, value and unit</td></tr>
+<tr><td><code>io.OLED.clear();</code></td><td>clear all lines</td></tr>
+<tr><td><code>io.OLED.nextPage();</code></td><td>next page</td></tr>
+<tr><td><code>io.OLED.setPage(0);</code></td><td>show page</td></tr>
+<tr><td><code>io.OLED.page()</code></td><td>current page (0 = first)</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>With the <strong>HA</strong> checkbox (and the block <a href="block-ha.html">ha</a> switched on) Sketchyard creates these entities on the device – no code needed:</p>
+<div class="tablewrap"><table><tr><th>Entity</th><th>Name</th><th>Key (part of the unique_id)</th></tr>
+</table></div>
+<h2 id="example">Example</h2>
+<p>The row in the device file (pins for an ESP32-C3 – the app fills in the pins of your board):</p>
+<pre><code class="lang-yaml">io:
+  - name: OLED
+    pin: 6
+    pin2: 7
+    type: ssd1306
+    address: 60
+    label: Display
+</code></pre>
+<p>A complete sketch using it:</p>
+<pre><code class="lang-cpp">// Display OLED from the pin table: two pages, turned every 5 seconds.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+  io.OLED.setPages(2);
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+  static uint32_t last = 0;
+  if (millis() - last &gt;= 5000) {
+    last = millis();
+    io.OLED.nextPage();  // a Button row in the pin table can do this instead
+  }
+  if (io.OLED.page() == 0) {
+    io.OLED.line(0, "Sketchyard");
+    io.OLED.value(1, "Up", millis() / 1000, 0, "s");
+  } else {
+    io.OLED.line(0, "Page 2");
+    io.OLED.line(1, "%s", node.mqttConnected() ? "MQTT ok" : "no MQTT");
+  }
+}
+</code></pre>
+<h2 id="libraries">Libraries</h2>
+<p>Saving the pin table adds them to the device in a fixed version (tab Libraries):</p>
+<ul><li><code>Adafruit SSD1306@2.5.18</code></li><li><code>Adafruit GFX Library@2.0.0</code></li><li><code>Adafruit BusIO@1.17.4</code></li></ul>
+<details class="gen"><summary>What Sketchyard generates</summary><p><code>sketchyard_io.h</code> is created at every build from the pin table and included by <code>sketchyard_config.h</code>. You never edit it – it is shown here so nothing is hidden.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+#include &lt;SketchyardSSD1306.h&gt;
+
+static constexpr uint8_t OLED =  6;  // OLED SSD1306 SDA (SCL 7) – Display
+
+struct SyIoTable : SyIoControl {
+  SySSD1306 OLED{Wire, 6, 7, 0x3c, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">This page is generated from the Sketchyard sources (app texts, pin table generator, device library).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { blocksSupported, bundledVersion } from './blocks.js';
 import { boardChip, ensureCoreDefs } from './packages.js';
 import { projectDir, type DeviceDef } from './store.js';
-import { boardPins, checkIo, ioHeader, ioLibs, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
+import { boardPins, checkIo, ioHeader, ioLibs, rowPins, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
 import { exists, UserError } from './util.js';
 import { getProfile } from './profiles.js';
 import { tr } from './i18n.js';
@@ -89,7 +89,8 @@ export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & 
   const n = def.sketchyard?.network;
   const prof = getProfile(def.profile);
   return {
-    ...(prof ? { fixed: prof.fixed, profileRows: prof.io.map((r) => ({ pin: r.pin, type: r.type })) } : {}),
+    // alle Pins der Profil-Zeilen (auch Zusatz-Pins wie Display-DC), je mit der Art der Zeile
+    ...(prof ? { fixed: prof.fixed, profileRows: prof.io.flatMap((r) => rowPins(r).map((x) => ({ pin: x.gpio, type: r.type }))) } : {}),
     chip,
     board,
     ethernetCs: n?.type === 'ethernet' ? (n.cs ?? 17) : undefined,

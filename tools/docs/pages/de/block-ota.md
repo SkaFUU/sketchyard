@@ -16,7 +16,30 @@ Geräte-Panel → Reiter **Bausteine** → *OTA + Safe-Mode*. Neue Geräte haben
 | `watchdog_s` | Neustart, wenn `loop()` so lange nicht zurückkommt | 8 |
 | `safe_boots` | Fehlstarts hintereinander bis zum Safe-Mode | 3 |
 
-Ein Start gilt als **Fehlstart**, bis das Gerät 60 s mit Netzwerk gelaufen ist. Nach `safe_boots` Fehlstarts bleibt es im **Safe-Mode**: Dein Code läuft nicht, alle Ausgänge bleiben im Ruhepegel; Netzwerk, Status und OTA laufen. Eine korrigierte Version flashen – oder im Arbeitsplatz **Normal starten** klicken, um es noch einmal zu versuchen.
+Ein Neustart gilt als **Fehlstart**, wenn das Gerät davor keine 60 s mit Netzwerk gelaufen ist. Nach `safe_boots` Fehlstarts bleibt es im **Safe-Mode**: Dein Code läuft nicht, alle Ausgänge bleiben im Ruhepegel; Netzwerk, Status und OTA laufen. Eine korrigierte Version flashen – oder im Arbeitsplatz **Normal starten** klicken, um es noch einmal zu versuchen. Aus- und wieder Einstecken (Einschalten) beendet den Safe-Mode ebenfalls.
+
+Der Safe-Mode schaltet **alle** Ausgänge ab – auch die Versorgung aus dem Hardware-Profil (Vext) und damit Display und GPS. Das ist gewollt: Ein dunkles Display kann also Safe-Mode bedeuten; *Letzter Neustart* und der Problem-Sensor im [Status](block-status.html) zeigen es.
+
+Welcher Neustart zählt:
+
+| Grund | Zählt als Fehlstart? |
+|---|---|
+| Einschalten (Strom) | nein – setzt den Zähler zurück |
+| Absturz, Watchdog, Brownout (Spannungseinbruch) | ja |
+| `ESP.restart()` / `rp2040.reboot()` aus deinem Code | ja – `node.restart()` nimmt, wer gewollt neu startet |
+| `node.restart()`, Neustart-Befehl, nach OTA, nach neuem WLAN, nach langer Zeit ohne Netz | nein |
+| Monitor öffnen (USB) und Reset-Taste | je Chip, siehe unten |
+
+Monitor und Reset-Taste zählen nur dort nicht, wo der Chip den Grund sicher meldet:
+
+| Chip | Monitor öffnen (USB) | Reset-Taste |
+|---|---|---|
+| ESP32-S3, -C3, -C6 (USB direkt am Chip) | zählt nicht (Grund „USB") | zählt nicht |
+| ESP32, ESP32-S2 mit USB-Seriell-Wandler | zählt nicht (der Chip meldet es wie Einschalten) | zählt nicht |
+| ESP8266 | zählt (Grund nicht sicher unterscheidbar) | zählt |
+| RP2040, RP2350 (Pico) | Monitor öffnen startet nicht neu | zählt (Grund nicht sicher unterscheidbar) |
+
+Den Rücksprung nach OTA (unten) ändert das nicht: Eine neue Firmware bleibt ungeprüft, bis sie Netz hatte – auch wenn dazwischen Monitor oder Reset-Taste neu starten.
 
 **ESP32:** Stürzt eine neue Firmware ab, bevor sie 60 s mit Netzwerk lief, startet der Bootloader wieder die vorige (Rollback).
 

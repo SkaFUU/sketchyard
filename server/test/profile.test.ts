@@ -3,14 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { boardPins, checkIo, validateIo, type IoItem } from '../src/io.js';
+import { boardPins, checkIo, ioHeader, ioLibs, rowPins, validateIo, type IoItem } from '../src/io.js';
 import { getProfile, listProfiles } from '../src/profiles.js';
 import { validateDevice, type DeviceDef } from '../src/store.js';
 import de from '../src/i18n/de.js';
 
 const ctxOf = (id: string) => {
   const p = getProfile(id)!;
-  return { board: boardPins(p.chip, p.fqbn.split(':')[2]), fixed: p.fixed, profileRows: p.io.map((r) => ({ pin: r.pin, type: r.type })) };
+  return { board: boardPins(p.chip, p.fqbn.split(':')[2]), fixed: p.fixed, profileRows: p.io.flatMap((r) => rowPins(r).map((x) => ({ pin: x.gpio, type: r.type }))) };
 };
 const codes = (items: IoItem[], id: string) => checkIo(items, ctxOf(id)).map((i) => `${i.row}:${i.level}:${i.code}`);
 
@@ -22,8 +22,8 @@ test('Hardware-Profile: Heltec Tracker und WiFi LoRa 32 V3, Zeilen gültig, Boar
     assert.equal(b.layouts.length, 1, `${p.id}: Board-Bild`);
     // vorbelegte Zeilen: keine Fehler, keine Hinweise (die Onboard-LED ist dort erwartet)
     assert.deepEqual(codes(p.io, p.id), [], p.id);
-    // kein Pin ist zugleich Zeile und gesperrt
-    for (const r of p.io) assert.ok(!p.fixed[r.pin], `${p.id}: ${r.name} auf gesperrtem Pin`);
+    // kein Pin ist zugleich Zeile und gesperrt (auch Zusatz-Pins wie Display-DC)
+    for (const r of p.io) for (const x of rowPins(r)) assert.ok(!p.fixed[x.gpio], `${p.id}: ${r.name} auf gesperrtem Pin ${x.gpio}`);
     // gesperrte Pins gibt es am Chip
     for (const g of Object.keys(p.fixed)) assert.ok(b.pins.some((x) => x.gpio === Number(g)), `${p.id}: GPIO${g}`);
   }
@@ -36,17 +36,73 @@ test('Hardware-Profile: Heltec Tracker und WiFi LoRa 32 V3, Zeilen gültig, Boar
     assert.match(p.source, /running configuration on (a )?real/, p.id);
     assert.equal(boardPins(p.chip, p.fqbn.split(':')[2])!.layouts[0].checked, 'docs', p.id);
   }
-  // Tracker: Akku-Teiler (GPIO2 HIGH) + Messpin GPIO1 frei als Zeilen; V3: Akku bleibt gesperrt (Pegel unbestätigt)
+  // Tracker: Akku als Zeile (Messpin GPIO1, Teiler GPIO2 HIGH, × 4,9); V3: Akku bleibt gesperrt (Pegel unbestätigt)
   const tr = getProfile('heltec-tracker')!;
-  assert.deepEqual(tr.io.filter((r) => r.pin === 1 || r.pin === 2).map((r) => `${r.pin}:${r.type}:${r.active ?? ''}`), ['2:output:high', '1:analog:']);
+  assert.deepEqual(tr.io.filter((r) => r.type === 'battery').map((r) => `${r.pin}/${r.pin2}:${r.active}:${r.factor}`), ['1/2:high:4.9']);
   assert.ok(getProfile('heltec-lora32-v3')!.fixed[1] && getProfile('heltec-lora32-v3')!.fixed[37]);
+  // Display und GPS hängen an der Versorgung, das Display blättert mit dem Taster
+  for (const p of listProfiles()) {
+    const d = p.io.find((r) => r.type === 'st7735' || r.type === 'ssd1306')!;
+    assert.equal(d.power, 'VEXT_EIN', p.id);
+    assert.equal(d.button, 'TASTER', p.id);
+  }
+  assert.equal(tr.io.find((r) => r.type === 'gnss')!.power, 'VEXT_EIN');
+});
+
+test('Hardware-Profil Tracker: erzeugter Code für Versorgung, Akku, GPS, Display (mit HA)', () => {
+  const p = getProfile('heltec-tracker')!;
+  const def = { name: 'tracker', project: 'p', board: { core: 'esp32:esp32@3.3.12', fqbn: p.fqbn }, profile: p.id } as DeviceDef;
+  const items = p.io.map((r) => ({ ...r, ha: r.type === 'battery' || r.type === 'gnss' }));
+  const h = ioHeader(def, items, { withLib: true, ha: true, family: 'esp32s3' });
+  for (const inc of ['SketchyardPower.h', 'SketchyardGnss.h', 'SketchyardST7735.h']) assert.match(h, new RegExp(`#include <${inc}>`));
+  assert.match(h, /SyPower VEXT_EIN\{3, true, SyStart::On, 500\};/);
+  assert.match(h, /SyBattery AKKU\{1, 2, true, 4\.9f, 60000\};/);
+  assert.match(h, /SyGnss GPS\{33, 34, 115200, &VEXT_EIN, 35, true, 10000\};/);
+  assert.match(h, /SyST7735 ANZEIGE\{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN\};/);
+  assert.match(h, /ANZEIGE\.attachButton\(TASTER\);/);
+  // HA: Akku Spannung + Ladestand, GPS Ort + Höhe + Satelliten
+  assert.match(h, /HaSensor akku_v\{"akku_v"\};/);
+  assert.match(h, /HaSensor akku_pct\{"akku_pct"\};/);
+  assert.match(h, /HaDeviceTracker gps\{"gps"\};/);
+  assert.match(h, /GPS\.attachTracker\(ha\.gps\);/);
+  assert.match(h, /HaSensor gps_sats\{"gps_sats"\};/);
+  // Display-Bibliotheken (fest, geprüft)
+  assert.deepEqual(ioLibs(items), ['Adafruit ST7735 and ST7789 Library@1.12.0', 'Adafruit GFX Library@2.0.0', 'Adafruit BusIO@1.17.4']);
+  // V3: OLED am I2C (Wire) mit Reset 21
+  const v3 = getProfile('heltec-lora32-v3')!;
+  const h3 = ioHeader({ ...def, board: { core: def.board.core, fqbn: v3.fqbn }, profile: v3.id }, v3.io, { withLib: true, ha: false, family: 'esp32s3' });
+  assert.match(h3, /SySSD1306 ANZEIGE\{Wire, 17, 18, 0x3c, 21, 128, 64, 1, &VEXT_EIN, 0\};/);
+  assert.match(h3, /SyPower VEXT_EIN\{36, false, SyStart::On, 500\};/);
+});
+
+test('Neue Zeilen-Arten: Prüfung der Pins, Verweise, nur ESP32', () => {
+  const ctx = ctxOf('heltec-tracker');
+  // Display-DC auf einem LoRa-Pin: gesperrt
+  const disp: IoItem = { name: 'TFT', pin: 4, type: 'st7735', pins: { dc: 12, sclk: 5, mosi: 6 } };
+  assert.deepEqual(codes([disp], 'heltec-tracker'), ['0:error:fixed']);
+  assert.match(checkIo([disp], ctx)[0].text, /^DC GPIO12/);
+  // doppelt in derselben Zeile
+  assert.ok(codes([{ ...disp, pins: { dc: 5, sclk: 5, mosi: 6 } }], 'heltec-tracker').includes('0:error:double'));
+  // Display ohne DC/SCLK/MOSI
+  assert.deepEqual(codes([{ name: 'TFT', pin: 4, type: 'st7735' }], 'heltec-tracker'), ['0:error:pinmissing']);
+  // Akku: Messpin muss analog sein
+  assert.deepEqual(codes([{ name: 'AKKU2', pin: 47, type: 'battery' }], 'heltec-tracker'), ['0:error:noadc']);
+  // GPS nur ESP32
+  const pico = { board: boardPins('rp2040', 'rpipico') };
+  assert.deepEqual(checkIo([{ name: 'GPS', pin: 1, type: 'gnss', pin2: 0 }], pico).map((i) => i.code), ['esp32only']);
+  // Verweise auf Versorgung/Taster müssen passen
+  assert.throws(() => validateIo([{ name: 'GPS', pin: 33, type: 'gnss', power: 'FEHLT' }]), /power/);
+  assert.throws(() => validateIo([{ name: 'LED', pin: 18, type: 'output' }, { name: 'GPS', pin: 33, type: 'gnss', power: 'LED' }]), /power/);
+  assert.throws(() => validateIo([{ name: 'T', pin: 0, type: 'input' }, { name: 'D', pin: 38, type: 'st7735', button: 'T' }]), /button/);
+  assert.throws(() => validateIo([{ name: 'D', pin: 38, type: 'st7735', pins: { sda: 3 } as never }]), /pins\.sda/);
+  assert.throws(() => validateIo([{ name: 'D', pin: 38, type: 'st7735', panel: 'xyz' as never }]), /panel/);
 });
 
 test('Hardware-Profil: fest verbauter Pin gesperrt (Fehler mit Grund), je Zeile übersteuerbar (Hinweis)', () => {
-  const rel: IoItem = { name: 'RELAIS', pin: 38, type: 'relay' };
+  const rel: IoItem = { name: 'RELAIS', pin: 12, type: 'relay' };
   const iss = checkIo([rel], ctxOf('heltec-tracker'));
   assert.deepEqual(iss.map((i) => `${i.level}:${i.code}`), ['error:fixed']);
-  assert.match(iss[0].text, /fest verbaut: Display CS/);
+  assert.match(iss[0].text, /fest verbaut: LoRa-Reset/);
   const over = checkIo([{ ...rel, override: true }], ctxOf('heltec-tracker'));
   assert.deepEqual(over.map((i) => `${i.level}:${i.code}`), ['warn:fixed']);
   assert.match(over[0].text, /übersteuert/);

@@ -12,7 +12,9 @@
  *                                                          eingegebene WLAN zurück ist (wifi_from_store)
  *   npx tsx tools/test/wifi-real.ts richtig <board>        richtiges WLAN per OTA (gespeichertes bleibt:
  *                                                          überlebt OTA?), dann „gespeichertes WLAN löschen“
- *   npx tsx tools/test/wifi-real.ts restore <board>        ota-… zurück (USB), wf-… löschen
+ *   npx tsx tools/test/wifi-real.ts rueck   <board>        ESP32: falsches WLAN ohne Hotspot per OTA →
+ *                                                          Neustart nach 60 s → vorige Firmware zurück?
+ *   npx tsx tools/test/wifi-real.ts restore <board>       ota-… zurück (USB), wf-… löschen
  *   npx tsx tools/test/wifi-real.ts build-picow            nur bauen (Pico W, Pico 2 W)
  *
  * Secrets im Test-Server: ap_password (Hotspot), wifi_falsch (falsches WLAN-Passwort) – legt setup an,
@@ -29,7 +31,7 @@ const BOARDS: Record<string, { src: string; port: string }> = {
   c3: { src: 'ota-esp32c3', port: 'COM12' },
   esp8266: { src: 'ota-esp8266', port: 'COM17' },
 };
-const CMDS = ['setup', 'falsch', 'warten', 'richtig', 'neustart', 'restore', 'build-picow'];
+const CMDS = ['setup', 'falsch', 'warten', 'richtig', 'neustart', 'rueck', 'restore', 'build-picow'];
 const B = BOARDS[boardKey];
 if (!CMDS.includes(cmd) || (cmd !== 'build-picow' && !B)) {
   console.log(`npx tsx tools/test/wifi-real.ts <${CMDS.join('|')}> <c3|esp8266>`);
@@ -80,7 +82,7 @@ void loop() { node.loop(); }
 `;
 
 /** Definition aus ota-…: Hotspot nach 1 min; falsch → Passwort-Secret wifi_falsch. */
-async function define(falsch: boolean, fwTag: string, src = B?.src, name = NAME, fqbnOverride?: { core: string; fqbn: string }) {
+async function define(falsch: boolean, fwTag: string, src = B?.src, name = NAME, fqbnOverride?: { core: string; fqbn: string }, hotspot = true) {
   const s = await api<{ yaml: string }>('GET', `api/devices/${src}`);
   let y = s.yaml
     .replace(/^name: .*$/m, `name: ${name}`)
@@ -93,9 +95,10 @@ async function define(falsch: boolean, fwTag: string, src = B?.src, name = NAME,
     .replace(/^(sketchyard:\r?\n  version: ).*$/m, '$10.6.0')
     .replace(/^  FW_VERSION: .*$/m, `  FW_VERSION: ${fwTag}`)
     .replace(/^  LED_PIN: .*\r?\n/m, '')
-    .replace(/^(    password: )!secret wifi_password\r?$/m, `$1!secret ${falsch ? 'wifi_falsch' : 'wifi_password'}\n    improv: true\n    hotspot:\n      after_min: 1\n      password: !secret ap_password`);
+    .replace(/^(    password: )!secret wifi_password\r?$/m, `$1!secret ${falsch ? 'wifi_falsch' : 'wifi_password'}${hotspot ? '\n    improv: true\n    hotspot:\n      after_min: 1\n      password: !secret ap_password' : ''}`);
   if (fqbnOverride) y = y.replace(/^(  core: ).*$/m, `$1${fqbnOverride.core}`).replace(/^(  fqbn: ).*$/m, `$1${fqbnOverride.fqbn}`).replace(/^  options:\r?\n(    .*\r?\n)+/m, '  options: {}\n');
-  if (!/hotspot:/.test(y)) throw new Error(`Hotspot nicht eingesetzt – erwartet „password: !secret wifi_password“ unter network:\n${y}`);
+  if (!y.includes(`!secret ${falsch ? 'wifi_falsch' : 'wifi_password'}`) || (hotspot && !/hotspot:/.test(y)))
+    throw new Error(`WLAN/Hotspot nicht eingesetzt – erwartet „password: !secret wifi_password“ unter network:\n${y}`);
   await api('PUT', `api/devices/${name}`, { yaml: y });
 }
 
@@ -231,6 +234,27 @@ if (cmd === 'setup') {
     ok(`neue Firmware online, Laufzeit ${s.uptime} s – sofort Befehl restart`);
     const r = await watch((x) => (x.uptime ?? 1e9) < 15, 120000, 'warte nach restart', 'restart');
     r && r.version === 'wf-neustart' ? ok('nach dem Neustart weiter wf-neustart (kein Rücksprung)') : bad(`nach dem Neustart: ${r?.version ?? 'keine Meldung'}`);
+  }
+  done();
+} else if (cmd === 'rueck') {
+  // ESP32: neue Firmware ohne Netz (falsches WLAN, kein Hotspot) startet nach 60 s neu – gewollt, zählt
+  // nicht als Fehlstart, macht die Firmware aber auch nicht gültig → Bootloader springt zur vorigen zurück
+  const before = await watch((x) => !!x.version, 60000, 'warte auf laufende Firmware');
+  if (!before) bad('Gerät vorher nicht online');
+  else {
+    ok(`vorher: ${before.version}`);
+    await define(true, 'wf-rueck', B.src, NAME, undefined, false);
+    // aktuelle Bibliothek (der geänderte Neustart ohne Netz steckt dort)
+    const lib = process.env.SY_LIB ?? '0.8.2';
+    const y = (await api<{ yaml: string }>('GET', `api/devices/${NAME}`)).yaml;
+    await api('PUT', `api/devices/${NAME}`, { yaml: y.replace(/^(sketchyard:\r?\n  version: ).*$/m, `$1${lib}`) });
+    await job(`api/devices/${NAME}/build`, {}, 'Build (FALSCHES WLAN-Passwort, kein Hotspot)');
+    await job(`api/devices/${NAME}/flash`, {}, 'OTA-Flash');
+    console.log('  neue Firmware findet kein WLAN – nach 60 s Neustart, dann muss die vorige zurück sein …');
+    const s = await watch((x) => x.version === before.version, 300000, 'warte auf Rücksprung');
+    s ? ok(`Rücksprung: wieder ${s.version}, Start: ${s.reset}`) : bad('vorige Firmware nicht zurück');
+    // Gerätedefinition wieder auf richtiges WLAN (für weitere Befehle)
+    await define(false, before.version ?? 'wf-richtig');
   }
   done();
 } else if (cmd === 'restore') {

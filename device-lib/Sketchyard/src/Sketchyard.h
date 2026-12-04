@@ -351,7 +351,14 @@ private:
     }
     if (p.flags & sy::F_OTA_DONE) strncpy(resetText_, "new firmware", sizeof(resetText_) - 1);
     if (p.flags & (sy::F_OTA_DONE | sy::F_FORCE_NORMAL | sy::F_CLEAN)) p.boots = 0;
-    if (p.boots < 1000) p.boots++;
+    // Monitor öffnen (USB) und Reset-Taste sind kein Fehlstart – nur wo der Chip das sicher meldet
+    // (ESP32-Familie). Absturz, Watchdog, Brownout und ungewollter Neustart zählen weiter.
+    // Der Firmware-Rücksprung nach OTA hängt nicht daran (Bootloader, erst Netz macht sie gültig).
+    bool counts = true;
+#if defined(ESP32)
+    counts = r != sy::Reset::Usb && r != sy::Reset::Pin;
+#endif
+    if (counts && p.boots < 1000) p.boots++;
     safe_ = (p.flags & sy::F_FORCE_SAFE) || (SY_OTA && p.boots > SY_SAFE_BOOTS);
     if (safe_ && !(p.flags & sy::F_FORCE_SAFE) && p.boots > SY_SAFE_BOOTS + 1) p.boots = SY_SAFE_BOOTS + 1;
     boots_ = p.boots;

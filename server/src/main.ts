@@ -25,7 +25,7 @@ import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks 
 import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
-import { ioLibs, validateIo, type IoItem } from './io.js';
+import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -343,13 +343,18 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     // Hardware-Profil: fest verbaute LED, Taster, Vext als Zeilen vorbelegen (Beispiel-Zeilen bleiben, wo sie nicht kollidieren)
     if (prof && withLib) {
       const own = def.io ?? [];
-      def.io = [...prof.io, ...own.filter((r) => !prof.io.some((p) => p.name === r.name || p.pin === r.pin || p.pin === r.pin2))];
+      const taken = new Set(prof.io.flatMap((p) => rowPins(p).map((x) => x.gpio)));
+      def.io = [...prof.io.map((r) => ({ ...r })), ...own.filter((r) => !prof.io.some((p) => p.name === r.name) && !rowPins(r).some((x) => taken.has(x.gpio)))];
       validateIo(def.io, Object.keys(def.defines ?? {}));
+      // Display-Bibliotheken der Profil-Zeilen
+      def.libraries = [...new Set([...(def.libraries ?? []), ...ioLibs(def.io)])];
     }
     if (newProject) await createProjectFrom(b.project, tpl, withLib, example);
     // Bausteine, die das Beispiel braucht (z. B. ha), gleich mit einschalten
     const extra = Object.fromEntries((example?.blocks ?? []).filter((k) => k === 'ha' || k === 'time').map((k) => [k, true]));
     if ((b.newProject || fromProject) && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...extra };
+    // Profil mit Baustein ha: Akku und GPS gleich als HA-Entitäten
+    if (prof && def.sketchyard?.ha) for (const r of def.io ?? []) if ((r.type === 'battery' || r.type === 'gnss') && prof.io.some((p) => p.name === r.name)) r.ha = true;
     await store.createDevice(def, ` Device ${b.name}\n Passwords as  !secret name  (secrets.yaml), e.g.  password: !secret ota_password`);
     if (b.ota) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, b.ota!));
     void publishAll();
