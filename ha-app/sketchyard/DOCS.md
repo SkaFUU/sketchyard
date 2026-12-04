@@ -1,66 +1,112 @@
 # Sketchyard
 
-Build plain Arduino C++ sketches and flash them over the air – like ESPHome, but with your own code.
+Write plain Arduino C++ for your ESP32, ESP8266 or Raspberry Pi Pico, build it in Home Assistant
+and flash it over the air. Your sketch gets network, OTA, status, logs and Home Assistant entities
+from a small device library – no YAML, your own code.
 
-## Use
+The app speaks English and German (Settings → Language; by default it follows your Home Assistant
+language).
 
-Open **Sketchyard** in the sidebar. The app is only reachable through Home Assistant (no open port in
-your network).
+## Before you start: MQTT broker
 
-1. **Projects → import** an existing sketch (folder as ZIP) or create a new one (template with
-   modules, network and OTA – or empty).
-2. **+ Device**, or take over a device found on the network (*Found on the network → As new
-   device*): choose board, core version and libraries. The core version is fixed per device.
-3. Open the device: files, code and device panel side by side. **Build**, then **Flash** over the
-   air (ArduinoOTA). The first flash of a new board is done over USB (download the `.bin`/`.uf2`).
+Sketchyard talks to your devices and to Home Assistant over **MQTT**. There is no native API like
+ESPHome's. If you do not have a broker yet:
 
-Passwords go into `secrets.yaml` (Settings, values hidden until you click *show*) and are referenced
-with `!secret name`. They never appear in logs.
+1. *Settings → Apps → App store* → install **Mosquitto broker** and start it.
+2. *Settings → Devices & services*: Home Assistant offers the **MQTT** integration – confirm it.
+3. *Settings → People → Users*: create a user just for devices (e.g. `devices`, "can only log in
+   from the local network"). The Mosquitto app accepts Home Assistant users as broker logins.
 
-**Building blocks** (tab *Blocks*, ESP8266, ESP32, RP2040/RP2350): network, OTA with safe mode,
-status and logs come from the Sketchyard device library – your sketch only calls `node.begin()` and
-`node.loop()`. For status and logs, enter *MQTT for devices* in Settings: the IP of Home Assistant
-and a user just for devices (e.g. a login in the Mosquitto app), password as a secret.
+Sketchyard finds the broker by itself (`mqtt:want`). Your devices need the login from step 3:
+enter it once under **Settings → MQTT for devices** (host = IP of Home Assistant, password as a
+secret).
 
-**Protected devices** (devices that move or heat something): flashing only after typing the device
-name; Home Assistant shows the version but offers no *Install*.
+## Getting started
 
-**Moving from a PC install:** Settings → Backup → download on the PC, then import it here. You see
-every entry first (new / same / different) and choose what to take over.
+1. **Settings → Secrets**: add your WiFi name and password (`wifi_ssid`, `wifi_password`) and an
+   OTA password. Values stay hidden; devices refer to them as `!secret name`.
+2. **Overview → + Device**: choose the board (e.g. *ESP32-C3*, *NodeMCU*, *Pico W*), a name,
+   and a project – *from example* (relay, push button, shutter, energy meter …) or a new empty one.
+   The blocks network, OTA, status and logs are switched on for you.
+3. **First flash over USB**: plug the board into the computer you are using right now, click
+   **Flash via USB** and choose *Board is plugged into the computer with this browser* (Chrome, Edge
+   or a current Firefox; works inside the Home Assistant window). Alternatively download the
+   firmware file.
+4. From now on: **Build** and **Flash** over the air. The device shows up in Home Assistant with
+   its entities (*Online*, *Firmware* update, diagnostics, and whatever your sketch defines).
 
-## Home Assistant entities (MQTT)
+## Your code
 
-With the Mosquitto broker app installed, every device gets:
+Every project is a normal Arduino sketch. With the device library it looks like this:
 
-- **Online** – reachable on the network
-- **Firmware** – update entity: *installed* is the version last flashed by Sketchyard, *latest* the
-  last build. **Install** flashes over the air, with the same checks as in the app.
-- **Build** – button
+```cpp
+#include "sketchyard_config.h"
+#include <Sketchyard.h>
+
+Sketchyard node;
+HaSwitch relay("relay");
+
+void setup() {
+  node.begin();                 // network, OTA, safe mode, status, Home Assistant
+  relay.setName("Relay");
+  relay.onCommand([](bool on, HaSwitch*) { digitalWrite(5, on); });
+}
+
+void loop() {
+  node.loop();                  // never blocks
+}
+```
+
+- **Pin table** (device → *I/O*): relays, buttons, PWM, analog inputs, pulse counters and sensors
+  (DS18B20, DHT22, SHT3x, BME280/BMP280) as rows, like the I/O list of a PLC. Sketchyard creates
+  the objects, the libraries and the Home Assistant entities; your code uses `io.PUMP.on()`.
+- **Blocks** (device → *Blocks*): network (WiFi with a setup hotspot, or Ethernet on the Pico),
+  OTA with safe mode and watchdog, status, logs, Home Assistant, time with sun times.
+- **Examples** (*+ Device → From example*): complete, commented projects to start from.
+
+## Home Assistant entities
+
+Every device gets **Online**, **Firmware** (update entity: *Install* flashes over the air, with the
+same checks as in the app) and **Build**. With the block *status* also diagnostics: version, uptime,
+IP, last restart, safe mode, WiFi signal, chip temperature, free RAM and a restart button. The names
+follow the device language (Settings → Language); IDs never change.
+
+Entities you define in your sketch (`HaSwitch`, `HaSensor`, `HaLight`, `HaCover`, `HaClimate` …)
+appear on the same device.
+
+## Safety
+
+- **Protected devices** (devices that move or heat something): flashing only in the app after
+  typing the device name; Home Assistant shows the version but offers no *Install*.
+- A flash restarts the board. Plan updates when a restart is safe.
+- Passwords live in `secrets.yaml` and never appear in logs.
 
 ## Permissions
 
 - **MQTT service** (`mqtt:want`): the broker login for the entities above.
-- **Home Assistant API** (`homeassistant_api`): read only, for one thing: the time block's button
-  *Standort von Home Assistant übernehmen* reads latitude/longitude with `GET /api/config` (for sunrise and
-  sunset). The app makes no other call to Home Assistant and changes nothing there. The time zone
-  comes from the Supervisor and needs no permission.
+- **Home Assistant API** (`homeassistant_api`): read only, for one thing – the time block's button
+  *Take location from Home Assistant* reads latitude/longitude with `GET /api/config` (for sunrise
+  and sunset). The app makes no other call to Home Assistant and changes nothing there.
+- **Host network**: needed for mDNS discovery and OTA (the device connects back to the app).
 
 ## Data and backups
 
-Everything lives in the app's data folder. Toolchains and build caches are excluded from backups;
-they are downloaded again when needed. Projects, devices, `secrets.yaml` and firmware are backed up.
+Everything lives in the app's data folder. Toolchains and build caches are excluded from Home
+Assistant backups and downloaded again when needed. Projects, devices, `secrets.yaml` and firmware
+are backed up. **Settings → Backup** also exports a ZIP, e.g. to move from a PC install.
 
 ## Supported boards
 
-ESP8266, ESP32 (incl. C3/S3), RP2040/RP2350 (arduino-pico, Pico W and WIZnet W5500 boards).
+ESP32 (incl. C3/S3), ESP8266, RP2040/RP2350 (arduino-pico: Pico W, Pico 2 W, WIZnet W5500 boards).
+Arduino Mega with an Ethernet shield: Home Assistant entities with `SketchyardHA.h`, OTA with the
+[ArduinoOTA library by Juraj Andrassy](https://github.com/JAndrassy/ArduinoOTA). Any other board
+supported by arduino-cli can be built and flashed over USB.
 
-Arduino Mega (and other AVR boards with ≥ 64 KB flash) with an Ethernet shield: over the air with the
-[ArduinoOTA library by Juraj Andrassy](https://github.com/JAndrassy/ArduinoOTA)
-(`ArduinoOTA.begin(Ethernet.localIP(), name, password, InternalStorage)`). This needs the Optiboot
-bootloader, and the sketch can use at most half of the flash. Enter the device's IP address.
-Uno/Nano (32 KB) can be built, but are flashed over USB only.
+## More
 
-**Devices that move things** (blinds, roofs, heating): a flash restarts the board. Plan updates when
-a restart is safe.
+Website and documentation: <https://skafuu.github.io/sketchyard/> ·
+Source and issues: <https://github.com/SkaFUU/sketchyard>
 
-Arduino is a trademark of Arduino SA. Sketchyard is an independent project and not affiliated with Arduino.
+Sketchyard uses [arduino-cli](https://github.com/arduino/arduino-cli) (GPL-3.0) as a separate
+program. Arduino is a trademark of Arduino SA. Sketchyard is an independent project and not
+affiliated with Arduino.

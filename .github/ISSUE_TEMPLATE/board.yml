@@ -1,0 +1,33 @@
+name: Board support
+description: A board that does not build, flash or run with the device library – or a report that it works
+labels: [board]
+body:
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      description: Name and, if known, the FQBN (e.g. esp32:esp32:esp32c3)
+    validations:
+      required: true
+  - type: dropdown
+    id: state
+    attributes:
+      label: Result
+      options:
+        - Works (report)
+        - Does not build
+        - Does not flash (USB or OTA)
+        - Builds and flashes, but does not run correctly
+    validations:
+      required: true
+  - type: input
+    id: core
+    attributes:
+      label: Board core and version
+      placeholder: "esp32 3.3.4"
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Network (WiFi/Ethernet chip), what you tried, relevant log. Please remove passwords and home IP addresses.
+      render: text

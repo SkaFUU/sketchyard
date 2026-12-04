@@ -1,0 +1,43 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please remove passwords, tokens and home IP addresses from logs
+        before pasting them. English or German is fine.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sketchyard version
+      placeholder: "0.7.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run Sketchyard?
+      options:
+        - Home Assistant app
+        - Locally (npm start)
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      description: e.g. ESP32-C3 SuperMini, NodeMCU, Pico 2 W, W5500-EVB-Pico2
+  - type: textarea
+    id: log
+    attributes:
+      label: Build log / device log
+      description: The relevant part is enough.
+      render: text

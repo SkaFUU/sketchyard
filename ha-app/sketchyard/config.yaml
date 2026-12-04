@@ -1,8 +1,8 @@
 name: Sketchyard
 version: "0.6.0"
 slug: sketchyard
-description: Build plain Arduino C++ sketches and flash them over the air (ESP8266, ESP32, RP2040/RP2350, Mega with Ethernet)
-url: https://github.com/SkaFUU/sketchyard
+description: Plain Arduino C++ for ESP32, ESP8266 and Pico – build in Home Assistant, flash over the air, entities via MQTT
+url: https://skafuu.github.io/sketchyard/
 arch:
   - amd64
   - aarch64

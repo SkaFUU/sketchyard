@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased (0.7.0) – ready for the public
+
+- **English and German** everywhere: app (Settings → Language, default follows Home Assistant),
+  server messages and build hints, device texts (hotspot page) and examples. English is the
+  fallback; a test finds missing translations
+- Home Assistant entity names created by the app follow the device language; entity IDs never
+  change
+- **Examples in English** with new names (e.g. *RelayHA*, *ShutterHA*, *PulseCounter*); old
+  example names in existing projects are still recognised. German READMEs as `README.de.md`
+- Device library: logs, restart reasons and `#error` texts in English
+- New README, app documentation (DOCS.md) in English, website <https://skafuu.github.io/sketchyard/>
+  (English/German), issue templates, CONTRIBUTING and SECURITY
+
 ## Unreleased (0.6.1) – WLAN fallback and clock
 
 - **WLAN fallback hotspot** (block network, option `hotspot`): after N minutes without WLAN

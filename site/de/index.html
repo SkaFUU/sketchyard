@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sketchyard – normales Arduino-C++ für Home Assistant</title>
+<meta name="description" content="Eigenes Arduino-C++ für ESP32, ESP8266 und Raspberry Pi Pico: in Home Assistant bauen, über das Netz flashen, Home-Assistant-Entitäten direkt aus dem Sketch.">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+<meta property="og:title" content="Sketchyard – normales Arduino-C++ für Home Assistant">
+<meta property="og:description" content="Eigener C++-Code statt YAML: in Home Assistant bauen, über das Netz flashen, Entitäten per MQTT.">
+<meta property="og:image" content="https://skafuu.github.io/sketchyard/img/social.png">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="#start">Erste Schritte</a>
+      <a href="#blocks">Bausteine</a>
+      <a href="#examples">Beispiele</a>
+      <a href="#compare">Vergleich</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+
+<main>
+<div class="hero wrap">
+  <h1>Normales Arduino-C++ für Home Assistant</h1>
+  <p class="lead">Schreib deinen eigenen Sketch für ESP32, ESP8266 oder Raspberry Pi Pico, bau ihn in Home Assistant
+    und flash ihn über das Netz. Eine kleine Geräte-Bibliothek bringt Netzwerk, OTA, Status, Logs und
+    Home-Assistant-Entitäten mit – kein YAML, dein eigener Code.</p>
+  <div class="buttons">
+    <a class="btn primary" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FSkaFUU%2Fsketchyard">Zu Home Assistant hinzufügen</a>
+    <a class="btn ghost" href="#start">Erste Schritte</a>
+  </div>
+  <p class="note">Kostenlos und quelloffen (MIT) · braucht einen MQTT-Broker, z. B. die Mosquitto-App</p>
+  <picture class="shot-pic">
+    <source srcset="../img/workspace-de-dark.png" media="(prefers-color-scheme: dark)">
+    <img class="shot" src="../img/workspace-de-light.png" width="1440" height="900" alt="Arbeitsplatz von Sketchyard: Projektdateien, Code-Editor und Geräteleiste nebeneinander">
+  </picture>
+</div>
+
+<section id="what">
+  <div class="wrap">
+    <h2>Was du bekommst</h2>
+    <div class="grid">
+      <div class="card"><h3>Dein Code</h3><p>Ein normaler Arduino-Sketch mit Modulen und <code>config.h</code>. Jede Bibliothek und jedes Board, das arduino-cli kann. Die App schreibt deinen Code nie ungefragt um.</p></div>
+      <div class="card"><h3>Über das Netz</h3><p>In Home Assistant bauen, über WLAN oder Ethernet flashen. Sicherer Modus, Watchdog und Rückfall halten ein Gerät nach einem missglückten Update erreichbar.</p></div>
+      <div class="card"><h3>Entitäten aus dem Sketch</h3><p><code>HaSwitch</code>, <code>HaSensor</code>, <code>HaLight</code>, <code>HaCover</code>, <code>HaClimate</code> … erscheinen per MQTT-Discovery in Home Assistant – dazu Online-Zustand, Firmware-Update und Diagnose.</p></div>
+      <div class="card"><h3>Pin-Tabelle</h3><p>Relais, Taster, PWM, Analogeingänge, Impulszähler und Sensoren als Zeilen, wie die E/A-Liste einer SPS. Die Pins werden gegen den Chip geprüft.</p></div>
+      <div class="card"><h3>USB im Browser</h3><p>Das erste Flashen läuft in Chrome, Edge oder einem aktuellen Firefox – direkt im Home-Assistant-Fenster. WLAN-Einrichtung über USB inklusive.</p></div>
+      <div class="card"><h3>Für echte Geräte gemacht</h3><p>Geschützte Geräte, verborgene Secrets, feste Board- und Bibliotheksversionen je Gerät, Sicherung und Wiederherstellung.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="start" class="alt">
+  <div class="wrap">
+    <h2>Erste Schritte</h2>
+    <div class="two">
+      <div>
+        <h3>1. MQTT-Broker</h3>
+        <p>Sketchyard spricht mit Geräten und Home Assistant über MQTT. Falls noch kein Broker läuft:</p>
+        <ol class="steps">
+          <li><em>Einstellungen → Apps → App Store</em>: <strong>Mosquitto broker</strong> installieren und starten.</li>
+          <li><em>Einstellungen → Geräte &amp; Dienste</em>: die gefundene <strong>MQTT</strong>-Integration bestätigen.</li>
+          <li><em>Einstellungen → Personen → Benutzer</em>: einen Benutzer für die Geräte anlegen (z. B. <code>geraete</code>, nur lokales Netz). Mosquitto nimmt Home-Assistant-Benutzer als Anmeldung.</li>
+        </ol>
+        <h3>2. Sketchyard installieren</h3>
+        <p><a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FSkaFUU%2Fsketchyard">Repository hinzufügen</a>
+          (oder <em>App Store → ⋮ → Repositories</em>, <code>https://github.com/SkaFUU/sketchyard</code>), <strong>Sketchyard</strong> installieren und starten.
+          Das Image wird auf deinem Host gebaut (amd64 oder aarch64) und braucht ein paar Minuten.</p>
+        <h3>3. Erstes Gerät</h3>
+        <ol class="steps">
+          <li><strong>Einstellungen → Secrets</strong>: WLAN-Name und -Passwort, ein OTA-Passwort.</li>
+          <li><strong>Einstellungen → MQTT für Geräte</strong>: Host = dein Home Assistant, der Benutzer aus Schritt 1.</li>
+          <li><strong>+ Gerät</strong>: Board, Name und ein Beispiel – oder ein leeres Projekt.</li>
+          <li>Board am Rechner anstecken, <strong>Per USB flashen</strong>. Ab dann: <strong>Bauen</strong> und <strong>Flashen</strong> über das Netz.</li>
+        </ol>
+        <p>Die App spricht Deutsch und Englisch (<em>Einstellungen → Sprache</em>, Standard: Sprache von Home Assistant).</p>
+      </div>
+      <div>
+        <h3>Dein Sketch</h3>
+<pre><code>#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+HaSwitch relay("relay");
+
+void setup() {
+  node.begin();   // Netz, OTA, Status, HA
+  relay.setName("Relais");
+  relay.onCommand([](bool on, HaSwitch*) {
+    digitalWrite(5, on);
+  });
+}
+
+void loop() {
+  node.loop();    // blockiert nie
+}</code></pre>
+        <p>Oder die Pin-Tabelle legt es an: eine Zeile <code>PUMPE</code> vom Typ Relais ergibt <code>io.PUMPE.on()</code> und einen Schalter in Home Assistant.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="blocks">
+  <div class="wrap">
+    <h2>Bausteine</h2>
+    <p>Schalte ein, was ein Gerät braucht; jeder Baustein ist ein paar Zeilen in den Geräteeinstellungen und ein Aufruf in <code>node.begin()</code>/<code>node.loop()</code>.</p>
+    <div class="grid">
+      <div class="card"><h3>network</h3><p>WLAN mit Einrichtungs-Hotspot, Notfall-Hotspot und WLAN-Einrichtung über USB; oder Ethernet (W5500, W5100S, ENC28J60) am Pico.</p></div>
+      <div class="card"><h3>ota</h3><p>Updates über das Netz mit Passwort, sicherer Modus nach wiederholten Fehlstarts, Watchdog, Rückfall auf dem ESP32.</p></div>
+      <div class="card"><h3>status</h3><p>Version, Laufzeit, IP, letzter Neustartgrund, WLAN-Signal, Chiptemperatur, freier RAM, Neustart-Knopf.</p></div>
+      <div class="card"><h3>logs</h3><p>Live-Logs über MQTT in der App, mit Stufen. Kein serielles Kabel nötig.</p></div>
+      <div class="card"><h3>ha</h3><p>Home-Assistant-Entitäten aus dem Sketch per MQTT-Discovery – Sensoren, Schalter, Zahlen, Lichter, Rollos, Klima, Knöpfe, Ereignisse, Untergeräte.</p></div>
+      <div class="card"><h3>time</h3><p>NTP mit Zeitzone nach Namen (Sommerzeit inklusive), Sonnenauf- und -untergang für deinen Standort.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="screens" class="alt">
+  <div class="wrap">
+    <h2>Ein Blick hinein</h2>
+    <div class="two">
+      <div>
+        <picture>
+          <source srcset="../img/io-de-dark.png" media="(prefers-color-scheme: dark)">
+          <img class="shot" src="../img/io-de-light.png" width="1440" height="900" alt="Pin-Tabelle eines Geräts mit Relais, Tastern und Sensoren">
+        </picture>
+        <p>Die Pin-Tabelle: nur Pins, die der Chip wirklich hat, Warnungen bei Boot-Pins und Bus-Konflikten.</p>
+      </div>
+      <div>
+        <img class="phone" src="../img/phone-de.png" width="390" height="844" alt="Geräteübersicht von Sketchyard am Handy">
+        <p style="text-align:center">Geht auch am Handy.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="examples">
+  <div class="wrap">
+    <h2>Beispiele</h2>
+    <p>Fertige, kommentierte Projekte zum Loslegen (<em>+ Gerät → Aus Beispiel</em>). Die Pins werden passend zum Board eingetragen.</p>
+    <div class="grid">
+      <div class="card"><h3>Relais / Schalter</h3><p>Ein Relais als Schalter in Home Assistant, vor Ort per Taster umschaltbar, nach Neustart im letzten Zustand.</p><span class="tag">Home Assistant</span></div>
+      <div class="card"><h3>Dimmbares Licht (PWM)</h3><p>LED-Streifen als dimmbares Licht; Taster ein/aus, doppelt = voll, halten = dimmen.</p><span class="tag">Home Assistant</span></div>
+      <div class="card"><h3>Taster-Ereignisse</h3><p>Gedrückt, doppelt, gehalten und losgelassen als Auslöser für Automationen.</p><span class="tag">Home Assistant</span></div>
+      <div class="card"><h3>Parameter aus HA</h3><p>Thermostat mit Sollwert, Hysterese und Betriebsart, bleibt über Neustarts erhalten.</p><span class="tag">Home Assistant</span></div>
+      <div class="card"><h3>Rollladen / Jalousie</h3><p>Position aus der Laufzeit, Lamellenwinkel, Taster vor Ort, Verriegelung.</p><span class="tag">Antriebe</span></div>
+      <div class="card"><h3>Impulszähler S0</h3><p>kWh und Watt fürs Energie-Dashboard; übersteht Neustart, OTA und Stromausfall.</p><span class="tag">Energie</span></div>
+      <div class="card"><h3>Klimasensoren</h3><p>DS18B20, SHT3x, BME280, DHT22 und ein Kellerlüfter nach absoluter Feuchte.</p><span class="tag">Sensoren</span></div>
+      <div class="card"><h3>Füllstand analog</h3><p>Füllstand in % mit Kalibrier-Knöpfen in Home Assistant.</p><span class="tag">Sensoren</span></div>
+      <div class="card"><h3>Zeitschaltuhr</h3><p>Rollo und Außenlicht nach Sonnenzeiten, sicher ohne gültige Uhrzeit.</p><span class="tag">Steuerung</span></div>
+      <div class="card"><h3>Schrittkette</h3><p>Bewässerung im SPS-Stil: Schritte, Übergänge, Zeitglieder.</p><span class="tag">SPS-Stil</span></div>
+      <div class="card"><h3>Zwei Gewächshäuser</h3><p>Ein Board, zwei Geräte in Home Assistant (Untergeräte).</p><span class="tag">Home Assistant</span></div>
+      <div class="card"><h3>Mega + Ethernet</h3><p>Arduino Mega 2560 mit Ethernet-Shield: nur Entitäten, geflasht über USB.</p><span class="tag">Home Assistant</span></div>
+    </div>
+    <p>Außerdem: <em>Grundgerüst</em> (Projektaufbau mit Modulen) und <em>Alles-Demo</em> (je eine Entität jedes Typs).</p>
+  </div>
+</section>
+
+<section id="boards" class="alt">
+  <div class="wrap">
+    <h2>Boards</h2>
+    <div class="tablewrap"><table>
+      <tr><th>Board</th><th>Netz</th><th>OTA</th><th>Entitäten</th><th>Getestet auf echter Hardware</th></tr>
+      <tr><td>ESP32 (klassisch, C3, S3 …)</td><td>WLAN</td><td class="yes">✓</td><td class="yes">✓</td><td>ESP32-C3</td></tr>
+      <tr><td>ESP8266 (NodeMCU, D1 mini …)</td><td>WLAN</td><td class="yes">✓</td><td class="yes">✓</td><td>ESP8266</td></tr>
+      <tr><td>Raspberry Pi Pico W / Pico 2 W</td><td>WLAN</td><td class="yes">✓</td><td class="yes">✓</td><td>Build getestet</td></tr>
+      <tr><td>RP2040/RP2350 + W5500 (z. B. W5500-EVB-Pico2)</td><td>Ethernet</td><td class="yes">✓</td><td class="yes">✓</td><td>W5500-EVB-Pico2</td></tr>
+      <tr><td>Arduino Mega 2560 + Ethernet-Shield</td><td>Ethernet</td><td>USB</td><td class="yes">✓ (schlank)</td><td>Build getestet</td></tr>
+      <tr><td>Jedes andere arduino-cli-Board</td><td>–</td><td>USB</td><td>–</td><td>Bauen und USB-Flashen</td></tr>
+    </table></div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>Vergleich</h2>
+    <p>Sketchyard ersetzt nicht alles. Ein ehrlicher Überblick:</p>
+    <div class="tablewrap"><table>
+      <tr><th></th><th>Sketchyard</th><th>ESPHome</th><th>Arduino IDE</th><th>PlatformIO</th></tr>
+      <tr><td>Du schreibst</td><td>C++ (Arduino)</td><td>YAML (C++-Lambdas möglich)</td><td>C++ (Arduino)</td><td>C++ (Arduino und andere Frameworks)</td></tr>
+      <tr><td>Läuft in Home Assistant</td><td class="yes">✓ App</td><td class="yes">✓ App</td><td>–</td><td>–</td></tr>
+      <tr><td>Anbindung an Home Assistant</td><td>MQTT-Discovery</td><td>native API (MQTT optional)</td><td>eigener Code</td><td>eigener Code</td></tr>
+      <tr><td>OTA und Geräteverwaltung</td><td class="yes">✓</td><td class="yes">✓</td><td>nur OTA-Upload</td><td>nur OTA-Upload</td></tr>
+      <tr><td>Fertige Komponenten</td><td>Grundlagen: E/A-Typen, 5 Sensortypen</td><td>Hunderte – die große Stärke</td><td>Bibliotheken</td><td>Bibliotheken</td></tr>
+      <tr><td>Feste Versionen je Gerät</td><td class="yes">✓</td><td>je ESPHome-Version</td><td>–</td><td class="yes">✓</td></tr>
+      <tr><td>Debugger, Unit-Tests</td><td>–</td><td>–</td><td>teilweise</td><td class="yes">✓</td></tr>
+      <tr><td>Reife</td><td>jung (0.x)</td><td>ausgereift, große Gemeinschaft</td><td>ausgereift</td><td>ausgereift</td></tr>
+    </table></div>
+    <p><strong>Nimm ESPHome</strong>, wenn dein Gerät aus Komponenten besteht, die ESPHome schon hat – darin ist es hervorragend.
+      <strong>Nimm Sketchyard</strong>, wenn du die Logik selbst in C++ schreiben, Arduino-Code und -Bibliotheken weiterverwenden oder in SPS-Begriffen denken willst (Schritte, Zeitglieder, Verriegelungen) – und trotzdem OTA und Entitäten in Home Assistant haben möchtest.
+      <strong>Nimm PlatformIO</strong> für größere Firmware-Projekte mit Debugger und Tests.</p>
+  </div>
+</section>
+
+<section id="faq" class="alt">
+  <div class="wrap">
+    <h2>FAQ</h2>
+    <details><summary>Warum nicht einfach ESPHome?</summary>
+      <p>ESPHome ist super, wenn das Gerät eine Kombination vorhandener Komponenten ist. Sobald die Logik länger wird – eine Schrittkette, ein Rollo mit Laufzeit und Verriegelung, ein eigenes Protokoll – schreibt man C++ in YAML-Lambdas. Sketchyard fängt von der anderen Seite an: Der Sketch gehört dir, normales Arduino-C++, und die Bibliothek ergänzt, was ESPHome einfach mitbringt: Netzwerk, OTA, sicheren Modus, Status, Logs, Entitäten.</p></details>
+    <details><summary>Warum MQTT und keine native API?</summary>
+      <p>Die MQTT-Discovery von Home Assistant ist eine dokumentierte, stabile Schnittstelle. Sie geht mit jedem Board (sogar einem Arduino Mega mit Ethernet-Shield), braucht keine eigene Integration in Home Assistant, und andere Werkzeuge können dieselben Daten lesen. Der Preis: Du brauchst einen Broker. In Home Assistant ist das die App <strong>Mosquitto broker</strong> plus die MQTT-Integration – ein paar Klicks, siehe <a href="#start">Erste Schritte</a>. Sketchyard findet den Broker selbst; die Geräte melden sich mit einem eigenen Home-Assistant-Benutzer an.</p></details>
+    <details><summary>Ändert die App meinen Code?</summary>
+      <p>Nein. Erzeugte Dateien (<code>sketchyard_config.h</code>, <code>sketchyard_io.h</code>) liegen getrennt. Helfer wie „neues Modul“ zeigen die Änderung vorher und schreiben erst auf Klick. Der rohe Editor geht immer.</p></details>
+    <details><summary>Kann ich meine Arduino-Bibliotheken und Sketches weiterverwenden?</summary>
+      <p>Ja – jede Bibliothek aus dem Arduino-Bibliotheksverwalter, aus einer ZIP-Datei oder aus Git, in fester Version je Gerät. Bestehende Sketches lassen sich importieren; die Bausteine sind optional.</p></details>
+    <details><summary>Geht es ohne Home Assistant?</summary>
+      <p>Ja, als lokale Web-App (<code>npm start</code>, Node.js 22+) unter Windows oder Linux. Für Entitäten brauchst du trotzdem einen MQTT-Broker.</p></details>
+    <details><summary>Mit welchen Browsern geht USB-Flashen?</summary>
+      <p>Chrome, Edge und ein aktueller Firefox (Web Serial), über HTTPS oder localhost – auch im Home-Assistant-Fenster. Safari kann es nicht; dort die Firmware-Datei herunterladen.</p></details>
+    <details><summary>Ich nutze ArduinoHA – kann ich umsteigen?</summary>
+      <p>Der Baustein <code>ha</code> behält die Entitäts-IDs von ArduinoHA, Automationen und Verlauf bleiben. Es gibt eine <a href="https://github.com/SkaFUU/sketchyard/blob/main/docs/arduinoha-umstieg.md">Umstiegsanleitung</a>.</p></details>
+    <details><summary>Wie viel Speicherplatz braucht es?</summary>
+      <p>Geladen werden nur die Teile der Toolchain, die deine Boards brauchen (z. B. ESP32 klassisch: etwa 1,7 GB statt 7 GB). Sie sind von den Home-Assistant-Sicherungen ausgenommen und werden bei Bedarf neu geladen.</p></details>
+    <details><summary>Kann ich Geräte flashen, die echte Lasten schalten?</summary>
+      <p>Markiere sie als <em>geschützt</em>: Flashen geht dann nur nach Eintippen des Gerätenamens in der App, und Home Assistant bietet kein <em>Installieren</em> an. Während OTA und im sicheren Modus gehen alle Ausgänge der Pin-Tabelle in ihren Ruhezustand. Ein Flashen startet das Board trotzdem neu – Updates dann einplanen, wenn ein Neustart unkritisch ist.</p></details>
+  </div>
+</section>
+
+<section id="changelog">
+  <div class="wrap log">
+    <h2>Änderungen</h2>
+    <h3>0.7.0</h3>
+    <ul>
+      <li>App, Servermeldungen, Gerätetexte und Beispiele auf Englisch und Deutsch.</li>
+      <li>Namen der Home-Assistant-Entitäten folgen der Gerätesprache; die IDs bleiben gleich.</li>
+    </ul>
+    <h3>0.6.1</h3>
+    <ul>
+      <li>WLAN-Notfall-Hotspot mit Einrichtungsseite, WLAN-Einrichtung über USB (Improv).</li>
+      <li>Baustein <code>time</code>: NTP, Zeitzonen, Sonnenzeiten; Beispiel Zeitschaltuhr; mehr Diagnose.</li>
+    </ul>
+    <h3>0.6.0</h3>
+    <ul>
+      <li>Pin-Tabelle mit Board-Wissen, Sensoren (DS18B20, DHT22, BME280, BMP280, SHT3x), Palette im Editor, weitere Beispiele.</li>
+    </ul>
+    <p>Alle Versionen (englisch): <a href="https://github.com/SkaFUU/sketchyard/blob/main/CHANGELOG.md">CHANGELOG.md</a> · <a href="https://github.com/SkaFUU/sketchyard/releases">Releases</a></p>
+  </div>
+</section>
+
+<section id="licenses" class="alt">
+  <div class="wrap">
+    <h2>Lizenzen</h2>
+    <p>Sketchyard ist freie Software unter der <a href="https://github.com/SkaFUU/sketchyard/blob/main/LICENSE">MIT-Lizenz</a>.
+      Es ruft <a href="https://github.com/arduino/arduino-cli">arduino-cli</a> (GPL-3.0) als eigenes Programm auf und bindet es nicht ein.
+      Board-Cores und Bibliotheken werden bei Bedarf geladen und behalten ihre eigenen Lizenzen.
+      Mitgelieferte Teile: <a href="https://github.com/SkaFUU/sketchyard/blob/main/THIRD_PARTY.md">THIRD_PARTY.md</a>.</p>
+    <p>Arduino ist eine Marke der Arduino SA. Home Assistant ist ein Projekt der Open Home Foundation. Sketchyard ist ein unabhängiges Projekt und steht in keiner Verbindung zu Arduino, Espressif, Raspberry Pi oder Home Assistant.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen. Gehostet auf GitHub Pages.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

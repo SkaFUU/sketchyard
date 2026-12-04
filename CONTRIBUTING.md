@@ -1,0 +1,27 @@
+# Contributing
+
+Thanks for your interest! Sketchyard is a small project; the most helpful things right now are:
+
+- **Bug reports** with board, version and the relevant log part.
+- **Board reports** – "works on X" is as useful as "fails on Y" (use the *Board support* template).
+- **Examples** for the device library that solve a real task.
+
+## Pull requests
+
+Please open an issue first for anything bigger than a small fix, so we can agree on the approach.
+
+```sh
+npm install
+npm run build
+npm test
+cd web && npx svelte-check --threshold error
+```
+
+- UI and server texts are English in the code, German translations live in
+  `web/src/lib/i18n/de.ts` and `server/src/i18n/de.ts`; `npx tsx tools/test/i18n-check.ts` finds
+  missing keys.
+- Device library: keep `loop()` non-blocking and test on real hardware if you can; say which board
+  you used.
+- Never commit passwords, tokens or home IP addresses (also not in screenshots or logs).
+
+By contributing you agree that your contribution is licensed under the MIT license of this project.

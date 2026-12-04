@@ -60,6 +60,7 @@ const de: Record<string, string> = {
   "“sketchyard” must be a mapping of the blocks": "„sketchyard“ muss eine Zuordnung der Bausteine sein",
   "sketchyard.network.type: wifi or ethernet": "sketchyard.network.type: wifi oder ethernet",
   "sketchyard.network.chip: w5500, w5100s or enc28j60": "sketchyard.network.chip: w5500, w5100s oder enc28j60",
+  "sketchyard.version: e.g. 0.3.0": "sketchyard.version: z. B. 0.3.0",
   "Device “{name}” does not exist": "Gerät „{name}“ gibt es nicht",
   "Definition of “{name}” faulty: {err}": "Definition von „{name}“ fehlerhaft: {err}",
   "“name” in the file ({found}) must be “{name}”": "„name“ in der Datei ({found}) muss „{name}“ sein",
