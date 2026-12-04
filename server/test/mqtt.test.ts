@@ -111,8 +111,14 @@ test('Geräteinfo aus einer Quelle: eigener Hersteller des Geräts bleibt, auch 
     const reg = merged();
     for (const k of ['name', 'manufacturer', 'model', 'sw_version', 'hw_version'] as const) assert.equal(reg[k], own[k], k);
   };
+  // Bibliothek ≥ 0.8.1 (aus der Status-Meldung) → die App überlässt die Geräteinfo dem Gerät
+  const { getState } = await import('../src/store.js');
+  const libOf = async (n: string) => (await getState())[n]?.lib;
+  const appDev = (n: string) => JSON.parse(seen.get(`homeassistant/button/sketchyard_${n}/build/config`) ?? '{}').device ?? {};
+  watcher.publish('sketchyard/ofen/dev/state', JSON.stringify({ version: '2.1.0', lib: '0.8.1' }), { retain: true });
+  for (let i = 0; i < 100 && (await libOf('ofen')) !== '0.8.1'; i++) await new Promise((r) => setTimeout(r, 50));
   await publishAll();
-  await waitFor(() => seen.has('homeassistant/button/sketchyard_ofen/build/config'));
+  await waitFor(() => seen.has('homeassistant/button/sketchyard_ofen/build/config') && appDev('ofen').manufacturer === undefined);
   check();
   // App-Neustart: dieselben Nachrichten, Hersteller des Geräts bleibt
   stopMqtt();
@@ -120,6 +126,18 @@ test('Geräteinfo aus einer Quelle: eigener Hersteller des Geräts bleibt, auch 
   await startMqtt();
   await waitFor(() => seen.has('homeassistant/button/sketchyard_ofen/build/config'));
   check();
+  // alte oder unbekannte Bibliothek (< 0.8.1): wie bisher nennt die App Hersteller und Modell
+  fs.writeFileSync(path.join(data, 'devices', 'altofen.yaml'), 'name: altofen\nproject: p\nboard:\n  core: esp32:esp32@3.3.4\n  fqbn: esp32:esp32:esp32\n  options: {}\nsketchyard:\n  version: 0.6.0\n  ha: true\nota:\n  host: ""\n');
+  await publishAll();
+  await waitFor(() => seen.has('homeassistant/button/sketchyard_altofen/build/config'));
+  assert.equal(appDev('altofen').manufacturer, 'Sketchyard', 'unbekannte Bibliothek');
+  watcher.publish('sketchyard/altofen/dev/state', JSON.stringify({ version: '1.0.0', lib: '0.6.0' }), { retain: true });
+  for (let i = 0; i < 100 && (await libOf('altofen')) !== '0.6.0'; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(await libOf('altofen'), '0.6.0');
+  await publishAll();
+  assert.deepEqual([appDev('altofen').manufacturer, appDev('altofen').model, appDev('altofen').hw_version], ['Sketchyard', 'esp32', 'Sketchyard library 0.6.0'], 'Bibliothek 0.6.0');
+  const { libAtLeast } = await import('../src/mqtt.js');
+  assert.deepEqual(['0.8.1', '0.8.10', '0.9.0', '1.0.0', '0.8.0', '0.7.9', '', undefined].map((v) => libAtLeast(v, '0.8.1')), [true, true, true, true, false, false, false, false]);
   // ohne Baustein ha bleibt die App die Quelle: Hersteller Sketchyard, Modell = Board, hw_version = Bibliothek
   const m = discoveryMessages('ofen', { board: 'esp32', libVersion: '0.8.1' }, 'ha', 'av');
   assert.deepEqual((m[0].payload as { device: object }).device, { identifiers: ['sketchyard_ofen'], name: 'ofen', manufacturer: 'Sketchyard', model: 'esp32', sw_version: undefined, hw_version: 'Sketchyard library 0.8.1' });

@@ -70,7 +70,7 @@ void loop() {
 <h2 id="namen-und-ids">Namen und IDs</h2>
 <ul><li>Der <strong>Schlüssel</strong> (<code>"level"</code>) ist der feste Teil: unique_id = <code>&lt;device_id&gt;_&lt;schlüssel&gt;</code>. Home Assistant behält Name, Bereich, Automationen und Verlauf, solange er gleich bleibt.</li><li><code>setName("Level")</code> ist nur der Anzeigename – jederzeit änderbar. Ohne <code>setName</code> zeigt Home Assistant den Schlüssel.</li><li>Entitäten der Pin-Tabelle: Schlüssel = Zeilenname klein (<code>PUMPE</code> → <code>pumpe</code>), Name = <em>Anzeigename</em>. Sensoren mit mehreren Werten bekommen <code>_t</code>, <code>_h</code>, <code>_p</code> (Temperatur, Feuchte, Luftdruck).</li><li>Entitätsnamen, die die Bibliothek selbst anlegt (Diagnose, Zeit), folgen der Gerätesprache (<em>Einstellungen → Sprache</em>).</li></ul>
 <h2 id="geraeteinfo">Geräteinfo</h2>
-<p>Mit dem Baustein <code>ha</code> meldet das Gerät Home Assistant selbst Name, Hersteller, Modell und Versionen; die App überschreibt sie nie. Standard: Hersteller <em>Sketchyard</em>, Modell = Board, Software-Version = <code>FW_VERSION</code>, Hardware-Version = <em>Sketchyard library x.y</em>. Ändern in <code>setup()</code>:</p>
+<p>Mit dem Baustein <code>ha</code> (Geräte-Bibliothek ab 0.8.1) meldet das Gerät Home Assistant selbst Name, Hersteller, Modell und Versionen; die App überschreibt sie nie. Standard: Hersteller <em>Sketchyard</em>, Modell = Board, Software-Version = <code>FW_VERSION</code>, Hardware-Version = <em>Sketchyard library x.y</em>. Ändern in <code>setup()</code>:</p>
 <pre><code class="lang-cpp">node.haDevice().setManufacturer("Acme");
 node.haDevice().setModel("Ofen 3000");
 node.haDevice().setHardwareVersion("Rev B");</code></pre>

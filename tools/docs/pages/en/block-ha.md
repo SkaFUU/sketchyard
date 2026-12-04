@@ -61,7 +61,7 @@ sketchyard:
 
 ## Device info
 
-With the block `ha` the device itself tells Home Assistant its name, manufacturer, model and versions; the app never overwrites them. Defaults: manufacturer *Sketchyard*, model = board, software version = `FW_VERSION`, hardware version = *Sketchyard library x.y*. Change them in `setup()`:
+With the block `ha` (device library 0.8.1 or newer) the device itself tells Home Assistant its name, manufacturer, model and versions; the app never overwrites them. Defaults: manufacturer *Sketchyard*, model = board, software version = `FW_VERSION`, hardware version = *Sketchyard library x.y*. Change them in `setup()`:
 
 ```cpp
 node.haDevice().setManufacturer("Acme");

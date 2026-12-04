@@ -61,7 +61,7 @@ sketchyard:
 
 ## Geräteinfo
 
-Mit dem Baustein `ha` meldet das Gerät Home Assistant selbst Name, Hersteller, Modell und Versionen; die App überschreibt sie nie. Standard: Hersteller *Sketchyard*, Modell = Board, Software-Version = `FW_VERSION`, Hardware-Version = *Sketchyard library x.y*. Ändern in `setup()`:
+Mit dem Baustein `ha` (Geräte-Bibliothek ab 0.8.1) meldet das Gerät Home Assistant selbst Name, Hersteller, Modell und Versionen; die App überschreibt sie nie. Standard: Hersteller *Sketchyard*, Modell = Board, Software-Version = `FW_VERSION`, Hardware-Version = *Sketchyard library x.y*. Ändern in `setup()`:
 
 ```cpp
 node.haDevice().setManufacturer("Acme");

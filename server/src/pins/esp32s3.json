@@ -70,7 +70,7 @@
         "26": "internal: flash/PSRAM",
         "27": "internal: flash memory", "28": "internal: flash memory", "29": "internal: flash memory",
         "30": "internal: flash memory", "31": "internal: flash memory", "32": "internal: flash memory",
-        "33": "not on the header (octal PSRAM/flash on some modules)", "34": "not on the header (octal PSRAM/flash on some modules)"
+        "33": "octal PSRAM/flash on some modules", "34": "octal PSRAM/flash on some modules"
       }
     }
   }

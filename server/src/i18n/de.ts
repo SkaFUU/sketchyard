@@ -108,7 +108,7 @@ const de: Record<string, string> = {
   "Strapping pin (boot mode/ROM messages): must be LOW/open at start": "Strapping-Pin (Bootmodus/ROM-Meldungen): muss beim Start LOW/offen sein",
   "RGB LED on the ESP32-S3-DevKitC-1 v1.1": "RGB-LED am ESP32-S3-DevKitC-1 v1.1",
   "RGB LED on the ESP32-S3-DevKitC-1 v1.0 (LED_BUILTIN)": "RGB-LED am ESP32-S3-DevKitC-1 v1.0 (LED_BUILTIN)",
-  "not on the header (octal PSRAM/flash on some modules)": "nicht an der Stiftleiste (bei manchen Modulen oktaler PSRAM/Flash)",
+  "octal PSRAM/flash on some modules": "bei manchen Modulen oktaler PSRAM/Flash",
   // AVR (Nano, Uno, Mega)
   "Serial RX (D0) – USB upload and monitor run over it": "Serial RX (D0) – Hochladen per USB und Monitor laufen darüber",
   "Serial TX (D1) – USB upload and monitor run over it": "Serial TX (D1) – Hochladen per USB und Monitor laufen darüber",

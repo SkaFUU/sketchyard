@@ -359,6 +359,8 @@ export interface DeviceState {
   lastFlash?: FirmwareRef & { ok: boolean };
   /** letzter erfolgreicher Flash = was auf dem Gerät läuft (soweit Sketchyard es weiß) */
   installed?: FirmwareRef;
+  /** Version der Geräte-Bibliothek, die das Gerät zuletzt gemeldet hat (Baustein status) */
+  lib?: string;
 }
 
 /** Stand auf dem Gerät; ältere state.json kennen nur lastFlash. */

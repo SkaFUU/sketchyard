@@ -11,7 +11,7 @@ import { otaPossible, startFlash } from './flash.js';
 import { boardChip } from './packages.js';
 import { jobs, type Job } from './jobs.js';
 import { deviceLang, tr } from './i18n.js';
-import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, type DeviceDef } from './store.js';
+import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, updateState, type DeviceDef } from './store.js';
 
 export { objectId };
 
@@ -199,6 +199,21 @@ async function chipTempOf(d: DeviceDef): Promise<boolean> {
   }
 }
 
+/** Bibliothek a.b.c mindestens min? (unbekannt = nein) */
+export function libAtLeast(v: string | undefined, min: string) {
+  if (!v) return false;
+  const a = v.split('.').map((x) => parseInt(x, 10) || 0), b = min.split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return true;
+}
+
+/** Gemeldete Bibliothek merken (auch über einen App-Neustart); bei Änderung Discovery neu senden. */
+async function noteLib(name: string, lib: string | undefined) {
+  if (!lib || (await getState())[name]?.lib === lib) return;
+  await updateState(name, (s) => (s.lib = lib));
+  void publishDevice(name);
+}
+
 const discoInfo = async (d: DeviceDef, installed: string | null): Promise<DiscoInfo> => ({
   board: d.board.fqbn.split(':')[2],
   installed,
@@ -207,8 +222,9 @@ const discoInfo = async (d: DeviceDef, installed: string | null): Promise<DiscoI
   haDeviceId: haDeviceId(d),
   wifi: d.sketchyard?.network?.type === 'wifi',
   chipTemp: await chipTempOf(d),
-  haBlock: !!d.sketchyard?.ha,
-  libVersion: d.sketchyard?.version,
+  // Geräteinfo vom Gerät erst ab Bibliothek 0.8.1 (ältere senden kein Modell/keine hw_version)
+  haBlock: !!d.sketchyard?.ha && libAtLeast((await getState())[d.name]?.lib, '0.8.1'),
+  libVersion: (await getState())[d.name]?.lib ?? d.sketchyard?.version,
 });
 
 const active = () => !!client?.connected && !mqttState.passive;
@@ -263,7 +279,11 @@ async function onMessage(topic: string, payload: string) {
     if (dm[2] === 'avail') setAvail(dev.name, payload === 'online');
     else if (dm[2] === 'state') {
       try {
-        if (payload) setReport(dev.name, JSON.parse(payload) as DevReport);
+        if (payload) {
+          const rep = JSON.parse(payload) as DevReport;
+          setReport(dev.name, rep);
+          await noteLib(dev.name, rep.lib);
+        }
       } catch {
         /* kaputte Meldung ignorieren */
       }
