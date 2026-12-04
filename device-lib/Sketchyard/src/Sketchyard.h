@@ -23,7 +23,7 @@
 #include "sketchyard_config.h"
 #endif
 
-#define SKETCHYARD_LIB_VERSION "0.6.1"
+#define SKETCHYARD_LIB_VERSION "0.7.0"
 
 #ifndef SKETCHYARD_DEVICE
 #define SKETCHYARD_DEVICE "sketchyard-device"

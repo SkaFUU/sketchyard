@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.7.0) – ready for the public
+## 0.7.0 – ready for the public
 
 - **English and German** everywhere: app (Settings → Language, default follows Home Assistant),
   server messages and build hints, device texts (hotspot page) and examples. English is the
@@ -19,6 +19,8 @@
   component has a page and that every code example builds
 - Sensor value names in Home Assistant (*Temperature*, *Humidity*, *Pressure*) follow the device
   language
+- Pin table: the placeholder for pulses per unit now shows the default (1), with an example below
+- Device library **0.7.0** – update it per device in the tab *Blocks* (*Bausteine*)
 
 ## 0.6.1 – WLAN fallback and clock
 
