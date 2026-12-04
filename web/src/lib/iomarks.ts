@@ -13,6 +13,7 @@ export interface MarkRow {
   pin?: number | null;
   pin2?: number;
   type: string;
+  ha?: boolean;
 }
 export interface MarkIssue {
   row: number;
@@ -37,7 +38,7 @@ const rank = { ok: 0, warn: 1, error: 2 } as const;
  * Regeln wie die Pin-Auswahl (passt der Pin, Vorsicht-Pins, ADC2 bei ESP32, doppelt belegt).
  * Ein gemeinsamer Bus ist erlaubt: I2C (SDA+SCL gleich) oder mehrere DS18B20 an einem Pin.
  */
-export function pinMarks(rows: MarkRow[], pins: PinFacts[], issues: MarkIssue[], family = ''): Record<number, PinMark> {
+export function pinMarks(rows: MarkRow[], pins: PinFacts[], issues: MarkIssue[], family = '', haBlock = true): Record<number, PinMark> {
   const m: Record<number, PinMark> = {};
   const put = (g: number, name: string, level: PinMark['level']) => {
     const old = m[g];
@@ -45,7 +46,8 @@ export function pinMarks(rows: MarkRow[], pins: PinFacts[], issues: MarkIssue[],
   };
   rows.forEach((r, i) => {
     const iss = issues.filter((x) => x.row === i);
-    const level: PinMark['level'] = iss.some((x) => x.level === 'error') ? 'error' : iss.length ? 'warn' : 'ok';
+    // HA-Haken ohne Baustein ha: Hinweis auch vor dem Speichern (wie die Server-Prüfung „noha“)
+    const level: PinMark['level'] = iss.some((x) => x.level === 'error') ? 'error' : iss.length || (r.ha && !haBlock) ? 'warn' : 'ok';
     const i2c = I2C.includes(r.type) && rows.some((x, k) => k !== i && I2C.includes(x.type) && x.pin === r.pin && x.pin2 === r.pin2);
     const ow = r.type === 'ds18b20' && rows.some((x, k) => k !== i && x.type === 'ds18b20' && x.pin === r.pin);
     for (const g of [r.pin, r.pin2]) {

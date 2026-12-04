@@ -180,7 +180,7 @@
   let sel = $state<number | null>(null);
   let showImg = $state(localStorage.getItem('sketchyard.ioimg') !== '0');
   $effect(() => localStorage.setItem('sketchyard.ioimg', showImg ? '1' : '0'));
-  const marks = $derived(pinMarks(rows, pins, dirty ? [] : (data?.issues ?? []), data?.board?.family));
+  const marks = $derived(pinMarks(rows, pins, dirty ? [] : (data?.issues ?? []), data?.board?.family, data?.ha ?? true));
   function onPin(g: number) {
     sel = g;
     const i = rows.findIndex((r) => r.pin === g || r.pin2 === g);
