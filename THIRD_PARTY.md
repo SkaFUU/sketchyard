@@ -11,8 +11,25 @@ with AGPL-3.0 code; their notices are kept (checked 2026-12-04).
 | [esptool-js](https://github.com/espressif/esptool-js) 0.7.1 (Espressif) | Flashing ESP32/ESP8266 over USB in the browser (Web Serial) | Apache-2.0 |
 | [pako](https://github.com/nodeca/pako) 2.x (dependency of esptool-js) | Compression while flashing | MIT and Zlib |
 | [atob-lite](https://github.com/hughsk/atob-lite) (dependency of esptool-js) | Base64 | MIT |
-| [Monaco Editor](https://github.com/microsoft/monaco-editor) | Code editor | MIT |
-| [Svelte](https://svelte.dev) | User interface | MIT |
+| [Monaco Editor](https://github.com/microsoft/monaco-editor) 0.58 | Code editor | MIT (its bundled third-party notices: `monaco-editor-third-party-notices.txt`) |
+| [Svelte](https://svelte.dev) 5 | User interface | MIT |
+
+Server (Node.js) dependencies. They are installed by npm from `package-lock.json` when the app is
+built (Home Assistant image) or with `npm install`; each package keeps its license file in its
+`node_modules` folder.
+
+| Package | Used for | License |
+|---|---|---|
+| [fastify](https://fastify.dev) 5, [@fastify/static](https://github.com/fastify/fastify-static), [@fastify/multipart](https://github.com/fastify/fastify-multipart) | Web server, API, uploads | MIT |
+| [mqtt](https://github.com/mqttjs/MQTT.js) 5 | MQTT (Home Assistant, devices) | MIT |
+| [multicast-dns](https://github.com/mafintosh/multicast-dns) 7 | Finding devices in the network (mDNS) | MIT |
+| [yaml](https://github.com/eemeli/yaml) 2 | Device files, secrets.yaml | ISC |
+| [isomorphic-git](https://isomorphic-git.org) 1 | Libraries from Git | MIT |
+| [adm-zip](https://github.com/cthackers/adm-zip) 0.6 | Library ZIPs, backups | MIT |
+
+Together with their own dependencies these are 158 packages (checked 2026-12-04): MIT 135, ISC 8,
+BlueOak-1.0.0 6, BSD-3-Clause 4, Apache-2.0 2, 0BSD 1, MIT AND BSD-3-Clause 1, MIT AND Zlib 1 –
+all permissive and compatible with AGPL-3.0.
 
 Programs that are called, not linked:
 
