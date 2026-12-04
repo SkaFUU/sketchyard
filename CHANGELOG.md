@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.1 – more boards, device info from the device
+
+- **Home Assistant device info from one source:** with the block `ha` and device library 0.8.1 the
+  device itself reports name, manufacturer, model and versions; the app no longer overwrites them.
+  `node.haDevice().setManufacturer()` / `setModel()` now stay, new `setHardwareVersion()`. Defaults:
+  manufacturer *Sketchyard*, model = board, hardware version *Sketchyard library x.y*. Devices with
+  an older library keep the previous behaviour until you update the library
+- **Pin table for ESP32-S3, Arduino Nano/Uno/Pro Mini (ATmega328P) and Mega 2560:** pin data and
+  checks (S3: strapping pins, flash/PSRAM pins, GPIO33–37 with octal PSRAM/flash, USB pins; AVR:
+  PWM and interrupt pins, no internal pull-down, A6/A7 analog only, fixed I2C pins)
+- Board pictures and pinout pages for **ESP32-S3-DevKitC-1** and **Arduino Nano**
+- NodeMCU v3 (LoLin): the two reserved pins are labelled *RSV/G* and *RSV/VU*
+- Device library **0.8.1** – update it per device in the tab *Blocks* to get the device info from
+  the device
+
 ## 0.8.0 – board pictures
 
 - **Board pictures:** Sketchyard draws 11 common boards itself from its pin files: ESP32 DevKitC
