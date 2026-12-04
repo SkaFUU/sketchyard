@@ -145,6 +145,15 @@ test('Andere Instanz in HA am selben Broker → diese Instanz wird passiv', asyn
   assert.equal(jobs.jobs.length, before);
 });
 
+test('Chip-Temperatur nach Chip, nicht nach Board-Namen (M18)', async () => {
+  const { chipHasTemp } = await import('../src/mqtt.js');
+  for (const c of ['esp32c3', 'esp32s2', 'esp32s3', 'esp32c6', 'esp32h2', 'rp2040', 'rp2350', 'rp2350-riscv']) assert.equal(chipHasTemp(c), true, c);
+  // klassischer ESP32 (auch d1_mini32, m5stack_core, ttgo-t1, wesp32 …: build.mcu=esp32) und ESP8266 nie
+  for (const c of ['esp32', 'esp8266', 'atmega2560', '']) assert.equal(chipHasTemp(c), false, c);
+  const m = discoveryMessages('d', { status: true, chipTemp: false }, 'ha');
+  assert.equal(m.find((x) => x.topic.endsWith('/chip_temp/config'))?.payload, '');
+});
+
 test('Gerätenamen mit Bindestrich ergeben gültige IDs', () => {
   const m = discoveryMessages('Garage-Tor 2', {}, 'ha');
   assert.ok(m.every((x) => /^ha\/\w+\/sketchyard_garage_tor_2\/\w+\/config$/.test(x.topic)));

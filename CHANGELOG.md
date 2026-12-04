@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.6.1) – WLAN fallback and clock
+## 0.6.1 – WLAN fallback and clock
 
 - **WLAN fallback hotspot** (block network, option `hotspot`): after N minutes without WLAN
   (default 3) the device opens the hotspot `<device>-setup` – always with a password from the secret
@@ -32,6 +32,11 @@
 - **New permission `homeassistant_api`** in the HA app: used for exactly one read, `GET /api/config`,
   to suggest the location (latitude/longitude) of Home Assistant in the time block. Nothing else is
   called and nothing is written. The time zone comes from the Supervisor without this permission
+- Chip temperature entity is chosen by the chip of the board (from the board definition), no longer by
+  board names: boards with a classic ESP32 (e.g. d1_mini32, m5stack_core, ttgo-t1, wesp32) no longer
+  get an entity that always shows *unknown*
+- Fix: pulse counter (pin table type `pulse`) failed to link on the classic ESP32
+  (*dangerous relocation: l32r*); the interrupt now lives in its own source file
 
 ## 0.6.0 – components
 

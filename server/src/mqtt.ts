@@ -6,6 +6,7 @@ import { haDeviceId, objectId } from './blocks.js';
 import { addLog, devEvents, runningVersion, runtime, setAvail, setReport, type DevReport } from './devstate.js';
 import { events as discEvents, status } from './discovery.js';
 import { otaPossible, startFlash } from './flash.js';
+import { boardChip } from './packages.js';
 import { jobs, type Job } from './jobs.js';
 import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, type DeviceDef } from './store.js';
 
@@ -171,15 +172,28 @@ async function deviceInfo(name: string) {
   return { st, fw, installed };
 }
 
-const discoInfo = (d: DeviceDef, installed: string | null): DiscoInfo => ({
+/**
+ * Chip misst seine Temperatur? Nach dem Chip (build.mcu / build.chip), nicht nach Board-Namen:
+ * RP2040/RP2350 und ESP32 mit Fühler (C3, S2, S3, C6, H2 …) ja, klassischer ESP32 und ESP8266 nie.
+ */
+export const chipHasTemp = (chip: string) => /^rp2\d{3}/i.test(chip) || /^esp32\w+$/i.test(chip);
+
+async function chipTempOf(d: DeviceDef): Promise<boolean> {
+  try {
+    return chipHasTemp(await boardChip(d));
+  } catch {
+    return /^rp2040:/.test(d.board.fqbn); // Board-Daten fehlen: nur arduino-pico sicher
+  }
+}
+
+const discoInfo = async (d: DeviceDef, installed: string | null): Promise<DiscoInfo> => ({
   board: d.board.fqbn.split(':')[2],
   installed,
   protected: !!d.protected,
   status: !!d.sketchyard?.status,
   haDeviceId: haDeviceId(d),
   wifi: d.sketchyard?.network?.type === 'wifi',
-  // klassischer ESP32 hat keinen nutzbaren Fühler (Bibliothek meldet dort nichts)
-  chipTemp: /^rp2040:/.test(d.board.fqbn) || (/^esp32:/.test(d.board.fqbn) && !/^esp32:esp32:(esp32|esp32da|esp32wrover\w*)$/.test(d.board.fqbn) && !/:(esp32|lolin32|nodemcu-32s|esp32doit-devkit-v1)$/.test(d.board.fqbn)),
+  chipTemp: await chipTempOf(d),
 });
 
 const active = () => !!client?.connected && !mqttState.passive;
@@ -193,7 +207,7 @@ export async function publishAll() {
     const name = d.def!.name;
     now.add(name);
     const info = await deviceInfo(name);
-    for (const m of discoveryMessages(name, discoInfo(d.def!, info.installed))) await pub(m.topic, m.payload);
+    for (const m of discoveryMessages(name, await discoInfo(d.def!, info.installed))) await pub(m.topic, m.payload);
     await publishState(name);
   }
   for (const gone of known) if (!now.has(gone)) for (const m of discoveryMessages(gone, { status: false })) await pub(m.topic, '');
@@ -369,7 +383,7 @@ async function publishDevice(name: string) {
   const d = (await listDevices()).find((x) => x.def?.name === name)?.def;
   if (!d) return publishAll();
   const info = await deviceInfo(name);
-  for (const m of discoveryMessages(name, discoInfo(d, info.installed))) await pub(m.topic, m.payload);
+  for (const m of discoveryMessages(name, await discoInfo(d, info.installed))) await pub(m.topic, m.payload);
   known.add(name);
   await publishState(name);
 }
