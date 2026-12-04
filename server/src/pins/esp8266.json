@@ -43,9 +43,9 @@
     "nodemcu": {
       "title": "NodeMCU v2/v3 (ESP-12E)",
       "for": { "nodemcuv2": "NodeMCU 1.0 (ESP-12E Module)" },
-      "source": "NodeMCU devkit v1.0 schematic (headers J1/J2); top view, antenna at the top (A0 top left, D0 top right); v3 (LoLin): RSV = VU/GND",
+      "source": "NodeMCU devkit v1.0 schematic (headers J1/J2); top view, antenna at the top (A0 top left, D0 top right); v1.0: both RSV, v3 (LoLin): G (GND) and VU (USB 5V)",
       "look": "esp", "usb": "bottom", "gap": 9, "silk": "{n}",
-      "left": [17, "RSV", "RSV", [10, "SD3"], [9, "SD2"], [8, "SD1"], [11, "CMD"], [7, "SD0"], [6, "CLK"], "GND", "3V3", "EN", "RST", "GND", "VIN"],
+      "left": [17, "RSV/G", "RSV/VU", [10, "SD3"], [9, "SD2"], [8, "SD1"], [11, "CMD"], [7, "SD0"], [6, "CLK"], "GND", "3V3", "EN", "RST", "GND", "VIN"],
       "right": [16, 5, 4, 0, 2, "3V3", "GND", 14, 12, 13, 15, 3, 1, "GND", "3V3"]
     }
   }
