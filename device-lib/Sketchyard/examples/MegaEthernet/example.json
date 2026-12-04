@@ -1,8 +1,13 @@
 {
-  "title": "Mega + Ethernet-Shield → HA (schlank)",
+  "title": "Mega + Ethernet shield → HA (slim)",
   "category": "Home Assistant",
-  "description": "Arduino Mega 2560 mit W5100/W5500-Shield: 4 Relais, 2 Kontakte und ein Analogwert in Home Assistant – nur SketchyardHA.h, ohne die übrigen Bausteine.",
-  "hardware": ["Arduino Mega 2560 + Ethernet-Shield (W5100 oder W5500)", "Relaismodul an 22–25 (aktiv LOW)", "Kontakte gegen GND an 30 und 31", "Spannung 0–5 V an A0"],
+  "description": "Arduino Mega 2560 with W5100/W5500 shield: 4 relays, 2 contacts and an analog value in Home Assistant – only SketchyardHA.h, without the other blocks.",
+  "hardware": ["Arduino Mega 2560 + Ethernet shield (W5100 or W5500)", "relay module at 22–25 (active LOW)", "contacts to GND at 30 and 31", "voltage 0–5 V at A0"],
+  "de": {
+    "title": "Mega + Ethernet-Shield → HA (schlank)",
+    "description": "Arduino Mega 2560 mit W5100/W5500-Shield: 4 Relais, 2 Kontakte und ein Analogwert in Home Assistant – nur SketchyardHA.h, ohne die übrigen Bausteine.",
+    "hardware": ["Arduino Mega 2560 + Ethernet-Shield (W5100 oder W5500)", "Relaismodul an 22–25 (aktiv LOW)", "Kontakte gegen GND an 30 und 31", "Spannung 0–5 V an A0"]
+  },
   "boards": ["avr"],
   "only": ["arduino:avr:mega"],
   "blocks": [],

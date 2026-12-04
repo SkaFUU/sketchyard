@@ -1,0 +1,15 @@
+{
+  "title": "Roller shutter / blind with run time and tilt",
+  "category": "Drives",
+  "description": "Open, close, stop, position and slat tilt in HA – position from the run time, push buttons on site, interlock and safety switch-off.",
+  "hardware": ["2 relays for motor UP (5) / DOWN (4), electrically interlocked; default active LOW (MOTOR_ACTIVE_HIGH = 1 for active HIGH)", "optional 2 push buttons to GND (14/13, ESP32-C3: 6/7)"],
+  "de": {
+    "title": "Rollladen / Jalousie mit Laufzeit und Neigung",
+    "category": "Antriebe",
+    "description": "Auf, Ab, Stopp, Position und Lamellen-Neigung in HA – Position über die Laufzeit, Taster vor Ort, Verriegelung und Sicherheitsabschaltung.",
+    "hardware": ["2 Relais für Motor AUF (5) / AB (4), elektrisch verriegelt; Standard aktiv LOW (MOTOR_ACTIVE_HIGH = 1 für aktiv HIGH)", "optional 2 Taster gegen GND (14/13, ESP32-C3: 6/7)"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 50
+}

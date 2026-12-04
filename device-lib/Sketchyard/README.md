@@ -102,7 +102,7 @@ void loop() {
 
 - **Valid** (`t.valid`, `node.timeValid()`) only after the clock was set since the start (NTP or MQTT).
   Before that – no network, NTP not reachable – don't switch anything by time. The example
-  *Zeitschaltuhr* shows a switching time that fires once a day and only in the first minutes after
+  *TimerSwitch* shows a switching time that fires once a day and only in the first minutes after
   it (no catch-up after a restart at noon).
 - Time zone: the app turns a name (Europe/Vienna) into a POSIX rule (`SY_TIME_TZ`,
   e.g. `CET-1CEST,M3.5.0,M10.5.0/3`); daylight saving switches by itself. Zones without a fixed rule
@@ -174,9 +174,9 @@ Events: `press_start` / `press_end` (down / up after a short press), `long_press
 optional `setTiltAngles(start, end)` in degrees so HA knows which position is open.
 HA's *stop tilt* arrives as `CmdStopTilt` in `onCommand()`.
 
-Example with one entity of every type: `examples/AllesDemo`. More complete projects (relay, push
+Example with one entity of every type: `examples/AllFeatures`. More complete projects (relay, push
 buttons, parameters, roller shutter, S0 counter, step sequence) are in `examples/` – in the app
-under *New project → From example*. Each has an `example.json` (gallery entry) and a `README.md`.
+under *New project → From example*. Each has an `example.json` (gallery entry), a `README.md` and a German `README.de.md`.
 
 Persistent memory for the boot counter and the last location: RP2040/RP2350 watchdog scratch
 registers 0–3 (4–7 are used by the boot ROM), ESP8266 RTC user memory from block 64, ESP32

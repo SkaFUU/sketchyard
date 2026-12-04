@@ -310,7 +310,7 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     // (Pin-Tabelle, Bibliotheken, Bausteine) – weitere Geräte haben ihre eigene Tabelle schon
     const fromProject =
       exists && !(await store.listDevices()).some((d) => d.def?.project === b.project) ? await projectExample(store.projectDir(b.project)) : undefined;
-    const example = b.newProject && !exists ? (b.example ? await getExample(b.example) : tpl === 'ha-demo' ? await getExample('AllesDemo') : undefined) : fromProject;
+    const example = b.newProject && !exists ? (b.example ? await getExample(b.example) : tpl === 'ha-demo' ? await getExample('AllFeatures') : undefined) : fromProject;
     if (example) {
       const problem = exampleBoardProblem(example, b.fqbn);
       if (problem) throw new UserError(problem);

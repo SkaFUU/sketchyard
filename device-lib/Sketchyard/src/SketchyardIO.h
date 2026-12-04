@@ -32,6 +32,7 @@
 #endif
 #include "SketchyardPLC.h"
 #include "sy/keep.h"
+#include "sy/pulse.h"
 
 #if defined(ESP8266) || defined(ESP32)
 #define SY_IO_ISR IRAM_ATTR
@@ -609,12 +610,14 @@ class SyPulse : public sy::IoItem {
 public:
   /** perUnit: Impulse je Einheit (z. B. 1000 imp/kWh); lockoutMs: Sperrzeit gegen Prellen. */
   SyPulse(uint8_t pin, SyPull pull = SyPull::Up, bool invert = true, uint16_t lockoutMs = 30, float perUnit = 1)
-      : IoItem(pin), pull_(pull), inv_(invert), lock_(lockoutMs), per_(perUnit > 0 ? perUnit : 1) {}
+      : IoItem(pin), pull_(pull), inv_(invert), per_(perUnit > 0 ? perUnit : 1) {
+    c_.lock = lockoutMs;
+  }
 
   /** Impulse seit dem Start (plus gesetzter Startwert). */
   uint32_t count() const {
     noInterrupts();
-    uint32_t n = n_;
+    uint32_t n = c_.n;
     interrupts();
     return n + base_;
   }
@@ -625,7 +628,7 @@ public:
   /** Zählerstand setzen (z. B. Stand vom echten Zähler ablesen). Wird sofort gesichert. */
   void setTotal(float t) {
     noInterrupts();
-    n_ = 0;
+    c_.n = 0;
     interrupts();
     base_ = (uint32_t)(t * per_ + 0.5f);
     keepNow(true);
@@ -647,7 +650,7 @@ public:
    *  ohne neue Impulse fällt sie ab, nach 5 min 0. */
   float perHour() const {
     noInterrupts();
-    uint32_t gap = gap_, lastAt = at_, n = n_;
+    uint32_t gap = c_.gap, lastAt = c_.at, n = c_.n;
     interrupts();
     if (n < 2) return 0;
     uint32_t since = millis() - lastAt;
@@ -681,9 +684,9 @@ public:
 #endif
     sy::inputWithPull(pin_, (uint8_t)pull_);
 #if defined(ARDUINO_ARCH_RP2040)
-    attachInterruptParam(digitalPinToInterrupt(pin_), &SyPulse::isr, inv_ ? FALLING : RISING, this);
+    attachInterruptParam(digitalPinToInterrupt(pin_), &sy::pulseIsr, inv_ ? FALLING : RISING, &c_);
 #elif defined(ESP8266) || defined(ESP32)
-    attachInterruptArg(digitalPinToInterrupt(pin_), &SyPulse::isr, this, inv_ ? FALLING : RISING);
+    attachInterruptArg(digitalPinToInterrupt(pin_), &sy::pulseIsr, &c_, inv_ ? FALLING : RISING);
 #endif
   }
   void save() override { keepNow(true); }
@@ -706,17 +709,15 @@ public:
   }
 
   /** Für Tests und eigene Quellen: einen Impuls zählen (beachtet die Sperrzeit). */
-  void pulse() { isr(this); }
+  void pulse() { sy::pulseIsr(&c_); }
 
 protected:
   SyPull pull_;
   bool inv_;
-  uint16_t lock_;
   float per_;
   int8_t prec_ = 3;
   uint32_t base_ = 0;
-  volatile uint32_t n_ = 0, at_ = 0, gap_ = 0;
-  volatile bool seen_ = false;
+  sy::PulseCount c_;
   uint32_t tag_ = 0, saveMs_ = 0, ramVal_ = 0, flashVal_ = 0, flashAt_ = 0;
   uint8_t from_ = 0;
   bool flashDue_ = false;
@@ -742,15 +743,6 @@ protected:
   uint32_t reported_ = 0, reportAt_ = 0;
   bool sent_ = false;
 #endif
-  static void SY_IO_ISR isr(void* p) {
-    SyPulse* s = static_cast<SyPulse*>(p);
-    uint32_t t = millis();
-    if (s->seen_ && t - s->at_ < s->lock_) return;
-    s->gap_ = t - s->at_;
-    s->at_ = t;
-    s->seen_ = true;
-    s->n_ = s->n_ + 1;
-  }
 };
 
 /** Steuerung der ganzen Tabelle – mit Bausteinen macht das node.begin()/node.loop() selbst. */

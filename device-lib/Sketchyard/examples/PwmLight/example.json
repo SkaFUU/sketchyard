@@ -1,0 +1,18 @@
+{
+  "title": "Dimmable light (PWM) with push button",
+  "category": "Home Assistant",
+  "description": "LED strip via MOSFET as a dimmable light in HA; on site with a push button on/off, double = full, hold = dim. After a restart as last set in HA.",
+  "hardware": ["logic-level MOSFET (e.g. IRLZ44N) or ready-made MOSFET module at LIGHT, LED strip with its own power supply", "push button to GND at BUTTON"],
+  "de": {
+    "title": "Dimmbares Licht (PWM) mit Taster",
+    "description": "LED-Streifen über MOSFET als dimmbares Licht in HA; vor Ort per Taster an/aus, doppelt = voll, halten = dimmen. Nach Neustart wie zuletzt in HA.",
+    "hardware": ["Logic-Level-MOSFET (z. B. IRLZ44N) oder fertiges MOSFET-Modul an LIGHT, LED-Streifen mit eigenem Netzteil", "Taster gegen GND an BUTTON"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 25,
+  "io": [
+    { "name": "LIGHT", "type": "pwm", "pin": { "esp32": 25, "esp32c3": 4, "esp8266": 13, "rp2040": 6 }, "active": "high", "freq": 1000, "start": "restore", "ha": true, "ha_as": "light", "label": "Light" },
+    { "name": "BUTTON", "type": "button", "pin": { "esp32": 26, "esp32c3": 5, "esp8266": 12, "rp2040": 7 }, "label": "Button" }
+  ]
+}

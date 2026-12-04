@@ -1,81 +1,81 @@
-// Arduino Mega 2560 + Ethernet-Shield (W5100/W5500) → Home Assistant, schlank.
-// Ohne die übrigen Bausteine (kein OTA, kein Status, keine Logs übers Netz): nur SketchyardHA.h –
-// wie ArduinoHA, aber mit Wiederherstellen nach Neustart und denselben Entitäten wie auf dem ESP.
-//   4 Relais    → Schalter in HA (nach Neustart letzter Zustand vom Broker)
-//   2 Kontakte  → Binärsensoren (Tür, Endschalter …)
-//   1 Analogwert → Sensor (z. B. Spannung 0–5 V)
-// Broker-Adresse und Zugang als Parameter des Geräts (MQTT_HOST, MQTT_USER, MQTT_PASS als !secret).
-// Flashen über USB. Ca. 30 KB Flash und 2,5 KB RAM (von 8 KB).
+// Arduino Mega 2560 + Ethernet shield (W5100/W5500) → Home Assistant, slim.
+// Without the other blocks (no OTA, no status, no logs over the network): only SketchyardHA.h –
+// like ArduinoHA, but with restore after a restart and the same entities as on the ESP.
+//   4 relays       → switches in HA (after a restart the last state from the broker)
+//   2 contacts     → binary sensors (door, end switch …)
+//   1 analog value → sensor (e.g. voltage 0–5 V)
+// Broker address and access as parameters of the device (MQTT_HOST, MQTT_USER, MQTT_PASS as !secret).
+// Flash via USB. About 30 KB flash and 2.5 KB RAM (of 8 KB).
 #include "sketchyard_config.h"
 #include <SPI.h>
 #include <Ethernet.h>
 #include <SketchyardHA.h>
 #include "src/config.h"
 
-byte mac[] = {0x02, 0x53, 0x59, 0x00, 0x00, MAC_LETZTES};
+byte mac[] = {0x02, 0x53, 0x59, 0x00, 0x00, MAC_LAST_BYTE};
 EthernetClient eth;
-SketchyardHA ha(eth, GERAET_ID, GERAET_NAME);
+SketchyardHA ha(eth, DEVICE_ID, DEVICE_NAME);
 
-// ---- Relais (aktiv LOW wie die meisten Relaismodule) ----
-const uint8_t RELAIS_PIN[4] = {22, 23, 24, 25};
-HaSwitch relais1("relais1"), relais2("relais2"), relais3("relais3"), relais4("relais4");
-HaSwitch* const relais[4] = {&relais1, &relais2, &relais3, &relais4};
+// ---- relays (active LOW like most relay modules) ----
+const uint8_t RELAY_PINS[4] = {22, 23, 24, 25};
+HaSwitch relay1("relay1"), relay2("relay2"), relay3("relay3"), relay4("relay4");
+HaSwitch* const relays[4] = {&relay1, &relay2, &relay3, &relay4};
 
-void schalte(uint8_t i, bool ein) {
-  digitalWrite(RELAIS_PIN[i], ein ? LOW : HIGH);
-  relais[i]->setState(ein);
+void switchRelay(uint8_t i, bool on) {
+  digitalWrite(RELAY_PINS[i], on ? LOW : HIGH);
+  relays[i]->setState(on);
 }
 
-// ---- Kontakte gegen GND (interner Pull-up), entprellt ----
-const uint8_t KONTAKT_PIN[2] = {30, 31};
-HaBinarySensor kontakt1("kontakt1"), kontakt2("kontakt2");
-HaBinarySensor* const kontakt[2] = {&kontakt1, &kontakt2};
-bool kontaktZustand[2];
-uint32_t kontaktSeit[2];
+// ---- contacts to GND (internal pull-up), debounced ----
+const uint8_t CONTACT_PINS[2] = {30, 31};
+HaBinarySensor contact1("contact1"), contact2("contact2");
+HaBinarySensor* const contacts[2] = {&contact1, &contact2};
+bool contactState[2];
+uint32_t contactSince[2];
 
-// ---- Analogwert ----
-HaSensor spannung("spannung");
+// ---- analog value ----
+HaSensor voltage("voltage");
 
 void setup() {
   Serial.begin(115200);
-  // SD-Karte des Shields abwählen (Pin 4), sonst stört sie den SPI-Bus
+  // deselect the SD card of the shield (pin 4), otherwise it disturbs the SPI bus
   pinMode(4, OUTPUT);
   digitalWrite(4, HIGH);
 
   for (uint8_t i = 0; i < 4; i++) {
-    digitalWrite(RELAIS_PIN[i], HIGH);  // erst Ruhepegel (aus) …
-    pinMode(RELAIS_PIN[i], OUTPUT);     // … dann Ausgang – kein Zucken beim Start
+    digitalWrite(RELAY_PINS[i], HIGH);  // first the idle level (off) …
+    pinMode(RELAY_PINS[i], OUTPUT);     // … then output – no twitching at start
   }
-  relais1.setName("Relais 1");
-  relais2.setName("Relais 2");
-  relais3.setName("Relais 3");
-  relais4.setName("Relais 4");
+  relay1.setName("Relay 1");
+  relay2.setName("Relay 2");
+  relay3.setName("Relay 3");
+  relay4.setName("Relay 4");
   for (uint8_t i = 0; i < 4; i++) {
-    relais[i]->setRestore(true);
-    relais[i]->onCommand([](bool ein, HaSwitch* s) {
+    relays[i]->setRestore(true);
+    relays[i]->onCommand([](bool on, HaSwitch* s) {
       for (uint8_t k = 0; k < 4; k++)
-        if (relais[k] == s) schalte(k, ein);
+        if (relays[k] == s) switchRelay(k, on);
     });
   }
 
-  kontakt1.setName("Kontakt 1");
-  kontakt2.setName("Kontakt 2");
+  contact1.setName("Contact 1");
+  contact2.setName("Contact 2");
   for (uint8_t i = 0; i < 2; i++) {
-    pinMode(KONTAKT_PIN[i], INPUT_PULLUP);
-    kontaktZustand[i] = digitalRead(KONTAKT_PIN[i]) == LOW;
-    kontakt[i]->setCurrentState(kontaktZustand[i]);
+    pinMode(CONTACT_PINS[i], INPUT_PULLUP);
+    contactState[i] = digitalRead(CONTACT_PINS[i]) == LOW;
+    contacts[i]->setCurrentState(contactState[i]);
   }
 
-  spannung.setName("Spannung A0");
-  spannung.setDeviceClass("voltage");
-  spannung.setStateClass("measurement");
-  spannung.setUnit("V");
-  spannung.setPrecision(2);
+  voltage.setName("Voltage A0");
+  voltage.setDeviceClass("voltage");
+  voltage.setStateClass("measurement");
+  voltage.setUnit("V");
+  voltage.setPrecision(2);
 
   Serial.println(F("Ethernet (DHCP) …"));
   if (Ethernet.begin(mac, 15000, 2000) == 0) {
-    Serial.println(F("Kein DHCP – feste Adresse aus config.h"));
-    Ethernet.begin(mac, IPAddress(FESTE_IP));
+    Serial.println(F("No DHCP – fixed address from config.h"));
+    Ethernet.begin(mac, IPAddress(FIXED_IP));
   }
   Serial.print(F("IP "));
   Serial.println(Ethernet.localIP());
@@ -86,19 +86,19 @@ void loop() {
   Ethernet.maintain();
   ha.loop();
 
-  uint32_t jetzt = millis();
+  uint32_t now = millis();
   for (uint8_t i = 0; i < 2; i++) {
-    bool roh = digitalRead(KONTAKT_PIN[i]) == LOW;
-    if (roh == kontaktZustand[i]) kontaktSeit[i] = jetzt;
-    else if (jetzt - kontaktSeit[i] >= 50) {  // 50 ms stabil → gilt
-      kontaktZustand[i] = roh;
-      kontakt[i]->setState(roh);
+    bool raw = digitalRead(CONTACT_PINS[i]) == LOW;
+    if (raw == contactState[i]) contactSince[i] = now;
+    else if (now - contactSince[i] >= 50) {  // stable for 50 ms → valid
+      contactState[i] = raw;
+      contacts[i]->setState(raw);
     }
   }
 
   static uint32_t t = 0;
-  if (jetzt - t >= 10000) {
-    t = jetzt;
-    spannung.setValue(analogRead(A0) * 5.0f / 1023);
+  if (now - t >= 10000) {
+    t = now;
+    voltage.setValue(analogRead(A0) * 5.0f / 1023);
   }
 }

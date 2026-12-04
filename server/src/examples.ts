@@ -3,12 +3,13 @@ import path from 'node:path';
 import { BUNDLED_DIR } from './blocks.js';
 import type { IoItem } from './io.js';
 import { safeJoin, UserError } from './util.js';
-import { tr } from './i18n.js';
+import { curLang, tr } from './i18n.js';
 
 /*
  * Beispiele der Geräte-Bibliothek (device-lib/Sketchyard/examples/<Id>/) als Projektvorlagen.
- * Ein Beispiel ist ein vollständiges Projekt: <Id>.ino, src/…, README.md und example.json
+ * Ein Beispiel ist ein vollständiges Projekt: <Id>.ino, src/…, README.md (+ README.de.md) und example.json
  * (Titel, Kategorie, Beschreibung, Hardware, passende Board-Familien, nötige Bausteine).
+ * Texte der Galerie auf Englisch; "de": { title, category, description, hardware } für Deutsch.
  * Ordner ohne example.json (z. B. „Basic“ für die Arduino-IDE) erscheinen nicht in der Galerie.
  */
 
@@ -41,6 +42,23 @@ export type ExampleIoRow = Omit<IoItem, 'pin' | 'pin2'> & { pin: PinByFamily; pi
 const EX_DIR = () => path.join(BUNDLED_DIR, 'examples');
 const ID_RE = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 
+/** Bis 0.6.x hießen die Beispiele deutsch – Projekte merken sich die alte Kennung. */
+const OLD_IDS: Record<string, string> = {
+  AllesDemo: 'AllFeatures',
+  FuellstandAnalog: 'AnalogLevel',
+  Gewaechshaus: 'Greenhouses',
+  Grundgeruest: 'Skeleton',
+  ImpulsZaehler: 'PulseCounter',
+  KlimaSensoren: 'ClimateSensors',
+  ParameterHA: 'ParametersHA',
+  PwmLicht: 'PwmLight',
+  RelaisHA: 'RelayHA',
+  RolloHA: 'ShutterHA',
+  Schrittkette: 'StepSequence',
+  TasterHA: 'ButtonHA',
+  Zeitschaltuhr: 'TimerSwitch',
+};
+
 /** Board-Familie aus dem FQBN (für den Filter der Galerie) */
 export function boardFamily(fqbn: string): BoardFamily | null {
   const m = /^([^:]+):([^:]+):/.exec(fqbn);
@@ -61,6 +79,7 @@ async function walk(dir: string, rel = ''): Promise<string[]> {
 }
 
 async function readMeta(id: string): Promise<ExampleMeta | null> {
+  id = OLD_IDS[id] ?? id;
   const dir = path.join(EX_DIR(), id);
   let raw: Record<string, unknown>;
   try {
@@ -69,13 +88,14 @@ async function readMeta(id: string): Promise<ExampleMeta | null> {
     return null;
   }
   const arr = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  const de = curLang() === 'de' && raw.de && typeof raw.de === 'object' ? (raw.de as Record<string, unknown>) : {};
   const files = (await walk(dir)).sort((a, b) => (a === `${id}.ino` ? -1 : b === `${id}.ino` ? 1 : a.localeCompare(b)));
   return {
     id,
-    title: String(raw.title ?? id),
-    category: String(raw.category ?? 'Sonstiges'),
-    description: String(raw.description ?? ''),
-    hardware: arr(raw.hardware),
+    title: String(de.title ?? raw.title ?? id),
+    category: String(de.category ?? raw.category ?? 'Other'),
+    description: String(de.description ?? raw.description ?? ''),
+    hardware: arr(de.hardware ?? raw.hardware),
     boards: arr(raw.boards) as BoardFamily[],
     blocks: arr(raw.blocks),
     libraries: arr(raw.libraries),

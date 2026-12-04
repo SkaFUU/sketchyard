@@ -10,7 +10,7 @@ import { tr } from './i18n.js';
  * Knopfdruck, vorher sieht man den Unterschied (moduleChange liefert vorher/nachher).
  */
 
-/** modules: Vorlage mit Modulen; ha-demo: = Beispiel AllesDemo (älterer Name, bleibt für die API) */
+/** modules: Vorlage mit Modulen; ha-demo: = Beispiel AllFeatures (älterer Name, bleibt für die API) */
 export type ProjectTemplate = 'modules' | 'empty' | 'ha-demo';
 
 /** Hauptdatei. Mit Bibliothek: Netzwerk, OTA, Status, Logs kommen aus den Bausteinen (node). */
@@ -138,7 +138,7 @@ void ${cls}::update() {
 export async function createProjectFrom(name: string, template: ProjectTemplate, withLib = true, example?: ExampleMeta) {
   const dir = projectDir(name);
   if (await exists(dir)) throw new UserError(tr('Project “{name}” already exists', { name }));
-  if (template === 'ha-demo' && !example) example = await getExample('AllesDemo');
+  if (template === 'ha-demo' && !example) example = await getExample('AllFeatures');
   if (example && !withLib && !example.boards.includes('avr'))
     throw new UserError(tr('“{title}” needs the device library (RP2040/RP2350, ESP32, ESP8266)', { title: example.title }));
   await ensureDir(dir);

@@ -125,7 +125,7 @@ test('Vorlage Alles-Demo: Hauptdatei aus dem Bibliotheksbeispiel', async () => {
   const { createProjectFrom } = await import('../src/projects.js');
   await createProjectFrom('demo', 'ha-demo', true);
   const ino = fs.readFileSync(path.join(data, 'projects', 'demo', 'demo.ino'), 'utf8');
-  assert.match(ino, /HaClimate heizung/);
+  assert.match(ino, /HaClimate heating/);
   await assert.rejects(createProjectFrom('demo2', 'ha-demo', false), /Geräte-Bibliothek/);
 });
 

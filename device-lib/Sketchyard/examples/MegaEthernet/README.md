@@ -1,33 +1,34 @@
-# Mega + Ethernet-Shield → Home Assistant (schlank)
+# Mega + Ethernet shield → Home Assistant (slim)
 
-Für Boards ohne die Sketchyard-Bausteine (kein ESP, kein Pico): der Baustein *ha* allein als
-`SketchyardHA.h`. Das Gerät meldet sich per MQTT-Discovery in Home Assistant an – mit denselben
-Entitäten wie auf dem ESP (`HaSwitch`, `HaBinarySensor`, `HaSensor` …), aber ohne OTA, Status und
-Logs übers Netz. Geflasht wird über USB.
+For boards without the Sketchyard blocks (no ESP, no Pico): the block *ha* alone as
+`SketchyardHA.h`. The device registers in Home Assistant via MQTT discovery – with the same entities
+as on the ESP (`HaSwitch`, `HaBinarySensor`, `HaSensor` …), but without OTA, status and logs over
+the network. Flashing is done via USB.
 
 | In HA | Pins |
 |---|---|
-| Relais 1–4 (Schalter, nach Neustart letzter Zustand vom Broker) | 22, 23, 24, 25 – aktiv LOW |
-| Kontakt 1–2 (Binärsensor) | 30, 31 – gegen GND, interner Pull-up |
-| Spannung A0 | A0, 0–5 V |
+| Relay 1–4 (switch, after a restart the last state from the broker) | 22, 23, 24, 25 – active LOW |
+| Contact 1–2 (binary sensor) | 30, 31 – to GND, internal pull-up |
+| Voltage A0 | A0, 0–5 V |
 
-Belegt vom Shield: 10 (CS), 50–52 (SPI), 4 (SD-Karte – wird abgewählt). Die Pin-Tabelle gibt es für
-AVR noch nicht; die Pins stehen oben im Sketch.
+Used by the shield: 10 (CS), 50–52 (SPI), 4 (SD card – gets deselected). There is no pin table
+for AVR yet; the pins are at the top of the sketch.
 
-**Parameter des Geräts** (Gerät → Parameter):
+**Parameters of the device** (device → parameters):
 
-| Name | Beispiel |
+| Name | Example |
 |---|---|
-| `MQTT_HOST` | `192.168.1.10` oder `homeassistant.local` |
+| `MQTT_HOST` | `192.168.1.10` or `homeassistant.local` |
 | `MQTT_USER` | `mega` |
-| `MQTT_PASS` | `!secret mqtt_passwort` (aus secrets.yaml – nie in den Code) |
-| `GERAET_ID` / `GERAET_NAME` | `stall` / `Stall` |
-| `MAC_LETZTES` | bei mehreren Megas je ein anderer Wert (Zahl, z. B. 2) |
+| `MQTT_PASS` | `!secret mqtt_password` (from secrets.yaml – never in the code) |
+| `DEVICE_ID` / `DEVICE_NAME` | `barn` / `Barn` |
+| `MAC_LAST_BYTE` | a different value for every Mega (number, e.g. 2) |
 
-Ohne DHCP nimmt das Gerät `FESTE_IP` aus `src/config.h`. Der serielle Monitor (115200 Bd) zeigt
-die Adresse.
+Without DHCP the device takes `FIXED_IP` from `src/config.h`. The serial monitor (115200 Bd) shows
+the address.
 
-**Größe:** rund 30 KB Flash und 2,5 KB RAM von 8 KB – Platz für eigene Logik. Ein Uno/Nano (2 KB
-RAM) reicht dafür nicht.
+**Size:** about 30 KB flash and 2.5 KB RAM of 8 KB – room for your own logic. A Uno/Nano (2 KB
+RAM) is not enough for this.
 
-**Bibliothek Ethernet** (2.0.2) wird beim Anlegen eingetragen und geht mit W5100, W5200 und W5500.
+**Library Ethernet** (2.0.2) is added when the device is created and works with W5100, W5200 and
+W5500.

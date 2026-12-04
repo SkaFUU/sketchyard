@@ -2,7 +2,7 @@
   // Galerie „Aus Beispiel“: Kategorien, nur passende Boards, Hardware-Hinweis, Dateivorschau.
   import { onMount } from 'svelte';
   import { get, enc } from '../lib/api';
-  import { t } from '../lib/i18n.svelte';
+  import { lang, t } from '../lib/i18n.svelte';
 
   interface Example {
     id: string;
@@ -63,9 +63,10 @@
       content = t('Error: {msg}', { msg: String((e as Error).message ?? e) });
     }
   }
-  // Neue Auswahl → README zeigen
+  // Neue Auswahl → README zeigen (auf Deutsch README.de.md, wenn vorhanden)
   $effect(() => {
-    if (sel) void show(sel.files.includes('README.md') ? 'README.md' : sel.files[0]);
+    const readme = lang() === 'de' && sel?.files.includes('README.de.md') ? 'README.de.md' : 'README.md';
+    if (sel) void show(sel.files.includes(readme) ? readme : sel.files[0]);
     else {
       file = '';
       content = '';

@@ -1,0 +1,20 @@
+{
+  "title": "Two greenhouses (sub-devices in HA)",
+  "category": "Home Assistant",
+  "description": "One board, two devices “Greenhouse north/south” in HA (via_device), each with temperature, window drive and setpoint. Shows how to assign entities of the pin table to sub-devices.",
+  "hardware": ["two DS18B20 on one pin (NORTH_TEMP/SOUTH_TEMP), 4.7 kΩ to 3.3 V", "two relays for the window drives at NORTH_WINDOW/SOUTH_WINDOW"],
+  "de": {
+    "title": "Zwei Gewächshäuser (Unter-Geräte in HA)",
+    "description": "Ein Board, in HA zwei Geräte „Greenhouse north/south“ (via_device) mit je Temperatur, Fensterantrieb und Sollwert. Zeigt, wie man Entitäten der Pin-Tabelle Unter-Geräten zuordnet.",
+    "hardware": ["zwei DS18B20 an einem Pin (NORTH_TEMP/SOUTH_TEMP), 4,7 kΩ nach 3,3 V", "zwei Relais für die Fensterantriebe an NORTH_WINDOW/SOUTH_WINDOW"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 45,
+  "io": [
+    { "name": "NORTH_TEMP", "type": "ds18b20", "pin": { "esp32": 4, "esp32c3": 3, "esp8266": 14, "rp2040": 2 }, "index": 0, "label": "Temperature", "ha": true },
+    { "name": "SOUTH_TEMP", "type": "ds18b20", "pin": { "esp32": 4, "esp32c3": 3, "esp8266": 14, "rp2040": 2 }, "index": 1, "label": "Temperature", "ha": true },
+    { "name": "NORTH_WINDOW", "type": "relay", "pin": { "esp32": 26, "esp32c3": 4, "esp8266": 13, "rp2040": 6 }, "active": "low", "start": "off", "ha": true, "label": "Window", "icon": "mdi:window-open-variant" },
+    { "name": "SOUTH_WINDOW", "type": "relay", "pin": { "esp32": 25, "esp32c3": 5, "esp8266": 12, "rp2040": 7 }, "active": "low", "start": "off", "ha": true, "label": "Window", "icon": "mdi:window-open-variant" }
+  ]
+}

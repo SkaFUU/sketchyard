@@ -1,0 +1,14 @@
+{
+  "title": "Push buttons with HA button events",
+  "category": "Home Assistant",
+  "description": "Two push buttons report pressed, double press, held and released – directly as triggers in HA automations (HA 2026.12 or newer).",
+  "hardware": ["push buttons to GND at BUTTON1_PIN (4) and BUTTON2_PIN (5)"],
+  "de": {
+    "title": "Taster mit HA-Tastenereignissen",
+    "description": "Zwei Taster melden gedrückt, Doppeldruck, gehalten und losgelassen – direkt als Auslöser in HA-Automationen (ab HA 2026.12).",
+    "hardware": ["Taster gegen GND an BUTTON1_PIN (4) und BUTTON2_PIN (5)"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 30
+}

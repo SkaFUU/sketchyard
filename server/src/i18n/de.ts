@@ -259,6 +259,7 @@ const de: Record<string, string> = {
   "Board “{board}” does not exist in {core}": "Board „{board}“ gibt es in {core} nicht",
   "Additional tools needed ({list}) – the core is set up again from the cache": "Zusätzliche Werkzeuge nötig ({list}) – Core wird aus dem Cache neu eingerichtet",
   "Tools: all of the core ({why})": "Werkzeuge: alle des Cores ({why})",
+  "Tools: {list} (instead of {n})": "Werkzeuge: {list} (statt {n})",
   "Unknown index": "Unbekannter Index",
   "{core} is still used by: {list}": "{core} wird noch verwendet von: {list}",
   "Firmware without bootloader/partitions – please build again": "Firmware ohne Bootloader/Partitionen – bitte neu bauen",

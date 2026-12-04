@@ -1,0 +1,35 @@
+{
+  "title": "Climate sensors and basement ventilation",
+  "category": "Sensors",
+  "description": "DS18B20, SHT3x, BME280 and DHT22 from the pin table – all values in HA. Plus a basement fan that only runs when the outside air is drier (absolute humidity).",
+  "hardware": [
+    "DS18B20 (1 or 2) at FLOW/RETURN, 4.7 kΩ to 3.3 V",
+    "SHT3x and BME280 on the I2C bus (SDA/SCL as in the pin table)",
+    "DHT22 at OUTDOOR",
+    "relay module for the fan at FAN",
+    "missing sensors are no problem: HA shows “unavailable”"
+  ],
+  "de": {
+    "title": "Klima-Sensoren und Kellerlüftung",
+    "category": "Sensoren",
+    "description": "DS18B20, SHT3x, BME280 und DHT22 aus der Pin-Tabelle – alle Werte in HA. Dazu ein Kellerlüfter, der nur läuft, wenn draußen trockenere Luft ist (absolute Feuchte).",
+    "hardware": [
+      "DS18B20 (1 oder 2) an FLOW/RETURN, 4,7 kΩ nach 3,3 V",
+      "SHT3x und BME280 am I2C-Bus (SDA/SCL wie in der Pin-Tabelle)",
+      "DHT22 an OUTDOOR",
+      "Relaismodul für den Lüfter an FAN",
+      "fehlende Fühler sind kein Problem: HA zeigt „nicht verfügbar“"
+    ]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 62,
+  "io": [
+    { "name": "FLOW", "type": "ds18b20", "pin": { "esp32": 4, "esp32c3": 3, "esp8266": 14, "rp2040": 2 }, "index": 0, "label": "Flow", "ha": true },
+    { "name": "RETURN", "type": "ds18b20", "pin": { "esp32": 4, "esp32c3": 3, "esp8266": 14, "rp2040": 2 }, "index": 1, "label": "Return", "ha": true },
+    { "name": "BASEMENT", "type": "sht3x", "pin": { "esp32": 21, "esp32c3": 6, "esp8266": 4, "rp2040": 4 }, "pin2": { "esp32": 22, "esp32c3": 7, "esp8266": 5, "rp2040": 5 }, "address": 68, "label": "Basement", "ha": true },
+    { "name": "ROOM", "type": "bme280", "pin": { "esp32": 21, "esp32c3": 6, "esp8266": 4, "rp2040": 4 }, "pin2": { "esp32": 22, "esp32c3": 7, "esp8266": 5, "rp2040": 5 }, "address": 118, "label": "Room", "ha": true },
+    { "name": "OUTDOOR", "type": "dht22", "pin": { "esp32": 27, "esp32c3": 10, "esp8266": 12, "rp2040": 3 }, "label": "Outdoor", "ha": true },
+    { "name": "FAN", "type": "relay", "pin": { "esp32": 26, "esp32c3": 4, "esp8266": 13, "rp2040": 6 }, "active": "low", "start": "off", "label": "Basement fan", "icon": "mdi:fan", "ha": true }
+  ]
+}

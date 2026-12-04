@@ -1,0 +1,14 @@
+{
+  "title": "All features (every HA entity)",
+  "category": "Home Assistant",
+  "description": "One Home Assistant entity of every type (sensor, switch, number, light, shutter, button …) with simulated values – to try out and copy from.",
+  "hardware": ["nothing needed (all simulated)"],
+  "de": {
+    "title": "Alles-Demo (jede HA-Entität)",
+    "description": "Je eine Home-Assistant-Entität pro Typ (Sensor, Schalter, Zahl, Licht, Rollladen, Taster …) mit simulierten Werten – zum Ausprobieren und Abschauen.",
+    "hardware": ["nichts nötig (alles simuliert)"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 90
+}

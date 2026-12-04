@@ -4,7 +4,7 @@
  * Board ein Gerät „bsp-…“ samt Projekt aus dem Beispiel an (wie die Galerie), baut, räumt wieder auf.
  * Geflasht wird nichts.
  *
- *   npx tsx tools/test/examples-build.ts [--url http://host:port] [--voll] [--nur RelaisHA,TasterHA] [--behalten]
+ *   npx tsx tools/test/examples-build.ts [--url http://host:port] [--voll] [--nur RelayHA,ButtonHA] [--behalten]
  *
  * --voll: zusätzlich ESP32 (klassisch) und ESP8266 D1 mini; Standard ist ein Board je Familie.
  * Ergebnis: Tabelle + Exit-Code 1, wenn etwas nicht baut.

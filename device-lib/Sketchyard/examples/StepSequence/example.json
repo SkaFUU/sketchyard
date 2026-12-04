@@ -1,0 +1,15 @@
+{
+  "title": "Step sequence in PLC style (irrigation)",
+  "category": "PLC style",
+  "description": "Pump and two valves as a step sequence: transitions, actions per step, step time with plc::TON – start/stop on site and from HA.",
+  "hardware": ["pump (5), valve 1 (4), valve 2 (14, C3: 10) via relays, default active LOW (OUTPUT_ACTIVE_HIGH = 1 for active HIGH)", "push buttons start (13, C3: 6) and stop (12, C3: 7) to GND"],
+  "de": {
+    "title": "Schrittkette im SPS-Stil (Bewässerung)",
+    "category": "SPS-Stil",
+    "description": "Pumpe und zwei Ventile als Schrittkette: Transitionen, Aktionen je Schritt, Schrittzeit mit plc::TON – Start/Stopp vor Ort und aus HA.",
+    "hardware": ["Pumpe (5), Ventil 1 (4), Ventil 2 (14, C3: 10) über Relais, Standard aktiv LOW (OUTPUT_ACTIVE_HIGH = 1 für aktiv HIGH)", "Taster Start (13, C3: 6) und Stopp (12, C3: 7) gegen GND"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 70
+}

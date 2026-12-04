@@ -28,7 +28,7 @@ test('Galerie: Board-Familie und Board-Prüfung', async () => {
   assert.equal(boardFamily('rp2040:rp2040:wiznet_5500_evb_pico2'), 'rp2040');
   assert.equal(boardFamily('arduino:avr:mega'), 'avr');
   assert.equal(boardFamily('foo'), null);
-  const e = await getExample('RelaisHA');
+  const e = await getExample('RelayHA');
   assert.equal(exampleBoardProblem(e, 'esp32:esp32:esp32'), null);
   assert.match(exampleBoardProblem(e, 'arduino:avr:mega') ?? '', /nicht auf diesem Board/);
 });
@@ -49,12 +49,12 @@ test('Galerie: Pin-Tabelle des Beispiels je Pin-Familie, gültig für jede Famil
         assert.deepEqual(iss, [], `${e.id} (${f}): ${iss.map((i) => i.text).join(' · ')}`);
       }
   }
-  const r = await getExample('RelaisHA');
+  const r = await getExample('RelayHA');
   assert.equal(exampleIo(r, 'esp32c3')![0].pin, 4);
   assert.equal(exampleIo(r, 'rp2350')![0].pin, 6, 'rp2350 nimmt die Pins von rp2040');
   assert.equal(exampleIo(r, 'avr'), null);
-  const k = await getExample('KlimaSensoren');
-  assert.equal(exampleIo(k, 'esp8266')!.find((i) => i.name === 'KELLER')!.pin2, 5);
+  const k = await getExample('ClimateSensors');
+  assert.equal(exampleIo(k, 'esp8266')!.find((i) => i.name === 'BASEMENT')!.pin2, 5);
 });
 
 test('Galerie: Beispiel nur für bestimmte Boards, mit Bibliotheken', async () => {
@@ -67,21 +67,21 @@ test('Galerie: Beispiel nur für bestimmte Boards, mit Bibliotheken', async () =
 });
 
 test('Galerie: Dateivorschau nur für Dateien des Beispiels', async () => {
-  assert.match(await exampleFile('RolloHA', 'src/ausgang.h'), /class Ausgang/);
-  await assert.rejects(exampleFile('RelaisHA', '../AllesDemo/AllesDemo.ino'), /gehört nicht/);
-  await assert.rejects(exampleFile('RelaisHA', 'example.json'), /gehört nicht/);
+  assert.match(await exampleFile('ShutterHA', 'src/output.h'), /class Output/);
+  await assert.rejects(exampleFile('RelayHA', '../AllFeatures/AllFeatures.ino'), /gehört nicht/);
+  await assert.rejects(exampleFile('RelayHA', 'example.json'), /gehört nicht/);
   await assert.rejects(getExample('../x'), /gibt es nicht/);
 });
 
 test('Galerie: Kopie benennt die Hauptdatei wie das Projekt', async () => {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'sy-ex-'));
   try {
-    const e = await getExample('Schrittkette');
+    const e = await getExample('StepSequence');
     await copyExample(e, dir, 'garten');
     const files = (await fsp.readdir(dir, { recursive: true })).map((f) => String(f).replace(/\\/g, '/')).sort();
     assert.ok(files.includes('garten.ino'));
-    assert.ok(!files.includes('Schrittkette.ino'));
-    assert.ok(files.includes('src/bewaesserung.cpp') && files.includes('README.md'));
+    assert.ok(!files.includes('StepSequence.ino'));
+    assert.ok(files.includes('src/irrigation.cpp') && files.includes('README.md'));
     assert.ok(!files.includes('example.json'));
   } finally {
     await fsp.rm(dir, { recursive: true, force: true });
@@ -92,10 +92,13 @@ test('Galerie: Projekt merkt sich das Beispiel (Gerät später dazu bekommt die 
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'sy-ex-'));
   try {
     assert.equal(await projectExample(dir), undefined);
-    await copyExample(await getExample('RelaisHA'), dir, 'licht');
+    await copyExample(await getExample('RelayHA'), dir, 'licht');
     const m = await projectExample(dir);
-    assert.equal(m?.id, 'RelaisHA');
-    assert.ok(exampleIo(m!, 'esp8266')?.some((i) => i.name === 'RELAIS'));
+    assert.equal(m?.id, 'RelayHA');
+    assert.ok(exampleIo(m!, 'esp8266')?.some((i) => i.name === 'RELAY'));
+    // Projekte aus 0.6.x merken sich die alte deutsche Kennung
+    await fsp.writeFile(path.join(dir, EXAMPLE_MARK), 'RelaisHA\n');
+    assert.equal((await projectExample(dir))?.id, 'RelayHA');
     await fsp.writeFile(path.join(dir, EXAMPLE_MARK), 'GibtEsNicht\n');
     assert.equal(await projectExample(dir), undefined);
   } finally {

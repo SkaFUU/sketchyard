@@ -1,9 +1,0 @@
-{
-  "title": "Taster mit HA-Tastenereignissen",
-  "category": "Home Assistant",
-  "description": "Zwei Taster melden gedrückt, Doppeldruck, gehalten und losgelassen – direkt als Auslöser in HA-Automationen (ab HA 2026.12).",
-  "hardware": ["Taster gegen GND an TASTER1_PIN (4) und TASTER2_PIN (5)"],
-  "boards": ["esp32", "esp8266", "rp2040"],
-  "blocks": ["ha"],
-  "order": 30
-}

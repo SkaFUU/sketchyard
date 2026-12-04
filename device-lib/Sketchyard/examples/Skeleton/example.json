@@ -1,0 +1,15 @@
+{
+  "title": "Skeleton (professional structure)",
+  "category": "Basics",
+  "description": "Slim main file, modules under src/, config.h with pins – blinker and debounced push button with PLC blocks.",
+  "hardware": ["nothing needed (board LED)", "optional push button to GND at BUTTON_PIN (4)"],
+  "de": {
+    "title": "Grundgerüst (Profi-Struktur)",
+    "category": "Grundlagen",
+    "description": "Schlanke Hauptdatei, Module unter src/, config.h mit Pins – Blinker und entprellter Taster mit SPS-Bausteinen.",
+    "hardware": ["nichts nötig (Board-LED)", "optional Taster gegen GND an BUTTON_PIN (4)"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": [],
+  "order": 10
+}

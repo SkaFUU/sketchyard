@@ -1,0 +1,14 @@
+{
+  "title": "Parameters from HA (kept across restarts)",
+  "category": "Home Assistant",
+  "description": "Thermostat with setpoint, hysteresis and mode from HA – after a restart the set values again, safely off until then.",
+  "hardware": ["nothing needed (temperature simulated)", "relay at OUTPUT_PIN (5), default active LOW (OUTPUT_ACTIVE_HIGH = 1 for active HIGH)", "real sensor: transmitter 0–3.3 V at MEASURE_PIN, parameter SIMULATION = 0"],
+  "de": {
+    "title": "Parameter aus HA (neustartfest)",
+    "description": "Thermostat mit Sollwert, Hysterese und Betriebsart aus HA – nach Neustart wieder die eingestellten Werte, bis dahin sicher aus.",
+    "hardware": ["nichts nötig (Temperatur simuliert)", "Relais an OUTPUT_PIN (5), Standard aktiv LOW (OUTPUT_ACTIVE_HIGH = 1 für aktiv HIGH)", "echter Fühler: Messumformer 0–3,3 V an MEASURE_PIN, Parameter SIMULATION = 0"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 40
+}

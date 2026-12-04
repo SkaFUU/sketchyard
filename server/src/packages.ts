@@ -428,7 +428,7 @@ export async function prepareToolset(def: DeviceDef, ctx?: Ctx) {
   }
   const req = await requiredTools(def);
   if (req.all) ctx?.log(tr('Tools: all of the core ({why})', { why: req.reason ?? '' }));
-  else ctx?.log(`Werkzeuge: ${req.deps.map((d) => d.name).join(', ')} (statt ${(await findPlatform(core)).toolsDependencies.length})`);
+  else ctx?.log(tr('Tools: {list} (instead of {n})', { list: req.deps.map((d) => d.name).join(', '), n: (await findPlatform(core)).toolsDependencies.length }));
 }
 
 /** Inhalt des Index, den arduino-cli für einen Core abholt. */

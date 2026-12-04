@@ -156,6 +156,19 @@ test('sketchyard_io.h: Konstanten, Objekte, Verriegelung, HA', () => {
   assert.ok(!raw.includes('SyIoTable'));
 });
 
+test('C++-Schlüsselwort als Name (RETURN, NEW): HA-Objekt return_, Entitäts-ID bleibt return', () => {
+  const items: IoItem[] = [
+    { name: 'RETURN', pin: 4, type: 'ds18b20', ha: true },
+    { name: 'NEW', pin: 5, type: 'relay', ha: true },
+  ];
+  const h = ioHeader(def, items, { withLib: true, ha: true });
+  assert.match(h, /HaSensor return_\{"return"\};/);
+  assert.match(h, /RETURN\.\w+\(ha\.return_\);/);
+  assert.match(h, /HaSwitch new_\{"new"\};/);
+  assert.match(h, /NEW\.attach\(ha\.new_\);/);
+  assert.ok(!/ha\.return\b(?!_)/.test(h) && !/ha\.new\b(?!_)/.test(h));
+});
+
 test('Sensoren: Struktur, HA-Schlüssel, Bibliotheken', () => {
   validateIo([{ name: 'KLIMA', pin: 4, pin2: 5, type: 'bme280', address: 0x77 }]);
   assert.throws(() => validateIo([{ name: 'KLIMA', pin: 4, type: 'bme280' }]), /pin2/);

@@ -1,9 +1,0 @@
-{
-  "title": "Alles-Demo (jede HA-Entität)",
-  "category": "Home Assistant",
-  "description": "Je eine Home-Assistant-Entität pro Typ (Sensor, Schalter, Zahl, Licht, Rollladen, Taster …) mit simulierten Werten – zum Ausprobieren und Abschauen.",
-  "hardware": ["nichts nötig (alles simuliert)"],
-  "boards": ["esp32", "esp8266", "rp2040"],
-  "blocks": ["ha"],
-  "order": 90
-}

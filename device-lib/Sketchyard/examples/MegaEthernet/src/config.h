@@ -1,20 +1,20 @@
 #pragma once
-// Netzwerk und Broker. Werte aus der Gerätedefinition (Parameter) haben Vorrang –
-// Passwörter dort als  MQTT_PASS: !secret mqtt_passwort  (secrets.yaml), nie hier eintragen.
+// Network and broker. Values from the device definition (parameters) take precedence –
+// passwords there as  MQTT_PASS: !secret mqtt_password  (secrets.yaml), never enter them here.
 #include <Arduino.h>
 #if __has_include("../sketchyard_config.h")
 #include "../sketchyard_config.h"
 #endif
 
-// Kennung in HA/Topics (a-z 0-9 _) und Anzeigename
-#ifndef GERAET_ID
-#define GERAET_ID "mega"
+// ID in HA/topics (a-z 0-9 _) and display name
+#ifndef DEVICE_ID
+#define DEVICE_ID "mega"
 #endif
-#ifndef GERAET_NAME
-#define GERAET_NAME "Mega"
+#ifndef DEVICE_NAME
+#define DEVICE_NAME "Mega"
 #endif
 
-// Broker: Name oder IP als Text
+// broker: name or IP as text
 #ifndef MQTT_HOST
 #define MQTT_HOST "homeassistant.local"
 #endif
@@ -25,11 +25,11 @@
 #define MQTT_PASS nullptr
 #endif
 
-// Letztes Byte der MAC-Adresse – bei mehreren Megas im Netz verschieden wählen
-#ifndef MAC_LETZTES
-#define MAC_LETZTES 0x01
+// last byte of the MAC address – choose a different one for every Mega in the network
+#ifndef MAC_LAST_BYTE
+#define MAC_LAST_BYTE 0x01
 #endif
-// Feste IP, wenn kein DHCP antwortet (mit Kommas)
-#ifndef FESTE_IP
-#define FESTE_IP 192, 168, 1, 177
+// fixed IP if no DHCP answers (with commas)
+#ifndef FIXED_IP
+#define FIXED_IP 192, 168, 1, 177
 #endif

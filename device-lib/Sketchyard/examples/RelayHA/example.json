@@ -1,0 +1,18 @@
+{
+  "title": "Relay / switch in Home Assistant",
+  "category": "Home Assistant",
+  "description": "A relay as a switch in HA, toggled on site with a push button; back in its last state after a restart. Pins in the pin table.",
+  "hardware": ["relay module at RELAY (active LOW, changeable in the pin table)", "optional push button to GND at BUTTON"],
+  "de": {
+    "title": "Relais / Schalter in Home Assistant",
+    "description": "Ein Relais als Schalter in HA, vor Ort per Taster umschaltbar; nach Neustart wieder im letzten Zustand. Pins in der Pin-Tabelle.",
+    "hardware": ["Relaismodul an RELAY (aktiv LOW, in der Pin-Tabelle umstellbar)", "optional Taster gegen GND an BUTTON"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 20,
+  "io": [
+    { "name": "RELAY", "type": "relay", "pin": { "esp32": 26, "esp32c3": 4, "esp8266": 13, "rp2040": 6 }, "active": "low", "start": "restore", "ha": true, "label": "Relay", "icon": "mdi:power-socket-eu" },
+    { "name": "BUTTON", "type": "button", "pin": { "esp32": 27, "esp32c3": 5, "esp8266": 12, "rp2040": 7 }, "label": "Button" }
+  ]
+}
