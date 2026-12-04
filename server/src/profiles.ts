@@ -15,6 +15,7 @@ interface ProfileJson {
   fqbn: string;
   chip: string;
   source: string;
+  levels?: 'config';
   hardware: string[];
   io: IoItem[];
   fixed: Record<string, string>;
@@ -27,6 +28,8 @@ export interface Profile {
   fqbn: string;
   chip: string;
   source: string;
+  /** Pegel (Vext, ADC_Ctrl …) geprüft: config = aus laufender Konfiguration echter Geräte, docs = nur Herstellerunterlagen */
+  levels: 'config' | 'docs';
   /** fest verbaute Hardware (Anzeige) */
   hardware: string[];
   /** vorbelegte Zeilen der Pin-Tabelle */
@@ -44,6 +47,7 @@ export function getProfile(id: string | undefined): Profile | undefined {
     fqbn: p.fqbn,
     chip: p.chip,
     source: p.source,
+    levels: p.levels === 'config' ? 'config' : 'docs',
     hardware: p.hardware.map((h) => tr(h)),
     io: p.io.map((r) => ({ ...r, ...(r.label ? { label: tr(r.label) } : {}) })),
     fixed: Object.fromEntries(Object.entries(p.fixed).map(([g, why]) => [Number(g), tr(why)])),

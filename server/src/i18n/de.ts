@@ -157,6 +157,8 @@ const de: Record<string, string> = {
   "PRG button": "PRG-Taste",
   "Power display/GNSS (Vext)": "Strom Display/GNSS (Vext)",
   "Power OLED (Vext)": "Strom OLED (Vext)",
+  "Battery divider on (ADC_Ctrl)": "Akku-Teiler ein (ADC_Ctrl)",
+  "Battery (raw, VBAT = reading × 4.9)": "Akku (roh, VBAT = Messwert × 4,9)",
   "battery voltage (Vbat_Read)": "Akkuspannung (Vbat_Read)",
   "battery voltage (VBAT_Read)": "Akkuspannung (VBAT_Read)",
   "battery measurement switch (ADC_Ctrl)": "Schalter Akku-Messung (ADC_Ctrl)",

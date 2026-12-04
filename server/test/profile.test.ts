@@ -30,6 +30,16 @@ test('Hardware-Profile: Heltec Tracker und WiFi LoRa 32 V3, Zeilen gültig, Boar
   // Vext: Tracker HIGH = ein, V3 LOW = ein (invertiert)
   assert.equal(getProfile('heltec-tracker')!.io.find((r) => r.name === 'VEXT_EIN')!.active, 'high');
   assert.equal(getProfile('heltec-lora32-v3')!.io.find((r) => r.name === 'VEXT_EIN')!.active, 'low');
+  // Pegel aus laufender Konfiguration echter Geräte bestätigt (Quelle nennt es); Bild bleibt „docs“
+  for (const p of listProfiles()) {
+    assert.equal(p.levels, 'config', p.id);
+    assert.match(p.source, /running configuration on (a )?real/, p.id);
+    assert.equal(boardPins(p.chip, p.fqbn.split(':')[2])!.layouts[0].checked, 'docs', p.id);
+  }
+  // Tracker: Akku-Teiler (GPIO2 HIGH) + Messpin GPIO1 frei als Zeilen; V3: Akku bleibt gesperrt (Pegel unbestätigt)
+  const tr = getProfile('heltec-tracker')!;
+  assert.deepEqual(tr.io.filter((r) => r.pin === 1 || r.pin === 2).map((r) => `${r.pin}:${r.type}:${r.active ?? ''}`), ['2:output:high', '1:analog:']);
+  assert.ok(getProfile('heltec-lora32-v3')!.fixed[1] && getProfile('heltec-lora32-v3')!.fixed[37]);
 });
 
 test('Hardware-Profil: fest verbauter Pin gesperrt (Fehler mit Grund), je Zeile übersteuerbar (Hinweis)', () => {

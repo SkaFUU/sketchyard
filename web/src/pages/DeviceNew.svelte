@@ -40,6 +40,7 @@
     hardware: string[];
     io: { name: string; pin: number; type: string; label?: string }[];
     fixed: Record<string, string>;
+    levels: 'config' | 'docs';
   }
   let profiles = $state<Profile[]>([]);
   let kind = $state<'board' | 'profile'>('board');
@@ -160,6 +161,7 @@
         <p class="muted small">
           {t('Prefilled in the pin table:')} {profile.io.map((r) => `${r.name} (GPIO${r.pin})`).join(', ')}{project === '__new' && template === 'empty' ? ` – ${t('only with template or example (device library)')}` : ''}.
           {t('Locked (built in):')} {Object.entries(profile.fixed).map(([g, why]) => `GPIO${g} ${why}`).join(', ')}.
+          {profile.levels === 'config' ? t('Switching levels (Vext …) confirmed from a running configuration on real boards; board picture from the manufacturer documents.') : t('Switching levels and board picture from the manufacturer documents, not checked on a real board.')}
         </p>
       {/if}
       {#if profileOff}<div class="notice small">{t('The board no longer matches the profile – the device is created without the profile.')}</div>{/if}
