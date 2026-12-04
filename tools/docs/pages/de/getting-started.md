@@ -1,0 +1,120 @@
+# Erste Schritte
+
+Am Ende dieser Seite hast du einen ESP32, ESP8266 oder Pico W mit einem **DS18B20-Temperaturfühler**, der in Home Assistant erscheint und seine Updates über WLAN bekommt. Das dauert etwa 30 Minuten, das meiste davon ist Warten auf den ersten Download.
+
+**Du brauchst:** Home Assistant OS oder Supervised (für Apps), ein Board (z. B. ESP32-C3 SuperMini, ESP32 DevKit, NodeMCU, D1 mini oder Pico W), einen DS18B20 (die wasserdichte Kabelversion passt), einen Widerstand 4,7 kΩ, ein USB-Datenkabel und einen Rechner mit Chrome, Edge oder aktuellem Firefox.
+
+## 1. MQTT-Broker {#broker}
+
+Sketchyard und deine Geräte sprechen über MQTT mit Home Assistant. Nutzt du schon MQTT, weiter mit Schritt 2.
+
+1. *Einstellungen → Apps → App Store*: **Mosquitto broker** installieren und starten.
+2. *Einstellungen → Geräte & Dienste*: Home Assistant bietet die **MQTT**-Integration an – bestätigen.
+3. *Einstellungen → Personen → Benutzer*: einen Benutzer für deine Geräte anlegen, z. B. `geraete`, mit *Kann sich nur aus dem lokalen Netzwerk anmelden*. Mosquitto nimmt Home-Assistant-Benutzer als Broker-Anmeldung. Passwort notieren.
+
+## 2. Sketchyard installieren {#install}
+
+1. *Einstellungen → Apps → App Store → ⋮ → Repositories* öffnen und `https://github.com/SkaFUU/sketchyard` hinzufügen (oder den Knopf *Zu Home Assistant hinzufügen* auf der [Startseite](../) nehmen).
+2. **Sketchyard** installieren und starten. Der erste Start baut die App auf deinem Gerät und dauert ein paar Minuten.
+3. *In Seitenleiste anzeigen* einschalten und Sketchyard öffnen.
+
+Die App folgt der Sprache von Home Assistant; *Einstellungen → Sprache* ändert sie.
+
+## 3. Einstellungen (einmal) {#settings}
+
+1. **Einstellungen → Secrets**: anlegen
+   - `wifi_ssid` – der Name deines WLANs
+   - `wifi_password` – sein Passwort
+   - `ota_password` – ein beliebiges Passwort für Updates übers Netz
+   - `mqtt_password` – das Passwort des Benutzers aus Schritt 1
+
+   Die Werte bleiben verdeckt; Geräte verweisen nur mit dem Namen darauf. Neue Geräte nehmen `wifi_ssid` und `wifi_password` von selbst.
+2. **Einstellungen → MQTT für Geräte**: *Broker-Adresse* = die IP-Adresse deines Home Assistant, *Benutzer* = der Benutzer aus Schritt 1, *Passwort (Secret)* = `mqtt_password` → **Speichern**. Sketchyard selbst findet den Broker auch ohne – die Einstellung ist für die Geräte.
+
+## 4. Gerät anlegen {#device}
+
+1. **Übersicht → + Gerät**.
+2. *Name*: z. B. `temp-garten` (Buchstaben, Ziffern, `-` und `_`). Das ist auch der Netzwerkname des Geräts.
+3. *Projekt (Code)*: **Neues Projekt (heißt wie das Gerät)**, **Mit Vorlage (empfohlen)**.
+4. *Board*: das Board-Paket wählen (z. B. *esp32*, *esp8266* oder *rp2040*) und dein Board (z. B. *ESP32C3 Dev Module*, *NodeMCU 1.0*, *Raspberry Pi Pico W*). Ein fehlendes Board-Paket wird jetzt geladen – nur die Teile, die dieses Board braucht.
+5. *OTA*: Adresse `temp-garten.local`, Passwort = der Wert von `ota_password`. Geht auch später.
+6. **Anlegen**.
+
+Das Gerät öffnet sich im Arbeitsplatz: links die Dateien, in der Mitte der Code, rechts das **Geräte-Panel**. Die Bausteine *network*, *ota*, *status* und *logs* sind schon an.
+
+## 5. Home Assistant einschalten {#ha}
+
+Geräte-Panel → Reiter **Bausteine** → **Home Assistant** anhaken → **Speichern**.
+
+## 6. Den Fühler in die Pin-Tabelle {#sensor}
+
+Zuerst den DS18B20 anschließen:
+
+| DS18B20-Ader | Board |
+|---|---|
+| rot (VDD) | 3,3 V |
+| schwarz (GND) | GND |
+| gelb (DATA) | ein freier GPIO, z. B. GPIO 3 am ESP32-C3, GPIO 4 am ESP32, D5 (GPIO 14) am ESP8266, GP2 am Pico |
+| 4,7 kΩ | zwischen DATA und 3,3 V |
+
+Dann Geräte-Panel → Reiter **E/A** → **+ Zeile**:
+
+- *Name*: `TEMP`
+- *Pin*: der verwendete GPIO – die Liste bietet nur Pins an, die gehen, und markiert Boot-Pins
+- *Art*: **DS18B20** (Gruppe *Sensoren*)
+- **HA** anhaken
+- unter **Optionen**, *Anzeigename*: `Temperatur`
+
+**Speichern**. Die App trägt die Bibliotheken *OneWire* und *DallasTemperature* in fester Version beim Gerät ein. Code musst du keinen schreiben: Die Pin-Tabelle legt das Sensor-Objekt und die Home-Assistant-Entität an. Details: [DS18B20](component-ds18b20.html).
+
+## 7. Erstes Flashen per USB {#usb}
+
+1. Das Board an den Rechner stecken, **an dem du gerade sitzt** (der mit dem Browser).
+2. **Bauen** klicken (über dem Editor). Das erste Bauen dauert ein paar Minuten (die Toolchain wird geladen und zwischengespeichert); danach geht es viel schneller. Das **Log** unten zeigt den Fortschritt.
+3. Geräte-Panel → Reiter **Firmware** → **Per USB flashen** → *Board steckt am Rechner mit diesem Browser* → der Browser fragt nach der seriellen Schnittstelle → das Board wählen.
+
+> Board nicht in der Liste? Ein USB-**Daten**kabel nehmen (viele Kabel laden nur). ESP32-Boards ohne Auto-Reset: *BOOT* halten, *RESET* drücken, *BOOT* loslassen. Pico: beim Anstecken *BOOTSEL* halten.
+
+Nach dem Flashen startet das Board neu, verbindet sich mit dem WLAN und dem Broker. In den ersten 30 Sekunden nach jedem Start laufen nur Netzwerk und OTA ([warum](block-ota.html)).
+
+## 8. In Home Assistant nachsehen {#check}
+
+*Einstellungen → Geräte & Dienste → MQTT → temp-garten*. Das Gerät hat:
+
+- **Temperatur** – dein DS18B20 (alle 10 s gemessen, gesendet wenn er sich ändert)
+- **Online**, **Firmware** (Update-Entität) und **Bauen**
+- Diagnose aus dem Baustein *status*: Version, Laufzeit, IP-Adresse, WLAN-Signal …
+
+Kein Wert? **Log → Gerät live** unten im Arbeitsplatz zeigt, was das Gerät meldet. `TEMP` „nicht verfügbar“ heißt: Der Fühler antwortet nicht – 4,7-kΩ-Widerstand und Pin prüfen.
+
+## 9. Ab jetzt: übers Netz {#ota}
+
+Etwas ändern – z. B. eine Warnung, wenn es heiß wird – in der `.ino`-Datei:
+
+```ino io=ds18b20
+// temp-garden – DS18B20 TEMP from the pin table, in Home Assistant by itself.
+#include "sketchyard_config.h"
+#include <Sketchyard.h>
+
+Sketchyard node;
+
+void setup() {
+  node.begin();
+}
+
+void loop() {
+  node.loop();
+  static bool hot = false;
+  if (io.TEMP.ok() && io.TEMP.temperature() > 30 && !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.temperature());
+  hot = io.TEMP.ok() && io.TEMP.temperature() > 29;
+}
+```
+
+**Bauen**, dann **Flashen** – das Board bekommt das Update über WLAN, ohne Kabel. Home Assistant kann das auch: Die Entität **Firmware** bietet *Installieren* an, sobald ein neuerer Build da ist.
+
+## Wie weiter
+
+- [Dein Code](your-code.html) – wie ein Sketch aufgebaut ist und warum `loop()` nie warten darf
+- [Pin-Tabelle](components.html) – Relais, Taster, PWM, Impulszähler und weitere Sensoren
+- [Home-Assistant-Entitäten](ha-entities.html) – eigene Schalter, Zahlen, Lichter aus dem Code
+- *+ Gerät → Aus Beispiel* – fertige Projekte: Relais, Rollladen, Stromzähler, Schrittkette …

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relais – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/component-relay.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-relay.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-relay.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/component-relay.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html" aria-current="page">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Relais <small>relay</small></h1>
+<p class="lead">Relais – in HA als Schalter, mit Verriegelung und Laufzeitgrenze</p>
+<h2 id="wiring">Anschluss</h2>
+<p>Relaismodul: IN an den Pin, GND an GND, VCC wie das Modul es braucht (viele brauchen 5 V für die Spule; der IN-Eingang von Modulen mit Optokoppler geht mit 3,3 V). Die meisten Module schalten bei LOW ein – der Standard. Netzspannung gehört in die Hände einer Elektrofachkraft.</p>
+<h2 id="pin-table">In der Pin-Tabelle</h2>
+<p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
+<h3 id="options">Optionen</h3>
+<div class="tablewrap"><table><tr><th>Feld in der App</th><th>Schlüssel in der Gerätedatei</th><th>Standard</th><th>Beispiel</th></tr>
+<tr><td>Anzeigename</td><td><code>label</code></td><td>wie Name</td><td><code>Pump</code></td></tr>
+<tr><td>An bei</td><td><code>active</code></td><td>LOW (aktiv LOW – die meisten Relaismodule)</td><td>LOW (aktiv LOW – die meisten Relaismodule)</td></tr>
+<tr><td>Nach dem Start</td><td><code>start</code></td><td>aus</td><td>aus</td></tr>
+<tr><td>Verriegelt mit</td><td><code>interlock</code></td><td>–</td><td></td></tr>
+<tr><td>Umschaltpause ms</td><td><code>pause_ms</code></td><td><code>500</code></td><td></td></tr>
+<tr><td>höchstens an (s, 0 = immer)</td><td><code>max_on_s</code></td><td><code>0</code></td><td><code>600</code></td></tr>
+<tr><td>HA-Geräteklasse</td><td><code>device_class</code></td><td>–</td><td></td></tr>
+<tr><td>Symbol (mdi:…)</td><td><code>icon</code></td><td>–</td><td><code>mdi:pump</code></td></tr>
+</table></div>
+<div class="callout"><p><em>Verriegelt mit</em> verhindert, dass zwei Relais je gleichzeitig an sind (z. B. Rollladen auf/ab), mit Pause dazwischen. <em>Höchstens an</em> schaltet den Ausgang nach der Zeit selbst ab – ein Sicherheitsnetz für Pumpen und Ventile.</p></div>
+<h2 id="code">Im Code</h2>
+<p>Aus der Zeile wird ein Objekt <code>io.PUMP</code> und eine Konstante <code>PUMP</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
+<tr><td><code>io.PUMP.on();</code></td><td>einschalten</td></tr>
+<tr><td><code>io.PUMP.off();</code></td><td>ausschalten</td></tr>
+<tr><td><code>io.PUMP.toggle();</code></td><td>umschalten</td></tr>
+<tr><td><code>io.PUMP.set(true);</code></td><td>schalten (true/false)</td></tr>
+<tr><td><code>io.PUMP.isOn()</code></td><td>ist an?</td></tr>
+<tr><td><code>io.PUMP.onTime()</code></td><td>ms seit eingeschaltet</td></tr>
+<tr><td><code>io.PUMP.timedOut()</code></td><td>durch Laufzeitgrenze aus?</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>Mit dem Häkchen <strong>HA</strong> (und eingeschaltetem Baustein <a href="block-ha.html">ha</a>) legt Sketchyard diese Entitäten am Gerät an – ohne Code:</p>
+<div class="tablewrap"><table><tr><th>Entität</th><th>Name</th><th>Schlüssel (Teil der unique_id)</th></tr>
+<tr><td><code>switch</code> – Schalter – an/aus aus HA, zeigt den echten Zustand</td><td>Pump</td><td><code>pump</code></td></tr>
+</table></div>
+<h2 id="example">Beispiel</h2>
+<p>Die Zeile in der Gerätedatei (Pins für einen ESP32-C3 – die App trägt die Pins deines Boards ein):</p>
+<pre><code class="lang-yaml">io:
+  - name: PUMP
+    pin: 4
+    type: relay
+    active: low
+    start: off
+    max_on_s: 600
+    label: Pump
+    icon: "mdi:pump"
+    ha: true
+</code></pre>
+<p>Ein vollständiger Sketch damit:</p>
+<pre><code class="lang-cpp">// Relay PUMP from the pin table: a switch in Home Assistant, off by itself after 10 minutes at most.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  // timedOut() stays true until the next switch-on – report the change only once
+  static bool was = false;
+  if (io.PUMP.timedOut() &amp;&amp; !was) node.log(SyLevel::Warn, "Pump switched off: run time limit");
+  was = io.PUMP.timedOut();
+}
+</code></pre>
+<details class="gen"><summary>Was Sketchyard erzeugt</summary><p><code>sketchyard_io.h</code> entsteht bei jedem Bauen aus der Pin-Tabelle und wird von <code>sketchyard_config.h</code> eingebunden. Du bearbeitest sie nie – sie steht hier, damit nichts versteckt ist.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+
+static constexpr uint8_t PUMP =  4;  // Relais – Pump
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{4, false, SyStart::Off};
+#if SY_HA
+  struct {
+    HaSwitch pump{"pump"};
+  } ha;
+#endif
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+#if SY_HA
+    ha.pump.setName("Pump");
+    ha.pump.setIcon("mdi:pump");
+    PUMP.attach(ha.pump);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">Diese Seite ist aus den Quellen von Sketchyard erzeugt (Texte der App, Generator der Pin-Tabelle, Geräte-Bibliothek).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

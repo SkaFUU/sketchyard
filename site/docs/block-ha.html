@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block ha – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/block-ha.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-ha.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-ha.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/block-ha.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" aria-current="page" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Block ha</h1>
+<p>Home Assistant entities from your sketch, over MQTT discovery. The entities sit on the same Home Assistant device as status and firmware.</p>
+<p>Device panel → tab <strong>Blocks</strong> → tick <strong>Home Assistant</strong> → <strong>Save</strong>. Needs the broker (<em>Settings → MQTT for devices</em>) and the MQTT integration in Home Assistant.</p>
+<h2 id="two-ways-to-get-entities">Two ways to get entities</h2>
+<ol class="steps"><li><strong>Pin table:</strong> tick <strong>HA</strong> in a row – relays become switches, sensors become sensors, buttons become events. No code. See <a href="components.html">Pin table</a>.</li><li><strong>Your code:</strong> declare an entity, set it up in <code>setup()</code>, report values in <code>loop()</code>:</li></ol>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+HaSensor level("level");       // key: a–z, 0–9, _ – part of the unique_id, never change it
+HaSwitch pump("pump");
+
+void setup() {
+  node.begin();
+  level.setName("Level");
+  level.setUnit("%");
+  level.setPrecision(0);
+  pump.setName("Pump");
+  pump.onCommand([](bool on, HaSwitch*) { digitalWrite(5, on); });  // reported back by itself
+  pinMode(5, OUTPUT);
+}
+
+void loop() {
+  node.loop();
+  level.setValue(analogRead(A0) * 100 / 4095);  // only sent when it changes
+}</code></pre>
+<p>All entity types and their calls: <a href="ha-entities.html">Home Assistant entities</a>. In the editor, type <code>ha</code> – the suggestions <em>HA: create …</em> and <em>HA: set up …</em> insert the lines.</p>
+<h2 id="when-entities-appear">When entities appear</h2>
+<p>Discovery and commands start after the <a href="block-ota.html">OTA window</a> (30 s after a start) and never in safe mode – callbacks are your code. After a reconnect the device sends discovery and all states again.</p>
+<h2 id="settings">Settings</h2>
+<div class="tablewrap"><table><tr><th>Setting</th><th>Meaning</th><th>Default</th></tr><tr><td><code>device_id</code></td><td>identifier of the Home Assistant device – keep the old one when you move from <a href="migrate-arduinoha.html">ArduinoHA</a></td><td><code>sketchyard_&lt;device&gt;</code></td></tr><tr><td><code>prefix</code></td><td>discovery prefix</td><td><code>homeassistant</code></td></tr></table></div>
+<pre><code class="lang-yaml">sketchyard:
+  ha:
+    device_id: heatpump</code></pre>
+<h2 id="names-and-ids">Names and IDs</h2>
+<ul><li>The <strong>key</strong> (<code>"level"</code>) is the stable part: unique_id = <code>&lt;device_id&gt;_&lt;key&gt;</code>. Home Assistant keeps name, area, automations and history as long as it stays.</li><li><code>setName("Level")</code> is only the display name – change it any time. Without <code>setName</code> Home Assistant shows the key.</li><li>Entities of the pin table: key = row name in lower case (<code>PUMP</code> → <code>pump</code>), name = <em>Display name</em>. Sensors with several values get <code>_t</code>, <code>_h</code>, <code>_p</code> (temperature, humidity, pressure).</li><li>Entity names created by the library itself (diagnostics, time) follow the device language (<em>Settings → Language</em>).</li></ul>
+<h2 id="sub-devices">Sub-devices</h2>
+<p>One board, several devices in Home Assistant (e.g. two greenhouses): create an <code>HaDevice</code> and call <code>setDevice(...)</code> on the entities. See the example <em>Two greenhouses</em> (<em>+ Device → From example</em>).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

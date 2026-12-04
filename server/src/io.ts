@@ -14,7 +14,7 @@ import esp32 from './pins/esp32.json' with { type: 'json' };
 import esp32c3 from './pins/esp32c3.json' with { type: 'json' };
 import esp8266 from './pins/esp8266.json' with { type: 'json' };
 import { UserError } from './util.js';
-import { tr } from './i18n.js';
+import { deviceLang, tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
 
 // ---------- Datenmodell ----------
@@ -539,9 +539,9 @@ const CLASS: Record<IoType, string> = {
 };
 /** HA-Entitäten der Sensoren: Schlüssel-Endung, Namenszusatz, attach-Funktion */
 const SENSOR_HA: Record<'t' | 'h' | 'p', { suffix: string; name: string; attach: string }> = {
-  t: { suffix: '_t', name: 'Temperatur', attach: 'attachT' },
-  h: { suffix: '_h', name: 'Feuchte', attach: 'attachH' },
-  p: { suffix: '_p', name: 'Luftdruck', attach: 'attachP' },
+  t: { suffix: '_t', name: 'Temperature', attach: 'attachT' },
+  h: { suffix: '_h', name: 'Humidity', attach: 'attachH' },
+  p: { suffix: '_p', name: 'Pressure', attach: 'attachP' },
 };
 /** HA-Schlüssel und Namen der Sensor-Entitäten einer Zeile (ein Wert: ohne Endung). */
 export function sensorEntities(it: IoItem): { v: 't' | 'h' | 'p'; key: string; name: string; attach: string }[] {
@@ -550,7 +550,8 @@ export function sensorEntities(it: IoItem): { v: 't' | 'h' | 'p'; key: string; n
   return vals.map((v) => ({
     v,
     key: vals.length > 1 ? haKey(it.name) + SENSOR_HA[v].suffix : haKey(it.name),
-    name: vals.length > 1 ? `${base} ${SENSOR_HA[v].name}` : base,
+    // Namenszusatz in der Gerätesprache (wie die Status-Entitäten der Bibliothek)
+    name: vals.length > 1 ? `${base} ${tr(SENSOR_HA[v].name, undefined, deviceLang())}` : base,
     attach: SENSOR_HA[v].attach,
   }));
 }
@@ -615,7 +616,7 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
     '// Generated automatically by Sketchyard – do not edit by hand.',
     `// Pin table (I/O) of device ${def.name}${opts.boardTitle ? ` (${opts.boardTitle})` : ''}.`,
     '// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)',
-    '// Ruhepegel setzt node.begin() ganz am Anfang (ohne Bausteine: io.begin() in setup(), io.loop() in loop()).',
+    '// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).',
     '#pragma once',
   ];
   if (!items.length) return L.join('\n') + '\n';
@@ -689,6 +690,6 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
     }
     L.push('#endif');
   }
-  L.push('  }', '};', '/** Die Pin-Tabelle: io.NAME */', 'inline SyIoTable io;', '');
+  L.push('  }', '};', '/** The pin table: io.NAME */', 'inline SyIoTable io;', '');
   return L.join('\n');
 }

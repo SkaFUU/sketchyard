@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eingang – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/component-input.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-input.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-input.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/component-input.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html" aria-current="page">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Eingang <small>input</small></h1>
+<p class="lead">Kontakt, Schalter, Sensor mit Schaltausgang – entprellt, mit Flanken</p>
+<h2 id="wiring">Anschluss</h2>
+<p>Ein Kontakt (Reedkontakt, Schwimmerschalter, Taster) kommt zwischen Pin und GND – der interne Pull-up hält den Pin offen auf HIGH, und mit dem Standard <em>„ein“ bei LOW</em> gilt ein geschlossener Kontakt als <strong>ein</strong>. Ein Sensor mit 3,3-V-Ausgang (hier ein PIR-Bewegungsmelder wie HC-SR501 oder AM312) treibt den Pin selbst: <em>Pull-down</em> wählen und <em>„ein“ bei LOW</em> abwählen. Nie 5 V an einen Pin eines ESP oder Pico legen.</p>
+<h2 id="pin-table">In der Pin-Tabelle</h2>
+<p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
+<h3 id="options">Optionen</h3>
+<div class="tablewrap"><table><tr><th>Feld in der App</th><th>Schlüssel in der Gerätedatei</th><th>Standard</th><th>Beispiel</th></tr>
+<tr><td>Anzeigename</td><td><code>label</code></td><td>wie Name</td><td><code>Motion</code></td></tr>
+<tr><td>Pull-Widerstand</td><td><code>pull</code></td><td>Pull-up (Kontakt gegen GND)</td><td>Pull-down (Kontakt gegen 3,3 V)</td></tr>
+<tr><td>„ein“ bei LOW</td><td><code>invert</code></td><td>true (false bei Pull-down)</td><td><code>false</code></td></tr>
+<tr><td>Entprellen ms</td><td><code>debounce_ms</code></td><td><code>30</code></td><td></td></tr>
+<tr><td>HA-Geräteklasse</td><td><code>device_class</code></td><td>–</td><td><code>motion</code></td></tr>
+<tr><td>Symbol (mdi:…)</td><td><code>icon</code></td><td>–</td><td></td></tr>
+</table></div>
+<h2 id="code">Im Code</h2>
+<p>Aus der Zeile wird ein Objekt <code>io.MOTION</code> und eine Konstante <code>MOTION</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
+<tr><td><code>io.MOTION.isOn()</code></td><td>ist an?</td></tr>
+<tr><td><code>io.MOTION.rose()</code></td><td>gerade eingeschaltet (Flanke)</td></tr>
+<tr><td><code>io.MOTION.fell()</code></td><td>gerade ausgeschaltet (Flanke)</td></tr>
+<tr><td><code>io.MOTION.stateTime()</code></td><td>ms im jetzigen Zustand</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>Mit dem Häkchen <strong>HA</strong> (und eingeschaltetem Baustein <a href="block-ha.html">ha</a>) legt Sketchyard diese Entitäten am Gerät an – ohne Code:</p>
+<div class="tablewrap"><table><tr><th>Entität</th><th>Name</th><th>Schlüssel (Teil der unique_id)</th></tr>
+<tr><td><code>binary_sensor</code> – Binärsensor – an/aus</td><td>Motion</td><td><code>motion</code></td></tr>
+</table></div>
+<h2 id="example">Beispiel</h2>
+<p>Die Zeile in der Gerätedatei (Pins für einen ESP32-C3 – die App trägt die Pins deines Boards ein):</p>
+<pre><code class="lang-yaml">io:
+  - name: MOTION
+    pin: 5
+    type: input
+    pull: down
+    invert: false
+    label: Motion
+    ha: true
+    device_class: motion
+</code></pre>
+<p>Ein vollständiger Sketch damit:</p>
+<pre><code class="lang-cpp">// Input MOTION from the pin table: a PIR motion sensor, a binary sensor in Home Assistant.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  // rose() is true for exactly one loop pass after the input switched on – like R_TRIG in a PLC
+  static uint16_t count = 0;
+  if (io.MOTION.rose()) node.log(SyLevel::Info, "Motion #%u", ++count);
+}
+</code></pre>
+<details class="gen"><summary>Was Sketchyard erzeugt</summary><p><code>sketchyard_io.h</code> entsteht bei jedem Bauen aus der Pin-Tabelle und wird von <code>sketchyard_config.h</code> eingebunden. Du bearbeitest sie nie – sie steht hier, damit nichts versteckt ist.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+
+static constexpr uint8_t MOTION =  5;  // Eingang – Motion
+
+struct SyIoTable : SyIoControl {
+  SyInput MOTION{5, SyPull::Down, false, 30};
+#if SY_HA
+  struct {
+    HaBinarySensor motion{"motion"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.motion.setName("Motion");
+    ha.motion.setDeviceClass("motion");
+    MOTION.attach(ha.motion);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">Diese Seite ist aus den Quellen von Sketchyard erzeugt (Texte der App, Generator der Pin-Tabelle, Geräte-Bibliothek).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

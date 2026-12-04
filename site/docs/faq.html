@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/faq.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/faq.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/faq.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/faq.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html" aria-current="page">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>FAQ</h1>
+<h2 id="why-not-just-esphome">Why not just ESPHome?</h2>
+<p>ESPHome is excellent when a device is a combination of components ESPHome already has – take it then. Once the logic gets longer (a step sequence, a shutter with run time and interlock, your own protocol) you end up writing C++ in YAML lambdas. Sketchyard starts from the other side: the sketch is yours, plain Arduino C++, and the library adds what ESPHome gives you for free – network, OTA, safe mode, status, logs, entities. You can use any Arduino library and move the code to the Arduino IDE or PlatformIO at any time.</p>
+<h2 id="why-mqtt-and-no-native-api">Why MQTT and no native API?</h2>
+<p>The MQTT discovery of Home Assistant is a documented, stable interface. It works with every board (even an Arduino Mega with an Ethernet shield), needs no custom integration in Home Assistant, and other tools can read the same data. The price is a broker: in Home Assistant the <strong>Mosquitto broker</strong> app plus the MQTT integration – see <a href="getting-started.html#broker">Getting started</a>. Sketchyard finds the broker by itself; devices log in with their own user.</p>
+<h2 id="does-sketchyard-change-my-code">Does Sketchyard change my code?</h2>
+<p>No. Generated files (<code>sketchyard_config.h</code>, <code>sketchyard_io.h</code>) live in the build folder. Helpers like <strong>+ Module</strong> show the change first and only write on a click.</p>
+<h2 id="can-i-use-my-existing-sketches-and-libraries">Can I use my existing sketches and libraries?</h2>
+<p>Yes. Any library from the Arduino library manager, a ZIP or Git, in a fixed version per device. Existing sketches are imported under <em>Projects</em>; the blocks are optional.</p>
+<h2 id="does-it-work-without-home-assistant">Does it work without Home Assistant?</h2>
+<p>Yes, as a local web app (Node.js 22 or newer) on Windows or Linux – see the <a href="https://github.com/SkaFUU/sketchyard#readme">README</a>. For entities you still need an MQTT broker.</p>
+<h2 id="which-browsers-can-flash-over-usb">Which browsers can flash over USB?</h2>
+<p>Chrome, Edge and a current Firefox (Web Serial), over HTTPS or localhost – including inside the Home Assistant window. Safari cannot: download the firmware file (tab <strong>Firmware</strong>) and flash it with another tool.</p>
+<h2 id="the-browser-does-not-list-my-board">The browser does not list my board</h2>
+<ul><li>Use a USB <strong>data</strong> cable – many cables only charge.</li><li>Windows: boards with a CH340 or CP210x chip need the driver of the chip maker.</li><li>ESP32 without auto-reset: hold <em>BOOT</em>, press <em>RESET</em>, release <em>BOOT</em>, then flash.</li><li>Pico: hold <em>BOOTSEL</em> while plugging it in.</li><li>Another program (Arduino IDE serial monitor, another tab) may hold the port.</li></ul>
+<h2 id="my-sensor-shows-unavailable">My sensor shows “unavailable”</h2>
+<p>The sensor did not answer three times in a row. Check wiring and pull-up (DS18B20: 4.7 kΩ from DATA to 3.3 V), the pin in the pin table and – for I2C – the address (an I2C scanner sketch helps). As soon as it answers again, the value comes back by itself.</p>
+<h2 id="the-device-is-offline-after-a-flash">The device is offline after a flash</h2>
+<p>Wait 30 s (<a href="block-ota.html">OTA window</a>). If it still does not appear: open <strong>Log → Device live</strong>, or connect USB and look at the serial output (115200 baud). Wrong WiFi data? Switch on <em>Set up WiFi via USB</em> or the <em>WiFi emergency hotspot</em> (<a href="block-network.html">network</a>).</p>
+<h2 id="is-it-safe-to-flash-devices-that-switch-real-loads">Is it safe to flash devices that switch real loads?</h2>
+<p>Mark them as <strong>protected</strong>: flashing then needs the device name typed in the app, and Home Assistant offers no <em>Install</em>. During OTA and in safe mode all outputs of the pin table go to their idle level. A flash still restarts the board – plan updates when a restart is safe. Outputs that must not switch on during boot need a resistor to their idle level (the firmware controls the pins only after <code>node.begin()</code>).</p>
+<h2 id="how-much-disk-space-does-it-need">How much disk space does it need?</h2>
+<p>Only the toolchain parts your boards use are downloaded (e.g. classic ESP32: about 1.7 GB instead of 7 GB). They are excluded from Home Assistant backups and downloaded again when needed.</p>
+<h2 id="which-boards">Which boards?</h2>
+<p>ESP32 (classic, C3, S3 …), ESP8266, Raspberry Pi Pico W / Pico 2 W and RP2040/RP2350 boards with W5500 Ethernet get all blocks. An Arduino Mega with Ethernet shield gets entities (<a href="migrate-arduinoha.html#mega">how</a>). Any other board arduino-cli supports can be built and flashed over USB.</p>
+<h2 id="where-do-i-report-a-bug-or-ask-a-question">Where do I report a bug or ask a question?</h2>
+<p><a href="https://github.com/SkaFUU/sketchyard/issues">GitHub issues</a>. Security problems please privately: <a href="https://github.com/SkaFUU/sketchyard/security/advisories/new">security advisory</a>.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

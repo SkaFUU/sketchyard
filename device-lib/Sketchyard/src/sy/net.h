@@ -39,7 +39,7 @@
 #ifndef SY_AP_PASSWORD
 #error "Sketchyard network: the hotspot needs a password (secret ap_password, at least 8 characters) – an open hotspot is not intended"
 #endif
-static_assert(sizeof(SY_AP_PASSWORD) >= 9 && sizeof(SY_AP_PASSWORD) <= 64, "Sketchyard network: Hotspot-Passwort (ap_password) muss 8 bis 63 Zeichen haben");
+static_assert(sizeof(SY_AP_PASSWORD) >= 9 && sizeof(SY_AP_PASSWORD) <= 64, "Sketchyard network: the hotspot password (ap_password) must have 8 to 63 characters");
 #if defined(ESP8266)
 #include <ESP8266WebServer.h>
 #else

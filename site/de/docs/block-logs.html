@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baustein logs – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/block-logs.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-logs.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-logs.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/block-logs.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" aria-current="page" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Baustein logs</h1>
+<p><code>node.log(...)</code> geht an die serielle Schnittstelle <strong>und</strong> über MQTT an die App – live, ohne Kabel.</p>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>Logs</em>. Neue Geräte haben ihn eingeschaltet. Braucht den Broker (<em>Einstellungen → MQTT für Geräte</em>).</p>
+<h2 id="schreiben">Schreiben</h2>
+<pre><code class="lang-cpp">node.log(SyLevel::Info, "Pump on, level %.1f %%", level);
+node.log(SyLevel::Warn, "Sensor %s missing", "TEMP");</code></pre>
+<p>printf-Format, bis etwa 150 Zeichen je Zeile. Stufen: <code>Debug</code>, <code>Info</code>, <code>Warn</code>, <code>Error</code>. Die Mindeststufe ist eine Einstellung des Bausteins (<code>logs: { level: debug }</code> in der Gerätedatei; Standard <code>info</code>) – Zeilen darunter werden sofort übersprungen und kosten fast nichts.</p>
+<h2 id="lesen">Lesen</h2>
+<p>Arbeitsplatz → <strong>Log</strong> unten → <strong>Gerät live</strong>. Auch die Bibliothek und die Bausteine schreiben dort: Startgrund, Netzwerk, OTA, Zeit-Synchronisation, Warnungen.</p>
+<h2 id="grenzen-damit-loggen-das-geraet-nie-aufhaelt">Grenzen – damit Loggen das Gerät nie aufhält</h2>
+<ul><li>höchstens 10 Zeilen pro Sekunde (kurz bis 20); mehr werden verworfen und gezählt</li><li>bis zu 16 Zeilen werden gepuffert, solange der Broker nicht erreichbar ist</li><li>verworfene Zeilen meldet <code>… lines dropped</code></li></ul>
+<p>Die serielle Schnittstelle bekommt immer jede Zeile (115200 Baud).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

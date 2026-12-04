@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boardPins, checkIo, checkIoName, i2cBuses, ioHeader, ioLibs, usedBuses, validateIo, type IoItem } from '../src/io.js';
 import type { DeviceDef } from '../src/store.js';
+import { setBackgroundLang } from '../src/i18n.js';
 
 const def = { name: 'test', project: 'p', board: { core: 'rp2040:rp2040@5.6.1', fqbn: 'rp2040:rp2040:wiznet_5500_evb_pico2' } } as DeviceDef;
 const codes = (items: IoItem[], ctx: Parameters<typeof checkIo>[1]) => checkIo(items, ctx).map((i) => `${i.row}:${i.level}:${i.code}`);
@@ -257,7 +258,13 @@ test('sketchyard_io.h: Sensoren', () => {
   assert.match(h, /SyDHT22 LUFT\{7, 30000\};/);
   assert.match(h, /HaSensor klima_t\{"klima_t"\};/);
   assert.match(h, /HaSensor klima_p\{"klima_p"\};/);
-  assert.match(h, /ha\.klima_h\.setName\("Stall Feuchte"\);/);
+  assert.match(h, /ha\.klima_h\.setName\("Stall Feuchte"\);/, 'Gerätesprache Deutsch (Tests: lang-de.ts)');
+  setBackgroundLang('en');
+  try {
+    assert.match(ioHeader(def, items, { withLib: true, ha: true, family: 'rp2350' }), /ha\.klima_h\.setName\("Stall Humidity"\);/, 'Gerätesprache Englisch');
+  } finally {
+    setBackgroundLang('de');
+  }
   assert.match(h, /KLIMA\.attachP\(ha\.klima_p\);/);
   assert.match(h, /HaSensor vorlauf\{"vorlauf"\};/, 'ein Wert: Schlüssel ohne Endung');
   assert.match(h, /KLIMA\.setOffset\(-0\.5f\);/);

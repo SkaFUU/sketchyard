@@ -178,7 +178,7 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   // Fester Hash über alles, was die Firmware bestimmt – gleiche Quellen = gleiche Kennung, kein Neubau.
   if (libs.some((l) => /^local: Sketchyard@/.test(l.label))) extra.SY_FW_ID = await firmwareId(sketch, [def.board.core, fqbnFull(def), io.header, JSON.stringify(defines), JSON.stringify(extra), ...libs.map((l) => l.line)]);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
-  await writeIfChanged(path.join(sketch, 'sketchyard_io.h'), io.header || '// Keine Pin-Tabelle\n#pragma once\n');
+  await writeIfChanged(path.join(sketch, 'sketchyard_io.h'), io.header || '// No pin table\n#pragma once\n');
   await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }, !!io.header));
   return { sketch, buildPath: path.join(stageRoot(def.name), 'cache'), libs };
 }

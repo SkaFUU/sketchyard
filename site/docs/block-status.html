@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block status – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/block-status.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-status.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-status.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/block-status.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" aria-current="page" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Block status</h1>
+<p>The device reports what it is doing – in the app and as diagnostic entities in Home Assistant. Once a minute and on request, over MQTT (<code>sketchyard/&lt;device&gt;/dev/state</code>).</p>
+<p>Device panel → tab <strong>Blocks</strong> → <em>Status</em>. New devices get it switched on. Needs the broker (<em>Settings → MQTT for devices</em>).</p>
+<h2 id="in-home-assistant">In Home Assistant</h2>
+<p>The app creates the entities on the device in Home Assistant (names follow the device language, <em>Settings → Language</em>):</p>
+<div class="tablewrap"><table><tr><th>Entity</th><th>Content</th></tr><tr><td>Version (running)</td><td><code>FW_VERSION</code> of the running firmware</td></tr><tr><td>Uptime</td><td>seconds since the start</td></tr><tr><td>IP address</td><td></td></tr><tr><td>Last restart</td><td>reason and – after a watchdog reset – the last <code>SY_MARK</code></td></tr><tr><td>Safe mode</td><td>problem sensor, on in <a href="block-ota.html">safe mode</a></td></tr><tr><td>WiFi signal, WiFi signal (%), WiFi reconnects</td><td>WiFi devices only</td></tr><tr><td>Chip temperature</td><td>chips that can measure it (ESP32-C3/S2/S3/C6, RP2040/RP2350 – not ESP8266 and classic ESP32)</td></tr><tr><td>Free RAM</td><td></td></tr><tr><td>Restart</td><td>button (not on protected devices)</td></tr></table></div>
+<p>Independent of this block every device has <strong>Online</strong>, <strong>Firmware</strong> (update entity) and <strong>Build</strong> – they come from the app.</p>
+<h2 id="in-the-app">In the app</h2>
+<p>The overview and the workspace show online state, version, uptime and the last restart. <strong>Restart</strong> and <strong>Start normally</strong> (leave safe mode) are sent over MQTT – they need a block with a broker connection (status, logs or ha).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

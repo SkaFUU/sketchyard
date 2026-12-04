@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPS-Bausteine – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/plc.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/plc.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/plc.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/plc.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html" aria-current="page">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>SPS-Bausteine</h1>
+<p>Zeitglieder, Flanken und Speicher wie in IEC 61131-3 – nicht blockierend, auf jedem Board, auch ohne die übrigen Bausteine. In <code>Sketchyard.h</code> schon enthalten; einzeln: <code>#include &lt;SketchyardPLC.h&gt;</code>. Namensraum <code>plc::</code>.</p>
+<p>Jeden Baustein <strong>einmal pro <code>loop()</code>-Durchlauf</strong> aufrufen. Zeiten in Millisekunden; der <code>millis()</code>-Überlauf nach 49 Tagen ist berücksichtigt.</p>
+<div class="tablewrap"><table><tr><th>Baustein</th><th>Verhalten</th></tr><tr><td><code>plc::TON</code></td><td>Einschaltverzögerung: <code>Q</code> wird true, wenn <code>IN</code> ununterbrochen <code>PT</code> lang true war. <code>ET</code> = abgelaufene Zeit</td></tr><tr><td><code>plc::TOF</code></td><td>Ausschaltverzögerung: <code>Q</code> folgt <code>IN</code> sofort auf true und fällt erst <code>PT</code> nach dem Abschalten von <code>IN</code></td></tr><tr><td><code>plc::TP</code></td><td>Impuls: steigende Flanke an <code>IN</code> → <code>Q</code> genau <code>PT</code> lang true (nicht nachtriggerbar)</td></tr><tr><td><code>plc::R_TRIG</code></td><td>steigende Flanke: <code>Q</code> einen Aufruf lang true, wenn <code>CLK</code> von false auf true wechselt</td></tr><tr><td><code>plc::F_TRIG</code></td><td>fallende Flanke: <code>Q</code> einen Aufruf lang true, wenn <code>CLK</code> von true auf false wechselt</td></tr><tr><td><code>plc::SR</code></td><td>Speicher, Setzen dominant: <code>Q1 = S1 oder (Q1 und nicht R)</code></td></tr><tr><td><code>plc::RS</code></td><td>Speicher, Rücksetzen dominant: <code>Q1 = nicht R1 und (S oder Q1)</code></td></tr></table></div>
+<h2 id="beispiel-pumpe-mit-trockenlaufschutz">Beispiel: Pumpe mit Trockenlaufschutz</h2>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+const uint8_t REQUEST = 5, FLOW = 6, PUMP = 4;
+plc::TON noFlow;    // flow missing for 10 s → fault
+plc::SR fault;      // stays until acknowledged
+plc::R_TRIG ackEdge, faultEdge;
+
+void setup() {
+  node.begin();
+  pinMode(REQUEST, INPUT_PULLUP);
+  pinMode(FLOW, INPUT_PULLUP);
+  pinMode(PUMP, OUTPUT);
+}
+
+void loop() {
+  node.loop();
+  bool request = digitalRead(REQUEST) == LOW;
+  bool flow = digitalRead(FLOW) == LOW;
+  static bool pump = false;
+  bool ack = ackEdge(!request);                       // releasing the request acknowledges
+  fault(noFlow(pump &amp;&amp; !flow, 10000), ack);
+  pump = request &amp;&amp; !fault.Q1;
+  digitalWrite(PUMP, pump);
+  if (faultEdge(fault.Q1)) node.log(SyLevel::Error, "Pump: no flow – release the request to acknowledge");
+}</code></pre>
+<p>Mit der <a href="components.html">Pin-Tabelle</a> bringen Eingänge die Flanken schon mit (<code>io.X.rose()</code>, <code>io.X.fell()</code>) und Ausgänge Verriegelung und Laufzeitbegrenzung – oft braucht es keinen eigenen Baustein. Das Beispiel <em>Schrittkette</em> (<em>+ Gerät → Aus Beispiel</em>) zeigt eine Bewässerung als Schrittkette.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

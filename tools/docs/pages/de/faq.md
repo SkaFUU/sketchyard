@@ -1,0 +1,57 @@
+# FAQ
+
+## Warum nicht einfach ESPHome?
+
+ESPHome ist hervorragend, wenn ein Gerät aus Komponenten besteht, die ESPHome schon hat – dann nimm ESPHome. Wird die Logik länger (eine Schrittkette, ein Rollladen mit Laufzeit und Verriegelung, ein eigenes Protokoll), schreibt man am Ende C++ in YAML-Lambdas. Sketchyard fängt von der anderen Seite an: Der Sketch gehört dir, normales Arduino-C++, und die Bibliothek bringt mit, was ESPHome einem schenkt – Netzwerk, OTA, Safe-Mode, Status, Logs, Entitäten. Du kannst jede Arduino-Bibliothek nutzen und den Code jederzeit in die Arduino-IDE oder PlatformIO mitnehmen.
+
+## Warum MQTT und keine native API?
+
+Die MQTT-Discovery von Home Assistant ist eine dokumentierte, stabile Schnittstelle. Sie geht mit jedem Board (sogar einem Arduino Mega mit Ethernet-Shield), braucht keine eigene Integration in Home Assistant, und andere Werkzeuge können dieselben Daten lesen. Der Preis ist ein Broker: in Home Assistant die App **Mosquitto broker** plus die MQTT-Integration – siehe [Erste Schritte](getting-started.html#broker). Sketchyard findet den Broker selbst; Geräte melden sich mit einem eigenen Benutzer an.
+
+## Ändert Sketchyard meinen Code?
+
+Nein. Erzeugte Dateien (`sketchyard_config.h`, `sketchyard_io.h`) liegen im Build-Ordner. Helfer wie **+ Modul** zeigen die Änderung zuerst und schreiben erst auf Klick.
+
+## Kann ich vorhandene Sketche und Bibliotheken nutzen?
+
+Ja. Jede Bibliothek aus dem Arduino-Bibliotheksverwalter, als ZIP oder aus Git, in fester Version je Gerät. Vorhandene Sketche werden unter *Projekte* importiert; die Bausteine sind freiwillig.
+
+## Geht das ohne Home Assistant?
+
+Ja, als lokale Web-App (Node.js 22 oder neuer) unter Windows oder Linux – siehe [README](https://github.com/SkaFUU/sketchyard#readme). Für Entitäten braucht es trotzdem einen MQTT-Broker.
+
+## Welche Browser können per USB flashen?
+
+Chrome, Edge und ein aktueller Firefox (Web Serial), über HTTPS oder localhost – auch im Home-Assistant-Fenster. Safari kann es nicht: die Firmware-Datei herunterladen (Reiter **Firmware**) und mit einem anderen Werkzeug flashen.
+
+## Der Browser zeigt mein Board nicht an
+
+- Ein USB-**Daten**kabel nehmen – viele Kabel laden nur.
+- Windows: Boards mit CH340- oder CP210x-Chip brauchen den Treiber des Chip-Herstellers.
+- ESP32 ohne Auto-Reset: *BOOT* halten, *RESET* drücken, *BOOT* loslassen, dann flashen.
+- Pico: beim Anstecken *BOOTSEL* halten.
+- Ein anderes Programm (serieller Monitor der Arduino-IDE, ein anderer Tab) hält die Schnittstelle vielleicht fest.
+
+## Mein Sensor zeigt „nicht verfügbar“
+
+Der Sensor hat dreimal hintereinander nicht geantwortet. Verdrahtung und Pull-up prüfen (DS18B20: 4,7 kΩ von DATA nach 3,3 V), den Pin in der Pin-Tabelle und – bei I2C – die Adresse (ein I2C-Scanner-Sketch hilft). Sobald er wieder antwortet, kommt der Wert von selbst zurück.
+
+## Das Gerät ist nach dem Flashen offline
+
+30 s warten ([OTA-Fenster](block-ota.html)). Taucht es dann nicht auf: **Log → Gerät live** öffnen, oder USB anstecken und die serielle Ausgabe ansehen (115200 Baud). Falsche WLAN-Daten? *WLAN über USB einrichten* oder den *WLAN-Notfall-Hotspot* einschalten ([network](block-network.html)).
+
+## Kann ich Geräte gefahrlos flashen, die echte Lasten schalten?
+
+Als **geschützt** markieren: Flashen braucht dann den in der App eingetippten Gerätenamen, und Home Assistant bietet kein *Installieren*. Während OTA und im Safe-Mode gehen alle Ausgänge der Pin-Tabelle in den Ruhepegel. Ein Flashen startet das Board trotzdem neu – Updates dann planen, wenn ein Neustart unkritisch ist. Ausgänge, die beim Hochfahren nicht einschalten dürfen, brauchen einen Widerstand in ihren Ruhepegel (die Firmware steuert die Pins erst ab `node.begin()`).
+
+## Wie viel Speicherplatz braucht es?
+
+Es werden nur die Teile der Toolchain geladen, die deine Boards brauchen (z. B. klassischer ESP32: etwa 1,7 GB statt 7 GB). Sie sind von Home-Assistant-Backups ausgenommen und werden bei Bedarf neu geladen.
+
+## Welche Boards?
+
+ESP32 (klassisch, C3, S3 …), ESP8266, Raspberry Pi Pico W / Pico 2 W und RP2040/RP2350-Boards mit W5500-Ethernet bekommen alle Bausteine. Ein Arduino Mega mit Ethernet-Shield bekommt Entitäten ([wie](migrate-arduinoha.html#mega)). Jedes andere Board, das arduino-cli kennt, lässt sich bauen und per USB flashen.
+
+## Wo melde ich einen Fehler oder stelle eine Frage?
+
+[GitHub-Issues](https://github.com/SkaFUU/sketchyard/issues). Sicherheitsprobleme bitte vertraulich: [Security Advisory](https://github.com/SkaFUU/sketchyard/security/advisories/new).

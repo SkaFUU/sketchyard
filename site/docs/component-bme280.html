@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BME280 – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/component-bme280.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-bme280.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-bme280.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/component-bme280.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html" aria-current="page">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>BME280</h1>
+<p class="lead">Temperature, humidity and air pressure on the I2C bus</p>
+<h2 id="wiring">Wiring</h2>
+<p>BME280 (temperature, humidity, pressure) on the I2C bus. Address 0x76 (SDO to GND) or 0x77.</p>
+<h2 id="pin-table">In the pin table</h2>
+<p>Device panel → tab <strong>I/O</strong> → <strong>+ Row</strong>: name, pin, type and the <strong>HA</strong> checkbox. Everything else is under <strong>Options</strong>. The app only offers pins that can do this type and warns about boot pins and conflicts.</p>
+<h3 id="options">Options</h3>
+<div class="tablewrap"><table><tr><th>Field in the app</th><th>Key in the device file</th><th>Default</th><th>Example</th></tr>
+<tr><td>Display name</td><td><code>label</code></td><td>like name</td><td><code>Weather</code></td></tr>
+<tr><td>I2C address</td><td><code>address</code></td><td><code>0x76</code></td><td><code>0x76</code></td></tr>
+<tr><td>Correction °C</td><td><code>offset</code></td><td><code>0</code></td><td></td></tr>
+<tr><td>Measure every ms</td><td><code>interval_ms</code></td><td><code>10000</code></td><td></td></tr>
+<tr><td>Decimals</td><td><code>precision</code></td><td><code>1</code></td><td></td></tr>
+<tr><td>Icon (mdi:…)</td><td><code>icon</code></td><td>–</td><td></td></tr>
+</table></div>
+<div class="callout"><p>Several I2C sensors share the same SDA/SCL pins – one row each, different addresses. The app checks for address conflicts.</p></div>
+<h2 id="code">In your code</h2>
+<p>The row becomes an object <code>io.WEATHER</code> and a constant <code>WEATHER</code> (the GPIO number). The calls also appear in the editor palette (tab I/O next to the files).</p>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr>
+<tr><td><code>io.WEATHER.temperature()</code></td><td>temperature °C</td></tr>
+<tr><td><code>io.WEATHER.humidity()</code></td><td>humidity %</td></tr>
+<tr><td><code>io.WEATHER.pressure()</code></td><td>air pressure hPa</td></tr>
+<tr><td><code>io.WEATHER.ok()</code></td><td>reading valid?</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>With the <strong>HA</strong> checkbox (and the block <a href="block-ha.html">ha</a> switched on) Sketchyard creates these entities on the device – no code needed:</p>
+<div class="tablewrap"><table><tr><th>Entity</th><th>Name</th><th>Key (part of the unique_id)</th></tr>
+<tr><td><code>sensor</code> – sensor – measured value</td><td>Weather Temperature</td><td><code>weather_t</code></td></tr>
+<tr><td><code>sensor</code> – sensor – measured value</td><td>Weather Humidity</td><td><code>weather_h</code></td></tr>
+<tr><td><code>sensor</code> – sensor – measured value</td><td>Weather Pressure</td><td><code>weather_p</code></td></tr>
+</table></div>
+<h2 id="example">Example</h2>
+<p>The row in the device file (pins for an ESP32-C3 – the app fills in the pins of your board):</p>
+<pre><code class="lang-yaml">io:
+  - name: WEATHER
+    pin: 6
+    pin2: 7
+    type: bme280
+    address: 118
+    label: Weather
+    ha: true
+</code></pre>
+<p>A complete sketch using it:</p>
+<pre><code class="lang-cpp">// BME280 WEATHER from the pin table: temperature, humidity and air pressure in Home Assistant.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  static bool falling = false;
+  static float ref = NAN;
+  static uint32_t last = 0;
+  if (io.WEATHER.ok() &amp;&amp; millis() - last &gt;= 3600000UL) {  // once an hour
+    last = millis();
+    falling = !isnan(ref) &amp;&amp; io.WEATHER.pressure() &lt; ref - 1.5;
+    ref = io.WEATHER.pressure();
+    if (falling) node.log(SyLevel::Info, "Pressure falling: %.1f hPa", ref);
+  }
+}
+</code></pre>
+<h2 id="libraries">Libraries</h2>
+<p>Saving the pin table adds them to the device in a fixed version (tab Libraries):</p>
+<ul><li><code>Adafruit BME280 Library@2.3.0</code></li><li><code>Adafruit Unified Sensor@1.1.15</code></li><li><code>Adafruit BusIO@1.17.4</code></li></ul>
+<details class="gen"><summary>What Sketchyard generates</summary><p><code>sketchyard_io.h</code> is created at every build from the pin table and included by <code>sketchyard_config.h</code>. You never edit it – it is shown here so nothing is hidden.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+#include &lt;SketchyardBME280.h&gt;
+
+static constexpr uint8_t WEATHER =  6;  // BME280 SDA (SCL 7) – Weather
+
+struct SyIoTable : SyIoControl {
+  SyBME280 WEATHER{Wire, 6, 7, 0x76, 10000};
+#if SY_HA
+  struct {
+    HaSensor weather_t{"weather_t"};
+    HaSensor weather_h{"weather_h"};
+    HaSensor weather_p{"weather_p"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.weather_t.setName("Weather Temperature");
+    WEATHER.attachT(ha.weather_t);
+    ha.weather_h.setName("Weather Humidity");
+    WEATHER.attachH(ha.weather_h);
+    ha.weather_p.setName("Weather Pressure");
+    WEATHER.attachP(ha.weather_p);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">This page is generated from the Sketchyard sources (app texts, pin table generator, device library).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

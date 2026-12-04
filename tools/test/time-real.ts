@@ -98,6 +98,8 @@ async function setup() {
     .replace(/^(sketchyard:\r?\n  version: ).*$/m, '$10.6.0')
     .replace(/^  FW_VERSION: .*$/m, `  FW_VERSION: tm-${OHNE_NTP ? 'ohne-ntp' : 'ntp'}`)
     .replace(/^  LED_PIN: .*\r?\n/m, '')
+    // Quelle hat time evtl. schon (time: true oder Block) → ersetzen statt doppelt anhängen
+    .replace(/^  time:.*\r?\n(    .*\r?\n)*/m, '')
     .replace(/^  ha: true\r?$/m, `  ha: true\n  ${time.trimEnd().replace(/\n/g, '\n  ')}`);
   await api('PUT', `api/devices/${NAME}`, { yaml: y });
   const now = (await api<{ yaml: string }>('GET', `api/devices/${NAME}`)).yaml;

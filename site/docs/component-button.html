@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Button – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/component-button.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-button.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-button.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/component-button.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html" aria-current="page">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Button <small>button</small></h1>
+<p class="lead">Button: short, double, long – in HA as a button event</p>
+<h2 id="wiring">Wiring</h2>
+<p>Push button between the pin and GND. The internal pull-up is on by default; no resistor needed. Long cables (more than a few metres) pick up interference – then add an external 4.7 kΩ pull-up to 3.3 V and a 100 nF capacitor to GND.</p>
+<h2 id="pin-table">In the pin table</h2>
+<p>Device panel → tab <strong>I/O</strong> → <strong>+ Row</strong>: name, pin, type and the <strong>HA</strong> checkbox. Everything else is under <strong>Options</strong>. The app only offers pins that can do this type and warns about boot pins and conflicts.</p>
+<h3 id="options">Options</h3>
+<div class="tablewrap"><table><tr><th>Field in the app</th><th>Key in the device file</th><th>Default</th><th>Example</th></tr>
+<tr><td>Display name</td><td><code>label</code></td><td>like name</td><td><code>Button</code></td></tr>
+<tr><td>Pull resistor</td><td><code>pull</code></td><td>Pull-up (contact to GND)</td><td></td></tr>
+<tr><td>“on” at LOW</td><td><code>invert</code></td><td>true (false with pull-down)</td><td></td></tr>
+<tr><td>Debounce ms</td><td><code>debounce_ms</code></td><td><code>30</code></td><td></td></tr>
+<tr><td>long from ms</td><td><code>long_ms</code></td><td><code>500</code></td><td></td></tr>
+<tr><td>Double-click window ms</td><td><code>multi_ms</code></td><td><code>400</code></td><td></td></tr>
+<tr><td>Icon (mdi:…)</td><td><code>icon</code></td><td>–</td><td></td></tr>
+</table></div>
+<div class="callout"><p>In Home Assistant the button is an <strong>event</strong> entity: automations trigger on <em>pressed</em>, <em>double press</em>, <em>held</em> and <em>released after hold</em> – without any code.</p></div>
+<h2 id="code">In your code</h2>
+<p>The row becomes an object <code>io.BUTTON</code> and a constant <code>BUTTON</code> (the GPIO number). The calls also appear in the editor palette (tab I/O next to the files).</p>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr>
+<tr><td><code>io.BUTTON.clicked()</code></td><td>pressed briefly</td></tr>
+<tr><td><code>io.BUTTON.doubleClicked()</code></td><td>pressed twice</td></tr>
+<tr><td><code>io.BUTTON.longPressed()</code></td><td>pressed long (once)</td></tr>
+<tr><td><code>io.BUTTON.isLong()</code></td><td>is being held long</td></tr>
+<tr><td><code>io.BUTTON.isOn()</code></td><td>is on?</td></tr>
+<tr><td><code>io.BUTTON.rose()</code></td><td>just switched on (edge)</td></tr>
+<tr><td><code>io.BUTTON.fell()</code></td><td>just switched off (edge)</td></tr>
+<tr><td><code>io.BUTTON.stateTime()</code></td><td>ms in the current state</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>With the <strong>HA</strong> checkbox (and the block <a href="block-ha.html">ha</a> switched on) Sketchyard creates these entities on the device – no code needed:</p>
+<div class="tablewrap"><table><tr><th>Entity</th><th>Name</th><th>Key (part of the unique_id)</th></tr>
+<tr><td><code>event</code> – event – pressed, double press, held, released</td><td>Button</td><td><code>button</code></td></tr>
+</table></div>
+<h2 id="example">Example</h2>
+<p>The row in the device file (pins for an ESP32-C3 – the app fills in the pins of your board):</p>
+<pre><code class="lang-yaml">io:
+  - name: BUTTON
+    pin: 5
+    type: button
+    label: Button
+    ha: true
+</code></pre>
+<p>A complete sketch using it:</p>
+<pre><code class="lang-cpp">// Button BUTTON from the pin table: short, double and long press – also as events in Home Assistant.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  if (io.BUTTON.clicked()) node.log(SyLevel::Info, "Short press");
+  if (io.BUTTON.doubleClicked()) node.log(SyLevel::Info, "Double press");
+  if (io.BUTTON.longPressed()) node.log(SyLevel::Info, "Long press");
+}
+</code></pre>
+<details class="gen"><summary>What Sketchyard generates</summary><p><code>sketchyard_io.h</code> is created at every build from the pin table and included by <code>sketchyard_config.h</code>. You never edit it – it is shown here so nothing is hidden.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+
+static constexpr uint8_t BUTTON =  5;  // Taster – Button
+
+struct SyIoTable : SyIoControl {
+  SyButton BUTTON{5, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaButtonEvent button{"button"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.button.setName("Button");
+    BUTTON.attach(ha.button);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">This page is generated from the Sketchyard sources (app texts, pin table generator, device library).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

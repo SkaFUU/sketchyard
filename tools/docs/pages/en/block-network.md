@@ -1,0 +1,56 @@
+# Block network
+
+Connects the device to your network: **WiFi** on ESP32, ESP8266 and Pico W / Pico 2 W, **Ethernet** on RP2040/RP2350 boards with a WIZnet W5500, W5100S or an ENC28J60. DHCP, the device name as host name, reconnects by itself.
+
+Device panel → tab **Blocks** → *Network*. New devices get it switched on.
+
+## WiFi
+
+| Setting | Meaning | Default |
+|---|---|---|
+| *WiFi name (secret)*, *WiFi password (secret)* | secrets from *Settings → Secrets* | `wifi_ssid`, `wifi_password` |
+| *Set up WiFi via USB* | right after flashing in the browser: *Set up WiFi* sends name and password over the cable (Improv). The device listens for it during the first 30 s after a start, in safe mode and while it has no WiFi | on |
+| *WiFi emergency hotspot* | if the device cannot find its WiFi for some minutes, it opens the hotspot **`<device>-setup`** with a setup page – enter the new WiFi on your phone, no recompiling | off |
+| *Hotspot after (min without WiFi)* | 1–60 | 3 |
+| *Hotspot password (secret, at least 8 characters)* | an open hotspot is not possible – add e.g. `ap_password` | – |
+| *Transmit power (ESP32/ESP8266)* | less power helps boards with a poorly matched antenna (ESP32-C3 SuperMini: try 8.5 dBm) | maximum |
+
+WiFi entered via USB or the hotspot is stored on the device and tried **before** the compiled-in one. The *status* block reports whether a stored WiFi is in use (never its name or password); *delete stored WiFi* in the workspace goes back to the compiled-in one.
+
+Several access points with the same name (mesh, repeater): the device tries the strongest first, then the others.
+
+## Ethernet (Pico)
+
+| Setting | Meaning | Default |
+|---|---|---|
+| chip | W5500, W5100S or ENC28J60 | W5500 |
+| CS pin | chip select of the SPI bus | 17 (WIZnet W5500-EVB-Pico/-Pico2) |
+
+A fixed MAC address (keeps a DHCP reservation when you swap the board): device panel → tab **Parameters**, `SY_ETH_MAC` = `"02:00:00:00:00:01"`.
+
+## Without network for a long time
+
+After **60 s** without a link the device restarts (`restart_s` in the device file). With the hotspot on, this only applies after 30 minutes. The outputs of the pin table keep their state during reconnects; a restart sets them to their *After start* value.
+
+## In the device file
+
+```yaml
+sketchyard:
+  network:
+    type: wifi
+    ssid: !secret wifi_ssid
+    password: !secret wifi_password
+    improv: true
+    hotspot:
+      after_min: 3
+      password: !secret ap_password
+```
+
+## In code
+
+| Call | Meaning |
+|---|---|
+| `node.online()` | network up |
+| `node.ip()` | IP address (`IPAddress`) |
+
+The network starts inside `node.begin()`. Your code never has to wait for it – everything that needs the network (MQTT, Home Assistant, time) catches up by itself once it is there.

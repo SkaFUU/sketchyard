@@ -20,6 +20,10 @@ cd web && npx svelte-check --threshold error
 - UI and server texts are English in the code, German translations live in
   `web/src/lib/i18n/de.ts` and `server/src/i18n/de.ts`; `npx tsx tools/test/i18n-check.ts` finds
   missing keys.
+- Documentation: the pages in `site/docs` and `site/de/docs` are generated. Edit
+  `tools/docs/pages/{en,de}/*.md` (component pages: `tools/docs/components.ts`), then run
+  `npx tsx tools/docs/build.ts`. `npx tsx tools/test/docs-check.ts` checks content and links,
+  `--bauen` also builds every code example against a running instance.
 - Device library: keep `loop()` non-blocking and test on real hardware if you can; say which board
   you used.
 - Never commit passwords, tokens or home IP addresses (also not in screenshots or logs).

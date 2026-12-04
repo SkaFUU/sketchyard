@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLC helpers – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/plc.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/plc.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/plc.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/plc.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html" aria-current="page">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>PLC helpers</h1>
+<p>Timers, edges and latches as in IEC 61131-3 – non-blocking, on every board, also without the other blocks. In <code>Sketchyard.h</code> already included; alone: <code>#include &lt;SketchyardPLC.h&gt;</code>. Namespace <code>plc::</code>.</p>
+<p>Call every helper <strong>once per <code>loop()</code> pass</strong>. Times in milliseconds; the <code>millis()</code> overflow after 49 days is handled.</p>
+<div class="tablewrap"><table><tr><th>Helper</th><th>Behaviour</th></tr><tr><td><code>plc::TON</code></td><td>on-delay: <code>Q</code> becomes true when <code>IN</code> has been true for <code>PT</code> without interruption. <code>ET</code> = elapsed time</td></tr><tr><td><code>plc::TOF</code></td><td>off-delay: <code>Q</code> follows <code>IN</code> to true at once and falls <code>PT</code> after <code>IN</code> went false</td></tr><tr><td><code>plc::TP</code></td><td>pulse: rising edge at <code>IN</code> → <code>Q</code> true for exactly <code>PT</code> (not retriggerable)</td></tr><tr><td><code>plc::R_TRIG</code></td><td>rising edge: <code>Q</code> true for one call when <code>CLK</code> goes false → true</td></tr><tr><td><code>plc::F_TRIG</code></td><td>falling edge: <code>Q</code> true for one call when <code>CLK</code> goes true → false</td></tr><tr><td><code>plc::SR</code></td><td>latch, set dominant: <code>Q1 = S1 or (Q1 and not R)</code></td></tr><tr><td><code>plc::RS</code></td><td>latch, reset dominant: <code>Q1 = not R1 and (S or Q1)</code></td></tr></table></div>
+<h2 id="example-pump-with-dry-run-protection">Example: pump with dry-run protection</h2>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+const uint8_t REQUEST = 5, FLOW = 6, PUMP = 4;
+plc::TON noFlow;    // flow missing for 10 s → fault
+plc::SR fault;      // stays until acknowledged
+plc::R_TRIG ackEdge, faultEdge;
+
+void setup() {
+  node.begin();
+  pinMode(REQUEST, INPUT_PULLUP);
+  pinMode(FLOW, INPUT_PULLUP);
+  pinMode(PUMP, OUTPUT);
+}
+
+void loop() {
+  node.loop();
+  bool request = digitalRead(REQUEST) == LOW;
+  bool flow = digitalRead(FLOW) == LOW;
+  static bool pump = false;
+  bool ack = ackEdge(!request);                       // releasing the request acknowledges
+  fault(noFlow(pump &amp;&amp; !flow, 10000), ack);
+  pump = request &amp;&amp; !fault.Q1;
+  digitalWrite(PUMP, pump);
+  if (faultEdge(fault.Q1)) node.log(SyLevel::Error, "Pump: no flow – release the request to acknowledge");
+}</code></pre>
+<p>With the <a href="components.html">pin table</a>, inputs already bring edges (<code>io.X.rose()</code>, <code>io.X.fell()</code>) and outputs bring interlock and run time limit – often no extra helper is needed. The example <em>Step sequence</em> (<em>+ Device → From example</em>) shows an irrigation as a step chain.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

@@ -34,7 +34,7 @@
     const v = await ask({ title: t('Change secret “{key}”', { key }), input: { label: t('New value (leave empty = unchanged)'), value: '' }, ok: t('Save') });
     if (v === null) return;
     if (v === '') return toast(t('Nothing changed'));
-    if (await tryDo(() => put('api/secrets/entry', { key, value: v }), 'Gespeichert')) await loadSecrets();
+    if (await tryDo(() => put('api/secrets/entry', { key, value: v }), t('Saved'))) await loadSecrets();
   }
   async function addSecret() {
     const key = await askText(t('New secret'), t('Name (letters, digits, _)'), '', t('Device definitions and parameters use it by its name, e.g. wifi_password.'));
@@ -42,7 +42,7 @@
     if (entries.some((e) => e.key === key)) return toast(t('“{key}” already exists', { key }), true);
     const v = await ask({ title: t('Value for “{key}”', { key }), input: { label: t('Value') }, ok: t('Save') });
     if (v === null) return;
-    if (await tryDo(() => put('api/secrets/entry', { key, value: v }), 'Gespeichert')) await loadSecrets();
+    if (await tryDo(() => put('api/secrets/entry', { key, value: v }), t('Saved'))) await loadSecrets();
   }
   async function removeSecret(key: string) {
     if (!(await confirmBox(t('Delete secret'), t('Delete “{key}”? Devices that use it can then no longer be built or flashed.', { key }), t('Delete'), true))) return;

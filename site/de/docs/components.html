@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Komponenten der Pin-Tabelle – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/components.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/components.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/components.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/components.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html" aria-current="page">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Komponenten der Pin-Tabelle</h1>
+<p class="lead">Die Pin-Tabelle (Geräte-Panel → Reiter <strong>E/A</strong>) listet die Eingänge, Ausgänge und Sensoren eines Geräts, wie die E/A-Liste einer SPS. Sketchyard legt die Objekte an, trägt die Bibliotheken ein und – mit dem Häkchen <strong>HA</strong> – die Home-Assistant-Entitäten. Dein Code nutzt nur <code>io.NAME</code>.</p>
+<div class="tablewrap"><table><tr><th>Art</th><th>Wofür</th><th>In Home Assistant</th></tr>
+<tr><td><a href="component-input.html">Eingang</a></td><td>Kontakt, Schalter, Sensor mit Schaltausgang – entprellt, mit Flanken</td><td><code>binary_sensor</code></td></tr>
+<tr><td><a href="component-button.html">Taster</a></td><td>Taster: kurz, doppelt, lang – in HA als Tastenereignis</td><td><code>event</code></td></tr>
+<tr><td><a href="component-output.html">Ausgang</a></td><td>Schaltausgang (LED, Ventil, Schütz)</td><td><code>switch</code></td></tr>
+<tr><td><a href="component-relay.html">Relais</a></td><td>Relais – in HA als Schalter, mit Verriegelung und Laufzeitgrenze</td><td><code>switch</code></td></tr>
+<tr><td><a href="component-pwm.html">PWM</a></td><td>Dimmer, Lüfter, Ventil 0–100 %</td><td><code>light</code></td></tr>
+<tr><td><a href="component-analog.html">Analog</a></td><td>Messwert mit Skalierung und Filter</td><td><code>sensor</code></td></tr>
+<tr><td><a href="component-pulse.html">Impuls</a></td><td>Impulszähler (S0-Stromzähler, Wasserzähler) – Stand bleibt über Neustart, OTA und Stromausfall</td><td><code>sensor</code></td></tr>
+<tr><td><a href="component-ds18b20.html">DS18B20</a></td><td>Temperaturfühler am 1-Wire-Bus (wasserdicht, für Vorlauf/Rücklauf, Speicher)</td><td><code>sensor</code></td></tr>
+<tr><td><a href="component-dht22.html">DHT22</a></td><td>Temperatur und Luftfeuchte, ein Daten-Pin</td><td><code>sensor</code></td></tr>
+<tr><td><a href="component-bme280.html">BME280</a></td><td>Temperatur, Luftfeuchte und Luftdruck am I2C-Bus</td><td><code>sensor</code></td></tr>
+<tr><td><a href="component-bmp280.html">BMP280</a></td><td>Temperatur und Luftdruck am I2C-Bus</td><td><code>sensor</code></td></tr>
+<tr><td><a href="component-sht3x.html">SHT3x</a></td><td>Temperatur und Luftfeuchte am I2C-Bus (genauer als DHT22)</td><td><code>sensor</code></td></tr>
+</table></div>
+<div class="callout"><p>Vor node.begin() (Bootloader, Start des Chips) steuert die Firmware die Pins noch nicht. Ausgänge, die dabei nicht anziehen dürfen, mit einem Widerstand auf den Ruhepegel ziehen (aktiv LOW → Pull-up, aktiv HIGH → Pull-down).</p></div>
+<p class="muted small">Diese Seite ist aus den Quellen von Sketchyard erzeugt (Texte der App, Generator der Pin-Tabelle, Geräte-Bibliothek).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

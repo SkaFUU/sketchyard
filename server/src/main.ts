@@ -392,7 +392,7 @@ app.put<{
   if (n) {
     next.network =
       n.type === 'wifi'
-        ? { type: 'wifi', ...(b.network ? { ssid: ref(b.network.ssid as SecretRef, 'WLAN-Name'), password: ref(b.network.password as SecretRef, 'WLAN-Passwort') } : { ssid: n.ssid, password: n.password }) }
+        ? { type: 'wifi', ...(b.network ? { ssid: ref(b.network.ssid as SecretRef, tr('WiFi name')), password: ref(b.network.password as SecretRef, tr('WiFi password')) } : { ssid: n.ssid, password: n.password }) }
         : { type: 'ethernet', chip: (n.chip as 'w5500') ?? 'w5500', cs: n.cs ?? 17 };
     if (n.restart_s !== undefined && n.restart_s !== null) next.network.restart_s = Number(n.restart_s);
     if (next.network.type === 'wifi') {
@@ -408,7 +408,7 @@ app.put<{
       if (hs) {
         const after = Number(hs.after_min ?? 3);
         if (!Number.isFinite(after) || after < 1 || after > 60) throw new UserError(tr('Hotspot after 1 to 60 minutes without WiFi'));
-        const pw = b.network ? ref(hs.password as SecretRef, 'Hotspot-Passwort') : (hs.password as store.Secret | undefined);
+        const pw = b.network ? ref(hs.password as SecretRef, tr('Hotspot password')) : (hs.password as store.Secret | undefined);
         if (!pw) throw new UserError(tr('The hotspot needs a password from secrets.yaml (e.g. ap_password, at least 8 characters)'));
         const len = String(secrets[pw.name] ?? '').length;
         if (len < 8 || len > 63) throw new UserError(tr('Hotspot password “{name}” must have 8 to 63 characters', { name: pw.name }));

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block ota – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/block-ota.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-ota.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-ota.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/block-ota.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" aria-current="page" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Block ota</h1>
+<p>Updates over the network – and the safety net that keeps a device reachable when new firmware misbehaves.</p>
+<p>Device panel → tab <strong>Blocks</strong> → <em>OTA + safe mode</em>. New devices get it switched on.</p>
+<h2 id="what-happens-at-every-start">What happens at every start</h2>
+<ol class="steps"><li><code>node.begin()</code> sets all outputs of the pin table to their idle level.</li><li><strong>OTA window:</strong> for the first <strong>30 s</strong> only network and OTA run – your <code>setup()</code> code after <code>node.begin()</code> has not started yet. So you can flash a fix even if your own code hangs right at the start.</li><li>Then your code runs.</li></ol>
+<div class="tablewrap"><table><tr><th>Setting</th><th>Meaning</th><th>Default</th></tr><tr><td><code>window_s</code></td><td>length of the OTA window in seconds</td><td>30</td></tr><tr><td><code>watchdog_s</code></td><td>restart when <code>loop()</code> does not come back for this long</td><td>8</td></tr><tr><td><code>safe_boots</code></td><td>failed starts in a row until safe mode</td><td>3</td></tr></table></div>
+<p>A start counts as <strong>failed</strong> until the device has run for 60 s with network. After <code>safe_boots</code> failed starts it stays in <strong>safe mode</strong>: your code does not run, all outputs stay at their idle level; network, status and OTA work. Flash a fixed version – or click <strong>Start normally</strong> in the workspace to try again.</p>
+<p><strong>ESP32:</strong> if new firmware crashes before it has been up with network for 60 s, the bootloader starts the previous firmware again (rollback).</p>
+<h2 id="flashing">Flashing</h2>
+<ul><li>In the app: <strong>Build</strong>, then <strong>Flash</strong>. Address and password: device panel → tab <strong>Definition</strong> → OTA (<code>&lt;device&gt;.local</code> works on most networks).</li><li>From Home Assistant: the <strong>Firmware</strong> entity offers <em>Install</em> when the last build is newer than the running version – same checks as in the app.</li><li><strong>Protected</strong> devices (shutters, heating …): flashing only in the app after typing the device name; Home Assistant shows the version but offers no <em>Install</em>.</li></ul>
+<p>The OTA password comes from the device definition (<code>ota: password: !secret ota_password</code>); the sketch gets it automatically as <code>SKETCHYARD_OTA_PASSWORD</code>.</p>
+<p>During an update all outputs of the pin table go to their idle level and pulse counters are saved to flash. After the update the device restarts with the new firmware.</p>
+<h2 id="in-code">In code</h2>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr><tr><td><code>SY_MARK("filling")</code></td><td>remember a position – after a watchdog reset, <em>Last restart</em> shows it, e.g. <code>watchdog (filling)</code></td></tr><tr><td><code>node.feed()</code></td><td>feed the watchdog when something takes long once</td></tr><tr><td><code>node.safeMode()</code></td><td>true in safe mode (your code does not run then – useful only in modules shared with other sketches)</td></tr><tr><td><code>node.resetReason()</code>, <code>node.lastMark()</code></td><td>reason of the last restart and the last mark</td></tr></table></div>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

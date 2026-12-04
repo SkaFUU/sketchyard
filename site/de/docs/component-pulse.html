@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impuls – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/component-pulse.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-pulse.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-pulse.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/component-pulse.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html" aria-current="page">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Impuls <small>pulse</small></h1>
+<p class="lead">Impulszähler (S0-Stromzähler, Wasserzähler) – Stand bleibt über Neustart, OTA und Stromausfall</p>
+<h2 id="wiring">Anschluss</h2>
+<p>Zähler mit S0-Ausgang: S0+ an den Pin, S0− an GND (den Rest macht der interne Pull-up). Wasser- und Gaszähler mit Reedkontakt genauso. <em>Impulse je Einheit</em> steht auf dem Zähler, z. B. 1000 imp/kWh.</p>
+<h2 id="pin-table">In der Pin-Tabelle</h2>
+<p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
+<h3 id="options">Optionen</h3>
+<div class="tablewrap"><table><tr><th>Feld in der App</th><th>Schlüssel in der Gerätedatei</th><th>Standard</th><th>Beispiel</th></tr>
+<tr><td>Anzeigename</td><td><code>label</code></td><td>wie Name</td><td><code>Electricity</code></td></tr>
+<tr><td>Pull-Widerstand</td><td><code>pull</code></td><td>Pull-up (Kontakt gegen GND)</td><td></td></tr>
+<tr><td>„ein“ bei LOW</td><td><code>invert</code></td><td>true (false bei Pull-down)</td><td></td></tr>
+<tr><td>Impulse je Einheit</td><td><code>per_unit</code></td><td><code>1</code></td><td><code>1000</code></td></tr>
+<tr><td>Sperrzeit ms</td><td><code>lockout_ms</code></td><td><code>30</code></td><td><code>50</code></td></tr>
+<tr><td>Zählerstand behalten (Neustart, OTA, Stromausfall)</td><td><code>keep</code></td><td>true</td><td></td></tr>
+<tr><td>In den Flash alle … min (0 = nur vor OTA/Neustart)</td><td><code>save_min</code></td><td><code>10</code></td><td></td></tr>
+<tr><td>Einheit</td><td><code>unit</code></td><td>–</td><td><code>kWh</code></td></tr>
+<tr><td>Nachkommastellen</td><td><code>precision</code></td><td>–</td><td><code>3</code></td></tr>
+<tr><td>HA-Geräteklasse</td><td><code>device_class</code></td><td>–</td><td><code>energy</code></td></tr>
+<tr><td>Symbol (mdi:…)</td><td><code>icon</code></td><td>–</td><td></td></tr>
+</table></div>
+<div class="callout"><p>Der Zählerstand übersteht Neustart, OTA-Update und Stromausfall (Flash alle <em>save_min</em> Minuten und vor jedem Update). Mit Geräteklasse <code>energy</code> und Einheit <code>kWh</code> ist der Sensor direkt im Energie-Dashboard von Home Assistant nutzbar.</p></div>
+<h2 id="code">Im Code</h2>
+<p>Aus der Zeile wird ein Objekt <code>io.METER</code> und eine Konstante <code>METER</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
+<tr><td><code>io.METER.total()</code></td><td>Zählerstand in der Einheit</td></tr>
+<tr><td><code>io.METER.perHour()</code></td><td>Rate pro Stunde</td></tr>
+<tr><td><code>io.METER.count()</code></td><td>Impulse</td></tr>
+<tr><td><code>io.METER.setTotal(0);</code></td><td>Zählerstand setzen</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>Mit dem Häkchen <strong>HA</strong> (und eingeschaltetem Baustein <a href="block-ha.html">ha</a>) legt Sketchyard diese Entitäten am Gerät an – ohne Code:</p>
+<div class="tablewrap"><table><tr><th>Entität</th><th>Name</th><th>Schlüssel (Teil der unique_id)</th></tr>
+<tr><td><code>sensor</code> – Sensor – Messwert</td><td>Electricity</td><td><code>meter</code></td></tr>
+</table></div>
+<h2 id="example">Beispiel</h2>
+<p>Die Zeile in der Gerätedatei (Pins für einen ESP32-C3 – die App trägt die Pins deines Boards ein):</p>
+<pre><code class="lang-yaml">io:
+  - name: METER
+    pin: 3
+    type: pulse
+    per_unit: 1000
+    lockout_ms: 50
+    unit: kWh
+    precision: 3
+    label: Electricity
+    device_class: energy
+    ha: true
+</code></pre>
+<p>Ein vollständiger Sketch damit:</p>
+<pre><code class="lang-cpp">// Pulse counter METER from the pin table: S0 electricity meter, kWh in Home Assistant.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  static uint32_t last = 0;
+  if (millis() - last &gt;= 60000) {
+    last = millis();
+    // perHour(): rate from the time between the last pulses – kWh per hour = kW
+    node.log(SyLevel::Info, "%.3f kWh, %.0f W", io.METER.total(), io.METER.perHour() * 1000);
+  }
+}
+</code></pre>
+<details class="gen"><summary>Was Sketchyard erzeugt</summary><p><code>sketchyard_io.h</code> entsteht bei jedem Bauen aus der Pin-Tabelle und wird von <code>sketchyard_config.h</code> eingebunden. Du bearbeitest sie nie – sie steht hier, damit nichts versteckt ist.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+
+static constexpr uint8_t METER =  3;  // Impuls – Electricity
+
+struct SyIoTable : SyIoControl {
+  SyPulse METER{3, SyPull::Up, true, 50, 1000};
+#if SY_HA
+  struct {
+    HaSensor meter{"meter"};
+  } ha;
+#endif
+  SyIoTable() {
+    METER.setPrecision(3);
+    METER.setKeep("meter", 10);
+#if SY_HA
+    ha.meter.setName("Electricity");
+    ha.meter.setDeviceClass("energy");
+    ha.meter.setUnit("kWh");
+    ha.meter.setPrecision(3);
+    METER.attach(ha.meter);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">Diese Seite ist aus den Quellen von Sketchyard erzeugt (Texte der App, Generator der Pin-Tabelle, Geräte-Bibliothek).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

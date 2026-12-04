@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baustein time – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/block-time.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-time.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-time.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/block-time.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" aria-current="page" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Baustein time</h1>
+<p>Ortszeit per NTP, mit Sommer- und Winterzeit, dazu Sonnenauf- und -untergang für deinen Standort. Ohne Internet schickt die App die Zeit stattdessen jede Minute über MQTT.</p>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>Zeit</em>. Braucht den Baustein <em>network</em>.</p>
+<h2 id="einstellungen">Einstellungen</h2>
+<div class="tablewrap"><table><tr><th>Einstellung</th><th>Bedeutung</th><th>Standard</th></tr><tr><td><em>Zeitzone</em></td><td>als Name, z. B. <code>Europe/Vienna</code> – Sommerzeit inklusive</td><td>die Zeitzone der App</td></tr><tr><td>NTP-Server</td><td>bis zu zwei</td><td><code>pool.ntp.org</code></td></tr><tr><td><em>Breite</em>, Länge</td><td>für die Sonnenzeiten (optional) – <strong>Standort von Home Assistant übernehmen</strong> füllt sie aus</td><td>–</td></tr><tr><td><code>ha</code></td><td>Diagnose-Entitäten <em>Zeit gültig</em> und <em>Letzte Zeit-Synchronisation</em> (mit Baustein ha)</td><td>an</td></tr></table></div>
+<h2 id="im-code">Im Code</h2>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+const uint8_t LIGHT = 4;
+
+void setup() {
+  node.begin();
+  pinMode(LIGHT, OUTPUT);
+}
+
+void loop() {
+  node.loop();
+  if (!node.timeValid()) return;  // never switch on an unset clock
+  SyTime t = node.time();
+  sy::SunTimes s = node.sun();    // minutes after midnight, -1 = unknown
+  bool dark = s.set &gt;= 0 &amp;&amp; (t.dayMinute &gt;= s.set + 15 || t.dayMinute &lt; 6 * 60);
+  digitalWrite(LIGHT, dark);
+}</code></pre>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr><tr><td><code>node.timeValid()</code></td><td>die Uhr wurde seit dem Start gestellt (NTP oder MQTT) – vor Schalten nach Uhrzeit prüfen</td></tr><tr><td><code>node.time()</code></td><td><code>SyTime</code>: <code>year</code>, <code>month</code>, <code>day</code>, <code>hour</code>, <code>minute</code>, <code>second</code>, <code>weekday</code> (1 = Montag … 7 = Sonntag), <code>dayMinute</code> (0–1439), <code>epoch</code> (UTC), <code>utcOffset</code> (Minuten)</td></tr><tr><td><code>node.sun()</code></td><td><code>rise</code>, <code>noon</code>, <code>set</code> heute in Minuten nach Mitternacht (Ortszeit); -1 ohne Koordinaten oder bei Polartag/-nacht</td></tr><tr><td><code>node.timeSinceSync()</code></td><td>Sekunden seit der letzten Synchronisation</td></tr><tr><td><code>node.timeSource()</code></td><td><code>"ntp"</code>, <code>"mqtt"</code> oder <code>""</code></td></tr></table></div>
+<p>Das Beispiel <em>Zeitschaltuhr</em> (<em>+ Gerät → Aus Beispiel</em>) zeigt eine vollständige Rollladen- und Lichtsteuerung nach Sonnenzeiten.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

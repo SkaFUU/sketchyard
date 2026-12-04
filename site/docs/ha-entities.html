@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant entities – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/ha-entities.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/ha-entities.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/ha-entities.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/ha-entities.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html" aria-current="page">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Home Assistant entities</h1>
+<p>With the block <a href="block-ha.html">ha</a> every entity type of the MQTT discovery is one class. Pattern: declare it globally with a <strong>key</strong>, set it up in <code>setup()</code> after <code>node.begin()</code>, report values with <code>setState</code>/<code>setValue</code> – sent only when they change.</p>
+<pre><code class="lang-cpp">HaNumber setpoint("setpoint");                      // global, key a–z 0–9 _
+// setup():
+setpoint.setName("Setpoint");
+setpoint.setUnit("°C");
+setpoint.setMin(5); setpoint.setMax(30); setpoint.setStep(0.5);
+setpoint.setRestore(true);                            // last value from the broker after a restart
+setpoint.onCommand([](float v, HaNumber*) { target = v; });</code></pre>
+<h2 id="types">Types</h2>
+<div class="tablewrap"><table><tr><th>Class</th><th>In Home Assistant</th><th>Report</th><th>Command from Home Assistant</th></tr><tr><td><code>HaSensor</code></td><td>sensor (number or text)</td><td><code>setValue(21.5)</code>, <code>setValue("text")</code></td><td>–</td></tr><tr><td><code>HaBinarySensor</code></td><td>binary sensor</td><td><code>setState(true)</code></td><td>–</td></tr><tr><td><code>HaSwitch</code></td><td>switch</td><td><code>setState(on)</code></td><td><code>onCommand([](bool on, HaSwitch* s) {…})</code></td></tr><tr><td><code>HaButton</code></td><td>button</td><td>–</td><td><code>onCommand([](HaButton* b) {…})</code></td></tr><tr><td><code>HaNumber</code></td><td>number (box or slider)</td><td><code>setState(v)</code></td><td><code>onCommand([](float v, HaNumber* n) {…})</code></td></tr><tr><td><code>HaSelect</code></td><td>select</td><td><code>setState(index)</code></td><td><code>onCommand([](int8_t i, HaSelect* s) {…})</code></td></tr><tr><td><code>HaText</code></td><td>text input</td><td><code>setState("…")</code></td><td><code>onCommand([](const char* t, HaText* x) {…})</code></td></tr><tr><td><code>HaLight</code></td><td>light (on/off, brightness, colour temperature, RGB)</td><td><code>setState</code>, <code>setBrightness</code>, <code>setColorTemperature</code>, <code>setRGBColor</code></td><td><code>onStateCommand</code>, <code>onBrightnessCommand</code>, <code>onColorTemperatureCommand</code>, <code>onRGBColorCommand</code></td></tr><tr><td><code>HaCover</code></td><td>cover (shutter, gate, roof), optional position and tilt</td><td><code>setState(HaCover::Open…)</code>, <code>setPosition</code>, <code>setTilt</code></td><td><code>onCommand</code>, <code>onPositionCommand</code>, <code>onTiltCommand</code></td></tr><tr><td><code>HaFan</code></td><td>fan, optional speed and oscillation</td><td><code>setState</code>, <code>setSpeed</code>, <code>setOscillation</code></td><td><code>onStateCommand</code>, <code>onSpeedCommand</code>, <code>onOscillationCommand</code></td></tr><tr><td><code>HaClimate</code></td><td>climate (thermostat, heat pump)</td><td><code>setCurrentTemperature</code>, <code>setTargetTemperature</code>, <code>setMode("heat")</code>, <code>setAction("heating")</code></td><td><code>onTargetTemperatureCommand</code>, <code>onModeCommand</code>, <code>onFanModeCommand</code>, <code>onSwingModeCommand</code>, <code>onPowerCommand</code></td></tr><tr><td><code>HaLock</code></td><td>lock</td><td><code>setState(HaLock::Locked…)</code></td><td><code>onCommand([](HaLock::Command c, HaLock* l) {…})</code></td></tr><tr><td><code>HaScene</code></td><td>scene</td><td>–</td><td><code>onCommand([](HaScene* s) {…})</code></td></tr><tr><td><code>HaEvent</code></td><td>event</td><td><code>trigger("type")</code></td><td>–</td></tr><tr><td><code>HaButtonEvent</code></td><td>event of a push button: pressed, double, held, released</td><td><code>update(digitalRead(PIN) == LOW)</code> in every <code>loop()</code></td><td>–</td></tr><tr><td><code>HaDeviceTrigger</code></td><td>device trigger for automations</td><td><code>trigger()</code></td><td>–</td></tr><tr><td><code>HaTagScanner</code></td><td>tag scanner (RFID/NFC)</td><td><code>tag("id")</code></td><td>–</td></tr></table></div>
+<p>Constructor arguments where needed: <code>HaLight l("l", HaLight::Brightness | HaLight::Rgb)</code>, <code>HaCover c("c", true)</code> (with position), <code>HaFan f("f", HaFan::Speed)</code>, <code>HaLock k("k", true)</code> (can also <em>open</em>), <code>HaDeviceTrigger t("btn1_short", "button_short_press", "button_1")</code>.</p>
+<h2 id="common-to-all">Common to all</h2>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr><tr><td><code>setName("…")</code></td><td>display name (string literal or text that lives on)</td></tr><tr><td><code>setIcon("mdi:pump")</code></td><td>icon</td></tr><tr><td><code>setDeviceClass("temperature")</code></td><td>device class of Home Assistant</td></tr><tr><td><code>setEntityCategory(HaEntity::Diagnostic)</code> / <code>Config</code></td><td>shown under diagnostics / configuration</td></tr><tr><td><code>setEnabledByDefault(false)</code></td><td>created disabled</td></tr><tr><td><code>setAvailability(false)</code></td><td>this entity unavailable (in addition to the device)</td></tr><tr><td><code>setJsonAttributes("{…}")</code></td><td>extra attributes</td></tr><tr><td><code>setForceInterval(300)</code></td><td>send again every 300 s even without a change</td></tr><tr><td><code>setObjectId("…")</code></td><td>suggestion for the entity ID</td></tr><tr><td><code>setDevice(subDevice)</code></td><td>belongs to a sub-device (<code>HaDevice</code>)</td></tr><tr><td><code>removeFromHa()</code></td><td>remove the entity from Home Assistant</td></tr></table></div>
+<p>Sensors additionally: <code>setUnit</code>, <code>setStateClass("measurement" / "total_increasing")</code>, <code>setPrecision(1)</code>, <code>setExpireAfter(s)</code>.</p>
+<h2 id="commands-and-states">Commands and states</h2>
+<ul><li>A callback may report the new state itself (<code>sender-&gt;setState(x)</code>). If it does not, Sketchyard takes over the commanded value automatically – Home Assistant then shows what was commanded.</li><li><code>setCurrentState(x)</code> before the first connection is the <strong>start value</strong>. A real <code>setState(x)</code> always wins.</li><li><code>setRestore(true)</code> fetches the last reported value from the broker after a restart and calls the callback with it – for values Home Assistant owns (setpoints, modes). Do <strong>not</strong> use it for values the device itself knows (read from a heat pump, a meter …).</li><li><code>setOptimistic(true)</code>: Home Assistant shows the command immediately as the state, without feedback.</li></ul>
+<h2 id="size">Size</h2>
+<p>Discovery is streamed, not built in RAM. 70 entities take about 6 KB RAM and 20 KB flash on a Pico 2.</p>
+<p>The example <em>All features</em> (<em>+ Device → From example</em>) has one entity of every type.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

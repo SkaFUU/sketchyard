@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block network – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/block-network.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-network.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-network.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/block-network.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" aria-current="page" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Block network</h1>
+<p>Connects the device to your network: <strong>WiFi</strong> on ESP32, ESP8266 and Pico W / Pico 2 W, <strong>Ethernet</strong> on RP2040/RP2350 boards with a WIZnet W5500, W5100S or an ENC28J60. DHCP, the device name as host name, reconnects by itself.</p>
+<p>Device panel → tab <strong>Blocks</strong> → <em>Network</em>. New devices get it switched on.</p>
+<h2 id="wifi">WiFi</h2>
+<div class="tablewrap"><table><tr><th>Setting</th><th>Meaning</th><th>Default</th></tr><tr><td><em>WiFi name (secret)</em>, <em>WiFi password (secret)</em></td><td>secrets from <em>Settings → Secrets</em></td><td><code>wifi_ssid</code>, <code>wifi_password</code></td></tr><tr><td><em>Set up WiFi via USB</em></td><td>right after flashing in the browser: <em>Set up WiFi</em> sends name and password over the cable (Improv). The device listens for it during the first 30 s after a start, in safe mode and while it has no WiFi</td><td>on</td></tr><tr><td><em>WiFi emergency hotspot</em></td><td>if the device cannot find its WiFi for some minutes, it opens the hotspot <strong><code>&lt;device&gt;-setup</code></strong> with a setup page – enter the new WiFi on your phone, no recompiling</td><td>off</td></tr><tr><td><em>Hotspot after (min without WiFi)</em></td><td>1–60</td><td>3</td></tr><tr><td><em>Hotspot password (secret, at least 8 characters)</em></td><td>an open hotspot is not possible – add e.g. <code>ap_password</code></td><td>–</td></tr><tr><td><em>Transmit power (ESP32/ESP8266)</em></td><td>less power helps boards with a poorly matched antenna (ESP32-C3 SuperMini: try 8.5 dBm)</td><td>maximum</td></tr></table></div>
+<p>WiFi entered via USB or the hotspot is stored on the device and tried <strong>before</strong> the compiled-in one. The <em>status</em> block reports whether a stored WiFi is in use (never its name or password); <em>delete stored WiFi</em> in the workspace goes back to the compiled-in one.</p>
+<p>Several access points with the same name (mesh, repeater): the device tries the strongest first, then the others.</p>
+<h2 id="ethernet-pico">Ethernet (Pico)</h2>
+<div class="tablewrap"><table><tr><th>Setting</th><th>Meaning</th><th>Default</th></tr><tr><td>chip</td><td>W5500, W5100S or ENC28J60</td><td>W5500</td></tr><tr><td>CS pin</td><td>chip select of the SPI bus</td><td>17 (WIZnet W5500-EVB-Pico/-Pico2)</td></tr></table></div>
+<p>A fixed MAC address (keeps a DHCP reservation when you swap the board): device panel → tab <strong>Parameters</strong>, <code>SY_ETH_MAC</code> = <code>"02:00:00:00:00:01"</code>.</p>
+<h2 id="without-network-for-a-long-time">Without network for a long time</h2>
+<p>After <strong>60 s</strong> without a link the device restarts (<code>restart_s</code> in the device file). With the hotspot on, this only applies after 30 minutes. The outputs of the pin table keep their state during reconnects; a restart sets them to their <em>After start</em> value.</p>
+<h2 id="in-the-device-file">In the device file</h2>
+<pre><code class="lang-yaml">sketchyard:
+  network:
+    type: wifi
+    ssid: !secret wifi_ssid
+    password: !secret wifi_password
+    improv: true
+    hotspot:
+      after_min: 3
+      password: !secret ap_password</code></pre>
+<h2 id="in-code">In code</h2>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr><tr><td><code>node.online()</code></td><td>network up</td></tr><tr><td><code>node.ip()</code></td><td>IP address (<code>IPAddress</code>)</td></tr></table></div>
+<p>The network starts inside <code>node.begin()</code>. Your code never has to wait for it – everything that needs the network (MQTT, Home Assistant, time) catches up by itself once it is there.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

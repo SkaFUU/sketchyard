@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baustein ha – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/block-ha.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-ha.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-ha.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/block-ha.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" aria-current="page" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Baustein ha</h1>
+<p>Home-Assistant-Entitäten aus deinem Sketch, per MQTT-Discovery. Die Entitäten hängen am selben Home-Assistant-Gerät wie Status und Firmware.</p>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <strong>Home Assistant</strong> anhaken → <strong>Speichern</strong>. Braucht den Broker (<em>Einstellungen → MQTT für Geräte</em>) und die MQTT-Integration in Home Assistant.</p>
+<h2 id="zwei-wege-zu-entitaeten">Zwei Wege zu Entitäten</h2>
+<ol class="steps"><li><strong>Pin-Tabelle:</strong> in einer Zeile <strong>HA</strong> anhaken – Relais werden Schalter, Sensoren Sensoren, Taster Ereignisse. Ohne Code. Siehe <a href="components.html">Pin-Tabelle</a>.</li><li><strong>Dein Code:</strong> Entität anlegen, in <code>setup()</code> einrichten, in <code>loop()</code> Werte melden:</li></ol>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+HaSensor level("level");       // key: a–z, 0–9, _ – part of the unique_id, never change it
+HaSwitch pump("pump");
+
+void setup() {
+  node.begin();
+  level.setName("Level");
+  level.setUnit("%");
+  level.setPrecision(0);
+  pump.setName("Pump");
+  pump.onCommand([](bool on, HaSwitch*) { digitalWrite(5, on); });  // reported back by itself
+  pinMode(5, OUTPUT);
+}
+
+void loop() {
+  node.loop();
+  level.setValue(analogRead(A0) * 100 / 4095);  // only sent when it changes
+}</code></pre>
+<p>Alle Entitäts-Arten und ihre Aufrufe: <a href="ha-entities.html">Home-Assistant-Entitäten</a>. Im Editor <code>ha</code> tippen – die Vorschläge <em>HA: … anlegen</em> und <em>HA: … einrichten</em> fügen die Zeilen ein.</p>
+<h2 id="wann-entitaeten-erscheinen">Wann Entitäten erscheinen</h2>
+<p>Discovery und Befehle starten nach dem <a href="block-ota.html">OTA-Fenster</a> (30 s nach dem Start) und nie im Safe-Mode – Callbacks sind dein Code. Nach einer Neuverbindung schickt das Gerät Discovery und alle Zustände neu.</p>
+<h2 id="einstellungen">Einstellungen</h2>
+<div class="tablewrap"><table><tr><th>Einstellung</th><th>Bedeutung</th><th>Standard</th></tr><tr><td><code>device_id</code></td><td>Kennung des Home-Assistant-Geräts – beim Umzug von <a href="migrate-arduinoha.html">ArduinoHA</a> die alte behalten (<em>Kennung des HA-Geräts</em>)</td><td><code>sketchyard_&lt;gerät&gt;</code></td></tr><tr><td><code>prefix</code></td><td>Discovery-Prefix</td><td><code>homeassistant</code></td></tr></table></div>
+<pre><code class="lang-yaml">sketchyard:
+  ha:
+    device_id: heatpump</code></pre>
+<h2 id="namen-und-ids">Namen und IDs</h2>
+<ul><li>Der <strong>Schlüssel</strong> (<code>"level"</code>) ist der feste Teil: unique_id = <code>&lt;device_id&gt;_&lt;schlüssel&gt;</code>. Home Assistant behält Name, Bereich, Automationen und Verlauf, solange er gleich bleibt.</li><li><code>setName("Level")</code> ist nur der Anzeigename – jederzeit änderbar. Ohne <code>setName</code> zeigt Home Assistant den Schlüssel.</li><li>Entitäten der Pin-Tabelle: Schlüssel = Zeilenname klein (<code>PUMPE</code> → <code>pumpe</code>), Name = <em>Anzeigename</em>. Sensoren mit mehreren Werten bekommen <code>_t</code>, <code>_h</code>, <code>_p</code> (Temperatur, Feuchte, Luftdruck).</li><li>Entitätsnamen, die die Bibliothek selbst anlegt (Diagnose, Zeit), folgen der Gerätesprache (<em>Einstellungen → Sprache</em>).</li></ul>
+<h2 id="unter-geraete">Unter-Geräte</h2>
+<p>Ein Board, mehrere Geräte in Home Assistant (z. B. zwei Gewächshäuser): ein <code>HaDevice</code> anlegen und an den Entitäten <code>setDevice(...)</code> aufrufen. Siehe das Beispiel <em>Zwei Gewächshäuser</em> (<em>+ Gerät → Aus Beispiel</em>).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

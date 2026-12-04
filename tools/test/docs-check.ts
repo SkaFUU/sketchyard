@@ -1,0 +1,171 @@
+/*
+ * Prüfung der Doku-Seiten (A13) – vor jedem Release.
+ *
+ *   npx tsx tools/test/docs-check.ts                 Inhalt prüfen (ohne Server)
+ *   npx tsx tools/test/docs-check.ts --bauen         dazu jeden Sketch der Doku bauen (laufende Instanz)
+ *   npx tsx tools/test/docs-check.ts --bauen --voll  auf ESP32-C3, ESP8266 und Pico 2 (W5500) statt nur ESP32-C3
+ *   [--url http://localhost:6062] [--nur component-relay,getting-started]
+ *
+ * Inhalt: jede Art der Pin-Tabelle und jeder Baustein hat eine Seite (EN + DE), die Seiten in site/
+ * sind aktuell (tools/docs/build.ts), die Standardwerte der Komponenten-Seiten stimmen mit dem
+ * Generator überein, alle internen Links und Anker gibt es, keine privaten Daten.
+ * Bauen: wie tools/test/examples-build.ts – Gerät „doc-…“ anlegen (Vorlage, Bausteine + ha), Pin-Tabelle
+ * und .ino setzen, bauen, aufräumen. Geflasht wird nichts. Exit 1 bei einem Fehler.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildAll, BLOCKS } from '../docs/build.js';
+import { COMPONENTS, rowFor } from '../docs/components.js';
+import { ioHeader, IO_TYPES, type IoItem } from '../../server/src/io.js';
+import type { DeviceDef } from '../../server/src/store.js';
+
+const args = process.argv.slice(2);
+const opt = (k: string) => {
+  const i = args.indexOf(k);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const BAUEN = args.includes('--bauen');
+const VOLL = args.includes('--voll');
+const NUR = opt('--nur')?.split(',');
+const BASE = (opt('--url') ?? 'http://localhost:6062').replace(/\/$/, '');
+
+const errors: string[] = [];
+const ok = (cond: unknown, msg: string) => {
+  if (!cond) errors.push(msg);
+};
+
+// ---------- 1. Vollständig und aktuell ----------
+const { files, sketches, missing } = buildAll();
+for (const m of missing) errors.push(`fehlt: ${m}`);
+for (const t of IO_TYPES) ok(COMPONENTS.some((c) => c.type === t), `components.ts: keine Komponente „${t}“`);
+for (const l of ['', 'de/'])
+  for (const id of [...IO_TYPES.map((t) => `component-${t}`), ...BLOCKS.map((b) => `block-${b}`), 'getting-started', 'faq', 'migrate-arduinoha'])
+    ok([...files.keys()].some((f) => f.replace(/\\/g, '/').endsWith(`site/${l}docs/${id}.html`)), `keine Seite site/${l}docs/${id}.html`);
+let stale = 0;
+for (const [f, c] of files) if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== c) stale++;
+ok(!stale, `${stale} Seiten nicht aktuell – npx tsx tools/docs/build.ts ausführen`);
+console.log(`Seiten: ${files.size}, Sketche: ${sketches.length}`);
+
+// ---------- 2. Standardwerte = Generator ----------
+const DEV = { name: 'd', project: 'd', board: { core: '', fqbn: 'esp32:esp32:esp32c3', options: {} } } as unknown as DeviceDef;
+const hdr = (it: IoItem) => ioHeader(DEV, [it], { withLib: true, ha: true, family: 'esp32c3' });
+let nDef = 0;
+for (const c of COMPONENTS)
+  for (const o of c.options) {
+    if (o.ctor === undefined) continue;
+    const base = rowFor(c.row, 'esp32c3') as unknown as Record<string, unknown>;
+    const without = { ...base };
+    delete without[o.key];
+    const withDef = { ...base, [o.key]: o.ctor };
+    nDef++;
+    ok(hdr(without as unknown as IoItem) === hdr(withDef as unknown as IoItem), `${c.type}.${o.key}: Standard ${String(o.ctor)} laut Doku ≠ Standard des Generators`);
+  }
+console.log(`Standardwerte geprüft: ${nDef}`);
+
+// ---------- 3. Links, Anker, private Daten ----------
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', '..');
+const DENY = [/192\.168\.16\./, /\bstefl\b/i, /vitocal/i, /pergola/i, /@gmail\./i, /C:\\Users/i, /wifi_password:\s*\S+["']?\w/];
+let nLinks = 0;
+for (const [f, c] of files) {
+  const rel = path.relative(ROOT, f);
+  for (const re of DENY) ok(!re.test(c), `${rel}: verbotener Inhalt ${re}`);
+  ok(!/<script/i.test(c), `${rel}: <script> auf der Seite`);
+  ok(!/(src|href)="(https?:)?\/\/(?!skafuu\.github\.io)[^"]*\.(css|js|woff2?|png|svg)"/i.test(c), `${rel}: externe Ressource`);
+  for (const m of c.matchAll(/href="([^"]+)"/g)) {
+    const h = m[1];
+    if (/^(https?:|mailto:)/.test(h)) continue;
+    nLinks++;
+    const [p, anchor] = h.split('#');
+    let target = p ? path.resolve(path.dirname(f), p) : f;
+    if (p.endsWith('/') || p === '..' || p === '../') target = path.join(target, 'index.html');
+    const content = files.get(target) ?? (fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null);
+    ok(content !== null, `${rel}: Link ins Leere: ${h}`);
+    if (content && anchor) ok(new RegExp(`id="${anchor}"`).test(content), `${rel}: Anker fehlt: ${h}`);
+  }
+}
+console.log(`Interne Links geprüft: ${nLinks}`);
+
+if (errors.length) {
+  console.error(`\n✖ ${errors.length} Fehler:\n  ${errors.join('\n  ')}`);
+  if (!BAUEN) process.exit(1);
+} else console.log('✔ Inhalt in Ordnung');
+
+// ---------- 4. Sketche bauen ----------
+if (BAUEN) {
+  interface Board {
+    label: string;
+    core: string;
+    fqbn: string;
+    options: Record<string, string>;
+    family: 'esp32c3' | 'esp8266' | 'rp2040';
+  }
+  const BOARDS: Board[] = [
+    { label: 'ESP32-C3', core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32c3', options: {}, family: 'esp32c3' },
+    ...(VOLL
+      ? [
+          { label: 'ESP8266', core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:nodemcuv2', options: {}, family: 'esp8266' as const },
+          { label: 'Pico 2 W5500', core: 'rp2040:rp2040@5.6.1', fqbn: 'rp2040:rp2040:wiznet_5500_evb_pico2', options: { flash: '2097152_1048576' }, family: 'rp2040' as const },
+        ]
+      : []),
+  ];
+  async function api<T>(method: string, p: string, body?: unknown): Promise<T> {
+    const r = await fetch(`${BASE}/${p}`, { method, headers: body !== undefined ? { 'content-type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const j = (await r.json().catch(() => ({}))) as T & { error?: string; message?: string };
+    if (!r.ok) throw new Error(j.error ?? j.message ?? `${r.status} ${p}`);
+    return j;
+  }
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  // gleiche Sketche (EN/DE) nur einmal
+  const uniq = new Map<string, { pages: string[]; code: string; io: string[] }>();
+  for (const s of sketches) {
+    const k = `${s.io.join(',')}\n${s.code}`;
+    const u = uniq.get(k);
+    if (u) u.pages.push(`${s.lang}:${s.page}`);
+    else uniq.set(k, { pages: [`${s.lang}:${s.page}`], code: s.code, io: s.io });
+  }
+  const list = [...uniq.values()].filter((u) => !NUR || u.pages.some((p) => NUR.includes(p.split(':')[1])));
+  console.log(`\n${list.length} Sketche × ${BOARDS.length} Board(s) gegen ${BASE}\n`);
+  let bad = 0;
+  let n = 0;
+  for (const u of list) {
+    n++;
+    for (const b of BOARDS) {
+      const name = `doc-${n}-${b.family}`;
+      const t0 = Date.now();
+      let info = '';
+      let good = false;
+      try {
+        await api('DELETE', `api/devices/${name}`, {}).catch(() => {});
+        await api('DELETE', `api/projects/${name}`, { confirm: name }).catch(() => {});
+        await api('POST', 'api/devices', { name, project: name, newProject: true, core: b.core, fqbn: b.fqbn, options: b.options, ota: { host: '' } });
+        const time = /node\.(time|timeValid|sun|timeSinceSync|timeSource)\(/.test(u.code);
+        await api('PUT', `api/devices/${name}/blocks`, { enabled: true, ha: true, ...(time ? { time: true } : {}) });
+        const rows = u.io.map((t) => {
+          const c = COMPONENTS.find((x) => x.type === t);
+          if (!c) throw new Error(`io=${t}: keine Komponente`);
+          return rowFor(c.row, b.family);
+        });
+        if (rows.length) await api('PUT', `api/devices/${name}/io`, { io: rows });
+        await api('PUT', `api/projects/${name}/file?path=${encodeURIComponent(`${name}.ino`)}`, { content: u.code });
+        const { job } = await api<{ job: string }>('POST', `api/devices/${name}/build`, {});
+        let s: { state: string; error?: string; log?: string[] };
+        do {
+          await sleep(2000);
+          s = await api('GET', `api/jobs/${job}`);
+        } while (s.state === 'queued' || s.state === 'running');
+        good = s.state === 'done';
+        if (!good) info = `${s.error ?? s.state}\n${(s.log ?? []).filter((l) => /error|Fehler/i.test(l)).slice(0, 8).map((l) => `      ${l}`).join('\n')}`;
+      } catch (e) {
+        info = String((e as Error).message ?? e);
+      } finally {
+        await api('DELETE', `api/devices/${name}`, {}).catch(() => {});
+        await api('DELETE', `api/projects/${name}`, { confirm: name }).catch(() => {});
+      }
+      if (!good) bad++;
+      console.log(`${good ? '✔' : '✖'} ${u.pages.join(' ').slice(0, 48).padEnd(48)} ${b.label.padEnd(13)} ${String(Math.round((Date.now() - t0) / 1000)).padStart(4)} s  ${info}`);
+    }
+  }
+  console.log(`\n${list.length * BOARDS.length - bad}/${list.length * BOARDS.length} gebaut`);
+  if (bad || errors.length) process.exit(1);
+}

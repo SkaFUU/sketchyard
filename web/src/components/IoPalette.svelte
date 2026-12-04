@@ -2,7 +2,7 @@
   // Palette: Pins/Komponenten der Pin-Tabelle als Liste. Klick fügt den Aufruf an der Cursorstelle
   // ein, Ziehen legt ihn an der Drop-Stelle ab. Angelegt wird nur in der Tabelle (Gerät-Panel).
   import { get, enc } from '../lib/api';
-  import { ioText, paletteText as T } from '../lib/texts';
+  import { ioActions as ACTIONS, ioCalls as CALLS, ioText, paletteText as T } from '../lib/texts';
 
   interface Row {
     name: string;
@@ -23,25 +23,7 @@
       .catch(() => (rows = []));
   });
 
-  /** Aufrufe je Art: [Code-Endung, Text-Schlüssel] – Code wird zu io.NAME<Endung> */
-  const OUT: [string, string][] = [['.on()', 'on'], ['.off()', 'off'], ['.toggle()', 'toggle'], ['.set(true)', 'set'], ['.isOn()', 'isOn'], ['.onTime()', 'onTime'], ['.timedOut()', 'timedOut']];
-  const IN: [string, string][] = [['.isOn()', 'isOn'], ['.rose()', 'rose'], ['.fell()', 'fell'], ['.stateTime()', 'stateTime']];
-  const CALLS: Record<string, [string, string][]> = {
-    output: OUT,
-    relay: OUT,
-    pwm: [['.set(50)', 'setPct'], ['.on()', 'on'], ['.off()', 'off'], ['.value()', 'value']],
-    input: IN,
-    button: [['.clicked()', 'clicked'], ['.doubleClicked()', 'doubleClicked'], ['.longPressed()', 'longPressed'], ['.isLong()', 'isLong'], ...IN],
-    analog: [['.value()', 'value'], ['.raw()', 'raw']],
-    pulse: [['.total()', 'total'], ['.perHour()', 'perHour'], ['.count()', 'count'], ['.setTotal(0)', 'setTotal']],
-    ds18b20: [['.temperature()', 'temperature'], ['.ok()', 'ok']],
-    dht22: [['.temperature()', 'temperature'], ['.humidity()', 'humidity'], ['.ok()', 'ok']],
-    bme280: [['.temperature()', 'temperature'], ['.humidity()', 'humidity'], ['.pressure()', 'pressure'], ['.ok()', 'ok']],
-    bmp280: [['.temperature()', 'temperature'], ['.pressure()', 'pressure'], ['.ok()', 'ok']],
-    sht3x: [['.temperature()', 'temperature'], ['.humidity()', 'humidity'], ['.ok()', 'ok']],
-  };
-  /** Aufrufe, die etwas tun (Anweisung) – mit ; eingefügt; Abfragen ohne (stehen meist in if (…)) */
-  const ACTIONS = new Set(['on', 'off', 'toggle', 'set', 'setPct', 'setTotal']);
+  // Aufrufe je Art: ioCalls in lib/texts.ts (auch Quelle der Doku-Seiten)
   const I2C = ['bme280', 'bmp280', 'sht3x'];
   const calls = (r: Row) => (CALLS[r.type] ?? []).map(([c, k]) => ({ code: `io.${r.name}${c}${ACTIONS.has(k) ? ';' : ''}`, text: T.calls[k] ?? '' }));
   const main = (r: Row) => calls(r)[0]?.code ?? `io.${r.name}`;

@@ -239,6 +239,10 @@ const de: Record<string, string> = {
   "WiFi signal (%)": "WLAN-Signal (%)",
   "WiFi reconnects": "WLAN-Neuverbindungen",
   "Chip temperature": "Chip-Temperatur",
+  // Namenszusatz der Sensor-Entitäten (io.ts SENSOR_HA, tr mit Variable)
+  "Temperature": "Temperatur",
+  "Humidity": "Feuchte",
+  "Pressure": "Luftdruck",
   "Free RAM": "Freier RAM",
   "Restart": "Neustart",
   "MQTT not connected": "MQTT nicht verbunden",

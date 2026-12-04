@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baustein ota – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/block-ota.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-ota.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-ota.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/block-ota.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" aria-current="page" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Baustein ota</h1>
+<p>Updates übers Netz – und das Sicherheitsnetz, das ein Gerät erreichbar hält, wenn neue Firmware Unsinn macht.</p>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>OTA + Safe-Mode</em>. Neue Geräte haben ihn eingeschaltet.</p>
+<h2 id="was-bei-jedem-start-passiert">Was bei jedem Start passiert</h2>
+<ol class="steps"><li><code>node.begin()</code> setzt alle Ausgänge der Pin-Tabelle in den Ruhepegel.</li><li><strong>OTA-Fenster:</strong> In den ersten <strong>30 s</strong> laufen nur Netzwerk und OTA – dein Code in <code>setup()</code> nach <code>node.begin()</code> hat noch nicht begonnen. So kannst du eine Korrektur flashen, auch wenn dein Code gleich am Anfang hängt.</li><li>Dann läuft dein Code.</li></ol>
+<div class="tablewrap"><table><tr><th>Einstellung</th><th>Bedeutung</th><th>Standard</th></tr><tr><td><code>window_s</code></td><td>Länge des OTA-Fensters in Sekunden</td><td>30</td></tr><tr><td><code>watchdog_s</code></td><td>Neustart, wenn <code>loop()</code> so lange nicht zurückkommt</td><td>8</td></tr><tr><td><code>safe_boots</code></td><td>Fehlstarts hintereinander bis zum Safe-Mode</td><td>3</td></tr></table></div>
+<p>Ein Start gilt als <strong>Fehlstart</strong>, bis das Gerät 60 s mit Netzwerk gelaufen ist. Nach <code>safe_boots</code> Fehlstarts bleibt es im <strong>Safe-Mode</strong>: Dein Code läuft nicht, alle Ausgänge bleiben im Ruhepegel; Netzwerk, Status und OTA laufen. Eine korrigierte Version flashen – oder im Arbeitsplatz <strong>Normal starten</strong> klicken, um es noch einmal zu versuchen.</p>
+<p><strong>ESP32:</strong> Stürzt eine neue Firmware ab, bevor sie 60 s mit Netzwerk lief, startet der Bootloader wieder die vorige (Rollback).</p>
+<h2 id="flashen">Flashen</h2>
+<ul><li>In der App: <strong>Bauen</strong>, dann <strong>Flashen</strong>. Adresse und Passwort: Geräte-Panel → Reiter <strong>Definition</strong> → OTA (<code>&lt;gerät&gt;.local</code> geht in den meisten Netzen).</li><li>Aus Home Assistant: Die Entität <strong>Firmware</strong> bietet <em>Installieren</em> an, wenn der letzte Build neuer ist als die laufende Version – mit denselben Prüfungen wie in der App.</li><li><strong>Geschützte</strong> Geräte (Rollläden, Heizung …): Flashen nur in der App nach Eintippen des Gerätenamens; Home Assistant zeigt die Version, bietet aber kein <em>Installieren</em>.</li></ul>
+<p>Das OTA-Passwort kommt aus der Gerätedefinition (<code>ota: password: !secret ota_password</code>); der Sketch bekommt es automatisch als <code>SKETCHYARD_OTA_PASSWORD</code>.</p>
+<p>Während eines Updates gehen alle Ausgänge der Pin-Tabelle in den Ruhepegel und Impulszähler werden in den Flash gesichert. Nach dem Update startet das Gerät mit der neuen Firmware.</p>
+<h2 id="im-code">Im Code</h2>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr><tr><td><code>SY_MARK("filling")</code></td><td>eine Stelle merken – nach einem Watchdog-Reset zeigt <em>Letzter Neustart</em> sie an, z. B. <code>watchdog (filling)</code></td></tr><tr><td><code>node.feed()</code></td><td>den Watchdog füttern, wenn etwas einmal länger dauert</td></tr><tr><td><code>node.safeMode()</code></td><td>true im Safe-Mode (dein Code läuft dann nicht – nur in Modulen nützlich, die auch andere Sketche nutzen)</td></tr><tr><td><code>node.resetReason()</code>, <code>node.lastMark()</code></td><td>Grund des letzten Neustarts und die letzte Marke</td></tr></table></div>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

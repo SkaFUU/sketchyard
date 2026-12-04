@@ -23,7 +23,7 @@
 #include "sketchyard_config.h"
 #endif
 
-#define SKETCHYARD_LIB_VERSION "0.6.0"
+#define SKETCHYARD_LIB_VERSION "0.6.1"
 
 #ifndef SKETCHYARD_DEVICE
 #define SKETCHYARD_DEVICE "sketchyard-device"
@@ -670,7 +670,7 @@ private:
     if (!mqtt_.connected()) return;
     if (logDropped_) {
       char m[48];
-      snprintf(m, sizeof(m), "W|%lu|%lu Zeilen verworfen", (unsigned long)(millis() / 1000), (unsigned long)logDropped_);
+      snprintf(m, sizeof(m), "W|%lu|%lu lines dropped", (unsigned long)(millis() / 1000), (unsigned long)logDropped_);
       publish("log", m);
       logDropped_ = 0;
     }

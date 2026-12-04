@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switching from ArduinoHA – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/migrate-arduinoha.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/migrate-arduinoha.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/migrate-arduinoha.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/migrate-arduinoha.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html" aria-current="page">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Switching from ArduinoHA</h1>
+<p>The block <a href="block-ha.html">ha</a> replaces <a href="https://github.com/dawidchyrzynski/arduino-home-assistant">ArduinoHA</a> (home-assistant-integration). It is separate code under MIT – nothing is taken from ArduinoHA (AGPL-3.0). The names are close on purpose, so switching is mostly search and replace.</p>
+<h2 id="keep-the-entities-in-home-assistant">Keep the entities in Home Assistant</h2>
+<p>Home Assistant recognises an entity by its <code>unique_id</code>. If it stays the same, Home Assistant keeps the entity with its name, area, automations and history. Three things have to match:</p>
+<ol class="steps"><li><strong>Device identifier:</strong> what was in <code>HADevice device("…")</code> or <code>device.setUniqueId(…)</code> → device panel → tab <strong>Blocks</strong> → <em>Home Assistant</em> → <em>HA device ID</em> (or <code>sketchyard: ha: { device_id: … }</code> in the device file).</li><li><strong>Entity keys:</strong> the text in the constructor, e.g. <code>HASensor temp("outdoor")</code> → <code>HaSensor temp("outdoor")</code>.</li><li><p><strong>Form of the unique_id:</strong> ArduinoHA uses <strong>only the key</strong> (<code>outdoor</code>) by default, with <code>device.enableExtendedUniqueIds()</code> it uses <code>device_outdoor</code>. Sketchyard uses the long form by default. If the old device had <strong>no</strong> <code>enableExtendedUniqueIds()</code>, add in <code>setup()</code>:</p>
+<pre><code class="lang-cpp">node.haDevice().setExtendedUniqueIds(false);</code></pre></li></ol>
+<p>Discovery topic (<code>homeassistant/&lt;type&gt;/&lt;id&gt;/&lt;key&gt;/config</code>) and unique_id are then exactly as before, so the old discovery messages are overwritten, not duplicated. States and commands move from <code>aha/…</code> to <code>sketchyard/&lt;device&gt;/ha/…</code> – Home Assistant follows automatically.</p>
+<h2 id="side-by-side">Side by side</h2>
+<div class="tablewrap"><table><tr><th>ArduinoHA</th><th>Sketchyard (<code>#include &lt;Sketchyard.h&gt;</code>, block <code>ha</code>)</th></tr><tr><td><code>#include &lt;ArduinoHA.h&gt;</code></td><td>not needed (block <code>ha</code> in the tab Blocks)</td></tr><tr><td><code>HADevice device(mac, 6)</code> / <code>device.setName(…)</code></td><td><code>node.haDevice().setName(…)</code>; name and version otherwise come from the device definition</td></tr><tr><td><code>HAMqtt mqtt(client, device)</code> / <code>mqtt.begin(ip, user, pw)</code></td><td>not needed – broker from <em>Settings → MQTT for devices</em></td></tr><tr><td><code>mqtt.loop()</code></td><td><code>node.loop()</code></td></tr><tr><td><code>device.enableSharedAvailability()</code> / <code>enableLastWill()</code></td><td>always on (last will of the device)</td></tr><tr><td><code>device.enableExtendedUniqueIds()</code></td><td>default; without: <code>node.haDevice().setExtendedUniqueIds(false)</code></td></tr><tr><td><code>HASensor s("x")</code> + <code>setValue("text")</code></td><td><code>HaSensor s("x")</code> + <code>setValue("text")</code></td></tr><tr><td><code>HASensorNumber s("x", HASensorNumber::PrecisionP1)</code> + <code>setValue(21.5)</code></td><td><code>HaSensor s("x")</code>, <code>s.setPrecision(1)</code>, <code>s.setValue(21.5)</code></td></tr><tr><td><code>HABinarySensor</code>, <code>HASwitch</code>, <code>HAButton</code>, <code>HALock</code>, <code>HAScene</code></td><td><code>HaBinarySensor</code>, <code>HaSwitch</code>, <code>HaButton</code>, <code>HaLock</code>, <code>HaScene</code></td></tr><tr><td><code>HANumber n("x", HANumber::PrecisionP1)</code>, callback <code>(HANumeric number, HANumber* sender)</code></td><td><code>HaNumber n("x")</code>, <code>n.setPrecision(1)</code>, callback <code>(float value, HaNumber* sender)</code></td></tr><tr><td><code>HASelect</code>, <code>setOptions("a;b;c")</code>, callback <code>(int8_t index, HASelect*)</code></td><td><code>HaSelect</code>, the same</td></tr><tr><td><code>HALight l("x", HALight::BrightnessFeature | HALight::RGBFeature)</code></td><td><code>HaLight l("x", HaLight::Brightness | HaLight::Rgb)</code></td></tr><tr><td><code>HACover c("x", HACover::PositionFeature)</code></td><td><code>HaCover c("x", true)</code></td></tr><tr><td><code>HAFan f("x", HAFan::SpeedsFeature)</code></td><td><code>HaFan f("x", HaFan::Speed)</code></td></tr><tr><td><code>HAHVAC h("x", …)</code> with enum modes</td><td><code>HaClimate h("x")</code>, modes as text: <code>setModes("off;heat;auto")</code>, <code>setMode("heat")</code></td></tr><tr><td><code>HADeviceTrigger t(HADeviceTrigger::ButtonShortPressType, "btn1")</code></td><td><code>HaDeviceTrigger t("btn1_short", "button_short_press", "btn1")</code></td></tr><tr><td><code>HATagScanner</code> + <code>tagScanned(id)</code></td><td><code>HaTagScanner</code> + <code>tag(id)</code></td></tr><tr><td>–</td><td><code>HaText</code> (text input), <code>HaEvent</code> (event entity), <code>HaButtonEvent</code> (push button events)</td></tr><tr><td><code>setName</code>, <code>setIcon</code>, <code>setDeviceClass</code>, <code>setUnitOfMeasurement</code>, <code>setStateClass</code>, <code>setExpireAfter</code>, <code>setForceUpdate</code>, <code>setRetain</code>, <code>setOptimistic</code>, <code>setCurrentState</code>/<code>setCurrentValue</code>, <code>setState(x, force)</code></td><td>the same</td></tr><tr><td><code>setObjectId("x")</code></td><td>the same (becomes <code>default_entity_id</code>)</td></tr><tr><td><code>setJsonAttributes(…)</code> (some types)</td><td><code>setJsonAttributes(…)</code> on all</td></tr><tr><td><code>setAvailability(bool)</code></td><td>the same (per entity, in addition to the device)</td></tr><tr><td>–</td><td><code>setEntityCategory(HaEntity::Diagnostic/Config)</code>, <code>setEnabledByDefault(false)</code>, <code>setForceInterval(s)</code>, <code>setRestore(true)</code>, <code>setDevice(subDevice)</code></td></tr><tr><td><code>mqtt.subscribe("plc/…")</code> + <code>mqtt.onMessage(f)</code></td><td><code>node.subscribe("plc/…")</code> + <code>node.onMessage(f)</code> – <code>f(const char* topic, const char* payload)</code>, stays subscribed after a reconnect</td></tr><tr><td><code>mqtt.publish("topic", "value", retain)</code></td><td><code>node.publishTo("topic", "value", retain)</code></td></tr><tr><td><code>mqtt.onConnected(f)</code></td><td><code>node.onConnected(f)</code> (after every connect, after discovery)</td></tr><tr><td><code>mqtt.isConnected()</code></td><td><code>node.mqttConnected()</code></td></tr><tr><td>fixed MAC <code>Ethernet.begin(mac)</code></td><td>tab <strong>Parameters</strong>: <code>SY_ETH_MAC</code> = <code>"02:00:00:00:00:01"</code> (keeps the DHCP reservation)</td></tr></table></div>
+<h2 id="differences-worth-knowing">Differences worth knowing</h2>
+<ul><li><strong>Callbacks:</strong> as in ArduinoHA, a callback may report the new state itself (<code>sender-&gt;setState(x)</code>). If it does not, Sketchyard takes over the commanded value.</li><li><strong>Timing:</strong> discovery and commands start after <code>node.begin()</code> (after the OTA window) and never in safe mode.</li><li><strong>Values after a restart:</strong> <code>setRestore(true)</code> fetches the last reported value from the broker and calls the callback with it. <code>setCurrentState(x)</code> before is only the <strong>start value</strong>; a real <code>setState(x)</code> always wins. Do not use <code>setRestore</code> for values the device itself knows (e.g. parameters read from a heat pump) – the callback would write an old broker value back.</li><li><strong>Sent only on change,</strong> like ArduinoHA; <code>setForceInterval(300)</code> also sends every 5 minutes.</li></ul>
+<h2 id="example">Example</h2>
+<p>Before (ArduinoHA):</p>
+<pre><code class="lang-cpp">#include &lt;Ethernet.h&gt;
+#include &lt;ArduinoHA.h&gt;
+byte mac[] = {…};
+EthernetClient client;
+HADevice device("heatpump");
+HAMqtt mqtt(client, device);
+HASensorNumber outdoor("outdoor", HASensorNumber::PrecisionP1);
+HANumber setpoint("setpoint_hc1", HANumber::PrecisionP1);
+
+void setup() {
+  Ethernet.begin(mac);
+  device.setName("Heat pump");
+  outdoor.setName("Outdoor temperature");
+  outdoor.setUnitOfMeasurement("°C");
+  setpoint.setName("Setpoint HC1");
+  setpoint.onCommand([](HANumeric n, HANumber* s) { writeSetpoint(n.toFloat()); s-&gt;setState(n); });
+  mqtt.begin(BROKER, USER, PASS);
+}
+void loop() {
+  Ethernet.maintain();
+  mqtt.loop();
+  outdoor.setValue(readOutdoor());
+}</code></pre>
+<p>After (Sketchyard, blocks network/ota/status/logs/ha, <em>HA device ID</em> = <code>heatpump</code>):</p>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+Sketchyard node;
+HaSensor outdoor("outdoor");
+HaNumber setpoint("setpoint_hc1");
+
+void setup() {
+  node.begin();
+  node.haDevice().setExtendedUniqueIds(false);  // old IDs without the device identifier
+  outdoor.setName("Outdoor temperature");
+  outdoor.setUnit("°C");
+  outdoor.setPrecision(1);
+  setpoint.setName("Setpoint HC1");
+  setpoint.setPrecision(1);
+  setpoint.onCommand([](float v, HaNumber*) { writeSetpoint(v); });  // value is reported afterwards
+}
+void loop() {
+  node.loop();
+  outdoor.setValue(readOutdoor());
+}</code></pre>
+<h2 id="mega">Without the other blocks (Arduino Mega + Ethernet)</h2>
+<p>Boards without Sketchyard network support use <code>SketchyardHA.h</code> alone: entities like above, your own Ethernet code, flashing over USB.</p>
+<pre><code class="lang-cpp">#include &lt;Ethernet.h&gt;
+#include &lt;SketchyardHA.h&gt;
+byte mac[] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+EthernetClient eth;
+SketchyardHA ha(eth, "garden", "Garden");
+HaCover roof("roof", true);
+void setup() { Ethernet.begin(mac); roof.setName("Roof"); ha.begin(IPAddress(192, 0, 2, 10), "user", "password"); }
+void loop()  { Ethernet.maintain(); ha.loop(); }</code></pre>
+<p>About 32 KB flash and 2.8 KB RAM (of 8 KB) on the Mega with 15 entities. The example <em>Mega + Ethernet</em> (<em>+ Device → From example</em>) is complete.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

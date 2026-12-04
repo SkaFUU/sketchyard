@@ -1,6 +1,28 @@
 // Oberflächentexte der Pin-Tabelle und der E/A-Palette an einer Stelle. Jeder Text ist ein Getter,
 // damit er beim Zugriff in der aktuellen Sprache kommt (englischer Text = Schlüssel, siehe i18n.ts).
-import { t } from './i18n.svelte';
+// Auch Quelle der Komponenten-Seiten der Doku (tools/docs/build.ts) – deshalb ohne Svelte-Import;
+// die Sprache setzt i18n.svelte.ts (App) bzw. setLangSource (Doku).
+import { t } from './i18n';
+
+/** Aufrufe je Art in der Palette und der Doku: [Code-Endung, Schlüssel in paletteText.calls] → io.NAME<Endung> */
+const OUT_CALLS: [string, string][] = [['.on()', 'on'], ['.off()', 'off'], ['.toggle()', 'toggle'], ['.set(true)', 'set'], ['.isOn()', 'isOn'], ['.onTime()', 'onTime'], ['.timedOut()', 'timedOut']];
+const IN_CALLS: [string, string][] = [['.isOn()', 'isOn'], ['.rose()', 'rose'], ['.fell()', 'fell'], ['.stateTime()', 'stateTime']];
+export const ioCalls: Record<string, [string, string][]> = {
+  output: OUT_CALLS,
+  relay: OUT_CALLS,
+  pwm: [['.set(50)', 'setPct'], ['.on()', 'on'], ['.off()', 'off'], ['.value()', 'value']],
+  input: IN_CALLS,
+  button: [['.clicked()', 'clicked'], ['.doubleClicked()', 'doubleClicked'], ['.longPressed()', 'longPressed'], ['.isLong()', 'isLong'], ...IN_CALLS],
+  analog: [['.value()', 'value'], ['.raw()', 'raw']],
+  pulse: [['.total()', 'total'], ['.perHour()', 'perHour'], ['.count()', 'count'], ['.setTotal(0)', 'setTotal']],
+  ds18b20: [['.temperature()', 'temperature'], ['.ok()', 'ok']],
+  dht22: [['.temperature()', 'temperature'], ['.humidity()', 'humidity'], ['.ok()', 'ok']],
+  bme280: [['.temperature()', 'temperature'], ['.humidity()', 'humidity'], ['.pressure()', 'pressure'], ['.ok()', 'ok']],
+  bmp280: [['.temperature()', 'temperature'], ['.pressure()', 'pressure'], ['.ok()', 'ok']],
+  sht3x: [['.temperature()', 'temperature'], ['.humidity()', 'humidity'], ['.ok()', 'ok']],
+};
+/** Aufrufe, die etwas tun (Anweisung) – mit ; eingefügt; Abfragen ohne (stehen meist in if (…)) */
+export const ioActions = new Set(['on', 'off', 'toggle', 'set', 'setPct', 'setTotal']);
 
 /** Palette im Arbeitsbereich (Reiter E/A neben Module/Dateien) */
 export const paletteText = {

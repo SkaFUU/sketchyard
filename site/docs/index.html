@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentation – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/index.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/index.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/index.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/index.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html" aria-current="page">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Documentation</h1>
+<p>Sketchyard is a Home Assistant app for <strong>your own Arduino C++</strong> on ESP32, ESP8266 and Raspberry Pi Pico. You write the sketch, Sketchyard builds it, flashes it over the air and a small device library connects it to Home Assistant.</p>
+<div class="grid">
+<a class="card link" href="getting-started.html"><h3>Getting started</h3><p>From installing the app to a temperature sensor in Home Assistant – step by step.</p></a>
+<a class="card link" href="your-code.html"><h3>Your code</h3><p>How a Sketchyard sketch is built, what <code>node</code> does and what never to do in <code>loop()</code>.</p></a>
+<a class="card link" href="components.html"><h3>Pin table</h3><p>Relays, buttons, PWM, analog inputs, pulse counters and sensors – without writing the code for them.</p></a>
+<a class="card link" href="block-network.html"><h3>Blocks</h3><p>Network, OTA, status, logs, Home Assistant and time – switch on what a device needs.</p></a>
+<a class="card link" href="ha-entities.html"><h3>Home Assistant entities</h3><p>Sensors, switches, numbers, lights, covers, climate … straight from your sketch.</p></a>
+<a class="card link" href="faq.html"><h3>FAQ</h3><p>ESPHome, MQTT, browsers, safety, disk space.</p></a>
+</div>
+<h2 id="how-the-pieces-fit-together">How the pieces fit together</h2>
+<div class="tablewrap"><table><tr><th>Piece</th><th>What it is</th><th>Where</th></tr><tr><td><strong>Device</strong></td><td>One board: name, board type, network address, settings</td><td><em>Overview → + Device</em></td></tr><tr><td><strong>Project</strong></td><td>The code: a normal Arduino sketch folder (<code>.ino</code>, <code>src/…</code>)</td><td><em>Projects</em>, the editor</td></tr><tr><td><strong>Pin table</strong></td><td>Inputs, outputs and sensors of the device as rows</td><td>device panel → tab <strong>I/O</strong></td></tr><tr><td><strong>Blocks</strong></td><td>Ready-made functions of the device library</td><td>device panel → tab <strong>Blocks</strong></td></tr><tr><td><strong>Secrets</strong></td><td>Passwords (WiFi, OTA, MQTT), never shown in logs</td><td><em>Settings → Secrets</em></td></tr></table></div>
+<p>Several devices can share one project – e.g. three identical shutter controllers. Each device keeps its own pin table, blocks and pinned versions of the board package and libraries.</p>
+<h2 id="not-covered-here">Not covered here</h2>
+<p>Sketchyard builds with the official <a href="https://arduino.github.io/arduino-cli/">arduino-cli</a>. Everything about C++, Arduino functions (<code>digitalRead</code>, <code>millis</code> …) and third-party libraries is in the <a href="https://docs.arduino.cc/language-reference/">Arduino language reference</a> and the documentation of each library.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erste Schritte – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/getting-started.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/getting-started.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/getting-started.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/getting-started.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html" aria-current="page">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Erste Schritte</h1>
+<p>Am Ende dieser Seite hast du einen ESP32, ESP8266 oder Pico W mit einem <strong>DS18B20-Temperaturfühler</strong>, der in Home Assistant erscheint und seine Updates über WLAN bekommt. Das dauert etwa 30 Minuten, das meiste davon ist Warten auf den ersten Download.</p>
+<p><strong>Du brauchst:</strong> Home Assistant OS oder Supervised (für Apps), ein Board (z. B. ESP32-C3 SuperMini, ESP32 DevKit, NodeMCU, D1 mini oder Pico W), einen DS18B20 (die wasserdichte Kabelversion passt), einen Widerstand 4,7 kΩ, ein USB-Datenkabel und einen Rechner mit Chrome, Edge oder aktuellem Firefox.</p>
+<h2 id="broker">1. MQTT-Broker</h2>
+<p>Sketchyard und deine Geräte sprechen über MQTT mit Home Assistant. Nutzt du schon MQTT, weiter mit Schritt 2.</p>
+<ol class="steps"><li><em>Einstellungen → Apps → App Store</em>: <strong>Mosquitto broker</strong> installieren und starten.</li><li><em>Einstellungen → Geräte &amp; Dienste</em>: Home Assistant bietet die <strong>MQTT</strong>-Integration an – bestätigen.</li><li><em>Einstellungen → Personen → Benutzer</em>: einen Benutzer für deine Geräte anlegen, z. B. <code>geraete</code>, mit <em>Kann sich nur aus dem lokalen Netzwerk anmelden</em>. Mosquitto nimmt Home-Assistant-Benutzer als Broker-Anmeldung. Passwort notieren.</li></ol>
+<h2 id="install">2. Sketchyard installieren</h2>
+<ol class="steps"><li><em>Einstellungen → Apps → App Store → ⋮ → Repositories</em> öffnen und <code>https://github.com/SkaFUU/sketchyard</code> hinzufügen (oder den Knopf <em>Zu Home Assistant hinzufügen</em> auf der <a href="../">Startseite</a> nehmen).</li><li><strong>Sketchyard</strong> installieren und starten. Der erste Start baut die App auf deinem Gerät und dauert ein paar Minuten.</li><li><em>In Seitenleiste anzeigen</em> einschalten und Sketchyard öffnen.</li></ol>
+<p>Die App folgt der Sprache von Home Assistant; <em>Einstellungen → Sprache</em> ändert sie.</p>
+<h2 id="settings">3. Einstellungen (einmal)</h2>
+<ol class="steps"><li><p><strong>Einstellungen → Secrets</strong>: anlegen</p>
+<ul><li><code>wifi_ssid</code> – der Name deines WLANs</li><li><code>wifi_password</code> – sein Passwort</li><li><code>ota_password</code> – ein beliebiges Passwort für Updates übers Netz</li><li><code>mqtt_password</code> – das Passwort des Benutzers aus Schritt 1</li></ul>
+<p>Die Werte bleiben verdeckt; Geräte verweisen nur mit dem Namen darauf. Neue Geräte nehmen <code>wifi_ssid</code> und <code>wifi_password</code> von selbst.</p></li><li><strong>Einstellungen → MQTT für Geräte</strong>: <em>Broker-Adresse</em> = die IP-Adresse deines Home Assistant, <em>Benutzer</em> = der Benutzer aus Schritt 1, <em>Passwort (Secret)</em> = <code>mqtt_password</code> → <strong>Speichern</strong>. Sketchyard selbst findet den Broker auch ohne – die Einstellung ist für die Geräte.</li></ol>
+<h2 id="device">4. Gerät anlegen</h2>
+<ol class="steps"><li><strong>Übersicht → + Gerät</strong>.</li><li><em>Name</em>: z. B. <code>temp-garten</code> (Buchstaben, Ziffern, <code>-</code> und <code>_</code>). Das ist auch der Netzwerkname des Geräts.</li><li><em>Projekt (Code)</em>: <strong>Neues Projekt (heißt wie das Gerät)</strong>, <strong>Mit Vorlage (empfohlen)</strong>.</li><li><em>Board</em>: das Board-Paket wählen (z. B. <em>esp32</em>, <em>esp8266</em> oder <em>rp2040</em>) und dein Board (z. B. <em>ESP32C3 Dev Module</em>, <em>NodeMCU 1.0</em>, <em>Raspberry Pi Pico W</em>). Ein fehlendes Board-Paket wird jetzt geladen – nur die Teile, die dieses Board braucht.</li><li><em>OTA</em>: Adresse <code>temp-garten.local</code>, Passwort = der Wert von <code>ota_password</code>. Geht auch später.</li><li><strong>Anlegen</strong>.</li></ol>
+<p>Das Gerät öffnet sich im Arbeitsplatz: links die Dateien, in der Mitte der Code, rechts das <strong>Geräte-Panel</strong>. Die Bausteine <em>network</em>, <em>ota</em>, <em>status</em> und <em>logs</em> sind schon an.</p>
+<h2 id="ha">5. Home Assistant einschalten</h2>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <strong>Home Assistant</strong> anhaken → <strong>Speichern</strong>.</p>
+<h2 id="sensor">6. Den Fühler in die Pin-Tabelle</h2>
+<p>Zuerst den DS18B20 anschließen:</p>
+<div class="tablewrap"><table><tr><th>DS18B20-Ader</th><th>Board</th></tr><tr><td>rot (VDD)</td><td>3,3 V</td></tr><tr><td>schwarz (GND)</td><td>GND</td></tr><tr><td>gelb (DATA)</td><td>ein freier GPIO, z. B. GPIO 3 am ESP32-C3, GPIO 4 am ESP32, D5 (GPIO 14) am ESP8266, GP2 am Pico</td></tr><tr><td>4,7 kΩ</td><td>zwischen DATA und 3,3 V</td></tr></table></div>
+<p>Dann Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>:</p>
+<ul><li><em>Name</em>: <code>TEMP</code></li><li><em>Pin</em>: der verwendete GPIO – die Liste bietet nur Pins an, die gehen, und markiert Boot-Pins</li><li><em>Art</em>: <strong>DS18B20</strong> (Gruppe <em>Sensoren</em>)</li><li><strong>HA</strong> anhaken</li><li>unter <strong>Optionen</strong>, <em>Anzeigename</em>: <code>Temperatur</code></li></ul>
+<p><strong>Speichern</strong>. Die App trägt die Bibliotheken <em>OneWire</em> und <em>DallasTemperature</em> in fester Version beim Gerät ein. Code musst du keinen schreiben: Die Pin-Tabelle legt das Sensor-Objekt und die Home-Assistant-Entität an. Details: <a href="component-ds18b20.html">DS18B20</a>.</p>
+<h2 id="usb">7. Erstes Flashen per USB</h2>
+<ol class="steps"><li>Das Board an den Rechner stecken, <strong>an dem du gerade sitzt</strong> (der mit dem Browser).</li><li><strong>Bauen</strong> klicken (über dem Editor). Das erste Bauen dauert ein paar Minuten (die Toolchain wird geladen und zwischengespeichert); danach geht es viel schneller. Das <strong>Log</strong> unten zeigt den Fortschritt.</li><li>Geräte-Panel → Reiter <strong>Firmware</strong> → <strong>Per USB flashen</strong> → <em>Board steckt am Rechner mit diesem Browser</em> → der Browser fragt nach der seriellen Schnittstelle → das Board wählen.</li></ol>
+<div class="callout"><p>Board nicht in der Liste? Ein USB-<strong>Daten</strong>kabel nehmen (viele Kabel laden nur). ESP32-Boards ohne Auto-Reset: <em>BOOT</em> halten, <em>RESET</em> drücken, <em>BOOT</em> loslassen. Pico: beim Anstecken <em>BOOTSEL</em> halten.</p></div>
+<p>Nach dem Flashen startet das Board neu, verbindet sich mit dem WLAN und dem Broker. In den ersten 30 Sekunden nach jedem Start laufen nur Netzwerk und OTA (<a href="block-ota.html">warum</a>).</p>
+<h2 id="check">8. In Home Assistant nachsehen</h2>
+<p><em>Einstellungen → Geräte &amp; Dienste → MQTT → temp-garten</em>. Das Gerät hat:</p>
+<ul><li><strong>Temperatur</strong> – dein DS18B20 (alle 10 s gemessen, gesendet wenn er sich ändert)</li><li><strong>Online</strong>, <strong>Firmware</strong> (Update-Entität) und <strong>Bauen</strong></li><li>Diagnose aus dem Baustein <em>status</em>: Version, Laufzeit, IP-Adresse, WLAN-Signal …</li></ul>
+<p>Kein Wert? <strong>Log → Gerät live</strong> unten im Arbeitsplatz zeigt, was das Gerät meldet. <code>TEMP</code> „nicht verfügbar“ heißt: Der Fühler antwortet nicht – 4,7-kΩ-Widerstand und Pin prüfen.</p>
+<h2 id="ota">9. Ab jetzt: übers Netz</h2>
+<p>Etwas ändern – z. B. eine Warnung, wenn es heiß wird – in der <code>.ino</code>-Datei:</p>
+<pre><code class="lang-cpp">// temp-garden – DS18B20 TEMP from the pin table, in Home Assistant by itself.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();
+}
+
+void loop() {
+  node.loop();
+  static bool hot = false;
+  if (io.TEMP.ok() &amp;&amp; io.TEMP.temperature() &gt; 30 &amp;&amp; !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.temperature());
+  hot = io.TEMP.ok() &amp;&amp; io.TEMP.temperature() &gt; 29;
+}</code></pre>
+<p><strong>Bauen</strong>, dann <strong>Flashen</strong> – das Board bekommt das Update über WLAN, ohne Kabel. Home Assistant kann das auch: Die Entität <strong>Firmware</strong> bietet <em>Installieren</em> an, sobald ein neuerer Build da ist.</p>
+<h2 id="wie-weiter">Wie weiter</h2>
+<ul><li><a href="your-code.html">Dein Code</a> – wie ein Sketch aufgebaut ist und warum <code>loop()</code> nie warten darf</li><li><a href="components.html">Pin-Tabelle</a> – Relais, Taster, PWM, Impulszähler und weitere Sensoren</li><li><a href="ha-entities.html">Home-Assistant-Entitäten</a> – eigene Schalter, Zahlen, Lichter aus dem Code</li><li><em>+ Gerät → Aus Beispiel</em> – fertige Projekte: Relais, Rollladen, Stromzähler, Schrittkette …</li></ul>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

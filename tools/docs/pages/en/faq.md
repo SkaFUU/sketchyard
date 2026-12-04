@@ -1,0 +1,57 @@
+# FAQ
+
+## Why not just ESPHome?
+
+ESPHome is excellent when a device is a combination of components ESPHome already has – take it then. Once the logic gets longer (a step sequence, a shutter with run time and interlock, your own protocol) you end up writing C++ in YAML lambdas. Sketchyard starts from the other side: the sketch is yours, plain Arduino C++, and the library adds what ESPHome gives you for free – network, OTA, safe mode, status, logs, entities. You can use any Arduino library and move the code to the Arduino IDE or PlatformIO at any time.
+
+## Why MQTT and no native API?
+
+The MQTT discovery of Home Assistant is a documented, stable interface. It works with every board (even an Arduino Mega with an Ethernet shield), needs no custom integration in Home Assistant, and other tools can read the same data. The price is a broker: in Home Assistant the **Mosquitto broker** app plus the MQTT integration – see [Getting started](getting-started.html#broker). Sketchyard finds the broker by itself; devices log in with their own user.
+
+## Does Sketchyard change my code?
+
+No. Generated files (`sketchyard_config.h`, `sketchyard_io.h`) live in the build folder. Helpers like **+ Module** show the change first and only write on a click.
+
+## Can I use my existing sketches and libraries?
+
+Yes. Any library from the Arduino library manager, a ZIP or Git, in a fixed version per device. Existing sketches are imported under *Projects*; the blocks are optional.
+
+## Does it work without Home Assistant?
+
+Yes, as a local web app (Node.js 22 or newer) on Windows or Linux – see the [README](https://github.com/SkaFUU/sketchyard#readme). For entities you still need an MQTT broker.
+
+## Which browsers can flash over USB?
+
+Chrome, Edge and a current Firefox (Web Serial), over HTTPS or localhost – including inside the Home Assistant window. Safari cannot: download the firmware file (tab **Firmware**) and flash it with another tool.
+
+## The browser does not list my board
+
+- Use a USB **data** cable – many cables only charge.
+- Windows: boards with a CH340 or CP210x chip need the driver of the chip maker.
+- ESP32 without auto-reset: hold *BOOT*, press *RESET*, release *BOOT*, then flash.
+- Pico: hold *BOOTSEL* while plugging it in.
+- Another program (Arduino IDE serial monitor, another tab) may hold the port.
+
+## My sensor shows “unavailable”
+
+The sensor did not answer three times in a row. Check wiring and pull-up (DS18B20: 4.7 kΩ from DATA to 3.3 V), the pin in the pin table and – for I2C – the address (an I2C scanner sketch helps). As soon as it answers again, the value comes back by itself.
+
+## The device is offline after a flash
+
+Wait 30 s ([OTA window](block-ota.html)). If it still does not appear: open **Log → Device live**, or connect USB and look at the serial output (115200 baud). Wrong WiFi data? Switch on *Set up WiFi via USB* or the *WiFi emergency hotspot* ([network](block-network.html)).
+
+## Is it safe to flash devices that switch real loads?
+
+Mark them as **protected**: flashing then needs the device name typed in the app, and Home Assistant offers no *Install*. During OTA and in safe mode all outputs of the pin table go to their idle level. A flash still restarts the board – plan updates when a restart is safe. Outputs that must not switch on during boot need a resistor to their idle level (the firmware controls the pins only after `node.begin()`).
+
+## How much disk space does it need?
+
+Only the toolchain parts your boards use are downloaded (e.g. classic ESP32: about 1.7 GB instead of 7 GB). They are excluded from Home Assistant backups and downloaded again when needed.
+
+## Which boards?
+
+ESP32 (classic, C3, S3 …), ESP8266, Raspberry Pi Pico W / Pico 2 W and RP2040/RP2350 boards with W5500 Ethernet get all blocks. An Arduino Mega with Ethernet shield gets entities ([how](migrate-arduinoha.html#mega)). Any other board arduino-cli supports can be built and flashed over USB.
+
+## Where do I report a bug or ask a question?
+
+[GitHub issues](https://github.com/SkaFUU/sketchyard/issues). Security problems please privately: [security advisory](https://github.com/SkaFUU/sketchyard/security/advisories/new).

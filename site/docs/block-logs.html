@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block logs – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/block-logs.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-logs.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-logs.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/block-logs.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" aria-current="page" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Block logs</h1>
+<p><code>node.log(...)</code> goes to the serial port <strong>and</strong> over MQTT to the app – live, without a cable.</p>
+<p>Device panel → tab <strong>Blocks</strong> → <em>Logs</em>. New devices get it switched on. Needs the broker (<em>Settings → MQTT for devices</em>).</p>
+<h2 id="writing">Writing</h2>
+<pre><code class="lang-cpp">node.log(SyLevel::Info, "Pump on, level %.1f %%", level);
+node.log(SyLevel::Warn, "Sensor %s missing", "TEMP");</code></pre>
+<p>printf format, up to about 150 characters per line. Levels: <code>Debug</code>, <code>Info</code>, <code>Warn</code>, <code>Error</code>. The minimum level is a setting of the block (<code>logs: { level: debug }</code> in the device file; default <code>info</code>) – lines below it are skipped right away and cost almost nothing.</p>
+<h2 id="reading">Reading</h2>
+<p>Workspace → <strong>Log</strong> at the bottom → <strong>Device live</strong>. The library and the blocks write there too: start reason, network, OTA, time sync, warnings.</p>
+<h2 id="limits-so-logging-never-stalls-the-device">Limits – so logging never stalls the device</h2>
+<ul><li>at most 10 lines per second (bursts up to 20); more are dropped and counted</li><li>up to 16 lines are buffered while the broker is not reachable</li><li>dropped lines are reported as <code>… lines dropped</code></li></ul>
+<p>The serial port always gets every line (115200 baud).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

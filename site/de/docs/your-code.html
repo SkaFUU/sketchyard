@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dein Code – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/your-code.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/your-code.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/your-code.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/your-code.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html" aria-current="page">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Dein Code</h1>
+<p>Ein Sketchyard-Projekt ist ein normaler Arduino-Sketch-Ordner. Du kannst ihn in der Arduino-IDE oder in PlatformIO öffnen, und jeder Sketch kann ein Sketchyard-Projekt werden. Sketchyard bringt eine Geräte-Bibliothek (<code>Sketchyard.h</code>) und zwei erzeugte Dateien dazu.</p>
+<h2 id="der-kleinste-sketch">Der kleinste Sketch</h2>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"  // generated at every build: blocks, credentials, version, pin table
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA window, safe mode, Home Assistant – then your own code
+}
+
+void loop() {
+  node.loop();   // network, OTA, status, watchdog, inputs of the pin table – takes a few ms
+}</code></pre>
+<p><code>node.begin()</code> kommt in <code>setup()</code> zuerst, <code>node.loop()</code> in <code>loop()</code> zuerst. Alles andere gehört dir.</p>
+<h2 id="die-zwei-erzeugten-dateien">Die zwei erzeugten Dateien</h2>
+<div class="tablewrap"><table><tr><th>Datei</th><th>Inhalt</th><th>Wann</th></tr><tr><td><code>sketchyard_config.h</code></td><td><code>#define</code>s der Bausteine (<code>SY_*</code>), WLAN- und Broker-Zugang aus den Secrets, <code>FW_VERSION</code>, deine <a href="#parameters">Parameter</a></td><td>bei jedem Bauen</td></tr><tr><td><code>sketchyard_io.h</code></td><td>Konstanten und <code>io.NAME</code>-Objekte der <a href="components.html">Pin-Tabelle</a></td><td>bei jedem Bauen, eingebunden von <code>sketchyard_config.h</code></td></tr></table></div>
+<p>Sie entstehen im Build-Ordner, nicht in deinem Projekt, und enthalten deine Secrets – nie in den Code kopieren. Außerhalb von Sketchyard (z. B. in der Arduino-IDE) setzt du die paar <code>#define</code>s selbst vor <code>#include &lt;Sketchyard.h&gt;</code> – das Bibliotheks-Beispiel <em>Basic</em> zeigt, wie.</p>
+<h2 id="regel-nummer-eins-in-loop-nie-warten">Regel Nummer eins: in <code>loop()</code> nie warten</h2>
+<p><code>loop()</code> läuft immer wieder, meist alle paar Millisekunden. Netzwerk, OTA, Home Assistant und der Watchdog funktionieren nur, solange das so ist. Also:</p>
+<ul><li>kein <code>delay()</code> über ein paar Millisekunden, keine <code>while</code>-Schleifen, die auf etwas warten</li><li>Zeiten mit <code>millis()</code> – oder den <a href="plc.html">SPS-Bausteinen</a> <code>plc::TON</code>, <code>plc::TOF</code>, <code>plc::TP</code></li><li>lange Arbeit in kleinen Schritten (Zustandsautomat / Schrittkette)</li></ul>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+const uint8_t LED = 2;
+
+void setup() {
+  node.begin();
+  pinMode(LED, OUTPUT);
+}
+
+void loop() {
+  node.loop();
+  static uint32_t last = 0;
+  static bool on = false;
+  if (millis() - last &gt;= 1000) {  // every second, without blocking
+    last = millis();
+    on = !on;
+    digitalWrite(LED, on);
+  }
+}</code></pre>
+<p>Hängt der Code länger als die Watchdog-Zeit (Standard 8 s), startet das Board neu. Nach 3 Fehlstarts hintereinander bleibt es im <strong>Safe-Mode</strong>: Dein Code läuft nicht, Netzwerk, Status und OTA schon – so kannst du eine Korrektur flashen. Siehe <a href="block-ota.html">ota</a>.</p>
+<h2 id="module">Module</h2>
+<p>Die Vorlage legt die eigentliche Arbeit in Module unter <code>src/</code> – eine Klasse je Funktionseinheit, wie ein Funktionsbaustein in einer SPS: <code>begin()</code> einmal, <code>update()</code> in jedem Durchlauf. <strong>+ Modul</strong> über dem Dateibaum legt das <code>.h</code>/<code>.cpp</code>-Paar an und zeigt die Änderung an der <code>.ino</code>, bevor sie geschrieben wird.</p>
+<p>Module nutzen den Node mit <code>extern Sketchyard node;</code> und binden <code>"../sketchyard_config.h"</code> ein (das <code>src/config.h</code> der Vorlage macht das schon).</p>
+<h2 id="parameters">Parameter</h2>
+<p>Werte, die je Gerät anders sind (Sollwerte, Zeiten, Pins eines selbst geschriebenen Moduls), kommen in Geräte-Panel → Reiter <strong>Parameter</strong>. Sie werden zu <code>#define</code>s in <code>sketchyard_config.h</code>; in <code>src/config.h</code> bekommt jeder einen Standardwert:</p>
+<pre><code class="lang-cpp">#ifndef PUMP_RUN_S
+#define PUMP_RUN_S 120
+#endif</code></pre>
+<p>So dient ein Projekt mehreren Geräten mit verschiedenen Werten. Werte aus Home Assistant zur Laufzeit sind dagegen <a href="ha-entities.html">Entitäten</a> (<code>HaNumber</code>, <code>HaSelect</code> …).</p>
+<h2 id="der-node">Der Node</h2>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Was er macht</th></tr><tr><td><code>node.begin()</code> / <code>node.loop()</code></td><td>siehe oben</td></tr><tr><td><code>node.log(SyLevel::Info, "Pump %s", on ? "on" : "off")</code></td><td>Meldung im printf-Format an Serial und – mit dem Baustein <a href="block-logs.html">logs</a> – an die App. Stufen <code>Debug</code>, <code>Info</code>, <code>Warn</code>, <code>Error</code></td></tr><tr><td><code>SY_MARK("filling")</code></td><td>merkt sich, wo der Code gerade ist; nach einem Watchdog-Reset zeigt der Status das als letzte Stelle</td></tr><tr><td><code>node.feed()</code></td><td>füttert den Watchdog, wenn etwas einmal länger dauert (z. B. langsame Sensor-Initialisierung in <code>setup()</code>)</td></tr><tr><td><code>node.online()</code>, <code>node.ip()</code></td><td>Netzwerk da? IP-Adresse</td></tr><tr><td><code>node.safeMode()</code>, <code>node.resetReason()</code></td><td>für eigene Diagnose</td></tr><tr><td><code>node.restart()</code></td><td>sauberer Neustart (zählt nicht als Fehlstart)</td></tr><tr><td><code>node.time()</code>, <code>node.timeValid()</code>, <code>node.sun()</code></td><td>mit dem Baustein <a href="block-time.html">time</a></td></tr><tr><td><code>node.haDevice()</code></td><td>das Home-Assistant-Gerät (Name, Bereich, Modell …) – Baustein <a href="block-ha.html">ha</a></td></tr></table></div>
+<h3 id="eigenes-mqtt">Eigenes MQTT</h3>
+<p>Mit den Bausteinen <em>status</em>, <em>logs</em> oder <em>ha</em> ist das Gerät ohnehin mit dem Broker verbunden. Du kannst die Verbindung mitnutzen:</p>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Was er macht</th></tr><tr><td><code>node.subscribe("plc/setpoint")</code></td><td>Topic abonnieren (fester Text; bleibt nach Neuverbindung; bis zu 12)</td></tr><tr><td><code>node.onMessage([](const char* topic, const char* payload) { … })</code></td><td>Nachrichten dieser Topics</td></tr><tr><td><code>node.publishTo("my/topic", "42", retain)</code></td><td>auf ein beliebiges Topic senden</td></tr><tr><td><code>node.publish("value", "42")</code></td><td>unter <code>sketchyard/&lt;gerät&gt;/dev/value</code> senden</td></tr><tr><td><code>node.onCommand([](const char* cmd) { … })</code></td><td>eigene Befehle auf <code>sketchyard/&lt;gerät&gt;/dev/cmd</code></td></tr><tr><td><code>node.onConnected([]() { … })</code></td><td>nach jedem (Neu-)Verbinden mit dem Broker</td></tr><tr><td><code>node.mqttConnected()</code></td><td>Broker erreichbar?</td></tr></table></div>
+<h2 id="bibliotheken">Bibliotheken</h2>
+<p>Geräte-Panel → Reiter <strong>Bibliotheken</strong>: Bibliotheken aus dem Arduino-Bibliotheksverwalter, als ZIP-Datei oder aus einem Git-Repository, jede in fester Version. Was das Board-Paket mitbringt (WiFi, Ethernet, Wire, SPI …), ist immer da. Sensoren der Pin-Tabelle tragen ihre Bibliotheken selbst ein.</p>
+<h2 id="ohne-die-bausteine">Ohne die Bausteine</h2>
+<p>Die Geräte-Bibliothek geht auch ohne die Bausteine – z. B. auf einem Board ohne Netzwerk-Unterstützung von Sketchyard oder mit eigenem Netzwerk-Code. Dann für die Pin-Tabelle <code>io.begin()</code> in <code>setup()</code> und <code>io.loop()</code> am Anfang von <code>loop()</code> aufrufen. Die <a href="plc.html">SPS-Bausteine</a> laufen auf jedem Board. Ein Arduino Mega mit Ethernet-Shield bekommt Home-Assistant-Entitäten mit <code>SketchyardHA.h</code> – siehe <a href="migrate-arduinoha.html#mega">Umstieg von ArduinoHA</a>.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>
