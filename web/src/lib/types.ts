@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 export interface BoardValue {
   core: string;
   fqbn: string;
@@ -65,9 +67,28 @@ export interface LogLine {
   msg: string;
 }
 
-/** Startgrund der Geräte-Bibliothek → verständlich (Kaltstart heißt im Gerät „Einschalten“) */
-const RESET: Record<string, string> = { Einschalten: 'Strom an', Neustart: 'Neustart per Software', anderer: 'unbekannt' };
-export const resetText = (s: string) => RESET[s] ?? s;
+/** Startgrund der Geräte-Bibliothek → verständlich. Ältere Bibliotheken (bis 0.6.x) melden Deutsch. */
+const RESET: Record<string, string> = {
+  'power on': 'power on',
+  Einschalten: 'power on', // i18n-ok
+  watchdog: 'watchdog',
+  Watchdog: 'watchdog',
+  crash: 'crash',
+  Absturz: 'crash', // i18n-ok
+  restart: 'software restart',
+  Neustart: 'software restart', // i18n-ok
+  'reset button': 'reset button',
+  'Reset-Taste': 'reset button', // i18n-ok
+  brownout: 'brownout',
+  Unterspannung: 'brownout', // i18n-ok
+  'USB (flash/monitor)': 'USB (flash/monitor)',
+  'USB (Flashen/Monitor)': 'USB (flash/monitor)', // i18n-ok
+  'new firmware': 'new firmware',
+  'neue Firmware': 'new firmware', // i18n-ok
+  other: 'unknown',
+  anderer: 'unknown', // i18n-ok
+};
+export const resetText = (s: string) => (RESET[s] ? t(RESET[s]) : s);
 
 export function fmtUptime(s?: number) {
   if (s === undefined) return '–';

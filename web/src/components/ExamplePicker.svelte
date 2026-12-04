@@ -2,6 +2,7 @@
   // Galerie „Aus Beispiel“: Kategorien, nur passende Boards, Hardware-Hinweis, Dateivorschau.
   import { onMount } from 'svelte';
   import { get, enc } from '../lib/api';
+  import { t } from '../lib/i18n.svelte';
 
   interface Example {
     id: string;
@@ -30,7 +31,7 @@
   const family = $derived.by(() => {
     const m = /^([^:]+):([^:]+):/.exec(fqbn);
     if (!m) return '';
-    return m[1] === 'esp32' || m[1] === 'esp8266' || m[1] === 'rp2040' ? m[1] : m[2] === 'avr' ? 'avr' : 'andere';
+    return m[1] === 'esp32' || m[1] === 'esp8266' || m[1] === 'rp2040' ? m[1] : m[2] === 'avr' ? 'avr' : 'other';
   });
   const fits = (e: Example) => !family || (e.boards.includes(family) && (!e.only?.length || e.only.some((o) => fqbn === o || fqbn.startsWith(`${o}:`))));
   const ONLY_NAMES: Record<string, string> = { 'arduino:avr:mega': 'Mega 2560' };
@@ -59,7 +60,7 @@
     try {
       content = (await get<{ content: string }>(`api/examples/${enc(sel.id)}/file?path=${encodeURIComponent(f)}`)).content;
     } catch (e) {
-      content = `Fehler: ${(e as Error).message ?? e}`;
+      content = t('Error: {msg}', { msg: String((e as Error).message ?? e) });
     }
   }
   // Neue Auswahl → README zeigen
@@ -73,9 +74,9 @@
 </script>
 
 <div class="gallery">
-  {#if loadErr}<div class="notice small">Beispiele nicht ladbar: {loadErr}</div>{/if}
+  {#if loadErr}<div class="notice small">{t('Examples could not be loaded: {err}', { err: loadErr })}</div>{/if}
   <div class="cats" role="tablist">
-    <button class="chip" class:on={!cat} onclick={() => (cat = '')}>Alle</button>
+    <button class="chip" class:on={!cat} onclick={() => (cat = '')}>{t('All')}</button>
     {#each cats as c (c)}<button class="chip" class:on={cat === c} onclick={() => (cat = c)}>{c}</button>{/each}
   </div>
   <div class="cards">
@@ -85,7 +86,7 @@
         <span class="body">
           <strong>{e.title}</strong>
           <span class="muted small">{e.description}</span>
-          <span class="small"><span class="muted">Braucht:</span> {e.hardware.join(' · ')}</span>
+          <span class="small"><span class="muted">{t('Needs:')}</span> {e.hardware.join(' · ')}</span>
           <span class="tags">
             <span class="tag">{e.category}</span>
             {#if e.only?.length}
@@ -93,21 +94,21 @@
             {:else}
               {#each e.boards as b (b)}<span class="tag board">{BOARD_NAMES[b] ?? b}</span>{/each}
             {/if}
-            {#if e.io?.length}<span class="tag" title="Pins stehen danach in der Pin-Tabelle (Gerät → E/A), passend zum Board">Pin-Tabelle</span>{/if}
+            {#if e.io?.length}<span class="tag" title={t('The pins then appear in the pin table (device → I/O), matching the board')}>{t('Pin table')}</span>{/if}
             {#if e.blocks.includes('ha') && e.category !== 'Home Assistant'}<span class="tag ha">Home Assistant</span>{/if}
           </span>
         </span>
       </label>
     {/each}
   </div>
-  {#if !shown.length && list.length}<p class="muted small">Kein Beispiel für dieses Board{cat ? ' in dieser Kategorie' : ''}.</p>{/if}
-  {#if hidden}<p class="muted small">{hidden} weitere{hidden === 1 ? 's' : ''} Beispiel{hidden === 1 ? '' : 'e'} passen nicht zum gewählten Board.</p>{/if}
-  {#if !family}<p class="muted small">Alle Beispiele – welches Board passt, steht auf der Karte.</p>{/if}
+  {#if !shown.length && list.length}<p class="muted small">{cat ? t('No example for this board in this category.') : t('No example for this board.')}</p>{/if}
+  {#if hidden}<p class="muted small">{hidden === 1 ? t('1 more example does not fit the chosen board.') : t('{n} more examples do not fit the chosen board.', { n: hidden })}</p>{/if}
+  {#if !family}<p class="muted small">{t('All examples – which board fits is shown on each card.')}</p>{/if}
 
   {#if sel}
     <div class="preview">
       <div class="files">
-        {#each sel.files as f (f)}<button class="flat small mono" class:on={file === f} onclick={() => show(f)}>{f === `${sel.id}.ino` ? `${sel.id}.ino → Projektname.ino` : f}</button>{/each}
+        {#each sel.files as f (f)}<button class="flat small mono" class:on={file === f} onclick={() => show(f)}>{f === `${sel.id}.ino` ? `${sel.id}.ino → ${t('projectname')}.ino` : f}</button>{/each}
       </div>
       <pre class="mono">{content}</pre>
     </div>

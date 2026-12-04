@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
   import type { JobSummary } from '../lib/live.svelte';
   import { fmtTime } from '../lib/api';
@@ -34,9 +35,10 @@
 
   const DIAG = /^(.+?):(\d+)(?::(\d+))?: (fatal error|error|warning|note): /;
   function cls(l: string) {
+    // Server schreibt je nach Sprache Deutsch oder Englisch
     if (/^(FEHLER|ERROR)|: (fatal error|error): |Error/.test(l)) return 'e';
-    if (/WARNUNG|HINWEIS|: warning: /.test(l)) return 'w';
-    if (/^(Fertig|Firmware|Flash erfolgreich|Gerät hat)/.test(l)) return 'o';
+    if (/WARNUNG|HINWEIS|WARNING|NOTE|: warning: /.test(l)) return 'w';
+    if (/^(Fertig|Done|Firmware|Flash erfolgreich|Flash successful|Gerät hat|Device has)/.test(l)) return 'o'; // i18n-ok
     return '';
   }
   function link(l: string) {
@@ -53,12 +55,12 @@
       {#if job.state === 'running' || job.state === 'queued'}<span class="spin"></span>{/if}
       <strong>{job.title}</strong>
       <span class="badge {job.state === 'done' ? 'ok' : job.state === 'failed' ? 'err' : 'info'}"
-        >{({ queued: 'wartet', running: 'läuft', done: 'fertig', failed: 'Fehler' } as Record<string, string>)[job.state]}</span
+        >{t(({ queued: 'waiting', running: 'running', done: 'done', failed: 'failed' } as Record<string, string>)[job.state])}</span
       >
       <span class="muted small">{fmtTime(job.startedAt ?? job.createdAt)}{job.endedAt && job.startedAt ? ` · ${((job.endedAt - job.startedAt) / 1000).toFixed(1)} s` : ''}</span>
     {/if}
     <span class="grow"></span>
-    <label class="small muted"><input type="checkbox" bind:checked={follow} /> mitlaufen</label>
+    <label class="small muted"><input type="checkbox" bind:checked={follow} /> {t('follow')}</label>
   </div>
   {#if pct !== null}
     <div class="row small muted prog"><span>{job?.progress?.text ?? ''}</span><span class="grow bar"><div style="width:{pct}%"></div></span><span>{pct.toFixed(0)} %</span></div>

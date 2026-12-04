@@ -47,6 +47,7 @@
   import IoTable from './IoTable.svelte';
   import { ioText } from '../lib/texts';
   import { specLabel, type BoardValue } from '../lib/types';
+  import { t, locale } from '../lib/i18n.svelte';
 
   let {
     dev,
@@ -108,17 +109,17 @@
   async function saveForm() {
     const body: Record<string, unknown> = { host, port: port ? Number(port) : null, method };
     if (pwChoice === '__new') {
-      if (!pwNew) return toast('Neues Passwort eingeben', true);
+      if (!pwNew) return toast(t('Enter a new password'), true);
       body.password = pwNew;
     } else body.passwordSecret = pwChoice;
-    if (await tryDo(() => patch(`api/devices/${enc(name)}/ota`, body), 'Gespeichert')) {
+    if (await tryDo(() => patch(`api/devices/${enc(name)}/ota`, body), t('Saved'))) {
       formBase = '';
       await loadSecretNames();
       await onchanged();
     }
   }
   async function saveYaml() {
-    if (await tryDo(() => put(`api/devices/${enc(name)}`, { yaml }), 'Gespeichert')) {
+    if (await tryDo(() => put(`api/devices/${enc(name)}`, { yaml }), t('Saved'))) {
       yamlBase = yaml;
       await onchanged();
     }
@@ -156,7 +157,7 @@
     showBoard = !showBoard;
   }
   async function saveBoard() {
-    if (await tryDo(() => patch(`api/devices/${enc(name)}/board`, board), 'Board geändert')) {
+    if (await tryDo(() => patch(`api/devices/${enc(name)}/board`, board), t('Board changed'))) {
       showBoard = false;
       await onchanged();
     }
@@ -164,20 +165,20 @@
   async function setProtected(on: boolean) {
     let confirm: string | undefined;
     if (!on) {
-      const n = await confirmProtected(name, 'Schutz aufheben');
+      const n = await confirmProtected(name, t('Remove protection'));
       if (n === null) return;
       confirm = n;
     }
-    if (await tryDo(() => patch(`api/devices/${enc(name)}/protected`, { protected: on, confirm }), on ? 'Gerät ist jetzt geschützt' : 'Schutz aufgehoben')) await onchanged();
+    if (await tryDo(() => patch(`api/devices/${enc(name)}/protected`, { protected: on, confirm }), on ? t('Device is now protected') : t('Protection removed'))) await onchanged();
   }
   async function remove() {
     let confirm: string | undefined;
     if (dev.protected) {
-      const n = await confirmProtected(name, 'Gerät löschen');
+      const n = await confirmProtected(name, t('Delete device'));
       if (n === null) return;
       confirm = n;
-    } else if (!(await confirmBox('Gerät löschen', `„${name}“ löschen? Projekt-Code und Firmware-Stände bleiben erhalten.`, 'Löschen', true))) return;
-    if (await tryDo(() => del(`api/devices/${enc(name)}`, { confirm }), 'Gerät gelöscht')) go('/');
+    } else if (!(await confirmBox(t('Delete device'), t('Delete “{name}”? Project code and firmware versions are kept.', { name }), t('Delete'), true))) return;
+    if (await tryDo(() => del(`api/devices/${enc(name)}`, { confirm }), t('Device deleted'))) go('/');
   }
 
   // ---------- Parameter (defines) ----------
@@ -201,8 +202,8 @@
         if (p.type === 'bool') return { key, value: p.value === true || p.value === 'true' };
         return { key, value: String(p.value ?? '') };
       });
-    for (const p of list) if ('value' in p && typeof p.value === 'number' && !Number.isFinite(p.value)) return toast(`${p.key}: keine Zahl`, true);
-    if (await tryDo(() => put(`api/devices/${enc(name)}/defines`, { defines: list }), 'Parameter gespeichert')) {
+    for (const p of list) if ('value' in p && typeof p.value === 'number' && !Number.isFinite(p.value)) return toast(t('{key}: not a number', { key: p.key }), true);
+    if (await tryDo(() => put(`api/devices/${enc(name)}/defines`, { defines: list }), t('Parameters saved'))) {
       paramsBase = '';
       await onchanged();
       resetParams();
@@ -260,14 +261,14 @@
       const o = typeof b.ota === 'object' ? b.ota : {};
       const l = typeof b.logs === 'object' ? b.logs : {};
       const h = typeof b.ha === 'object' ? b.ha : {};
-      const t = typeof b.time === 'object' ? b.time : {};
+      const tm = typeof b.time === 'object' ? b.time : {};
       Object.assign(f, {
         time: !!b.time,
-        tz: t.tz ?? '',
-        ntp: (t.ntp ?? []).join(', '),
-        lat: t.lat != null ? String(t.lat) : '',
-        lon: t.lon != null ? String(t.lon) : '',
-        timeHa: t.ha !== false,
+        tz: tm.tz ?? '',
+        ntp: (tm.ntp ?? []).join(', '),
+        lat: tm.lat != null ? String(tm.lat) : '',
+        lon: tm.lon != null ? String(tm.lon) : '',
+        timeHa: tm.ha !== false,
         enabled: true,
         version: b.version ?? dev.libBundled,
         net: !!b.network,
@@ -325,14 +326,14 @@
                 }
               : null,
           };
-    if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? 'Bausteine gespeichert' : 'Bausteine abgewählt')) {
+    if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? t('Blocks saved') : t('Blocks deselected'))) {
       blocksBase = '';
       await onchanged();
       resetBlocks();
     }
   }
   async function toggleBlocks(on: boolean) {
-    if (!on && !(await confirmBox('Bausteine abwählen', 'Die Gerätedefinition verliert den Block „sketchyard:“. Der Sketch muss dann ohne Sketchyard.h auskommen (Netzwerk/OTA selbst).', 'Abwählen', true))) {
+    if (!on && !(await confirmBox(t('Deselect blocks'), t('The device definition loses the “sketchyard:” block. The sketch then has to work without Sketchyard.h (network/OTA on its own).'), t('Deselect'), true))) {
       bf.enabled = true;
       return;
     }
@@ -371,7 +372,7 @@
   async function addLib(spec: LibSpec) {
     const r = await tryDo(() => post<{ added: string[] }>(`api/devices/${enc(name)}/libraries`, { spec }));
     if (r) {
-      toast(`Eingetragen: ${r.added.join(', ')}`);
+      toast(t('Added: {id}', { id: r.added.join(', ') }));
       await onchanged();
     }
   }
@@ -403,7 +404,7 @@
   let serverHost = $state('');
   void get<{ ha: boolean; platform: string }>('api/info').then((i) => {
     serverLocal = !i.ha;
-    serverHost = i.platform === 'win32' ? 'Windows-PC' : i.platform;
+    serverHost = i.platform === 'win32' ? t('Windows PC') : i.platform;
   });
   async function ota(f?: Fw) {
     const j = await flashOta(dev, f);
@@ -417,11 +418,11 @@
 
 <div class="panel">
   <div class="tabs small-tabs" role="tablist">
-    <button class:active={tab === 'def'} onclick={() => (tab = 'def')}>Definition{yamlDirty || formDirty ? ' •' : ''}</button>
-    <button class:active={tab === 'params'} onclick={() => (tab = 'params')}>Parameter{paramsDirty ? ' •' : ''}</button>
+    <button class:active={tab === 'def'} onclick={() => (tab = 'def')}>{t('Definition')}{yamlDirty || formDirty ? ' •' : ''}</button>
+    <button class:active={tab === 'params'} onclick={() => (tab = 'params')}>{t('Parameters')}{paramsDirty ? ' •' : ''}</button>
     <button class:active={tab === 'io'} onclick={() => (tab = 'io')}>{ioText.tab}</button>
-    <button class:active={tab === 'blocks'} onclick={() => (tab = 'blocks')}>Bausteine</button>
-    <button class:active={tab === 'libs'} onclick={() => (tab = 'libs')}>Bibliotheken{dev.libraries.length ? ` (${dev.libraries.length})` : ''}</button>
+    <button class:active={tab === 'blocks'} onclick={() => (tab = 'blocks')}>{t('Blocks')}</button>
+    <button class:active={tab === 'libs'} onclick={() => (tab = 'libs')}>{t('Libraries')}{dev.libraries.length ? ` (${dev.libraries.length})` : ''}</button>
     <button class:active={tab === 'fw'} onclick={() => (tab = 'fw')}>Firmware</button>
   </div>
 
@@ -429,28 +430,28 @@
     {#if tab === 'def'}
       <div class="row">
         <div class="seg">
-          <button class:on={defMode === 'form'} onclick={() => (defMode = 'form')}>Formular</button>
+          <button class:on={defMode === 'form'} onclick={() => (defMode = 'form')}>{t('Form')}</button>
           <button class:on={defMode === 'yaml'} onclick={() => (defMode = 'yaml')}>YAML</button>
         </div>
         <span class="grow"></span>
         {#if defMode === 'yaml'}
-          <button class="flat small" disabled={!yamlDirty} onclick={() => (yaml = yamlBase)}>Verwerfen</button>
-          <button class="small" disabled={!yamlDirty} onclick={saveYaml}>Speichern</button>
+          <button class="flat small" disabled={!yamlDirty} onclick={() => (yaml = yamlBase)}>{t('Discard')}</button>
+          <button class="small" disabled={!yamlDirty} onclick={saveYaml}>{t('Save')}</button>
         {/if}
       </div>
       {#if dev.error}<div class="notice err small">{dev.error}</div>{/if}
 
       {#if defMode === 'yaml' || dev.error}
-        <p class="muted small">Gleiche Daten wie im Formular. Passwörter mit <code>!secret name</code>, <code>defines:</code> landen in <code>sketchyard_config.h</code>.</p>
+        <p class="muted small">{@html t('Same data as in the form. Passwords with <code>!secret name</code>, <code>defines:</code> end up in <code>sketchyard_config.h</code>.')}</p>
         <CodeBox bind:value={yaml} language="yaml" height="420px" onsave={saveYaml} />
       {:else}
         <section>
-          <h3>Schutz</h3>
+          <h3>{t('Protection')}</h3>
           <label class="switch">
             <input type="checkbox" checked={dev.protected} onchange={(e) => setProtected((e.target as HTMLInputElement).checked)} />
-            <span><strong>Geschützt</strong> – für Geräte, die etwas bewegen oder heizen (Rollläden, Dach, Heizung).</span>
+            <span><strong>{t('Protected')}</strong> – {t('for devices that move or heat something (shutters, roof, heating).')}</span>
           </label>
-          <p class="muted small">Flashen (OTA, USB, Zurückrollen) nur nach Eintippen des Gerätenamens. Home Assistant zeigt die Version, bietet aber kein „Installieren“; die KI-Schnittstelle darf nicht flashen.</p>
+          <p class="muted small">{t('Flashing (OTA, USB, rollback) only after typing the device name. Home Assistant shows the version but offers no “Install”; the AI interface may not flash.')}</p>
         </section>
 
         <section>
@@ -458,10 +459,10 @@
           <div class="kv">
             <span class="muted">Board</span><span title={dev.fqbn}>{boardInfo?.name ?? dev.board}</span>
             <span class="muted">Core</span><span class="mono">{dev.core}</span>
-            <span class="muted">Projekt</span><span><a href="#/editor/{enc(dev.project ?? '')}">{dev.project}</a></span>
+            <span class="muted">{t('Project')}</span><span><a href="#/editor/{enc(dev.project ?? '')}">{dev.project}</a></span>
           </div>
           {#if optList.length}
-            <button class="link small" onclick={() => (showOpts = !showOpts)}>{showOpts ? '▾' : '▸'} Optionen ({optList.length})</button>
+            <button class="link small" onclick={() => (showOpts = !showOpts)}>{showOpts ? '▾' : '▸'} {t('Options')} ({optList.length})</button>
             {#if showOpts}
               <div class="kv opts">
                 {#each optList as o (o.label)}<span class="muted">{o.label}</span><span>{o.value}</span>{/each}
@@ -469,105 +470,105 @@
               </div>
             {/if}
           {/if}
-          <div class="row"><span class="grow"></span><button class="flat small" onclick={openBoard}>{showBoard ? 'Schließen' : 'Board ändern …'}</button></div>
+          <div class="row"><span class="grow"></span><button class="flat small" onclick={openBoard}>{showBoard ? t('Close') : t('Change board …')}</button></div>
           {#if showBoard}
             <div class="stack">
               <BoardPicker bind:value={board} />
-              <div class="row"><span class="grow"></span><button class="small" disabled={!board.fqbn} onclick={saveBoard}>Übernehmen</button></div>
+              <div class="row"><span class="grow"></span><button class="small" disabled={!board.fqbn} onclick={saveBoard}>{t('Apply')}</button></div>
             </div>
           {/if}
         </section>
 
         <section>
           <h3>OTA</h3>
-          {#if !dev.ota}<div class="notice small">Für dieses Board gibt es kein OTA – Flashen nur per USB (Reiter Firmware).</div>{/if}
-          <label class="field">Adresse (IP oder name.local)<input bind:value={host} placeholder="z. B. 192.168.1.50 oder geraet.local" /></label>
+          {#if !dev.ota}<div class="notice small">{t('There is no OTA for this board – flashing via USB only (tab Firmware).')}</div>{/if}
+          <label class="field">{t('Address (IP or name.local)')}<input bind:value={host} placeholder={t('e.g. 192.168.1.50 or device.local')} /></label>
           <div class="two">
-            <label class="field">Port<input bind:value={port} inputmode="numeric" placeholder={`Standard ${dev.port ?? ''}`} /></label>
-            <label class="field">Verfahren
+            <label class="field">Port<input bind:value={port} inputmode="numeric" placeholder={t('default {port}', { port: dev.port ?? '' })} /></label>
+            <label class="field">{t('Method')}
               <select bind:value={method}>
-                <option value="">automatisch ({dev.method})</option>
+                <option value="">{t('automatic ({m})', { m: dev.method ?? '' })}</option>
                 <option value="espota">ArduinoOTA (ESP, Pico)</option>
                 <option value="http">ArduinoOTA JAndrassy (HTTP)</option>
-                <option value="none">kein OTA</option>
+                <option value="none">{t('no OTA')}</option>
               </select>
             </label>
           </div>
-          <label class="field">Passwort
+          <label class="field">{t('Password')}
             <select bind:value={pwChoice}>
-              <option value="">kein Passwort</option>
-              {#each secretNames as s (s)}<option value={s}>aus secrets.yaml: {s}</option>{/each}
-              <option value="__new">neues Passwort eingeben …</option>
+              <option value="">{t('no password')}</option>
+              {#each secretNames as s (s)}<option value={s}>{t('from secrets.yaml: {s}', { s })}</option>{/each}
+              <option value="__new">{t('enter a new password …')}</option>
             </select>
           </label>
           {#if pwChoice === '__new'}
             <div class="row">
               {#if showPwNew}<input class="grow" bind:value={pwNew} autocomplete="off" />{:else}<input class="grow" type="password" bind:value={pwNew} autocomplete="new-password" />{/if}
-              <button class="flat small" onclick={() => (showPwNew = !showPwNew)}>{showPwNew ? 'verbergen' : 'zeigen'}</button>
+              <button class="flat small" onclick={() => (showPwNew = !showPwNew)}>{showPwNew ? t('hide') : t('show')}</button>
             </div>
-            <p class="muted small">Wird in <code>secrets.yaml</code> als <code>{name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase()}_ota</code> gespeichert.</p>
+            <p class="muted small">{t('Stored in secrets.yaml as')} <code>{name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase()}_ota</code>.</p>
           {/if}
-          {#if dev.otaRaw.passwordPlain}<div class="notice small">Das Passwort steht im Klartext in der Definition – bitte als Secret speichern.</div>{/if}
-          <p class="muted small">Der Sketch bekommt Passwort und Port automatisch als <code>SKETCHYARD_OTA_PASSWORD</code> / <code>SKETCHYARD_OTA_PORT</code>.</p>
-          <div class="row"><span class="grow"></span><button class="flat small" disabled={!formDirty} onclick={() => (formBase = '', lastYaml = '')}>Verwerfen</button><button class="small" disabled={!formDirty} onclick={saveForm}>Speichern</button></div>
+          {#if dev.otaRaw.passwordPlain}<div class="notice small">{t('The password is in plain text in the definition – please store it as a secret.')}</div>{/if}
+          <p class="muted small">{@html t('The sketch gets password and port automatically as <code>SKETCHYARD_OTA_PASSWORD</code> / <code>SKETCHYARD_OTA_PORT</code>.')}</p>
+          <div class="row"><span class="grow"></span><button class="flat small" disabled={!formDirty} onclick={() => (formBase = '', lastYaml = '')}>{t('Discard')}</button><button class="small" disabled={!formDirty} onclick={saveForm}>{t('Save')}</button></div>
         </section>
 
         <section>
-          <div class="row"><span class="grow"></span><button class="danger small" onclick={remove}>Gerät löschen</button></div>
+          <div class="row"><span class="grow"></span><button class="danger small" onclick={remove}>{t('Delete device')}</button></div>
         </section>
       {/if}
     {:else if tab === 'params'}
-      <p class="muted small">Werte für dieses Gerät, im Code als <code>#define</code> (aus <code>sketchyard_config.h</code>). Gleicher Code, andere Werte je Gerät.</p>
+      <p class="muted small">{@html t('Values for this device, in code as <code>#define</code> (from <code>sketchyard_config.h</code>). Same code, different values per device.')}</p>
       <table class="params">
-        <thead><tr><th>Name</th><th>Art</th><th>Wert</th><th></th></tr></thead>
+        <thead><tr><th>{t('Name')}</th><th>{t('Type')}</th><th>{t('Value')}</th><th></th></tr></thead>
         <tbody>
           {#each params as p, i (i)}
             <tr>
               <td><input class="mono" bind:value={p.key} placeholder="NAME" /></td>
               <td>
                 <select bind:value={p.type}>
-                  <option value="text">Text</option>
-                  <option value="number">Zahl</option>
-                  <option value="bool">Ja/Nein</option>
+                  <option value="text">{t('Text')}</option>
+                  <option value="number">{t('Number')}</option>
+                  <option value="bool">{t('Yes/No')}</option>
                   <option value="secret">Secret</option>
                 </select>
               </td>
               <td>
                 {#if p.type === 'secret'}
                   <select bind:value={p.secret}>
-                    <option value={undefined} disabled>– wählen –</option>
+                    <option value={undefined} disabled>{t('– choose –')}</option>
                     {#each secretNames as s (s)}<option value={s}>{s}</option>{/each}
                   </select>
                 {:else if p.type === 'bool'}
-                  <select bind:value={p.value}><option value={true}>ja (1)</option><option value={false}>nein (0)</option></select>
+                  <select bind:value={p.value}><option value={true}>{t('yes')} (1)</option><option value={false}>{t('no')} (0)</option></select>
                 {:else}
                   <input bind:value={p.value} inputmode={p.type === 'number' ? 'decimal' : 'text'} />
                 {/if}
               </td>
-              <td><button class="x" title="Entfernen" onclick={() => params.splice(i, 1)}>×</button></td>
+              <td><button class="x" title={t('Remove')} onclick={() => params.splice(i, 1)}>×</button></td>
             </tr>
           {/each}
         </tbody>
       </table>
       <div class="row">
-        <button class="flat small" onclick={addParam}>+ Parameter</button>
+        <button class="flat small" onclick={addParam}>+ {t('Parameter')}</button>
         <span class="grow"></span>
-        <button class="flat small" disabled={!paramsDirty} onclick={resetParams}>Verwerfen</button>
-        <button class="small" disabled={!paramsDirty} onclick={saveParams}>Speichern</button>
+        <button class="flat small" disabled={!paramsDirty} onclick={resetParams}>{t('Discard')}</button>
+        <button class="small" disabled={!paramsDirty} onclick={saveParams}>{t('Save')}</button>
       </div>
-      <p class="muted small">Secrets verwaltest du unter <a href="#/settings">Einstellungen</a>; hier wird nur der Name gewählt.</p>
+      <p class="muted small">{@html t('You manage secrets under <a href="#/settings">Settings</a>; here you only pick the name.')}</p>
     {:else if tab === 'io'}
       <IoTable device={name} {onchanged} />
     {:else if tab === 'blocks'}
       {#if !dev.blocksSupported}
-        <div class="notice small">Bausteine gibt es für RP2040/RP2350 (arduino-pico), ESP32 und ESP8266. Dieses Board nutzt eigenen Code für Netzwerk und OTA.</div>
+        <div class="notice small">{t('Blocks exist for RP2040/RP2350 (arduino-pico), ESP32 and ESP8266. This board uses its own code for network and OTA.')}</div>
       {:else}
         <label class="switch">
           <input type="checkbox" checked={bf.enabled} onchange={(e) => toggleBlocks((e.target as HTMLInputElement).checked)} />
-          <span><strong>Geräte-Bibliothek Sketchyard verwenden</strong> – fertige Funktionen per Haken, der eigene Code bleibt freies C++.</span>
+          <span><strong>{t('Use the Sketchyard device library')}</strong> – {t('ready-made functions by checkbox, your own code stays plain C++.')}</span>
         </label>
         {#if !bf.enabled}
-          <p class="muted small">Im Sketch dann nur:</p>
+          <p class="muted small">{t('Then in the sketch only:')}</p>
           <pre class="snip">#include "sketchyard_config.h"
 #include &lt;Sketchyard.h&gt;
 Sketchyard node;
@@ -575,141 +576,141 @@ void setup() &#123; node.begin(); /* … */ &#125;
 void loop()  &#123; node.loop();  /* … */ &#125;</pre>
         {:else}
           <div class="row small">
-            <span class="muted">Bibliothek {bf.version || dev.libBundled}</span>
-            {#if libOutdated}<span class="badge info">App bringt {dev.libBundled}</span><button class="flat small" onclick={() => ((bf.version = dev.libBundled), saveBlocks())}>aktualisieren</button>{/if}
+            <span class="muted">{t('Library {v}', { v: bf.version || dev.libBundled })}</span>
+            {#if libOutdated}<span class="badge info">{t('App brings {v}', { v: dev.libBundled })}</span><button class="flat small" onclick={() => ((bf.version = dev.libBundled), saveBlocks())}>{t('update')}</button>{/if}
           </div>
 
           <section>
-            <label class="switch"><input type="checkbox" bind:checked={bf.net} /><span><strong>Netzwerk</strong> – verbinden, Neuverbindung, Hostname = Gerätename</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.net} /><span><strong>{t('Network')}</strong> – {t('connect, reconnect, hostname = device name')}</span></label>
             {#if bf.net}
               <div class="two">
-                <label class="field">Art
-                  <select bind:value={bf.netType}><option value="wifi">WLAN</option><option value="ethernet">Ethernet (W5500 …)</option></select>
+                <label class="field">{t('Type')}
+                  <select bind:value={bf.netType}><option value="wifi">{t('WiFi')}</option><option value="ethernet">Ethernet (W5500 …)</option></select>
                 </label>
-                <label class="field">Neustart ohne Netz nach (s, 0 = nie)<input type="number" min="0" bind:value={bf.netRestart} /></label>
+                <label class="field">{t('Restart without network after (s, 0 = never)')}<input type="number" min="0" bind:value={bf.netRestart} /></label>
               </div>
               {#if bf.netType === 'wifi'}
                 <div class="two">
-                  <label class="field">WLAN-Name (Secret)
-                    <select bind:value={bf.ssid}><option value="">– wählen –</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                  <label class="field">{t('WiFi name (secret)')}
+                    <select bind:value={bf.ssid}><option value="">{t('– choose –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
                   </label>
-                  <label class="field">WLAN-Passwort (Secret)
-                    <select bind:value={bf.wpw}><option value="">kein Passwort</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                  <label class="field">{t('WiFi password (secret)')}
+                    <select bind:value={bf.wpw}><option value="">{t('no password')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
                   </label>
                 </div>
-                <p class="muted small">Mehrere Access-Points mit gleichem Namen: der stärkste zuerst, dann einzeln durchprobiert.</p>
-                <label class="field">Sendeleistung (ESP32/ESP8266)
+                <p class="muted small">{t('Several access points with the same name: the strongest first, then tried one by one.')}</p>
+                <label class="field">{t('Transmit power (ESP32/ESP8266)')}
                   <select bind:value={bf.txPower}>
-                    <option value="">voll (Standard)</option>
-                    {#each ['15', '11', '8.5', '5'] as p (p)}<option value={p}>{p.replace('.', ',')} dBm</option>{/each}
-                    {#if bf.txPower && !['15', '11', '8.5', '5'].includes(bf.txPower)}<option value={bf.txPower}>{bf.txPower.replace('.', ',')} dBm</option>{/if}
+                    <option value="">{t('full (default)')}</option>
+                    {#each ['15', '11', '8.5', '5'] as p (p)}<option value={p}>{Number(p).toLocaleString(locale())} dBm</option>{/each}
+                    {#if bf.txPower && !['15', '11', '8.5', '5'].includes(bf.txPower)}<option value={bf.txPower}>{Number(bf.txPower).toLocaleString(locale())} dBm</option>{/if}
                   </select>
                 </label>
-                <p class="muted small">Weniger Sendeleistung hilft bei Boards mit schlecht angepasster Antenne (z. B. ESP32-C3 SuperMini verliert sonst das WLAN): 8,5 dBm probieren.</p>
-                <label class="switch"><input type="checkbox" bind:checked={bf.improv} /><span><strong>WLAN über USB einrichten</strong> (Improv) – nach dem Flashen im Browser „WLAN einrichten“; das Gerät hört nur in den ersten 30 s nach dem Start, im Safe-Mode und ohne WLAN auf die serielle Schnittstelle</span></label>
-                <label class="switch"><input type="checkbox" bind:checked={bf.ap} /><span><strong>WLAN-Notfall-Hotspot</strong> – findet das Gerät sein WLAN nicht, öffnet es den Hotspot „{dev.name}-setup“; dort am Handy das WLAN neu eingeben, ohne neu zu kompilieren</span></label>
+                <p class="muted small">{t('Less transmit power helps boards with a poorly matched antenna (e.g. ESP32-C3 SuperMini otherwise loses WiFi): try 8.5 dBm.')}</p>
+                <label class="switch"><input type="checkbox" bind:checked={bf.improv} /><span><strong>{t('Set up WiFi via USB')}</strong> (Improv) – {t('after flashing in the browser “Set up WiFi”; the device only listens on the serial port in the first 30 s after start, in safe mode and without WiFi')}</span></label>
+                <label class="switch"><input type="checkbox" bind:checked={bf.ap} /><span><strong>{t('WiFi emergency hotspot')}</strong> – {t('if the device cannot find its WiFi, it opens the hotspot “{name}-setup”; enter the WiFi again there on your phone, without recompiling', { name: dev.name })}</span></label>
                 {#if bf.ap}
                   <div class="two">
-                    <label class="field">Hotspot nach (min ohne WLAN)<input type="number" min="1" max="60" bind:value={bf.apAfter} /></label>
-                    <label class="field">Hotspot-Passwort (Secret, mind. 8 Zeichen)
-                      <select bind:value={bf.apPw}><option value="">– wählen –</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                    <label class="field">{t('Hotspot after (min without WiFi)')}<input type="number" min="1" max="60" bind:value={bf.apAfter} /></label>
+                    <label class="field">{t('Hotspot password (secret, at least 8 characters)')}
+                      <select bind:value={bf.apPw}><option value="">{t('– choose –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
                     </label>
                   </div>
-                  <p class="muted small">Ein offener Hotspot ist nicht möglich. Lege in secrets.yaml z. B. <code>ap_password</code> an. Während der Hotspot läuft, sucht das Gerät weiter sein WLAN; ist es wieder da, geht der Hotspot nach einer Minute aus. Der Neustart ohne Netz gilt dann erst nach 30 Minuten.</p>
+                  <p class="muted small">{@html t('An open hotspot is not possible. Add e.g. <code>ap_password</code> in secrets.yaml. While the hotspot runs, the device keeps looking for its WiFi; once it is back, the hotspot goes off after a minute. The restart without network then only applies after 30 minutes.')}</p>
                 {/if}
               {:else}
                 <div class="two">
                   <label class="field">Chip
                     <select bind:value={bf.chip}><option value="w5500">W5500</option><option value="w5100s">W5100S</option><option value="enc28j60">ENC28J60</option></select>
                   </label>
-                  <label class="field">CS-Pin<input type="number" min="0" bind:value={bf.cs} /></label>
+                  <label class="field">{t('CS pin')}<input type="number" min="0" bind:value={bf.cs} /></label>
                 </div>
               {/if}
             {/if}
           </section>
 
           <section>
-            <label class="switch"><input type="checkbox" bind:checked={bf.ota} /><span><strong>OTA + Safe-Mode</strong> – Flashen übers Netz mit dem Passwort aus der Definition</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.ota} /><span><strong>{t('OTA + safe mode')}</strong> – {t('flashing over the network with the password from the definition')}</span></label>
             {#if bf.ota}
               <div class="three">
-                <label class="field">Fenster (s)<input type="number" min="0" bind:value={bf.window} /></label>
-                <label class="field" title="Watchdog-Zeit in Sekunden">Watchdog s<input type="number" min="2" max="8" bind:value={bf.wdt} /></label>
-                <label class="field">Fehlstarts<input type="number" min="1" bind:value={bf.boots} /></label>
+                <label class="field">{t('Window (s)')}<input type="number" min="0" bind:value={bf.window} /></label>
+                <label class="field" title={t('Watchdog time in seconds')}>Watchdog s<input type="number" min="2" max="8" bind:value={bf.wdt} /></label>
+                <label class="field">{t('Failed starts')}<input type="number" min="1" bind:value={bf.boots} /></label>
               </div>
-              <p class="muted small">Nach dem Start {bf.window} s nur Netzwerk + OTA – so lässt sich auch flashen, wenn der eigene Code hängt. Nach {bf.boots} Fehlstarts in Folge: Safe-Mode (eigener Code läuft nicht, OTA und Status schon). 60 s stabil setzt den Zähler zurück.{dev.fqbn?.startsWith('esp32') ? ' ESP32: stürzt neue Firmware vorher ab, startet die vorherige.' : ''}</p>
+              <p class="muted small">{t('After start, {s} s network + OTA only – so flashing works even if your own code hangs. After {n} failed starts in a row: safe mode (own code does not run, OTA and status do). 60 s stable resets the counter.', { s: bf.window, n: bf.boots })}{dev.fqbn?.startsWith('esp32') ? ' ' + t('ESP32: if new firmware crashes before that, the previous one starts.') : ''}</p>
             {/if}
           </section>
 
           <section>
-            <label class="switch"><input type="checkbox" bind:checked={bf.status} /><span><strong>Status</strong> – laufende Version, Laufzeit, IP, letzter Neustart (mit Stelle), Safe-Mode → hier und in Home Assistant</span></label>
-            <label class="switch"><input type="checkbox" bind:checked={bf.logs} /><span><strong>Logs</strong> – <code>node.log(SyLevel::Info, "…")</code> → Serial und Live-Log hier</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.status} /><span><strong>Status</strong> – {t('running version, uptime, IP, last restart (with location), safe mode → here and in Home Assistant')}</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.logs} /><span><strong>Logs</strong> – <code>node.log(SyLevel::Info, "…")</code> → {t('Serial and live log here')}</span></label>
             {#if bf.logs}
-              <label class="field">Ab Stufe
-                <select bind:value={bf.level}><option value="debug">Debug</option><option value="info">Info</option><option value="warn">Warnung</option><option value="error">Fehler</option></select>
+              <label class="field">{t('From level')}
+                <select bind:value={bf.level}><option value="debug">Debug</option><option value="info">Info</option><option value="warn">{t('Warning')}</option><option value="error">{t('Error')}</option></select>
               </label>
             {/if}
-            {#if bf.status || bf.logs}<p class="muted small">Brauchen den Broker für Geräte (<a href="#/settings">Einstellungen</a>).</p>{/if}
+            {#if bf.status || bf.logs}<p class="muted small">{@html t('Need the broker for devices (<a href="#/settings">Settings</a>).')}</p>{/if}
           </section>
 
           <section>
-            <label class="switch"><input type="checkbox" bind:checked={bf.ha} /><span><strong>Home Assistant</strong> – eigene Entitäten aus dem Sketch: <code>HaSensor</code>, <code>HaSwitch</code>, <code>HaNumber</code> … (im Editor <code>ha</code> tippen → Vorschläge „HA: … anlegen“)</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.ha} /><span>{@html t('<strong>Home Assistant</strong> – own entities from the sketch: <code>HaSensor</code>, <code>HaSwitch</code>, <code>HaNumber</code> … (type <code>ha</code> in the editor → suggestions “HA: create …”)')}</span></label>
             {#if bf.ha}
               <div class="two">
-                <label class="field">Kennung des HA-Geräts <span class="muted small">(leer = sketchyard_…)</span>
-                  <input bind:value={bf.haDevice} placeholder="z. B. vitocal" title="Nur beim Umzug von ArduinoHA: Kennung des alten HA-Geräts" />
+                <label class="field">{t('HA device ID')} <span class="muted small">{t('(empty = sketchyard_…)')}</span>
+                  <input bind:value={bf.haDevice} placeholder={t('e.g. heatpump')} title={t('Only when moving from ArduinoHA: ID of the old HA device')} />
                 </label>
                 <label class="field">Discovery-Prefix<input bind:value={bf.haPrefix} placeholder="homeassistant" /></label>
               </div>
-              <p class="muted small">Entitäten erscheinen nach dem OTA-Fenster (nicht im Safe-Mode) am selben HA-Gerät wie Status und Firmware. Umstieg von ArduinoHA: gleiche Kennung und gleiche Schlüssel → HA behält Entitäten und Verlauf.</p>
+              <p class="muted small">{t('Entities appear after the OTA window (not in safe mode) on the same HA device as status and firmware. Moving from ArduinoHA: same ID and same keys → HA keeps entities and history.')}</p>
             {/if}
           </section>
 
           <section>
-            <label class="switch"><input type="checkbox" bind:checked={bf.time} disabled={!bf.net} /><span><strong>Uhrzeit</strong> – per NTP (sonst von dieser App über MQTT), mit Sommer-/Winterzeit und Sonnenzeiten: <code>node.time()</code>, <code>node.timeValid()</code>, <code>node.sun()</code></span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.time} disabled={!bf.net} /><span>{@html t('<strong>Time</strong> – via NTP (otherwise from this app via MQTT), with daylight saving time and sun times: <code>node.time()</code>, <code>node.timeValid()</code>, <code>node.sun()</code>')}</span></label>
             {#if bf.time}
               <div class="two">
-                <label class="field">Zeitzone
+                <label class="field">{t('Time zone')}
                   <select bind:value={bf.tz}>
-                    <option value="">wie diese App ({timeInfo?.tz ?? '…'})</option>
+                    <option value="">{t('like this app ({tz})', { tz: timeInfo?.tz ?? '…' })}</option>
                     {#each timeInfo?.zones ?? [] as z (z)}<option value={z}>{z}</option>{/each}
                   </select>
                 </label>
-                <label class="field">NTP-Server <span class="muted small">(leer = pool.ntp.org, höchstens zwei)</span>
+                <label class="field">{t('NTP server')} <span class="muted small">{t('(empty = pool.ntp.org, at most two)')}</span>
                   <input bind:value={bf.ntp} placeholder="pool.ntp.org" />
                 </label>
               </div>
               <div class="two">
-                <label class="field">Breite (Sonnenzeiten, optional)<input bind:value={bf.lat} inputmode="decimal" placeholder="z. B. 48.21" /></label>
-                <label class="field">Länge<input bind:value={bf.lon} inputmode="decimal" placeholder="z. B. 16.37" /></label>
+                <label class="field">{t('Latitude (sun times, optional)')}<input bind:value={bf.lat} inputmode="decimal" placeholder={t('e.g. 48.21')} /></label>
+                <label class="field">{t('Longitude')}<input bind:value={bf.lon} inputmode="decimal" placeholder={t('e.g. 16.37')} /></label>
               </div>
               {#if timeInfo?.ha && (bf.lat !== String(timeInfo.ha.lat) || bf.lon !== String(timeInfo.ha.lon))}
-                <button class="flat small" onclick={() => ((bf.lat = String(timeInfo!.ha!.lat)), (bf.lon = String(timeInfo!.ha!.lon)))}>Standort von Home Assistant übernehmen</button>
+                <button class="flat small" onclick={() => ((bf.lat = String(timeInfo!.ha!.lat)), (bf.lon = String(timeInfo!.ha!.lon)))}>{t('Take location from Home Assistant')}</button>
               {/if}
-              {#if bf.ha}<label class="switch"><input type="checkbox" bind:checked={bf.timeHa} /><span>In HA: Diagnose „Zeit gültig“ und „Letzte Zeit-Synchronisation“</span></label>{/if}
-              <p class="muted small">Bis die Uhr gestellt ist (<code>node.timeValid()</code>), sollen eigene Schaltzeiten nicht auslösen – Beispiel „Zeitschaltuhr“ zeigt, wie. Ohne Netz bleibt die Zeit ungültig.</p>
+              {#if bf.ha}<label class="switch"><input type="checkbox" bind:checked={bf.timeHa} /><span>{t('In HA: diagnostics “Time valid” and “Last time sync”')}</span></label>{/if}
+              <p class="muted small">{@html t('Until the clock is set (<code>node.timeValid()</code>), your own switching times should not trigger – the example “Timer switch” shows how. Without network the time stays invalid.')}</p>
             {/if}
           </section>
 
           <div class="row">
-            <span class="muted small grow">Gleiche Daten wie <code>sketchyard:</code> in der YAML-Definition.</span>
-            <button class="flat small" disabled={!blocksDirty} onclick={resetBlocks}>Verwerfen</button>
-            <button class="small" disabled={!blocksDirty} onclick={() => saveBlocks()}>Speichern</button>
+            <span class="muted small grow">{@html t('Same data as <code>sketchyard:</code> in the YAML definition.')}</span>
+            <button class="flat small" disabled={!blocksDirty} onclick={resetBlocks}>{t('Discard')}</button>
+            <button class="small" disabled={!blocksDirty} onclick={() => saveBlocks()}>{t('Save')}</button>
           </div>
         {/if}
       {/if}
     {:else if tab === 'libs'}
-      <h3>Verwendet (feste Versionen)</h3>
-      {#if !dev.libraries.length}<p class="muted small">Keine. Bibliotheken des Cores (WiFi, Ethernet …) sind automatisch dabei.</p>{/if}
+      <h3>{t('Used (fixed versions)')}</h3>
+      {#if !dev.libraries.length}<p class="muted small">{t('None. Libraries of the core (WiFi, Ethernet …) are included automatically.')}</p>{/if}
       {#each dev.libraries as l, i (i)}
-        <div class="row lib"><span class="mono grow">{specLabel(l)}</span><button class="danger small" onclick={() => removeLib(i)}>Entfernen</button></div>
+        <div class="row lib"><span class="mono grow">{specLabel(l)}</span><button class="danger small" onclick={() => removeLib(i)}>{t('Remove')}</button></div>
       {/each}
-      <h3>Aus der Arduino-Registry</h3>
+      <h3>{t('From the Arduino registry')}</h3>
       <form class="row" onsubmit={(e) => (e.preventDefault(), search())}>
-        <input class="grow" bind:value={q} placeholder="z. B. PubSubClient" />
-        <button class="small" disabled={searching}>{#if searching}<span class="spin"></span>{/if}Suchen</button>
+        <input class="grow" bind:value={q} placeholder={t('e.g. PubSubClient')} />
+        <button class="small" disabled={searching}>{#if searching}<span class="spin"></span>{/if}{t('Search')}</button>
       </form>
       {#if results}
-        {#if !results.length}<p class="muted small">Nichts gefunden.</p>{/if}
+        {#if !results.length}<p class="muted small">{t('Nothing found.')}</p>{/if}
         {#each results as r (r.name)}
           <div class="lib reg">
             <div class="row">
@@ -719,31 +720,31 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
               </select>
               <button class="small" onclick={() => addLib(`${r.name}@${pickVer[r.name] ?? r.latest}`)}>+</button>
             </div>
-            <div class="muted small">{r.sentence ?? ''}{r.dependencies?.length ? ` · braucht: ${r.dependencies.map((d) => d.name).join(', ')}` : ''}</div>
+            <div class="muted small">{r.sentence ?? ''}{r.dependencies?.length ? ` · ${t('needs: {list}', { list: r.dependencies.map((d) => d.name).join(', ') })}` : ''}</div>
           </div>
         {/each}
       {/if}
-      <h3>Eigene Bibliotheken</h3>
-      <p class="muted small">Ordner, ZIP oder Git unter <a href="#/libraries">Bibliotheken</a> hinzufügen.</p>
+      <h3>{t('Own libraries')}</h3>
+      <p class="muted small">{@html t('Add a folder, ZIP or Git under <a href="#/libraries">Libraries</a>.')}</p>
       {#each own ?? [] as o (o.kind + o.id)}
         <div class="row lib"><span class="badge">{o.kind}</span><span class="mono grow">{o.id}</span><button class="small" onclick={() => addLib(o.spec)}>+</button></div>
       {/each}
     {:else if tab === 'fw'}
-      <h3>Firmware-Stände <span class="muted small">(die letzten 5, der geflashte immer)</span></h3>
-      {#if !fws.length}<p class="muted small">Noch keine – „Bauen“ erzeugt die erste.</p>{/if}
+      <h3>{t('Firmware versions')} <span class="muted small">{t('(the last 5, the flashed one always)')}</span></h3>
+      {#if !fws.length}<p class="muted small">{t('None yet – “Build” creates the first one.')}</p>{/if}
       {#each fws as f (f.id)}
         <div class="fw" class:cur={f.flashed}>
           <div class="row">
             <strong>{fwDate(f.id)}</strong>
             {#if f.version}<span class="mono">v{f.version}</span>{/if}
-            {#if f.flashed}<span class="badge ok">zuletzt geflasht</span>{/if}
+            {#if f.flashed}<span class="badge ok">{t('last flashed')}</span>{/if}
             <span class="grow"></span>
             {#if dev.ota}
-              {#if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>nicht per OTA</span>
-              {:else}<button class="small flat" onclick={() => ota(f)} disabled={!dev.host || busyFlash} title={f.flashed ? '' : 'Diesen Stand flashen (auch Zurückrollen)'}>OTA</button>{/if}
+              {#if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>{t('not via OTA')}</span>
+              {:else}<button class="small flat" onclick={() => ota(f)} disabled={!dev.host || busyFlash} title={f.flashed ? '' : t('Flash this version (also rollback)')}>OTA</button>{/if}
             {/if}
             {#if usbOpen && usbWay === 'server'}<button class="small flat" onclick={() => usb(f)} disabled={!usbPort || busyFlash}>USB</button>
-            {:else}<button class="small flat" onclick={() => (usbFwId = f.id === fws[0]?.id ? undefined : f.id)} title="Diesen Stand per USB (unten)">USB</button>{/if}
+            {:else}<button class="small flat" onclick={() => (usbFwId = f.id === fws[0]?.id ? undefined : f.id)} title={t('This version via USB (below)')}>USB</button>{/if}
           </div>
           <div class="muted small">
             {fmtBytes(f.flashBytes)}{f.flashMax ? ` (${Math.round((100 * (f.flashBytes ?? 0)) / f.flashMax)} %)` : ''} · RAM {fmtBytes(f.ramBytes)} · Core {f.core.split('@')[1]} ·
@@ -752,33 +753,33 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
         </div>
       {/each}
 
-      <h3>Per USB flashen <span class="muted small">{usbFwId ? `Stand ${fwDate(usbFwId)}` : 'neuester Stand'}</span></h3>
-      <p class="muted small">Für die Erstinstallation, Boards ohne OTA oder wenn OTA nicht mehr geht.</p>
+      <h3>{t('Flash via USB')} <span class="muted small">{usbFwId ? t('version {date}', { date: fwDate(usbFwId) }) : t('newest version')}</span></h3>
+      <p class="muted small">{t('For the first installation, boards without OTA or when OTA no longer works.')}</p>
       {#if serverLocal}
         <div class="seg">
-          <button class:on={usbWay === 'browser'} onclick={() => (usbWay = 'browser')} title="Board steckt am Rechner mit diesem Browser">Über den Browser</button>
-          <button class:on={usbWay === 'server'} onclick={() => (usbWay = 'server')} title="Board steckt am Rechner, auf dem Sketchyard läuft">Am Server-Rechner</button>
+          <button class:on={usbWay === 'browser'} onclick={() => (usbWay = 'browser')} title={t('Board is plugged into the computer with this browser')}>{t('Via the browser')}</button>
+          <button class:on={usbWay === 'server'} onclick={() => (usbWay = 'server')} title={t('Board is plugged into the computer Sketchyard runs on')}>{t('On the server computer')}</button>
         </div>
       {/if}
       {#if !fws.length}
-        <p class="muted small">Zuerst bauen.</p>
+        <p class="muted small">{t('Build first.')}</p>
       {:else if usbWay === 'browser' || !serverLocal}
         {#key usbFwId}<UsbFlash device={name} fwId={usbFwId} {onjob} ondone={onchanged} />{/key}
       {:else if !usbOpen}
-        <p class="muted small">Board per USB an den Rechner, auf dem Sketchyard läuft (hier: {serverHost}).</p>
-        <button class="small flat" onclick={() => ((usbOpen = true), loadPorts())}>Schnittstellen suchen …</button>
+        <p class="muted small">{t('Plug the board via USB into the computer Sketchyard runs on (here: {host}).', { host: serverHost })}</p>
+        <button class="small flat" onclick={() => ((usbOpen = true), loadPorts())}>{t('Search ports …')}</button>
       {:else}
-        {#if ports === null}<p class="muted small"><span class="spin"></span> Suche …</p>
-        {:else if !ports.length}<p class="muted small">Keine serielle Schnittstelle gefunden. Datenkabel und Treiber prüfen.</p>
+        {#if ports === null}<p class="muted small"><span class="spin"></span> {t('Searching …')}</p>
+        {:else if !ports.length}<p class="muted small">{t('No serial port found. Check the data cable and driver.')}</p>
         {:else}
           <select bind:value={usbPort} style="width:100%">
-            <option value="" disabled>– Schnittstelle wählen –</option>
-            {#each ports as p (p.address)}<option value={p.address}>{p.label} – {p.board ?? p.chip ?? 'ohne USB-Kennung'}</option>{/each}
+            <option value="" disabled>{t('– choose port –')}</option>
+            {#each ports as p (p.address)}<option value={p.address}>{p.label} – {p.board ?? p.chip ?? t('no USB ID')}</option>{/each}
           </select>
         {/if}
         <div class="row">
-          <button class="flat small" onclick={loadPorts}>Neu suchen</button><span class="grow"></span>
-          <button class="small" disabled={!usbPort || !fws.length || busyFlash} onclick={() => usb()}>Neueste per USB flashen</button>
+          <button class="flat small" onclick={loadPorts}>{t('Search again')}</button><span class="grow"></span>
+          <button class="small" disabled={!usbPort || !fws.length || busyFlash} onclick={() => usb()}>{t('Flash newest via USB')}</button>
         </div>
       {/if}
     {/if}

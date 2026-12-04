@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { get, post, enc } from '../lib/api';
   import { tryDo, toast } from '../lib/toast.svelte';
+  import { t } from '../lib/i18n.svelte';
   import { go } from '../lib/router.svelte';
   import ExamplePicker from '../components/ExamplePicker.svelte';
 
@@ -26,7 +27,7 @@
   });
 
   async function create() {
-    if (await tryDo(() => post('api/projects', newTpl === 'example' ? { name: newName, example: newExample } : { name: newName, template: newTpl }), `Projekt „${newName}“ angelegt`)) go(`/editor/${enc(newName)}`);
+    if (await tryDo(() => post('api/projects', newTpl === 'example' ? { name: newName, example: newExample } : { name: newName, template: newTpl }), t('Project “{name}” created', { name: newName }))) go(`/editor/${enc(newName)}`);
   }
   // ---------- Import in zwei Schritten: Vorschau, dann übernehmen ----------
   interface OtaField<T> {
@@ -92,27 +93,27 @@
     result = (await tryDo(() => post<{ project: string; device?: string; notes: string[] }>('api/projects/import', body))) ?? null;
     busy = false;
     if (result) {
-      toast(`Projekt „${result.project}“ importiert`);
+      toast(t('Project “{name}” imported', { name: result.project }));
       scan = null;
       await load();
     }
   }
   const mainIno = $derived(scan ? `${scan.folder}.ino` : '');
-  const srcText = (f: OtaField<unknown>) => (f.ambiguous ? `unterschiedlich in ${f.sources.join(', ')} – bitte prüfen` : f.sources.length ? `gefunden in ${f.sources.join(', ')}` : 'nicht gefunden');
+  const srcText = (f: OtaField<unknown>) => (f.ambiguous ? t('differs in {src} – please check', { src: f.sources.join(', ') }) : f.sources.length ? t('found in {src}', { src: f.sources.join(', ') }) : t('not found'));
   const fmtSize = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);</script>
 
-<h1>Projekte</h1>
+<h1>{t('Projects')}</h1>
 <div class="cols">
   <div class="card">
-    <h2>Vorhandene Projekte</h2>
-    {#if !projects.length}<p class="muted">Noch keine.</p>{/if}
+    <h2>{t('Existing projects')}</h2>
+    {#if !projects.length}<p class="muted">{t('None yet.')}</p>{/if}
     <table>
       <tbody>
         {#each projects as p (p.name)}
           <tr>
             <td><a href="#/editor/{enc(p.name)}"><strong>{p.name}</strong></a></td>
             <td class="muted small">
-              {#if p.devices.length}Geräte: {#each p.devices as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{/each}{:else}kein Gerät{/if}
+              {#if p.devices.length}{t('Devices:')} {#each p.devices as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{/each}{:else}{t('no device')}{/if}
             </td>
           </tr>
         {/each}
@@ -122,78 +123,78 @@
 
   <div class="stack">
     <div class="card stack">
-      <h2>Bestehenden Sketch importieren</h2>
-      <p class="muted small">Es wird eine <strong>Kopie</strong> angelegt, das Original bleibt unverändert. Liegt eine <code>sketch.yaml</code> (arduino-cli-Profil) bei, wird daraus gleich das Gerät mit Core-Version und Bibliotheken.</p>
+      <h2>{t('Import an existing sketch')}</h2>
+      <p class="muted small">{@html t('A <strong>copy</strong> is made, the original stays unchanged. If a <code>sketch.yaml</code> (arduino-cli profile) is included, the device with core version and libraries is created from it right away.')}</p>
       {#if !scan}
         {#if (platform === 'win32' || platform === 'linux') && !ha}
-          <label class="field">Ordner auf diesem Rechner (wo Sketchyard läuft)
-            <input bind:value={path} placeholder="C:\Users\…\Documents\Arduino\MeinSketch" />
+          <label class="field">{t('Folder on this computer (where Sketchyard runs)')}
+            <input bind:value={path} placeholder={t('C:\\Users\\…\\Documents\\Arduino\\MySketch')} />
           </label>
-          <div class="row"><span class="grow"></span><button disabled={!path || busy} onclick={previewFolder}>{#if busy}<span class="spin"></span>{/if}Ordner prüfen</button></div>
+          <div class="row"><span class="grow"></span><button disabled={!path || busy} onclick={previewFolder}>{#if busy}<span class="spin"></span>{/if}{t('Check folder')}</button></div>
         {/if}
-        <label class="field">oder ZIP-Datei hochladen (Sketch-Ordner gezippt)
+        <label class="field">{t('or upload a ZIP file (sketch folder zipped)')}
           <input type="file" accept=".zip" onchange={previewZip} disabled={busy} />
         </label>
       {:else}
-        <label class="field">Projektname <input bind:value={impName} /></label>
+        <label class="field">{t('Project name')} <input bind:value={impName} /></label>
         <div>
-          <h3>Dateien</h3>
-          <p class="muted small">Sketch-Dateien sind ausgewählt. Skripte, Notizen usw. nur bei Bedarf mitnehmen.</p>
+          <h3>{t('Files')}</h3>
+          <p class="muted small">{t('Sketch files are selected. Take scripts, notes etc. only if needed.')}</p>
           <div class="files">
             {#each scan.files as f (f.path)}
               <label class="file" class:off={!take[f.path]}>
                 <input type="checkbox" bind:checked={take[f.path]} disabled={f.path === mainIno || f.path === 'sketch.yaml'} />
-                <span class="mono grow">{f.path}</span><span class="muted small">{f.path === 'sketch.yaml' ? 'wird zur Gerätedefinition' : fmtSize(f.size)}</span>
+                <span class="mono grow">{f.path}</span><span class="muted small">{f.path === 'sketch.yaml' ? t('becomes the device definition') : fmtSize(f.size)}</span>
               </label>
             {/each}
           </div>
         </div>
         {#if scan.hasSketchYaml}
           <div class="stack">
-            <h3>OTA für das Gerät</h3>
-            <label class="field">Adresse (IP oder Name.local) <span class="muted small">{srcText(scan.ota.host)}</span>
-              <input bind:value={otaHost} placeholder="z. B. 192.168.1.50 oder geraet.local" />
+            <h3>{t('OTA for the device')}</h3>
+            <label class="field">{t('Address (IP or name.local)')} <span class="muted small">{srcText(scan.ota.host)}</span>
+              <input bind:value={otaHost} placeholder={t('e.g. 192.168.1.50 or device.local')} />
             </label>
             <label class="field">Port <span class="muted small">{srcText(scan.ota.port)}</span>
-              <input bind:value={otaPort} placeholder="leer = Standard des Boards" inputmode="numeric" />
+              <input bind:value={otaPort} placeholder={t('empty = board default')} inputmode="numeric" />
             </label>
-            <label class="field">Passwort <span class="muted small">{srcText(scan.ota.password)}</span>
+            <label class="field">{t('Password')} <span class="muted small">{srcText(scan.ota.password)}</span>
               <div class="row">
                 {#if showPw}<input class="grow" bind:value={otaPw} />{:else}<input class="grow" type="password" bind:value={otaPw} />{/if}
-                <button class="flat small" onclick={() => (showPw = !showPw)}>{showPw ? 'verbergen' : 'zeigen'}</button>
+                <button class="flat small" onclick={() => (showPw = !showPw)}>{showPw ? t('hide') : t('show')}</button>
               </div>
             </label>
-            <p class="muted small">Das Passwort landet in <code>secrets.yaml</code>, die Gerätedefinition verweist nur mit <code>!secret</code> darauf.</p>
+            <p class="muted small">{@html t('The password goes into <code>secrets.yaml</code>, the device definition only refers to it with <code>!secret</code>.')}</p>
             {#each scan.ota.notes as n, i (i)}<div class="muted small">• {n}</div>{/each}
           </div>
         {:else}
-          <p class="muted small">Keine <code>sketch.yaml</code> – das Gerät (Board, OTA) legst du nach dem Import an.</p>
+          <p class="muted small">{@html t('No <code>sketch.yaml</code> – you add the device (board, OTA) after the import.')}</p>
         {/if}
         <div class="row">
-          <button class="flat" onclick={() => (scan = null)}>Abbrechen</button><span class="grow"></span>
-          <button disabled={busy || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(impName)} onclick={doImport}>{#if busy}<span class="spin"></span>{/if}Importieren</button>
+          <button class="flat" onclick={() => (scan = null)}>{t('Cancel')}</button><span class="grow"></span>
+          <button disabled={busy || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(impName)} onclick={doImport}>{#if busy}<span class="spin"></span>{/if}{t('Import')}</button>
         </div>
       {/if}
       {#if result}
         <div class="notice info small">
-          Projekt <a href="#/editor/{enc(result.project)}">{result.project}</a> importiert.{#if result.device} Gerät <a href="#/device/{enc(result.device)}">{result.device}</a> angelegt.{/if}
+          {t('Project')} <a href="#/editor/{enc(result.project)}">{result.project}</a> {t('imported.')}{#if result.device} {t('Device')} <a href="#/device/{enc(result.device)}">{result.device}</a> {t('created.')}{/if}
           {#each result.notes as n, i (i)}<div>• {n}</div>{/each}
         </div>
       {/if}
     </div>
     <div class="card stack">
-      <h2>Neues Projekt</h2>
+      <h2>{t('New project')}</h2>
       <div class="row">
-        <input class="grow" bind:value={newName} placeholder="Name (Buchstaben, Ziffern, - und _)" />
-        <select bind:value={newTpl} title="Aufbau des neuen Projekts">
-          <option value="modules">mit Vorlage (Module, Netzwerk + OTA)</option>
-          <option value="empty">leer (nur .ino)</option>
-          <option value="example">aus Beispiel …</option>
+        <input class="grow" bind:value={newName} placeholder={t('Name (letters, digits, - and _)')} />
+        <select bind:value={newTpl} title={t('Structure of the new project')}>
+          <option value="modules">{t('with template (modules, network + OTA)')}</option>
+          <option value="empty">{t('empty (only .ino)')}</option>
+          <option value="example">{t('from example …')}</option>
         </select>
-        <button disabled={!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(newName) || (newTpl === 'example' && !newExample)} onclick={create}>Anlegen</button>
+        <button disabled={!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(newName) || (newTpl === 'example' && !newExample)} onclick={create}>{t('Create')}</button>
       </div>
       {#if newTpl === 'example'}
-        <p class="muted small">Tipp: Beispiel lieber beim <a href="#/new">Anlegen eines Geräts</a> wählen – dann sind Board-Filter und die nötigen Bausteine (z. B. Home Assistant) gleich dabei.</p>
+        <p class="muted small">{@html t('Tip: better pick the example when <a href="#/new">adding a device</a> – then the board filter and the needed blocks (e.g. Home Assistant) come along.')}</p>
         <ExamplePicker bind:selected={newExample} />
       {/if}
     </div>

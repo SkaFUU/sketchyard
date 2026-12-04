@@ -1,9 +1,12 @@
 // Relative URLs (ohne führenden „/“) – funktioniert direkt und hinter HA-Ingress.
+// Jede Anfrage sagt dem Server die Sprache (Fehlermeldungen, Build-Hinweise kommen dann passend).
+import { lang, locale } from './i18n.svelte';
+
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method };
+  const init: RequestInit = { method, headers: { 'x-sy-lang': lang() } };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined || method === 'POST' || method === 'PUT' || method === 'PATCH') {
-    init.headers = { 'content-type': 'application/json' };
+    init.headers = { 'content-type': 'application/json', 'x-sy-lang': lang() };
     init.body = JSON.stringify(body ?? {});
   }
   const r = await fetch(url.replace(/^\//, ''), init);
@@ -37,10 +40,14 @@ export function fmtTime(t?: number | string) {
   if (!t) return '–';
   const d = new Date(t);
   const today = new Date().toDateString() === d.toDateString();
-  return today ? d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString('de-AT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return today ? d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
+/** Firmware-Kennung 20261203-210700 → „03.12. 21:07“ (de) bzw. „3 Dec 21:07“ (en) */
 export function fwDate(id: string) {
   const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(id);
-  return m ? `${m[3]}.${m[2]}. ${m[4]}:${m[5]}` : id;
+  if (!m) return id;
+  if (lang() === 'de') return `${m[3]}.${m[2]}. ${m[4]}:${m[5]}`;
+  const mon = new Date(Date.UTC(+m[1], +m[2] - 1, 1)).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+  return `${+m[3]} ${mon} ${m[4]}:${m[5]}`;
 }

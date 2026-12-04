@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { get, post, enc } from '../lib/api';
   import { tryDo } from '../lib/toast.svelte';
+  import { t } from '../lib/i18n.svelte';
   import { go, route } from '../lib/router.svelte';
   import BoardPicker from '../components/BoardPicker.svelte';
   import ExamplePicker from '../components/ExamplePicker.svelte';
@@ -37,10 +38,10 @@
   /** Was zum Anlegen noch fehlt – steht sichtbar neben „Anlegen“ */
   const missing = $derived(
     [
-      !nameOk ? 'Name' : '',
-      !project ? 'Projekt' : '',
-      !board.core ? 'Board-Paket' : !board.fqbn ? 'Board' : '',
-      project === '__new' && template === 'example' && !example ? 'Beispiel' : '',
+      !nameOk ? t('Name') : '',
+      !project ? t('Project') : '',
+      !board.core ? t('Board package') : !board.fqbn ? 'Board' : '',
+      project === '__new' && template === 'example' && !example ? t('Example') : '',
     ].filter(Boolean),
   );
   const ready = $derived(nameOk && !!board.fqbn && !!board.core && !!project && (project !== '__new' || template !== 'example' || !!example));
@@ -62,89 +63,89 @@
           protected: prot,
           ota: { host, port: port ? Number(port) : null, method, password: pw || undefined },
         }),
-      `Gerät „${name}“ angelegt`,
+      t('Device “{name}” created', { name }),
     );
     saving = false;
     if (r) go(`/device/${enc(name)}`);
   }
 </script>
 
-<h1>Neues Gerät</h1>
+<h1>{t('New device')}</h1>
 {#if fromScan}
   <div class="notice info small form">
-    Aus der Gerätesuche übernommen: <strong>{q.name}</strong> ({q.host || q.ip}{q.port ? `:${q.port}` : ''}{q.board ? `, Board ${q.board}` : ''}). Es wird nur die Definition angelegt – geflasht wird nichts. Wähle noch Projekt, Core-Version und Board-Optionen.
+    {t('Taken from the device search:')} <strong>{q.name}</strong> ({q.host || q.ip}{q.port ? `:${q.port}` : ''}{q.board ? `, Board ${q.board}` : ''}). {t('Only the definition is created – nothing is flashed. Still choose project, core version and board options.')}
   </div>
 {/if}
 <div class="card stack form">
   <div class="grid">
-    <label class="field">Name (Buchstaben, Ziffern, - und _)
-      <input bind:value={name} placeholder="z. B. heizung-keller" />
+    <label class="field">{t('Name (letters, digits, - and _)')}
+      <input bind:value={name} placeholder={t('e.g. heating-basement')} />
     </label>
-    <label class="field">Projekt (Code)
+    <label class="field">{t('Project (code)')}
       <select bind:value={project}>
-        {#if fromScan}<option value="" disabled>– wählen –</option>{/if}
-        <option value="__new">{name ? `Neues Projekt „${name}“` : 'Neues Projekt (heißt wie das Gerät)'}</option>
-        {#each projects as p (p.name)}<option value={p.name}>{p.name}{p.devices.length ? ` (genutzt von ${p.devices.join(', ')})` : ''}</option>{/each}
+        {#if fromScan}<option value="" disabled>{t('– choose –')}</option>{/if}
+        <option value="__new">{name ? t('New project “{name}”', { name }) : t('New project (named like the device)')}</option>
+        {#each projects as p (p.name)}<option value={p.name}>{p.name}{p.devices.length ? ` (${t('used by {list}', { list: p.devices.join(', ') })})` : ''}</option>{/each}
       </select>
     </label>
   </div>
-  {#if name && !nameOk}<div class="notice small">Name: nur Buchstaben, Ziffern, - und _</div>{/if}
+  {#if name && !nameOk}<div class="notice small">{t('Name: only letters, digits, - and _')}</div>{/if}
   {#if project === '__new'}
     <div class="tpl">
       <label class:on={template === 'modules'}>
         <input type="radio" bind:group={template} value="modules" />
-        <span><strong>Mit Vorlage (empfohlen)</strong><br /><span class="muted small">Schlanke .ino, Module unter src/ (Netzwerk + OTA, Beispiel-Blinker), config.h – Aufbau wie in der Embedded-Praxis.</span></span>
+        <span><strong>{t('With template (recommended)')}</strong><br /><span class="muted small">{t('Slim .ino, modules under src/ (network + OTA, example blinker), config.h – structured like embedded practice.')}</span></span>
       </label>
       <label class:on={template === 'empty'}>
         <input type="radio" bind:group={template} value="empty" />
-        <span><strong>Leer</strong><br /><span class="muted small">Nur eine .ino mit setup() und loop().</span></span>
+        <span><strong>{t('Empty')}</strong><br /><span class="muted small">{t('Just one .ino with setup() and loop().')}</span></span>
       </label>
       <label class:on={template === 'example'}>
         <input type="radio" bind:group={template} value="example" />
-        <span><strong>Aus Beispiel</strong><br /><span class="muted small">Fertiges, lauffähiges Projekt: Relais, Taster, Rollladen, S0-Zähler, Schrittkette … – danach frei änderbar.</span></span>
+        <span><strong>{t('From example')}</strong><br /><span class="muted small">{t('Ready-to-run project: relay, button, shutter, S0 meter, step sequence … – freely changeable afterwards.')}</span></span>
       </label>
     </div>
-    {#if template === 'empty'}<div class="notice small">Ohne OTA im Code kann das Gerät nach dem ersten Flash nur noch per USB aktualisiert werden.</div>{/if}
-    {#if template === 'example'}<p class="muted small">Das Beispiel wählst du unten, nach dem Board – dann siehst du nur passende.</p>{/if}
+    {#if template === 'empty'}<div class="notice small">{t('Without OTA in the code, the device can only be updated via USB after the first flash.')}</div>{/if}
+    {#if template === 'example'}<p class="muted small">{t('You pick the example below, after the board – then you only see fitting ones.')}</p>{/if}
   {/if}
-  {#if fromScan && project === ''}<p class="muted small">Code des Geräts noch nicht in Sketchyard? Zuerst unter <a href="#/projects">Projekte</a> importieren, dann hier auswählen.</p>{/if}
+  {#if fromScan && project === ''}<p class="muted small">{@html t('Device code not in Sketchyard yet? First import it under <a href="#/projects">Projects</a>, then choose it here.')}</p>{/if}
 
   <h2>Board</h2>
   <BoardPicker bind:value={board} />
 
   {#if project === '__new' && template === 'example'}
-    <h2>Beispiel</h2>
-    {#if board.fqbn}<ExamplePicker bind:selected={example} fqbn={board.fqbn} />{:else}<p class="muted small">Zuerst oben das Board wählen – dann erscheinen die passenden Beispiele.</p>{/if}
+    <h2>{t('Example')}</h2>
+    {#if board.fqbn}<ExamplePicker bind:selected={example} fqbn={board.fqbn} />{:else}<p class="muted small">{t('Choose the board above first – then the fitting examples appear.')}</p>{/if}
   {/if}
 
-  <h2>OTA <span class="muted small">(Flashen übers Netzwerk – kann auch später eingetragen werden)</span></h2>
+  <h2>OTA <span class="muted small">{t('(flashing over the network – can also be entered later)')}</span></h2>
   <div class="grid">
-    <label class="field">Adresse (IP oder name.local)
-      <input bind:value={host} placeholder="z. B. 192.168.1.50 oder geraet.local" />
+    <label class="field">{t('Address (IP or name.local)')}
+      <input bind:value={host} placeholder={t('e.g. 192.168.1.50 or device.local')} />
     </label>
-    <label class="field">Port (leer = Standard des Boards)
+    <label class="field">{t('Port (empty = board default)')}
       <input bind:value={port} inputmode="numeric" />
     </label>
-    <label class="field">Passwort {#if q.auth === 'yes'}<span class="warn-text">– das Gerät verlangt eins</span>{/if}
+    <label class="field">{t('Password')} {#if q.auth === 'yes'}<span class="warn-text">{t('– the device requires one')}</span>{/if}
       <span class="row">
         {#if showPw}<input class="grow" bind:value={pw} autocomplete="off" />{:else}<input class="grow" type="password" bind:value={pw} autocomplete="new-password" />{/if}
-        <button class="flat small" onclick={() => (showPw = !showPw)}>{showPw ? 'verbergen' : 'zeigen'}</button>
+        <button class="flat small" onclick={() => (showPw = !showPw)}>{showPw ? t('hide') : t('show')}</button>
       </span>
     </label>
   </div>
-  <p class="muted small">Das Passwort wird in <code>secrets.yaml</code> abgelegt, die Definition verweist nur mit <code>!secret</code> darauf.{method === 'http' ? ' OTA-Verfahren: ArduinoOTA von JAndrassy (HTTP).' : ''}</p>
+  <p class="muted small">{@html t('The password goes into <code>secrets.yaml</code>, the device definition only refers to it with <code>!secret</code>.')}{method === 'http' ? ' ' + t('OTA method: ArduinoOTA by JAndrassy (HTTP).') : ''}</p>
   <label class="switch">
     <input type="checkbox" bind:checked={prot} />
-    <span><strong>Geschützt</strong> – Gerät bewegt oder heizt etwas (Rollläden, Dach, Heizung): Flashen nur nach Eintippen des Namens, kein „Installieren“ aus Home Assistant.</span>
+    <span><strong>{t('Protected')}</strong> – {t('device moves or heats something (shutters, roof, heating): flashing only after typing the name, no “Install” from Home Assistant.')}</span>
   </label>
 
   <div class="row">
     <span class="muted small grow" style="overflow-wrap:anywhere">
-      {#if missing.length}<span class="warn-text">Zum Anlegen fehlt noch: {missing.join(', ')}</span>
-      {:else if board.fqbn}Wird gebaut mit <code>{board.fqbn}{Object.keys(board.options).length ? ':' + Object.entries(board.options).map(([k, v]) => `${k}=${v}`).join(',') : ''}</code>, Core {board.core}.{/if}
+      {#if missing.length}<span class="warn-text">{t('Still missing to create: {list}', { list: missing.join(', ') })}</span>
+      {:else if board.fqbn}{t('Built with')} <code>{board.fqbn}{Object.keys(board.options).length ? ':' + Object.entries(board.options).map(([k, v]) => `${k}=${v}`).join(',') : ''}</code>, Core {board.core}.{/if}
     </span>
-    <a class="btn flat" href="#/">Abbrechen</a>
-    <button disabled={!ready || saving} onclick={create} title={missing.length ? `Es fehlt: ${missing.join(', ')}` : ''}>Anlegen</button>
+    <a class="btn flat" href="#/">{t('Cancel')}</a>
+    <button disabled={!ready || saving} onclick={create} title={missing.length ? t('Missing: {list}', { list: missing.join(', ') }) : ''}>{t('Create')}</button>
   </div>
 </div>
 

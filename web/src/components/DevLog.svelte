@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t, locale } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { get, del, enc } from '../lib/api';
   import { onDevLog } from '../lib/live.svelte';
@@ -26,7 +27,7 @@
     void shown.length;
     if (follow && box) queueMicrotask(() => box && (box.scrollTop = box.scrollHeight));
   });
-  const time = (t: number) => new Date(t).toLocaleTimeString('de-AT');
+  const time = (t: number) => new Date(t).toLocaleTimeString(locale());
   async function clear() {
     if (await tryDo(() => del(`api/devices/${enc(device)}/logs`))) lines = [];
   }
@@ -34,20 +35,20 @@
 
 <div class="wrap">
   <div class="head row">
-    <strong>Live-Log {device}</strong>
-    <span class="muted small">vom Gerät (Baustein logs)</span>
+    <strong>{t('Live log {device}', { device })}</strong>
+    <span class="muted small">{t('from the device (block logs)')}</span>
     <span class="grow"></span>
     <select bind:value={filter} class="small">
-      <option value="D">alle</option>
-      <option value="I">ab Info</option>
-      <option value="W">ab Warnung</option>
-      <option value="E">nur Fehler</option>
+      <option value="D">{t('all')}</option>
+      <option value="I">{t('info and up')}</option>
+      <option value="W">{t('warnings and up')}</option>
+      <option value="E">{t('errors only')}</option>
     </select>
-    <button class="flat small" onclick={clear}>Leeren</button>
-    <label class="small muted"><input type="checkbox" bind:checked={follow} /> mitlaufen</label>
+    <button class="flat small" onclick={clear}>{t('Clear')}</button>
+    <label class="small muted"><input type="checkbox" bind:checked={follow} /> {t('follow')}</label>
   </div>
   <div class="log mono" bind:this={box}>
-    {#if !shown.length}<div class="muted">Noch keine Meldungen. Das Gerät sendet, sobald es mit dem Broker verbunden ist.</div>{/if}
+    {#if !shown.length}<div class="muted">{t('No messages yet. The device sends once it is connected to the broker.')}</div>{/if}
     {#each shown as l, i (i)}
       <div class="l {l.lvl}"><span class="t">{time(l.t)}</span>{#if l.up !== undefined}<span class="up">+{fmtUptime(l.up)}</span>{/if}<span class="lv">{l.lvl}</span>{l.msg}</div>
     {/each}

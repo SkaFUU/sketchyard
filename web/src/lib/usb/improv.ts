@@ -3,6 +3,7 @@
 // Safe-Mode und ohne WLAN zu. Das Passwort geht nur über das USB-Kabel ans Gerät, nirgends sonst hin.
 // Läuft auch in Node (Test mit echtem Board über tools/test/webserial-node.ts).
 import { SerialIO } from './serialio';
+import { t } from '../i18n';
 
 export type ImprovState = 'ready' | 'provisioning' | 'provisioned' | 'unknown';
 export interface ImprovNet {
@@ -15,10 +16,10 @@ type Frame = { type: number; data: number[] };
 const HDR = [0x49, 0x4d, 0x50, 0x52, 0x4f, 0x56]; // "IMPROV"
 const STATES: Record<number, ImprovState> = { 2: 'ready', 3: 'provisioning', 4: 'provisioned' };
 const ERRORS: Record<number, string> = {
-  1: 'ungültige Anfrage',
-  2: 'unbekannter Befehl',
-  3: 'Verbindung mit diesem WLAN klappt nicht (Name oder Passwort falsch?)',
-  0xff: 'unbekannter Fehler',
+  1: 'invalid request',
+  2: 'unknown command',
+  3: 'Connecting to this WiFi does not work (wrong name or password?)',
+  0xff: 'unknown error',
 };
 
 export class ImprovClient {
@@ -61,7 +62,7 @@ export class ImprovClient {
       try {
         this.rx.push(...(await this.io.read(1, left)));
       } catch (e) {
-        if (/Zeitüberschreitung/.test((e as Error).message)) return null;
+        if ((e as Error).name === 'TimeoutError') return null;
         throw e;
       }
     }
@@ -117,7 +118,7 @@ export class ImprovClient {
     for (;;) {
       const f = await this.frame(end - Date.now());
       if (!f) return null;
-      if (f.type === 0x02 && f.data[0]) throw new Error(ERRORS[f.data[0]] ?? `Fehler ${f.data[0]}`);
+      if (f.type === 0x02 && f.data[0]) throw new Error(ERRORS[f.data[0]] ? t(ERRORS[f.data[0]]) : t('Error {code}', { code: f.data[0] }));
       const v = pick(f);
       if (v !== undefined) return v;
     }
@@ -161,8 +162,8 @@ export class ImprovClient {
     const enc = new TextEncoder();
     const s = [...enc.encode(ssid)];
     const p = [...enc.encode(password)];
-    if (s.length < 1 || s.length > 32) throw new Error('WLAN-Name: 1 bis 32 Zeichen');
-    if (p.length && (p.length < 8 || p.length > 63)) throw new Error('Passwort: 8 bis 63 Zeichen (offenes Netz: leer)');
+    if (s.length < 1 || s.length > 32) throw new Error(t('WiFi name: 1 to 32 characters'));
+    if (p.length && (p.length < 8 || p.length > 63)) throw new Error(t('Password: 8 to 63 characters (open network: empty)'));
     this.rx = [];
     await this.rpc(0x01, [s.length, ...s, p.length, ...p]);
     let started = false; // erst „verbinde …“, dann „verbunden“ (alte Antworten zählen nicht)
@@ -172,11 +173,11 @@ export class ImprovClient {
         if (st === 'provisioning') started = true;
         if (!started) return undefined;
         onState?.(st);
-        if (st === 'ready') throw new Error(ERRORS[3]);
+        if (st === 'ready') throw new Error(t(ERRORS[3]));
         return st === 'provisioned' ? true : undefined;
       }
       return undefined;
     });
-    if (!r) throw new Error('Keine Antwort vom Gerät (60 s)');
+    if (!r) throw new Error(t('No answer from the device (60 s)'));
   }
 }

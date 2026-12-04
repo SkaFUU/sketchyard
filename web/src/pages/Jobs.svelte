@@ -2,19 +2,20 @@
   import { live } from '../lib/live.svelte';
   import { fmtTime } from '../lib/api';
   import JobLog from '../components/JobLog.svelte';
+  import { t } from '../lib/i18n.svelte';
 
   let { id }: { id?: string } = $props();
-  const label: Record<string, string> = { queued: 'wartet', running: 'läuft', done: 'fertig', failed: 'Fehler' };
+  const label: Record<string, string> = { queued: 'waiting', running: 'running', done: 'done', failed: 'failed' };
 </script>
 
-<h1>Aufgaben</h1>
-<p class="muted small">Downloads, Builds und Flash-Vorgänge laufen im Server – auch wenn der Browser zu ist.</p>
+<h1>{t('Jobs')}</h1>
+<p class="muted small">{t('Downloads, builds and flashing run on the server – even when the browser is closed.')}</p>
 <div class="cols">
   <div class="card list">
-    {#if !live.jobs.length}<p class="muted">Keine.</p>{/if}
+    {#if !live.jobs.length}<p class="muted">{t('None.')}</p>{/if}
     {#each live.jobs as j (j.id)}
       <a class="job" class:active={j.id === id} href="#/jobs/{j.id}">
-        <span class="badge {j.state === 'done' ? 'ok' : j.state === 'failed' ? 'err' : 'info'}">{label[j.state]}</span>
+        <span class="badge {j.state === 'done' ? 'ok' : j.state === 'failed' ? 'err' : 'info'}">{t(label[j.state])}</span>
         <span class="t">{j.title}</span>
         <span class="muted small">{fmtTime(j.createdAt)}</span>
       </a>
@@ -24,7 +25,7 @@
     {#if id}
       {#key id}<JobLog jobId={id} height="calc(100vh - 200px)" />{/key}
     {:else}
-      <p class="muted">Aufgabe links wählen.</p>
+      <p class="muted">{t('Pick a job on the left.')}</p>
     {/if}
   </div>
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { get, post, enc, fmtBytes } from '../lib/api';
+  import { t } from '../lib/i18n.svelte';
   import { live, onJobFinished } from '../lib/live.svelte';
   import { onMount } from 'svelte';
   import type { BoardValue } from '../lib/types';
@@ -47,7 +48,7 @@
     return onJobFinished((j) => {
       if (j.id === loadJob) {
         loadJob = null;
-        if (j.state === 'failed') err = j.error ?? 'Laden fehlgeschlagen';
+        if (j.state === 'failed') err = j.error ?? t('Loading failed');
         else void loadBoards();
       }
     });
@@ -93,7 +94,7 @@
       if (!r.ready) {
         // Erst auf Knopfdruck laden – sonst startet jedes Durchklicken einen großen Download
         notReady = { size: r.size ?? 0 };
-        const running = live.jobs.find((j) => j.kind === 'core' && j.title === `Core ${core} laden` && (j.state === 'running' || j.state === 'queued'));
+        const running = live.jobs.find((j) => j.kind === 'core' && j.title.includes(core) && (j.state === 'running' || j.state === 'queued'));
         if (running) loadJob = running.id;
         return;
       }
@@ -159,15 +160,15 @@
 <div class="picker stack">
   {#if err}<div class="notice err">{err}</div>{/if}
   <div class="row quick">
-    <span class="muted small">Häufig:</span>
+    <span class="muted small">{t('Common:')}</span>
     {#each COMMON.filter((c) => groups.some((g) => g.id === c.id)) as c (c.id)}
       <button class="small chip" class:on={groupId === c.id} onclick={() => pickGroup(c.id)}>{c.label}</button>
     {/each}
   </div>
   <div class="cols">
     <div>
-      <label class="field">Board-Paket (Core) – alle
-        <input placeholder="Paket suchen …" bind:value={filter} />
+      <label class="field">{t('Board package (core) – all')}
+        <input placeholder={t('Search package …')} bind:value={filter} />
       </label>
       <select size="6" class="list" value={groupId} onchange={(e) => pickGroup((e.target as HTMLSelectElement).value)}>
         {#each shownGroups as g (g.id)}
@@ -176,27 +177,27 @@
       </select>
     </div>
     <div>
-      <label class="field">Version (fest für dieses Gerät)
+      <label class="field">{t('Version (fixed for this device)')}
         <select bind:value={version} disabled={!group}>
           {#each group?.versions ?? [] as v (v.version)}
-            <option value={v.version}>{v.version} · {v.boards} Boards · {v.ready ? 'geladen' : fmtBytes(v.size)}</option>
+            <option value={v.version}>{v.version} · {t('{n} boards', { n: v.boards })} · {v.ready ? t('loaded') : fmtBytes(v.size)}</option>
           {/each}
         </select>
       </label>
-      {#if knownBad}<div class="notice small" style="margin-top:8px">⚠ Bekannt problematisch: {knownBad}</div>{/if}
-      {#if isPico && version && version !== W5500_CORE}<div class="muted small" style="margin-top:6px">Erprobt ist {W5500_CORE} – für Boards mit W5500 (WIZnet) diese nehmen.</div>{/if}
+      {#if knownBad}<div class="notice small" style="margin-top:8px">⚠ {t('Known to be problematic: {v}', { v: knownBad })}</div>{/if}
+      {#if isPico && version && version !== W5500_CORE}<div class="muted small" style="margin-top:6px">{t('Tested is {v} – use it for boards with W5500 (WIZnet).', { v: W5500_CORE })}</div>{/if}
     </div>
   </div>
 
   {#if core && notReady}
     <div class="notice info small">
       {#if loadJob}
-        Core {core} wird geladen ({fmtBytes(notReady.size)}). Läuft im Hintergrund weiter, auch wenn du die Seite verlässt.
+        {t('Loading core {core} ({size}). Keeps running in the background, even if you leave the page.', { core, size: fmtBytes(notReady.size) })}
         <div class="bar" style="margin-top:6px"><div style="width:{pct}%"></div></div>
       {:else}
         <div class="row">
-          <span class="grow">Für die Board-Liste wird der Core {core} geladen ({fmtBytes(notReady.size)}). Er wird später zum Kompilieren wiederverwendet; die großen Compiler kommen erst beim ersten Build – und nur die, die das Board braucht.</span>
-          <button onclick={startLoad}>Laden</button>
+          <span class="grow">{t('For the board list, core {core} is loaded ({size}). It is reused later for compiling; the large compilers only come with the first build – and only those the board needs.', { core, size: fmtBytes(notReady.size) })}</span>
+          <button onclick={startLoad}>{t('Load')}</button>
         </div>
       {/if}
     </div>
@@ -206,7 +207,7 @@
     <div class="cols">
       <div>
         <label class="field">Board
-          <input placeholder="suchen …" bind:value={boardFilter} />
+          <input placeholder={t('search …')} bind:value={boardFilter} />
         </label>
         <select size="8" class="list" bind:value={boardId}>
           {#each shownBoards as b (b.id)}
@@ -228,17 +229,17 @@
             </label>
           {/each}
         {:else}
-          <div class="muted">Board wählen</div>
+          <div class="muted">{t('Choose a board')}</div>
         {/if}
       </div>
     </div>
     {#if w5500Warn}
       <div class="notice small row">
-        <span class="grow">⚠ Für Boards mit W5500 ist arduino-pico <strong>{W5500_CORE}</strong> erprobt. 6.3.2 macht den W5500 zeitweise taub (Ping/MQTT weg), neuere Versionen sind damit nicht getestet.</span>
-        {#if w5500Avail}<button class="small" onclick={() => (version = W5500_CORE)}>{W5500_CORE} nehmen</button>{/if}
+        <span class="grow">⚠ {t('For boards with W5500, arduino-pico {v} is tested. 6.3.2 makes the W5500 deaf at times (ping/MQTT gone), newer versions are not tested with it.', { v: W5500_CORE })}</span>
+        {#if w5500Avail}<button class="small" onclick={() => (version = W5500_CORE)}>{t('Use {v}', { v: W5500_CORE })}</button>{/if}
       </div>
     {/if}
-    {#if noFs}<div class="notice err small">Ohne Dateisystem (no FS) kann das Gerät nach dem Flashen kein OTA mehr – dann geht es nur noch per USB. Sketchyard sperrt das Flashen solcher Firmware.</div>{/if}
+    {#if noFs}<div class="notice err small">{t('Without a file system (no FS) the device can no longer do OTA after flashing – then only USB works. Sketchyard blocks flashing such firmware.')}</div>{/if}
   {/if}
 </div>
 

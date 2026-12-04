@@ -132,6 +132,7 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
       : undefined;
   }
   if (req.body.mqttForce !== undefined) cur.mqttForce = !!req.body.mqttForce || undefined;
+  if (req.body.deviceLang !== undefined) cur.deviceLang = req.body.deviceLang === 'de' ? 'de' : 'en';
   await store.saveSettings(cur);
   if (req.body.mqtt !== undefined || req.body.mqttForce !== undefined) await startMqtt();
   return { ok: true };

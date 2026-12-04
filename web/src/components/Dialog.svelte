@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { dialog } from '../lib/dialog.svelte';
 
   let text = $state('');
@@ -36,7 +37,7 @@
       {/if}
       <div class="row actions">
         <span class="grow"></span>
-        <button type="button" class="flat" onclick={() => close(null)}>Abbrechen</button>
+        <button type="button" class="flat" onclick={() => close(null)}>{t('Cancel')}</button>
         <button type="submit" class:warnbtn={d.danger} disabled={!okEnabled}>{d.ok ?? 'OK'}</button>
       </div>
     </form>

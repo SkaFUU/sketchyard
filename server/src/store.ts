@@ -327,6 +327,8 @@ export interface Settings {
   deviceMqtt?: { host: string; port?: number; username?: string; passwordSecret?: string };
   /** Diese Instanz meldet trotz einer HA-Instanz am selben Broker an HA (nur Entwicklung). */
   mqttForce?: boolean;
+  /** Sprache der Status-Entitäten, die die Bibliothek in HA anlegt (Build-Define SY_LANG); folgt der App-Sprache. */
+  deviceLang?: 'en' | 'de';
 }
 export const DEFAULT_INDEX_URLS = [
   'https://downloads.arduino.cc/packages/package_index.json',

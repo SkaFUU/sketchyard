@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { t } from '../lib/i18n.svelte';
   let {
     project,
     files,
@@ -118,8 +119,8 @@
 <div class="tree">
   <div class="head row">
     <div class="seg" role="tablist">
-      <button class:on={mode === 'modules'} onclick={() => (stored = 'modules')} title="Module als Einheit (Header + Code)">Module</button>
-      <button class:on={mode === 'files'} onclick={() => (stored = 'files')} title="Echte Ordnerstruktur, alle Dateien">Dateien</button>
+      <button class:on={mode === 'modules'} onclick={() => (stored = 'modules')} title={t('Modules as one unit (header + code)')}>{t('Modules')}</button>
+      <button class:on={mode === 'files'} onclick={() => (stored = 'files')} title={t('Real folder structure, all files')}>{t('Files')}</button>
       {#if palette}<button class:on={mode === 'io'} onclick={() => (stored = 'io')} title={paletteTitle}>{paletteLabel}</button>{/if}
     </div>
   </div>
@@ -127,32 +128,32 @@
     {@render palette()}
   {:else}
   <div class="adds">
-    <button class="icon" title="Neues Modul: .h + .cpp mit Gerüst, wird in die .ino eingetragen (mit Vorschau)" onclick={onnewmodule}>+ Modul</button>
-    <button class="icon" title="Neue Datei" onclick={() => onnewfile()}>+ Datei</button>
-    <button class="icon" title="Neuer Ordner" onclick={onnewdir}>+ Ordner</button>
+    <button class="icon" title={t('New module: .h + .cpp with a skeleton, added to the .ino (with preview)')} onclick={onnewmodule}>{t('+ Module')}</button>
+    <button class="icon" title={t('New file')} onclick={() => onnewfile()}>{t('+ File')}</button>
+    <button class="icon" title={t('New folder')} onclick={onnewdir}>{t('+ Folder')}</button>
   </div>
 
   {#snippet item(path: string, label: string, title = path)}
     <div class="item" class:active={current === path}>
       <button class="name" onclick={() => onopen(path)} {title}>
-        <span class="lbl">{label}</span>{#if dirty[path]}<span class="dirty" title="ungespeichert">●</span>{/if}{#if errFiles.has(path)}<span class="badge err">!</span>{/if}
+        <span class="lbl">{label}</span>{#if dirty[path]}<span class="dirty" title={t('unsaved')}>●</span>{/if}{#if errFiles.has(path)}<span class="badge err">!</span>{/if}
       </button>
       {#if path !== main}
-        <button class="x" title="Umbenennen/verschieben" onclick={() => onrename(path)}>✎</button>
-        <button class="x" title="Löschen" onclick={() => ondelete(path, false)}>×</button>
+        <button class="x" title={t('Rename/move')} onclick={() => onrename(path)}>✎</button>
+        <button class="x" title={t('Delete')} onclick={() => ondelete(path, false)}>×</button>
       {/if}
     </div>
   {/snippet}
 
   {#if mode === 'modules'}
-    <div class="grp">Programm</div>
+    <div class="grp">{t('Program')}</div>
     {#each groups.prog as p (p)}{@render item(p, p)}{/each}
     {#if groups.config.length}
-      <div class="grp">Konfiguration</div>
+      <div class="grp">{t('Configuration')}</div>
       {#each groups.config as p (p)}{@render item(p, base(p))}{/each}
     {/if}
-    <div class="grp">Module</div>
-    {#if !groups.units.length}<div class="muted small pad">Noch keine – „+ Modul“ legt eins an.</div>{/if}
+    <div class="grp">{t('Modules')}</div>
+    {#if !groups.units.length}<div class="muted small pad">{t('None yet – “+ Module” creates one.')}</div>{/if}
     {#each groups.units as u (u.files.join())}
       <div class="unit" class:active={u.files.includes(current ?? '')}>
         <button class="uname" onclick={() => onopen(u.files.find((f) => /\.c(pp|c)?$/i.test(f)) ?? u.files[0])} title={u.files.join(' + ')}>
@@ -164,11 +165,11 @@
       </div>
     {/each}
     {#if groups.data.length}
-      <div class="grp">Daten (Dateisystem)</div>
+      <div class="grp">{t('Data (file system)')}</div>
       {#each groups.data as p (p)}{@render item(p, p.slice(5))}{/each}
     {/if}
     {#if groups.other.length}
-      <div class="grp">Weitere Dateien</div>
+      <div class="grp">{t('Other files')}</div>
       {#each groups.other as p (p)}{@render item(p, p)}{/each}
     {/if}
   {:else}
@@ -176,9 +177,9 @@
       {#if n.dir}
         <div class="item folder" style="padding-left:{n.depth * 12}px">
           <button class="name" onclick={() => (closed[n.path] = !closed[n.path])}><span class="caret">{closed[n.path] ? '▸' : '▾'}</span><span class="lbl">{n.name}/</span></button>
-          <button class="x" title="Neue Datei hier" onclick={() => onnewfile(n.path)}>+</button>
-          <button class="x" title="Umbenennen/verschieben" onclick={() => onrename(n.path)}>✎</button>
-          <button class="x" title="Ordner löschen" onclick={() => ondelete(n.path, true)}>×</button>
+          <button class="x" title={t('New file here')} onclick={() => onnewfile(n.path)}>+</button>
+          <button class="x" title={t('Rename/move')} onclick={() => onrename(n.path)}>✎</button>
+          <button class="x" title={t('Delete folder')} onclick={() => ondelete(n.path, true)}>×</button>
         </div>
       {:else}
         <div style="padding-left:{n.depth * 12 + 12}px">{@render item(n.path, n.name)}</div>

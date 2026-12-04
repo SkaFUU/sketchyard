@@ -1,6 +1,8 @@
 // Kann dieser Browser hier per USB flashen? (Web Serial: Chrome/Edge, Firefox ab 2026, nur HTTPS/localhost,
 // im eingebetteten Rahmen nur, wenn der Rahmen „serial“ erlaubt. Im HA-Ingress-Fenster ging es im Test
 // 03.12. (HA 2026.12, Edge) direkt – „neuer Tab“ wird nur angeboten, wenn Web Serial dort wirklich fehlt.)
+import { t } from '../i18n';
+
 export interface UsbSupport {
   ok: boolean;
   /** Seite läuft in einem Rahmen ohne Web-Serial-Erlaubnis → in neuem Tab öffnen hilft */
@@ -11,12 +13,12 @@ export interface UsbSupport {
 export function usbSupport(): UsbSupport {
   const inFrame = window.top !== window.self;
   const fp = (document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy;
-  if (!window.isSecureContext) return { ok: false, reason: 'USB im Browser geht nur über HTTPS (oder localhost). Home Assistant z. B. über https://…ts.net oder Nabu Casa öffnen.' };
+  if (!window.isSecureContext) return { ok: false, reason: t('USB in the browser only works over HTTPS (or localhost). Open Home Assistant e.g. via https://…ts.net or Nabu Casa.') };
   if (!('serial' in navigator)) {
-    if (inFrame) return { ok: false, newTab: true, reason: 'Im eingebetteten Fenster von Home Assistant ist USB gesperrt.' };
-    return { ok: false, reason: 'Dieser Browser kann kein Web Serial. Chrome oder Edge verwenden – oder die Firmware herunterladen.' };
+    if (inFrame) return { ok: false, newTab: true, reason: t('USB is blocked in the embedded Home Assistant window.') };
+    return { ok: false, reason: t('This browser cannot do Web Serial. Use Chrome or Edge – or download the firmware.') };
   }
-  if (inFrame && fp && !fp.allowsFeature('serial')) return { ok: false, newTab: true, reason: 'Im eingebetteten Fenster von Home Assistant ist USB gesperrt.' };
+  if (inFrame && fp && !fp.allowsFeature('serial')) return { ok: false, newTab: true, reason: t('USB is blocked in the embedded Home Assistant window.') };
   return { ok: true };
 }
 

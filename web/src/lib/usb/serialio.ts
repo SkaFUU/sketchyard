@@ -1,4 +1,6 @@
 // Kleine Hilfe für Web Serial: Bytes lesen mit Zeitlimit, schreiben, DTR/RTS.
+import { t } from '../i18n';
+
 export class SerialIO {
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private buf: number[] = [];
@@ -48,18 +50,22 @@ export class SerialIO {
     const end = Date.now() + timeout;
     while (this.buf.length < n) {
       const left = end - Date.now();
-      if (left <= 0 || !(await this.fill(left))) throw new Error('Zeitüberschreitung – keine Antwort vom Board');
+      if (left <= 0 || !(await this.fill(left))) {
+        const e = new Error(t('Timeout – no answer from the board'));
+        e.name = 'TimeoutError';
+        throw e;
+      }
     }
     return this.buf.splice(0, n);
   }
 
   private async fill(ms: number): Promise<boolean> {
-    if (!this.reader) throw new Error('Schnittstelle nicht offen');
+    if (!this.reader) throw new Error(t('Port not open'));
     this.pending ??= this.reader.read();
     const r = await Promise.race([this.pending, new Promise<null>((res) => setTimeout(() => res(null), ms))]);
     if (r === null) return false;
     this.pending = null;
-    if (r.done) throw new Error('Verbindung getrennt (Kabel gezogen?)');
+    if (r.done) throw new Error(t('Connection lost (cable unplugged?)'));
     for (const b of r.value) this.buf.push(b);
     return true;
   }

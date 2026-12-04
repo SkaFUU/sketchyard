@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { get, post, del, enc } from '../lib/api';
   import { tryDo, toast } from '../lib/toast.svelte';
+  import { t } from '../lib/i18n.svelte';
 
   interface OwnLib {
     kind: 'git' | 'local';
@@ -44,7 +45,7 @@
     const r = await tryDo(() => post<OwnLib>('api/libraries/local', { path: folder.trim().replace(/^"|"$/g, '') }));
     busy = false;
     if (r) {
-      toast(`Übernommen: ${r.id}`);
+      toast(t('Added: {id}', { id: r.id }));
       folder = '';
       await load();
     }
@@ -59,19 +60,19 @@
     busy = false;
     (e.target as HTMLInputElement).value = '';
     if (r) {
-      toast(`Übernommen: ${r.id}`);
+      toast(t('Added: {id}', { id: r.id }));
       await load();
     }
   }
   async function addGit() {
     busy = true;
-    const r = await tryDo(() => post('api/libraries/git', { url: gitUrl.trim(), ref: gitRef.trim() || undefined }), 'Git-Bibliothek geholt');
+    const r = await tryDo(() => post('api/libraries/git', { url: gitUrl.trim(), ref: gitRef.trim() || undefined }), t('Git library fetched'));
     busy = false;
     if (r) await load();
   }
   async function remove(o: OwnLib) {
-    if (!(await confirmBox('Bibliothek löschen', `${o.id} löschen?`, 'Löschen', true))) return;
-    if (await tryDo(() => del(`api/libraries/own/${o.kind}/${enc(o.id)}`), 'Gelöscht')) await load();
+    if (!(await confirmBox(t('Delete library'), t('Delete {id}?', { id: o.id }), t('Delete'), true))) return;
+    if (await tryDo(() => del(`api/libraries/own/${o.kind}/${enc(o.id)}`), t('Deleted'))) await load();
   }
   async function search() {
     busy = true;
@@ -80,11 +81,11 @@
   }
 </script>
 
-<h1>Bibliotheken</h1>
+<h1>{t('Libraries')}</h1>
 <div class="stack">
   <div class="card">
-    <h2>Eigene Bibliotheken <span class="muted small">(Forks, eigene Libs – jede Version eine eigene Kopie)</span></h2>
-    {#if !own.length}<p class="muted">Noch keine.</p>{/if}
+    <h2>{t('Own libraries')} <span class="muted small">{t('(forks, own libs – each version its own copy)')}</span></h2>
+    {#if !own.length}<p class="muted">{t('None yet.')}</p>{/if}
     <table>
       <tbody>
         {#each own as o (o.kind + o.id)}
@@ -92,8 +93,8 @@
           <tr>
             <td><span class="badge">{o.kind}</span></td>
             <td><span class="mono">{o.id}</span><div class="muted small">{o.name}{o.sentence ? ' – ' + o.sentence : ''}</div></td>
-            <td class="small">{#if users.length && viaBlocks(o)}<span class="muted">Bausteine: </span>{/if}{#each users as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{:else}<span class="muted">nicht verwendet</span>{/each}</td>
-            <td style="width:1%">{#if !users.length}<button class="small danger" onclick={() => remove(o)}>Löschen</button>{/if}</td>
+            <td class="small">{#if users.length && viaBlocks(o)}<span class="muted">{t('Blocks:')} </span>{/if}{#each users as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{:else}<span class="muted">{t('not used')}</span>{/each}</td>
+            <td style="width:1%">{#if !users.length}<button class="small danger" onclick={() => remove(o)}>{t('Delete')}</button>{/if}</td>
           </tr>
         {/each}
       </tbody>
@@ -101,45 +102,45 @@
   </div>
 
   <div class="card stack">
-    <h2>Eigene Bibliothek hinzufügen</h2>
+    <h2>{t('Add own library')}</h2>
     <div class="row">
-      <input class="grow" bind:value={folder} placeholder="Ordner, z. B. C:\Users\…\Documents\Arduino\libraries\MeineLib" />
-      <button disabled={!folder || busy} onclick={addFolder}>Ordner übernehmen</button>
+      <input class="grow" bind:value={folder} placeholder={t('Folder, e.g. C:\\Users\\…\\Documents\\Arduino\\libraries\\MyLib')} />
+      <button disabled={!folder || busy} onclick={addFolder}>{t('Add folder')}</button>
     </div>
     <div class="row">
-      <input class="grow" bind:value={gitUrl} placeholder="Git-URL https://github.com/…/lib.git" />
-      <input bind:value={gitRef} placeholder="Tag/Branch (leer = aktuell)" />
-      <button disabled={!gitUrl || busy} onclick={addGit}>Aus Git holen</button>
+      <input class="grow" bind:value={gitUrl} placeholder={t('Git URL https://github.com/…/lib.git')} />
+      <input bind:value={gitRef} placeholder={t('Tag/branch (empty = current)')} />
+      <button disabled={!gitUrl || busy} onclick={addGit}>{t('Fetch from Git')}</button>
     </div>
-    <label class="field">ZIP hochladen
+    <label class="field">{t('Upload ZIP')}
       <input type="file" accept=".zip" onchange={addZip} disabled={busy} />
     </label>
-    <p class="muted small">Zu einem Gerät hinzufügen: Gerät → Bibliotheken.</p>
+    <p class="muted small">{t('To add to a device: device → libraries.')}</p>
   </div>
 
   <div class="card">
-    <h2>Verwendung</h2>
-    {#if !usage.length}<p class="muted">Kein Gerät nutzt Bibliotheken.</p>{/if}
+    <h2>{t('Usage')}</h2>
+    {#if !usage.length}<p class="muted">{t('No device uses libraries.')}</p>{/if}
     <table>
       <tbody>
         {#each usage as u (u.lib)}
-          <tr><td class="mono">{u.lib}{#if u.blocks}<span class="muted small"> (Bausteine)</span>{/if}</td><td>{#each u.devices as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{/each}</td></tr>
+          <tr><td class="mono">{u.lib}{#if u.blocks}<span class="muted small"> ({t('blocks')})</span>{/if}</td><td>{#each u.devices as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{/each}</td></tr>
         {/each}
       </tbody>
     </table>
   </div>
 
   <div class="card stack">
-    <h2>Arduino-Registry durchsuchen</h2>
+    <h2>{t('Search the Arduino registry')}</h2>
     <form class="row" onsubmit={(e) => (e.preventDefault(), search())}>
-      <input class="grow" bind:value={q} placeholder="Name oder Stichwort" />
-      <button disabled={busy}>Suchen</button>
+      <input class="grow" bind:value={q} placeholder={t('Name or keyword')} />
+      <button disabled={busy}>{t('Search')}</button>
     </form>
     {#if results}
       <table>
         <tbody>
           {#each results as r (r.name)}
-            <tr><td><strong>{r.name}</strong> <span class="muted small">{r.latest}</span><div class="muted small">{r.sentence ?? ''}</div></td><td class="small muted">{r.versions.length} Versionen</td></tr>
+            <tr><td><strong>{r.name}</strong> <span class="muted small">{r.latest}</span><div class="muted small">{r.sentence ?? ''}</div></td><td class="small muted">{t('{n} versions', { n: r.versions.length })}</td></tr>
           {/each}
         </tbody>
       </table>

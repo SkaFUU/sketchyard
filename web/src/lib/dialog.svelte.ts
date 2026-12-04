@@ -20,11 +20,13 @@ export function ask(o: Omit<DialogReq, 'resolve'>): Promise<string | null> {
 }
 
 /** Geschütztes Gerät: Name eintippen lassen. Liefert den Namen oder null (abgebrochen). */
+import { t } from './i18n.svelte';
+
 export function confirmProtected(device: string, action: string) {
   return ask({
-    title: `${action}: geschütztes Gerät`,
-    message: `„${device}“ ist als geschützt markiert (z. B. weil es Rollläden, Dach oder Heizung steuert). Ein Flash startet das Gerät neu. Zum Bestätigen den Gerätenamen eintippen.`,
-    input: { label: 'Gerätename', placeholder: device, expect: device },
+    title: t('{action}: protected device', { action }),
+    message: t('“{device}” is marked as protected (e.g. because it controls blinds, a roof or heating). Flashing restarts the device. Type the device name to confirm.', { device }),
+    input: { label: t('Device name'), placeholder: device, expect: device },
     ok: action,
     danger: true,
   });

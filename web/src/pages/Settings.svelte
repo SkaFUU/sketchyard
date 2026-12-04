@@ -4,6 +4,17 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ask, askText, confirmBox } from '../lib/dialog.svelte';
   import CodeBox from '../components/CodeBox.svelte';
+  import { t, lang, setLang, langChosen, locale, LANGS, type Lang } from '../lib/i18n.svelte';
+
+  // ---------- Sprache ----------
+  let langSel = $state<Lang | ''>(langChosen() ? lang() : '');
+  let devLang = $state<Lang>('en');
+  async function pickLang(v: Lang | '') {
+    langSel = v;
+    setLang(v || null);
+    // Namen der Status-Entitäten in HA folgen der App-Sprache (gilt ab dem nächsten Build)
+    if (devLang !== lang() && (await tryDo(() => put('api/settings', { deviceLang: lang() })))) devLang = lang();
+  }
 
   let info = $state<{ version: string; data: string; port: number; ha: boolean } | null>(null);
 
@@ -17,32 +28,32 @@
   async function loadSecrets() {
     entries = (await tryDo(() => get<{ key: string; value: string }[]>('api/secrets/entries'))) ?? [];
   }
-  const mask = (v: string) => (v ? '••••••••' : '(leer)');
+  const mask = (v: string) => (v ? '••••••••' : t('(empty)'));
   async function editSecret(key: string) {
     // alter Wert wird nicht vorausgefüllt (stünde sonst im Klartext im Feld)
-    const v = await ask({ title: `Secret „${key}“ ändern`, input: { label: 'Neuer Wert (leer lassen = unverändert)', value: '' }, ok: 'Speichern' });
+    const v = await ask({ title: t('Change secret “{key}”', { key }), input: { label: t('New value (leave empty = unchanged)'), value: '' }, ok: t('Save') });
     if (v === null) return;
-    if (v === '') return toast('Nichts geändert');
+    if (v === '') return toast(t('Nothing changed'));
     if (await tryDo(() => put('api/secrets/entry', { key, value: v }), 'Gespeichert')) await loadSecrets();
   }
   async function addSecret() {
-    const key = await askText('Neues Secret', 'Name (Buchstaben, Ziffern, _)', '', 'In Gerätedefinitionen und Parametern wird es über den Namen verwendet, z. B. wifi_password.');
+    const key = await askText(t('New secret'), t('Name (letters, digits, _)'), '', t('Device definitions and parameters use it by its name, e.g. wifi_password.'));
     if (!key) return;
-    if (entries.some((e) => e.key === key)) return toast(`„${key}“ gibt es schon`, true);
-    const v = await ask({ title: `Wert für „${key}“`, input: { label: 'Wert' }, ok: 'Speichern' });
+    if (entries.some((e) => e.key === key)) return toast(t('“{key}” already exists', { key }), true);
+    const v = await ask({ title: t('Value for “{key}”', { key }), input: { label: t('Value') }, ok: t('Save') });
     if (v === null) return;
     if (await tryDo(() => put('api/secrets/entry', { key, value: v }), 'Gespeichert')) await loadSecrets();
   }
   async function removeSecret(key: string) {
-    if (!(await confirmBox('Secret löschen', `„${key}“ löschen? Geräte, die es verwenden, lassen sich dann nicht mehr bauen bzw. flashen.`, 'Löschen', true))) return;
-    if (await tryDo(() => del(`api/secrets/entry/${enc(key)}`), 'Gelöscht')) await loadSecrets();
+    if (!(await confirmBox(t('Delete secret'), t('Delete “{key}”? Devices that use it can then no longer be built or flashed.', { key }), t('Delete'), true))) return;
+    if (await tryDo(() => del(`api/secrets/entry/${enc(key)}`), t('Deleted'))) await loadSecrets();
   }
   async function openRaw() {
     raw = rawSaved = (await get<{ text: string }>('api/secrets')).text;
     rawOpen = true;
   }
   async function saveRaw() {
-    if (await tryDo(() => put('api/secrets', { text: raw }), 'secrets.yaml gespeichert')) {
+    if (await tryDo(() => put('api/secrets', { text: raw }), t('secrets.yaml saved'))) {
       rawSaved = raw;
       await loadSecrets();
     }
@@ -74,13 +85,13 @@
   let dSaved = $state('');
   const dKey = $derived(`${dHost}|${dPort}|${dUser}|${dSecret}`);
   async function saveDeviceMqtt() {
-    if (await tryDo(() => put('api/settings', { deviceMqtt: { host: dHost, port: dPort ? Number(dPort) : undefined, username: dUser, passwordSecret: dSecret } }), 'Gespeichert – gilt ab dem nächsten Build')) dSaved = dKey;
+    if (await tryDo(() => put('api/settings', { deviceMqtt: { host: dHost, port: dPort ? Number(dPort) : undefined, username: dUser, passwordSecret: dSecret } }), t('Saved – applies from the next build'))) dSaved = dKey;
   }
   async function setForce(v: boolean) {
-    if (await tryDo(() => put('api/settings', { mqttForce: v }), v ? 'Diese Instanz meldet an HA' : 'Gespeichert')) setTimeout(loadMqtt, 2500);
+    if (await tryDo(() => put('api/settings', { mqttForce: v }), v ? t('This instance reports to HA') : t('Saved'))) setTimeout(loadMqtt, 2500);
   }
   async function saveMqtt() {
-    if (await tryDo(() => put('api/settings', { mqtt: { url: mqUrl, username: mqUser, passwordSecret: mqSecret } }), 'MQTT gespeichert')) {
+    if (await tryDo(() => put('api/settings', { mqtt: { url: mqUrl, username: mqUser, passwordSecret: mqSecret } }), t('MQTT saved'))) {
       mqSaved = `${mqUrl}|${mqUser}|${mqSecret}`;
       setTimeout(loadMqtt, 1500);
     }
@@ -101,8 +112,8 @@
   let preview = $state<{ upload: string; manifest: { created?: string; app?: string; secrets?: boolean }; items: Item[] } | null>(null);
   let importing = $state(false);
   let importResult = $state<string[] | null>(null);
-  const kindLabel: Record<string, string> = { project: 'Projekte', device: 'Geräte', library: 'Eigene Bibliotheken', secret: 'Secrets', settings: 'Einstellungen', firmware: 'Firmware-Stände' };
-  const statusLabel = { new: 'neu', same: 'gleich', different: 'anders als hier' };
+  const kindLabel = $derived<Record<string, string>>({ project: t('Projects'), device: t('Devices'), library: t('Own libraries'), secret: 'Secrets', settings: t('Settings'), firmware: t('Firmware versions') });
+  const statusLabel = $derived({ new: t('new'), same: t('same'), different: t('different from here') });
   const grouped = $derived(preview ? Object.keys(kindLabel).map((k) => ({ kind: k, items: preview!.items.filter((i) => i.kind === k) })).filter((g) => g.items.length) : []);
   function download() {
     const url = `api/backup?secrets=${bSecrets ? 1 : 0}&firmware=${bFirmware}`;
@@ -134,7 +145,7 @@
     if (r) {
       importResult = r.done;
       preview = null;
-      toast(`${r.done.length} Einträge übernommen`);
+      toast(t('{n} entries taken over', { n: r.done.length }));
       await loadSecrets();
     }
   }
@@ -142,7 +153,8 @@
   onMount(async () => {
     info = await get('api/info');
     await loadSecrets();
-    const s = await get<{ mqtt?: { url: string; username?: string; passwordSecret?: string }; deviceMqtt?: { host: string; port?: number; username?: string; passwordSecret?: string } }>('api/settings');
+    const s = await get<{ mqtt?: { url: string; username?: string; passwordSecret?: string }; deviceMqtt?: { host: string; port?: number; username?: string; passwordSecret?: string }; deviceLang?: Lang }>('api/settings');
+    devLang = s.deviceLang ?? 'en';
     dHost = s.deviceMqtt?.host ?? '';
     dPort = s.deviceMqtt?.port ? String(s.deviceMqtt.port) : '';
     dUser = s.deviceMqtt?.username ?? '';
@@ -156,17 +168,17 @@
   });
 </script>
 
-<h1>Einstellungen</h1>
+<h1>{t('Settings')}</h1>
 <div class="cols">
   <div class="stack">
     <div class="card stack">
       <div class="row">
         <h2 class="grow">Secrets <span class="muted small">secrets.yaml</span></h2>
-        <button class="flat small" onclick={() => ((allShown = !allShown), (shown = {}))}>{allShown ? 'alle verbergen' : 'alle zeigen'}</button>
-        <button class="small" onclick={addSecret}>+ Neu</button>
+        <button class="flat small" onclick={() => ((allShown = !allShown), (shown = {}))}>{allShown ? t('hide all') : t('show all')}</button>
+        <button class="small" onclick={addSecret}>+ {t('New')}</button>
       </div>
-      <p class="muted small">Passwörter und Zugangsdaten. Verwendet über den Namen: <code>!secret name</code> in der Definition oder als Parameter. Liegen nur im Datenordner, nie im Projekt-Code, nie in Logs.</p>
-      {#if !entries.length}<p class="muted small">Noch keine.</p>{/if}
+      <p class="muted small">{@html t('Passwords and credentials. Used by name: <code>!secret name</code> in the definition or as a parameter. Stored only in the data folder, never in project code, never in logs.')}</p>
+      {#if !entries.length}<p class="muted small">{t('None yet.')}</p>{/if}
       <table class="secrets">
         <tbody>
           {#each entries as e (e.key)}
@@ -174,20 +186,20 @@
               <td class="mono">{e.key}</td>
               <td class="mono val">{allShown || shown[e.key] ? e.value : mask(e.value)}</td>
               <td class="acts">
-                <button class="flat small" onclick={() => (shown[e.key] = !shown[e.key])} disabled={allShown}>{shown[e.key] || allShown ? 'verbergen' : 'zeigen'}</button>
-                <button class="flat small" onclick={() => editSecret(e.key)}>ändern</button>
-                <button class="danger small" onclick={() => removeSecret(e.key)} title="Löschen">×</button>
+                <button class="flat small" onclick={() => (shown[e.key] = !shown[e.key])} disabled={allShown}>{shown[e.key] || allShown ? t('hide') : t('show')}</button>
+                <button class="flat small" onclick={() => editSecret(e.key)}>{t('change')}</button>
+                <button class="danger small" onclick={() => removeSecret(e.key)} title={t('Delete')}>×</button>
               </td>
             </tr>
           {/each}
         </tbody>
       </table>
       {#if !rawOpen}
-        <div class="row"><span class="grow"></span><button class="flat small" onclick={openRaw}>Datei bearbeiten (YAML, Werte sichtbar) …</button></div>
+        <div class="row"><span class="grow"></span><button class="flat small" onclick={openRaw}>{t('Edit file (YAML, values visible) …')}</button></div>
       {:else}
-        <div class="notice small">Die Datei zeigt alle Werte im Klartext.</div>
+        <div class="notice small">{t('The file shows all values in plain text.')}</div>
         <CodeBox bind:value={raw} language="yaml" height="240px" onsave={saveRaw} />
-        <div class="row"><span class="grow"></span><button class="flat small" onclick={() => (rawOpen = false)}>Schließen</button><button class="small" disabled={raw === rawSaved} onclick={saveRaw}>Speichern</button></div>
+        <div class="row"><span class="grow"></span><button class="flat small" onclick={() => (rawOpen = false)}>{t('Close')}</button><button class="small" disabled={raw === rawSaved} onclick={saveRaw}>{t('Save')}</button></div>
       {/if}
     </div>
 
@@ -195,119 +207,130 @@
       <div class="row">
         <h2 class="grow">MQTT (Home Assistant)</h2>
         {#if mq}
-          {#if mq.connected}<span class="badge ok">verbunden · {mq.source}</span>
-          {:else if mq.source}<span class="badge err" title={mq.error ?? ''}>nicht verbunden{mq.error ? ` – ${mq.error}` : ''}</span>
-          {:else}<span class="badge">aus</span>{/if}
+          {#if mq.connected}<span class="badge ok">{t('connected')} · {mq.source}</span>
+          {:else if mq.source}<span class="badge err" title={mq.error ?? ''}>{t('not connected')}{mq.error ? ` – ${mq.error}` : ''}</span>
+          {:else}<span class="badge">{t('off')}</span>{/if}
         {/if}
       </div>
-      <p class="muted small">Pro Gerät erscheinen in Home Assistant: <strong>Online</strong>, <strong>Firmware</strong> (Update – „Installieren“ flasht per OTA, bei geschützten Geräten nicht) und ein Knopf <strong>Bauen</strong>.</p>
+      <p class="muted small">{@html t('Per device, Home Assistant shows: <strong>Online</strong>, <strong>Firmware</strong> (update – “Install” flashes via OTA, not for protected devices) and a <strong>Build</strong> button.')}</p>
       {#if info?.ha && mq?.source === 'Home Assistant (Mosquitto)'}
-        <p class="small">Läuft als Home-Assistant-App: Die Zugangsdaten kommen automatisch von der Mosquitto-App.</p>
+        <p class="small">{t('Runs as a Home Assistant app: the credentials come automatically from the Mosquitto app.')}</p>
       {:else}
         <div class="grid3">
-          <label class="field">Broker <input bind:value={mqUrl} placeholder="mqtt://192.168.1.10:1883 – leer = aus" /></label>
-          <label class="field">Benutzer <input bind:value={mqUser} /></label>
-          <label class="field">Passwort (Secret-Name)
+          <label class="field">Broker <input bind:value={mqUrl} placeholder={t('mqtt://192.168.1.10:1883 – empty = off')} /></label>
+          <label class="field">{t('User')} <input bind:value={mqUser} /></label>
+          <label class="field">{t('Password (secret name)')}
             <select bind:value={mqSecret}>
-              <option value="">kein Passwort</option>
+              <option value="">{t('no password')}</option>
               {#each entries as e (e.key)}<option value={e.key}>{e.key}</option>{/each}
             </select>
           </label>
         </div>
-        <div class="row"><span class="grow"></span><button disabled={`${mqUrl}|${mqUser}|${mqSecret}` === mqSaved} onclick={saveMqtt}>Speichern und verbinden</button></div>
-        {#if mqUrl}<p class="muted small">Nur für Entwicklung: Führt eine Sketchyard-App in Home Assistant dieselben Geräte, meldet diese Instanz nichts an HA (sonst gäbe es alles doppelt).</p>{/if}
+        <div class="row"><span class="grow"></span><button disabled={`${mqUrl}|${mqUser}|${mqSecret}` === mqSaved} onclick={saveMqtt}>{t('Save and connect')}</button></div>
+        {#if mqUrl}<p class="muted small">{t('For development only: if a Sketchyard app in Home Assistant manages the same devices, this instance reports nothing to HA (otherwise everything would be there twice).')}</p>{/if}
       {/if}
       {#if mq?.passive}
         <div class="notice small">
           {mq.passiveReason}
-          <label class="row" style="margin-top:6px"><input type="checkbox" bind:checked={force} onchange={() => setForce(force)} /> trotzdem an HA melden (nur wenn die HA-Instanz diese Geräte nicht führt)</label>
+          <label class="row" style="margin-top:6px"><input type="checkbox" bind:checked={force} onchange={() => setForce(force)} /> {t('report to HA anyway (only if the HA instance does not manage these devices)')}</label>
         </div>
       {/if}
     </div>
 
     <div class="card stack">
-      <h2>MQTT für Geräte</h2>
-      <p class="muted small">Mit diesen Daten melden sich Geräte mit den Bausteinen <strong>Status</strong> oder <strong>Logs</strong> beim Broker. Sie werden beim Bauen in die Firmware eingebaut – nach einer Änderung die Geräte neu bauen und flashen.</p>
-      <p class="muted small">Empfehlung: einen eigenen Benutzer nur für Geräte anlegen (Home Assistant → Einstellungen → Personen → Benutzer, oder in der Mosquitto-App unter „Logins“) und das Passwort hier als Secret wählen.</p>
+      <h2>{t('MQTT for devices')}</h2>
+      <p class="muted small">{@html t('Devices with the blocks <strong>Status</strong> or <strong>Logs</strong> log in to the broker with these credentials. They are built into the firmware – after a change, rebuild and flash the devices.')}</p>
+      <p class="muted small">{t('Recommendation: create a separate user just for devices (Home Assistant → Settings → People → Users, or in the Mosquitto app under “Logins”) and choose its password here as a secret.')}</p>
       <div class="grid3">
-        <label class="field">Broker-Adresse (IP von Home Assistant)<input bind:value={dHost} placeholder="z. B. 192.168.1.10" /></label>
+        <label class="field">{t('Broker address (IP of Home Assistant)')}<input bind:value={dHost} placeholder={t('e.g. 192.168.1.10')} /></label>
         <label class="field">Port<input bind:value={dPort} placeholder="1883" inputmode="numeric" /></label>
-        <label class="field">Benutzer<input bind:value={dUser} placeholder="z. B. sketchyard-geraete" /></label>
+        <label class="field">{t('User')}<input bind:value={dUser} placeholder={t('e.g. sketchyard-devices')} /></label>
       </div>
-      <label class="field">Passwort (Secret)
+      <label class="field">{t('Password (secret)')}
         <select bind:value={dSecret}>
-          <option value="">kein Passwort</option>
+          <option value="">{t('no password')}</option>
           {#each entries as e (e.key)}<option value={e.key}>{e.key}</option>{/each}
         </select>
       </label>
-      <div class="row"><span class="grow"></span><button disabled={dKey === dSaved} onclick={saveDeviceMqtt}>Speichern</button></div>
+      <div class="row"><span class="grow"></span><button disabled={dKey === dSaved} onclick={saveDeviceMqtt}>{t('Save')}</button></div>
     </div>
   </div>
 
   <div class="stack">
     <div class="card stack">
-      <h2>Sicherung</h2>
-      <p class="muted small">Eine ZIP-Datei mit Projekten, Gerätedefinitionen, eigenen Bibliotheken und Einstellungen – z. B. für den Umzug vom PC in Home Assistant. Cores und Werkzeuge sind nicht dabei, sie werden bei Bedarf neu geladen.</p>
-      <h3>Exportieren</h3>
-      <label class="check"><input type="checkbox" bind:checked={bSecrets} /> Secrets mitnehmen</label>
-      {#if bSecrets}<div class="notice small">Die Datei enthält dann alle Passwörter im Klartext (WLAN, OTA, MQTT …). Sicher aufbewahren, nicht weitergeben.</div>
-      {:else}<p class="muted small">Ohne Secrets auch ohne Firmware-Stände – in der Firmware sind die Passwörter eingebaut. Passwörter, die direkt im Projekt-Code stehen, sind trotzdem enthalten.</p>{/if}
-      <label class="field">Firmware-Stände
-        <select bind:value={bFirmware} disabled={!bSecrets}>
-          <option value="none">keine</option>
-          <option value="flashed">nur der zuletzt geflashte je Gerät</option>
-          <option value="all">alle gespeicherten</option>
+      <h2>{t('Language')} <span class="muted small">Language / Sprache</span></h2>
+      <label class="field">{t('Language of the app')}
+        <select value={langSel} onchange={(e) => pickLang((e.target as HTMLSelectElement).value as Lang | '')}>
+          <option value="">{t('Automatic (Home Assistant / browser)')}</option>
+          {#each LANGS as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
         </select>
       </label>
-      <div class="row"><span class="grow"></span><button onclick={download}>Sicherung herunterladen</button></div>
+      <p class="muted small">{t('The status entities Sketchyard adds to Home Assistant (online, firmware, restart …) get their names in this language from the next build: {lang}. Entity names you set in your sketch stay unchanged.', { lang: LANGS.find((l) => l.id === devLang)?.label ?? devLang })}</p>
+    </div>
 
-      <h3>Importieren</h3>
+    <div class="card stack">
+      <h2>{t('Backup')}</h2>
+      <p class="muted small">{t('A ZIP file with projects, device definitions, own libraries and settings – e.g. for moving from the PC into Home Assistant. Cores and tools are not included, they are loaded again when needed.')}</p>
+      <h3>{t('Export')}</h3>
+      <label class="check"><input type="checkbox" bind:checked={bSecrets} /> {t('Include secrets')}</label>
+      {#if bSecrets}<div class="notice small">{t('The file then contains all passwords in plain text (WiFi, OTA, MQTT …). Keep it safe, do not pass it on.')}</div>
+      {:else}<p class="muted small">{t('Without secrets also without firmware versions – the passwords are built into the firmware. Passwords written directly in project code are still included.')}</p>{/if}
+      <label class="field">{t('Firmware versions')}
+        <select bind:value={bFirmware} disabled={!bSecrets}>
+          <option value="none">{t('none')}</option>
+          <option value="flashed">{t('only the last flashed per device')}</option>
+          <option value="all">{t('all stored')}</option>
+        </select>
+      </label>
+      <div class="row"><span class="grow"></span><button onclick={download}>{t('Download backup')}</button></div>
+
+      <h3>{t('Import')}</h3>
       {#if !preview}
-        <label class="field">Sicherungsdatei (.zip) wählen – du siehst vorher, was übernommen wird
+        <label class="field">{t('Choose a backup file (.zip) – you see first what will be taken over')}
           <input type="file" accept=".zip" onchange={pickBackup} />
         </label>
       {:else}
-        <p class="small">Sicherung vom {preview.manifest.created ? new Date(preview.manifest.created).toLocaleString('de-AT') : '?'} (Sketchyard {preview.manifest.app ?? '?'}){preview.manifest.secrets ? ' · mit Secrets' : ' · ohne Secrets'}</p>
+        <p class="small">{t('Backup from {date}', { date: preview.manifest.created ? new Date(preview.manifest.created).toLocaleString(locale()) : '?' })} (Sketchyard {preview.manifest.app ?? '?'}) · {preview.manifest.secrets ? t('with secrets') : t('without secrets')}</p>
         {#each grouped as g (g.kind)}
           <div class="grp">
             <div class="row">
               <strong class="grow">{kindLabel[g.kind]}</strong>
-              <button class="flat small" onclick={() => setAll(g.kind, 'import')}>neue übernehmen</button>
-              <button class="flat small" onclick={() => setAll(g.kind, 'replace')}>alle ersetzen</button>
-              <button class="flat small" onclick={() => setAll(g.kind, 'skip')}>keine</button>
+              <button class="flat small" onclick={() => setAll(g.kind, 'import')}>{t('take new ones')}</button>
+              <button class="flat small" onclick={() => setAll(g.kind, 'replace')}>{t('replace all')}</button>
+              <button class="flat small" onclick={() => setAll(g.kind, 'skip')}>{t('none')}</button>
             </div>
             {#each g.items as i (i.key)}
               <div class="item row">
                 <span class="mono grow">{i.name}{#if i.detail}<span class="muted small"> · {i.detail}</span>{/if}</span>
                 <span class="badge {i.status === 'new' ? 'ok' : i.status === 'different' ? 'warn' : ''}">{statusLabel[i.status]}</span>
                 <select bind:value={i.choice}>
-                  {#if i.status === 'new'}<option value="import">übernehmen</option>{/if}
-                  {#if i.status !== 'new'}<option value="replace">ersetzen</option>{/if}
-                  <option value="skip">überspringen</option>
+                  {#if i.status === 'new'}<option value="import">{t('take over')}</option>{/if}
+                  {#if i.status !== 'new'}<option value="replace">{t('replace')}</option>{/if}
+                  <option value="skip">{t('skip')}</option>
                 </select>
               </div>
             {/each}
           </div>
         {/each}
         <div class="row">
-          <button class="flat" onclick={() => (preview = null)}>Abbrechen</button><span class="grow"></span>
-          <button disabled={importing || !preview.items.some((i) => i.choice !== 'skip')} onclick={doImport}>{#if importing}<span class="spin"></span>{/if}Ausgewähltes übernehmen</button>
+          <button class="flat" onclick={() => (preview = null)}>{t('Cancel')}</button><span class="grow"></span>
+          <button disabled={importing || !preview.items.some((i) => i.choice !== 'skip')} onclick={doImport}>{#if importing}<span class="spin"></span>{/if}{t('Take over selection')}</button>
         </div>
       {/if}
       {#if importResult}
-        <div class="notice info small">Übernommen: {importResult.length ? importResult.join(', ') : 'nichts'}. Cores und Werkzeuge lädt der erste Build automatisch.</div>
+        <div class="notice info small">{t('Taken over: {list}.', { list: importResult.length ? importResult.join(', ') : t('nothing') })} {t('Cores and tools are loaded automatically by the first build.')}</div>
       {/if}
     </div>
 
     {#if info}
       <div class="card">
-        <h2>Über</h2>
+        <h2>{t('About')}</h2>
         <table>
           <tbody>
             <tr><td class="muted">Version</td><td>{info.version}</td></tr>
-            <tr><td class="muted">Datenordner</td><td class="mono">{info.data}</td></tr>
+            <tr><td class="muted">{t('Data folder')}</td><td class="mono">{info.data}</td></tr>
             <tr><td class="muted">Port</td><td>{info.port}</td></tr>
-            <tr><td class="muted">Build</td><td>arduino-cli (GPL-3.0, eigenes Programm) – <a href="https://github.com/arduino/arduino-cli" target="_blank" rel="noreferrer">Quellcode</a></td></tr>
+            <tr><td class="muted">Build</td><td>{t('arduino-cli (GPL-3.0, separate program)')} – <a href="https://github.com/arduino/arduino-cli" target="_blank" rel="noreferrer">{t('Source code')}</a></td></tr>
           </tbody>
         </table>
         <p class="muted small">Arduino is a trademark of Arduino SA. Sketchyard is an independent project and not affiliated with Arduino.</p>

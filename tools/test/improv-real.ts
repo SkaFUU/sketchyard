@@ -120,7 +120,7 @@ if (cmd === 'run' || cmd === 'prepare') {
       await c.provision(ssid, await secret('wifi_falsch'));
       bad('falsches Passwort angenommen');
     } catch (e) {
-      /klappt nicht/.test((e as Error).message) ? ok(`falsches Passwort abgelehnt: ${(e as Error).message}`) : bad(`falsches Passwort: ${(e as Error).message}`);
+      /klappt nicht|does not work/.test((e as Error).message) ? ok(`falsches Passwort abgelehnt: ${(e as Error).message}`) : bad(`falsches Passwort: ${(e as Error).message}`);
     }
     const t0 = Date.now();
     await c.provision(ssid, await secret('wifi_password'), (s) => console.log(`    Zustand ${s} (${Math.round((Date.now() - t0) / 1000)} s)`));

@@ -3,6 +3,7 @@
   import { confirmProtected, confirmBox } from '../lib/dialog.svelte';
   import { usbSupport, openTopLevel } from '../lib/usb/support';
   import type { Plan } from '../lib/usb/types';
+  import { t } from '../lib/i18n.svelte';
 
   // Flashen per USB im Browser: das Board steckt am Rechner mit diesem Browser (nicht am Server).
   let { device, fwId, onjob, ondone }: { device: string; fwId?: string; onjob?: (id: string) => void; ondone?: () => void } = $props();
@@ -17,7 +18,7 @@
   let picoStep = $state(0); // 1 Schnittstelle, 2 Laufwerk erscheint, 3 Laufwerk wählen, 4 Neustart, 5 fertig
   let family: string | undefined;
   let uf2: Uint8Array | null = null;
-  const PICO_STEPS = ['Schnittstelle wählen', 'Board startet als Laufwerk', 'Laufwerk RP2350/RPI-RP2 wählen', 'Board startet neu'];
+  const PICO_STEPS = $derived([t('Choose the port'), t('Board starts as a drive'), t('Choose drive RP2350/RPI-RP2'), t('Board restarts')]);
   let jobId: string | null = null;
   let lines: string[] = [];
   let lastSend = 0;
@@ -59,15 +60,15 @@
       }
     }
     wifi.step = 'ask';
-    wifi.msg = 'Frage das Gerät über USB …';
+    wifi.msg = t('Asking the device via USB …');
     try {
       await wifiClose();
       const { ImprovClient } = await import('../lib/usb/improv');
       improv = new ImprovClient(port);
       await improv.open();
       const st = await improv.state(10000);
-      if (!st) throw new Error('Das Gerät antwortet nicht über USB. Es hört nur in den ersten 30 s nach dem Start, im Safe-Mode oder ohne WLAN zu: Reset-Taste am Board drücken und gleich nochmal „WLAN einrichten“.');
-      wifi.msg = st === 'provisioned' ? 'Das Gerät ist schon im WLAN. Du kannst ein anderes eintragen.' : 'Suche Netze …';
+      if (!st) throw new Error(t('The device does not answer via USB. It only listens in the first 30 s after start, in safe mode or without WiFi: press the reset button on the board and right away “Set up WiFi” again.'));
+      wifi.msg = st === 'provisioned' ? t('The device is already on WiFi. You can enter another one.') : t('Searching networks …');
       wifi.nets = await improv.scan();
       wifi.ssid = wifi.nets[0]?.ssid ?? '';
       wifi.step = 'form';
@@ -84,13 +85,13 @@
     const ssid = wifi.ssid || wifi.other.trim();
     wifi.err = '';
     wifi.step = 'connect';
-    wifi.msg = `Verbinde mit „${ssid}“ …`;
+    wifi.msg = t('Connecting to “{ssid}” …', { ssid });
     const pw = wifi.pw;
     wifi.pw = ''; // nicht länger als nötig im Formular halten
     try {
       await improv.provision(ssid, pw);
       wifi.step = 'done';
-      wifi.msg = `Verbunden mit „${ssid}“. Das Gerät meldet sich gleich in der App. Gespeichert im Gerät – gilt vor dem WLAN aus der Definition.`;
+      wifi.msg = t('Connected to “{ssid}”. The device will show up in the app shortly. Stored on the device – takes precedence over the WiFi from the definition.', { ssid });
       await wifiClose();
     } catch (e) {
       wifi.step = 'form';
@@ -125,8 +126,8 @@
       status = s;
       log(s);
     },
-    progress: (d: number, t: number) => {
-      pct = Math.min(100, Math.round((100 * d) / t));
+    progress: (d: number, total: number) => {
+      pct = Math.min(100, Math.round((100 * d) / total));
       void flush();
     },
   };
@@ -135,7 +136,7 @@
     const out: Record<string, Uint8Array> = {};
     for (const f of p.files) {
       const r = await fetch(`api/devices/${enc(device)}/firmware/${p.firmware.id}/${f.file}`);
-      if (!r.ok) throw new Error(`Datei ${f.file} nicht ladbar (${r.status})`);
+      if (!r.ok) throw new Error(t('File {file} could not be loaded ({status})', { file: f.file, status: r.status }));
       out[f.file] = new Uint8Array(await r.arrayBuffer());
     }
     return out;
@@ -146,14 +147,14 @@
   let active = false;
   $effect(() => {
     let gone = false;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       if (active) void flush(true);
-      else if (gone) clearInterval(t);
+      else if (gone) clearInterval(timer);
     }, 20_000);
     const leave = () => {
       if (!active || !jobId) return;
       active = false;
-      const body = JSON.stringify({ log: lines.splice(0), done: { ok: false, error: 'abgebrochen – Seite verlassen' } });
+      const body = JSON.stringify({ log: lines.splice(0), done: { ok: false, error: t('cancelled – page left') } });
       navigator.sendBeacon(`api/jobs/${jobId}/webflash`, new Blob([body], { type: 'application/json' }));
     };
     window.addEventListener('pagehide', leave);
@@ -163,7 +164,7 @@
       // Reiter/Gerät gewechselt: Schreibt der Browser gerade, läuft das weiter (und meldet sich
       // selbst fertig). Wartet nur noch auf den Anwender (Pico-Laufwerk) → abbrechen.
       if (!busy || waitDrive) {
-        clearInterval(t);
+        clearInterval(timer);
         leave();
       }
     };
@@ -172,7 +173,7 @@
   async function finish(ok: boolean, error?: string) {
     active = false;
     result = ok ? 'ok' : 'fail';
-    status = ok ? 'Fertig – das Board startet mit der neuen Firmware.' : '';
+    status = ok ? t('Done – the board starts with the new firmware.') : '';
     if (error) err = error;
     await flush(true, { ok, error });
     busy = false;
@@ -187,11 +188,11 @@
     // 1. Bestätigen (geschützt: Namen eintippen) – vor dem Port-Dialog
     let confirm: string | undefined;
     if (plan.protected) {
-      const n = await confirmProtected(device, 'Per USB flashen');
+      const n = await confirmProtected(device, t('Flash via USB'));
       if (n === null) return;
       confirm = n;
     }
-    if (plan.warnings.length && !(await confirmBox('Hinweis vor dem Flashen', plan.warnings.join('\n\n'), 'Trotzdem flashen', true))) return;
+    if (plan.warnings.length && !(await confirmBox(t('Note before flashing'), plan.warnings.join('\n\n'), t('Flash anyway'), true))) return;
     // 2. Schnittstelle wählen (Browser-Dialog) – Pico im BOOTSEL-Modus braucht keine
     let port: SerialPort | null = null;
     picoStep = 0;
@@ -202,7 +203,7 @@
       } catch (e) {
         picoStep = 0;
         if ((e as Error).name === 'NotFoundError') return; // Dialog abgebrochen – nichts passiert
-        err = (e as Error).name === 'SecurityError' ? 'USB ist hier gesperrt – Sketchyard in einem eigenen Tab öffnen.' : (e as Error).message;
+        err = (e as Error).name === 'SecurityError' ? t('USB is blocked here – open Sketchyard in its own tab.') : (e as Error).message;
         return;
       }
     }
@@ -216,7 +217,7 @@
       active = true;
       onjob?.(s.job);
       const files = await fetchFiles(s.plan);
-      log(`Dateien geladen: ${s.plan.files.map((f) => `${f.file} (${fmtBytes(f.size)})`).join(', ')}`);
+      log(t('Files loaded: {list}', { list: s.plan.files.map((f) => `${f.file} (${fmtBytes(f.size)})`).join(', ') }));
       if (s.plan.kind === 'esp32' || s.plan.kind === 'esp8266') {
         const { flashEsp } = await import('../lib/usb/esp');
         await flashEsp(port!, s.plan, files, cb);
@@ -229,10 +230,10 @@
         const { touch1200, uf2Family } = await import('../lib/usb/pico');
         uf2 = files[s.plan.files[0].file];
         family = uf2Family(uf2);
-        log(`UF2 für ${family ?? '?'}`);
+        log(t('UF2 for {family}', { family: family ?? '?' }));
         if (port) {
           picoStep = 2;
-          cb.status('Board startet als Laufwerk (1200-Baud-Reset) …');
+          cb.status(t('Board starts as a drive (1200 baud reset) …'));
           await touch1200(port);
           await new Promise((r) => setTimeout(r, 2500)); // Laufwerk braucht einen Moment
         }
@@ -241,7 +242,7 @@
         waitDrive = true;
       }
     } catch (e) {
-      log(`FEHLER: ${(e as Error).message}`);
+      log(t('ERROR: {msg}', { msg: (e as Error).message }));
       await finish(false, friendly(e as Error));
     }
   }
@@ -251,29 +252,29 @@
     if (!uf2) return;
     try {
       const { writeUf2, waitPortBack } = await import('../lib/usb/pico');
-      cb.status('Schreibe auf das Laufwerk …');
+      cb.status(t('Writing to the drive …'));
       const how = await writeUf2(uf2, family, forceDialog);
-      log(`Geschrieben (${how}) – das Board übernimmt die Firmware und startet neu`);
+      log(t('Written ({how}) – the board takes the firmware and restarts', { how }));
       waitDrive = false;
       picoStep = 4;
-      cb.status('Board startet mit der neuen Firmware …');
+      cb.status(t('Board starts with the new firmware …'));
       const back = await waitPortBack();
-      log(back ? 'Board ist wieder da (serielle Schnittstelle)' : 'Board meldet sich nicht als serielle Schnittstelle – läuft die Firmware ohne USB-Seriell, ist das normal; sonst Laufwerk prüfen');
+      log(back ? t('Board is back (serial port)') : t('Board does not show up as a serial port – normal if the firmware runs without USB serial; otherwise check the drive'));
       picoStep = 5;
       await finish(true);
-      if (!back) err = 'Geschrieben, aber nicht bestätigt: das Board kam nicht als serielle Schnittstelle zurück.';
+      if (!back) err = t('Written, but not confirmed: the board did not come back as a serial port.');
     } catch (e) {
       if ((e as Error).name === 'AbortError') return; // Dialog abgebrochen – erneut möglich
       waitDrive = false;
-      log(`FEHLER: ${(e as Error).message}`);
+      log(t('ERROR: {msg}', { msg: (e as Error).message }));
       await finish(false, friendly(e as Error));
     }
   }
 
   function friendly(e: Error) {
     const m = e.message;
-    if (/NetworkError|device has been lost|disconnected|getrennt|The device has been lost/i.test(m)) return 'Verbindung zum Board verloren (Kabel gezogen?). Board wieder anstecken und erneut flashen.';
-    if (/Failed to open serial port|already open/i.test(m)) return 'Schnittstelle belegt – ist sie in einem anderen Programm (Arduino-IDE, serieller Monitor) offen?';
+    if (/NetworkError|device has been lost|disconnected|getrennt|The device has been lost/i.test(m)) return t('Connection to the board lost (cable unplugged?). Plug the board in again and flash again.');
+    if (/Failed to open serial port|already open/i.test(m)) return t('Port busy – is it open in another program (Arduino IDE, serial monitor)?');
     return m;
   }
 </script>
@@ -281,28 +282,28 @@
 <div class="usb stack">
   {#if !sup.ok}
     <div class="notice small">{sup.reason}</div>
-    {#if sup.newTab}<button class="small" onclick={openTopLevel}>Sketchyard in neuem Tab öffnen</button>{/if}
-    <p class="muted small">Ausweg: Firmware unten herunterladen und mit der Arduino-IDE, esptool oder per Ziehen auf das Pico-Laufwerk aufspielen.</p>
+    {#if sup.newTab}<button class="small" onclick={openTopLevel}>{t('Open Sketchyard in a new tab')}</button>{/if}
+    <p class="muted small">{t('Way out: download the firmware below and flash it with the Arduino IDE, esptool or by dragging it onto the Pico drive.')}</p>
   {:else if err && !plan}
     <div class="notice err small">{err}</div>
   {:else if plan}
     <p class="muted small">
-      Board per USB an <strong>diesen</strong> Rechner stecken. Firmware {fwDate(plan.firmware.id)}{plan.firmware.version ? ` (v${plan.firmware.version})` : ''} ·
-      {plan.kind === 'uf2' ? 'Pico' : plan.kind === 'avr' ? `AVR-Bootloader (${plan.protocol}, ${plan.baud} Baud)` : 'ESP: esptool im Browser'}{plan.kind === 'esp32' ? ' · Einstellungen im Gerät (NVS) bleiben erhalten' : ''}
+      {@html t('Plug the board into <strong>this</strong> computer via USB.')} Firmware {fwDate(plan.firmware.id)}{plan.firmware.version ? ` (v${plan.firmware.version})` : ''} ·
+      {plan.kind === 'uf2' ? 'Pico' : plan.kind === 'avr' ? t('AVR bootloader ({p}, {baud} baud)', { p: plan.protocol ?? '', baud: plan.baud ?? '' }) : t('ESP: esptool in the browser')}{plan.kind === 'esp32' ? ' · ' + t('settings on the device (NVS) are kept') : ''}
     </p>
     {#if !busy && !waitDrive}
       {#if plan.kind === 'uf2'}
         <ol class="howto small">
-          <li><strong>Flashen starten</strong> und im Fenster des Browsers die Schnittstelle des Boards wählen (z. B. „USB-Serielles Gerät (COM12)“).</li>
-          <li>Das Board meldet sich kurz als <strong>Laufwerk</strong> (wie ein USB-Stick) – Sketchyard schreibt die Firmware darauf. Nur beim ersten Mal fragt der Browser nach dem Laufwerk: <strong>RP2350</strong> bzw. <strong>RPI-RP2</strong> wählen.</li>
-          <li>Das Board startet neu – fertig, sobald es wieder da ist.</li>
+          <li>{@html t('<strong>Start flashing</strong> and pick the board’s port in the browser window (e.g. “USB Serial Device (COM12)”).')}</li>
+          <li>{@html t('The board briefly shows up as a <strong>drive</strong> (like a USB stick) – Sketchyard writes the firmware onto it. Only the first time the browser asks for the drive: choose <strong>RP2350</strong> or <strong>RPI-RP2</strong>.')}</li>
+          <li>{t('The board restarts – done as soon as it is back.')}</li>
         </ol>
       {/if}
       <div class="row">
-        <button class="small" onclick={() => start()}>{plan.protected ? '🔒 ' : ''}{plan.kind === 'uf2' ? 'Flashen starten' : 'Schnittstelle wählen und flashen'}</button>
-        {#if plan.kind === 'uf2'}<button class="flat small" onclick={() => start(true)} title="Board mit gedrückter BOOTSEL-Taste angesteckt – Laufwerk ist schon da">Board ist schon ein Laufwerk (BOOTSEL)</button>{/if}
+        <button class="small" onclick={() => start()}>{plan.protected ? '🔒 ' : ''}{plan.kind === 'uf2' ? t('Start flashing') : t('Choose port and flash')}</button>
+        {#if plan.kind === 'uf2'}<button class="flat small" onclick={() => start(true)} title={t('Board plugged in with BOOTSEL held – the drive is already there')}>{t('Board is already a drive (BOOTSEL)')}</button>{/if}
       </div>
-      {#if plan.kind === 'uf2'}<p class="muted small">Neues Board oder anderes Programm darauf (kein arduino-pico)? BOOTSEL-Taste gedrückt halten, USB anstecken – es erscheint als Laufwerk – dann „Board ist schon ein Laufwerk“.</p>{/if}
+      {#if plan.kind === 'uf2'}<p class="muted small">{t('New board or another program on it (no arduino-pico)? Hold BOOTSEL, plug in USB – it shows up as a drive – then “Board is already a drive”.')}</p>{/if}
     {/if}
     {#if plan.kind === 'uf2' && picoStep}
       <ol class="steps small">
@@ -314,38 +315,38 @@
     {#if status}<div class="small">{status}</div>{/if}
     {#if pct !== null && busy}<div class="bar"><div style="width:{pct}%"></div></div>{/if}
     {#if waitDrive}
-      <div class="notice info small">Im Explorer erscheint jetzt ein Laufwerk <strong>RP2350</strong> (Pico 2) bzw. <strong>RPI-RP2</strong> (Pico). Klick auf den Knopf und wähle im Dialog <strong>dieses Laufwerk</strong> (links unter „Dieser PC“). Der Browser fragt einmal, ob Sketchyard darauf schreiben darf – erlauben. Beim nächsten Mal merkt er sich das Laufwerk.</div>
+      <div class="notice info small">{@html t('A drive <strong>RP2350</strong> (Pico 2) or <strong>RPI-RP2</strong> (Pico) now appears in the file manager. Click the button and pick <strong>this drive</strong> in the dialog (on the left under “This PC”). The browser asks once whether Sketchyard may write to it – allow it. Next time it remembers the drive.')}</div>
       <div class="row">
-        <button class="small" onclick={() => saveToDrive()}>Auf das Laufwerk schreiben</button>
-        <button class="flat small" onclick={() => saveToDrive(true)} title="Wenn das gemerkte Laufwerk nicht stimmt oder der Ordner-Dialog das Laufwerk nicht anbietet">anderes Laufwerk / Speichern-Dialog</button>
-        <button class="flat small" onclick={() => ((waitDrive = false), (picoStep = 0), finish(false, 'abgebrochen'))}>Abbrechen</button>
+        <button class="small" onclick={() => saveToDrive()}>{t('Write to the drive')}</button>
+        <button class="flat small" onclick={() => saveToDrive(true)} title={t('If the remembered drive is wrong or the folder dialog does not offer the drive')}>{t('other drive / save dialog')}</button>
+        <button class="flat small" onclick={() => ((waitDrive = false), (picoStep = 0), finish(false, t('cancelled')))}>{t('Cancel')}</button>
       </div>
     {/if}
-    {#if result === 'ok'}<div class="notice {err ? '' : 'info'} small">{err || 'Flash erfolgreich.'}</div>{/if}
+    {#if result === 'ok'}<div class="notice {err ? '' : 'info'} small">{err || t('Flash successful.')}</div>{/if}
     {#if err && result === 'fail'}<div class="notice err small">{err}</div>{/if}
     {#if plan.improv && (result === 'ok' || wifi.step !== 'idle')}
       <div class="wifi stack">
         {#if wifi.step === 'idle'}
           <div class="row">
-            <button class="small" onclick={wifiStart}>WLAN einrichten</button>
-            <span class="muted small">gleich nach dem Flashen über das USB-Kabel – ohne neu zu kompilieren</span>
+            <button class="small" onclick={wifiStart}>{t('Set up WiFi')}</button>
+            <span class="muted small">{t('right after flashing via the USB cable – without recompiling')}</span>
           </div>
         {/if}
         {#if wifi.msg}<div class="small">{wifi.msg}</div>{/if}
         {#if wifi.step === 'form' || wifi.step === 'connect'}
-          <label class="field small">WLAN
+          <label class="field small">{t('WiFi')}
             <select bind:value={wifi.ssid} disabled={wifi.step === 'connect'}>
-              {#each wifi.nets as n (n.ssid)}<option value={n.ssid}>{n.ssid} – {sigPct(n.rssi)} %{n.secured ? '' : ' (offen)'}</option>{/each}
-              <option value="">anderes Netz …</option>
+              {#each wifi.nets as n (n.ssid)}<option value={n.ssid}>{n.ssid} – {sigPct(n.rssi)} %{n.secured ? '' : ` (${t('open')})`}</option>{/each}
+              <option value="">{t('other network …')}</option>
             </select>
           </label>
-          {#if !wifi.ssid}<label class="field small">WLAN-Name<input type="text" maxlength="32" bind:value={wifi.other} autocomplete="off" /></label>{/if}
-          <label class="field small">Passwort<input type="password" maxlength="63" bind:value={wifi.pw} autocomplete="new-password" disabled={wifi.step === 'connect'} /></label>
+          {#if !wifi.ssid}<label class="field small">{t('WiFi name')}<input type="text" maxlength="32" bind:value={wifi.other} autocomplete="off" /></label>{/if}
+          <label class="field small">{t('Password')}<input type="password" maxlength="63" bind:value={wifi.pw} autocomplete="new-password" disabled={wifi.step === 'connect'} /></label>
           <div class="row">
-            <button class="small" onclick={wifiConnect} disabled={wifi.step === 'connect' || !(wifi.ssid || wifi.other.trim())}>{#if wifi.step === 'connect'}<span class="spin"></span>{/if}Verbinden</button>
-            <button class="flat small" onclick={() => ((wifi.step = 'idle'), (wifi.msg = ''), wifiClose())} disabled={wifi.step === 'connect'}>Abbrechen</button>
+            <button class="small" onclick={wifiConnect} disabled={wifi.step === 'connect' || !(wifi.ssid || wifi.other.trim())}>{#if wifi.step === 'connect'}<span class="spin"></span>{/if}{t('Connect')}</button>
+            <button class="flat small" onclick={() => ((wifi.step = 'idle'), (wifi.msg = ''), wifiClose())} disabled={wifi.step === 'connect'}>{t('Cancel')}</button>
           </div>
-          <p class="muted small">Das Passwort geht nur über das USB-Kabel ans Gerät und wird dort gespeichert – nicht in der App, nicht in secrets.yaml.</p>
+          <p class="muted small">{t('The password only goes to the device via the USB cable and is stored there – not in the app, not in secrets.yaml.')}</p>
         {/if}
         {#if wifi.step === 'done'}<div class="notice info small">{wifi.msg}</div>{/if}
         {#if wifi.err}<div class="notice err small">{wifi.err}</div>{/if}

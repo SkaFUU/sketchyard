@@ -3,7 +3,7 @@
   import { route } from './lib/router.svelte';
   import { live, activeJobs } from './lib/live.svelte';
   import { toasts } from './lib/toast.svelte';
-  import { get } from './lib/api';
+  import { get, put } from './lib/api';
   import Dashboard from './pages/Dashboard.svelte';
   import DeviceNew from './pages/DeviceNew.svelte';
   import Workspace from './pages/Workspace.svelte';
@@ -13,14 +13,15 @@
   import Jobs from './pages/Jobs.svelte';
   import Settings from './pages/Settings.svelte';
   import Dialog from './components/Dialog.svelte';
+  import { t, lang } from './lib/i18n.svelte';
 
   const nav = [
-    { href: '#/', label: 'Übersicht', short: 'Übersicht', icon: 'M4 5h7v6H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 13h7v6H4z', match: (p: string) => p === '/' || p === '/new' },
-    { href: '#/projects', label: 'Projekte', short: 'Projekte', icon: 'M8 7l-4 5 4 5M16 7l4 5-4 5M13.5 5l-3 14', match: (p: string) => p.startsWith('/projects') },
+    { href: '#/', label: 'Overview', short: 'Overview', icon: 'M4 5h7v6H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 13h7v6H4z', match: (p: string) => p === '/' || p === '/new' },
+    { href: '#/projects', label: 'Projects', short: 'Projects', icon: 'M8 7l-4 5 4 5M16 7l4 5-4 5M13.5 5l-3 14', match: (p: string) => p.startsWith('/projects') },
     { href: '#/boards', label: 'Boards', short: 'Boards', icon: 'M7 4h10v16H7zM4 8h3M4 12h3M4 16h3M17 8h3M17 12h3M17 16h3', match: (p: string) => p.startsWith('/boards') },
-    { href: '#/libraries', label: 'Bibliotheken', short: 'Bibliothek', icon: 'M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5 1-3.5 14-3.5-1', match: (p: string) => p.startsWith('/libraries') },
-    { href: '#/jobs', label: 'Aufgaben', short: 'Aufgaben', icon: 'M5 6h14M5 12h14M5 18h9', match: (p: string) => p.startsWith('/jobs') },
-    { href: '#/settings', label: 'Einstellungen', short: 'Einstell.', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4', match: (p: string) => p.startsWith('/settings') },
+    { href: '#/libraries', label: 'Libraries', short: 'Libraries', icon: 'M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5 1-3.5 14-3.5-1', match: (p: string) => p.startsWith('/libraries') },
+    { href: '#/jobs', label: 'Jobs', short: 'Jobs', icon: 'M5 6h14M5 12h14M5 18h9', match: (p: string) => p.startsWith('/jobs') },
+    { href: '#/settings', label: 'Settings', short: 'Settings', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4', match: (p: string) => p.startsWith('/settings') },
   ];
   const running = $derived(activeJobs());
   const p = $derived(route.parts);
@@ -34,6 +35,9 @@
       const info = await get<{ ha: boolean }>('api/info').catch(() => ({ ha: false }));
       compact = info.ha || innerWidth < 1200;
     }
+    // Namen der Status-Entitäten in HA: einmalig die Sprache der App übernehmen (danach über Einstellungen)
+    const s = await get<{ deviceLang?: string }>('api/settings').catch(() => null);
+    if (s && !s.deviceLang) void put('api/settings', { deviceLang: lang() }).catch(() => undefined);
   });
   function toggle() {
     compact = !compact;
@@ -44,23 +48,23 @@
 <div class="layout" class:compact>
   <aside>
     <div class="brand">
-      <button class="menu" onclick={toggle} title={compact ? 'Navigation ausklappen' : 'Navigation einklappen'} aria-label="Navigation umschalten">
+      <button class="menu" onclick={toggle} title={compact ? t('Expand navigation') : t('Collapse navigation')} aria-label={t('Toggle navigation')}>
         <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" /></svg>
       </button>
       {#if !compact}<span>Sketchyard</span>{/if}
     </div>
     <nav>
       {#each nav as n (n.href)}
-        <a href={n.href} class:active={n.match(route.path)} title={compact ? n.label : undefined}>
+        <a href={n.href} class:active={n.match(route.path)} title={compact ? t(n.label) : undefined}>
           <svg viewBox="0 0 24 24" width="20" height="20"><path d={n.icon} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
-          {#if !compact}<span class="lbl">{n.label}</span>{/if}
-          <span class="mlbl">{n.short}</span>
-          {#if n.label === 'Aufgaben' && running.length}<span class="count">{running.length}</span>{/if}
+          {#if !compact}<span class="lbl">{t(n.label)}</span>{/if}
+          <span class="mlbl">{t(n.short)}</span>
+          {#if n.href === '#/jobs' && running.length}<span class="count">{running.length}</span>{/if}
         </a>
       {/each}
     </nav>
     <div class="foot small muted">
-      {#if !live.connected}<span class="badge err" title="Verbindung zum Server getrennt">{compact ? '!' : 'Server getrennt'}</span>{/if}
+      {#if !live.connected}<span class="badge err" title={t('Connection to the server lost')}>{compact ? '!' : t('Server disconnected')}</span>{/if}
       {#if !compact}
         {#each running.slice(0, 3) as j (j.id)}
           <a class="run" href="#/jobs/{j.id}">
@@ -95,7 +99,7 @@
     {:else if p[0] === 'settings'}
       <Settings />
     {:else}
-      <p>Seite nicht gefunden. <a href="#/">Zur Übersicht</a></p>
+      <p>{t('Page not found.')} <a href="#/">{t('To the overview')}</a></p>
     {/if}
   </main>
 </div>

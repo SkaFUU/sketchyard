@@ -3,6 +3,7 @@
 // Warum nicht PICOBOOT per WebUSB: unter Windows braucht das einen eigenen Treiber (Zadig);
 // das Laufwerk funktioniert ohne Installation auf jedem Rechner.
 import { sleep } from './serialio';
+import { t } from '../i18n';
 
 /** Laufendes arduino-pico-Programm in den BOOTSEL-Modus schicken (wie die Arduino-IDE). */
 export async function touch1200(port: SerialPort) {
@@ -64,10 +65,10 @@ async function checkDrive(dir: DirHandle, family?: string) {
   try {
     info = await (await (await dir.getFileHandle('INFO_UF2.TXT')).getFile()).text();
   } catch {
-    throw new Error(`„${dir.name}“ ist kein Pico-Laufwerk (INFO_UF2.TXT fehlt) – das Laufwerk RPI-RP2 bzw. RP2350 wählen.`);
+    throw new Error(t('“{name}” is not a Pico drive (INFO_UF2.TXT missing) – choose the drive RPI-RP2 or RP2350.', { name: dir.name }));
   }
   const chip = /RP2350/i.test(info) ? 'rp2350' : /RP2040|RPI-RP2/i.test(info) ? 'rp2040' : '';
-  if (chip && family && !family.startsWith(chip) && family !== 'absolute') throw new Error(`Falsches Board: das Laufwerk ist ein ${chip.toUpperCase()}, die Firmware ist für ${family}. Nichts geschrieben.`);
+  if (chip && family && !family.startsWith(chip) && family !== 'absolute') throw new Error(t('Wrong board: the drive is an {chip}, the firmware is for {family}. Nothing was written.', { chip: chip.toUpperCase(), family }));
 }
 
 async function writeInto(dir: DirHandle, data: Uint8Array) {
@@ -87,10 +88,10 @@ export async function writeUf2(data: Uint8Array, family?: string, forceDialog = 
   const saved = forceDialog ? undefined : await idb<DirHandle>((s) => s.get(KEY) as IDBRequest<DirHandle>);
   if (saved) {
     try {
-      if ((await saved.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await saved.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('keine Erlaubnis');
+      if ((await saved.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await saved.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error(t('no permission'));
       await checkDrive(saved, family);
       await writeInto(saved, data);
-      return `gemerktes Laufwerk ${saved.name}`;
+      return t('remembered drive {name}', { name: saved.name });
     } catch (e) {
       if (/Falsches Board/.test((e as Error).message)) throw e;
       /* Laufwerk weg/anders → neu wählen */
@@ -108,10 +109,10 @@ export async function writeUf2(data: Uint8Array, family?: string, forceDialog = 
       await checkDrive(dir, family);
       await writeInto(dir, data);
       await idb((s) => s.put(dir, KEY), 'readwrite');
-      return `Laufwerk ${dir.name} (gemerkt)`;
+      return t('drive {name} (remembered)', { name: dir.name });
     }
   }
-  return `Speichern-Dialog: ${await saveUf2(data)}`;
+  return t('save dialog: {how}', { how: await saveUf2(data) });
 }
 
 /** Wartet, bis der Pico wieder als serielle Schnittstelle da ist (neue Firmware läuft). */
@@ -133,8 +134,8 @@ export async function saveUf2(data: Uint8Array, suggestedName = 'firmware.uf2') 
   const w = window as unknown as {
     showSaveFilePicker?: (o: unknown) => Promise<{ createWritable(): Promise<{ write(d: BufferSource): Promise<void>; close(): Promise<void> }>; name: string }>;
   };
-  if (!w.showSaveFilePicker) throw new Error('Dieser Browser kann nicht direkt auf das Laufwerk schreiben – Datei herunterladen und auf RPI-RP2/RP2350 ziehen.');
-  const h = await w.showSaveFilePicker({ suggestedName, id: 'sketchyard-uf2', types: [{ description: 'UF2-Firmware', accept: { 'application/octet-stream': ['.uf2'] } }] });
+  if (!w.showSaveFilePicker) throw new Error(t('This browser cannot write to the drive directly – download the file and drag it onto RPI-RP2/RP2350.'));
+  const h = await w.showSaveFilePicker({ suggestedName, id: 'sketchyard-uf2', types: [{ description: t('UF2 firmware'), accept: { 'application/octet-stream': ['.uf2'] } }] });
   const s = await h.createWritable();
   await s.write(data as BufferSource);
   // Das Board startet nach dem letzten Block selbst neu – das Schließen kann dann scheitern

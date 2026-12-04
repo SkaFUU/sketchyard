@@ -2,6 +2,7 @@
 // Läuft auch in Node (Tests mit echtem Board über einen Web-Serial-Adapter).
 import { ESPLoader, Transport } from 'esptool-js';
 import type { Plan, FlashCallbacks } from './types';
+import { t } from '../i18n';
 
 // RTC-Watchdog je Chip (wie esptool.py „Hard resetting with RTC WDT“): Am eingebauten
 // USB-Serial-JTAG (C3, S3, C6, H2) bleibt der Chip nach einem RTS-Reset sonst im Download-Modus.
@@ -55,21 +56,21 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
   };
   const loader = new ESPLoader({ transport, baudrate: 460800, romBaudrate: 115200, terminal });
   try {
-    cb.status('Verbinde mit dem Chip …');
+    cb.status(t('Connecting to the chip …'));
     let desc: string;
     try {
       desc = await loader.main();
     } catch (e) {
       throw new Error(
-        `Kein ESP-Chip gefunden (${(e as Error).message}). Richtige Schnittstelle gewählt – „${plan.device}“ ist ein ${plan.mcu.toUpperCase()}? Wenn ja: BOOT-Taste halten, kurz RESET drücken, nochmal versuchen. Nichts geschrieben.`,
+        t('No ESP chip found ({error}). Right port chosen – is “{device}” a {mcu}? If so: hold the BOOT button, press RESET briefly, try again. Nothing was written.', { error: (e as Error).message, device: plan.device, mcu: plan.mcu.toUpperCase() }),
       );
     }
     const name = loader.chip.CHIP_NAME;
-    cb.log(`Angeschlossen: ${desc}`);
+    cb.log(t('Connected: {desc}', { desc }));
     // Falsches Board? (z. B. ESP32 angesteckt, Gerät ist ein ESP32-C3) → normal neu starten, nichts schreiben
     if (plan.mcu && norm(name) !== norm(plan.mcu)) {
       await restart(loader, name, port).catch(() => undefined);
-      throw new Error(`Falsches Board: angeschlossen ist ${name}, „${plan.device}“ ist ein ${plan.mcu.toUpperCase()}. Nichts geschrieben, das Board startet wie vorher.`);
+      throw new Error(t('Wrong board: connected is {chip}, “{device}” is a {mcu}. Nothing was written, the board starts as before.', { chip: name, device: plan.device, mcu: plan.mcu.toUpperCase() }));
     }
 
     const fileArray: { data: Uint8Array; address: number }[] = [];
@@ -82,7 +83,7 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
     fileArray.sort((a, b) => a.address - b.address);
     const total = fileArray.reduce((s, f) => s + f.data.length, 0);
     const done = fileArray.map(() => 0);
-    cb.status('Schreibe …');
+    cb.status(t('Writing …'));
     await loader.writeFlash({
       fileArray,
       flashMode: 'keep',
@@ -95,7 +96,7 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
         cb.progress(Math.round(done.reduce((s, x) => s + x, 0)), total);
       },
     });
-    cb.log('Geschrieben und geprüft, Neustart …');
+    cb.log(t('Written and verified, restarting …'));
     await restart(loader, name, port);
   } finally {
     await transport.disconnect().catch(() => undefined);

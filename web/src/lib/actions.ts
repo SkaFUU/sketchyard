@@ -2,6 +2,7 @@
 import { enc, fwDate, post } from './api';
 import { confirmBox, confirmProtected } from './dialog.svelte';
 import { tryDo } from './toast.svelte';
+import { t } from './i18n.svelte';
 
 export interface DevRef {
   name: string;
@@ -13,7 +14,7 @@ export interface FwRef {
   version?: string;
 }
 
-const what = (fw?: FwRef) => (fw ? `Firmware vom ${fwDate(fw.id)}${fw.version ? ` (v${fw.version})` : ''}` : 'die neueste Firmware');
+const what = (fw?: FwRef) => (fw ? t('firmware from {date}', { date: fwDate(fw.id) }) + (fw.version ? ` (v${fw.version})` : '') : t('the latest firmware'));
 
 export async function buildDevice(name: string) {
   return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(name)}/build`)))?.job;
@@ -25,36 +26,37 @@ async function confirmFlash(d: DevRef, title: string, text: string): Promise<{ c
     const n = await confirmProtected(d.name, title);
     return n === null ? undefined : { confirm: n };
   }
-  return (await confirmBox(title, text, 'Flashen')) ? {} : undefined;
+  return (await confirmBox(title, text, t('Flash'))) ? {} : undefined;
 }
 
 export async function flashOta(d: DevRef, fw?: FwRef) {
-  const c = await confirmFlash(d, 'Per OTA flashen', `${what(fw)} per OTA auf „${d.name}“ (${d.host}) flashen? Das Gerät startet danach neu.`);
+  const c = await confirmFlash(d, t('Flash over the air'), t('Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.', { what: what(fw), device: d.name, host: d.host ?? '' }));
   if (!c) return;
   return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, ...c })))?.job;
 }
 
 const CMD_TEXT = {
-  restart: ['Neustart', 'startet neu (Ausgänge werden dabei neu gesetzt)'],
-  normal: ['Normal starten', 'verlässt den Safe-Mode und startet mit dem eigenen Code neu'],
-  safe: ['Safe-Mode', 'startet im Safe-Mode (nur Netzwerk, Status, OTA – eigener Code läuft nicht)'],
-  wifi_forget: ['Gespeichertes WLAN löschen', 'vergisst das am Gerät eingegebene WLAN und verbindet sich wieder mit dem aus der Definition (startet dafür neu). Stimmt das nicht, kommt der Notfall-Hotspot'],
+  restart: ['Restart', 'Restart “{device}”? Outputs are set again during the restart.'],
+  normal: ['Start normally', '“{device}” leaves safe mode and restarts with your own code?'],
+  safe: ['Safe mode', 'Restart “{device}” in safe mode (only network, status, OTA – your own code does not run)?'],
+  wifi_forget: ['Forget stored WiFi', '“{device}” forgets the WiFi entered on the device and connects to the one from the definition again (restarts for that)? If that one is wrong, the fallback hotspot comes up.'],
 } as const;
 
 /** Befehl an ein Gerät mit Baustein status. Geschützt: Namen eintippen. */
 export async function deviceCommand(d: DevRef, cmd: keyof typeof CMD_TEXT) {
-  const [title, text] = CMD_TEXT[cmd];
+  const title = t(CMD_TEXT[cmd][0]);
+  const text = t(CMD_TEXT[cmd][1], { device: d.name });
   let confirm: string | undefined;
   if (d.protected) {
     const n = await confirmProtected(d.name, title);
     if (n === null) return false;
     confirm = n;
-  } else if (!(await confirmBox(title, `„${d.name}“ ${text}?`, title))) return false;
-  return !!(await tryDo(() => post(`api/devices/${enc(d.name)}/command`, { cmd, confirm }), `${title}: an ${d.name} gesendet`));
+  } else if (!(await confirmBox(title, text, title))) return false;
+  return !!(await tryDo(() => post(`api/devices/${enc(d.name)}/command`, { cmd, confirm }), t('{title}: sent to {device}', { title, device: d.name })));
 }
 
 export async function flashUsb(d: DevRef, port: string, fw?: FwRef) {
-  const c = await confirmFlash(d, 'Per USB flashen', `${what(fw)} per USB (${port}) auf „${d.name}“ flashen?`);
+  const c = await confirmFlash(d, t('Flash over USB'), t('Flash {what} over USB ({port}) to “{device}”?', { what: what(fw), port, device: d.name }));
   if (!c) return;
   localStorage.setItem(`sketchyard.usb.${d.name}`, port);
   return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/usb-flash`, { port, firmware: fw?.id, ...c })))?.job;

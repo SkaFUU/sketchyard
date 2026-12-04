@@ -14,6 +14,7 @@
   import IoPalette from '../components/IoPalette.svelte';
   import { paletteText } from '../lib/texts';
   import DevicePanel, { type Detail, type Fw, type Tab } from '../components/DevicePanel.svelte';
+  import { t } from '../lib/i18n.svelte';
 
   // Aufruf: #/device/<gerät> (Projekt des Geräts) oder #/editor/<projekt> (erstes Gerät des Projekts)
   let { device: deviceProp, project: projectProp }: { device?: string; project?: string } = $props();
@@ -88,7 +89,7 @@
   async function loadProjectDevices() {
     const ps = await get<{ name: string; devices: string[] }[]>('api/projects');
     devices = ps.find((p) => p.name === project)?.devices ?? [];
-    if (!ps.some((p) => p.name === project)) loadErr = `Projekt „${project}“ gibt es nicht`;
+    if (!ps.some((p) => p.name === project)) loadErr = t('Project “{name}” does not exist', { name: project });
   }
   const st = $derived(dev ? (live.status[dev.name] ?? dev.status) : undefined);
   const jobsHere = $derived(live.jobs.filter((j) => j.device === device));
@@ -182,7 +183,7 @@
       }
   }
   async function newFile(dir?: string) {
-    const p = await askText('Neue Datei', 'Pfad im Projekt', dir ? `${dir}/` : '', 'Zum Beispiel src/sensor.h, data/index.html oder ein weiterer .ino-Reiter.');
+    const p = await askText(t('New file'), t('Path in the project'), dir ? `${dir}/` : '', t('For example src/sensor.h, data/index.html or another .ino tab.'));
     if (!p) return;
     if (await tryDo(() => put(`api/projects/${enc(project)}/file?path=${enc(p)}`, { content: '' }))) {
       await loadFiles();
@@ -190,12 +191,12 @@
     }
   }
   async function newDir() {
-    const p = await askText('Neuer Ordner', 'Pfad im Projekt', '', 'Zum Beispiel data oder src/sensoren.');
+    const p = await askText(t('New folder'), t('Path in the project'), '', t('For example data or src/sensors.'));
     if (p && (await tryDo(() => post(`api/projects/${enc(project)}/dir`, { path: p })))) await loadFiles();
   }
   async function rename(p: string) {
-    if (Object.keys(dirty).some((k) => dirty[k] && (k === p || k.startsWith(p + '/')))) return toast('Erst speichern, dann umbenennen', true);
-    const to = await askText('Umbenennen / verschieben', 'Neuer Pfad', p);
+    if (Object.keys(dirty).some((k) => dirty[k] && (k === p || k.startsWith(p + '/')))) return toast(t('Save first, then rename'), true);
+    const to = await askText(t('Rename / move'), t('New path'), p);
     if (!to || to === p) return;
     if (await tryDo(() => post(`api/projects/${enc(project)}/rename`, { from: p, to }))) {
       const old = current;
@@ -211,7 +212,7 @@
     }
   }
   async function remove(p: string, isDir: boolean) {
-    if (!(await confirmBox(isDir ? 'Ordner löschen' : 'Datei löschen', `„${p}“${isDir ? ' mit allen Dateien darin' : ''} löschen?`, 'Löschen', true))) return;
+    if (!(await confirmBox(isDir ? t('Delete folder') : t('Delete file'), isDir ? t('Delete “{p}” with all files in it?', { p }) : t('Delete “{p}”?', { p }), t('Delete'), true))) return;
     if (await tryDo(() => del(`api/projects/${enc(project)}/file?path=${enc(p)}`))) {
       const wasOpen = current === p || current?.startsWith(p + '/');
       dropModel(p);
@@ -229,9 +230,9 @@
   let diffEl = $state<HTMLDivElement>();
   let diffEd: monaco.editor.IStandaloneDiffEditor | undefined;
   async function newModule() {
-    if (anyDirty && !(await confirmBox('Ungespeicherte Änderungen', 'Vor dem neuen Modul alles speichern?', 'Speichern'))) return;
+    if (anyDirty && !(await confirmBox(t('Unsaved changes'), t('Save everything before the new module?'), t('Save')))) return;
     await saveAll();
-    const n = await askText('Neues Modul', 'Name (z. B. pumpe, heizkreis)', '', 'Legt src/<name>.h und .cpp mit Klasse, begin() und update() an und trägt es in die .ino ein. Vorher siehst du die Änderung.');
+    const n = await askText(t('New module'), t('Name (e.g. pump, heatingcircuit)'), '', t('Creates src/<name>.h and .cpp with a class, begin() and update() and adds it to the .ino. You see the change first.'));
     if (!n) return;
     const r = await tryDo(() => post<NonNullable<typeof modPreview>>(`api/projects/${enc(project)}/module/preview`, { name: n }));
     if (r) modPreview = { ...r, name: n };
@@ -263,7 +264,7 @@
     }
     await loadFiles();
     await open(r.files[1] ?? r.files[0]);
-    toast(`Modul angelegt: ${r.files.join(', ')}${r.notes.length ? '\n' + r.notes.join('\n') : ''}`);
+    toast(t('Module created: {files}', { files: r.files.join(', ') }) + (r.notes.length ? '\n' + r.notes.join('\n') : ''));
   }
 
   // ---------- Bauen / Flashen / Log ----------
@@ -365,7 +366,7 @@
         diags = ((j.result as { diags?: Diag[] })?.diags ?? []) as Diag[];
         applyMarkers();
         const errs = diags.filter((d) => d.severity === 'error');
-        if (j.state === 'done') toast('Build erfolgreich');
+        if (j.state === 'done') toast(t('Build successful'));
         else if (errs[0] && files.some((f) => f.path === errs[0].file)) void open(errs[0].file, errs[0].line);
       }
     });
@@ -391,76 +392,76 @@
 </script>
 
 {#if loadErr}
-  <div class="notice err" style="margin:16px">{loadErr} <a href="#/">Zur Übersicht</a></div>
+  <div class="notice err" style="margin:16px">{loadErr} <a href="#/">{t('To the overview')}</a></div>
 {:else}
   <div class="ws" class:narrow>
     <!-- Kopfzeile: Gerät, Zustand, Bauen/Flashen immer sichtbar -->
     <header class="wsbar">
       {#if dev}
-        <span class="dot" class:on={st?.online || rt?.online} title={rt?.online ? 'meldet sich per MQTT' : st?.online ? `online${st.ip ? ' · ' + st.ip : ''}` : 'offline'}></span>
+        <span class="dot" class:on={st?.online || rt?.online} title={rt?.online ? t('reports via MQTT') : st?.online ? `online${st.ip ? ' · ' + st.ip : ''}` : 'offline'}></span>
       {/if}
       <div class="title">
         <div class="row">
           {#if devices.length > 1}
-            <select class="devsel" value={device} onchange={(e) => switchDevice((e.target as HTMLSelectElement).value)} title="Gerät dieses Projekts">
+            <select class="devsel" value={device} onchange={(e) => switchDevice((e.target as HTMLSelectElement).value)} title={t('Device of this project')}>
               {#each devices as d (d)}<option value={d}>{d}</option>{/each}
             </select>
           {:else}
             <h1>{device || project}</h1>
           {/if}
-          {#if dev?.protected}<span class="badge lock" title="Geschützt: Flashen nur mit Eintippen des Namens, nicht aus HA">🔒 geschützt</span>{/if}
-          {#if rt?.report?.safe_mode}<span class="badge err" title="Eigener Code läuft nicht – neue Firmware flashen oder „Normal starten“">Safe-Mode</span>{/if}
-          {#if dev?.updateDue}<span class="badge info">Update bereit</span>{/if}
+          {#if dev?.protected}<span class="badge lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}>🔒 {t('protected')}</span>{/if}
+          {#if rt?.report?.safe_mode}<span class="badge err" title={t('Own code is not running – flash new firmware or “Start normally”')}>{t('Safe mode')}</span>{/if}
+          {#if dev?.updateDue}<span class="badge info">{t('Update ready')}</span>{/if}
           {#if dev?.fqbn?.includes(':esp32c3') && rt?.report && ((rt.report.rssi && rt.report.rssi < -75) || (rt.report.reconnects ?? 0) >= 5)}
-            <span class="badge info" title="ESP32-C3-Boards (z. B. SuperMini) haben oft eine schlecht angepasste Antenne: volle Sendeleistung stört den eigenen Empfang. Im Reiter Bausteine → Netzwerk die Sendeleistung auf 8,5 dBm stellen (falls noch nicht), neu bauen und flashen.">Tipp: Sendeleistung 8,5 dBm ({rt.report.rssi} dBm, {rt.report.reconnects ?? 0} Neuverbindungen)</span>
+            <span class="badge info" title={t('ESP32-C3 boards (e.g. SuperMini) often have a poorly matched antenna: full transmit power disturbs their own reception. In the tab Blocks → Network set the transmit power to 8.5 dBm (if not yet), rebuild and flash.')}>{t('Tip: transmit power 8.5 dBm ({rssi} dBm, {n} reconnects)', { rssi: rt.report.rssi ?? '', n: rt.report.reconnects ?? 0 })}</span>
           {/if}
           {#if rt?.report?.wifi_stored}
-            <span class="badge warn" title={rt.report.wifi_from_store ? 'Das Gerät ist mit einem WLAN verbunden, das am Gerät eingegeben wurde (Notfall-Hotspot) – nicht mit dem aus der Definition' : 'Am Gerät ist ein WLAN gespeichert (Notfall-Hotspot); es nutzt gerade das aus der Definition'}>WLAN am Gerät geändert</span>
-            <button class="flat small" onclick={() => deviceCommand(dev!, 'wifi_forget')} disabled={!rt?.online} title="Gespeichertes WLAN löschen – danach gilt wieder das WLAN aus der Definition">gespeichertes WLAN löschen</button>
+            <span class="badge warn" title={rt.report.wifi_from_store ? t('The device is connected to a WiFi that was entered on the device (emergency hotspot) – not the one from the definition') : t('A WiFi is stored on the device (emergency hotspot); it currently uses the one from the definition')}>{t('WiFi changed on the device')}</span>
+            <button class="flat small" onclick={() => deviceCommand(dev!, 'wifi_forget')} disabled={!rt?.online} title={t('Delete the stored WiFi – then the WiFi from the definition applies again')}>{t('delete stored WiFi')}</button>
           {/if}
         </div>
         <div class="muted small sub">
           {#if dev}
-            Projekt <strong>{project}</strong> · <span title={dev.fqbn}>{boardName || dev.board || '–'}</span>
+            {t('Project')} <strong>{project}</strong> · <span title={dev.fqbn}>{boardName || dev.board || '–'}</span>
             {#if runningV}
-              · läuft v{runningV}{#if rt?.report?.uptime !== undefined}&nbsp;seit {fmtUptime(rt.report.uptime)}{/if}
-              {#if rt?.report?.reset} · Start: <span title="Grund des letzten Starts">{resetText(rt.report.reset)}{rt.report.at ? ` (${rt.report.at})` : ''}</span>{/if}
-            {:else if dev.installed} · geflasht {dev.installed.version ? `v${dev.installed.version}` : '(ohne Version)'} ({fwDate(dev.installed.id)}){/if}
+              · {t('running')} v{runningV}{#if rt?.report?.uptime !== undefined}&nbsp;{t('for {time}', { time: fmtUptime(rt.report.uptime) })}{/if}
+              {#if rt?.report?.reset} · {t('Start')}: <span title={t('Reason of the last start, reported by the device')}>{resetText(rt.report.reset)}{rt.report.at ? ` (${rt.report.at})` : ''}</span>{/if}
+            {:else if dev.installed} · {t('flashed')} {dev.installed.version ? `v${dev.installed.version}` : `(${t('no version')})`} ({fwDate(dev.installed.id)}){/if}
             {#if dev.host} · {dev.host}{#if st?.ip && st.ip !== dev.host}&nbsp;({st.ip}){/if}{/if}
           {:else}
-            Projekt ohne Gerät – zum Bauen <a href="#/new?project={enc(project)}">Gerät anlegen</a>
+            {t('Project without device – to build:')} <a href="#/new?project={enc(project)}">{t('Add device')}</a>
           {/if}
         </div>
       </div>
       <span class="grow"></span>
-      <button class="flat" onclick={saveAll} disabled={!anyDirty} title="Strg+S speichert die offene Datei">Alles speichern</button>
+      <button class="flat" onclick={saveAll} disabled={!anyDirty} title={t('Ctrl+S saves the open file')}>{t('Save all')}</button>
       {#if dev?.blocks?.status}
         {#if rt?.report?.safe_mode}
-          <button class="flat" onclick={() => deviceCommand(dev!, 'normal')} title="Safe-Mode verlassen, mit eigenem Code neu starten">Normal starten</button>
+          <button class="flat" onclick={() => deviceCommand(dev!, 'normal')} title={t('Leave safe mode, restart with own code')}>{t('Start normally')}</button>
         {:else}
-          <button class="flat" onclick={() => deviceCommand(dev!, 'restart')} disabled={!rt?.online} title={rt?.online ? 'Gerät neu starten' : 'Gerät meldet sich nicht'}>Neustart</button>
+          <button class="flat" onclick={() => deviceCommand(dev!, 'restart')} disabled={!rt?.online} title={rt?.online ? t('Restart the device') : t('Device does not report')}>{t('Restart')}</button>
         {/if}
       {/if}
       {#if dev}
-        <button onclick={build} disabled={!!dev.error || busy('build')} title="Strg+B">{#if busy('build')}<span class="spin"></span>{/if}Bauen</button>
+        <button onclick={build} disabled={!!dev.error || busy('build')} title={t('Ctrl+B')}>{#if busy('build')}<span class="spin"></span>{/if}{t('Build')}</button>
         {#if dev.ota}
-          <button onclick={flash} disabled={!!dev.error || !fws.length || !dev.host || busy('flash')} title={!dev.host ? 'OTA-Adresse fehlt (Definition)' : dev.protected ? 'Geschützt: Name eintippen' : 'Neueste Firmware per OTA'}>
-            {#if busy('flash')}<span class="spin"></span>{/if}{dev.protected ? '🔒 ' : ''}Flashen
+          <button onclick={flash} disabled={!!dev.error || !fws.length || !dev.host || busy('flash')} title={!dev.host ? t('OTA address missing (definition)') : dev.protected ? t('Protected: type the name') : t('Newest firmware via OTA')}>
+            {#if busy('flash')}<span class="spin"></span>{/if}{dev.protected ? '🔒 ' : ''}{t('Flash')}
           </button>
         {:else}
-          <button class="flat" onclick={() => ((panelTab = 'fw'), (panelOpen = true), (pane = 'device'))} title="Kein OTA für dieses Board">Per USB …</button>
+          <button class="flat" onclick={() => ((panelTab = 'fw'), (panelOpen = true), (pane = 'device'))} title={t('No OTA for this board')}>{t('Via USB …')}</button>
         {/if}
       {/if}
       {#if !narrow}
-        <button class="flat icon" onclick={() => (panelOpen = !panelOpen)} title={panelOpen ? 'Gerät-Panel ausblenden' : 'Gerät-Panel einblenden'}>{panelOpen ? 'Gerät ausblenden ⇥' : '⇤ Gerät einblenden'}</button>
+        <button class="flat icon" onclick={() => (panelOpen = !panelOpen)} title={panelOpen ? t('Hide device panel') : t('Show device panel')}>{panelOpen ? `${t('Hide device')} ⇥` : `⇤ ${t('Show device')}`}</button>
       {/if}
     </header>
 
     {#if narrow}
       <div class="seg panes">
-        <button class:on={pane === 'files'} onclick={() => (pane = 'files')}>Dateien</button>
+        <button class:on={pane === 'files'} onclick={() => (pane = 'files')}>{t('Files')}</button>
         <button class:on={pane === 'code'} onclick={() => (pane = 'code')}>Code{anyDirty ? ' •' : ''}</button>
-        <button class:on={pane === 'device'} onclick={() => (pane = 'device')}>Gerät</button>
+        <button class:on={pane === 'device'} onclick={() => (pane = 'device')}>{t('Device')}</button>
       </div>
     {/if}
 
@@ -492,8 +493,8 @@
       <div class="loghead row">
         <button class="flat small" onclick={() => (logOpen = !logOpen)}>{logOpen ? '▾' : '▸'} Log</button>
         {#if dev?.blocks?.logs}
-          <button class="small chipbtn live" class:on={logJob === LIVE} onclick={() => ((shownJob = LIVE), (logOpen = true))} title="Meldungen vom Gerät (Baustein logs)">
-            <span class="ldot" class:on={rt?.online}></span>Gerät live
+          <button class="small chipbtn live" class:on={logJob === LIVE} onclick={() => ((shownJob = LIVE), (logOpen = true))} title={t('Messages from the device (block logs)')}>
+            <span class="ldot" class:on={rt?.online}></span>{t('Device live')}
           </button>
         {/if}
         {#each jobsHere.slice(0, 5) as j (j.id)}
@@ -501,12 +502,12 @@
             {#if j.state === 'running' || j.state === 'queued'}<span class="spin"></span>{/if}{shortJob(j.kind)} {fmtTime(j.createdAt)}{j.state === 'failed' ? ' ✗' : j.state === 'done' ? ' ✓' : ''}
           </button>
         {/each}
-        {#if diags.filter((d) => d.severity === 'error').length}<span class="badge err">{diags.filter((d) => d.severity === 'error').length} Fehler</span>{/if}
-        {#if diags.filter((d) => d.severity === 'warning').length}<span class="badge warn">{diags.filter((d) => d.severity === 'warning').length} Warnungen</span>{/if}
+        {#if diags.filter((d) => d.severity === 'error').length}<span class="badge err">{t('{n} errors', { n: diags.filter((d) => d.severity === 'error').length })}</span>{/if}
+        {#if diags.filter((d) => d.severity === 'warning').length}<span class="badge warn">{t('{n} warnings', { n: diags.filter((d) => d.severity === 'warning').length })}</span>{/if}
       </div>
       {#if logOpen}
         <div class="logbody">
-          {#if logJob === LIVE}{#key device}<DevLog {device} />{/key}{:else if logJob}<JobLog jobId={logJob} {project} height="100%" />{:else}<div class="muted small" style="padding:8px">Noch kein Build für dieses Gerät. „Bauen“ (Strg+B) startet arduino-cli mit der Definition des Geräts.</div>{/if}
+          {#if logJob === LIVE}{#key device}<DevLog {device} />{/key}{:else if logJob}<JobLog jobId={logJob} {project} height="100%" />{:else}<div class="muted small" style="padding:8px">{t('No build for this device yet. “Build” (Ctrl+B) starts arduino-cli with the device definition.')}</div>{/if}
         </div>
       {/if}
     </div>
@@ -516,11 +517,11 @@
 {#if modPreview}
   <div class="backdrop">
     <div class="card modal">
-      <h2>Neues Modul „{modPreview.name}“ – Vorschau</h2>
-      <p class="muted small">Neu: {modPreview.files.map((f) => f.path).join(', ')}. Änderung an <code>{modPreview.ino.path}</code> (links vorher, rechts nachher):</p>
+      <h2>{t('New module “{name}” – preview', { name: modPreview.name })}</h2>
+      <p class="muted small">{t('New: {files}.', { files: modPreview.files.map((f) => f.path).join(', ') })} {t('Change to')} <code>{modPreview.ino.path}</code> {t('(left before, right after):')}</p>
       {#each modPreview.ino.notes as n, i (i)}<div class="notice small">{n}</div>{/each}
       <div class="diff" bind:this={diffEl}></div>
-      <div class="row"><span class="grow"></span><button class="flat" onclick={() => (modPreview = null)}>Abbrechen</button><button onclick={applyModule}>Anlegen und eintragen</button></div>
+      <div class="row"><span class="grow"></span><button class="flat" onclick={() => (modPreview = null)}>{t('Cancel')}</button><button onclick={applyModule}>{t('Create and add')}</button></div>
     </div>
   </div>
 {/if}

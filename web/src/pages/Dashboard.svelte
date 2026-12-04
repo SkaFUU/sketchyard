@@ -7,6 +7,7 @@
   import { buildDevice, flashOta } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
   import { fmtUptime, resetText, type DeviceSummary } from '../lib/types';
+  import { t } from '../lib/i18n.svelte';
 
   interface Found {
     instance: string;
@@ -26,10 +27,10 @@
   onMount(() => {
     void load();
     const off = onJobFinished(() => void load());
-    const t = setInterval(() => void load(), 30000);
+    const timer = setInterval(() => void load(), 30000);
     return () => {
       off();
-      clearInterval(t);
+      clearInterval(timer);
     };
   });
 
@@ -43,17 +44,17 @@
     if (await flashOta(d)) go(`/device/${enc(d.name)}`);
   }
   /** Firmware ohne FW_VERSION gebaut */
-  const NOVER = 'ohne Versionsnummer – Parameter FW_VERSION fehlt';
+  const NOVER = $derived(t('without version number – parameter FW_VERSION missing'));
   /** Warum „Flashen“ nicht geht – steht sichtbar neben dem Knopf */
   function flashBlock(d: DeviceSummary): string {
     if (d.error) return '';
-    if (!d.host) return 'OTA-Adresse fehlt';
-    if (!d.latestFirmware) return 'erst bauen';
+    if (!d.host) return t('OTA address missing');
+    if (!d.latestFirmware) return t('build first');
     return '';
   }
 
   async function refresh() {
-    await tryDo(() => post('api/status/refresh'), 'Status aktualisiert');
+    await tryDo(() => post('api/status/refresh'), t('Status updated'));
     await load();
   }
 
@@ -96,25 +97,25 @@
     const name = to ?? assignTo[f.instance];
     if (!name) return;
     const host = addrOf(f);
-    if (!(await confirmBox('Gerät zuordnen', `Adresse ${host}${f.port ? ` und Port ${f.port}` : ''} in die Definition von „${name}“ übernehmen?`, 'Übernehmen'))) return;
-    if (await tryDo(() => patch(`api/devices/${enc(name)}/ota`, { host, port: f.port ?? null }), `${name}: Adresse übernommen`)) await load();
+    if (!(await confirmBox(t('Assign device'), f.port ? t('Take address {host} and port {port} into the definition of “{name}”?', { host, port: f.port, name }) : t('Take address {host} into the definition of “{name}”?', { host, name }), t('Take over')))) return;
+    if (await tryDo(() => patch(`api/devices/${enc(name)}/ota`, { host, port: f.port ?? null }), t('{name}: address taken over', { name }))) await load();
   }
 </script>
 
 <div class="row head">
-  <h1 class="grow">Geräte</h1>
-  <button class="flat" onclick={refresh}>Status prüfen</button>
-  <a class="btn flat" href="#/projects">Sketch importieren</a>
-  <a class="btn" href="#/new">+ Gerät</a>
+  <h1 class="grow">{t('Devices')}</h1>
+  <button class="flat" onclick={refresh}>{t('Check status')}</button>
+  <a class="btn flat" href="#/projects">{t('Import sketch')}</a>
+  <a class="btn" href="#/new">+ {t('Device')}</a>
 </div>
 
 {#if devices === null}
-  <p class="muted">Lade …</p>
+  <p class="muted">{t('Loading …')}</p>
 {:else if devices.length === 0}
   <div class="card empty stack">
-    <h2>Noch keine Geräte</h2>
-    <p class="muted">Ein Gerät ist ein Board mit festem Core, Bibliotheken und OTA-Adresse, das ein Projekt (Sketch) verwendet. Geräte im Netzwerk mit ArduinoOTA erscheinen unten und lassen sich übernehmen.</p>
-    <div class="row"><a class="btn" href="#/projects">Sketch importieren</a><a class="btn flat" href="#/new">Gerät anlegen</a></div>
+    <h2>{t('No devices yet')}</h2>
+    <p class="muted">{t('A device is a board with a fixed core, libraries and OTA address that uses a project (sketch). Devices on the network with ArduinoOTA show up below and can be taken over.')}</p>
+    <div class="row"><a class="btn" href="#/projects">{t('Import sketch')}</a><a class="btn flat" href="#/new">{t('Add device')}</a></div>
   </div>
 {:else}
   <div class="grid">
@@ -122,14 +123,14 @@
       {@const s = st(d)}
       <div class="card dev" class:prot={d.protected}>
         <div class="top">
-          <span class="dot" class:on={s?.online || live.runtime[d.name]?.online} title={live.runtime[d.name]?.online ? 'online (meldet sich per MQTT)' : s?.online ? `online (${s.via})` : 'offline'}></span>
+          <span class="dot" class:on={s?.online || live.runtime[d.name]?.online} title={live.runtime[d.name]?.online ? t('online (reports via MQTT)') : s?.online ? `online (${s.via})` : 'offline'}></span>
           <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
           <span class="muted small">{s?.online || live.runtime[d.name]?.online ? 'online' : 'offline'}</span>
-          {#if d.protected}<span class="badge lock" title="Geschützt: Flashen nur mit Eintippen des Namens, nicht aus Home Assistant">🔒 geschützt</span>{/if}
+          {#if d.protected}<span class="badge lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}>🔒 {t('protected')}</span>{/if}
           <span class="grow"></span>
-          {#if d.error}<span class="badge err">Definition fehlerhaft</span>
-          {:else if d.lastBuild && !d.lastBuild.ok}<span class="badge err" title="Letzter Build {fmtTime(d.lastBuild.at)}">Build fehlgeschlagen</span>
-          {:else if d.updateDue}<span class="badge info" title="Neuere Firmware gebaut als zuletzt geflasht">Update bereit</span>{/if}
+          {#if d.error}<span class="badge err">{t('Definition faulty')}</span>
+          {:else if d.lastBuild && !d.lastBuild.ok}<span class="badge err" title={t('Last build {time}', { time: fmtTime(d.lastBuild.at) })}>{t('Build failed')}</span>
+          {:else if d.updateDue}<span class="badge info" title={t('Newer firmware built than last flashed')}>{t('Update ready')}</span>{/if}
         </div>
 
         {#if d.error}
@@ -138,56 +139,56 @@
           {@const r = live.runtime[d.name] ?? d.runtime}
           {@const running = r?.report?.version ?? r?.mdnsVersion}
           {#if running && d.installed?.version && running !== d.installed.version && (r?.reportAt ?? 0) > d.installed.at}
-            <div class="notice small">Gerät meldet v{running}, geflasht wurde v{d.installed.version} – die neue Firmware ist vermutlich abgestürzt und das Gerät auf die vorige zurückgefallen (Rollback). Log prüfen.</div>
+            <div class="notice small">{t('Device reports v{running}, v{flashed} was flashed – the new firmware probably crashed and the device fell back to the previous one (rollback). Check the log.', { running, flashed: d.installed.version })}</div>
           {/if}
           {#if r?.report?.safe_mode}
-            <div class="notice err small"><strong>Safe-Mode</strong> – eigener Code läuft nicht ({r.report.boots ? `${r.report.boots - 1} Fehlstarts` : 'auf Befehl'}). Neue Firmware flashen oder im Gerät „Normal starten“.</div>
+            <div class="notice err small"><strong>{t('Safe mode')}</strong> – {t('own code is not running ({why}). Flash new firmware or use “Start normally” on the device.', { why: r.report.boots ? t('{n} failed starts', { n: r.report.boots - 1 }) : t('on command') })}</div>
           {/if}
           <div class="ver">
             <div>
               <!-- „läuft“ nur, wenn das Gerät es selbst meldet; sonst weiß die App nur, was sie geflasht hat -->
               {#if running}
-                <div class="k" title="vom Gerät gemeldet{r?.report ? ' (Baustein status)' : ' (mDNS)'}">läuft</div>
+                <div class="k" title={r?.report ? t('reported by the device (block status)') : t('reported by the device (mDNS)')}>{t('running')}</div>
                 <div class="v">v{running}</div>
-                <div class="muted small">{r?.report?.uptime !== undefined ? `seit ${fmtUptime(r.report.uptime)}` : 'laut Gerät'}</div>
+                <div class="muted small">{r?.report?.uptime !== undefined ? t('for {time}', { time: fmtUptime(r.report.uptime) }) : t('per device')}</div>
               {:else}
-                <div class="k" title="Zuletzt über Sketchyard geflasht – ob es noch läuft, meldet das Gerät nicht (Baustein status)">geflasht</div>
-                <div class="v">{#if d.installed}{#if d.installed.version}v{d.installed.version}{:else}<span class="muted small" title={NOVER}>ohne Version</span>{/if}{:else}<span class="muted">unbekannt</span>{/if}</div>
-                <div class="muted small">{d.installed ? fwDate(d.installed.id) : 'noch nie über Sketchyard'}</div>
+                <div class="k" title={t('Last flashed via Sketchyard – the device does not report whether it is still running (block status)')}>{t('flashed')}</div>
+                <div class="v">{#if d.installed}{#if d.installed.version}v{d.installed.version}{:else}<span class="muted small" title={NOVER}>{t('no version')}</span>{/if}{:else}<span class="muted">{t('unknown')}</span>{/if}</div>
+                <div class="muted small">{d.installed ? fwDate(d.installed.id) : t('never via Sketchyard')}</div>
               {/if}
             </div>
             <div>
-              <div class="k">gebaut</div>
-              <div class="v">{#if d.latestFirmware}{#if d.latestFirmware.version}v{d.latestFirmware.version}{:else}<span class="muted small" title={NOVER}>ohne Version</span>{/if}{:else}<span class="muted">–</span>{/if}</div>
-              <div class="muted small">{d.latestFirmware ? fwDate(d.latestFirmware.id) : 'noch nie'}</div>
+              <div class="k">{t('built')}</div>
+              <div class="v">{#if d.latestFirmware}{#if d.latestFirmware.version}v{d.latestFirmware.version}{:else}<span class="muted small" title={NOVER}>{t('no version')}</span>{/if}{:else}<span class="muted">–</span>{/if}</div>
+              <div class="muted small">{d.latestFirmware ? fwDate(d.latestFirmware.id) : t('never')}</div>
             </div>
           </div>
-          {#if d.lastFlash && !d.lastFlash.ok}<div class="small"><span class="badge err">letzter Flash fehlgeschlagen</span> <span class="muted">{fmtTime(d.lastFlash.at)}</span></div>{/if}
+          {#if d.lastFlash && !d.lastFlash.ok}<div class="small"><span class="badge err">{t('last flash failed')}</span> <span class="muted">{fmtTime(d.lastFlash.at)}</span></div>{/if}
           <dl>
             {#if r?.report?.reset}
-              <dt title="Grund des letzten Starts, vom Gerät gemeldet">Start</dt>
-              <dd class:warn-text={/Watchdog|Absturz|Unterspannung/.test(r.report.reset)}>{resetText(r.report.reset)}{#if r.report.at}&nbsp;<span class="muted small">(zuletzt bei: {r.report.at})</span>{/if}</dd>
+              <dt title={t('Reason of the last start, reported by the device')}>{t('Start')}</dt>
+              <dd class:warn-text={/watchdog|absturz|unterspannung|crash|brownout/i.test(r.report.reset)}>{resetText(r.report.reset)}{#if r.report.at}&nbsp;<span class="muted small">({t('last at: {at}', { at: r.report.at })})</span>{/if}</dd>
             {/if}
-            <dt>Adresse</dt>
-            <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else}<span class="muted">nicht eingetragen</span>{/if}</dd>
+            <dt>{t('Address')}</dt>
+            <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else}<span class="muted">{t('not set')}</span>{/if}</dd>
             <dt>Board</dt>
-            <dd title={d.fqbn}>{d.board} <span class="muted small">· {d.core}</span>{#if d.knownBad} <span class="badge warn" title={d.knownBad}>⚠ Core-Problem</span>{/if}</dd>
+            <dd title={d.fqbn}>{d.board} <span class="muted small">· {d.core}</span>{#if d.knownBad} <span class="badge warn" title={d.knownBad}>⚠ {t('core problem')}</span>{/if}</dd>
           </dl>
         {/if}
         <div class="row actions">
-          <button onclick={() => build(d)} disabled={!!d.error || busy(d, 'build')}>{#if busy(d, 'build')}<span class="spin"></span>{/if}Bauen</button>
+          <button onclick={() => build(d)} disabled={!!d.error || busy(d, 'build')}>{#if busy(d, 'build')}<span class="spin"></span>{/if}{t('Build')}</button>
           {#if d.ota || d.error}
             {@const why = flashBlock(d)}
-            <button class="flat" onclick={() => flash(d)} disabled={!!d.error || !!why || busy(d, 'flash')} title={why}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}{d.protected ? '🔒 ' : ''}Flashen</button>
+            <button class="flat" onclick={() => flash(d)} disabled={!!d.error || !!why || busy(d, 'flash')} title={why}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}{d.protected ? '🔒 ' : ''}{t('Flash')}</button>
           {/if}
           <span class="grow"></span>
-          <a class="btn flat" href="#/device/{enc(d.name)}">Öffnen</a>
+          <a class="btn flat" href="#/device/{enc(d.name)}">{t('Open')}</a>
         </div>
         {#if d.ota || d.error}
           {@const why = flashBlock(d)}
-          {#if why}<div class="muted small why">Flashen: {why}</div>{/if}
+          {#if why}<div class="muted small why">{t('Flash:')} {why}</div>{/if}
         {:else}
-          <div class="muted small why" title="Dieses Board kann kein OTA. Flashen per USB im Arbeitsplatz (Reiter Firmware).">Flashen nur per USB</div>
+          <div class="muted small why" title={t('This board cannot do OTA. Flash via USB in the workspace (tab Firmware).')}>{t('Flashing via USB only')}</div>
         {/if}
       </div>
     {/each}
@@ -195,11 +196,11 @@
 {/if}
 
 {#if unknownAll.length}
-  <h2 class="sect">Im Netzwerk gefunden <span class="muted small">ArduinoOTA per mDNS, noch keinem Gerät zugeordnet – zuerst prüfen, ob es schon als Gerät existiert</span></h2>
+  <h2 class="sect">{t('Found on the network')} <span class="muted small">{t('ArduinoOTA via mDNS, not yet assigned to a device – first check whether it already exists as a device')}</span></h2>
   <div class="card found">
     {#if unknown.length}
       <table>
-        <thead><tr><th>Name</th><th>Adresse</th><th>Board</th><th>Passwort</th><th class="act">Was tun?</th></tr></thead>
+        <thead><tr><th>{t('Name')}</th><th>{t('Address')}</th><th>Board</th><th>{t('Password')}</th><th class="act">{t('What to do?')}</th></tr></thead>
         <tbody>
           {#each unknown as f (f.instance)}
             {@const cands = candidates(f)}
@@ -212,36 +213,36 @@
                 <div class="muted small">{[f.ip && f.ip !== addrOf(f) ? f.ip : '', f.port ? `Port ${f.port}` : ''].filter(Boolean).join(' · ')}</div>
               </td>
               <td class="mono small" data-k="Board">{f.txt.board ?? '–'}</td>
-              <td data-k="Passwort">{f.txt.auth_upload === 'yes' ? 'ja' : 'nein'}</td>
+              <td data-k={t('Password')}>{f.txt.auth_upload === 'yes' ? t('yes') : t('no')}</td>
               <td class="act">
                 <div class="stack-act">
                   {#if sug}
                     <div class="row">
-                      <span class="small">Gehört zu <a href="#/device/{enc(sug.name)}">{sug.name}</a>?</span>
-                      <button class="small flat" onclick={() => assign(f, sug.name)}>Ja, Adresse übernehmen</button>
+                      <span class="small">{t('Belongs to')} <a href="#/device/{enc(sug.name)}">{sug.name}</a>?</span>
+                      <button class="small flat" onclick={() => assign(f, sug.name)}>{t('Yes, take the address')}</button>
                     </div>
                   {:else if cands.length > 1}
-                    <div class="small">Passt zu mehreren Geräten: {#each cands as c, i (c.name)}{i ? ', ' : ''}<a href="#/device/{enc(c.name)}">{c.name}</a>{/each} – unten das richtige wählen.</div>
+                    <div class="small">{t('Fits several devices:')} {#each cands as c, i (c.name)}{i ? ', ' : ''}<a href="#/device/{enc(c.name)}">{c.name}</a>{/each} – {t('choose the right one below.')}</div>
                   {/if}
                   <div class="row">
                     {#if devices?.length}
                       <!-- Auswahl = zuordnen (mit Rückfrage) – kein eigener Knopf -->
                       <select
                         bind:value={assignTo[f.instance]}
-                        title="Adresse in ein vorhandenes Gerät übernehmen"
+                        title={t('Take the address into an existing device')}
                         onchange={async () => {
                           await assign(f);
                           assignTo[f.instance] = '';
                         }}
                       >
-                        <option value="">{sug ? 'anderem Gerät zuordnen …' : 'vorhandenem Gerät zuordnen …'}</option>
+                        <option value="">{sug ? t('assign to another device …') : t('assign to existing device …')}</option>
                         {#each devices.filter((d) => !d.error) as d (d.name)}<option value={d.name}>{d.name}</option>{/each}
                       </select>
                     {/if}
                     <span class="links small">
-                      <button class="link" onclick={() => adopt(f)} title="Nur wenn es noch kein Gerät dafür gibt">neu anlegen</button>
+                      <button class="link" onclick={() => adopt(f)} title={t('Only if there is no device for it yet')}>{t('add new')}</button>
                       ·
-                      <button class="link" onclick={() => setHidden(f, !isHidden)} title="Fremdes Gerät (nicht mit Sketchyard verwalten) – nur in diesem Browser">{isHidden ? 'einblenden' : 'ausblenden'}</button>
+                      <button class="link" onclick={() => setHidden(f, !isHidden)} title={t('Foreign device (not managed with Sketchyard) – only in this browser')}>{isHidden ? t('show') : t('hide')}</button>
                     </span>
                   </div>
                 </div>
@@ -251,7 +252,7 @@
         </tbody>
       </table>
     {/if}
-    {#if hiddenCount}<button class="small flat" onclick={() => (showHidden = !showHidden)}>{showHidden ? 'Ausgeblendete verbergen' : `${hiddenCount} ausgeblendete zeigen`}</button>{/if}
+    {#if hiddenCount}<button class="small flat" onclick={() => (showHidden = !showHidden)}>{showHidden ? t('Hide hidden ones') : t('Show {n} hidden', { n: hiddenCount })}</button>{/if}
   </div>
 {/if}
 
