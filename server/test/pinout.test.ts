@@ -62,3 +62,31 @@ test('Board ohne Bild: Vorschlag „Board genauer wählen“ aus derselben Famil
   const d1 = boardPins('esp8266', 'd1_mini')!;
   assert.deepEqual(d1.layouts[0].left.map((p) => p.silk), ['RST', 'A0', 'D0', 'D5', 'D6', 'D7', 'D8', '3V3']);
 });
+
+/**
+ * Soll-Belegung je Board, Ansicht von oben (Bauteilseite zum Betrachter), Ausrichtung wie in der
+ * Quelle der Pin-Datei: links/rechts jeweils von oben nach unten, als Aufdruck. Eine Änderung an
+ * der Pin-Datei muss hier bewusst mitgezogen werden (A14-3: SuperMini war gespiegelt).
+ */
+const SOLL: Record<string, { view: string; left: string; right: string }> = {
+  devkitc38: { view: 'antenna top', left: '3V3 EN VP VN 34 35 32 33 25 26 27 14 12 GND 13 SD2 SD3 CMD 5V', right: 'GND 23 22 TX RX 21 GND 19 18 5 17 16 4 0 2 15 SD1 SD0 CLK' },
+  devkit30: { view: 'antenna top', left: 'EN VP VN D34 D35 D32 D33 D25 D26 D27 D14 D12 D13 GND VIN', right: 'D23 D22 TX0 RX0 D21 D19 D18 D5 TX2 RX2 D4 D2 D15 GND 3V3' },
+  supermini: { view: 'USB-C top (checked on a real board)', left: '5 6 7 8 9 10 20 21', right: '5V GND 3V3 4 3 2 1 0' },
+  d1mini: { view: 'antenna top, USB bottom', left: 'RST A0 D0 D5 D6 D7 D8 3V3', right: 'TX RX D1 D2 D3 D4 GND 5V' },
+  nodemcu: { view: 'antenna top, USB bottom', left: 'A0 RSV RSV SD3 SD2 SD1 CMD SD0 CLK GND 3V3 EN RST GND VIN', right: 'D0 D1 D2 D3 D4 3V3 GND D5 D6 D7 D8 RX TX GND 3V3' },
+  pico: { view: 'USB top', left: 'GP0 GP1 GND GP2 GP3 GP4 GP5 GND GP6 GP7 GP8 GP9 GND GP10 GP11 GP12 GP13 GND GP14 GP15', right: 'VBUS VSYS GND 3V3_EN 3V3 ADC_VREF GP28 AGND GP27 GP26 RUN GP22 GND GP21 GP20 GP19 GP18 GND GP17 GP16' },
+};
+SOLL['pico-w5500'] = SOLL.pico;
+SOLL.pico2 = SOLL.pico;
+SOLL['pico2-w5500'] = SOLL.pico;
+
+test('Board-Bilder: Belegung links/rechts von oben wie festgelegt (Ansicht von oben)', () => {
+  assert.deepEqual(Object.keys(SOLL).sort(), layouts.map((x) => x.layout.id).sort(), 'jedes Board braucht eine Soll-Belegung');
+  for (const { chip, layout } of layouts) {
+    const l = boardPins(chip, Object.keys(layout.boards)[0])!.layouts.find((x) => x.id === layout.id)!;
+    const s = SOLL[layout.id];
+    assert.equal(l.left.map((p) => p.silk).join(' '), s.left, `${layout.id} links (${s.view})`);
+    assert.equal(l.right.map((p) => p.silk).join(' '), s.right, `${layout.id} rechts (${s.view})`);
+    assert.match(layout.source, /top view/, `${layout.id}: Quelle nennt die Ansicht`);
+  }
+});
