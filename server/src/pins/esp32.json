@@ -44,6 +44,7 @@
   "boards": {
     "devkitc38": {
       "title": "ESP32-DevKitC (38 pins)",
+      "checked": false,
       "for": { "esp32": "ESP32 Dev Module" },
       "source": "Espressif ESP32-DevKitC V4 user guide: header J2 left, J3 right, pin 1 at the antenna end; top view, antenna at the top (3V3 top left, GND top right)",
       "look": "esp", "usb": "bottom", "gap": 10, "silk": "{n}",
@@ -52,6 +53,7 @@
     },
     "devkit30": {
       "title": "ESP32 DevKit V1 (30 pins)",
+      "checked": false,
       "for": { "esp32doit-devkit-v1": "DOIT ESP32 DEVKIT V1", "esp32": "ESP32 Dev Module" },
       "source": "DOIT ESP32 DevKit V1 silkscreen and pinout, esp32 3.3.12 variants/doitESP32devkitV1; top view, antenna at the top (EN top left, D23 top right)",
       "look": "esp", "usb": "bottom", "gap": 9, "silk": "D{n}",

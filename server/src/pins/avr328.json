@@ -261,6 +261,7 @@
   "boards": {
     "nano": {
       "title": "Arduino Nano",
+      "checked": true,
       "for": {
         "nano": "Arduino Nano"
       },

@@ -14,6 +14,8 @@ export interface BoardLayout {
   title: string;
   boards: Record<string, string>;
   source: string;
+  /** Ausrichtung am echten Board geprüft */
+  checked?: boolean;
   look: string;
   usb: 'top' | 'bottom';
   gap: number;

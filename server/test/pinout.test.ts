@@ -82,6 +82,15 @@ SOLL['pico-w5500'] = SOLL.pico;
 SOLL.pico2 = SOLL.pico;
 SOLL['pico2-w5500'] = SOLL.pico;
 
+test('Board-Bilder: „am echten Board geprüft“ je Bild gesetzt und in der Quelle genannt', () => {
+  const geprueft = ['nano', 'nodemcu', 'pico2-w5500', 'supermini'];
+  assert.deepEqual(layouts.filter((x) => x.layout.checked).map((x) => x.layout.id).sort(), geprueft);
+  for (const { layout } of layouts) {
+    assert.equal(typeof layout.checked, 'boolean', layout.id);
+    if (layout.checked) assert.match(layout.source, /real board/, `${layout.id}: Quelle nennt die Prüfung`);
+  }
+});
+
 test('Board-Bilder: Belegung links/rechts von oben wie festgelegt (Ansicht von oben)', () => {
   assert.deepEqual(Object.keys(SOLL).sort(), layouts.map((x) => x.layout.id).sort(), 'jedes Board braucht eine Soll-Belegung');
   for (const { chip, layout } of layouts) {

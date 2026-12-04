@@ -34,6 +34,7 @@
   "boards": {
     "supermini": {
       "title": "ESP32-C3 SuperMini",
+      "checked": true,
       "for": { "nologo_esp32c3_super_mini": "Nologo ESP32C3 Super Mini" },
       "source": "ESP32-C3 SuperMini pin header, checked on a real board; top view (component side to the viewer), USB-C at the top: 5 top left, 5V/GND/3V3 top right; esp32 3.3.12 variants/nologo_esp32c3_super_mini",
       "look": "mini", "usb": "top", "gap": 6, "silk": "{n}",

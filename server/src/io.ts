@@ -247,6 +247,8 @@ interface LayoutJson {
   title: string;
   for: Record<string, string>;
   source: string;
+  /** Ausrichtung am echten Board geprüft (sonst nur nach Herstellerunterlagen) */
+  checked: boolean;
   look: string;
   usb: 'top' | 'bottom';
   gap: number;
@@ -269,6 +271,8 @@ export interface BoardLayout {
   /** Board-IDs (FQBN-Teil) → Name in der Board-Liste */
   boards: Record<string, string>;
   source: string;
+  /** Ausrichtung am echten Board geprüft (sonst nur nach Herstellerunterlagen) */
+  checked: boolean;
   look: string;
   usb: 'top' | 'bottom';
   /** Abstand der Stiftleisten in Rastern (2,54 mm) */
@@ -290,7 +294,7 @@ function layoutPin(f: FamilyJson, l: LayoutJson, boardId: string | undefined, e:
 function boardLayout(f: FamilyJson, id: string, l: LayoutJson, boardId?: string): BoardLayout {
   const side = (s: LayoutJson['left']) => s.map((e) => layoutPin(f, l, boardId && Object.hasOwn(l.for, boardId) ? boardId : undefined, e));
   const absent = Object.fromEntries(Object.entries(l.absent ?? {}).map(([k, v]) => [k, tr(v)]));
-  return { id, title: l.title, boards: l.for, source: l.source, look: l.look, usb: l.usb, gap: l.gap, left: side(l.left), right: side(l.right), absent };
+  return { id, title: l.title, boards: l.for, source: l.source, checked: l.checked === true, look: l.look, usb: l.usb, gap: l.gap, left: side(l.left), right: side(l.right), absent };
 }
 
 /** Alle Board-Bilder (für Doku, Webseite und Tests). */

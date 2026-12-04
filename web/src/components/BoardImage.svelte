@@ -86,7 +86,7 @@
       <span><i style="background:#3a3a3a"></i>GND</span>
     </div>
     {#each absent as [g, why] (g)}<div class="small muted">GPIO{g}: {why}</div>{/each}
-    <div class="small muted">{layout.title} · {t('own drawing, top view')} · {t('Source')}: {layout.source}{#if pinoutHref} · <a href={pinoutHref} target="_blank" rel="noreferrer">{t('Pinout to print')}</a>{/if}</div>
+    <div class="small muted">{layout.title} · {t('own drawing, top view')} · {t('Source')}: {layout.source}{#if !layout.checked} · <em>{t('Orientation from the manufacturer documents, not checked on a real board.')}</em>{/if}{#if pinoutHref} · <a href={pinoutHref} target="_blank" rel="noreferrer">{t('Pinout to print')}</a>{/if}</div>
   {:else}
     <div class="notice info small">
       {t('No picture for this board – the list shows the pins of the chip ({chip}).', { chip: board.title })}

@@ -61,6 +61,7 @@
   "boards": {
     "devkitc1": {
       "title": "ESP32-S3-DevKitC-1",
+      "checked": false,
       "for": { "esp32s3": "ESP32S3 Dev Module" },
       "source": "Espressif ESP32-S3-DevKitC-1 v1.1 user guide: header J1 left, J3 right; top view, antenna at the top, USB at the bottom (3V3 top left, GND top right)",
       "look": "esp", "usb": "bottom", "gap": 10, "silk": "{n}",
