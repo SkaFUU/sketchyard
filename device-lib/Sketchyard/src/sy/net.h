@@ -147,13 +147,21 @@ public:
 #if SY_HOTSPOT
     // Mit Hotspot kein schneller Neustart (der würde ihn abschalten): erst nach 30 min ohne WLAN,
     // und nie, während jemand am Hotspot hängt
-    if (millis() - since_ > 1800000UL && !apClients() && !restartAt_) restartAt_ = millis() | 1;  // gewollter Neustart (Sketchyard)
+    if (millis() - since_ > 1800000UL && !apClients() && !restartAt_) {
+      restartAt_ = millis() | 1;  // Neustart ohne Netz (Sketchyard: zählt nicht, Zähler bleibt)
+      noNet_ = true;
+    }
     if (apOn_ && apClients()) return;  // jemand richtet ein → nicht suchen (Kanalwechsel stört)
 #if defined(ARDUINO_ARCH_RP2040)
     if (apOn_) return;  // Pico W: Hotspot und WLAN-Suche nicht gleichzeitig
 #endif
 #elif SY_NET_RESTART_S > 0
-    if (millis() - since_ > SY_NET_RESTART_S * 1000UL) restart();
+    // Neustart ohne Netz über Sketchyard: zählt nicht als Fehlstart (sonst brächte ein Router-Ausfall
+    // das Gerät nach wenigen Minuten in den Safe-Mode), setzt den Zähler aber auch nicht zurück
+    if (millis() - since_ > SY_NET_RESTART_S * 1000UL && !restartAt_) {
+      restartAt_ = millis() | 1;
+      noNet_ = true;
+    }
 #endif
 #if SY_NETWORK == 1
     wifiStep();
@@ -279,19 +287,15 @@ public:
     startScan();
 #endif
   }
-  /** Das Portal will neu starten (Sketchyard sichert dann Zählerstände und startet neu). */
-  bool restartWanted() const {
-#if SY_HOTSPOT
-    return restartAt_ && (int32_t)(millis() - restartAt_) >= 0;
-#else
-    return false;
-#endif
-  }
+  /** Portal oder lange kein Netz: Neustart gewollt (Sketchyard sichert dann Zählerstände und startet neu). */
+  bool restartWanted() const { return restartAt_ && (int32_t)(millis() - restartAt_) >= 0; }
+  /** Der gewollte Neustart kommt von „lange kein Netz“ (nicht vom Portal). */
+  bool restartNoNet() const { return noNet_; }
 
 private:
   const char* host_ = "";
-  uint32_t since_ = 0, upAt_ = 0;
-  bool wasUp_ = false;
+  uint32_t since_ = 0, upAt_ = 0, restartAt_ = 0;
+  bool wasUp_ = false, noNet_ = false;
   bool hwError_ = false;
   uint32_t connects_ = 0;
 
@@ -418,7 +422,7 @@ private:
 #endif
   DNSServer dns_;
   bool apOn_ = false;
-  uint32_t apAt_ = 0, apOffAt_ = 0, apClientAt_ = 0, restartAt_ = 0;
+  uint32_t apAt_ = 0, apOffAt_ = 0, apClientAt_ = 0;
   char apName_[33] = "";
   struct Seen {
     char ssid[33];

@@ -18,6 +18,8 @@ Device panel → tab **Blocks** → *OTA + safe mode*. New devices get it switch
 
 A start counts as **failed** until the device has run for 60 s with network. After `safe_boots` failed starts it stays in **safe mode**: your code does not run, all outputs stay at their idle level; network, status and OTA work. Flash a fixed version – or click **Start normally** in the workspace to try again.
 
+The restart after a long time without network does not count as a failed start – a router outage does not put the device into safe mode. It does not end an existing safe mode either: that stays until the device has run 60 s with network.
+
 **ESP32:** if new firmware crashes before it has been up with network for 60 s, the bootloader starts the previous firmware again (rollback).
 
 ## Flashing

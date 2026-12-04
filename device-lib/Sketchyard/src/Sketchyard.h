@@ -300,13 +300,7 @@ public:
     // spränge der Bootloader in den ersten 60 s nach einem Update auf die vorherige zurück.
     // Ohne Netz (Portal, lange kein WLAN) bleibt der Rücksprung möglich.
     if (net_.connected()) sy::markAppValid();
-    sy::ioSaveAll();
-    sy::Persist p;
-    sy::persistRead(p);
-    p.flags |= sy::F_CLEAN;
-    sy::persistWrite(p);
-    delay(100);
-    sy::restart();
+    restartAs(sy::F_CLEAN);
   }
 
 private:
@@ -327,6 +321,16 @@ private:
   const char* subs_[SY_MAX_SUBS];
   uint8_t nSubs_ = 0;
   bool connPending_ = false;
+
+  void restartAs(uint32_t flag) {
+    sy::ioSaveAll();
+    sy::Persist p;
+    sy::persistRead(p);
+    p.flags |= flag;
+    sy::persistWrite(p);
+    delay(100);
+    sy::restart();
+  }
 
   // ---------- Start: Bootzähler, Safe-Mode ----------
   void bootLogic() {
@@ -350,9 +354,10 @@ private:
       if (s[n] == 0 && n && sy::checksum(s) == (p.magic & 0xFFFF)) memcpy(lastMark_, s, n + 1);
     }
     if (p.flags & sy::F_OTA_DONE) strncpy(resetText_, "new firmware", sizeof(resetText_) - 1);
-    if (p.flags & (sy::F_OTA_DONE | sy::F_FORCE_NORMAL | sy::F_CLEAN)) p.boots = 0;
-    if (p.boots < 1000) p.boots++;
-    safe_ = (p.flags & sy::F_FORCE_SAFE) || (SY_OTA && p.boots > SY_SAFE_BOOTS);
+    // Der Neustart ohne Netz (F_KEEP) zählt nicht und lässt den Zähler stehen (sy/boot.h).
+    // Der Firmware-Rücksprung nach OTA hängt nicht daran (Bootloader, erst Netz macht sie gültig).
+    p.boots = sy::nextBoots(p.boots, p.flags, true);
+    safe_ = (p.flags & sy::F_FORCE_SAFE) || (SY_OTA && sy::safeByBoots(p.boots, SY_SAFE_BOOTS));
     if (safe_ && !(p.flags & sy::F_FORCE_SAFE) && p.boots > SY_SAFE_BOOTS + 1) p.boots = SY_SAFE_BOOTS + 1;
     boots_ = p.boots;
     p.flags = sy::fwTag() | (safe_ && (p.flags & sy::F_FORCE_SAFE) ? sy::F_FORCE_SAFE : 0);
@@ -407,8 +412,15 @@ private:
     if (!ready_ || safe_ || !net_.connected() || improv_.busy()) improv_.loop(net_);
 #endif
     if (net_.restartWanted()) {
-      log(SyLevel::Warn, "WiFi: restart (new credentials or no WiFi for a long time)");
-      restart();
+      if (net_.restartNoNet()) {
+        // lange kein Netz: kein Fehlstart, setzt den Zähler aber auch nicht zurück (Safe-Mode bleibt,
+        // bis das Gerät 60 s stabil mit Netz lief) und macht keine neue Firmware gültig
+        log(SyLevel::Warn, "WiFi: restart (no network for a long time)");
+        restartAs(sy::F_KEEP);
+      } else {
+        log(SyLevel::Warn, "WiFi: restart (new credentials)");
+        restart();
+      }
     }
 #if SY_TIME
     if (net_.connected()) clock_.netUp();

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.3 – fix: safe mode after a Wi-Fi outage
+
+- Devices without hotspot went into safe mode permanently after a longer Wi-Fi outage; not any more.
+  Build and flash the device again. The restart after a long time without network no longer counts
+  as a failed start (and does not end a safe mode); the firmware rollback after OTA is unchanged
+- Device library **0.8.3**
+
 ## 0.8.2 – how each board picture was checked
 
 - Every board picture says how its pin order was checked: **on a real board** (ESP32-C3 SuperMini,

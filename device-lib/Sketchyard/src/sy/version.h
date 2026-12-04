@@ -2,4 +2,4 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 // Version der Geräte-Bibliothek (wie library.properties)
-#define SKETCHYARD_LIB_VERSION "0.8.2"
+#define SKETCHYARD_LIB_VERSION "0.8.3"
