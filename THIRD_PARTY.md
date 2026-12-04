@@ -51,7 +51,13 @@ They are linked with the device library (MIT) and your sketch, never with the ap
 | [Adafruit BME280 Library](https://github.com/adafruit/Adafruit_BME280_Library) 2.3.0 | BME280 | BSD-3-Clause |
 | [Adafruit BMP280 Library](https://github.com/adafruit/Adafruit_BMP280_Library) 3.0.0 | BMP280 | MIT |
 | [Adafruit SHT31 Library](https://github.com/adafruit/Adafruit_SHT31) 2.2.2 | SHT30/31/35 | BSD |
-| [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) 1.17.4 | I2C sensors (dependency) | MIT |
+| [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) 1.17.4 | I2C sensors, displays (dependency) | MIT |
+| [Adafruit GFX Library](https://github.com/adafruit/Adafruit-GFX-Library) 2.0.0 | Displays (dependency) | BSD |
+| [Adafruit SSD1306](https://github.com/adafruit/Adafruit_SSD1306) 2.5.18 | OLED SSD1306 (I2C) | BSD |
+| [Adafruit ST7735 and ST7789 Library](https://github.com/adafruit/Adafruit-ST7735-Library) 1.12.0 | TFT ST7735 (SPI) | MIT (license text in README.txt) |
+
+The GPS parser of the pin table (`device-lib/Sketchyard/src/sy/nmea.h`) is Sketchyard's own code
+(MIT). TinyGPS++ (LGPL) is not used. Displays and GPS added 2026-12-04; licenses checked the same day.
 
 Board pictures (`server/src/pins/*.json`, from 0.8.2): Sketchyard draws them itself from its pin
 files. The side and order of the header pins were cross-checked against

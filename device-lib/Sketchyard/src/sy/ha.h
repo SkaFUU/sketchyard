@@ -1414,6 +1414,44 @@ protected:
   void config(sy::HaOut& o) override { o.kt("topic", 's', "tag"); }
 };
 
+/** Ort per GPS (HA device_tracker). HA bestimmt daraus Zone bzw. „zu Hause“/„abwesend“ selbst.
+ *  setLocation() sendet die Position als Attribute latitude/longitude/gps_accuracy (+ altitude). */
+class HaDeviceTracker : public HaEntity {
+public:
+  explicit HaDeviceTracker(const char* key) : HaEntity(key, "device_tracker") { flag(F_ATTR, true); }
+  /** accuracyM: Genauigkeit in Metern (z. B. HDOP × 5); altM: Höhe oder NAN. */
+  bool setLocation(double lat, double lon, float accuracyM, float altM = NAN) {
+    char b[128], x[24];
+    strcpy(b, "{\"latitude\":");
+    num(x, lat, 6);
+    strcat(b, x);
+    strcat(b, ",\"longitude\":");
+    num(x, lon, 6);
+    strcat(b, x);
+    strcat(b, ",\"gps_accuracy\":");
+    num(x, accuracyM < 1 ? 1 : accuracyM, 0);
+    strcat(b, x);
+    if (!isnan(altM)) {
+      strcat(b, ",\"altitude\":");
+      num(x, altM, 1);
+      strcat(b, x);
+    }
+    strcat(b, "}");
+    return setJsonAttributes(b);
+  }
+
+protected:
+  bool hasState() const override { return false; }
+  void config(sy::HaOut& o) override { o.kv("source_type", "gps"); }
+  static void num(char* b, double v, int p) {
+#if defined(__AVR__)
+    dtostrf(v, 1, p, b);
+#else
+    snprintf(b, 24, "%.*f", p, v);
+#endif
+  }
+};
+
 // ======================= Verwaltung =======================
 
 namespace sy {
