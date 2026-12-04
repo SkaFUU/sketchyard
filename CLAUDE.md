@@ -1,7 +1,7 @@
 # Sketchyard – Hinweise für KI-Sessions
 
 Sketchyard ist eine Home-Assistant-App (und lokale Web-App) zum Bauen und Flashen von
-Arduino-kompatiblen Sketches – wie ESPHome, aber mit normalem C++. Konzept: `docs/konzept.md`.
+Arduino-kompatiblen Sketches – wie ESPHome, aber mit normalem C++. Konzept: `.private/konzept.md` (lokal, nicht im Repo).
 
 ## Teamarbeit
 
