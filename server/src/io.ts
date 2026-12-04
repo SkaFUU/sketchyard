@@ -102,6 +102,8 @@ export interface IoItem {
   /** Impuls: Zählerstand über Neustart/OTA/Stromausfall halten (Standard true), Flash-Sicherung alle save_min Minuten (0 = nur vor OTA/Neustart) */
   keep?: boolean;
   save_min?: number;
+  /** Hardware-Profil: Pin trotz fest verbauter Hardware nutzen */
+  override?: boolean;
   /** Home Assistant (braucht Baustein ha) */
   ha?: boolean;
   ha_as?: 'number' | 'light';
@@ -177,6 +179,7 @@ export function validateIo(list: unknown, defines: string[] = []) {
     if (it.keep !== undefined && typeof it.keep !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'keep' })}`);
     if (it.scale !== undefined && (!Array.isArray(it.scale) || it.scale.length !== 4 || it.scale.some((x) => typeof x !== 'number'))) throw new UserError(`${where}: ${tr('“scale” = [raw_min, raw_max, value_min, value_max]')}`);
     if (it.ha !== undefined && typeof it.ha !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'ha' })}`);
+    if (it.override !== undefined && typeof it.override !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'override' })}`);
     if (it.invert !== undefined && typeof it.invert !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'invert' })}`);
     for (const k of ['label', 'unit', 'device_class', 'icon'] as const) {
       const v = it[k];
@@ -321,6 +324,8 @@ export interface BoardPin {
   error?: string;
   note?: string;
   onboard?: string;
+  /** Hardware-Profil: hier fest verbaut (gesperrt, übersteuerbar) */
+  fixed?: string;
 }
 export interface BoardPins {
   family: string;
@@ -405,6 +410,10 @@ export interface IoContext {
   wifi?: boolean;
   ha?: boolean;
   buses?: Set<string>;
+  /** Hardware-Profil: fest verbaute Hardware je GPIO (gesperrt, je Zeile übersteuerbar) */
+  fixed?: Record<number, string>;
+  /** Hardware-Profil: vorbelegte Zeilen (Pin + Art) – deren Board-Hinweis ist dann kein Hinweis mehr */
+  profileRows?: { pin: number; type: IoType }[];
 }
 
 const TYPE_TEXT: Record<IoType, string> = {
@@ -470,8 +479,15 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
       add(i, 'error', 'internal', `${role}${p.label}: ${p.error}`);
       return null;
     }
-    if (p.strap) add(i, 'warn', 'strap', `${role}${p.label}: ${p.strap}`);
-    if (p.warn) add(i, 'warn', 'pinwarn', `${role}${p.label}: ${p.warn}`);
+    const fixed = ctx.fixed?.[gpio];
+    // Zeile, wie das Profil sie vorbelegt (LED an der Onboard-LED …): Board-Hinweise sind dann erwartet
+    const asProfile = !!ctx.profileRows?.some((r) => r.pin === gpio && r.type === items[i].type);
+    if (fixed) {
+      if (items[i].override) add(i, 'warn', 'fixed', `${role}${p.label}: ${tr('fixed on the board: {what} – overridden, the onboard hardware no longer works', { what: fixed })}`);
+      else add(i, 'error', 'fixed', `${role}${p.label}: ${tr('fixed on the board: {what} (hardware profile) – choose another pin or override', { what: fixed })}`);
+    }
+    if (p.strap && !asProfile) add(i, 'warn', 'strap', `${role}${p.label}: ${p.strap}`);
+    if (p.warn && !fixed && !asProfile) add(i, 'warn', 'pinwarn', `${role}${p.label}: ${p.warn}`);
     const net = netPins.get(gpio);
     if (net) add(i, 'error', 'network', `${role}${p.label}: ${tr('used by the network block ({what})', { what: net })}`);
     else if (p.onboard) add(i, 'warn', 'onboard', `${role}${p.label}: ${tr('fixed connection on the board ({what})', { what: p.onboard })}`);

@@ -44,7 +44,7 @@
     Object.fromEntries(
       board.pins.map((p) => {
         const m = marks[p.gpio];
-        const bits = [p.label, pinFunctions(p), m ? `→ ${m.name}` : '', p.onboard ? `${t('used by')}: ${p.onboard}` : '', p.error ?? p.strap ?? p.warn ?? ''].filter(Boolean);
+        const bits = [p.label, pinFunctions(p), m ? `→ ${m.name}` : '', p.onboard ? `${t('used by')}: ${p.onboard}` : '', p.fixed ? `${t('built in')}: ${p.fixed}` : '', p.error ?? p.strap ?? p.warn ?? ''].filter(Boolean);
         return [p.gpio, bits.join(' · ')];
       }),
     ),

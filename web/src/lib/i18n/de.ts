@@ -839,5 +839,15 @@ const de: Record<string, string> = {
   "Functions": "Funktionen",
   "Used by": "Belegt durch",
   "Sketchyard draws the board itself from its pin file – check the print on your board.": "Sketchyard zeichnet das Board selbst aus seiner Pin-Datei – vergleiche mit dem Aufdruck auf deinem Board.",
+  // Hardware-Profile
+  "built in": "fest verbaut",
+  "Use the pin anyway (built-in hardware {what} no longer works)": "Pin trotzdem nutzen (fest verbaute Hardware {what} geht dann nicht mehr)",
+  "Hardware profile": "Hardware-Profil",
+  "Any board – you fill the pin table yourself.": "Beliebiges Board – die Pin-Tabelle füllst du selbst.",
+  "Board with built-in hardware (radio, display, GPS, battery …): the pin table is prefilled, the pins of the built-in hardware are locked – everything stays changeable.": "Board mit fest verbauter Hardware (Funk, Display, GPS, Akku …): die Pin-Tabelle ist vorbelegt, die Pins der verbauten Hardware sind gesperrt – alles bleibt änderbar.",
+  "Prefilled in the pin table:": "Vorbelegt in der Pin-Tabelle:",
+  "only with template or example (device library)": "nur mit Vorlage oder Beispiel (Geräte-Bibliothek)",
+  "Locked (built in):": "Gesperrt (fest verbaut):",
+  "The board no longer matches the profile – the device is created without the profile.": "Das Board passt nicht mehr zum Profil – das Gerät wird ohne Profil angelegt.",
 };
 export default de;

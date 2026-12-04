@@ -36,6 +36,7 @@
     ha_as?: string;
     device_class?: string;
     icon?: string;
+    override?: boolean;
   }
   export interface BoardPin {
     gpio: number;
@@ -49,6 +50,8 @@
     error?: string;
     note?: string;
     onboard?: string;
+    /** Hardware-Profil: fest verbaut */
+    fixed?: string;
   }
   export interface IoIssue {
     row: number;
@@ -102,11 +105,11 @@
   function pinText(p: BoardPin, row: number): string {
     const used = rows.findIndex((r, i) => i !== row && (r.pin === p.gpio || r.pin2 === p.gpio));
     const adc2 = p.adc2 && data?.board?.family?.startsWith('esp32') && rows[row]?.type === 'analog' ? T.pinHint.adc2 : '';
-    const tags = [p.adc, adc2, p.onboard ? `${T.pinHint.busy}: ${p.onboard}` : '', used >= 0 ? `${T.pinHint.busy}: ${rows[used].name || '?'}` : '', p.strap ? T.pinHint.strap : '', p.error ?? ''].filter(Boolean);
+    const tags = [p.adc, adc2, p.onboard ? `${T.pinHint.busy}: ${p.onboard}` : '', p.fixed ? `${t('built in')}: ${p.fixed}` : '', used >= 0 ? `${T.pinHint.busy}: ${rows[used].name || '?'}` : '', p.strap ? T.pinHint.strap : '', p.error ?? ''].filter(Boolean);
     return `${p.label}${tags.length ? ` – ${tags.join(', ')}` : ''}`;
   }
   function freePin(type: string, not?: number | null): number | null {
-    const p = pins.find((x) => fits(x, type) && x.gpio !== not && !x.strap && !x.warn && !x.onboard && !rows.some((r) => r.pin === x.gpio || r.pin2 === x.gpio));
+    const p = pins.find((x) => fits(x, type) && x.gpio !== not && !x.strap && !x.warn && !x.onboard && !x.fixed && !rows.some((r) => r.pin === x.gpio || r.pin2 === x.gpio));
     return p?.gpio ?? null;
   }
   function addRow() {
@@ -262,6 +265,10 @@
           <button class="x" title={T.remove} onclick={() => removeRow(i)}>×</button>
         </div>
         {#each iss as x, xi (xi)}<div class="small iss" class:err={x.level === 'error'}>{x.level === 'error' ? '✖' : '⚠'} {x.text}</div>{/each}
+        <!-- Hardware-Profil: Pin der fest verbauten Hardware bewusst übersteuern -->
+        {#if p?.fixed || r.override}
+          <label class="switch small"><input type="checkbox" checked={!!r.override} onchange={(e) => ((e.target as HTMLInputElement).checked ? (r.override = true) : delete r.override)} />{t('Use the pin anyway (built-in hardware {what} no longer works)', { what: p?.fixed ?? '' })}</label>
+        {/if}
         {#if open[i]}
           <div class="opts">
             <p class="muted small">{T.typeHelp[r.type]}{p?.note ? ` · ${p.note}` : ''}</p>

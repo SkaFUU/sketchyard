@@ -36,6 +36,8 @@ export interface PinFacts {
   error?: string;
   note?: string;
   onboard?: string;
+  /** Hardware-Profil: fest verbaut */
+  fixed?: string;
 }
 export interface PinMark {
   name: string;
@@ -62,7 +64,7 @@ export type PinState = 'off' | 'care' | '';
 /** Gleiche Einstufung wie die Pin-Tabelle: Fehler = nicht nutzbar, Strapping/Warnung/belegt = Vorsicht */
 export function pinState(p: PinFacts | undefined): PinState {
   if (!p || p.error) return 'off';
-  if (p.strap || p.warn || p.onboard) return 'care';
+  if (p.strap || p.warn || p.onboard || p.fixed) return 'care';
   return '';
 }
 

@@ -26,6 +26,7 @@ import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
 import { ioLibs, validateIo, type IoItem } from './io.js';
+import { getProfile, listProfiles } from './profiles.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
@@ -300,7 +301,9 @@ async function applyOta(doc: { setIn(p: unknown[], v: unknown): void; deleteIn(p
   }
 }
 
-app.post<{ Body: { name: string; project: string; core: string; fqbn: string; options?: Record<string, string>; host?: string; newProject?: boolean; template?: ProjectTemplate; example?: string; ota?: OtaBody; protected?: boolean } }>(
+app.get('/api/profiles', async () => listProfiles());
+
+app.post<{ Body: { name: string; project: string; core: string; fqbn: string; options?: Record<string, string>; host?: string; newProject?: boolean; template?: ProjectTemplate; example?: string; ota?: OtaBody; protected?: boolean; profile?: string } }>(
   '/api/devices',
   async (req) => {
     const b = req.body;
@@ -321,6 +324,12 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     const newProject = b.newProject && !exists;
     const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: { FW_VERSION: '1.0.0' }, ota: { host: (b.ota?.host ?? b.host ?? '').trim() } };
     if (b.protected) def.protected = true;
+    const prof = b.profile ? getProfile(b.profile) : undefined;
+    if (b.profile && !prof) throw new UserError(tr('“profile”: unknown hardware profile – known: {list}', { list: listProfiles().map((x) => x.id).join(', ') }));
+    if (prof) {
+      if (prof.fqbn !== b.fqbn) throw new UserError(tr('“profile” {id} belongs to the board {fqbn}', { id: prof.id, fqbn: prof.fqbn }));
+      def.profile = prof.id;
+    }
     if (example?.libraries.length) def.libraries = [...example.libraries];
     // Beispiel mit Pin-Tabelle: Pins passend zum Chip eintragen, Sensor-Bibliotheken dazu
     if (example?.io?.length) {
@@ -330,6 +339,12 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
       validateIo(items, Object.keys(def.defines ?? {}));
       def.io = items;
       def.libraries = [...new Set([...(def.libraries ?? []), ...ioLibs(items)])];
+    }
+    // Hardware-Profil: fest verbaute LED, Taster, Vext als Zeilen vorbelegen (Beispiel-Zeilen bleiben, wo sie nicht kollidieren)
+    if (prof && withLib) {
+      const own = def.io ?? [];
+      def.io = [...prof.io, ...own.filter((r) => !prof.io.some((p) => p.name === r.name || p.pin === r.pin || p.pin === r.pin2))];
+      validateIo(def.io, Object.keys(def.defines ?? {}));
     }
     if (newProject) await createProjectFrom(b.project, tpl, withLib, example);
     // Bausteine, die das Beispiel braucht (z. B. ha), gleich mit einschalten

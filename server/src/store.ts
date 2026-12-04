@@ -8,6 +8,7 @@ import { setRedactor } from './jobs.js';
 import { checkName, ensureDir, exists, readJson, safeJoin, UserError, writeFileAtomic, writeJson } from './util.js';
 import { tr } from './i18n.js';
 import { validateIo, type IoItem } from './io.js';
+import { getProfile, listProfiles } from './profiles.js';
 
 // ---------- Gerätedefinition ----------
 
@@ -46,6 +47,8 @@ export interface DeviceDef {
   sketchyard?: Blocks;
   /** Pin-Tabelle (E/A) → sketchyard_io.h */
   io?: IoItem[];
+  /** Hardware-Profil (heltec-tracker …): sperrt die Pins der fest verbauten Hardware in der Pin-Tabelle */
+  profile?: string;
 }
 
 export interface Blocks {
@@ -106,6 +109,11 @@ export function validateDevice(d: DeviceDef) {
     if (b.network && !['wifi', 'ethernet'].includes(b.network.type)) throw new UserError(tr('sketchyard.network.type: wifi or ethernet'));
     if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60'].includes(b.network.chip)) throw new UserError(tr('sketchyard.network.chip: w5500, w5100s or enc28j60'));
     if (b.version !== undefined && !/^\d+\.\d+\.\d+$/.test(String(b.version))) throw new UserError(tr('sketchyard.version: e.g. 0.3.0'));
+  }
+  if (d.profile !== undefined) {
+    const p = getProfile(d.profile);
+    if (!p) throw new UserError(tr('“profile”: unknown hardware profile – known: {list}', { list: listProfiles().map((x) => x.id).join(', ') }));
+    if (p.fqbn !== d.board.fqbn) throw new UserError(tr('“profile” {id} belongs to the board {fqbn}', { id: p.id, fqbn: p.fqbn }));
   }
   validateIo(d.io, Object.keys(d.defines ?? {}));
 }

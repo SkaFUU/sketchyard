@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased (0.9.0) – hardware profiles
+
+- **Hardware profiles** when creating a device: choose "Board" or "Hardware profile". A profile is a
+  board plus its built-in hardware: **Heltec Wireless Tracker (V1.1)** and **Heltec WiFi LoRa 32 (V3)**.
+  The pin table is prefilled (Vext power switch, LED, button); the pins of the built-in radio,
+  display, GPS and battery measurement are locked with the reason ("built in: display CS"). Each row
+  can still use such a pin with "Use the pin anyway". Everything stays changeable.
+- Board pictures for both Heltec boards (from the manufacturer documents, not checked on a real
+  board yet); the Tracker shows its two headers per side with the gap between them.
+- ESP32-S3 boards whose core uses other default pins (Heltec: I2C on GPIO41/42, SPI on GPIO8–11) are
+  checked with those pins.
+
 ## 0.8.2 – how each board picture was checked
 
 - Every board picture says how its pin order was checked: **on a real board** (ESP32-C3 SuperMini,

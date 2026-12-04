@@ -32,8 +32,30 @@
   let board = $state<BoardValue>({ core: g ? `${g}@` : '', fqbn: g && boardId ? `${g}:${boardId}` : '', options: {} });
   let saving = $state(false);
 
+  // Hardware-Profil: Board + fest verbaute Hardware (Funk, Display, GPS, Akku, LED, Taster) – füllt nur vor
+  interface Profile {
+    id: string;
+    title: string;
+    fqbn: string;
+    hardware: string[];
+    io: { name: string; pin: number; type: string; label?: string }[];
+    fixed: Record<string, string>;
+  }
+  let profiles = $state<Profile[]>([]);
+  let kind = $state<'board' | 'profile'>('board');
+  let profileId = $state('');
+  const profile = $derived(kind === 'profile' ? profiles.find((p) => p.id === profileId) : undefined);
+  /** Board im Auswahlfeld nachträglich geändert → Profil passt nicht mehr */
+  const profileOff = $derived(!!profile && !!board.fqbn && board.fqbn !== profile.fqbn);
+  function pickProfile(id: string) {
+    profileId = id;
+    const p = profiles.find((x) => x.id === id);
+    if (p) board = { core: `${p.fqbn.split(':').slice(0, 2).join(':')}@`, fqbn: p.fqbn, options: {} };
+  }
+
   onMount(async () => {
     projects = await get('api/projects');
+    profiles = await get<Profile[]>('api/profiles').catch(() => []);
   });
 
   const nameOk = $derived(/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(name));
@@ -42,11 +64,11 @@
     [
       !nameOk ? t('Name') : '',
       !project ? t('Project') : '',
-      !board.core ? t('Board package') : !board.fqbn ? 'Board' : '',
+      kind === 'profile' && !profile ? t('Hardware profile') : !board.core ? t('Board package') : !board.fqbn ? 'Board' : '',
       project === '__new' && template === 'example' && !example ? t('Example') : '',
     ].filter(Boolean),
   );
-  const ready = $derived(nameOk && !!board.fqbn && !!board.core && !!project && (project !== '__new' || template !== 'example' || !!example));
+  const ready = $derived(nameOk && !!board.fqbn && !!board.core && !!project && (project !== '__new' || template !== 'example' || !!example) && (kind === 'board' || !!profile));
 
   async function create() {
     saving = true;
@@ -63,6 +85,7 @@
           fqbn: board.fqbn,
           options: board.options,
           protected: prot,
+          profile: profile && !profileOff ? profile.id : undefined,
           ota: { host, port: port ? Number(port) : null, method, password: pw || undefined },
         }),
       t('Device “{name}” created', { name }),
@@ -113,7 +136,38 @@
   {#if fromScan && project === ''}<p class="muted small">{@html t('Device code not in Sketchyard yet? First import it under <a href="#/projects">Projects</a>, then choose it here.')}</p>{/if}
 
   <h2>Board</h2>
-  <BoardPicker bind:value={board} />
+  {#if profiles.length}
+    <div class="tpl">
+      <label class:on={kind === 'board'}>
+        <input type="radio" bind:group={kind} value="board" />
+        <span><strong>Board</strong><br /><span class="muted small">{t('Any board – you fill the pin table yourself.')}</span></span>
+      </label>
+      <label class:on={kind === 'profile'}>
+        <input type="radio" bind:group={kind} value="profile" />
+        <span><strong>{t('Hardware profile')}</strong><br /><span class="muted small">{t('Board with built-in hardware (radio, display, GPS, battery …): the pin table is prefilled, the pins of the built-in hardware are locked – everything stays changeable.')}</span></span>
+      </label>
+    </div>
+    {#if kind === 'profile'}
+      <div class="tpl">
+        {#each profiles as p (p.id)}
+          <label class:on={profileId === p.id}>
+            <input type="radio" name="profile" checked={profileId === p.id} onchange={() => pickProfile(p.id)} />
+            <span><strong>{p.title}</strong><br /><span class="muted small">{p.hardware.join(' · ')}</span></span>
+          </label>
+        {/each}
+      </div>
+      {#if profile}
+        <p class="muted small">
+          {t('Prefilled in the pin table:')} {profile.io.map((r) => `${r.name} (GPIO${r.pin})`).join(', ')}{project === '__new' && template === 'empty' ? ` – ${t('only with template or example (device library)')}` : ''}.
+          {t('Locked (built in):')} {Object.entries(profile.fixed).map(([g, why]) => `GPIO${g} ${why}`).join(', ')}.
+        </p>
+      {/if}
+      {#if profileOff}<div class="notice small">{t('The board no longer matches the profile – the device is created without the profile.')}</div>{/if}
+    {/if}
+  {/if}
+  {#if kind === 'board' || profile}
+    {#key profileId + kind}<BoardPicker bind:value={board} />{/key}
+  {/if}
 
   {#if project === '__new' && template === 'example'}
     <h2>{t('Example')}</h2>

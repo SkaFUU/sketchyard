@@ -7,6 +7,7 @@ import { boardChip, ensureCoreDefs } from './packages.js';
 import { projectDir, type DeviceDef } from './store.js';
 import { boardPins, checkIo, ioHeader, ioLibs, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
 import { exists, UserError } from './util.js';
+import { getProfile } from './profiles.js';
 import { tr } from './i18n.js';
 import type { Ctx } from './jobs.js';
 
@@ -76,13 +77,19 @@ export async function unusedIoLibs(def: DeviceDef, oldItems: IoItem[], newItems:
 export async function devicePins(def: DeviceDef, ctx?: Ctx): Promise<{ chip: string; board: BoardPins | null }> {
   await ensureCoreDefs(def.board.core, ctx);
   const chip = await boardChip(def);
-  return { chip, board: boardPins(chip, def.board.fqbn.split(':')[2], def.board.options ?? {}) };
+  const board = boardPins(chip, def.board.fqbn.split(':')[2], def.board.options ?? {});
+  // Hardware-Profil: fest verbaute Hardware am Pin zeigen (Auswahl, Bild)
+  const prof = getProfile(def.profile);
+  if (board && prof) for (const p of board.pins) if (prof.fixed[p.gpio]) p.fixed = prof.fixed[p.gpio];
+  return { chip, board };
 }
 
 export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & { chip: string }> {
   const { chip, board } = await devicePins(def, ctx);
   const n = def.sketchyard?.network;
+  const prof = getProfile(def.profile);
   return {
+    ...(prof ? { fixed: prof.fixed, profileRows: prof.io.map((r) => ({ pin: r.pin, type: r.type })) } : {}),
     chip,
     board,
     ethernetCs: n?.type === 'ethernet' ? (n.cs ?? 17) : undefined,

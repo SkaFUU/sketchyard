@@ -1,0 +1,40 @@
+{
+  "heltec-tracker": {
+    "title": "Heltec Wireless Tracker (V1.1)",
+    "fqbn": "esp32:esp32:heltec_wireless_tracker",
+    "chip": "esp32s3",
+    "source": "Heltec HT-Tracker V1 pin map and schematic notes; Vext_Ctrl HIGH = on, LED HIGH = on",
+    "hardware": ["LoRa SX1262", "GNSS UC6580", "TFT ST7735 0.96\"", "battery measurement", "Vext power switch", "LED", "USER button"],
+    "io": [
+      { "name": "VEXT_EIN", "pin": 3, "type": "output", "active": "high", "start": "on", "label": "Power display/GNSS (Vext)" },
+      { "name": "LED_STATUS", "pin": 18, "type": "output", "active": "high" },
+      { "name": "TASTER", "pin": 0, "type": "button", "label": "USER button" }
+    ],
+    "fixed": {
+      "1": "battery voltage (Vbat_Read)",
+      "2": "battery measurement switch (ADC_Ctrl)",
+      "8": "LoRa NSS", "9": "LoRa SCK", "10": "LoRa MOSI", "11": "LoRa MISO", "12": "LoRa reset", "13": "LoRa BUSY", "14": "LoRa DIO1",
+      "21": "display backlight",
+      "33": "GNSS TX", "34": "GNSS RX", "35": "GNSS reset", "36": "GNSS PPS",
+      "38": "display CS", "39": "display reset", "40": "display data", "41": "display clock", "42": "display RS"
+    }
+  },
+  "heltec-lora32-v3": {
+    "title": "Heltec WiFi LoRa 32 (V3)",
+    "fqbn": "esp32:esp32:heltec_wifi_lora_32_V3",
+    "chip": "esp32s3",
+    "source": "Heltec WiFi LoRa 32 V3 pin map; Vext_Ctrl LOW = on, LED HIGH = on",
+    "hardware": ["LoRa SX1262", "OLED SSD1306 0.96\" (I2C)", "battery measurement", "Vext power switch", "LED", "PRG button"],
+    "io": [
+      { "name": "VEXT_EIN", "pin": 36, "type": "output", "active": "low", "start": "on", "label": "Power OLED (Vext)" },
+      { "name": "LED_STATUS", "pin": 35, "type": "output", "active": "high" },
+      { "name": "TASTER", "pin": 0, "type": "button", "label": "PRG button" }
+    ],
+    "fixed": {
+      "1": "battery voltage (VBAT_Read)",
+      "37": "battery measurement switch (ADC_Ctrl)",
+      "8": "LoRa NSS", "9": "LoRa SCK", "10": "LoRa MOSI", "11": "LoRa MISO", "12": "LoRa reset", "13": "LoRa BUSY", "14": "LoRa DIO1",
+      "17": "OLED SDA", "18": "OLED SCL", "21": "OLED reset"
+    }
+  }
+}
