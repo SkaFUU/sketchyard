@@ -5,6 +5,7 @@
  * Zonen ohne feste Regel (Umstellung je Jahr verschieden) bekommen die Regel des aktuellen Jahres.
  */
 import { UserError } from './util.js';
+import { tr } from './i18n.js';
 
 const MIN = 60_000;
 
@@ -85,17 +86,17 @@ export function posixTz(tz: string, year = new Date().getUTCFullYear()): string 
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
   } catch {
-    throw new UserError(`Zeitzone „${tz}“ unbekannt (Beispiel: Europe/Vienna)`);
+    throw new UserError(tr('Time zone “{tz}” unknown (example: Europe/Vienna)', { tz }));
   }
-  const tr = transitions(tz, year);
+  const trans = transitions(tz, year);
   const jan = Date.UTC(year, 0, 15);
-  if (tr.length < 2) {
+  if (trans.length < 2) {
     const o = offsetAt(tz, jan);
     return `${abbr(tz, jan) ?? 'STD'}${posixOffset(o)}`;
   }
   // Normalzeit = kleinerer Abstand; Beginn der Sommerzeit = Umstellung auf den größeren
-  const toDst = tr.find((t) => t.to > t.from)!;
-  const toStd = tr.find((t) => t.to < t.from)!;
+  const toDst = trans.find((t) => t.to > t.from)!;
+  const toStd = trans.find((t) => t.to < t.from)!;
   const std = toStd.to;
   const dst = toDst.to;
   const stdName = abbr(tz, toStd.at + MIN) ?? 'STD';

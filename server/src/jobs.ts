@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import { tr } from './i18n.js';
 
 /**
  * Hintergrund-Aufgaben (Downloads, Builds, Flashen). Sie laufen im Server weiter, auch wenn der
@@ -80,7 +81,7 @@ class JobManager extends EventEmitter {
       log: (raw: string) => {
         const line = redactor(raw);
         if (job.log.length < MAX_LOG) job.log.push(line);
-        else if (job.log.length === MAX_LOG) job.log.push('… (Log gekürzt)');
+        else if (job.log.length === MAX_LOG) job.log.push(tr('… (log truncated)'));
         this.emit('log', job.id, line);
       },
       progress: (done, total, text) => {
@@ -105,7 +106,7 @@ class JobManager extends EventEmitter {
       } catch (e) {
         job.state = 'failed';
         job.error = redactor((e as Error).message);
-        ctx.log(`FEHLER: ${job.error}`);
+        ctx.log(tr('ERROR: {msg}', { msg: job.error }));
       } finally {
         job.endedAt = Date.now();
         job.progress = undefined;

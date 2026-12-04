@@ -7,6 +7,7 @@ import { addLog, devEvents, runningVersion, runtime, setAvail, setReport, type D
 import { events as discEvents, status } from './discovery.js';
 import { otaPossible, startFlash } from './flash.js';
 import { jobs, type Job } from './jobs.js';
+import { deviceLang, tr } from './i18n.js';
 import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, type DeviceDef } from './store.js';
 
 export { objectId };
@@ -56,7 +57,7 @@ async function connection(): Promise<Conn | null> {
   if (!s?.url) return null;
   prefix = s.discoveryPrefix || 'homeassistant';
   const password = s.passwordSecret ? String((await loadSecrets())[s.passwordSecret] ?? '') : undefined;
-  return { url: s.url, username: s.username || undefined, password, source: 'Einstellungen' };
+  return { url: s.url, username: s.username || undefined, password, source: tr('Settings') };
 }
 
 async function ensureInstanceId() {
@@ -88,6 +89,7 @@ export interface DiscoInfo {
 
 /** Discovery-Nachrichten eines Geräts (exportiert für Tests). */
 export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, avTopic = statusTopic) {
+  const L = (s: string) => tr(s, undefined, deviceLang());
   const id = objectId(name);
   const t = `${BASE}/${id}`;
   const device = { identifiers: [info.haDeviceId ?? `sketchyard_${id}`], name, manufacturer: 'Sketchyard', model: info.board, sw_version: info.installed ?? undefined };
@@ -110,12 +112,12 @@ export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, a
   return [
     {
       topic: `${pre}/binary_sensor/sketchyard_${id}/online/config`,
-      payload: { name: 'Online', unique_id: `sketchyard_${id}_online`, object_id: `${id}_online`, device_class: 'connectivity', state_topic: `${t}/online`, ...avail, device },
+      payload: { name: L('Online'), unique_id: `sketchyard_${id}_online`, object_id: `${id}_online`, device_class: 'connectivity', state_topic: `${t}/online`, ...avail, device },
     },
     {
       topic: `${pre}/update/sketchyard_${id}/firmware/config`,
       payload: {
-        name: 'Firmware',
+        name: L('Firmware'),
         unique_id: `sketchyard_${id}_firmware`,
         object_id: `${id}_firmware`,
         state_topic: `${t}/update`,
@@ -127,30 +129,30 @@ export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, a
     },
     {
       topic: `${pre}/button/sketchyard_${id}/build/config`,
-      payload: { name: 'Bauen', unique_id: `sketchyard_${id}_build`, object_id: `${id}_build`, command_topic: `${t}/build`, payload_press: 'PRESS', icon: 'mdi:hammer-wrench', ...avail, device },
+      payload: { name: L('Build'), unique_id: `sketchyard_${id}_build`, object_id: `${id}_build`, command_topic: `${t}/build`, payload_press: 'PRESS', icon: 'mdi:hammer-wrench', ...avail, device },
     },
     // ---- Baustein status (leere Nachricht = Entität entfernen, wenn der Baustein abgewählt ist)
-    diag('sensor', 'version', { name: 'Version (läuft)', ...st, value_template: '{{ value_json.version }}', icon: 'mdi:tag' }),
-    diag('sensor', 'uptime', { name: 'Laufzeit', ...st, value_template: '{{ value_json.uptime }}', device_class: 'duration', unit_of_measurement: 's', state_class: 'total_increasing' }),
-    diag('sensor', 'ip', { name: 'IP-Adresse', ...st, value_template: '{{ value_json.ip }}', icon: 'mdi:ip-network' }),
+    diag('sensor', 'version', { name: L('Version (running)'), ...st, value_template: '{{ value_json.version }}', icon: 'mdi:tag' }),
+    diag('sensor', 'uptime', { name: L('Uptime'), ...st, value_template: '{{ value_json.uptime }}', device_class: 'duration', unit_of_measurement: 's', state_class: 'total_increasing' }),
+    diag('sensor', 'ip', { name: L('IP address'), ...st, value_template: '{{ value_json.ip }}', icon: 'mdi:ip-network' }),
     diag('sensor', 'reset', {
-      name: 'Letzter Neustart',
+      name: L('Last restart'),
       ...st,
       value_template: "{{ value_json.reset }}{% if value_json.at %} ({{ value_json.at }}){% endif %}",
       icon: 'mdi:restart-alert',
     }),
-    diag('binary_sensor', 'safe_mode', { name: 'Safe-Mode', ...st, value_template: "{{ 'ON' if value_json.safe_mode else 'OFF' }}", device_class: 'problem' }),
+    diag('binary_sensor', 'safe_mode', { name: L('Safe mode'), ...st, value_template: "{{ 'ON' if value_json.safe_mode else 'OFF' }}", device_class: 'problem' }),
     // wie ESPHome: Signal, Chip-Temperatur, freier RAM, Neuverbindungen (Werte ab Bibliothek 0.6.1;
     // ältere Geräte melden sie nicht → HA zeigt „unbekannt“)
-    only(info.wifi, diag('sensor', 'rssi', { name: 'WLAN-Signal', ...st, value_template: '{{ value_json.rssi }}', device_class: 'signal_strength', unit_of_measurement: 'dBm', state_class: 'measurement' })),
-    only(info.wifi, diag('sensor', 'rssi_pct', { name: 'WLAN-Signal (%)', ...st, value_template: '{{ value_json.rssi_pct if value_json.rssi_pct is defined else None }}', unit_of_measurement: '%', state_class: 'measurement', icon: 'mdi:wifi' })),
-    only(info.wifi, diag('sensor', 'reconnects', { name: 'WLAN-Neuverbindungen', ...st, value_template: '{{ value_json.reconnects if value_json.reconnects is defined else None }}', state_class: 'total_increasing', icon: 'mdi:wifi-refresh' })),
-    only(info.chipTemp, diag('sensor', 'chip_temp', { name: 'Chip-Temperatur', ...st, value_template: '{{ value_json.temp if value_json.temp is defined else None }}', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement', suggested_display_precision: 1 })),
-    diag('sensor', 'heap', { name: 'Freier RAM', ...st, value_template: '{{ value_json.heap }}', device_class: 'data_size', unit_of_measurement: 'B', state_class: 'measurement', icon: 'mdi:memory' }),
+    only(info.wifi, diag('sensor', 'rssi', { name: L('WiFi signal'), ...st, value_template: '{{ value_json.rssi }}', device_class: 'signal_strength', unit_of_measurement: 'dBm', state_class: 'measurement' })),
+    only(info.wifi, diag('sensor', 'rssi_pct', { name: L('WiFi signal (%)'), ...st, value_template: '{{ value_json.rssi_pct if value_json.rssi_pct is defined else None }}', unit_of_measurement: '%', state_class: 'measurement', icon: 'mdi:wifi' })),
+    only(info.wifi, diag('sensor', 'reconnects', { name: L('WiFi reconnects'), ...st, value_template: '{{ value_json.reconnects if value_json.reconnects is defined else None }}', state_class: 'total_increasing', icon: 'mdi:wifi-refresh' })),
+    only(info.chipTemp, diag('sensor', 'chip_temp', { name: L('Chip temperature'), ...st, value_template: '{{ value_json.temp if value_json.temp is defined else None }}', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement', suggested_display_precision: 1 })),
+    diag('sensor', 'heap', { name: L('Free RAM'), ...st, value_template: '{{ value_json.heap }}', device_class: 'data_size', unit_of_measurement: 'B', state_class: 'measurement', icon: 'mdi:memory' }),
     // Neustart nur für ungeschützte Geräte (ein Neustart setzt auch Ausgänge neu)
     info.protected
       ? { topic: `${pre}/button/sketchyard_${id}/restart/config`, payload: '' }
-      : diag('button', 'restart', { name: 'Neustart', command_topic: `${t}/dev/cmd`, payload_press: 'restart', device_class: 'restart', entity_category: 'config' }),
+      : diag('button', 'restart', { name: L('Restart'), command_topic: `${t}/dev/cmd`, payload_press: 'restart', device_class: 'restart', entity_category: 'config' }),
   ];
 }
 
@@ -211,7 +213,7 @@ export async function publishState(name: string) {
   await pub(`${BASE}/${id}/update`, {
     installed_version: installed,
     latest_version: latest ?? installed,
-    title: `${name}${dev?.protected ? ' (geschützt – flashen nur in Sketchyard)' : dev && !otaPossible(dev) ? ' (nur USB)' : ''}`,
+    title: `${name}${dev?.protected ? ` (${tr('protected – flash only in Sketchyard', undefined, deviceLang())})` : dev && !otaPossible(dev) ? ` (${tr('USB only', undefined, deviceLang())})` : ''}`,
     release_summary: fw ? `Gebaut ${fw.builtAt.slice(0, 16).replace('T', ' ')} · ${fw.core}` : undefined,
     in_progress: jobs.jobs.some((j) => j.device === name && j.kind === 'flash' && (j.state === 'running' || j.state === 'queued')),
   });
@@ -219,7 +221,7 @@ export async function publishState(name: string) {
 
 /** Befehl an ein Gerät mit Baustein status (restart, normal, safe, state). */
 export async function sendDeviceCommand(name: string, cmd: 'restart' | 'normal' | 'safe' | 'state' | 'wifi_forget') {
-  if (!client?.connected) throw new Error('MQTT nicht verbunden');
+  if (!client?.connected) throw new Error(tr('MQTT not connected'));
   await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(name)}/dev/cmd`, cmd, { qos: 1 }, (e) => (e ? rej(e) : res())));
 }
 
@@ -250,8 +252,8 @@ async function onMessage(topic: string, payload: string) {
   try {
     if (m[2] === 'build' && payload === 'PRESS') startBuild(dev.name);
     else if (m[2] === 'update/install' && payload === 'install') {
-      if (dev.protected) throw new Error('Gerät ist geschützt – Flashen nur in der Sketchyard-Oberfläche');
-      if (!otaPossible(dev)) throw new Error('kein OTA für dieses Gerät');
+      if (dev.protected) throw new Error(tr('Device is protected – flashing only in the Sketchyard interface'));
+      if (!otaPossible(dev)) throw new Error(tr('no OTA for this device'));
       startFlash(dev.name, undefined, { source: 'mqtt' });
     }
     await publishState(dev.name);
@@ -272,7 +274,7 @@ async function onInstance(payload: string) {
   lastPeer = other;
   if (other.ha && !IN_HA && !(await getSettings()).mqttForce && !mqttState.passive) {
     mqttState.passive = true;
-    mqttState.passiveReason = 'Eine Sketchyard-Instanz in Home Assistant ist am selben Broker aktiv – diese Instanz meldet nichts an HA (liest nur Gerätemeldungen).';
+    mqttState.passiveReason = tr('A Sketchyard instance in Home Assistant is active on the same broker – this instance reports nothing to HA (only reads device messages).');
   }
 }
 

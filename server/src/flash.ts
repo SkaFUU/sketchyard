@@ -10,6 +10,7 @@ import { jobs, type Job } from './jobs.js';
 import { ensureCoreDefs, prepareToolset } from './packages.js';
 import { installedOf, loadDevice, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, UserError } from './util.js';
+import { tr } from './i18n.js';
 
 /**
  * Prüfungen vor dem Flash. Lehrgeld 2026-11-30: Build mit „no FS“ lief, danach ging kein OTA
@@ -18,27 +19,27 @@ import { ensureDir, UserError } from './util.js';
 export function preFlashChecks(def: DeviceDef, fw: FirmwareMeta): string[] {
   const problems: string[] = [];
   if (fw.fqbn !== fqbnFull(def))
-    problems.push(`Firmware wurde mit anderen Board-Optionen gebaut (${fw.fqbn}) als jetzt eingestellt (${fqbnFull(def)}). Bitte neu bauen.`);
+    problems.push(tr('Firmware was built with different board options ({built}) than set now ({now}). Please build again.', { built: fw.fqbn, now: fqbnFull(def) }));
   const [packager] = def.board.fqbn.split(':');
   if (packager === 'rp2040') {
     const flash = /(?:^|[:,])flash=(\d+)_(\d+)/.exec(fw.fqbn);
-    if (!flash) problems.push('arduino-pico: Flash-Option fehlt in der Firmware – ohne Dateisystem kann das Gerät danach kein OTA mehr.');
+    if (!flash) problems.push(tr('arduino-pico: flash option missing in the firmware – without a file system the device can no longer do OTA afterwards.'));
     else if (Number(flash[2]) === 0)
-      problems.push(`arduino-pico: Flash-Option „${flash[1]}_0“ hat kein Dateisystem. Mit dieser Firmware kann das Gerät danach kein OTA mehr (nur noch USB). Bitte eine Option mit FS wählen.`);
+      problems.push(tr('arduino-pico: flash option “{opt}” has no file system. With this firmware the device can no longer do OTA afterwards (USB only). Please choose an option with FS.', { opt: `${flash[1]}_0` }));
     // OTA legt die neue Firmware erst im Dateisystem ab → muss hineinpassen (Reserve für LittleFS)
     else if ((fw.binBytes ?? fw.flashBytes ?? 0) > Number(flash[2]) * 0.9)
       problems.push(
-        `arduino-pico: Firmware (${Math.round((fw.binBytes ?? fw.flashBytes ?? 0) / 1024)} KB) passt nicht ins Dateisystem (${Math.round(Number(flash[2]) / 1024)} KB). OTA legt sie dort zwischen – bitte eine Flash-Option mit größerem FS wählen.`,
+        tr('arduino-pico: firmware ({fw} KB) does not fit into the file system ({fs} KB). OTA stores it there temporarily – please choose a flash option with a larger FS.', { fw: Math.round((fw.binBytes ?? fw.flashBytes ?? 0) / 1024), fs: Math.round(Number(flash[2]) / 1024) }),
       );
   }
   if (def.board.fqbn.startsWith('esp32:')) {
     const ps = /(?:^|[:,])PartitionScheme=([^,]+)/.exec(fw.fqbn)?.[1] ?? '';
     if (/no_?ota|huge_app|rainmaker_\dMB_no_ota/i.test(ps))
-      problems.push(`ESP32: Partitionsschema „${ps}“ hat keinen OTA-Bereich – Flashen nur per USB. Bitte ein Schema mit OTA wählen.`);
+      problems.push(tr('ESP32: partition scheme “{ps}” has no OTA area – flashing via USB only. Please choose a scheme with OTA.', { ps }));
   }
   if (otaMethod(def) === 'http' && fw.flashMax && (fw.binBytes ?? 0) > fw.flashMax / 2)
     problems.push(
-      `Firmware (${Math.round((fw.binBytes ?? 0) / 1024)} KB) ist größer als der halbe Flash (${Math.round(fw.flashMax / 2048)} KB). ArduinoOTA legt sie dort zwischen – OTA nicht möglich, nur USB.`,
+      tr('Firmware ({fw} KB) is larger than half the flash ({half} KB). ArduinoOTA stores it there temporarily – OTA not possible, USB only.', { fw: Math.round((fw.binBytes ?? 0) / 1024), half: Math.round(fw.flashMax / 2048) }),
     );
   return problems;
 }
@@ -57,8 +58,8 @@ export interface FlashAuth {
 export function checkProtection(def: DeviceDef, auth: FlashAuth) {
   if (!def.protected) return;
   if (auth.source !== 'ui')
-    throw new UserError(`„${def.name}“ ist geschützt – Flashen nur in der Sketchyard-Oberfläche nach Eintippen des Gerätenamens (${auth.source === 'mqtt' ? 'nicht aus Home Assistant' : 'nicht über die KI-Schnittstelle'}).`);
-  if ((auth.confirm ?? '').trim() !== def.name) throw new UserError(`„${def.name}“ ist geschützt – zum Flashen den Gerätenamen genau eintippen.`);
+    throw new UserError(auth.source === 'mqtt' ? tr('“{name}” is protected – flashing only in the Sketchyard interface after typing the device name (not from Home Assistant).', { name: def.name }) : tr('“{name}” is protected – flashing only in the Sketchyard interface after typing the device name (not via the AI interface).', { name: def.name }));
+  if ((auth.confirm ?? '').trim() !== def.name) throw new UserError(tr('“{name}” is protected – type the device name exactly to flash.', { name: def.name }));
 }
 
 export type OtaMethod = 'espota' | 'http' | 'none';
@@ -127,14 +128,14 @@ export async function listSerialPorts(): Promise<SerialPort[]> {
  * Firmware. Gilt für alle Boards gleich (esptool, avrdude, picotool … kommen aus dem Core).
  */
 export function startUsbFlash(device: string, port: string, fwId: string | undefined, auth: FlashAuth): Job {
-  return jobs.start('flash', `USB-Flash ${device}`, { device, lock: ['cli', `flash:${device}`] }, async (ctx) => {
-    if (!/^[\w./:\\-]+$/.test(port)) throw new UserError('Ungültige Schnittstelle');
+  return jobs.start('flash', tr('USB flash {device}', { device }), { device, lock: ['cli', `flash:${device}`] }, async (ctx) => {
+    if (!/^[\w./:\\-]+$/.test(port)) throw new UserError(tr('Invalid port'));
     const def = await loadDevice(device);
     checkProtection(def, auth);
     const list = await listFirmware(device);
     const fw = fwId ? list.find((f) => f.id === fwId) : list[0];
-    if (!fw) throw new UserError('Keine Firmware vorhanden – zuerst bauen');
-    if (fw.fqbn !== fqbnFull(def)) throw new UserError(`Firmware wurde mit anderen Board-Optionen gebaut (${fw.fqbn}). Bitte neu bauen.`);
+    if (!fw) throw new UserError(tr('No firmware available – build first'));
+    if (fw.fqbn !== fqbnFull(def)) throw new UserError(tr('Firmware was built with different board options ({built}). Please build again.', { built: fw.fqbn }));
     await ensureCoreDefs(def.board.core, ctx);
     await prepareToolset(def, ctx);
     const { sketch } = await stage(def, ctx);
@@ -147,16 +148,16 @@ export function startUsbFlash(device: string, port: string, fwId: string | undef
     const r = await cli(['upload', '--profile', 'sketchyard', '-p', port, '--input-dir', input, sketch], {
       onLine: (line) => {
         const pct = /(\d+(?:\.\d+)?) ?%/.exec(line);
-        if (pct) ctx.progress(Number(pct[1]), 100, 'Übertragen');
+        if (pct) ctx.progress(Number(pct[1]), 100, tr('Transferring'));
         ctx.log(line);
       },
     });
     if (r.code !== 0) {
       await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
-      throw new Error('USB-Flash fehlgeschlagen (Log beachten)');
+      throw new Error(tr('USB flash failed (see log)'));
     }
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
-    ctx.log('Flash erfolgreich');
+    ctx.log(tr('Flash successful'));
     return { firmware: fw.id };
   });
 }
@@ -171,16 +172,16 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     const def = await resolveSecrets(await loadDevice(device));
     checkProtection(def, auth);
     const ota = def.ota ?? {};
-    if (!otaPossible(def)) throw new UserError('Für dieses Gerät gibt es kein OTA – nur per USB flashen');
-    if (!ota.host) throw new UserError('ota: host fehlt in der Gerätedefinition');
+    if (!otaPossible(def)) throw new UserError(tr('This device has no OTA – flash via USB only'));
+    if (!ota.host) throw new UserError(tr('ota: host missing in the device definition'));
     const list = await listFirmware(device);
     const fw = fwId ? list.find((f) => f.id === fwId) : list[0];
-    if (!fw) throw new UserError('Keine Firmware vorhanden – zuerst bauen');
+    if (!fw) throw new UserError(tr('No firmware available – build first'));
     const problems = preFlashChecks(def, fw);
     if (problems.length) throw new UserError(problems.join('\n'));
     const port = ota.port ?? defaultOtaPort(def);
     const ip = await resolveHost(ota.host);
-    if (!ip) throw new UserError(`${ota.host} nicht auflösbar`);
+    if (!ip) throw new UserError(tr('{host} cannot be resolved', { host: ota.host }));
     const data = await fsp.readFile(path.join(firmwareDir(device), fw.id, 'firmware.bin'));
     ctx.log(`Firmware ${fw.id}${fw.version ? ` (Version ${fw.version})` : ''} → ${ota.host}${ip !== ota.host ? ` (${ip})` : ''}:${port}`);
     const opts = {
@@ -189,14 +190,14 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
       password: ota.password !== undefined && ota.password !== null ? String(ota.password) : undefined,
       data,
       log: (s: string) => ctx.log(s),
-      onProgress: (s: number, t: number) => ctx.progress(s, t, 'Übertragen'),
+      onProgress: (s: number, t: number) => ctx.progress(s, t, tr('Transferring')),
     };
     await (otaMethod(def) === 'http' ? httpOta(opts) : espota(opts)).catch(async (e) => {
       await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
       throw e;
     });
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
-    ctx.log('Flash erfolgreich');
+    ctx.log(tr('Flash successful'));
     return { firmware: fw.id };
   });
 }

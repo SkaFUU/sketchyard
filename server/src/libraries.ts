@@ -11,6 +11,7 @@ import type { Ctx } from './jobs.js';
 import { bundledVersion, hasBlocks } from './blocks.js';
 import { listDevices, type DeviceDef, type LibSpec } from './store.js';
 import { compareVersions, ensureDir, exists, singleflight, UserError } from './util.js';
+import { tr } from './i18n.js';
 
 /*
  * Bibliotheken mit fester Version pro Gerät:
@@ -106,7 +107,7 @@ async function treeHash(dir: string): Promise<string> {
  */
 export async function importLocal(src: string, nameHint?: string, ctx?: Ctx): Promise<OwnLib> {
   const stat = await fsp.stat(src).catch(() => null);
-  if (!stat?.isDirectory()) throw new UserError(`Ordner „${src}“ nicht gefunden`);
+  if (!stat?.isDirectory()) throw new UserError(tr('Folder “{name}” not found', { name: src }));
   const p = await readProps(src);
   const name = clean(nameHint ?? path.basename(src));
   const version = clean(p.version ?? '0.0.0');
@@ -117,7 +118,7 @@ export async function importLocal(src: string, nameHint?: string, ctx?: Ctx): Pr
     const dst = path.join(LOCAL(), id);
     if (await exists(dst)) {
       if ((await treeHash(dst)) === hash) {
-        ctx?.log(`${id} ist schon vorhanden (gleicher Inhalt)`);
+        ctx?.log(tr('{id} already exists (same content)', { id }));
         return (await listOwn()).find((l) => l.id === id)!;
       }
       continue;
@@ -127,10 +128,10 @@ export async function importLocal(src: string, nameHint?: string, ctx?: Ctx): Pr
     await fsp.cp(src, tmp, { recursive: true, filter: (s) => !/[\\/]\.git([\\/]|$)/.test(s) });
     await fsp.writeFile(metaFile(tmp), JSON.stringify({ source: src, imported: new Date().toISOString() }, null, 2));
     await fsp.rename(tmp, dst);
-    ctx?.log(`Bibliothek übernommen: ${id}`);
+    ctx?.log(tr('Library added: {id}', { id }));
     return (await listOwn()).find((l) => l.id === id)!;
   }
-  throw new UserError('Zu viele Varianten dieser Version');
+  throw new UserError(tr('Too many variants of this version'));
 }
 
 export async function importZip(buf: Buffer, ctx?: Ctx): Promise<OwnLib> {
@@ -140,7 +141,7 @@ export async function importZip(buf: Buffer, ctx?: Ctx): Promise<OwnLib> {
     const zip = new AdmZip(buf);
     for (const e of zip.getEntries()) {
       const target = path.resolve(tmp, e.entryName);
-      if (!target.startsWith(path.resolve(tmp) + path.sep)) throw new UserError('ZIP enthält ungültige Pfade');
+      if (!target.startsWith(path.resolve(tmp) + path.sep)) throw new UserError(tr('ZIP contains invalid paths'));
     }
     zip.extractAllTo(tmp, true);
     // Ordner mit library.properties (oder einziger Unterordner)
@@ -170,7 +171,7 @@ export async function importZip(buf: Buffer, ctx?: Ctx): Promise<OwnLib> {
 
 function parseGit(spec: string) {
   const [url, ref] = spec.split('#');
-  if (!/^https?:\/\//.test(url)) throw new UserError('Git-URL muss mit https:// beginnen');
+  if (!/^https?:\/\//.test(url)) throw new UserError(tr('Git URL must start with https://'));
   const repo = clean(path.basename(new URL(url).pathname).replace(/\.git$/, ''));
   return { url, ref: ref || undefined, repo };
 }
@@ -194,11 +195,11 @@ export function fetchGit(spec: string, ctx?: Ctx): Promise<string> {
       await fsp.writeFile(metaFile(tmp), JSON.stringify({ source: ref ? spec : `${url}#${sha}`, commit: sha, imported: new Date().toISOString() }, null, 2));
       if (await exists(dst)) await fsp.rm(tmp, { recursive: true, force: true });
       else await fsp.rename(tmp, dst);
-      ctx?.log(`Git-Bibliothek bereit: ${path.basename(dst)}`);
+      ctx?.log(tr('Git library ready: {name}', { name: path.basename(dst) }));
       return dst;
     } catch (e) {
       await fsp.rm(tmp, { recursive: true, force: true });
-      throw new UserError(`Git-Bibliothek konnte nicht geholt werden: ${(e as Error).message}`);
+      throw new UserError(tr('Git library could not be fetched: {msg}', { msg: (e as Error).message }));
     }
   });
 }
@@ -218,7 +219,7 @@ export interface RegistryLib {
 export async function searchRegistry(q: string, retry = true): Promise<RegistryLib[]> {
   const r = await cli(['lib', 'search', '--format', 'json', '--omit-releases-details', ...(q.trim() ? q.trim().split(/\s+/) : [])]);
   if (r.code !== 0) {
-    if (!retry) throw new UserError(`Bibliothekssuche fehlgeschlagen: ${r.err.trim()}`);
+    if (!retry) throw new UserError(tr('Library search failed: {msg}', { msg: r.err.trim() }));
     // Index fehlt noch → laden und nochmal
     await cli(['lib', 'update-index']);
     return searchRegistry(q, false);
@@ -255,7 +256,7 @@ export async function resolveLibs(def: DeviceDef, ctx?: Ctx): Promise<ProfileLib
   for (const s of def.libraries ?? []) {
     if (typeof s === 'string') {
       const at = s.lastIndexOf('@');
-      if (at <= 0) throw new UserError(`Bibliothek „${s}“: Version fehlt (Name@Version)`);
+      if (at <= 0) throw new UserError(tr('Library “{name}”: version missing (Name@Version)', { name: s }));
       out.push({ line: `${s.slice(0, at)} (${s.slice(at + 1)})`, label: s });
     } else if (s && 'git' in s) {
       const dir = await fetchGit(s.git, ctx);
@@ -264,9 +265,9 @@ export async function resolveLibs(def: DeviceDef, ctx?: Ctx): Promise<ProfileLib
       const own = (await listOwn()).filter((l) => l.kind === 'local');
       let hit = own.find((l) => l.id === s.local);
       if (!hit && !s.local.includes('@')) hit = own.filter((l) => l.id.startsWith(`${s.local}@`)).sort((a, b) => compareVersions(b.version, a.version))[0];
-      if (!hit) throw new UserError(`Eigene Bibliothek „${s.local}“ nicht vorhanden (Bibliotheken → hinzufügen)`);
+      if (!hit) throw new UserError(tr('Own library “{name}” not available (Libraries → add)', { name: s.local }));
       out.push({ line: `dir: ${hit.path.split(path.sep).join('/')}`, label: specLabel(s) });
-    } else throw new UserError(`Bibliotheks-Eintrag nicht verstanden: ${JSON.stringify(s)}`);
+    } else throw new UserError(tr('Library entry not understood: {s}', { s: JSON.stringify(s) }));
   }
   return out;
 }
@@ -293,11 +294,11 @@ export async function usage() {
 export async function removeOwn(kind: 'git' | 'local', id: string) {
   const u = await usage();
   const lib = (await listOwn()).find((l) => l.kind === kind && l.id === id);
-  if (!lib) throw new UserError('Bibliothek nicht gefunden');
+  if (!lib) throw new UserError(tr('Library not found'));
   const label = specLabel(lib.spec);
   const users = u.filter((x) => x.lib === label || (kind === 'local' && (x.lib === `local: ${id}` || x.lib === `local: ${id.split('@')[0]}`))).flatMap((x) => x.devices);
   // Die mitgelieferte Version der Geräte-Bibliothek nie löschen (wird beim nächsten Build ohnehin neu angelegt)
-  if (kind === 'local' && id === `Sketchyard@${await bundledVersion()}`) throw new UserError('Die Geräte-Bibliothek der App (aktuelle Version) kann nicht gelöscht werden');
-  if (users.length) throw new UserError(`Wird noch verwendet von: ${users.join(', ')}`);
+  if (kind === 'local' && id === `Sketchyard@${await bundledVersion()}`) throw new UserError(tr('The app’s device library (current version) cannot be deleted'));
+  if (users.length) throw new UserError(tr('Still used by: {list}', { list: users.join(', ') }));
   await fsp.rm(lib.path, { recursive: true, force: true });
 }

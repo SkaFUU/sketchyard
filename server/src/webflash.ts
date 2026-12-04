@@ -7,6 +7,7 @@ import { jobs, type Ctx } from './jobs.js';
 import { uploadInfo } from './packages.js';
 import { installedOf, loadDevice, updateState } from './store.js';
 import { UserError } from './util.js';
+import { tr } from './i18n.js';
 
 /*
  * Flashen per USB im Browser (Web Serial): Der Server plant (welche Dateien wohin), prüft Schutz
@@ -55,8 +56,8 @@ export async function planWebFlash(device: string, fwId?: string): Promise<WebFl
   const def = await loadDevice(device);
   const list = await listFirmware(device);
   const fw = fwId ? list.find((f) => f.id === fwId) : list[0];
-  if (!fw) throw new UserError('Keine Firmware vorhanden – zuerst bauen');
-  if (fw.fqbn !== fqbnFull(def)) throw new UserError(`Firmware wurde mit anderen Board-Optionen gebaut (${fw.fqbn}). Bitte neu bauen.`);
+  if (!fw) throw new UserError(tr('No firmware available – build first'));
+  if (fw.fqbn !== fqbnFull(def)) throw new UserError(tr('Firmware was built with different board options ({built}). Please build again.', { built: fw.fqbn }));
   const dir = path.join(firmwareDir(device), fw.id);
   const size = async (f: string) => (await fsp.stat(path.join(dir, f))).size;
   const has = (f: string) => fw.files.includes(f);
@@ -66,10 +67,10 @@ export async function planWebFlash(device: string, fwId?: string): Promise<WebFl
 
   if (arch === 'esp32') {
     plan.kind = 'esp32';
-    if (!has('firmware.bootloader.bin') || !has('firmware.partitions.bin')) throw new UserError('Firmware ohne Bootloader/Partitionen – bitte neu bauen');
+    if (!has('firmware.bootloader.bin') || !has('firmware.partitions.bin')) throw new UserError(tr('Firmware without bootloader/partitions – please build again'));
     const parts = parsePartitions(await fsp.readFile(path.join(dir, 'firmware.partitions.bin')));
     const app = parts.find((p) => p.type === 0 && p.subtype === 0x00) ?? parts.find((p) => p.type === 0 && p.subtype === 0x10);
-    if (!app) throw new UserError('Partitionstabelle ohne App-Bereich');
+    if (!app) throw new UserError(tr('Partition table without app area'));
     const otadata = parts.find((p) => p.type === 1 && p.subtype === 0x00);
     // Bootloader-Adresse hängt vom Chip ab (ESP32/S2: 0x1000, neuere: 0x0) → legt der Browser nach Chip-Erkennung fest
     plan.files.push({ file: 'firmware.bootloader.bin', role: 'bootloader', size: await size('firmware.bootloader.bin') });
@@ -83,20 +84,20 @@ export async function planWebFlash(device: string, fwId?: string): Promise<WebFl
     plan.files.push({ file: 'firmware.bin', role: 'bin', offset: 0, size: await size('firmware.bin') });
   } else if (packager === 'rp2040') {
     plan.kind = 'uf2';
-    if (!has('firmware.uf2')) throw new UserError('Firmware ohne .uf2 – bitte neu bauen');
+    if (!has('firmware.uf2')) throw new UserError(tr('Firmware without .uf2 – please build again'));
     plan.files.push({ file: 'firmware.uf2', role: 'uf2', size: await size('firmware.uf2') });
   } else if (arch === 'avr' || arch === 'megaavr') {
     plan.kind = 'avr';
-    if (arch === 'megaavr') throw new UserError('megaAVR (Nano Every, Uno WiFi Rev2) wird im Browser noch nicht unterstützt – Download und Arduino-IDE nutzen');
+    if (arch === 'megaavr') throw new UserError(tr('megaAVR (Nano Every, Uno WiFi Rev2) is not supported in the browser yet – use the download and the Arduino IDE'));
     // ältere Builds haben nur die .hex → .bin nachträglich erzeugen
     if (!has('firmware.bin')) {
-      if (!has('firmware.hex')) throw new UserError('Firmware ohne .hex/.bin – bitte neu bauen');
+      if (!has('firmware.hex')) throw new UserError(tr('Firmware without .hex/.bin – please build again'));
       await fsp.writeFile(path.join(dir, 'firmware.bin'), hexToBin(await fsp.readFile(path.join(dir, 'firmware.hex'), 'utf8')));
     }
     plan.protocol = info.protocol === 'wiring' || info.protocol === 'stk500v2' ? 'stk500v2' : 'stk500v1';
     plan.baud = info.speed ?? 115200;
     plan.files.push({ file: 'firmware.bin', role: 'bin', offset: 0, size: await size('firmware.bin') });
-  } else throw new UserError(`Für ${def.board.fqbn} gibt es noch kein Flashen im Browser – Firmware herunterladen`);
+  } else throw new UserError(tr('There is no flashing in the browser for {fqbn} yet – download the firmware', { fqbn: def.board.fqbn }));
 
   // Gleiche Prüfungen wie beim OTA – beim USB-Flash als Hinweis (USB ist auch der Rettungsweg)
   plan.warnings = preFlashChecks(def, fw).filter((p) => !/anderen Board-Optionen/.test(p));
@@ -121,7 +122,7 @@ export const IDLE_MS = 2 * 60_000;
 const idle = (jobId: string) =>
   setTimeout(() => {
     const e = ext.get(jobId);
-    if (e) void endExt(jobId, e, { ok: false, error: 'Keine Rückmeldung vom Browser (Seite geschlossen oder neu geladen?)' });
+    if (e) void endExt(jobId, e, { ok: false, error: tr('No response from the browser (page closed or reloaded?)') });
   }, IDLE_MS);
 
 export async function startWebFlash(device: string, fwId: string | undefined, auth: FlashAuth) {
@@ -130,24 +131,24 @@ export async function startWebFlash(device: string, fwId: string | undefined, au
   const plan = await planWebFlash(device, fwId);
   // Hängender Browser-Flash desselben Geräts (Seite verlassen, Dialog offen gelassen) → der neue
   // Versuch gewinnt. Andere Flash-Arten (OTA, USB am Server) → ablehnen statt still einzureihen.
-  for (const [id, e] of ext) if (e.device === device) await endExt(id, e, { ok: false, error: 'abgebrochen – neuer Versuch gestartet' });
+  for (const [id, e] of ext) if (e.device === device) await endExt(id, e, { ok: false, error: tr('cancelled – new attempt started') });
   await new Promise((r) => setImmediate(r)); // Aufgabe als beendet markieren lassen
-  if (jobs.activeFor(device, 'flash').length) throw new UserError('Für dieses Gerät läuft gerade ein anderer Flash-Vorgang – erst abwarten');
+  if (jobs.activeFor(device, 'flash').length) throw new UserError(tr('Another flash process is running for this device – wait for it first'));
   let ready!: () => void;
   const started = new Promise<void>((r) => (ready = r));
   let gaveUp = false;
-  const job = jobs.start('flash', `USB-Flash im Browser ${device}`, { device, lock: [`flash:${device}`] }, (ctx) =>
+  const job = jobs.start('flash', tr('USB flash in the browser {device}', { device }), { device, lock: [`flash:${device}`] }, (ctx) =>
     new Promise((resolve, reject) => {
-      if (gaveUp) return reject(new Error('abgebrochen – Gerät war belegt'));
+      if (gaveUp) return reject(new Error(tr('cancelled – device was busy')));
       ext.set(ctx.job.id, { ctx, device, fw: plan.firmware, resolve, reject, timer: idle(ctx.job.id) });
-      ctx.log(`Firmware ${plan.firmware.id}${plan.firmware.version ? ` (Version ${plan.firmware.version})` : ''} – Flashen im Browser (${plan.kind})`);
+      ctx.log(tr('Firmware {id}{v} – flashing in the browser ({kind})', { id: plan.firmware.id, v: plan.firmware.version ? ` (${tr('version {v}', { v: plan.firmware.version })})` : '', kind: plan.kind }));
       ready();
     }),
   );
   await Promise.race([started, new Promise((r) => setTimeout(r, 5000))]);
   if (!ext.has(job.id)) {
     gaveUp = true; // falls die Aufgabe später doch startet: sofort beenden, nicht auf den Browser warten
-    throw new UserError('Für dieses Gerät läuft gerade ein anderer Flash-Vorgang – erst abwarten');
+    throw new UserError(tr('Another flash process is running for this device – wait for it first'));
   }
   return { job: job.id, plan };
 }
@@ -161,21 +162,21 @@ async function endExt(jobId: string, e: Ext, done: { ok: boolean; error?: string
       s.lastFlash = { id: e.fw.id, version: e.fw.version, at, ok: true };
       s.installed = { id: e.fw.id, version: e.fw.version, at };
     });
-    e.ctx.log('Flash erfolgreich');
+    e.ctx.log(tr('Flash successful'));
     e.resolve({ firmware: e.fw.id, via: 'browser' });
   } else {
     await updateState(e.device, (s) => {
       s.installed = installedOf(s);
       s.lastFlash = { id: e.fw.id, version: e.fw.version, at, ok: false };
     });
-    e.reject(new Error(done.error || 'Flash im Browser fehlgeschlagen'));
+    e.reject(new Error(done.error || tr('Flash in the browser failed')));
   }
 }
 
 /** Meldungen vom Browser: Logzeilen, Fortschritt, Ende. */
 export async function reportWebFlash(jobId: string, r: { log?: string[]; progress?: { done: number; total: number; text?: string }; done?: { ok: boolean; error?: string } }) {
   const e = ext.get(jobId);
-  if (!e) throw new UserError('Aufgabe nicht (mehr) aktiv');
+  if (!e) throw new UserError(tr('Job not active (any more)'));
   for (const l of (r.log ?? []).slice(0, 200)) e.ctx.log(String(l).slice(0, 500));
   if (r.progress) e.ctx.progress(r.progress.done, r.progress.total, r.progress.text);
   if (r.done) await endExt(jobId, e, r.done);

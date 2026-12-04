@@ -1,5 +1,6 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { tr } from './i18n.js';
 
 /*
  * Vorschau für den Import: welche Dateien gehören zum Sketch, und was steht im Code bzw. in
@@ -93,7 +94,7 @@ export function detectOta(texts: { file: string; text: string }[]) {
       for (const m of text.matchAll(/ArduinoOTA\.setPassword\(\s*("(?:[^"\\]|\\.)*"|\w+)\s*\)/g)) password.add(arg(m[1]), file);
       for (const m of text.matchAll(/ArduinoOTA\.setHostname\(\s*("(?:[^"\\]|\\.)*"|\w+)\s*\)/g)) hostname.add(arg(m[1]), file);
       for (const m of text.matchAll(/ArduinoOTA\.setPort\(\s*(\d+|\w+)\s*\)/g)) port.add(Number(/^\d+$/.test(m[1]) ? m[1] : consts.get(m[1])), file);
-      if (/ArduinoOTA\.setPasswordHash\(/.test(text)) notes.push(`${file}: OTA-Passwort nur als Hash hinterlegt – Passwort bitte eingeben`);
+      if (/ArduinoOTA\.setPasswordHash\(/.test(text)) notes.push(tr('{file}: OTA password only stored as a hash – please enter the password', { file }));
       // ArduinoOTA von JAndrassy: begin(ip, name, passwort, InternalStorage) → HTTP-Upload
       for (const m of text.matchAll(/ArduinoOTA\.begin\(([^;]*)\)\s*;/g)) {
         const args = splitArgs(m[1]);
@@ -130,9 +131,9 @@ export function detectOta(texts: { file: string; text: string }[]) {
   let hostField: OtaField<string> = hf;
   if (http) {
     // JAndrassy-ArduinoOTA beantwortet nur die Gerätesuche, nicht „name.local“ → IP nötig
-    if (!hf.sources.length) notes.push(`ArduinoOTA (JAndrassy, Upload über HTTP Port 65280): bitte die IP-Adresse eintragen (feste DHCP-Reservierung)${nf.value ? `, Name im Sketch: ${nf.value}` : ''}`);
+    if (!hf.sources.length) notes.push(tr('ArduinoOTA (JAndrassy, upload via HTTP port 65280): please enter the IP address (fixed DHCP reservation)') + (nf.value ? `, ${tr('name in the sketch: {n}', { n: nf.value })}` : ''));
   } else if (!hf.sources.length && nf.sources.length) hostField = { ...nf, value: nf.value ? `${nf.value}.local` : undefined };
-  else if (hf.sources.length && nf.value) notes.push(`Hostname im Sketch: ${nf.value}.local (alternativ zur Adresse aus dem Skript)`);
+  else if (hf.sources.length && nf.value) notes.push(tr('Host name in the sketch: {n}.local (alternative to the address from the script)', { n: nf.value }));
   return { host: hostField, port: port.field(), password: password.field(), method: http ? ('http' as const) : undefined, notes };
 }
 

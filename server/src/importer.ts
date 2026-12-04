@@ -8,6 +8,7 @@ import { importLocal } from './libraries.js';
 import { scanFolder, SKIP_DIRS, SKIP_FILES } from './import-scan.js';
 import { createDevice, getSettings, projectDir, saveSettings, Secret, setSecret, type DeviceDef, type LibSpec } from './store.js';
 import { checkName, ensureDir, exists, UserError } from './util.js';
+import { tr } from './i18n.js';
 
 export interface ImportOptions {
   name?: string;
@@ -19,9 +20,9 @@ export interface ImportOptions {
 
 async function sketchRoot(src: string) {
   const st = await fsp.stat(src).catch(() => null);
-  if (!st?.isDirectory()) throw new UserError(`Ordner „${src}“ nicht gefunden`);
+  if (!st?.isDirectory()) throw new UserError(tr('Folder “{path}” not found', { path: src }));
   const folder = path.basename(src);
-  if (!(await exists(path.join(src, `${folder}.ino`)))) throw new UserError(`Im Ordner fehlt ${folder}.ino – kein Arduino-Sketch?`);
+  if (!(await exists(path.join(src, `${folder}.ino`)))) throw new UserError(tr('The folder is missing {file} – not an Arduino sketch?', { file: `${folder}.ino` }));
   return folder;
 }
 
@@ -38,10 +39,10 @@ export async function previewImport(src: string) {
 export async function importProject(src: string, opts: ImportOptions = {}, ctx?: Ctx) {
   const folder = await sketchRoot(src);
   const exclude = new Set((opts.exclude ?? []).filter((e) => e !== `${folder}.ino`));
-  const name = checkName(opts.name ?? folder.replace(/[^A-Za-z0-9_-]/g, '_'), 'Projektname');
+  const name = checkName(opts.name ?? folder.replace(/[^A-Za-z0-9_-]/g, '_'), tr('Project name'));
   const dst = projectDir(name);
-  if (await exists(dst)) throw new UserError(`Projekt „${name}“ gibt es schon`);
-  ctx?.log(`Projekt kopieren: ${src} → ${name}`);
+  if (await exists(dst)) throw new UserError(tr('Project “{name}” already exists', { name }));
+  ctx?.log(tr('Copy project: {from} → {to}', { from: src, to: name }));
   await fsp.cp(src, dst, {
     recursive: true,
     filter: (s) => {
@@ -63,10 +64,10 @@ export async function importProject(src: string, opts: ImportOptions = {}, ctx?:
     try {
       device = await deviceFromSketchYaml(await fsp.readFile(sy, 'utf8'), name, notes, opts.ota ?? {}, ctx);
     } catch (e) {
-      notes.push(`sketch.yaml nicht übernommen: ${(e as Error).message}`);
+      notes.push(tr('sketch.yaml not taken over: {msg}', { msg: (e as Error).message }));
     }
-  } else notes.push('Keine sketch.yaml – Gerät bitte von Hand anlegen (Board wählen).');
-  if (exclude.size) notes.push(`Nicht übernommen: ${[...exclude].join(', ')}`);
+  } else notes.push(tr('No sketch.yaml – please add the device by hand (choose the board).'));
+  if (exclude.size) notes.push(tr('Not taken over: {list}', { list: [...exclude].join(', ') }));
   for (const n of notes) ctx?.log(n);
   return { project: name, device, notes };
 }
@@ -76,7 +77,7 @@ async function deviceFromSketchYaml(text: string, name: string, notes: string[],
   const y = YAML.parse(text) as { default_profile?: string; profiles?: Record<string, Prof> };
   const profName = y.default_profile ?? Object.keys(y.profiles ?? {})[0];
   const prof = profName ? y.profiles?.[profName] : undefined;
-  if (!prof?.fqbn) throw new Error('kein Profil mit fqbn');
+  if (!prof?.fqbn) throw new Error(tr('no profile with fqbn'));
   const parts = prof.fqbn.split(':');
   const fqbn = parts.slice(0, 3).join(':');
   const options: Record<string, string> = {};
@@ -86,14 +87,14 @@ async function deviceFromSketchYaml(text: string, name: string, notes: string[],
   }
   const plat = prof.platforms?.find((p) => p.platform.startsWith(parts.slice(0, 2).join(':')));
   const pm = plat && /^(\S+)\s+\(([^)]+)\)$/.exec(plat.platform.trim());
-  if (!pm) throw new Error('Core-Version im Profil fehlt');
+  if (!pm) throw new Error(tr('core version missing in the profile'));
   const core = `${pm[1]}@${pm[2]}`;
   if (plat?.platform_index_url) {
     const s = await getSettings();
     if (!s.indexUrls.includes(plat.platform_index_url)) {
       s.indexUrls.push(plat.platform_index_url);
       await saveSettings(s);
-      notes.push(`Paket-Index ergänzt: ${plat.platform_index_url}`);
+      notes.push(tr('Package index added: {url}', { url: plat.platform_index_url }));
     }
   }
   const libraries: LibSpec[] = [];
@@ -101,11 +102,11 @@ async function deviceFromSketchYaml(text: string, name: string, notes: string[],
     if (typeof l === 'string') {
       const m = /^(.+?)\s*\(([^)]+)\)$/.exec(l.trim());
       if (m) libraries.push(`${m[1]}@${m[2]}`);
-      else notes.push(`Bibliothek „${l}“ ohne Version – bitte Version festlegen`);
+      else notes.push(tr('Library “{name}” without version – please set a version', { name: l }));
     } else if (l?.dir) {
       const lib = await importLocal(path.resolve(l.dir), undefined, ctx);
       libraries.push({ local: lib.id });
-      notes.push(`Eigene Bibliothek übernommen: ${lib.id} (Kopie von ${l.dir})`);
+      notes.push(tr('Own library taken over: {id} (copy of {dir})', { id: lib.id, dir: l.dir }));
     }
   }
   const def: DeviceDef = {
@@ -121,17 +122,17 @@ async function deviceFromSketchYaml(text: string, name: string, notes: string[],
   if (ota.password) {
     // nie im Klartext in der Gerätedefinition: in secrets.yaml, Verweis per !secret
     const key = `${name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase()}_ota`;
-    await setSecret(key, ota.password, `OTA-Passwort ${name} (beim Import übernommen)`);
+    await setSecret(key, ota.password, `OTA password ${name} (taken over on import)`);
     def.ota!.password = new Secret(key);
-    notes.push(`OTA-Passwort in secrets.yaml als „${key}“ abgelegt`);
+    notes.push(tr('OTA password stored in secrets.yaml as “{key}”', { key }));
   }
-  await createDevice(def, ` Gerät ${name} – übernommen aus sketch.yaml (Profil ${profName})\n Passwörter als  !secret name  (secrets.yaml)`);
-  notes.push(`Gerät „${name}“ angelegt (Core ${core}).${def.ota!.host ? '' : ' OTA-Adresse noch eintragen.'}`);
+  await createDevice(def, ` Device ${name} – taken over from sketch.yaml (profile ${profName})\n Passwords as  !secret name  (secrets.yaml)`);
+  notes.push(tr('Device “{name}” created (core {core}).', { name, core }) + (def.ota!.host ? '' : ` ${tr('Still enter the OTA address.')}`));
   return name;
 }
 
 const uploadDir = (id: string) => {
-  if (!/^[0-9a-z]+$/.test(id)) throw new UserError('Ungültige Upload-Kennung');
+  if (!/^[0-9a-z]+$/.test(id)) throw new UserError(tr('Invalid upload ID'));
   return path.join(P.projects, `.upload-${id}`);
 };
 
@@ -149,7 +150,7 @@ export async function stageZip(buf: Buffer) {
   try {
     const zip = new AdmZip(buf);
     for (const e of zip.getEntries()) {
-      if (!path.resolve(tmp, e.entryName).startsWith(path.resolve(tmp) + path.sep)) throw new UserError('ZIP enthält ungültige Pfade');
+      if (!path.resolve(tmp, e.entryName).startsWith(path.resolve(tmp) + path.sep)) throw new UserError(tr('ZIP contains invalid paths'));
     }
     zip.extractAllTo(tmp, true);
     await zipRoot(tmp);
@@ -175,7 +176,7 @@ async function zipRoot(tmp: string): Promise<string> {
   if (root) return root;
   // ZIP ohne Sketch-Ordner: .ino direkt drin
   const inos = (await fsp.readdir(tmp)).filter((f) => f.endsWith('.ino'));
-  if (inos.length !== 1) throw new UserError('Kein Sketch im ZIP gefunden (Ordner mit gleichnamiger .ino)');
+  if (inos.length !== 1) throw new UserError(tr('No sketch found in the ZIP (folder with a .ino of the same name)'));
   const n = inos[0].slice(0, -4);
   const dir = path.join(tmp, '_', n);
   await ensureDir(dir);
@@ -185,13 +186,13 @@ async function zipRoot(tmp: string): Promise<string> {
 
 export async function previewZip(id: string) {
   const tmp = uploadDir(id);
-  if (!(await exists(tmp))) throw new UserError('Upload nicht mehr vorhanden – bitte erneut hochladen');
+  if (!(await exists(tmp))) throw new UserError(tr('Upload no longer there – please upload again'));
   return previewImport(await zipRoot(tmp));
 }
 
 export async function importZip(id: string, opts: ImportOptions, ctx?: Ctx) {
   const tmp = uploadDir(id);
-  if (!(await exists(tmp))) throw new UserError('Upload nicht mehr vorhanden – bitte erneut hochladen');
+  if (!(await exists(tmp))) throw new UserError(tr('Upload no longer there – please upload again'));
   try {
     return await importProject(await zipRoot(tmp), opts, ctx);
   } finally {

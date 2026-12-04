@@ -149,3 +149,22 @@ test('Gerätenamen mit Bindestrich ergeben gültige IDs', () => {
   const m = discoveryMessages('Garage-Tor 2', {}, 'ha');
   assert.ok(m.every((x) => /^ha\/\w+\/sketchyard_garage_tor_2\/\w+\/config$/.test(x.topic)));
 });
+
+test('Entitätsnamen der App folgen der Gerätesprache, unique_id bleibt gleich', async () => {
+  const { setBackgroundLang } = await import('../src/i18n.js');
+  const names = () => discoveryMessages('pumpe', { status: true, wifi: true }, 'ha', 'av').map((m) => (typeof m.payload === 'string' ? null : [m.payload.unique_id, m.payload.name]));
+  try {
+    setBackgroundLang('en');
+    const en = names();
+    setBackgroundLang('de');
+    const de = names();
+    assert.deepEqual(en.map((x) => x?.[0]), de.map((x) => x?.[0]), 'unique_id unabhängig von der Sprache');
+    const pick = (l: typeof en, id: string) => l.find((x) => x?.[0] === id)?.[1];
+    assert.equal(pick(en, 'sketchyard_pumpe_build'), 'Build');
+    assert.equal(pick(de, 'sketchyard_pumpe_build'), 'Bauen');
+    assert.equal(pick(en, 'sketchyard_pumpe_rssi'), 'WiFi signal');
+    assert.equal(pick(de, 'sketchyard_pumpe_rssi'), 'WLAN-Signal');
+  } finally {
+    setBackgroundLang('de');
+  }
+});

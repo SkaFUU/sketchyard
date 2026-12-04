@@ -14,6 +14,7 @@ import esp32 from './pins/esp32.json' with { type: 'json' };
 import esp32c3 from './pins/esp32c3.json' with { type: 'json' };
 import esp8266 from './pins/esp8266.json' with { type: 'json' };
 import { UserError } from './util.js';
+import { tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
 
 // ---------- Datenmodell ----------
@@ -114,33 +115,33 @@ const RESERVED = new Set(
 const RESERVED_RE = [/^A\d{1,2}$/, /^D\d{1,2}$/, /^T\d$/, /^B[01]{1,8}$/, /^(SY|SKETCHYARD|ARDUINO|PIN|ESP|GPIO|PICO|RP2040|RP2350|WIFI|ETH|MQTT|OTA)_/];
 
 export function checkIoName(n: string, defines: string[] = []): string | null {
-  if (!/^[A-Z][A-Z0-9_]{0,31}$/.test(n)) return 'Name: Großbuchstaben, Ziffern und _, beginnt mit Buchstaben (wie in der Symboltabelle), max. 32 Zeichen';
-  if (RESERVED.has(n) || RESERVED_RE.some((r) => r.test(n))) return `„${n}“ gibt es in Arduino schon – anderen Namen wählen`;
-  if (defines.includes(n)) return `„${n}“ ist schon ein Parameter (defines) des Geräts`;
+  if (!/^[A-Z][A-Z0-9_]{0,31}$/.test(n)) return tr('Name: capital letters, digits and _, starts with a letter (like in the symbol table), max. 32 characters');
+  if (RESERVED.has(n) || RESERVED_RE.some((r) => r.test(n))) return tr('“{name}” already exists in Arduino – choose another name', { name: n });
+  if (defines.includes(n)) return tr('“{name}” is already a parameter (defines) of the device', { name: n });
   return null;
 }
 
 /** Struktur prüfen (beim Speichern der Definition). Board-Wissen prüft checkIo(). */
 export function validateIo(list: unknown, defines: string[] = []) {
   if (list === undefined || list === null) return;
-  if (!Array.isArray(list)) throw new UserError('„io“ muss eine Liste sein (Pin-Tabelle)');
+  if (!Array.isArray(list)) throw new UserError(tr('“io” must be a list (pin table)'));
   const names = new Set<string>();
   for (const [i, raw] of list.entries()) {
     const it = raw as IoItem;
-    const where = `io Zeile ${i + 1}${it?.name ? ` (${it.name})` : ''}`;
-    if (!it || typeof it !== 'object') throw new UserError(`${where}: Eintrag fehlt`);
+    const where = tr('io row {n}', { n: i + 1 }) + (it?.name ? ` (${it.name})` : '');
+    if (!it || typeof it !== 'object') throw new UserError(`${where}: ${tr('entry missing')}`);
     const ne = checkIoName(String(it.name ?? ''), defines);
     if (ne) throw new UserError(`${where}: ${ne}`);
-    if (names.has(it.name)) throw new UserError(`${where}: Name doppelt`);
+    if (names.has(it.name)) throw new UserError(`${where}: ${tr('name twice')}`);
     names.add(it.name);
-    if (!Number.isInteger(it.pin) || it.pin < 0 || it.pin > 99) throw new UserError(`${where}: „pin“ muss die GPIO-Nummer sein`);
-    if (!IO_TYPES.includes(it.type)) throw new UserError(`${where}: „type“ ist eins von ${IO_TYPES.join(', ')}`);
+    if (!Number.isInteger(it.pin) || it.pin < 0 || it.pin > 99) throw new UserError(`${where}: ${tr('“pin” must be the GPIO number')}`);
+    if (!IO_TYPES.includes(it.type)) throw new UserError(`${where}: ${tr('“{key}” is one of {list}', { key: 'type', list: IO_TYPES.join(', ') })}`);
     const oneOf = (k: keyof IoItem, vals: string[]) => {
-      if (it[k] !== undefined && !vals.includes(String(it[k]))) throw new UserError(`${where}: „${k}“ ist eins von ${vals.join(', ')}`);
+      if (it[k] !== undefined && !vals.includes(String(it[k]))) throw new UserError(`${where}: ${tr('“{key}” is one of {list}', { key: k, list: vals.join(', ') })}`);
     };
     const num = (k: keyof IoItem, min: number, max: number) => {
       const v = it[k];
-      if (v !== undefined && (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max)) throw new UserError(`${where}: „${k}“ ${min}–${max}`);
+      if (v !== undefined && (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max)) throw new UserError(`${where}: ${tr('“{key}” {min}–{max}', { key: k, min, max })}`);
     };
     oneOf('pull', ['up', 'down', 'none']);
     oneOf('active', ['low', 'high']);
@@ -160,21 +161,21 @@ export function validateIo(list: unknown, defines: string[] = []) {
     num('save_min', 0, 1440);
     num('offset', -20, 20);
     num('index', 0, 15);
-    if (it.index !== undefined && !Number.isInteger(it.index)) throw new UserError(`${where}: „index“ ist eine ganze Zahl`);
-    if (it.rom !== undefined && (typeof it.rom !== 'string' || !/^[0-9A-Fa-f]{16}$/.test(it.rom))) throw new UserError(`${where}: „rom“ = 16 Hex-Zeichen (z. B. 28FF641E8316034A)`);
+    if (it.index !== undefined && !Number.isInteger(it.index)) throw new UserError(`${where}: ${tr('“index” is a whole number')}`);
+    if (it.rom !== undefined && (typeof it.rom !== 'string' || !/^[0-9A-Fa-f]{16}$/.test(it.rom))) throw new UserError(`${where}: ${tr('“rom” = 16 hex characters (e.g. 28FF641E8316034A)')}`);
     if (isI2c(it.type)) {
-      if (!Number.isInteger(it.pin2) || it.pin2! < 0 || it.pin2! > 99) throw new UserError(`${where}: I2C braucht „pin2“ (SCL)`);
-      if (it.pin2 === it.pin) throw new UserError(`${where}: SDA und SCL am selben Pin`);
+      if (!Number.isInteger(it.pin2) || it.pin2! < 0 || it.pin2! > 99) throw new UserError(`${where}: ${tr('I2C needs “pin2” (SCL)')}`);
+      if (it.pin2 === it.pin) throw new UserError(`${where}: ${tr('SDA and SCL on the same pin')}`);
       if (it.address !== undefined && !I2C_ADDR[it.type]!.includes(it.address))
-        throw new UserError(`${where}: „address“ ist ${I2C_ADDR[it.type]!.map((a) => `0x${a.toString(16)}`).join(' oder ')}`);
+        throw new UserError(`${where}: ${tr('“address” is {list}', { list: I2C_ADDR[it.type]!.map((a) => `0x${a.toString(16)}`).join(` ${tr('or')} `) })}`);
     }
-    if (it.keep !== undefined && typeof it.keep !== 'boolean') throw new UserError(`${where}: „keep“ ist true oder false`);
-    if (it.scale !== undefined && (!Array.isArray(it.scale) || it.scale.length !== 4 || it.scale.some((x) => typeof x !== 'number'))) throw new UserError(`${where}: „scale“ = [roh_min, roh_max, wert_min, wert_max]`);
-    if (it.ha !== undefined && typeof it.ha !== 'boolean') throw new UserError(`${where}: „ha“ ist true oder false`);
-    if (it.invert !== undefined && typeof it.invert !== 'boolean') throw new UserError(`${where}: „invert“ ist true oder false`);
+    if (it.keep !== undefined && typeof it.keep !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'keep' })}`);
+    if (it.scale !== undefined && (!Array.isArray(it.scale) || it.scale.length !== 4 || it.scale.some((x) => typeof x !== 'number'))) throw new UserError(`${where}: ${tr('“scale” = [raw_min, raw_max, value_min, value_max]')}`);
+    if (it.ha !== undefined && typeof it.ha !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'ha' })}`);
+    if (it.invert !== undefined && typeof it.invert !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'invert' })}`);
     for (const k of ['label', 'unit', 'device_class', 'icon'] as const) {
       const v = it[k];
-      if (v !== undefined && (typeof v !== 'string' || v.length > 64 || /["\\\n]/.test(v))) throw new UserError(`${where}: „${k}“ Text ohne " und \\, max. 64 Zeichen`);
+      if (v !== undefined && (typeof v !== 'string' || v.length > 64 || /["\\\n]/.test(v))) throw new UserError(`${where}: ${tr('“{key}” text without " and \\, max. 64 characters', { key: k })}`);
     }
   }
   const items = list as IoItem[];
@@ -183,7 +184,7 @@ export function validateIo(list: unknown, defines: string[] = []) {
   for (const it of items) {
     const ks = isSensor(it.type) ? sensorEntities(it).map((e) => e.key) : [haKey(it.name)];
     for (const k of ks) {
-      if (keys.has(k) && keys.get(k) !== it.name) throw new UserError(`io ${it.name}: HA-Schlüssel „${k}“ gibt es schon (${keys.get(k)}) – anderen Namen wählen`);
+      if (keys.has(k) && keys.get(k) !== it.name) throw new UserError(`io ${it.name}: ${tr('HA key “{key}” already exists ({other}) – choose another name', { key: k, other: keys.get(k) ?? '' })}`);
       keys.set(k, it.name);
     }
   }
@@ -191,13 +192,13 @@ export function validateIo(list: unknown, defines: string[] = []) {
   for (const it of items) {
     if (!it.interlock) continue;
     const p = items.find((x) => x.name === it.interlock);
-    if (!p) throw new UserError(`io ${it.name}: Verriegelung mit „${it.interlock}“ – den gibt es nicht`);
-    if (p === it) throw new UserError(`io ${it.name}: Verriegelung mit sich selbst`);
-    if (!isOut(it.type) || !isOut(p.type)) throw new UserError(`io ${it.name}: Verriegelung nur zwischen Ausgängen/Relais`);
-    if (p.interlock && p.interlock !== it.name) throw new UserError(`io ${it.name}: ${p.name} ist schon mit ${p.interlock} verriegelt`);
+    if (!p) throw new UserError(`io ${it.name}: ${tr('interlock with “{name}” – it does not exist', { name: it.interlock ?? '' })}`);
+    if (p === it) throw new UserError(`io ${it.name}: ${tr('interlock with itself')}`);
+    if (!isOut(it.type) || !isOut(p.type)) throw new UserError(`io ${it.name}: ${tr('interlock only between outputs/relays')}`);
+    if (p.interlock && p.interlock !== it.name) throw new UserError(`io ${it.name}: ${tr('{a} is already interlocked with {b}', { a: p.name, b: p.interlock })}`);
     const third = items.find((x) => x !== it && x !== p && x.interlock === p.name);
-    if (third) throw new UserError(`io ${p.name}: mit ${it.name} und ${third.name} verriegelt – nur Paare`);
-    if (it.start === 'on' && p.start === 'on') throw new UserError(`io ${it.name}/${p.name}: verriegelt, aber beide „Start an“`);
+    if (third) throw new UserError(`io ${p.name}: ${tr('interlocked with {a} and {b} – pairs only', { a: it.name, b: third.name })}`);
+    if (it.start === 'on' && p.start === 'on') throw new UserError(`io ${it.name}/${p.name}: ${tr('interlocked, but both “start on”')}`);
   }
 }
 
@@ -276,14 +277,15 @@ export function boardPins(chip: string, boardId: string): BoardPins | null {
       ...(p.adc ? { adc: p.adc } : {}),
       ...(p.adc2 ? { adc2: true } : {}),
       ...(p.bus ? { bus: p.bus } : {}),
-      ...(p.strap ? { strap: p.strap } : {}),
-      ...(p.warn || v?.warn?.[g] ? { warn: v?.warn?.[g] ?? p.warn } : {}),
-      ...(p.error || v?.error?.[g] ? { error: v?.error?.[g] ?? p.error } : {}),
-      ...(p.note ? { note: p.note } : {}),
-      ...(v?.onboard?.[g] ? { onboard: v.onboard[g] } : {}),
+      // Hinweise aus den Pin-Dateien (englisch) in der Sprache der Anfrage
+      ...(p.strap ? { strap: tr(p.strap) } : {}),
+      ...(p.warn || v?.warn?.[g] ? { warn: tr((v?.warn?.[g] ?? p.warn)!) } : {}),
+      ...(p.error || v?.error?.[g] ? { error: tr((v?.error?.[g] ?? p.error)!) } : {}),
+      ...(p.note ? { note: tr(p.note) } : {}),
+      ...(v?.onboard?.[g] ? { onboard: tr(v.onboard[g]) } : {}),
     };
   });
-  return { family: f.family, title: f.title, adcMax: f.adcMax, pins, pdWarn: f.pdWarn, adc2Warn: f.adc2Warn, source: f.source, spi: f.spi };
+  return { family: f.family, title: f.title, adcMax: f.adcMax, pins, pdWarn: f.pdWarn && tr(f.pdWarn), adc2Warn: f.adc2Warn && tr(f.adc2Warn), source: f.source, spi: f.spi };
 }
 
 // ---------- Prüfung gegen das Board ----------
@@ -337,7 +339,7 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
   const add = (row: number, level: IoIssue['level'], code: string, text: string) => out.push({ row, level, code, text });
   const b = ctx.board;
   if (!b) {
-    if (items.length) add(-1, 'error', 'board', 'Für dieses Board gibt es noch keine Pin-Daten – die Pin-Tabelle geht mit RP2040/RP2350, ESP32, ESP32-C3 und ESP8266');
+    if (items.length) add(-1, 'error', 'board', tr('There is no pin data for this board yet – the pin table works with RP2040/RP2350, ESP32, ESP32-C3 and ESP8266'));
     return out;
   }
   // Belegung je Pin. Teilen dürfen sich nur Zeilen desselben Busses: I2C mit gleichem SDA/SCL-Paar,
@@ -372,7 +374,7 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
   const pinOk = (i: number, gpio: number, role = ''): BoardPin | null => {
     const p = b.pins.find((x) => x.gpio === gpio);
     if (!p) {
-      add(i, 'error', 'nopin', `${role}GPIO${gpio} gibt es beim ${b.title} nicht`);
+      add(i, 'error', 'nopin', `${role}${tr('GPIO{n} does not exist on the {board}', { n: gpio, board: b.title })}`);
       return null;
     }
     if (p.error) {
@@ -382,19 +384,19 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     if (p.strap) add(i, 'warn', 'strap', `${role}${p.label}: ${p.strap}`);
     if (p.warn) add(i, 'warn', 'pinwarn', `${role}${p.label}: ${p.warn}`);
     const net = netPins.get(gpio);
-    if (net) add(i, 'error', 'network', `${role}${p.label}: vom Baustein Netzwerk belegt (${net})`);
-    else if (p.onboard) add(i, 'warn', 'onboard', `${role}${p.label}: auf dem Board fest verbunden (${p.onboard})`);
+    if (net) add(i, 'error', 'network', `${role}${p.label}: ${tr('used by the network block ({what})', { what: net })}`);
+    else if (p.onboard) add(i, 'warn', 'onboard', `${role}${p.label}: ${tr('fixed connection on the board ({what})', { what: p.onboard })}`);
     const bus = p.bus?.split(' ')[0];
-    if (bus && ctx.buses?.has(bus) && !(bus.startsWith('Wire') && isI2c(items[i].type))) add(i, 'warn', 'bus', `${role}${p.label}: der Code nutzt ${bus} – Standard-Pin ${p.bus}`);
+    if (bus && ctx.buses?.has(bus) && !(bus.startsWith('Wire') && isI2c(items[i].type))) add(i, 'warn', 'bus', `${role}${p.label}: ${tr('the code uses {bus} – default pin {pin}', { bus, pin: p.bus ?? '' })}`);
     const dbl = doubleAt(gpio);
-    if (dbl) add(i, 'error', 'double', `${role}${p.label} doppelt belegt (${dbl.join(', ')})`);
+    if (dbl) add(i, 'error', 'double', `${role}${p.label} ${tr('used twice ({list})', { list: dbl.join(', ') })}`);
     return p;
   };
   items.forEach((it, i) => {
     const t = it.type;
     if (isSensor(t)) {
       checkSensorPins(i, it);
-      if (it.ha && !ctx.ha) add(i, 'warn', 'noha', 'HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)');
+      if (it.ha && !ctx.ha) add(i, 'warn', 'noha', tr('HA checkbox: switch on the block “ha” for it (otherwise no entity)'));
       return;
     }
     const p = pinOk(i, it.pin);
@@ -407,21 +409,21 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
       return true;
     };
     if (t === 'analog') {
-      if (!p.adc) add(i, 'error', 'noadc', `${p.label} ist kein Analog-Pin – ${b.pins.filter((x) => x.adc && !x.error).map((x) => x.label).join(', ')}`);
-      else if (p.adc2) add(i, ctx.wifi ? 'error' : 'warn', 'adc2', `${p.label}: ${b.adc2Warn ?? 'ADC2 – mit WLAN nicht nutzbar'}`);
+      if (!p.adc) add(i, 'error', 'noadc', `${p.label} ${tr('is not an analog pin –')} ${b.pins.filter((x) => x.adc && !x.error).map((x) => x.label).join(', ')}`);
+      else if (p.adc2) add(i, ctx.wifi ? 'error' : 'warn', 'adc2', `${p.label}: ${b.adc2Warn ?? tr('ADC2 – not usable with WiFi')}`);
     } else if (OUTPUT_TYPES.includes(t)) {
-      need(t === 'pwm' ? 'pwm' : 'out', 'noout', t === 'pwm' ? 'kann kein PWM' : 'kann kein Ausgang sein');
+      need(t === 'pwm' ? 'pwm' : 'out', 'noout', t === 'pwm' ? tr('cannot do PWM') : tr('cannot be an output'));
     } else {
-      if (need('in', 'noin', 'kann kein Eingang sein')) {
+      if (need('in', 'noin', tr('cannot be an input'))) {
         const pull = it.pull ?? 'up';
-        if (pull === 'up') need('pu', 'nopu', 'hat keinen internen Pull-up – externen Widerstand und „Pull: keiner“ wählen');
+        if (pull === 'up') need('pu', 'nopu', tr('has no internal pull-up – use an external resistor and choose “Pull: none”'));
         if (pull === 'down') {
-          if (need('pd', 'nopd', 'hat keinen internen Pull-down – externen Widerstand und „Pull: keiner“ wählen') && b.pdWarn) add(i, 'warn', 'pd-erratum', `${p.label}: ${b.pdWarn}`);
+          if (need('pd', 'nopd', tr('has no internal pull-down – use an external resistor and choose “Pull: none”')) && b.pdWarn) add(i, 'warn', 'pd-erratum', `${p.label}: ${b.pdWarn}`);
         }
-        if (t === 'pulse') need('irq', 'noirq', 'kann keinen Interrupt – für Impulse einen anderen Pin nehmen');
+        if (t === 'pulse') need('irq', 'noirq', tr('cannot do interrupts – use another pin for pulses'));
       }
     }
-    if (it.ha && !ctx.ha) add(i, 'warn', 'noha', 'HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)');
+    if (it.ha && !ctx.ha) add(i, 'warn', 'noha', tr('HA checkbox: switch on the block “ha” for it (otherwise no entity)'));
     if (t === 'pwm') pwmFreqs.add(it.freq ?? 1000);
   });
 
@@ -432,8 +434,8 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     for (const [g, role] of pins) {
       const p = pinOk(i, g, role);
       if (!p) continue;
-      if (!p.caps.includes('in') || !p.caps.includes('out')) add(i, 'error', 'nobidir', `${role}${p.label}: kann nicht senden und empfangen – ${i2c ? 'I2C' : 'Sensor'} braucht einen Ein-/Ausgang${p.note ? ` (${p.note})` : ''}`);
-      else if (!p.caps.includes('pu')) add(i, 'error', 'nopu', `${role}${p.label}: geht für ${i2c ? 'I2C' : 'diesen Sensor'} nicht (kein Pull-up, kein Open-Drain)`);
+      if (!p.caps.includes('in') || !p.caps.includes('out')) add(i, 'error', 'nobidir', `${role}${p.label}: ${i2c ? tr('cannot send and receive – I2C needs an input/output') : tr('cannot send and receive – the sensor needs an input/output')}${p.note ? ` (${p.note})` : ''}`);
+      else if (!p.caps.includes('pu')) add(i, 'error', 'nopu', `${role}${p.label}: ${i2c ? tr('does not work for I2C (no pull-up, no open drain)') : tr('does not work for this sensor (no pull-up, no open drain)')}`);
     }
   }
 
@@ -446,10 +448,10 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     const a = it.address ?? I2C_ADDR[it.type]![0];
     const k = `${it.pin}/${it.pin2}@${a}`;
     const other = seenAddr.get(k);
-    if (other !== undefined) add(i, 'error', 'i2caddr', `I2C-Adresse 0x${a.toString(16)} am selben Bus schon von ${items[other].name} belegt – Adresse am Sensor umstellen (z. B. SDO/ADDR-Pin)`);
+    if (other !== undefined) add(i, 'error', 'i2caddr', tr('I2C address {addr} on the same bus already used by {name} – change the address on the sensor (e.g. SDO/ADDR pin)', { addr: `0x${a.toString(16)}`, name: items[other].name }));
     else seenAddr.set(k, i);
   });
-  if (i2c.wires.size && ctx.buses?.has('Wire')) add(-1, 'warn', 'wire', `Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (${[...i2c.wires.entries()].map(([w, p]) => `${w}: SDA ${p.sda}/SCL ${p.scl}`).join(', ')})`);
+  if (i2c.wires.size && ctx.buses?.has('Wire')) add(-1, 'warn', 'wire', tr('The code uses Wire – the pin table starts Wire with its pins ({list})', { list: [...i2c.wires.entries()].map(([w, p]) => `${w}: SDA ${p.sda}/SCL ${p.scl}`).join(', ') }));
   // DS18B20: Fühler am selben Pin brauchen verschiedene Nummern/Adressen
   const ow = new Map<string, number>();
   const owPins = new Set<number>();
@@ -458,12 +460,12 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     owPins.add(it.pin);
     const k = `${it.pin}:${it.rom ? it.rom.toUpperCase() : `#${it.index ?? 0}`}`;
     const other = ow.get(k);
-    if (other !== undefined) add(i, 'error', 'owdouble', `Gleicher Fühler wie ${items[other].name} (Pin ${it.pin}, ${it.rom ? `ROM ${it.rom}` : `Nummer ${it.index ?? 0}`}) – andere Nummer oder ROM-Adresse eintragen`);
+    if (other !== undefined) add(i, 'error', 'owdouble', tr('Same sensor as {name} (pin {pin}, {which}) – enter another number or ROM address', { name: items[other].name, pin: it.pin, which: it.rom ? `ROM ${it.rom}` : tr('number {n}', { n: it.index ?? 0 }) }));
     else ow.set(k, i);
   });
-  if (owPins.size > 4) add(-1, 'error', 'owpins', 'DS18B20 an höchstens 4 verschiedenen Pins – mehrere Fühler an einen Pin hängen');
+  if (owPins.size > 4) add(-1, 'error', 'owpins', tr('DS18B20 on at most 4 different pins – put several sensors on one pin'));
   if (pwmFreqs.size > 1 && (b.family === 'rp2040' || b.family === 'rp2350' || b.family === 'esp8266'))
-    add(-1, 'warn', 'pwmfreq', `${b.title}: eine PWM-Frequenz für alle Pins – es gilt ${[...pwmFreqs].pop()} Hz`);
+    add(-1, 'warn', 'pwmfreq', `${b.title}: ${tr('one PWM frequency for all pins – {hz} Hz applies', { hz: [...pwmFreqs].pop() ?? '' })}`);
   return out;
 }
 
@@ -484,7 +486,7 @@ export function i2cBuses(items: IoItem[], family: string) {
     if (family === 'rp2040' || family === 'rp2350') {
       const cs = (sda >> 1) & 1, cc = (scl >> 1) & 1;
       if (sda % 2 !== 0 || scl % 2 !== 1 || cs !== cc) {
-        errors.push({ row: i, text: `GP${sda}/GP${scl} sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)` });
+        errors.push({ row: i, text: tr('GP{sda}/GP{scl} are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)', { sda, scl }) });
         return;
       }
       w = cs ? 'Wire1' : 'Wire';
@@ -493,13 +495,13 @@ export function i2cBuses(items: IoItem[], family: string) {
       if (same) w = same[0];
       else if (wires.size < maxPairs) w = wires.size ? 'Wire1' : 'Wire';
       else {
-        errors.push({ row: i, text: `Nur ${maxPairs === 1 ? 'ein I2C-Bus' : 'zwei I2C-Busse'} möglich – alle I2C-Sensoren an dieselben SDA/SCL-Pins hängen` });
+        errors.push({ row: i, text: maxPairs === 1 ? tr('Only one I2C bus possible – put all I2C sensors on the same SDA/SCL pins') : tr('Only two I2C buses possible – put all I2C sensors on the same SDA/SCL pins') });
         return;
       }
     }
     const have = wires.get(w);
     if (have && (have.sda !== sda || have.scl !== scl)) {
-      errors.push({ row: i, text: `${w === 'Wire' ? 'I2C0' : 'I2C1'} läuft schon auf SDA ${have.sda}/SCL ${have.scl} – alle Sensoren an einem Controller teilen dieselben Pins` });
+      errors.push({ row: i, text: tr('{bus} already runs on SDA {sda}/SCL {scl} – all sensors on one controller share the same pins', { bus: w === 'Wire' ? 'I2C0' : 'I2C1', sda: have.sda, scl: have.scl }) });
       return;
     }
     wires.set(w, { sda, scl });
@@ -604,9 +606,9 @@ function ctorArgs(it: IoItem, wire?: string): string {
  */
 export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boolean; ha: boolean; boardTitle?: string; family?: string }): string {
   const L: string[] = [
-    '// Automatisch von Sketchyard erzeugt – nicht von Hand ändern.',
-    `// Pin-Tabelle (E/A) des Geräts ${def.name}${opts.boardTitle ? ` (${opts.boardTitle})` : ''}.`,
-    '// Im Code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   oder roh: digitalRead(NAME)',
+    '// Generated automatically by Sketchyard – do not edit by hand.',
+    `// Pin table (I/O) of device ${def.name}${opts.boardTitle ? ` (${opts.boardTitle})` : ''}.`,
+    '// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)',
     '// Ruhepegel setzt node.begin() ganz am Anfang (ohne Bausteine: io.begin() in setup(), io.loop() in loop()).',
     '#pragma once',
   ];

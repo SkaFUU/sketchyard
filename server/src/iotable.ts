@@ -5,6 +5,7 @@ import { boardChip, ensureCoreDefs } from './packages.js';
 import { projectDir, type DeviceDef } from './store.js';
 import { boardPins, checkIo, ioHeader, ioLibs, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
 import { exists, UserError } from './util.js';
+import { tr } from './i18n.js';
 import type { Ctx } from './jobs.js';
 
 /** Ab dieser Version hat die Geräte-Bibliothek die Pin-Tabelle (SketchyardIO.h). */
@@ -92,7 +93,7 @@ export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & 
 export async function ioIssues(def: DeviceDef, ctx?: Ctx): Promise<IoIssue[]> {
   const issues = checkIo(def.io ?? [], await ioContext(def, ctx));
   if ((def.io ?? []).length && blocksSupported(def.board.fqbn) && def.sketchyard && verLess(String(def.sketchyard.version ?? (await bundledVersion())), IO_MIN_LIB))
-    issues.push({ row: -1, level: 'error', code: 'libversion', text: `Die Pin-Tabelle braucht die Geräte-Bibliothek ab ${IO_MIN_LIB} – im Reiter Bausteine aktualisieren` });
+    issues.push({ row: -1, level: 'error', code: 'libversion', text: tr('The pin table needs the device library {v} or newer – update it in the tab Blocks', { v: IO_MIN_LIB }) });
   return issues;
 }
 
@@ -105,11 +106,11 @@ export async function ioForBuild(def: DeviceDef, ctx?: Ctx): Promise<{ header: s
   if (!items.length) return { header: '', needsLib: false };
   const issues = await ioIssues(def, ctx);
   const rowName = (r: number) => (r >= 0 ? `${items[r].name}: ` : '');
-  for (const w of issues.filter((i) => i.level === 'warn')) ctx?.log(`Pin-Tabelle – Hinweis: ${rowName(w.row)}${w.text}`);
+  for (const w of issues.filter((i) => i.level === 'warn')) ctx?.log(`${tr('Pin table – note:')} ${rowName(w.row)}${w.text}`);
   const errs = issues.filter((i) => i.level === 'error');
   if (errs.length) throw new UserError(`Pin-Tabelle: ${errs.map((e) => rowName(e.row) + e.text).join(' · ')}`);
   const withLib = blocksSupported(def.board.fqbn);
   const { board } = await devicePins(def);
-  ctx?.log(`Pin-Tabelle: ${items.length} Einträge (${board?.title ?? '?'})`);
+  ctx?.log(tr('Pin table: {n} entries ({board})', { n: items.length, board: board?.title ?? '?' }));
   return { header: ioHeader(def, items, { withLib, ha: !!def.sketchyard?.ha, boardTitle: board?.title, family: board?.family }), needsLib: withLib };
 }

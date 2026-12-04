@@ -38,7 +38,7 @@ function startMdns() {
   try {
     mdns = mdnsFactory();
   } catch (e) {
-    console.warn('mDNS nicht verfügbar:', (e as Error).message);
+    console.warn('mDNS not available:', (e as Error).message);
     return;
   }
   mdns.on('error', (e: Error) => console.warn('mDNS:', e.message));
@@ -124,7 +124,7 @@ export function startDiscovery() {
   const tick = async () => {
     query();
     await new Promise((r) => setTimeout(r, 2000));
-    await checkAll().catch((e) => console.warn('Statusprüfung:', e.message));
+    await checkAll().catch((e) => console.warn('Status check:', e.message));
   };
   void tick();
   timer = setInterval(tick, 30000);

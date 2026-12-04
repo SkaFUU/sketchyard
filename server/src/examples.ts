@@ -3,6 +3,7 @@ import path from 'node:path';
 import { BUNDLED_DIR } from './blocks.js';
 import type { IoItem } from './io.js';
 import { safeJoin, UserError } from './util.js';
+import { tr } from './i18n.js';
 
 /*
  * Beispiele der Geräte-Bibliothek (device-lib/Sketchyard/examples/<Id>/) als Projektvorlagen.
@@ -115,14 +116,14 @@ export async function listExamples(): Promise<ExampleMeta[]> {
 
 export async function getExample(id: string): Promise<ExampleMeta> {
   const m = ID_RE.test(id) ? await readMeta(id) : null;
-  if (!m) throw new UserError(`Beispiel „${id}“ gibt es nicht`);
+  if (!m) throw new UserError(tr('Example “{id}” does not exist', { id }));
   return m;
 }
 
 /** Inhalt einer Datei des Beispiels (Vorschau in der Galerie) */
 export async function exampleFile(id: string, rel: string): Promise<string> {
   const m = await getExample(id);
-  if (!m.files.includes(rel)) throw new UserError(`„${rel}“ gehört nicht zum Beispiel`);
+  if (!m.files.includes(rel)) throw new UserError(tr('“{file}” does not belong to the example', { file: rel }));
   return fsp.readFile(safeJoin(path.join(EX_DIR(), id), rel), 'utf8');
 }
 
@@ -130,10 +131,10 @@ export async function exampleFile(id: string, rel: string): Promise<string> {
 export function exampleBoardProblem(m: ExampleMeta, fqbn: string): string | null {
   const fam = boardFamily(fqbn);
   if (fam && m.boards.includes(fam) && m.only.length && !m.only.some((o) => fqbn === o || fqbn.startsWith(`${o}:`)))
-    return `Das Beispiel „${m.title}“ braucht ${m.only.join(' oder ')} – nicht dieses Board`;
+    return tr('The example “{title}” needs {list} – not this board', { title: m.title, list: m.only.join(` ${tr('or')} `) });
   if (fam && m.boards.includes(fam)) return null;
   const names: Record<string, string> = { esp32: 'ESP32', esp8266: 'ESP8266', rp2040: 'Pico (RP2040/RP2350)', avr: 'AVR (Uno, Nano, Mega)' };
-  return `Das Beispiel „${m.title}“ läuft auf ${m.boards.map((b) => names[b] ?? b).join(', ')} – nicht auf diesem Board`;
+  return tr('The example “{title}” runs on {list} – not on this board', { title: m.title, list: m.boards.map((b) => names[b] ?? b).join(', ') });
 }
 
 /** Dateien ins neue Projekt kopieren; die Hauptdatei heißt danach wie das Projekt. */

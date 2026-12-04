@@ -28,11 +28,14 @@ import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
 import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
+import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
-process.on('unhandledRejection', (e) => console.error('Hintergrundfehler:', store.redactSecrets(String((e as Error)?.stack ?? e))));
+process.on('unhandledRejection', (e) => console.error('Background error:', store.redactSecrets(String((e as Error)?.stack ?? e))));
 
 const app = Fastify({ logger: { level: process.env.SKETCHYARD_LOG || 'warn' }, bodyLimit: 20 * 1024 * 1024 });
+// Sprache je Anfrage (x-sy-lang der App) – gilt auch für Aufgaben, die die Anfrage startet
+app.addHook('onRequest', (req, _reply, done) => withLang(langOf(req.headers), done));
 
 /** Läuft als Home-Assistant-App? Dann nur über Ingress (HA-Anmeldung) erreichbar. */
 const IN_HA = !!process.env.SUPERVISOR_TOKEN;
@@ -42,7 +45,7 @@ if (IN_HA && process.env.SKETCHYARD_DIRECT_ACCESS !== '1') {
   app.addHook('onRequest', async (req, reply) => {
     const ip = req.socket.remoteAddress?.replace(/^::ffff:/, '');
     if (ip === INGRESS_PROXY || ip === '127.0.0.1' || ip === '::1') return;
-    reply.code(403).send({ error: 'Sketchyard ist nur über Home Assistant (Seitenleiste) erreichbar' });
+    reply.code(403).send({ error: tr('Sketchyard can only be reached through Home Assistant (sidebar)') });
   });
 }
 await app.register(multipart, { limits: { fileSize: 200 * 1024 * 1024 } });
@@ -86,7 +89,7 @@ app.get('/api/events', (_req, reply) => {
 
 app.get<{ Params: { id: string } }>('/api/jobs/:id/stream', (req, reply) => {
   const job = jobs.get(req.params.id);
-  if (!job) return reply.status(404).send({ error: 'Aufgabe nicht gefunden' });
+  if (!job) return reply.status(404).send({ error: tr('Job not found') });
   const s = sse(reply);
   s.send('backlog', job.log);
   s.send('job', jobs.summary(job));
@@ -103,7 +106,7 @@ app.get<{ Params: { id: string } }>('/api/jobs/:id/stream', (req, reply) => {
 app.get('/api/jobs', async () => jobs.jobs.map((j) => jobs.summary(j)));
 app.get<{ Params: { id: string } }>('/api/jobs/:id', async (req) => {
   const j = jobs.get(req.params.id);
-  if (!j) throw new UserError('Aufgabe nicht gefunden');
+  if (!j) throw new UserError(tr('Job not found'));
   return { ...jobs.summary(j), log: j.log };
 });
 
@@ -115,17 +118,17 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   const cur = await store.getSettings();
   if (req.body.indexUrls) {
     const urls = req.body.indexUrls.map((u) => u.trim()).filter(Boolean);
-    for (const u of urls) if (!/^https?:\/\//.test(u)) throw new UserError(`Keine gültige URL: ${u}`);
+    for (const u of urls) if (!/^https?:\/\//.test(u)) throw new UserError(tr('Not a valid URL: {url}', { url: u }));
     cur.indexUrls = urls;
   }
   if (req.body.mqtt !== undefined) {
     const m = req.body.mqtt;
-    if (m?.url && !/^mqtts?:\/\/[^\s/]+(:\d+)?\/?$/.test(m.url.trim())) throw new UserError('MQTT-Adresse bitte als mqtt://host:1883');
+    if (m?.url && !/^mqtts?:\/\/[^\s/]+(:\d+)?\/?$/.test(m.url.trim())) throw new UserError(tr('Please give the MQTT address as mqtt://host:1883'));
     cur.mqtt = m?.url ? { url: m.url.trim(), username: m.username?.trim() || undefined, passwordSecret: m.passwordSecret?.trim() || undefined } : undefined;
   }
   if (req.body.deviceMqtt !== undefined) {
     const m = req.body.deviceMqtt;
-    if (m?.host && !/^[\w.-]+$/.test(m.host.trim())) throw new UserError('Broker für Geräte: nur IP oder Name, z. B. 192.168.1.10');
+    if (m?.host && !/^[\w.-]+$/.test(m.host.trim())) throw new UserError(tr('Broker for devices: IP or name only, e.g. 192.168.1.10'));
     if (m?.port !== undefined && m.port !== null && (!Number.isInteger(Number(m.port)) || Number(m.port) < 1 || Number(m.port) > 65535)) throw new UserError('Port 1–65535');
     cur.deviceMqtt = m?.host
       ? { host: m.host.trim(), port: m.port ? Number(m.port) : undefined, username: m.username?.trim() || undefined, passwordSecret: m.passwordSecret?.trim() || undefined }
@@ -134,6 +137,9 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   if (req.body.mqttForce !== undefined) cur.mqttForce = !!req.body.mqttForce || undefined;
   if (req.body.deviceLang !== undefined) cur.deviceLang = req.body.deviceLang === 'de' ? 'de' : 'en';
   await store.saveSettings(cur);
+  setBackgroundLang(cur.deviceLang);
+  // Entitätsnamen der App folgen der Gerätesprache → Discovery neu senden
+  if (req.body.deviceLang !== undefined) void publishAll().catch(() => {});
   if (req.body.mqtt !== undefined || req.body.mqttForce !== undefined) await startMqtt();
   return { ok: true };
 });
@@ -150,7 +156,7 @@ app.get<{ Querystring: { secrets?: string; firmware?: FirmwareChoice } }>('/api/
 });
 app.post('/api/backup/preview', async (req) => {
   const file = await req.file();
-  if (!file) throw new UserError('Keine Datei');
+  if (!file) throw new UserError(tr('No file'));
   const r = await stageBackup(await file.toBuffer());
   return { ...r, items: r.items.map((i) => ({ ...i, choice: defaultChoice(i) })) };
 });
@@ -178,7 +184,7 @@ app.put<{ Body: { text: string } }>('/api/secrets', async (req) => {
   try {
     await store.writeSecretsText(req.body.text);
   } catch (e) {
-    throw new UserError(`YAML-Fehler: ${(e as Error).message}`);
+    throw new UserError(tr('YAML error: {msg}', { msg: (e as Error).message }));
   }
   return { ok: true };
 });
@@ -286,7 +292,7 @@ async function applyOta(doc: { setIn(p: unknown[], v: unknown): void; deleteIn(p
   } else if (o.passwordSecret !== undefined) {
     if (!o.passwordSecret) doc.deleteIn(['ota', 'password']);
     else {
-      if (!(o.passwordSecret in (await store.loadSecrets()))) throw new UserError(`„${o.passwordSecret}“ gibt es nicht in secrets.yaml`);
+      if (!(o.passwordSecret in (await store.loadSecrets()))) throw new UserError(tr('“{name}” does not exist in secrets.yaml', { name: o.passwordSecret }));
       doc.setIn(['ota', 'password'], new store.Secret(o.passwordSecret));
     }
   }
@@ -318,7 +324,7 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     if (example?.io?.length) {
       const { board } = await devicePins(def);
       const items = board ? exampleIo(example, board.family) : null;
-      if (!items) throw new UserError(`Das Beispiel „${example.title}“ hat keine Pins für dieses Board (${board?.title ?? 'keine Pin-Daten'})`);
+      if (!items) throw new UserError(tr('The example “{title}” has no pins for this board ({board})', { title: example.title, board: board?.title ?? tr('no pin data') }));
       validateIo(items, Object.keys(def.defines ?? {}));
       def.io = items;
       def.libraries = [...new Set([...(def.libraries ?? []), ...ioLibs(items)])];
@@ -327,7 +333,7 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     // Bausteine, die das Beispiel braucht (z. B. ha), gleich mit einschalten
     const extra = Object.fromEntries((example?.blocks ?? []).filter((k) => k === 'ha' || k === 'time').map((k) => [k, true]));
     if ((b.newProject || fromProject) && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...extra };
-    await store.createDevice(def, ` Gerät ${b.name}\n Passwörter als  !secret name  (secrets.yaml), z. B.  password: !secret ota_passwort`);
+    await store.createDevice(def, ` Device ${b.name}\n Passwords as  !secret name  (secrets.yaml), e.g.  password: !secret ota_password`);
     if (b.ota) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, b.ota!));
     void publishAll();
     return { ok: true };
@@ -349,7 +355,7 @@ app.patch<{ Params: { name: string }; Body: OtaBody }>('/api/devices/:name/ota',
 app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: string } }>('/api/devices/:name/protected', async (req) => {
   // Schutz aufheben ist selbst eine Schutz-Handlung → auch hier den Namen verlangen
   const def = await store.loadDevice(req.params.name);
-  if (def.protected && !req.body.protected && (req.body.confirm ?? '').trim() !== def.name) throw new UserError('Zum Aufheben des Schutzes den Gerätenamen eintippen');
+  if (def.protected && !req.body.protected && (req.body.confirm ?? '').trim() !== def.name) throw new UserError(tr('Type the device name to remove the protection'));
   await store.patchDevice(req.params.name, (doc) => {
     if (req.body.protected) doc.setIn(['protected'], true);
     else doc.deleteIn(['protected']);
@@ -373,12 +379,12 @@ app.put<{
     await store.patchDevice(req.params.name, (doc) => void doc.deleteIn(['sketchyard']));
     return { ok: true };
   }
-  if (!blocksSupported(def.board.fqbn)) throw new UserError('Bausteine gibt es für RP2040/RP2350 (arduino-pico), ESP32 und ESP8266');
+  if (!blocksSupported(def.board.fqbn)) throw new UserError(tr('Blocks exist for RP2040/RP2350 (arduino-pico), ESP32 and ESP8266'));
   const cur = def.sketchyard ?? (await defaultBlocks(def));
   const secrets = await store.loadSecrets();
   const ref = (r: SecretRef, what: string) => {
     if (!r?.secret) return undefined;
-    if (!(r.secret in secrets)) throw new UserError(`${what}: „${r.secret}“ gibt es nicht in secrets.yaml`);
+    if (!(r.secret in secrets)) throw new UserError(`${what}: ${tr('“{name}” does not exist in secrets.yaml', { name: r.secret })}`);
     return new store.Secret(r.secret);
   };
   const next: store.Blocks = { version: b.version ?? cur.version ?? (await bundledVersion()) };
@@ -394,18 +400,18 @@ app.put<{
       const tx = b.network ? b.network.tx_power : n.tx_power;
       if (tx !== undefined && tx !== null) {
         const p = Number(tx);
-        if (!Number.isFinite(p) || p < 2 || p > 20.5) throw new UserError('Sendeleistung in dBm zwischen 2 und 20,5');
+        if (!Number.isFinite(p) || p < 2 || p > 20.5) throw new UserError(tr('Transmit power in dBm between 2 and 20.5'));
         next.network.tx_power = p;
       }
       // Hotspot (WLAN-Notfall): aus dem Formular (null = aus), sonst bisheriger Wert
       const hs = b.network ? b.network.hotspot : n.hotspot;
       if (hs) {
         const after = Number(hs.after_min ?? 3);
-        if (!Number.isFinite(after) || after < 1 || after > 60) throw new UserError('Hotspot nach 1 bis 60 Minuten ohne WLAN');
+        if (!Number.isFinite(after) || after < 1 || after > 60) throw new UserError(tr('Hotspot after 1 to 60 minutes without WiFi'));
         const pw = b.network ? ref(hs.password as SecretRef, 'Hotspot-Passwort') : (hs.password as store.Secret | undefined);
-        if (!pw) throw new UserError('Der Hotspot braucht ein Passwort aus secrets.yaml (z. B. ap_password, mindestens 8 Zeichen)');
+        if (!pw) throw new UserError(tr('The hotspot needs a password from secrets.yaml (e.g. ap_password, at least 8 characters)'));
         const len = String(secrets[pw.name] ?? '').length;
-        if (len < 8 || len > 63) throw new UserError(`Hotspot-Passwort „${pw.name}“ muss 8 bis 63 Zeichen haben`);
+        if (len < 8 || len > 63) throw new UserError(tr('Hotspot password “{name}” must have 8 to 63 characters', { name: pw.name }));
         next.network.hotspot = { after_min: after, password: pw };
       }
       if (b.network ? b.network.improv : n.improv) next.network.improv = true;
@@ -421,7 +427,7 @@ app.put<{
   if (logs) next.logs = logs as store.Blocks['logs'];
   const ha = pick('ha');
   if (ha) {
-    if (typeof ha === 'object' && ha.device_id && !/^[A-Za-z0-9_-]+$/.test(ha.device_id)) throw new UserError('Kennung des HA-Geräts: nur Buchstaben, Ziffern, _ und -');
+    if (typeof ha === 'object' && ha.device_id && !/^[A-Za-z0-9_-]+$/.test(ha.device_id)) throw new UserError(tr('HA device ID: only letters, digits, _ and -'));
     next.ha = typeof ha === 'object' && (ha.device_id || ha.prefix) ? { ...(ha.device_id ? { device_id: ha.device_id } : {}), ...(ha.prefix ? { prefix: ha.prefix } : {}) } : true;
   }
   const time = b.time === undefined ? cur.time : b.time;
@@ -432,8 +438,8 @@ app.put<{
     const num = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : Number(v));
     const lat = num(t.lat);
     const lon = num(t.lon);
-    if ((lat === undefined) !== (lon === undefined)) throw new UserError('Sonnenzeiten: Breite UND Länge angeben (oder beide leer)');
-    if (lat !== undefined && (!(lat >= -90 && lat <= 90) || !(lon! >= -180 && lon! <= 180))) throw new UserError('Koordinaten ungültig (Breite −90…90, Länge −180…180)');
+    if ((lat === undefined) !== (lon === undefined)) throw new UserError(tr('Sun times: give latitude AND longitude (or leave both empty)'));
+    if (lat !== undefined && (!(lat >= -90 && lat <= 90) || !(lon! >= -180 && lon! <= 180))) throw new UserError(tr('Invalid coordinates (latitude −90…90, longitude −180…180)'));
     const o: Exclude<store.Blocks['time'], boolean | undefined> = {
       ...(t.tz ? { tz: t.tz } : {}),
       ...(ntp.length ? { ntp } : {}),
@@ -460,10 +466,10 @@ app.put<{ Params: { name: string }; Body: { defines: { key: string; value?: stri
   const seen = new Set<string>();
   const secrets = await store.loadSecrets();
   for (const d of list) {
-    if (!/^[A-Za-z_]\w*$/.test(d.key)) throw new UserError(`Ungültiger Name „${d.key}“ (Buchstaben, Ziffern, _)`);
-    if (seen.has(d.key)) throw new UserError(`„${d.key}“ doppelt`);
+    if (!/^[A-Za-z_]\w*$/.test(d.key)) throw new UserError(tr('Invalid name “{name}” (letters, digits, _)', { name: d.key }));
+    if (seen.has(d.key)) throw new UserError(tr('“{name}” twice', { name: d.key }));
     seen.add(d.key);
-    if (d.secret !== undefined && !(d.secret in secrets)) throw new UserError(`„${d.secret}“ gibt es nicht in secrets.yaml`);
+    if (d.secret !== undefined && !(d.secret in secrets)) throw new UserError(tr('“{name}” does not exist in secrets.yaml', { name: d.secret }));
   }
   await store.patchDevice(req.params.name, (doc) => {
     if (!list.length) doc.deleteIn(['defines']);
@@ -503,7 +509,7 @@ app.put<{ Params: { name: string }; Body: { io: IoItem[] } }>('/api/devices/:nam
 
 app.delete<{ Params: { name: string }; Body: { confirm?: string } }>('/api/devices/:name', async (req) => {
   const def = await store.loadDevice(req.params.name).catch(() => null);
-  if (def?.protected && (req.body?.confirm ?? '').trim() !== def.name) throw new UserError('Geschütztes Gerät: zum Löschen den Gerätenamen eintippen');
+  if (def?.protected && (req.body?.confirm ?? '').trim() !== def.name) throw new UserError(tr('Protected device: type the device name to delete it'));
   await store.deleteDevice(req.params.name);
   void publishAll();
   return { ok: true };
@@ -572,7 +578,7 @@ app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string
 });
 
 app.post<{ Params: { name: string }; Body: { port: string; firmware?: string; confirm?: string } }>('/api/devices/:name/usb-flash', async (req) => {
-  if (!req.body?.port) throw new UserError('Schnittstelle fehlt');
+  if (!req.body?.port) throw new UserError(tr('Port missing'));
   const auth = { source: 'ui' as const, confirm: req.body?.confirm };
   await assertFlashAllowed(req.params.name, auth);
   return { job: startUsbFlash(req.params.name, req.body.port, req.body.firmware, auth).id };
@@ -600,10 +606,10 @@ app.delete<{ Params: { name: string } }>('/api/devices/:name/logs', async (req) 
 app.post<{ Params: { name: string }; Body: { cmd: 'restart' | 'normal' | 'safe' | 'state' | 'wifi_forget'; confirm?: string } }>('/api/devices/:name/command', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const cmd = req.body.cmd;
-  if (!['restart', 'normal', 'safe', 'state', 'wifi_forget'].includes(cmd)) throw new UserError('Unbekannter Befehl');
-  if (!def.sketchyard?.status) throw new UserError('Befehle brauchen den Baustein status');
+  if (!['restart', 'normal', 'safe', 'state', 'wifi_forget'].includes(cmd)) throw new UserError(tr('Unknown command'));
+  if (!def.sketchyard?.status) throw new UserError(tr('Commands need the block status'));
   // Neustart setzt auch Ausgänge neu → bei geschützten Geräten wie beim Flashen den Namen verlangen
-  if (cmd !== 'state' && def.protected && (req.body.confirm ?? '').trim() !== def.name) throw new UserError(`„${def.name}“ ist geschützt – zum Neustarten den Gerätenamen eintippen`);
+  if (cmd !== 'state' && def.protected && (req.body.confirm ?? '').trim() !== def.name) throw new UserError(tr('“{name}” is protected – type the device name to restart it', { name: def.name }));
   await sendDeviceCommand(def.name, cmd);
   return { ok: true };
 });
@@ -648,9 +654,9 @@ app.post<{ Body: { name: string; template?: ProjectTemplate; example?: string } 
 });
 app.delete<{ Params: { p: string }; Body: { confirm?: string } }>('/api/projects/:p', async (req) => {
   const p = req.params.p;
-  if ((req.body?.confirm ?? '').trim() !== p) throw new UserError('Zum Löschen des Projekts den Projektnamen eintippen');
+  if ((req.body?.confirm ?? '').trim() !== p) throw new UserError(tr('Type the project name to delete the project'));
   const users = (await store.listDevices()).map((d) => d.def).filter((d) => d?.project === p).map((d) => d!.name);
-  if (users.length) throw new UserError(`Projekt „${p}“ wird noch von ${users.join(', ')} genutzt`);
+  if (users.length) throw new UserError(tr('Project “{name}” is still used by {list}', { name: p, list: users.join(', ') }));
   await fs.promises.rm(store.projectDir(p), { recursive: true, force: true });
   return { ok: true };
 });
@@ -670,17 +676,17 @@ app.post<{ Params: { p: string }; Body: { path: string } }>('/api/projects/:p/di
 app.post<{ Body: { path: string } }>('/api/projects/import/preview', async (req) => previewImport(cleanPath(req.body.path)));
 app.post('/api/projects/import-zip/preview', async (req) => {
   const file = await req.file();
-  if (!file) throw new UserError('Keine Datei');
+  if (!file) throw new UserError(tr('No file'));
   const upload = await stageZip(await file.toBuffer());
   return { upload, ...(await previewZip(upload)) };
 });
 app.post<{ Body: ImportOptions & { path?: string; upload?: string } }>('/api/projects/import', async (req) => {
   const { path: p, upload, ...opts } = req.body;
-  if (!p && !upload) throw new UserError('Ordner oder Upload fehlt');
+  if (!p && !upload) throw new UserError(tr('Folder or upload missing'));
   const title = upload ? 'Import (ZIP)' : `Import ${path.basename(cleanPath(p!))}`;
   const job = jobs.start('import', title, {}, (ctx) => (upload ? importZip(upload, opts, ctx) : importProject(cleanPath(p!), opts, ctx)));
   const done = await jobs.wait(job);
-  if (done.state === 'failed') throw new UserError(done.error ?? 'Import fehlgeschlagen');
+  if (done.state === 'failed') throw new UserError(done.error ?? tr('Import failed'));
   return done.result;
 });
 app.get<{ Params: { p: string } }>('/api/projects/:p/files', async (req) => store.projectFiles(req.params.p));
@@ -698,9 +704,9 @@ app.delete<{ Params: { p: string }; Querystring: { path: string } }>('/api/proje
 
 app.get('/api/cores', async () => pk.listCores());
 app.post('/api/cores/refresh', async () => {
-  const job = jobs.start('index', 'Paket-Indizes aktualisieren', { dedupe: true }, async (ctx) => {
+  const job = jobs.start('index', tr('Update package indexes'), { dedupe: true }, async (ctx) => {
     const c = await pk.loadIndexes(true, ctx);
-    ctx.log(`${c.platforms.length} Core-Versionen${c.errors.length ? `, ${c.errors.length} Fehler` : ''}`);
+    ctx.log(tr('{n} core versions', { n: c.platforms.length }) + (c.errors.length ? `, ${tr('{n} errors', { n: c.errors.length })}` : ''));
   });
   return { job: job.id };
 });
@@ -715,7 +721,7 @@ app.get<{ Params: { core: string } }>('/api/cores/:core/boards', async (req) => 
 app.post<{ Params: { core: string } }>('/api/cores/:core/defs', async (req) => {
   const core = req.params.core;
   await pk.findPlatform(core);
-  const job = jobs.start('core', `Core ${core} laden`, { dedupe: true }, (ctx) => pk.ensureCoreDefs(core, ctx));
+  const job = jobs.start('core', tr('Load core {core}', { core }), { dedupe: true }, (ctx) => pk.ensureCoreDefs(core, ctx));
   return { job: job.id };
 });
 app.get('/api/toolchain', async () => pk.toolchainOverview());
@@ -743,7 +749,7 @@ app.post<{ Body: { url: string; ref?: string } }>('/api/libraries/git', async (r
 app.post<{ Body: { path: string } }>('/api/libraries/local', async (req) => libs.importLocal(req.body.path));
 app.post('/api/libraries/zip', async (req) => {
   const file = await req.file();
-  if (!file) throw new UserError('Keine Datei');
+  if (!file) throw new UserError(tr('No file'));
   return libs.importZip(await file.toBuffer());
 });
 app.delete<{ Params: { kind: 'git' | 'local'; id: string } }>('/api/libraries/own/:kind/:id', async (req) => {
@@ -758,11 +764,11 @@ const webDist = path.resolve(here, '..', '..', 'web', 'dist');
 if (fs.existsSync(webDist)) {
   await app.register(fastifyStatic, { root: webDist, prefix: '/' });
   app.setNotFoundHandler((req, reply) => {
-    if (req.url.startsWith('/api/') || req.url.startsWith('/pkgindex/')) return reply.status(404).send({ error: 'Nicht gefunden' });
+    if (req.url.startsWith('/api/') || req.url.startsWith('/pkgindex/')) return reply.status(404).send({ error: tr('Not found') });
     return reply.sendFile('index.html');
   });
 } else {
-  app.get('/', async () => ({ hint: 'Oberfläche noch nicht gebaut: npm run build -w web' }));
+  app.get('/', async () => ({ hint: 'UI not built yet: npm run build -w web' }));
 }
 
 // ---------- Start ----------
@@ -770,13 +776,14 @@ if (fs.existsSync(webDist)) {
 for (const d of [P.projects, P.devices, P.libraries, P.firmware, P.builds, P.indexes]) await ensureDir(d);
 jobs.persistTo(path.join(DATA, 'jobs.json'));
 await app.listen({ port: PORT, host: HOST });
-console.log(`Sketchyard ${APP_VERSION} läuft auf http://localhost:${PORT}  (Daten: ${DATA})`);
+console.log(`Sketchyard ${APP_VERSION} running on http://localhost:${PORT}  (data: ${DATA})`);
+setBackgroundLang((await store.getSettings()).deviceLang);
 
 // Im Hintergrund: arduino-cli bereitstellen, Indizes laden, Gerätesuche starten
-jobs.start('setup', 'Start: arduino-cli und Paket-Indizes', { lock: ['cli'], dedupe: true }, async (ctx) => {
+jobs.start('setup', tr('Start: arduino-cli and package indexes'), { lock: ['cli'], dedupe: true }, async (ctx) => {
   await ensureCli(ctx);
   const c = await pk.loadIndexes(false, ctx);
-  ctx.log(`${c.platforms.length} Core-Versionen bekannt`);
+  ctx.log(tr('{n} core versions known', { n: c.platforms.length }));
 });
 startDiscovery();
 void startMqtt();

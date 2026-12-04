@@ -11,6 +11,7 @@ import { resolveLibs } from './libraries.js';
 import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
 import { getState, installedOf, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
+import { tr } from './i18n.js';
 
 export interface Diagnostic {
   file: string;
@@ -89,14 +90,14 @@ function cString(v: string) {
 
 export function configHeader(def: DeviceDef, defines: Record<string, unknown>, withIo = false): string {
   const lines = [
-    '// Automatisch von Sketchyard erzeugt – nicht von Hand ändern.',
-    '// Werte stammen aus der Gerätedefinition (defines:).',
+    '// Generated automatically by Sketchyard – do not edit by hand.',
+    '// Values come from the device definition (defines:).',
     '#pragma once',
     '#define SKETCHYARD 1',
     `#define SKETCHYARD_DEVICE ${cString(def.name)}`,
   ];
   for (const [k, v] of Object.entries(defines)) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) throw new UserError(`define „${k}“ ist kein gültiger C-Name`);
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) throw new UserError(tr('define “{name}” is not a valid C name', { name: k }));
     const val = typeof v === 'string' ? cString(v) : typeof v === 'boolean' ? (v ? '1' : '0') : v === null || v === undefined ? '' : String(v);
     lines.push(`#define ${k} ${val}`);
   }
@@ -108,7 +109,7 @@ export function configHeader(def: DeviceDef, defines: Record<string, unknown>, w
 export function profileYaml(def: DeviceDef, libs: { line: string }[]): string {
   const { packager, arch, version } = parseCore(def.board.core);
   const out = [
-    '# Automatisch von Sketchyard erzeugt',
+    '# Generated automatically by Sketchyard',
     'profiles:',
     '  sketchyard:',
     `    fqbn: ${fqbnFull(def)}`,
@@ -127,7 +128,7 @@ export function profileYaml(def: DeviceDef, libs: { line: string }[]): string {
 /** Gerät für den Build vorbereiten: Projekt spiegeln, sketch.yaml und sketchyard_config.h erzeugen. */
 export async function stage(def: DeviceDef, ctx?: Ctx) {
   const src = projectDir(def.project);
-  if (!(await exists(path.join(src, `${def.project}.ino`)))) throw new UserError(`Projekt „${def.project}“ hat keine ${def.project}.ino`);
+  if (!(await exists(path.join(src, `${def.project}.ino`)))) throw new UserError(tr('Project “{name}” has no {file}', { name: def.project, file: `${def.project}.ino` }));
   const sketch = path.join(stageRoot(def.name), 'sketch', def.project);
   const generated = new Set(['sketch.yaml', 'sketchyard_config.h', 'sketchyard_io.h']);
   await mirror(src, sketch, generated);
@@ -146,13 +147,13 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   if (hasBlocks(def)) {
     const id = await ensureLibrary(String(def.sketchyard!.version ?? (await bundledVersion())));
     libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
-    ctx?.log(`Bausteine: ${['network', 'ota', 'status', 'logs', 'ha'].filter((k) => def.sketchyard![k as 'ota']).join(', ')} (Bibliothek ${id})`);
+    ctx?.log(tr('Blocks: {list} (library {id})', { list: ['network', 'ota', 'status', 'logs', 'ha'].filter((k) => def.sketchyard![k as 'ota']).join(', '), id }));
   } else if (io.needsLib) {
     // Pin-Tabelle ohne Bausteine: Bibliothek nur für io.* (kein Netzwerk, kein OTA-Fenster)
     const id = await ensureLibrary(String(def.sketchyard?.version ?? (await bundledVersion())));
     libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
     extra.SY_OTA = 0;
-    ctx?.log(`Pin-Tabelle ohne Bausteine: io.begin() in setup() und io.loop() in loop() aufrufen (Bibliothek ${id})`);
+    ctx?.log(tr('Pin table without blocks: call io.begin() in setup() and io.loop() in loop() (library {id})', { id }));
   } else if (!(def.libraries ?? []).some((l) => typeof l === 'object' && 'local' in l && /^Sketchyard@/.test(l.local))) {
     // Ohne Bausteine, aber der Code bindet Teile der Geräte-Bibliothek ein (SketchyardHA.h auf dem
     // Mega, SketchyardPLC.h …) → Bibliothek in der mitgelieferten Version dazu
@@ -162,14 +163,14 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
       const id = await ensureLibrary(String(def.sketchyard?.version ?? (await bundledVersion())));
       libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
       extra.SY_OTA = 0;
-      ctx?.log(`Geräte-Bibliothek ohne Bausteine (${inc[1]}): ${id}`);
+      ctx?.log(tr('Device library without blocks ({inc}): {id}', { inc: inc[1], id }));
     }
   }
   // Sensoren der Pin-Tabelle: fehlende Bibliotheken (Definition von Hand geändert) für diesen Build dazu
   const ioMiss = missingIoLibs(def);
   if (ioMiss.length) {
     libDef = { ...libDef, libraries: [...(libDef.libraries ?? []), ...ioMiss] };
-    ctx?.log(`Pin-Tabelle: Sensor-Bibliotheken ergänzt (nur für diesen Build, beim Speichern der Tabelle werden sie eingetragen): ${ioMiss.join(', ')}`);
+    ctx?.log(tr('Pin table: sensor libraries added (only for this build, they are entered when the table is saved): {list}', { list: ioMiss.join(', ') }));
   }
   const libs = await resolveLibs(libDef, ctx);
   // Kennung der Firmware: Reset-fester RAM (Zähler, Safe-Mode-Merker) gilt nur für dieselbe Firmware –
@@ -188,14 +189,14 @@ export function startBuild(device: string): Job {
   return jobs.start('build', `Build ${device}`, { device, lock: ['cli'] }, async (ctx) => {
     const def = await loadDevice(device);
     const bad = knownBadFor(def.board.core);
-    if (bad) ctx.log(`WARNUNG: ${def.board.core} ist als problematisch bekannt – ${bad}`);
-    ctx.log(`Gerät ${def.name}: Projekt ${def.project}, ${fqbnFull(def)} (Core ${def.board.core})`);
+    if (bad) ctx.log(tr('WARNING: {core} is known to be problematic – {why}', { core: def.board.core, why: bad }));
+    ctx.log(tr('Device {name}: project {project}, {fqbn} (core {core})', { name: def.name, project: def.project, fqbn: fqbnFull(def), core: def.board.core }));
     if (def.board.fqbn.startsWith('rp2040:') && /_0$/.test(def.board.options?.flash ?? ''))
-      ctx.log('WARNUNG: Flash-Option ohne Dateisystem – mit dieser Firmware kann das Gerät danach kein OTA mehr. Flashen wird gesperrt.');
+      ctx.log(tr('WARNING: flash option without file system – with this firmware the device can no longer do OTA afterwards. Flashing is blocked.'));
     await ensureCoreDefs(def.board.core, ctx);
     await prepareToolset(def, ctx);
     const { sketch, buildPath, libs } = await stage(def, ctx);
-    if (libs.length) ctx.log(`Bibliotheken: ${libs.map((l) => l.label).join(', ')}`);
+    if (libs.length) ctx.log(tr('Libraries: {list}', { list: libs.map((l) => l.label).join(', ') }));
     const diags: Diagnostic[] = [];
     let flashBytes: number | undefined;
     let flashMax: number | undefined;
@@ -245,19 +246,20 @@ export function startBuild(device: string): Job {
     const secs = ((Date.now() - t0) / 1000).toFixed(1);
     if (r.code !== 0) {
       const out = r.out + r.err;
-      if (out.includes('{runtime.tools.')) ctx.log('HINWEIS: Ein Werkzeug fehlt. In der Gerätedefinition „board: all_tools: true“ setzen und neu bauen.');
+      if (out.includes('{runtime.tools.')) ctx.log(tr('NOTE: a tool is missing. Set “board: all_tools: true” in the device definition and build again.'));
       // Code nutzt io.*, das Gerät hat aber keine Pin-Tabelle → verständlicher als der Compiler-Fehler
       const noIo = !def.io?.length && diags.some((d) => d.severity === 'error' && /'io' (was not declared|has not been declared)/.test(d.message));
-      const hint = noIo ? ' – der Code nutzt io.… (Pin-Tabelle), dieses Gerät hat aber keine. Im Reiter „E/A“ die Pins eintragen (Namen wie im Code)' : '';
-      if (noIo) ctx.log(`HINWEIS: D${hint.slice(4)}`);
+      const hint = noIo ? ` – ${tr('the code uses io.… (pin table), but this device has none. Enter the pins in the tab “I/O” (names as in the code)')}` : '';
+      if (noIo) { const h = hint.slice(3); ctx.log(`${tr('NOTE:')} ${h[0].toUpperCase()}${h.slice(1)}`); }
       await updateState(device, (s) => (s.lastBuild = { id: '', at: Date.now(), ok: false, version: String(def.defines?.FW_VERSION ?? '') || undefined }));
-      const err = new Error(`Build fehlgeschlagen nach ${secs} s${diags.filter((d) => d.severity === 'error').length ? ` (${diags.filter((d) => d.severity === 'error').length} Fehler)` : ''}${hint}`);
+      const nErr = diags.filter((d) => d.severity === 'error').length;
+      const err = new Error(tr('Build failed after {s} s', { s: secs }) + (nErr ? ` (${tr('{n} errors', { n: nErr })})` : '') + hint);
       ctx.job.result = { diags };
       throw Object.assign(err, { diags });
     }
-    ctx.log(`Fertig in ${secs} s`);
+    ctx.log(tr('Done in {s} s', { s: secs }));
     const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes });
-    ctx.log(`Firmware ${meta.id} gespeichert${meta.version ? ` (Version ${meta.version})` : ''}: ${meta.files.join(', ')}`);
+    ctx.log((meta.version ? tr('Firmware {id} saved (version {v}): {files}', { id: meta.id, v: meta.version, files: meta.files.join(', ') }) : tr('Firmware {id} saved: {files}', { id: meta.id, files: meta.files.join(', ') })));
     await updateState(device, (s) => (s.lastBuild = { id: meta.id, at: Date.now(), ok: true, version: meta.version }));
     return { diags, firmware: meta };
   });
@@ -284,7 +286,7 @@ async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashByte
       files.push(extra.replace(base, 'firmware'));
     }
   }
-  if (!files.includes('firmware.bin') && !files.includes('firmware.hex')) throw new Error('Build lieferte keine .bin/.hex');
+  if (!files.includes('firmware.bin') && !files.includes('firmware.hex')) throw new Error(tr('The build delivered no .bin/.hex'));
   // AVR liefert nur .hex – für OTA (ArduinoOTA/JAndrassy) wird die .bin gebraucht
   if (!files.includes('firmware.bin')) {
     await fsp.writeFile(path.join(dir, 'firmware.bin'), hexToBin(await fsp.readFile(path.join(dir, 'firmware.hex'), 'utf8')));

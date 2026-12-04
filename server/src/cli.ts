@@ -5,6 +5,7 @@ import AdmZip from 'adm-zip';
 import { ARDUINO, CLI_VERSION, P } from './config.js';
 import type { Ctx } from './jobs.js';
 import { download, ensureDir, exists, run, singleflight, writeIfChanged, type RunOptions } from './util.js';
+import { tr } from './i18n.js';
 
 /**
  * Eigene Kopie von arduino-cli (GPL-3.0 – wird nur als Programm aufgerufen, nie eingebunden)
@@ -22,7 +23,7 @@ function cliAsset(): string {
     if (arch === 'arm') return `arduino-cli_${CLI_VERSION}_Linux_ARMv7.tar.gz`;
   }
   if (process.platform === 'darwin') return `arduino-cli_${CLI_VERSION}_macOS_${arch === 'arm64' ? 'ARM64' : '64bit'}.tar.gz`;
-  throw new Error(`Keine arduino-cli für ${process.platform}/${arch}`);
+  throw new Error(tr('No arduino-cli for {p}', { p: `${process.platform}/${arch}` }));
 }
 
 export function ensureCli(ctx?: Ctx): Promise<string> {
@@ -32,7 +33,7 @@ export function ensureCli(ctx?: Ctx): Promise<string> {
     if (await exists(p)) return p;
     const asset = cliAsset();
     const archive = path.join(P.bin, asset);
-    ctx?.log(`arduino-cli ${CLI_VERSION} wird geladen …`);
+    ctx?.log(tr('Loading arduino-cli {v} …', { v: CLI_VERSION }));
     await download(`https://downloads.arduino.cc/arduino-cli/${asset}`, archive, {
       onProgress: (d, t) => ctx?.progress(d, t, 'arduino-cli'),
     });
@@ -40,11 +41,11 @@ export function ensureCli(ctx?: Ctx): Promise<string> {
       new AdmZip(archive).extractEntryTo(exe, P.bin, false, true);
     } else {
       const r = await run('tar', ['-xzf', archive, '-C', P.bin, exe]);
-      if (r.code !== 0) throw new Error(`arduino-cli entpacken fehlgeschlagen: ${r.err}`);
+      if (r.code !== 0) throw new Error(tr('Unpacking arduino-cli failed: {err}', { err: r.err }));
       await fsp.chmod(p, 0o755);
     }
     await fsp.rm(archive, { force: true });
-    ctx?.log('arduino-cli bereit');
+    ctx?.log(tr('arduino-cli ready'));
     return p;
   });
 }
@@ -55,7 +56,7 @@ async function writeConfig() {
   await writeIfChanged(
     ARDUINO.config,
     [
-      '# Automatisch von Sketchyard erzeugt',
+      '# Generated automatically by Sketchyard',
       'directories:',
       `  data: ${fwd(ARDUINO.data)}`,
       `  user: ${fwd(ARDUINO.user)}`,

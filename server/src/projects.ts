@@ -3,6 +3,7 @@ import path from 'node:path';
 import { copyExample, getExample, type ExampleMeta } from './examples.js';
 import { projectDir, readProjectFile } from './store.js';
 import { ensureDir, exists, safeJoin, UserError, writeFileAtomic } from './util.js';
+import { tr } from './i18n.js';
 
 /*
  * Projektvorlage und „Neues Modul“. Grundsatz: Hilfen sind Angebote – die App ändert Code nur auf
@@ -15,11 +16,11 @@ export type ProjectTemplate = 'modules' | 'empty' | 'ha-demo';
 /** Hauptdatei. Mit Bibliothek: Netzwerk, OTA, Status, Logs kommen aus den Bausteinen (node). */
 const ino = (name: string, withLib: boolean) =>
   withLib
-    ? `// ${name} – Hauptprogramm
-// Hier nur Module einbinden, in setup() starten und in loop() aufrufen.
-// Die eigentliche Arbeit steckt in den Modulen unter src/ (je Funktionseinheit ein Modul,
-// wie ein FB in der SPS). loop() darf nie warten – Zeiten über millis().
-// Netzwerk, OTA, Status und Logs: Reiter „Bausteine“ (Geräte-Bibliothek Sketchyard).
+    ? `// ${name} – main program
+// Only include modules here, start them in setup() and call them in loop().
+// The real work lives in the modules under src/ (one module per functional unit,
+// like a function block in a PLC). loop() must never wait – use millis() for timing.
+// Network, OTA, status and logs: tab “Blocks” (Sketchyard device library).
 #include "sketchyard_config.h"
 #include <Sketchyard.h>
 #include "src/config.h"
@@ -29,21 +30,21 @@ Sketchyard node;
 Blinker blinker(LED_PIN, BLINK_MS);
 
 void setup() {
-  node.begin();  // Netzwerk, OTA-Fenster, Safe-Mode – danach der eigene Code
+  node.begin();  // network, OTA window, safe mode – then your own code
   blinker.begin();
-  node.log(SyLevel::Info, "${name} %s gestartet", FW_VERSION);
+  node.log(SyLevel::Info, "${name} %s started", FW_VERSION);
 }
 
 void loop() {
-  node.loop();  // zuerst: Netzwerk, OTA, Status, Watchdog
+  node.loop();  // first: network, OTA, status, watchdog
   blinker.update();
 }
 `
-    : `// ${name} – Hauptprogramm
-// Hier nur Module einbinden, in setup() starten und in loop() aufrufen.
-// Die eigentliche Arbeit steckt in den Modulen unter src/ (je Funktionseinheit ein Modul,
-// wie ein FB in der SPS). loop() darf nie warten – Zeiten über millis().
-// Dieses Board hat keine Sketchyard-Bausteine: Netzwerk/OTA bei Bedarf selbst ergänzen.
+    : `// ${name} – main program
+// Only include modules here, start them in setup() and call them in loop().
+// The real work lives in the modules under src/ (one module per functional unit,
+// like a function block in a PLC). loop() must never wait – use millis() for timing.
+// This board has no Sketchyard blocks: add network/OTA yourself if needed.
 #include "src/config.h"
 #include "src/blinker.h"
 
@@ -60,9 +61,9 @@ void loop() {
 `;
 
 const CONFIG_H = `#pragma once
-// Pins, Konstanten und Startwerte an einer Stelle (wie eine Symboltabelle).
-// Werte je Gerät kommen aus der Gerätedefinition (Parameter → sketchyard_config.h, wird beim
-// Bauen erzeugt). Was dort fehlt, bekommt hier einen Standardwert.
+// Pins, constants and start values in one place (like a symbol table).
+// Per-device values come from the device definition (parameters → sketchyard_config.h,
+// generated when building). Anything missing there gets a default value here.
 #include <Arduino.h>
 #if __has_include("../sketchyard_config.h")
 #include "../sketchyard_config.h"
@@ -72,7 +73,7 @@ const CONFIG_H = `#pragma once
 #define FW_VERSION "0.0.0"
 #endif
 
-// LED für das Beispielmodul
+// LED for the example module
 #ifndef LED_PIN
 #ifdef LED_BUILTIN
 #define LED_PIN LED_BUILTIN
@@ -86,14 +87,14 @@ const CONFIG_H = `#pragma once
 `;
 
 const moduleH = (cls: string, withPin: boolean) => `#pragma once
-// ${cls}: eine Funktionseinheit mit eigener Schnittstelle (wie ein FB).
-// Daten gehören zum Modul (Member statt globaler Variablen).
+// ${cls}: a functional unit with its own interface (like a function block).
+// Data belongs to the module (members instead of global variables).
 #include "config.h"
 
 class ${cls} {
 public:
-${withPin ? `  ${cls}(uint8_t pin, unsigned long intervalMs);\n` : ''}  void begin();   // einmal in setup()
-  void update();  // in jedem loop()-Durchlauf, blockiert nie
+${withPin ? `  ${cls}(uint8_t pin, unsigned long intervalMs);\n` : ''}  void begin();   // once in setup()
+  void update();  // in every loop() pass, never blocks
 
 private:
 ${withPin ? '  uint8_t pin_;\n  unsigned long interval_;\n  bool state_ = false;\n' : ''}  unsigned long last_ = 0;
@@ -111,7 +112,7 @@ void ${cls}::begin() {
 }
 
 void ${cls}::update() {
-  // Zeit über millis() statt delay() – wie ein TON-Baustein, der Zyklus läuft weiter
+  // timing via millis() instead of delay() – like a TON timer, the cycle keeps running
   if (millis() - last_ < interval_) return;
   last_ = millis();
   state_ = !state_;
@@ -121,11 +122,11 @@ void ${cls}::update() {
     : `#include "${file}.h"
 
 void ${cls}::begin() {
-  // Pins und Startwerte setzen
+  // set pins and start values
 }
 
 void ${cls}::update() {
-  // Nie warten: Zeiten über millis(), z. B. alle 1000 ms
+  // never wait: timing via millis(), e.g. every 1000 ms
   if (millis() - last_ < 1000) return;
   last_ = millis();
   // ...
@@ -136,10 +137,10 @@ void ${cls}::update() {
  *  example: Beispiel der Bibliothek als Vorlage (template wird dann ignoriert). */
 export async function createProjectFrom(name: string, template: ProjectTemplate, withLib = true, example?: ExampleMeta) {
   const dir = projectDir(name);
-  if (await exists(dir)) throw new UserError(`Projekt „${name}“ gibt es schon`);
+  if (await exists(dir)) throw new UserError(tr('Project “{name}” already exists', { name }));
   if (template === 'ha-demo' && !example) example = await getExample('AllesDemo');
   if (example && !withLib && !example.boards.includes('avr'))
-    throw new UserError(`„${example.title}“ braucht die Geräte-Bibliothek (RP2040/RP2350, ESP32, ESP8266)`);
+    throw new UserError(tr('“{title}” needs the device library (RP2040/RP2350, ESP32, ESP8266)', { title: example.title }));
   await ensureDir(dir);
   if (example) {
     await copyExample(example, dir, name);
@@ -168,13 +169,13 @@ const pascal = (s: string) => s.replace(/(^|[_-])([a-z0-9])/gi, (_m, _p, c: stri
 /** Unterschied berechnen, ohne etwas zu schreiben. */
 export async function moduleChange(project: string, rawName: string): Promise<ModuleChange> {
   const name = rawName.trim();
-  if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(name)) throw new UserError('Modulname: Buchstaben, Ziffern und _, beginnt mit Buchstaben (z. B. pumpe)');
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(name)) throw new UserError(tr('Module name: letters, digits and _, starts with a letter (e.g. pump)'));
   const file = name.toLowerCase();
   const cls = pascal(name);
   const obj = cls.charAt(0).toLowerCase() + cls.slice(1);
-  if (cls === obj) throw new UserError('Modulname ungültig');
+  if (cls === obj) throw new UserError(tr('Invalid module name'));
   const root = projectDir(project);
-  for (const f of [`src/${file}.h`, `src/${file}.cpp`]) if (await exists(safeJoin(root, f))) throw new UserError(`${f} gibt es schon`);
+  for (const f of [`src/${file}.h`, `src/${file}.cpp`]) if (await exists(safeJoin(root, f))) throw new UserError(tr('{name} already exists', { name: f }));
   const hasConfig = await exists(path.join(root, 'src', 'config.h'));
   const h = moduleH(cls, false).replace('#include "config.h"', hasConfig ? '#include "config.h"' : '#include <Arduino.h>');
   const files = [
@@ -212,7 +213,7 @@ export async function moduleChange(project: string, rawName: string): Promise<Mo
   ] as const) {
     const m = new RegExp(`void\\s+${fn}\\s*\\(\\s*(?:void)?\\s*\\)\\s*\\{`).exec(after);
     if (!m) {
-      notes.push(`${fn}() nicht gefunden – „${call}“ bitte selbst eintragen`);
+      notes.push(tr('{fn}() not found – please add “{call}” yourself', { fn, call }));
       continue;
     }
     let depth = 0;
@@ -222,7 +223,7 @@ export async function moduleChange(project: string, rawName: string): Promise<Mo
       else if (after[i] === '}' && --depth === 0) break;
     }
     if (depth !== 0) {
-      notes.push(`Ende von ${fn}() nicht gefunden – „${call}“ bitte selbst eintragen`);
+      notes.push(tr('End of {fn}() not found – please add “{call}” yourself', { fn, call }));
       continue;
     }
     // vor der schließenden Klammer, eigene Zeile
@@ -236,7 +237,7 @@ export async function moduleChange(project: string, rawName: string): Promise<Mo
 
 export async function applyModule(project: string, name: string, expectBefore: string) {
   const c = await moduleChange(project, name);
-  if (c.ino.before !== expectBefore) throw new UserError(`${c.ino.path} wurde inzwischen geändert – bitte Vorschau neu öffnen`);
+  if (c.ino.before !== expectBefore) throw new UserError(tr('{file} was changed in the meantime – please open the preview again', { file: c.ino.path }));
   const root = projectDir(project);
   await ensureDir(path.join(root, 'src'));
   for (const f of c.files) await writeFileAtomic(safeJoin(root, f.path), f.content);
@@ -248,17 +249,17 @@ export async function applyModule(project: string, name: string, expectBefore: s
 
 export async function renamePath(project: string, from: string, to: string) {
   const root = projectDir(project);
-  if (from === `${project}.ino`) throw new UserError('Die Hauptdatei heißt immer wie das Projekt');
+  if (from === `${project}.ino`) throw new UserError(tr('The main file always has the project’s name'));
   const a = safeJoin(root, from);
   const b = safeJoin(root, to);
-  if (!to || to.endsWith('/')) throw new UserError('Neuer Name fehlt');
-  if (!(await exists(a))) throw new UserError(`„${from}“ gibt es nicht`);
-  if (await exists(b)) throw new UserError(`„${to}“ gibt es schon`);
+  if (!to || to.endsWith('/')) throw new UserError(tr('New name missing'));
+  if (!(await exists(a))) throw new UserError(tr('“{name}” does not exist', { name: from }));
+  if (await exists(b)) throw new UserError(tr('“{name}” already exists', { name: to }));
   await ensureDir(path.dirname(b));
   await fsp.rename(a, b);
 }
 
 export async function makeDir(project: string, rel: string) {
-  if (!rel.trim()) throw new UserError('Ordnername fehlt');
+  if (!rel.trim()) throw new UserError(tr('Folder name missing'));
   await ensureDir(safeJoin(projectDir(project), rel));
 }

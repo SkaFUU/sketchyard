@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { P } from './config.js';
 import { getSettings, loadSecrets, Secret, type Blocks, type DeviceDef } from './store.js';
 import { ensureDir, exists, UserError } from './util.js';
+import { tr } from './i18n.js';
 import { posixTz } from './tz.js';
 
 /*
@@ -73,7 +74,7 @@ export async function ensureLibrary(version: string): Promise<string> {
     return libId(version);
   }
   if (await exists(dst)) return libId(version);
-  throw new UserError(`Geräte-Bibliothek Sketchyard ${version} ist nicht vorhanden (diese App bringt ${bv} mit) – im Reiter Bausteine auf ${bv} aktualisieren`);
+  throw new UserError(tr('Device library Sketchyard {v} is not available (this app brings {bv}) – update to {bv} in the tab Blocks', { v: version, bv }));
 }
 
 const WIFI_BOARD = (fqbn: string) => /^esp(8266|32):/.test(fqbn) || /^rp2040:rp2040:rpipico2?w$/.test(fqbn);
@@ -97,11 +98,11 @@ export const blocksSupported = (fqbn: string) => /^(rp2040:rp2040|esp32:esp32|es
 export async function blockDefines(def: DeviceDef): Promise<Record<string, unknown>> {
   const b = def.sketchyard;
   if (!b || !hasBlocks(def)) return {};
-  if (!blocksSupported(def.board.fqbn)) throw new UserError('Bausteine gibt es für RP2040/RP2350 (arduino-pico), ESP32 und ESP8266');
+  if (!blocksSupported(def.board.fqbn)) throw new UserError(tr('Blocks exist for RP2040/RP2350 (arduino-pico), ESP32 and ESP8266'));
   const secrets = await loadSecrets();
   const val = (v: unknown, what: string) => {
     if (v instanceof Secret) {
-      if (!(v.name in secrets)) throw new UserError(`${what}: Secret „${v.name}“ fehlt in secrets.yaml`);
+      if (!(v.name in secrets)) throw new UserError(`${what}: ${tr('Secret “{name}” missing in secrets.yaml', { name: v.name })}`);
       return String(secrets[v.name]);
     }
     return v === undefined || v === null ? undefined : String(v);
@@ -112,13 +113,13 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
     out.SY_NETWORK = n.type === 'wifi' ? 1 : 2;
     if (n.type === 'wifi') {
       const ssid = val(n.ssid, 'WLAN-Name');
-      if (!ssid) throw new UserError('Baustein Netzwerk (WLAN): WLAN-Name fehlt');
+      if (!ssid) throw new UserError(tr('Network block (WiFi): WiFi name missing'));
       out.SY_WIFI_SSID = ssid;
       out.SY_WIFI_PASSWORD = val(n.password, 'WLAN-Passwort') ?? '';
       // Sendeleistung begrenzen (dBm): hilft bei Boards mit schlecht angepasster Antenne (ESP32-C3 SuperMini)
       if (n.tx_power !== undefined && n.tx_power !== null) {
         const p = Number(n.tx_power);
-        if (!Number.isFinite(p) || p < 2 || p > 20.5) throw new UserError('Baustein Netzwerk: tx_power in dBm zwischen 2 und 20,5 (z. B. 8.5)');
+        if (!Number.isFinite(p) || p < 2 || p > 20.5) throw new UserError(tr('Network block: tx_power in dBm between 2 and 20.5 (e.g. 8.5)'));
         out.SY_WIFI_TX_QDBM = Math.round(p * 4);
       }
       // Improv-Serial: WLAN über USB einrichten (z. B. gleich nach dem Flashen im Browser)
@@ -126,12 +127,12 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
       // WLAN-Notfall: Hotspot „<gerät>-setup“ nach N min ohne WLAN – immer mit Passwort (nie offen)
       if (n.hotspot) {
         const after = Number(n.hotspot.after_min ?? 3);
-        if (!Number.isFinite(after) || after < 1 || after > 60) throw new UserError('Baustein Netzwerk: Hotspot nach 1 bis 60 Minuten ohne WLAN');
+        if (!Number.isFinite(after) || after < 1 || after > 60) throw new UserError(tr('Network block: hotspot after 1 to 60 minutes without WiFi'));
         if (n.hotspot.password !== undefined && !(n.hotspot.password instanceof Secret))
-          throw new UserError('Baustein Netzwerk: Hotspot-Passwort bitte als !secret (z. B. !secret ap_password), nicht als Klartext in der Gerätedatei');
+          throw new UserError(tr('Network block: please give the hotspot password as !secret (e.g. !secret ap_password), not as plain text in the device file'));
         const pw = val(n.hotspot.password, 'Hotspot-Passwort');
-        if (!pw) throw new UserError('Baustein Netzwerk: Der Hotspot braucht ein Passwort (Secret ap_password, mindestens 8 Zeichen) – ein offener Hotspot ist nicht vorgesehen');
-        if (pw.length < 8 || pw.length > 63) throw new UserError('Baustein Netzwerk: Hotspot-Passwort muss 8 bis 63 Zeichen haben');
+        if (!pw) throw new UserError(tr('Network block: the hotspot needs a password (secret ap_password, at least 8 characters) – an open hotspot is not intended'));
+        if (pw.length < 8 || pw.length > 63) throw new UserError(tr('Network block: hotspot password must have 8 to 63 characters'));
         out.SY_AP_AFTER_S = Math.round(after * 60);
         out.SY_AP_PASSWORD = pw;
       }
@@ -154,28 +155,28 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
   out.SY_HA = b.ha ? 1 : 0;
   if (b.ha && typeof b.ha === 'object') {
     if (b.ha.device_id) {
-      if (!/^[A-Za-z0-9_-]+$/.test(b.ha.device_id)) throw new UserError('Baustein ha: Geräte-Kennung nur aus Buchstaben, Ziffern, _ und -');
+      if (!/^[A-Za-z0-9_-]+$/.test(b.ha.device_id)) throw new UserError(tr('Block ha: device ID only of letters, digits, _ and -'));
       out.SY_HA_DEVICE_ID = b.ha.device_id;
     }
     if (b.ha.prefix) out.SY_HA_PREFIX = b.ha.prefix;
   }
   out.SY_TIME = b.time ? 1 : 0;
   if (b.time) {
-    if (!n) throw new UserError('Baustein time braucht den Baustein network (NTP bzw. Zeit über MQTT)');
+    if (!n) throw new UserError(tr('Block time needs the block network (NTP or time via MQTT)'));
     const t = typeof b.time === 'object' ? b.time : {};
     out.SY_TIME_TZ = posixTz(t.tz || appTimeZone());
     const ntp = (t.ntp ?? []).map((s) => String(s).trim()).filter(Boolean);
-    for (const s of ntp) if (!/^[A-Za-z0-9.-]+$/.test(s)) throw new UserError(`Baustein time: NTP-Server „${s}“ ist kein gültiger Name`);
-    if (ntp.length > 2) throw new UserError('Baustein time: höchstens zwei NTP-Server');
+    for (const s of ntp) if (!/^[A-Za-z0-9.-]+$/.test(s)) throw new UserError(tr('Block time: NTP server “{name}” is not a valid name', { name: s }));
+    if (ntp.length > 2) throw new UserError(tr('Block time: at most two NTP servers'));
     if (ntp[0]) out.SY_NTP1 = ntp[0];
     if (ntp[1]) out.SY_NTP2 = ntp[1];
     const hasLat = t.lat !== undefined && t.lat !== null;
     const hasLon = t.lon !== undefined && t.lon !== null;
-    if (hasLat !== hasLon) throw new UserError('Baustein time: für Sonnenzeiten Breite UND Länge angeben');
+    if (hasLat !== hasLon) throw new UserError(tr('Block time: give latitude AND longitude for sun times'));
     if (hasLat) {
       const lat = Number(t.lat);
       const lon = Number(t.lon);
-      if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) throw new UserError('Baustein time: Koordinaten ungültig (Breite −90…90, Länge −180…180)');
+      if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) throw new UserError(tr('Block time: invalid coordinates (latitude −90…90, longitude −180…180)'));
       out.SY_LAT = lat;
       out.SY_LON = lon;
     }
@@ -183,12 +184,12 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
   }
   if (b.status || b.logs || b.ha) {
     const m = (await getSettings()).deviceMqtt;
-    if (!m?.host) throw new UserError('Bausteine status/logs/ha: in den Einstellungen „MQTT für Geräte“ den Broker (IP von Home Assistant) eintragen');
+    if (!m?.host) throw new UserError(tr('Blocks status/logs/ha: enter the broker (IP of Home Assistant) under “MQTT for devices” in the settings'));
     out.SY_MQTT_HOST = m.host;
     out.SY_MQTT_PORT = m.port ?? 1883;
     if (m.username) out.SY_MQTT_USER = m.username;
     if (m.passwordSecret) {
-      if (!(m.passwordSecret in secrets)) throw new UserError(`MQTT für Geräte: Secret „${m.passwordSecret}“ fehlt in secrets.yaml`);
+      if (!(m.passwordSecret in secrets)) throw new UserError(`${tr('MQTT for devices')}: ${tr('Secret “{name}” missing in secrets.yaml', { name: m.passwordSecret })}`);
       out.SY_MQTT_PASSWORD = String(secrets[m.passwordSecret]);
     }
   }

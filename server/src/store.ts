@@ -4,6 +4,7 @@ import YAML, { Scalar, type Tags } from 'yaml';
 import { P } from './config.js';
 import { setRedactor } from './jobs.js';
 import { checkName, ensureDir, exists, readJson, safeJoin, UserError, writeFileAtomic, writeJson } from './util.js';
+import { tr } from './i18n.js';
 import { validateIo, type IoItem } from './io.js';
 
 // ---------- Gerätedefinition ----------
@@ -66,7 +67,7 @@ export interface DeviceEntry {
   error?: string;
 }
 
-export const checkDeviceName = (name: string) => checkName(name, 'Gerätename');
+export const checkDeviceName = (name: string) => checkName(name, tr('Device name'));
 const devFile = (name: string) => path.join(P.devices, `${checkDeviceName(name)}.yaml`);
 
 export function parseDeviceYaml(text: string): DeviceDef {
@@ -75,33 +76,33 @@ export function parseDeviceYaml(text: string): DeviceDef {
     doc = YAML.parse(text, { customTags: yamlTags }) as DeviceDef;
   } catch (e) {
     // Syntaxfehler (z. B. Schlüssel doppelt) ist ein Eingabefehler, kein Serverfehler
-    throw new UserError(`Gerätedefinition: ${(e as Error).message}`);
+    throw new UserError(tr('Device definition: {msg}', { msg: (e as Error).message }));
   }
   validateDevice(doc);
   return doc;
 }
 
 export function validateDevice(d: DeviceDef) {
-  if (!d || typeof d !== 'object') throw new UserError('Definition ist leer');
-  if (!d.name) throw new UserError('„name“ fehlt');
-  checkName(d.name, 'Gerätename');
-  if (!d.project) throw new UserError('„project“ fehlt');
-  checkName(d.project, 'Projektname');
+  if (!d || typeof d !== 'object') throw new UserError(tr('Definition is empty'));
+  if (!d.name) throw new UserError(tr('“{key}” missing', { key: 'name' }));
+  checkName(d.name, tr('Device name'));
+  if (!d.project) throw new UserError(tr('“{key}” missing', { key: 'project' }));
+  checkName(d.project, tr('Project name'));
   if (!d.board?.core || !/^[^:@\s]+:[^:@\s]+@\S+$/.test(d.board.core))
-    throw new UserError('„board.core“ fehlt oder falsch, Beispiel: rp2040:rp2040@5.6.1');
+    throw new UserError(tr('“board.core” missing or wrong, example: rp2040:rp2040@5.6.1'));
   if (!d.board.fqbn || d.board.fqbn.split(':').length !== 3)
-    throw new UserError('„board.fqbn“ fehlt oder falsch, Beispiel: rp2040:rp2040:wiznet_5500_evb_pico2');
+    throw new UserError(tr('“board.fqbn” missing or wrong, example: rp2040:rp2040:wiznet_5500_evb_pico2'));
   const [pk, ar] = d.board.fqbn.split(':');
-  if (!d.board.core.startsWith(`${pk}:${ar}@`)) throw new UserError('„board.core“ passt nicht zu „board.fqbn“');
-  if (d.libraries && !Array.isArray(d.libraries)) throw new UserError('„libraries“ muss eine Liste sein');
-  if (d.protected !== undefined && typeof d.protected !== 'boolean') throw new UserError('„protected“ muss true oder false sein');
-  if (d.defines && (typeof d.defines !== 'object' || Array.isArray(d.defines))) throw new UserError('„defines“ muss eine Zuordnung NAME: Wert sein');
-  for (const k of Object.keys(d.defines ?? {})) if (!/^[A-Za-z_]\w*$/.test(k)) throw new UserError(`Ungültiger Define-Name „${k}“`);
+  if (!d.board.core.startsWith(`${pk}:${ar}@`)) throw new UserError(tr('“board.core” does not match “board.fqbn”'));
+  if (d.libraries && !Array.isArray(d.libraries)) throw new UserError(tr('“libraries” must be a list'));
+  if (d.protected !== undefined && typeof d.protected !== 'boolean') throw new UserError(tr('“protected” must be true or false'));
+  if (d.defines && (typeof d.defines !== 'object' || Array.isArray(d.defines))) throw new UserError(tr('“defines” must be a mapping NAME: value'));
+  for (const k of Object.keys(d.defines ?? {})) if (!/^[A-Za-z_]\w*$/.test(k)) throw new UserError(tr('Invalid define name “{name}”', { name: k }));
   const b = d.sketchyard;
   if (b !== undefined && b !== null) {
-    if (typeof b !== 'object') throw new UserError('„sketchyard“ muss eine Zuordnung der Bausteine sein');
-    if (b.network && !['wifi', 'ethernet'].includes(b.network.type)) throw new UserError('sketchyard.network.type: wifi oder ethernet');
-    if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60'].includes(b.network.chip)) throw new UserError('sketchyard.network.chip: w5500, w5100s oder enc28j60');
+    if (typeof b !== 'object') throw new UserError(tr('“sketchyard” must be a mapping of the blocks'));
+    if (b.network && !['wifi', 'ethernet'].includes(b.network.type)) throw new UserError(tr('sketchyard.network.type: wifi or ethernet'));
+    if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60'].includes(b.network.chip)) throw new UserError(tr('sketchyard.network.chip: w5500, w5100s or enc28j60'));
     if (b.version !== undefined && !/^\d+\.\d+\.\d+$/.test(String(b.version))) throw new UserError('sketchyard.version z. B. 0.3.0');
   }
   validateIo(d.io, Object.keys(d.defines ?? {}));
@@ -130,7 +131,7 @@ export async function listDevices(): Promise<DeviceEntry[]> {
 
 export async function getDevice(name: string): Promise<DeviceEntry> {
   const file = devFile(name);
-  if (!(await exists(file))) throw new UserError(`Gerät „${name}“ gibt es nicht`);
+  if (!(await exists(file))) throw new UserError(tr('Device “{name}” does not exist', { name }));
   const yaml = await fsp.readFile(file, 'utf8');
   try {
     return { file, yaml, def: parseDeviceYaml(yaml) };
@@ -141,13 +142,13 @@ export async function getDevice(name: string): Promise<DeviceEntry> {
 
 export async function loadDevice(name: string): Promise<DeviceDef> {
   const e = await getDevice(name);
-  if (!e.def) throw new UserError(`Definition von „${name}“ fehlerhaft: ${e.error}`);
+  if (!e.def) throw new UserError(tr('Definition of “{name}” faulty: {err}', { name, err: e.error ?? '' }));
   return e.def;
 }
 
 export async function saveDeviceYaml(name: string, yaml: string): Promise<DeviceDef> {
   const def = parseDeviceYaml(yaml);
-  if (def.name !== name) throw new UserError(`„name“ in der Datei (${def.name}) muss „${name}“ sein`);
+  if (def.name !== name) throw new UserError(tr('“name” in the file ({found}) must be “{name}”', { found: def.name, name }));
   await writeFileAtomic(devFile(name), yaml);
   return def;
 }
@@ -155,7 +156,7 @@ export async function saveDeviceYaml(name: string, yaml: string): Promise<Device
 export async function createDevice(def: DeviceDef, comment?: string): Promise<void> {
   validateDevice(def);
   const file = devFile(def.name);
-  if (await exists(file)) throw new UserError(`Gerät „${def.name}“ gibt es schon`);
+  if (await exists(file)) throw new UserError(tr('Device “{name}” already exists', { name: def.name }));
   const doc = new YAML.Document(def, { customTags: yamlTags });
   if (comment) doc.commentBefore = comment;
   await writeFileAtomic(file, doc.toString({ lineWidth: 0 }));
@@ -170,7 +171,7 @@ export async function deleteDevice(name: string) {
 /** Ändert einzelne Felder, Kommentare und !secret-Einträge bleiben erhalten. */
 export async function patchDevice(name: string, fn: (doc: YAML.Document) => void | Promise<void>): Promise<DeviceDef> {
   const file = devFile(name);
-  if (!(await exists(file))) throw new UserError(`Gerät „${name}“ gibt es nicht`);
+  if (!(await exists(file))) throw new UserError(tr('Device “{name}” does not exist', { name }));
   const doc = YAML.parseDocument(await fsp.readFile(file, 'utf8'), { customTags: yamlTags });
   await fn(doc);
   const text = doc.toString({ lineWidth: 0 });
@@ -212,7 +213,7 @@ export async function resolveSecrets<T>(v: T): Promise<T> {
   const secrets = await loadSecrets();
   const walk = (x: unknown): unknown => {
     if (x instanceof Secret) {
-      if (!(x.name in secrets)) throw new UserError(`Secret „${x.name}“ fehlt in secrets.yaml`);
+      if (!(x.name in secrets)) throw new UserError(tr('Secret “{name}” missing in secrets.yaml', { name: x.name }));
       return secrets[x.name];
     }
     if (Array.isArray(x)) return x.map(walk);
@@ -226,20 +227,20 @@ export async function readSecretsText(): Promise<string> {
   try {
     return await fsp.readFile(P.secrets, 'utf8');
   } catch {
-    return '# Passwörter und Zugangsdaten, in Gerätedefinitionen mit !secret name verwenden\n';
+    return '# Passwords and credentials, use them in device definitions with !secret name\n';
   }
 }
 
 export async function writeSecretsText(text: string) {
   const parsed = YAML.parse(text); // Syntax prüfen
-  if (parsed !== null && (typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error('secrets.yaml muss aus Einträgen „name: wert“ bestehen');
+  if (parsed !== null && (typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error(tr('secrets.yaml must consist of entries “name: value”'));
   await writeFileAtomic(P.secrets, text);
   rememberSecrets(parsed ?? {});
 }
 
 /** Einen Eintrag in secrets.yaml setzen (Rest der Datei samt Kommentaren bleibt). */
 export async function setSecret(key: string, value: string, comment?: string) {
-  if (!/^[A-Za-z_][\w-]*$/.test(key)) throw new UserError(`Ungültiger Secret-Name „${key}“`);
+  if (!/^[A-Za-z_][\w-]*$/.test(key)) throw new UserError(tr('Invalid secret name “{name}”', { name: key }));
   let text = await readSecretsText();
   const line = `${key}: ${JSON.stringify(value)}`;
   const re = new RegExp(`^${key}:.*$`, 'm');
@@ -249,10 +250,10 @@ export async function setSecret(key: string, value: string, comment?: string) {
 }
 
 export async function removeSecret(key: string) {
-  if (!/^[A-Za-z_][\w-]*$/.test(key)) throw new UserError(`Ungültiger Secret-Name „${key}“`);
+  if (!/^[A-Za-z_][\w-]*$/.test(key)) throw new UserError(tr('Invalid secret name “{name}”', { name: key }));
   const text = await readSecretsText();
   const re = new RegExp(`^${key}:.*(?:\\r?\\n)?`, 'm');
-  if (!re.test(text)) throw new UserError(`„${key}“ gibt es nicht`);
+  if (!re.test(text)) throw new UserError(tr('“{name}” does not exist', { name: key }));
   await writeSecretsText(text.replace(re, ''));
 }
 
@@ -269,13 +270,13 @@ export async function listProjects(): Promise<string[]> {
 }
 
 export function projectDir(name: string) {
-  return path.join(P.projects, checkName(name, 'Projektname'));
+  return path.join(P.projects, checkName(name, tr('Project name')));
 }
 
 /** Dateien des Projekts; Ordner zusätzlich mit dir: true (damit leere Ordner sichtbar sind). */
 export async function projectFiles(name: string): Promise<{ path: string; size: number; dir?: boolean }[]> {
   const root = projectDir(name);
-  if (!(await exists(root))) throw new UserError(`Projekt „${name}“ gibt es nicht`);
+  if (!(await exists(root))) throw new UserError(tr('Project “{name}” does not exist', { name }));
   const out: { path: string; size: number; dir?: boolean }[] = [];
   const walk = async (dir: string) => {
     for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
@@ -298,19 +299,19 @@ export async function readProjectFile(name: string, rel: string) {
 }
 
 export async function writeProjectFile(name: string, rel: string, content: string) {
-  if (!rel || rel.endsWith('/')) throw new UserError('Dateiname fehlt');
+  if (!rel || rel.endsWith('/')) throw new UserError(tr('File name missing'));
   await writeFileAtomic(safeJoin(projectDir(name), rel), content);
 }
 
 export async function deleteProjectFile(name: string, rel: string) {
-  if (rel === `${name}.ino`) throw new UserError('Die Hauptdatei kann nicht gelöscht werden');
-  if (!rel.trim() || rel === '.' || rel === '/') throw new UserError('Pfad fehlt');
+  if (rel === `${name}.ino`) throw new UserError(tr('The main file cannot be deleted'));
+  if (!rel.trim() || rel === '.' || rel === '/') throw new UserError(tr('Path missing'));
   await fsp.rm(safeJoin(projectDir(name), rel), { force: true, recursive: true });
 }
 
 export async function createProject(name: string) {
   const dir = projectDir(name);
-  if (await exists(dir)) throw new UserError(`Projekt „${name}“ gibt es schon`);
+  if (await exists(dir)) throw new UserError(tr('Project “{name}” already exists', { name }));
   await ensureDir(dir);
   await fsp.writeFile(
     path.join(dir, `${name}.ino`),

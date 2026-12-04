@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
+import { tr } from './i18n.js';
 
 export async function ensureDir(d: string): Promise<string> {
   await fsp.mkdir(d, { recursive: true });
@@ -97,7 +98,7 @@ export async function download(url: string, dest: string, o: DownloadOptions = {
     await fsp.rm(part, { force: true });
     return download(url, dest, o);
   }
-  if (!res.ok || !res.body) throw new Error(`Download fehlgeschlagen (HTTP ${res.status}): ${url}`);
+  if (!res.ok || !res.body) throw new Error(tr('Download failed (HTTP {status}): {url}', { status: res.status, url }));
   if (start > 0 && res.status !== 206) start = 0;
   const len = Number(res.headers.get('content-length')) || 0;
   const total = len ? len + start : 0;
@@ -121,7 +122,7 @@ export async function download(url: string, dest: string, o: DownloadOptions = {
     const got = await hashFile(part);
     if (got !== want) {
       await fsp.rm(part, { force: true });
-      throw new Error(`Prüfsumme stimmt nicht: ${path.basename(dest)}`);
+      throw new Error(tr('Checksum does not match: {file}', { file: path.basename(dest) }));
     }
   }
   await fsp.rename(part, dest);
@@ -187,8 +188,8 @@ export function singleflight<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 export const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
-export function checkName(n: string, what = 'Name'): string {
-  if (!NAME_RE.test(n)) throw new UserError(`${what} „${n}“ ungültig: nur Buchstaben, Ziffern, - und _`);
+export function checkName(n: string, what = tr('Name')): string {
+  if (!NAME_RE.test(n)) throw new UserError(tr('{what} “{name}” invalid: only letters, digits, - and _', { what, name: n }));
   return n;
 }
 
@@ -201,7 +202,7 @@ export class UserError extends Error {
 export function safeJoin(base: string, rel: string): string {
   const p = path.resolve(base, rel);
   const b = path.resolve(base);
-  if (p !== b && !p.startsWith(b + path.sep)) throw new UserError('Ungültiger Pfad');
+  if (p !== b && !p.startsWith(b + path.sep)) throw new UserError(tr('Invalid path'));
   return p;
 }
 

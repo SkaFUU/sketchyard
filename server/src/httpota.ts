@@ -1,4 +1,5 @@
 import net from 'node:net';
+import { tr } from './i18n.js';
 
 /*
  * OTA der ArduinoOTA-Bibliothek von Juraj Andrassy (Ethernet/WiFiNINA, auch AVR mit Optiboot):
@@ -23,11 +24,11 @@ export interface HttpOtaOptions {
 }
 
 const MESSAGES: Record<number, string> = {
-  401: 'OTA-Anmeldung abgelehnt – Passwort falsch?',
-  404: 'Gerät kennt den Upload-Pfad nicht – läuft dort die ArduinoOTA-Bibliothek (JAndrassy)?',
-  413: 'Firmware zu groß für den OTA-Zwischenspeicher des Geräts (max. halber Flash)',
-  414: 'Übertragung unvollständig – bitte nochmal versuchen',
-  500: 'Gerät konnte den Zwischenspeicher nicht öffnen',
+  401: 'OTA login rejected – wrong password?',
+  404: 'The device does not know the upload path – does it run the ArduinoOTA library (JAndrassy)?',
+  413: 'Firmware too large for the device’s OTA buffer (max. half the flash)',
+  414: 'Transfer incomplete – please try again',
+  500: 'The device could not open the buffer',
 };
 
 export function httpOta(o: HttpOtaOptions): Promise<void> {
@@ -57,10 +58,10 @@ export function httpOta(o: HttpOtaOptions): Promise<void> {
       if (err) reject(err);
       else resolve();
     };
-    const ct = setTimeout(() => finish(new Error(`Gerät nicht erreichbar (${o.host}:${port}) – an, im Netz, OTA im Sketch aktiv?`)), o.connectTimeoutMs ?? 10000);
-    sock.setTimeout(o.idleTimeoutMs ?? 30000, () => finish(new Error(connected ? 'Gerät antwortet nicht mehr (Zeitüberschreitung)' : 'Gerät nicht erreichbar')));
+    const ct = setTimeout(() => finish(new Error(tr('Device not reachable ({host}:{port}) – powered, on the network, OTA active in the sketch?', { host: o.host, port }))), o.connectTimeoutMs ?? 10000);
+    sock.setTimeout(o.idleTimeoutMs ?? 30000, () => finish(new Error(connected ? tr('Device no longer responds (timeout)') : tr('Device not reachable'))));
     sock.on('error', (e: NodeJS.ErrnoException) =>
-      finish(new Error(e.code === 'ECONNREFUSED' ? `Verbindung abgelehnt (${o.host}:${port}) – OTA im Sketch aktiv, richtiger Port?` : e.message)),
+      finish(new Error(e.code === 'ECONNREFUSED' ? tr('Connection refused ({host}:{port}) – OTA active in the sketch, correct port?', { host: o.host, port }) : e.message)),
     );
     sock.on('data', (b) => {
       answer += b.toString('latin1');
@@ -69,15 +70,15 @@ export function httpOta(o: HttpOtaOptions): Promise<void> {
       const code = Number(m[1]);
       if (code === 200) {
         o.onProgress?.(total, total);
-        log('Gerät: 200 OK – übernimmt die Firmware und startet neu');
+        log(tr('Device: 200 OK – applies the firmware and restarts'));
         finish();
-      } else finish(new Error(`${MESSAGES[code] ?? 'Gerät meldet Fehler'} (HTTP ${code}, Gerät: ${o.host})`));
+      } else finish(new Error(tr('{msg} (HTTP {code}, device: {host})', { msg: tr(MESSAGES[code] ?? 'Device reports an error'), code, host: o.host })));
     });
-    sock.on('close', () => finish(new Error(answer ? `Unerwartete Antwort: ${answer.slice(0, 80)}` : 'Verbindung vom Gerät getrennt, ohne Antwort')));
+    sock.on('close', () => finish(new Error(answer ? tr('Unexpected answer: {a}', { a: answer.slice(0, 80) }) : tr('Connection closed by the device without an answer'))));
     sock.on('connect', async () => {
       connected = true;
       clearTimeout(ct);
-      log(`Verbunden mit ${o.host}:${port}, sende ${total} Bytes`);
+      log(tr('Connected to {host}:{port}, sending {n} bytes', { host: o.host, port, n: total }));
       sock.write(head);
       const chunk = 1024;
       for (let i = 0; i < total && !done; i += chunk) {
@@ -97,13 +98,13 @@ export function hexToBin(hex: string): Buffer {
   for (const raw of hex.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    if (line[0] !== ':') throw new Error('Keine Intel-HEX-Datei');
+    if (line[0] !== ':') throw new Error(tr('Not an Intel HEX file'));
     const b = Buffer.from(line.slice(1), 'hex');
     const len = b[0];
-    if (b.length !== len + 5) throw new Error('HEX-Zeile beschädigt');
+    if (b.length !== len + 5) throw new Error(tr('HEX line damaged'));
     let sum = 0;
     for (const x of b) sum = (sum + x) & 0xff;
-    if (sum !== 0) throw new Error('HEX-Prüfsumme falsch');
+    if (sum !== 0) throw new Error(tr('HEX checksum wrong'));
     const addr = (b[1] << 8) | b[2];
     const type = b[3];
     const data = b.subarray(4, 4 + len);

@@ -5,8 +5,8 @@
   "label": "GP{n}",
   "adcMax": 4095,
   "caps": ["in", "out", "pwm", "pu", "pd", "irq"],
-  "pdWarn": "RP2350 Erratum E9: der interne Pull-down kann am Eingang hängen bleiben – externen Pull-down (≤ 8,2 kΩ) verwenden oder Pull-up mit Taster gegen GND",
-  "source": "arduino-pico 5.6.1 variants/generic/pins_arduino.h (PICO_RP2350A), RP2350-Datenblatt, Erratum RP2350-E9",
+  "pdWarn": "RP2350 erratum E9: the internal pull-down can get stuck at the input – use an external pull-down (≤ 8.2 kΩ) or a pull-up with a button to GND",
+  "source": "arduino-pico 5.6.1 variants/generic/pins_arduino.h (PICO_RP2350A), RP2350 datasheet, Erratum RP2350-E9",
   "pins": [
     { "gpio": 0, "bus": "Serial1 TX" },
     { "gpio": 1, "bus": "Serial1 RX" },
@@ -42,15 +42,15 @@
   "spi": { "miso": 16, "sck": 18, "mosi": 19 },
   "variants": {
     "rpipico2": {
-      "error": { "23": "intern (Spannungsregler) – nicht am Stecker", "24": "intern (VBUS-Erkennung) – nicht am Stecker", "29": "intern (VSYS-Messung) – nicht am Stecker" },
-      "warn": { "25": "Onboard-LED" }
+      "error": { "23": "internal (voltage regulator) – not on the header", "24": "internal (VBUS detection) – not on the header", "29": "internal (VSYS measurement) – not on the header" },
+      "warn": { "25": "Onboard LED" }
     },
     "rpipico2w": {
-      "error": { "23": "WLAN-Chip (CYW43)", "24": "WLAN-Chip (CYW43)", "25": "WLAN-Chip (CYW43)", "29": "WLAN-Chip (CYW43)" }
+      "error": { "23": "WiFi chip (CYW43)", "24": "WiFi chip (CYW43)", "25": "WiFi chip (CYW43)", "29": "WiFi chip (CYW43)" }
     },
     "wiznet_5500_evb_pico2": {
-      "error": { "23": "intern (Spannungsregler) – nicht am Stecker", "24": "intern (VBUS-Erkennung) – nicht am Stecker", "29": "intern (VSYS-Messung) – nicht am Stecker" },
-      "warn": { "25": "Onboard-LED" },
+      "error": { "23": "internal (voltage regulator) – not on the header", "24": "internal (VBUS detection) – not on the header", "29": "internal (VSYS measurement) – not on the header" },
+      "warn": { "25": "Onboard LED" },
       "onboard": { "16": "W5500 MISO", "17": "W5500 CS", "18": "W5500 SCK", "19": "W5500 MOSI", "20": "W5500 RESET", "21": "W5500 INT" }
     }
   }

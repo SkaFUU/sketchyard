@@ -6,6 +6,7 @@ import { ARDUINO, INDEX_BASE, P } from './config.js';
 import type { Ctx } from './jobs.js';
 import { getSettings, listDevices, type DeviceDef } from './store.js';
 import { compareVersions, dirSize, download, ensureDir, exists, readJson, run, singleflight, UserError, writeJson } from './util.js';
+import { tr } from './i18n.js';
 import knownBad from './known-bad.json' with { type: 'json' };
 
 /*
@@ -74,7 +75,7 @@ const origFile = (url: string) =>
 
 export function parseCore(core: string) {
   const m = /^([^:@\s]+):([^:@\s]+)@(\S+)$/.exec(core);
-  if (!m) throw new UserError(`Core „${core}“ ungültig, Beispiel: rp2040:rp2040@5.6.1`);
+  if (!m) throw new UserError(tr('Core “{core}” invalid, example: rp2040:rp2040@5.6.1', { core }));
   return { packager: m[1], arch: m[2], version: m[3] };
 }
 
@@ -90,7 +91,7 @@ export async function loadIndexes(refresh = false, ctx?: Ctx): Promise<IndexCach
       const file = origFile(url);
       try {
         if (refresh || !(await exists(file))) {
-          ctx?.log(`Index laden: ${url}`);
+          ctx?.log(tr('Loading index: {url}', { url }));
           await fsp.rm(file + '.new', { force: true });
           await download(url, file + '.new');
           JSON.parse(await fsp.readFile(file + '.new', 'utf8'));
@@ -112,7 +113,7 @@ export async function loadIndexes(refresh = false, ctx?: Ctx): Promise<IndexCach
         }
       } catch (e) {
         c.errors.push(`${url}: ${(e as Error).message}`);
-        ctx?.log(`Fehler bei ${url}: ${(e as Error).message}`);
+        ctx?.log(tr('Error at {url}: {msg}', { url, msg: (e as Error).message }));
       }
     }
     cache = c;
@@ -124,7 +125,7 @@ export async function findPlatform(core: string): Promise<Platform> {
   const { packager, arch, version } = parseCore(core);
   const c = await loadIndexes();
   const pl = c.platforms.find((p) => p.packager === packager && p.arch === arch && p.version === version);
-  if (!pl) throw new UserError(`Core ${core} steht in keinem Paket-Index (Boards → Index-URLs prüfen)`);
+  if (!pl) throw new UserError(tr('Core {core} is in no package index (check Boards → index URLs)', { core }));
   return pl;
 }
 
@@ -175,9 +176,9 @@ export function ensureCoreDefs(core: string, ctx?: Ctx): Promise<string> {
     if (await exists(path.join(dir, 'boards.txt'))) return dir;
     const pl = await findPlatform(core);
     const archive = path.join(ARDUINO.downloads, 'packages', pl.archiveFileName);
-    ctx?.log(`Core ${core} laden (${Math.round(Number(pl.size) / 1048576)} MB) …`);
+    ctx?.log(tr('Loading core {core} ({mb} MB) …', { core, mb: Math.round(Number(pl.size) / 1048576) }));
     await download(pl.url, archive, { sha256: pl.checksum, onProgress: (d, t) => ctx?.progress(d, t || Number(pl.size), `Core ${core}`) });
-    ctx?.log('Board-Definitionen entpacken …');
+    ctx?.log(tr('Unpacking board definitions …'));
     const tmp = dir + '.tmp';
     await fsp.rm(tmp, { recursive: true, force: true });
     await ensureDir(tmp);
@@ -192,26 +193,26 @@ export function ensureCoreDefs(core: string, ctx?: Ctx): Promise<string> {
       }
     } else {
       const list = await run('tar', ['-tf', archive]);
-      if (list.code !== 0) throw new Error(`Archiv lesen fehlgeschlagen: ${list.err}`);
+      if (list.code !== 0) throw new Error(tr('Reading the archive failed: {err}', { err: list.err }));
       const names = list.out.split(/\r?\n/).filter(Boolean);
       const root = shallowestRoot(names);
       const pick = wanted.map((w) => root + w).filter((n) => names.includes(n));
       const r = await run('tar', ['-xf', archive, '-C', tmp, ...pick]);
-      if (r.code !== 0) throw new Error(`Archiv entpacken fehlgeschlagen: ${r.err}`);
+      if (r.code !== 0) throw new Error(tr('Unpacking the archive failed: {err}', { err: r.err }));
       for (const w of wanted) if (await exists(path.join(tmp, root, w))) await fsp.rename(path.join(tmp, root, w), path.join(tmp, w));
     }
-    if (!(await exists(path.join(tmp, 'boards.txt')))) throw new Error('boards.txt nicht im Core-Archiv gefunden');
+    if (!(await exists(path.join(tmp, 'boards.txt')))) throw new Error(tr('boards.txt not found in the core archive'));
     await fsp.rm(dir, { recursive: true, force: true });
     await ensureDir(path.dirname(dir));
     await fsp.rename(tmp, dir);
-    ctx?.log('Board-Definitionen bereit');
+    ctx?.log(tr('Board definitions ready'));
     return dir;
   });
 }
 
 function shallowestRoot(names: string[]): string {
   const hits = names.map((n) => n.replace(/\\/g, '/')).filter((n) => n === 'boards.txt' || n.endsWith('/boards.txt'));
-  if (!hits.length) throw new Error('boards.txt nicht im Core-Archiv gefunden');
+  if (!hits.length) throw new Error(tr('boards.txt not found in the core archive'));
   hits.sort((a, b) => a.split('/').length - b.split('/').length);
   return hits[0].slice(0, -'boards.txt'.length);
 }
@@ -239,7 +240,7 @@ async function readDefs(core: string) {
   let d = boardsCache.get(core);
   if (d) return d;
   const dir = coreDir(core);
-  if (!(await exists(path.join(dir, 'boards.txt')))) throw new UserError(`Board-Definitionen für ${core} noch nicht geladen`);
+  if (!(await exists(path.join(dir, 'boards.txt')))) throw new UserError(tr('Board definitions for {core} not loaded yet', { core }));
   const props = parseProps(await fsp.readFile(path.join(dir, 'boards.txt'), 'utf8'));
   const platform = (await exists(path.join(dir, 'platform.txt'))) ? parseProps(await fsp.readFile(path.join(dir, 'platform.txt'), 'utf8')) : new Map<string, string>();
   const menuLabels = new Map<string, string>();
@@ -278,7 +279,7 @@ export async function listBoards(core: string): Promise<BoardInfo[]> {
 async function boardProps(core: string, boardId: string, options: Record<string, string> = {}) {
   const d = await readDefs(core);
   const b = d.boards.find((x) => x.id === boardId);
-  if (!b) throw new UserError(`Board „${boardId}“ gibt es in ${core} nicht`);
+  if (!b) throw new UserError(tr('Board “{board}” does not exist in {core}', { board: boardId, core }));
   const props = new Map(d.platform);
   const pre = `${boardId}.`;
   for (const [k, v] of d.props) if (k.startsWith(pre) && !k.startsWith(`${pre}menu.`)) props.set(k.slice(pre.length), v);
@@ -320,7 +321,7 @@ const BUILTIN_TOOLS = new Set(['ctags', 'serial-discovery', 'mdns-discovery', 'd
 export async function requiredTools(def: DeviceDef): Promise<{ deps: ToolDep[]; all: boolean; reason?: string }> {
   const pl = await findPlatform(def.board.core);
   const all = (reason: string) => ({ deps: pl.toolsDependencies, all: true, reason });
-  if (def.board.all_tools) return all('board.all_tools gesetzt');
+  if (def.board.all_tools) return all('board.all_tools set');
   let props: Map<string, string>;
   try {
     props = await boardProps(def.board.core, def.board.fqbn.split(':')[2], def.board.options);
@@ -365,10 +366,10 @@ export async function requiredTools(def: DeviceDef): Promise<{ deps: ToolDep[]; 
   for (const name of found) {
     if (BUILTIN_TOOLS.has(name)) continue;
     const hit = deps.find((d) => d.name === name || `${d.name}-${d.version}` === name);
-    if (!hit) return all(`Werkzeug „${name}“ nicht eindeutig`);
+    if (!hit) return all(`tool “${name}” ambiguous`);
     keep.add(hit);
   }
-  if (!keep.size) return all('keine Werkzeuge erkannt');
+  if (!keep.size) return all('no tools detected');
   return { deps: deps.filter((d) => keep.has(d)), all: false };
 }
 
@@ -415,7 +416,7 @@ export async function prepareToolset(def: DeviceDef, ctx?: Ctx) {
   const have = new Set(state[core] ?? []);
   const missing = wanted.filter((t) => !have.has(toolKey(t)));
   if (dirs.length && missing.length) {
-    ctx?.log(`Zusätzliche Werkzeuge nötig (${missing.map((t) => t.name).join(', ')}) – Core wird aus dem Cache neu eingerichtet`);
+    ctx?.log(tr('Additional tools needed ({list}) – the core is set up again from the cache', { list: missing.map((t) => t.name).join(', ') }));
     for (const d of dirs) await fsp.rm(path.join(ARDUINO.internal, d), { recursive: true, force: true });
   }
   if (!dirs.length) {
@@ -426,14 +427,14 @@ export async function prepareToolset(def: DeviceDef, ctx?: Ctx) {
     await writeJson(toolsetFile(), state);
   }
   const req = await requiredTools(def);
-  if (req.all) ctx?.log(`Werkzeuge: alle des Cores (${req.reason})`);
+  if (req.all) ctx?.log(tr('Tools: all of the core ({why})', { why: req.reason ?? '' }));
   else ctx?.log(`Werkzeuge: ${req.deps.map((d) => d.name).join(', ')} (statt ${(await findPlatform(core)).toolsDependencies.length})`);
 }
 
 /** Inhalt des Index, den arduino-cli für einen Core abholt. */
 export async function servedIndex(file: string) {
   const m = /^(.+)_([^_]+)_([^_]+)\.json$/.exec(decodeURIComponent(file));
-  if (!m) throw new UserError('Unbekannter Index');
+  if (!m) throw new UserError(tr('Unknown index'));
   // Packager kann „_“ enthalten → von hinten zerlegen; Version und Arch enthalten keinen „_“
   const core = `${m[1]}:${m[2]}@${m[3]}`;
   const pl = await findPlatform(core);
@@ -520,7 +521,7 @@ export async function toolchainOverview() {
 export async function removeCore(core: string) {
   const devices = (await listDevices()).map((d) => d.def).filter((d): d is DeviceDef => !!d);
   const users = devices.filter((d) => d.board.core === core).map((d) => d.name);
-  if (users.length) throw new UserError(`${core} wird noch verwendet von: ${users.join(', ')}`);
+  if (users.length) throw new UserError(tr('{core} is still used by: {list}', { core, list: users.join(', ') }));
   for (const d of await installedCoreDirs(core)) await fsp.rm(path.join(ARDUINO.internal, d), { recursive: true, force: true });
   const state = await readJson<ToolsetState>(toolsetFile(), {});
   delete state[core];

@@ -6,6 +6,7 @@ import YAML from 'yaml';
 import { APP_VERSION, P } from './config.js';
 import { getSettings, getState, installedOf, loadSecrets, saveSettings, setSecret, updateState, yamlTags, type DeviceState, type Settings } from './store.js';
 import { ensureDir, exists, NAME_RE, UserError, writeFileAtomic } from './util.js';
+import { tr } from './i18n.js';
 
 /*
  * Sicherung als eine ZIP-Datei: Projekte, Gerätedefinitionen, secrets.yaml (wählbar), eigene
@@ -81,15 +82,15 @@ function openZip(buf: Buffer) {
   try {
     zip = new AdmZip(buf);
   } catch {
-    throw new UserError('Keine gültige ZIP-Datei');
+    throw new UserError(tr('Not a valid ZIP file'));
   }
   const m = zip.getEntry('manifest.json');
   const man = m ? (JSON.parse(m.getData().toString('utf8')) as { format?: string; version?: number }) : null;
-  if (man?.format !== FORMAT) throw new UserError('Das ist keine Sketchyard-Sicherung (manifest.json fehlt)');
-  if ((man.version ?? 0) > 1) throw new UserError('Sicherung aus einer neueren Sketchyard-Version – bitte App aktualisieren');
+  if (man?.format !== FORMAT) throw new UserError(tr('This is not a Sketchyard backup (manifest.json missing)'));
+  if ((man.version ?? 0) > 1) throw new UserError(tr('Backup from a newer Sketchyard version – please update the app'));
   for (const e of zip.getEntries()) {
     const n = e.entryName;
-    if (n.includes('..') || n.startsWith('/') || /^[A-Za-z]:/.test(n) || n.includes('\\')) throw new UserError(`Ungültiger Pfad in der Sicherung: ${n}`);
+    if (n.includes('..') || n.startsWith('/') || /^[A-Za-z]:/.test(n) || n.includes('\\')) throw new UserError(tr('Invalid path in the backup: {p}', { p: n }));
   }
   return { zip, manifest: man as Record<string, unknown> };
 }
@@ -135,7 +136,7 @@ async function compareTree(files: Map<string, Buffer>, abs: string): Promise<Bac
 async function analyse(zip: AdmZip): Promise<BackupItem[]> {
   const items: BackupItem[] = [];
   for (const [name, files] of groups(zip, 'projects', 1))
-    if (NAME_RE.test(name)) items.push({ key: `project:${name}`, kind: 'project', name, status: await compareTree(files, path.join(P.projects, name)), detail: `${files.size} Dateien` });
+    if (NAME_RE.test(name)) items.push({ key: `project:${name}`, kind: 'project', name, status: await compareTree(files, path.join(P.projects, name)), detail: tr('{n} files', { n: files.size }) });
   for (const e of zip.getEntries()) {
     const m = /^devices\/([^/]+)\.yaml$/.exec(e.entryName);
     if (!m || !NAME_RE.test(m[1])) continue;
@@ -148,7 +149,7 @@ async function analyse(zip: AdmZip): Promise<BackupItem[]> {
     } catch {
       def = undefined; // fehlerhafte Definition: trotzdem übernehmbar, Fehler zeigt dann die Geräteseite
     }
-    items.push({ key: `device:${m[1]}`, kind: 'device', name: m[1], status, detail: `Projekt ${def?.project ?? '?'}${def?.protected ? ' · geschützt' : ''}` });
+    items.push({ key: `device:${m[1]}`, kind: 'device', name: m[1], status, detail: tr('Project {p}', { p: def?.project ?? '?' }) + (def?.protected ? ` · ${tr('protected')}` : '') });
   }
   for (const kind of ['git', 'local'])
     for (const [id, files] of groups(zip, `libraries/${kind}`, 1))
@@ -168,13 +169,13 @@ async function analyse(zip: AdmZip): Promise<BackupItem[]> {
     items.push({
       key: 'settings:main',
       kind: 'settings',
-      name: 'Einstellungen',
+      name: tr('Settings'),
       status: !(await exists(P.settings)) ? 'new' : newUrls.length || (theirs.mqtt && JSON.stringify(theirs.mqtt) !== JSON.stringify(mine.mqtt)) ? 'different' : 'same',
-      detail: [newUrls.length ? `${newUrls.length} weitere Paket-Indizes` : '', theirs.mqtt ? 'MQTT-Zugang' : ''].filter(Boolean).join(', ') || 'Paket-Indizes',
+      detail: [newUrls.length ? tr('{n} more package indexes', { n: newUrls.length }) : '', theirs.mqtt ? tr('MQTT access') : ''].filter(Boolean).join(', ') || tr('Package indexes'),
     });
   }
   for (const [name, files] of groups(zip, 'firmware', 2))
-    if (name.split('/').every((p) => /^[\w-]+$/.test(p))) items.push({ key: `firmware:${name}`, kind: 'firmware', name, status: await compareTree(files, path.join(P.firmware, name)), detail: `${files.size} Dateien` });
+    if (name.split('/').every((p) => /^[\w-]+$/.test(p))) items.push({ key: `firmware:${name}`, kind: 'firmware', name, status: await compareTree(files, path.join(P.firmware, name)), detail: tr('{n} files', { n: files.size }) });
   return items;
 }
 
@@ -199,7 +200,7 @@ async function writeTree(files: Map<string, Buffer>, abs: string, replace: boole
 
 export async function applyBackup(upload: string, choices: Record<string, Choice>) {
   const s = staged.get(upload);
-  if (!s) throw new UserError('Hochgeladene Sicherung nicht mehr vorhanden – bitte erneut hochladen');
+  if (!s) throw new UserError(tr('Uploaded backup no longer available – please upload again'));
   const zip = s.zip;
   const items = await analyse(zip);
   const pick = (i: BackupItem) => choices[i.key] ?? defaultChoice(i);
@@ -237,7 +238,7 @@ export async function applyBackup(upload: string, choices: Record<string, Choice
       }
       case 'secret': {
         const theirs = (YAML.parse(zip.getEntry('secrets.yaml')!.getData().toString('utf8')) as Record<string, unknown>) ?? {};
-        await setSecret(i.name, String(theirs[i.name] ?? ''), 'aus Sicherung übernommen');
+        await setSecret(i.name, String(theirs[i.name] ?? ''), 'restored from backup');
         break;
       }
       case 'settings': {

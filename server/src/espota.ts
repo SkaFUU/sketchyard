@@ -1,6 +1,7 @@
 import dgram from 'node:dgram';
 import net from 'node:net';
 import crypto from 'node:crypto';
+import { tr } from './i18n.js';
 
 /*
  * Push-OTA-Protokoll von ArduinoOTA (ESP8266/ESP32/arduino-pico), wie espota.py:
@@ -69,7 +70,7 @@ export async function espota(o: OtaOptions): Promise<void> {
         const send = () => {
           if (n++ >= tries) {
             sock.off('message', onMsg);
-            reject(new Error(`Keine Antwort von ${o.host}:${o.port} – Gerät aus, falsche IP/Port oder OTA nicht aktiv`));
+            reject(new Error(tr('No answer from {addr} – device off, wrong IP/port or OTA not active', { addr: `${o.host}:${o.port}` })));
             return;
           }
           sock.send(msg, o.port, o.host, (err) => err && reject(err));
@@ -79,17 +80,17 @@ export async function espota(o: OtaOptions): Promise<void> {
         send();
       });
 
-    log(`Einladung an ${o.host}:${o.port} (${o.data.length} Bytes, MD5 ${fileMd5})`);
+    log(tr('Invitation to {addr} ({n} bytes, MD5 {md5})', { addr: `${o.host}:${o.port}`, n: o.data.length, md5: fileMd5 }));
     const inviteTries = Math.max(1, Math.round((o.inviteTimeoutMs ?? 10000) / 1000));
     const invite = () => ask(`0 ${tcpPort} ${o.data.length} ${fileMd5}\n`, inviteTries, 1000);
     const reply = await invite();
     if (reply.startsWith('AUTH')) {
-      if (!o.password) throw new Error('Gerät verlangt ein OTA-Passwort (ota: password:)');
+      if (!o.password) throw new Error(tr('The device requires an OTA password (ota: password:)'));
       const cnonceText = `${o.filename ?? 'firmware.bin'}${o.data.length}${fileMd5}${o.host}`;
       const tryAuth = async (nonce: string, pwHash: 'sha256' | 'md5') => {
         const { cnonce, response } = authResponse(nonce, o.password!, cnonceText, pwHash);
         // Gerät rechnet bei SHA256 10 000 PBKDF2-Runden → großzügig warten
-        return ask(`200 ${cnonce} ${response}\n`, 1, 15000).catch(() => 'keine Antwort');
+        return ask(`200 ${cnonce} ${response}\n`, 1, 15000).catch(() => tr('no answer'));
       };
       const nonce = reply.split(/\s+/)[1] ?? '';
       log(nonce.length === 64 ? 'Anmeldung (SHA256) …' : 'Anmeldung …');
@@ -98,16 +99,16 @@ export async function espota(o: OtaOptions): Promise<void> {
         // ältere Firmware mit MD5-Passwort-Hash: neue Einladung, zweiter Versuch
         const again = await invite();
         if (again.startsWith('AUTH')) {
-          log('Anmeldung mit MD5-Passwort-Hash …');
+          log(tr('Logging in with MD5 password hash …'));
           ans = await tryAuth(again.split(/\s+/)[1] ?? '', 'md5');
         }
       }
-      if (ans !== 'OK') throw new Error(`OTA-Anmeldung abgelehnt – Passwort falsch? (Gerät: ${ans})`);
-    } else if (reply !== 'OK') throw new Error(`Unerwartete Antwort: ${reply}`);
+      if (ans !== 'OK') throw new Error(tr('OTA login rejected – wrong password? (device: {ans})', { ans }));
+    } else if (reply !== 'OK') throw new Error(tr('Unexpected answer: {reply}', { reply }));
 
-    log('Warte auf Verbindung vom Gerät …');
+    log(tr('Waiting for the connection from the device …'));
     const conn = await new Promise<net.Socket>((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error('Gerät hat sich nicht zurückgemeldet (Firewall am PC/Container? Eingehende TCP-Verbindung nötig)')), 15000);
+      const t = setTimeout(() => reject(new Error(tr('The device did not call back (firewall on the PC/container? An incoming TCP connection is needed)'))), 15000);
       server.once('connection', (c) => {
         clearTimeout(t);
         resolve(c);
@@ -127,11 +128,11 @@ export async function espota(o: OtaOptions): Promise<void> {
         ackWaiter?.();
         answer += b.toString('utf8');
         if (answer.includes('OK')) resolve();
-        else if (/E(RR|rror)/.test(answer)) reject(new Error(`Gerät meldet Fehler: ${answer.replace(/\d+/g, '').trim()}`));
+        else if (/E(RR|rror)/.test(answer)) reject(new Error(tr('The device reports an error: {msg}', { msg: answer.replace(/\d+/g, '').trim() })));
       });
       conn.on('close', () => {
         closed = true;
-        if (!answer.includes('OK')) reject(new Error('Verbindung vom Gerät getrennt, bevor es „OK“ gemeldet hat'));
+        if (!answer.includes('OK')) reject(new Error(tr('The device closed the connection before reporting “OK”')));
       });
       conn.on('error', reject);
     });
@@ -149,7 +150,7 @@ export async function espota(o: OtaOptions): Promise<void> {
             ackWaiter = null;
             conn.off('close', end);
             conn.destroy();
-            reject(new Error(`Gerät bestätigt die Daten nicht (${ackTimeout / 1000} s) – Übertragung abgebrochen`));
+            reject(new Error(tr('The device does not confirm the data ({s} s) – transfer aborted', { s: ackTimeout / 1000 })));
           }, ackTimeout);
           const end = () => {
             clearTimeout(t);
@@ -164,15 +165,15 @@ export async function espota(o: OtaOptions): Promise<void> {
       o.onProgress?.(Math.min(off + CHUNK, o.data.length), o.data.length);
     }
     if (closed) await done;
-    log('Übertragen, Gerät prüft und startet neu …');
+    log(tr('Transferred, the device checks and restarts …'));
     let to: NodeJS.Timeout | undefined;
     try {
-      await Promise.race([done, new Promise((_, rej) => (to = setTimeout(() => rej(new Error('Keine Bestätigung vom Gerät innerhalb 60 s')), 60000)))]);
+      await Promise.race([done, new Promise((_, rej) => (to = setTimeout(() => rej(new Error(tr('No confirmation from the device within 60 s'))), 60000)))]);
     } finally {
       clearTimeout(to);
     }
     conn.end();
-    log('Gerät hat „OK“ gemeldet');
+    log(tr('The device reported “OK”'));
   } finally {
     sock.close();
     server.close();
@@ -189,11 +190,11 @@ export function drained(conn: net.Socket, stallMs = 30000): Promise<void> {
       conn.off('error', gone);
     };
     const ok = () => (off(), resolve());
-    const gone = () => (off(), reject(new Error('Verbindung zum Gerät abgebrochen (Gerät neu gestartet?)')));
+    const gone = () => (off(), reject(new Error(tr('Connection to the device lost (device restarted?)'))));
     const t = setTimeout(() => {
       off();
       conn.destroy();
-      reject(new Error(`Gerät nimmt seit ${stallMs / 1000} s keine Daten mehr an – Übertragung abgebrochen`));
+      reject(new Error(tr('The device has not accepted data for {s} s – transfer aborted', { s: stallMs / 1000 })));
     }, stallMs);
     if (conn.destroyed) return gone();
     conn.once('drain', ok);

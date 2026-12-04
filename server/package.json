@@ -10,7 +10,7 @@
     "start": "node dist/main.js",
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test --test-force-exit test/*.test.ts"
+    "test": "tsx --import ./test/lang-de.ts --test --test-force-exit test/*.test.ts"
   },
   "dependencies": {
     "@fastify/multipart": "^10.1.9",

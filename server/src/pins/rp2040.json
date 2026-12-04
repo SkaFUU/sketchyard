@@ -5,7 +5,7 @@
   "label": "GP{n}",
   "adcMax": 4095,
   "caps": ["in", "out", "pwm", "pu", "pd", "irq"],
-  "source": "arduino-pico 5.6.1 variants/generic/pins_arduino.h, RP2040-Datenblatt Kap. 2.19 / 4.9",
+  "source": "arduino-pico 5.6.1 variants/generic/pins_arduino.h, RP2040 datasheet ch. 2.19 / 4.9",
   "pins": [
     { "gpio": 0, "bus": "Serial1 TX" },
     { "gpio": 1, "bus": "Serial1 RX" },
@@ -41,15 +41,15 @@
   "spi": { "miso": 16, "sck": 18, "mosi": 19 },
   "variants": {
     "rpipico": {
-      "error": { "23": "intern (Spannungsregler) – nicht am Stecker", "24": "intern (VBUS-Erkennung) – nicht am Stecker", "29": "intern (VSYS-Messung) – nicht am Stecker" },
-      "warn": { "25": "Onboard-LED" }
+      "error": { "23": "internal (voltage regulator) – not on the header", "24": "internal (VBUS detection) – not on the header", "29": "internal (VSYS measurement) – not on the header" },
+      "warn": { "25": "Onboard LED" }
     },
     "rpipicow": {
-      "error": { "23": "WLAN-Chip (CYW43)", "24": "WLAN-Chip (CYW43)", "25": "WLAN-Chip (CYW43)", "29": "WLAN-Chip (CYW43)" }
+      "error": { "23": "WiFi chip (CYW43)", "24": "WiFi chip (CYW43)", "25": "WiFi chip (CYW43)", "29": "WiFi chip (CYW43)" }
     },
     "wiznet_5500_evb_pico": {
-      "error": { "23": "intern (Spannungsregler) – nicht am Stecker", "24": "intern (VBUS-Erkennung) – nicht am Stecker", "29": "intern (VSYS-Messung) – nicht am Stecker" },
-      "warn": { "25": "Onboard-LED" },
+      "error": { "23": "internal (voltage regulator) – not on the header", "24": "internal (VBUS detection) – not on the header", "29": "internal (VSYS measurement) – not on the header" },
+      "warn": { "25": "Onboard LED" },
       "onboard": { "16": "W5500 MISO", "17": "W5500 CS", "18": "W5500 SCK", "19": "W5500 MOSI", "20": "W5500 RESET", "21": "W5500 INT" }
     }
   }
