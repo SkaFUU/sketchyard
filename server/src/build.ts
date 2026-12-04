@@ -97,6 +97,8 @@ export function configHeader(def: DeviceDef, defines: Record<string, unknown>, w
     '#pragma once',
     '#define SKETCHYARD 1',
     `#define SKETCHYARD_DEVICE ${cString(def.name)}`,
+    // Modell des HA-Geräts (Standard der Bibliothek, mit setModel() änderbar)
+    `#define SKETCHYARD_BOARD ${cString(def.board.fqbn.split(':')[2] ?? '')}`,
   ];
   for (const [k, v] of Object.entries(defines)) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) throw new UserError(tr('define “{name}” is not a valid C name', { name: k }));

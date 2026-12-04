@@ -59,6 +59,16 @@ sketchyard:
 - Entitäten der Pin-Tabelle: Schlüssel = Zeilenname klein (`PUMPE` → `pumpe`), Name = *Anzeigename*. Sensoren mit mehreren Werten bekommen `_t`, `_h`, `_p` (Temperatur, Feuchte, Luftdruck).
 - Entitätsnamen, die die Bibliothek selbst anlegt (Diagnose, Zeit), folgen der Gerätesprache (*Einstellungen → Sprache*).
 
+## Geräteinfo
+
+Mit dem Baustein `ha` meldet das Gerät Home Assistant selbst Name, Hersteller, Modell und Versionen; die App überschreibt sie nie. Standard: Hersteller *Sketchyard*, Modell = Board, Software-Version = `FW_VERSION`, Hardware-Version = *Sketchyard library x.y*. Ändern in `setup()`:
+
+```cpp
+node.haDevice().setManufacturer("Acme");
+node.haDevice().setModel("Ofen 3000");
+node.haDevice().setHardwareVersion("Rev B");
+```
+
 ## Unter-Geräte
 
 Ein Board, mehrere Geräte in Home Assistant (z. B. zwei Gewächshäuser): ein `HaDevice` anlegen und an den Entitäten `setDevice(...)` aufrufen. Siehe das Beispiel *Zwei Gewächshäuser* (*+ Gerät → Aus Beispiel*).

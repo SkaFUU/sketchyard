@@ -59,6 +59,16 @@ sketchyard:
 - Entities of the pin table: key = row name in lower case (`PUMP` → `pump`), name = *Display name*. Sensors with several values get `_t`, `_h`, `_p` (temperature, humidity, pressure).
 - Entity names created by the library itself (diagnostics, time) follow the device language (*Settings → Language*).
 
+## Device info
+
+With the block `ha` the device itself tells Home Assistant its name, manufacturer, model and versions; the app never overwrites them. Defaults: manufacturer *Sketchyard*, model = board, software version = `FW_VERSION`, hardware version = *Sketchyard library x.y*. Change them in `setup()`:
+
+```cpp
+node.haDevice().setManufacturer("Acme");
+node.haDevice().setModel("Oven 3000");
+node.haDevice().setHardwareVersion("Rev B");
+```
+
 ## Sub-devices
 
 One board, several devices in Home Assistant (e.g. two greenhouses): create an `HaDevice` and call `setDevice(...)` on the entities. See the example *Two greenhouses* (*+ Device → From example*).

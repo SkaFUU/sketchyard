@@ -89,6 +89,42 @@ test('Update-Zustand: installiert = zuletzt geflasht, neueste = letzter Build', 
   assert.equal(seen.get('sketchyard/heizung_keller/online'), 'OFF');
 });
 
+test('Geräteinfo aus einer Quelle: eigener Hersteller des Geräts bleibt, auch nach App-Neustart', async () => {
+  const { publishAll } = await import('../src/mqtt.js');
+  fs.writeFileSync(
+    path.join(data, 'devices', 'ofen.yaml'),
+    'name: ofen\nproject: p\nboard:\n  core: esp32:esp32@3.3.4\n  fqbn: esp32:esp32:esp32\n  options: {}\nsketchyard:\n  version: 0.8.1\n  ha: true\nota:\n  host: ""\n',
+  );
+  // das Gerät (Baustein ha, setManufacturer/setModel) meldet seine Geräteinfo selbst
+  const own = { identifiers: ['sketchyard_ofen'], name: 'Pizzaofen', manufacturer: 'Acme', model: 'Ofen 3000', sw_version: '2.1.0', hw_version: 'Rev B' };
+  watcher.publish('homeassistant/sensor/sketchyard_ofen/temp/config', JSON.stringify({ name: 'Temp', unique_id: 'sketchyard_ofen_temp', state_topic: 'x', device: own }), { retain: true });
+  // wie HA: Felder aller Discovery-Nachrichten des Geräts nacheinander übernehmen (gesendete Felder überschreiben)
+  const merged = () => {
+    const reg: Record<string, unknown> = {};
+    for (const [t, v] of seen) if (/^homeassistant\/\w+\/sketchyard_ofen\/\w+\/config$/.test(t) && v) Object.assign(reg, JSON.parse(v).device);
+    return reg;
+  };
+  const check = () => {
+    const app = [...seen].filter(([t, v]) => /^homeassistant\/\w+\/sketchyard_ofen\/(online|firmware|build)\/config$/.test(t) && v);
+    assert.equal(app.length, 3);
+    for (const [, v] of app) assert.deepEqual(JSON.parse(v).device, { identifiers: ['sketchyard_ofen'] }, 'App nennt nur die Kennung');
+    const reg = merged();
+    for (const k of ['name', 'manufacturer', 'model', 'sw_version', 'hw_version'] as const) assert.equal(reg[k], own[k], k);
+  };
+  await publishAll();
+  await waitFor(() => seen.has('homeassistant/button/sketchyard_ofen/build/config'));
+  check();
+  // App-Neustart: dieselben Nachrichten, Hersteller des Geräts bleibt
+  stopMqtt();
+  for (const t of [...seen.keys()]) if (/sketchyard_ofen\/(online|firmware|build)\/config$/.test(t)) seen.delete(t);
+  await startMqtt();
+  await waitFor(() => seen.has('homeassistant/button/sketchyard_ofen/build/config'));
+  check();
+  // ohne Baustein ha bleibt die App die Quelle: Hersteller Sketchyard, Modell = Board, hw_version = Bibliothek
+  const m = discoveryMessages('ofen', { board: 'esp32', libVersion: '0.8.1' }, 'ha', 'av');
+  assert.deepEqual((m[0].payload as { device: object }).device, { identifiers: ['sketchyard_ofen'], name: 'ofen', manufacturer: 'Sketchyard', model: 'esp32', sw_version: undefined, hw_version: 'Sketchyard library 0.8.1' });
+});
+
 test('„Installieren“ aus HA startet die Flash-Aufgabe', async () => {
   watcher.publish('sketchyard/heizung_keller/update/install', 'install');
   await waitFor(() => jobs.jobs.some((j) => j.kind === 'flash' && j.device === 'heizung-keller'));

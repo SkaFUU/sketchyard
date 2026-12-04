@@ -69,6 +69,11 @@ void loop() {
     device_id: heatpump</code></pre>
 <h2 id="names-and-ids">Names and IDs</h2>
 <ul><li>The <strong>key</strong> (<code>"level"</code>) is the stable part: unique_id = <code>&lt;device_id&gt;_&lt;key&gt;</code>. Home Assistant keeps name, area, automations and history as long as it stays.</li><li><code>setName("Level")</code> is only the display name – change it any time. Without <code>setName</code> Home Assistant shows the key.</li><li>Entities of the pin table: key = row name in lower case (<code>PUMP</code> → <code>pump</code>), name = <em>Display name</em>. Sensors with several values get <code>_t</code>, <code>_h</code>, <code>_p</code> (temperature, humidity, pressure).</li><li>Entity names created by the library itself (diagnostics, time) follow the device language (<em>Settings → Language</em>).</li></ul>
+<h2 id="device-info">Device info</h2>
+<p>With the block <code>ha</code> the device itself tells Home Assistant its name, manufacturer, model and versions; the app never overwrites them. Defaults: manufacturer <em>Sketchyard</em>, model = board, software version = <code>FW_VERSION</code>, hardware version = <em>Sketchyard library x.y</em>. Change them in <code>setup()</code>:</p>
+<pre><code class="lang-cpp">node.haDevice().setManufacturer("Acme");
+node.haDevice().setModel("Oven 3000");
+node.haDevice().setHardwareVersion("Rev B");</code></pre>
 <h2 id="sub-devices">Sub-devices</h2>
 <p>One board, several devices in Home Assistant (e.g. two greenhouses): create an <code>HaDevice</code> and call <code>setDevice(...)</code> on the entities. See the example <em>Two greenhouses</em> (<em>+ Device → From example</em>).</p>
 </main>

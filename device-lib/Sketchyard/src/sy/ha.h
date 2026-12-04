@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "version.h"
 // Baustein ha: Home-Assistant-Entitäten per MQTT-Discovery (eigener Code, MIT).
 //
 //   HaSensor temp("temp");                 // Schlüssel: Teil von unique_id und Topics (a-z 0-9 _)
@@ -198,6 +199,8 @@ public:
   void setManufacturer(const char* s) { mf_ = s; }
   void setModel(const char* s) { model_ = s; }
   void setSoftwareVersion(const char* s) { sw_ = s; }
+  /** Standard (Hauptgerät): "Sketchyard library x.y". */
+  void setHardwareVersion(const char* s) { hw_ = s; }
   void setSuggestedArea(const char* s) { area_ = s; }
   void setConfigurationUrl(const char* s) { url_ = s; }
   /** Unter-Gerät eines anderen (Standard: das Hauptgerät). */
@@ -211,7 +214,7 @@ public:
 private:
   friend class sy::Ha;
   friend class HaEntity;
-  const char *id_, *name_, *mf_ = nullptr, *model_ = nullptr, *sw_ = nullptr, *area_ = nullptr, *url_ = nullptr;
+  const char *id_, *name_, *mf_ = nullptr, *model_ = nullptr, *sw_ = nullptr, *hw_ = nullptr, *area_ = nullptr, *url_ = nullptr;
   HaDevice* via_ = nullptr;
   HaDevice* next_ = nullptr;
   bool main_ = false, plain_ = false;
@@ -227,6 +230,7 @@ private:
     o.kv("manufacturer", mf_);
     o.kv("model", model_);
     o.kv("sw_version", sw_);
+    o.kv("hw_version", hw_);
     o.kv("suggested_area", area_);
     o.kv("configuration_url", url_);
     const HaDevice* via = via_ ? via_ : (main_ ? nullptr : mainDev);
@@ -257,6 +261,10 @@ public:
     if (!dev_.name_) dev_.name_ = name;
     if (!dev_.sw_) dev_.sw_ = sw;
     if (!dev_.mf_) dev_.mf_ = "Sketchyard";
+#ifdef SKETCHYARD_BOARD
+    if (!dev_.model_ && SKETCHYARD_BOARD[0]) dev_.model_ = SKETCHYARD_BOARD;
+#endif
+    if (!dev_.hw_) dev_.hw_ = "Sketchyard library " SKETCHYARD_LIB_VERSION;
     dev_.main_ = true;
     up_ = false;
   }

@@ -88,6 +88,10 @@ export interface DiscoInfo {
   wifi?: boolean;
   /** Chip misst seine Temperatur (ESP32-C3/S2/S3/C6 …, RP2040/RP2350; ESP8266 und klassischer ESP32 nicht) */
   chipTemp?: boolean;
+  /** Baustein ha: das Gerät meldet Name, Hersteller, Modell und Versionen selbst – die App überschreibt sie nie */
+  haBlock?: boolean;
+  /** Version der Geräte-Bibliothek (sketchyard.version) für hw_version ohne Baustein ha */
+  libVersion?: string;
 }
 
 /** Discovery-Nachrichten eines Geräts (exportiert für Tests). */
@@ -95,7 +99,12 @@ export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, a
   const L = (s: string) => tr(s, undefined, deviceLang());
   const id = objectId(name);
   const t = `${BASE}/${id}`;
-  const device = { identifiers: [info.haDeviceId ?? `sketchyard_${id}`], name, manufacturer: 'Sketchyard', model: info.board, sw_version: info.installed ?? undefined };
+  // Geräteinfo aus einer Quelle: Mit Baustein ha schickt das Gerät Name, Hersteller, Modell, sw_version und
+  // hw_version (setManufacturer() usw.); die App nennt dann nur die Kennung, HA ändert nur gesendete Felder.
+  const identifiers = [info.haDeviceId ?? `sketchyard_${id}`];
+  const device = info.haBlock
+    ? { identifiers }
+    : { identifiers, name, manufacturer: 'Sketchyard', model: info.board, sw_version: info.installed ?? undefined, hw_version: info.libVersion ? `Sketchyard library ${info.libVersion}` : undefined };
   const avail = { availability_topic: avTopic, payload_available: 'online', payload_not_available: 'offline' };
   // Diagnose: verfügbar, wenn App und Gerät erreichbar sind
   const devAvail = {
@@ -198,6 +207,8 @@ const discoInfo = async (d: DeviceDef, installed: string | null): Promise<DiscoI
   haDeviceId: haDeviceId(d),
   wifi: d.sketchyard?.network?.type === 'wifi',
   chipTemp: await chipTempOf(d),
+  haBlock: !!d.sketchyard?.ha,
+  libVersion: d.sketchyard?.version,
 });
 
 const active = () => !!client?.connected && !mqttState.passive;
