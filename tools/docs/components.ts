@@ -73,10 +73,10 @@ const IN_OPTS: DocOption[] = [
 export const COMPONENTS: DocComponent[] = [
   {
     type: 'input',
-    row: { name: 'MOTION', type: 'input', pin: { esp32: 27, esp32c3: 5, esp8266: 12, rp2040: 7 }, pull: 'down', invert: false, label: 'Motion', ha: true, device_class: 'motion' },
+    row: { name: 'MOTION', type: 'input', pin: { esp32: 27, esp32c3: 5, esp8266: 16, rp2040: 7 }, pull: 'down', invert: false, label: 'Motion', ha: true, device_class: 'motion' },
     wiring: {
-      en: 'A contact (reed switch, float switch, push button) goes between the pin and GND – the internal pull-up keeps the pin HIGH while it is open, and with the default *“on” at LOW* a closed contact reads as **on**. A sensor with a 3.3 V output (here a PIR motion sensor such as HC-SR501 or AM312) drives the pin itself: choose *Pull-down* and untick *“on” at LOW*. Never put 5 V on a pin of an ESP or Pico.',
-      de: 'Ein Kontakt (Reedkontakt, Schwimmerschalter, Taster) kommt zwischen Pin und GND – der interne Pull-up hält den Pin offen auf HIGH, und mit dem Standard *„ein“ bei LOW* gilt ein geschlossener Kontakt als **ein**. Ein Sensor mit 3,3-V-Ausgang (hier ein PIR-Bewegungsmelder wie HC-SR501 oder AM312) treibt den Pin selbst: *Pull-down* wählen und *„ein“ bei LOW* abwählen. Nie 5 V an einen Pin eines ESP oder Pico legen.',
+      en: 'A contact (reed switch, float switch, push button) goes between the pin and GND – the internal pull-up keeps the pin HIGH while it is open, and with the default *“on” at LOW* a closed contact reads as **on**. A sensor with a 3.3 V output (here a PIR motion sensor such as HC-SR501 or AM312) drives the pin itself: choose *Pull-down* and untick *“on” at LOW*. ESP8266: pull-down only exists on D0 (GPIO16) – on other pins use an external resistor and *Pull resistor: none*. Never put 5 V on a pin of an ESP or Pico.',
+      de: 'Ein Kontakt (Reedkontakt, Schwimmerschalter, Taster) kommt zwischen Pin und GND – der interne Pull-up hält den Pin offen auf HIGH, und mit dem Standard *„ein“ bei LOW* gilt ein geschlossener Kontakt als **ein**. Ein Sensor mit 3,3-V-Ausgang (hier ein PIR-Bewegungsmelder wie HC-SR501 oder AM312) treibt den Pin selbst: *Pull-down* wählen und *„ein“ bei LOW* abwählen. ESP8266: Pull-down gibt es nur an D0 (GPIO16) – an anderen Pins einen externen Widerstand und *Pull-Widerstand: keiner*. Nie 5 V an einen Pin eines ESP oder Pico legen.',
     },
     options: [...IN_OPTS, ...HA_OPTS()],
     sketch: `${head('Input MOTION from the pin table: a PIR motion sensor, a binary sensor in Home Assistant.')}

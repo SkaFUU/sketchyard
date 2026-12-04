@@ -322,9 +322,10 @@
             {/if}
             {#if r.type === 'pulse'}
               <div class="grid">
-                <label class="field">{T.f.perUnit}<input inputmode="decimal" value={r.per_unit ?? ''} placeholder="1000" oninput={(e) => (r.per_unit = numIn(e))} /></label>
+                <label class="field">{T.f.perUnit}<input inputmode="decimal" value={r.per_unit ?? ''} placeholder="1" oninput={(e) => (r.per_unit = numIn(e))} /></label>
                 <label class="field">{T.f.lockout}<input inputmode="numeric" value={r.lockout_ms ?? ''} placeholder="30" oninput={(e) => (r.lockout_ms = numIn(e))} /></label>
               </div>
+              <p class="muted small">{T.f.perUnitHelp}</p>
               <label class="switch small"><input type="checkbox" checked={r.keep !== false} onchange={(e) => ((e.target as HTMLInputElement).checked ? delete r.keep : (r.keep = false))} />{T.f.keep}</label>
               {#if r.keep !== false}
                 <label class="field">{T.f.saveMin}<input inputmode="numeric" value={r.save_min ?? ''} placeholder="10" oninput={(e) => (r.save_min = numIn(e))} /></label>

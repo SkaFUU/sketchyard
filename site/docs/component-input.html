@@ -35,7 +35,7 @@
 <h1>Input <small>input</small></h1>
 <p class="lead">Contact, switch, sensor with switching output – debounced, with edges</p>
 <h2 id="wiring">Wiring</h2>
-<p>A contact (reed switch, float switch, push button) goes between the pin and GND – the internal pull-up keeps the pin HIGH while it is open, and with the default <em>“on” at LOW</em> a closed contact reads as <strong>on</strong>. A sensor with a 3.3 V output (here a PIR motion sensor such as HC-SR501 or AM312) drives the pin itself: choose <em>Pull-down</em> and untick <em>“on” at LOW</em>. Never put 5 V on a pin of an ESP or Pico.</p>
+<p>A contact (reed switch, float switch, push button) goes between the pin and GND – the internal pull-up keeps the pin HIGH while it is open, and with the default <em>“on” at LOW</em> a closed contact reads as <strong>on</strong>. A sensor with a 3.3 V output (here a PIR motion sensor such as HC-SR501 or AM312) drives the pin itself: choose <em>Pull-down</em> and untick <em>“on” at LOW</em>. ESP8266: pull-down only exists on D0 (GPIO16) – on other pins use an external resistor and <em>Pull resistor: none</em>. Never put 5 V on a pin of an ESP or Pico.</p>
 <h2 id="pin-table">In the pin table</h2>
 <p>Device panel → tab <strong>I/O</strong> → <strong>+ Row</strong>: name, pin, type and the <strong>HA</strong> checkbox. Everything else is under <strong>Options</strong>. The app only offers pins that can do this type and warns about boot pins and conflicts.</p>
 <h3 id="options">Options</h3>

@@ -168,6 +168,7 @@ export const ioText = {
     get filter() { return t('Filter 0–0.9'); },
     get interval() { return t('Measure every ms'); },
     get perUnit() { return t('Pulses per unit'); },
+    get perUnitHelp() { return t('Pulses per unit: e.g. 1000 for an S0 meter with 1000 pulses/kWh'); },
     get lockout() { return t('Lockout ms'); },
     get keep() { return t('Keep meter reading (restart, OTA, power failure)'); },
     get saveMin() { return t('To flash every … min (0 = only before OTA/restart)'); },

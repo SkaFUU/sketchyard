@@ -35,7 +35,7 @@
 <h1>Eingang <small>input</small></h1>
 <p class="lead">Kontakt, Schalter, Sensor mit Schaltausgang – entprellt, mit Flanken</p>
 <h2 id="wiring">Anschluss</h2>
-<p>Ein Kontakt (Reedkontakt, Schwimmerschalter, Taster) kommt zwischen Pin und GND – der interne Pull-up hält den Pin offen auf HIGH, und mit dem Standard <em>„ein“ bei LOW</em> gilt ein geschlossener Kontakt als <strong>ein</strong>. Ein Sensor mit 3,3-V-Ausgang (hier ein PIR-Bewegungsmelder wie HC-SR501 oder AM312) treibt den Pin selbst: <em>Pull-down</em> wählen und <em>„ein“ bei LOW</em> abwählen. Nie 5 V an einen Pin eines ESP oder Pico legen.</p>
+<p>Ein Kontakt (Reedkontakt, Schwimmerschalter, Taster) kommt zwischen Pin und GND – der interne Pull-up hält den Pin offen auf HIGH, und mit dem Standard <em>„ein“ bei LOW</em> gilt ein geschlossener Kontakt als <strong>ein</strong>. Ein Sensor mit 3,3-V-Ausgang (hier ein PIR-Bewegungsmelder wie HC-SR501 oder AM312) treibt den Pin selbst: <em>Pull-down</em> wählen und <em>„ein“ bei LOW</em> abwählen. ESP8266: Pull-down gibt es nur an D0 (GPIO16) – an anderen Pins einen externen Widerstand und <em>Pull-Widerstand: keiner</em>. Nie 5 V an einen Pin eines ESP oder Pico legen.</p>
 <h2 id="pin-table">In der Pin-Tabelle</h2>
 <p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
 <h3 id="options">Optionen</h3>

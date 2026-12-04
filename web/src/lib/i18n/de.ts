@@ -789,6 +789,7 @@ const de: Record<string, string> = {
   "Filter 0–0.9": "Filter 0–0,9",
   "Measure every ms": "Messen alle ms",
   "Pulses per unit": "Impulse je Einheit",
+  "Pulses per unit: e.g. 1000 for an S0 meter with 1000 pulses/kWh": "Impulse je Einheit: z. B. 1000 bei einem S0-Zähler mit 1000 Impulsen/kWh",
   "Lockout ms": "Sperrzeit ms",
   "Keep meter reading (restart, OTA, power failure)": "Zählerstand behalten (Neustart, OTA, Stromausfall)",
   "To flash every … min (0 = only before OTA/restart)": "In den Flash alle … min (0 = nur vor OTA/Neustart)",
