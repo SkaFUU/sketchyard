@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
 // Baustein network: WLAN (ESP8266, ESP32, Pico W) oder Ethernet über lwIP (arduino-pico:

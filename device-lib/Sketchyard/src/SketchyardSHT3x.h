@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
 // SHT30/SHT31/SHT35 (Temperatur, Feuchte) am I2C-Bus – Bibliothek: Adafruit SHT31 Library (BSD).

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 // ESP32: Neue Firmware nach OTA nicht sofort als gut markieren. Sketchyard markiert sie erst, wenn
 // sie SY_STABLE_S Sekunden mit Netzwerk läuft – stürzt sie vorher ab, startet der Bootloader wieder

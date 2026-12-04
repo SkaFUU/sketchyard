@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Deutsche Servermeldungen: englischer Text → Deutsch (Schlüssel siehe tr() in ../i18n.ts).
 // tools/test/i18n-check.ts meldet fehlende Einträge und falsche Platzhalter.

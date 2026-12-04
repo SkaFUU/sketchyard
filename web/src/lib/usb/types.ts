@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gemeinsame Typen für das Flashen im Browser (Plan kommt vom Server, siehe server/src/webflash.ts)
 export interface Plan {

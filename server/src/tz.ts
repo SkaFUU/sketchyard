@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Zeitzone (IANA-Name wie Europe/Vienna) → POSIX-Regel für das Gerät (TZ-Variable, z. B.

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 // Unit-Tests der Pin-Tabelle (SketchyardIO.h) auf dem PC – Fake-Arduino mit Pin-Protokoll.
 //   g++ -std=gnu++17 -Wall -Wextra -Ifake -I../src io_test.cpp -o io_test && ./io_test

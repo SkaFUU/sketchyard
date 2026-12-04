@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Nur für Tests: eine Node-Schnittstelle (serialport) mit der Web-Serial-Oberfläche, damit der
 // Browser-Flash-Code (web/src/lib/usb/*) ohne Auswahldialog gegen echte Boards laufen kann.

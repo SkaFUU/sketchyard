@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Kern der Übersetzung ohne Svelte (läuft auch in Node-Tests, z. B. lib/usb/*). Die Sprache liefert
 // i18n.svelte.ts (reaktiv); ohne sie gilt Englisch. Der englische Text ist der Schlüssel.

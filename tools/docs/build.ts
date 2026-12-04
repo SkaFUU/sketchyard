@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Doku-Seiten der Webseite erzeugen (A13): site/docs/*.html (Englisch) und site/de/docs/*.html (Deutsch).

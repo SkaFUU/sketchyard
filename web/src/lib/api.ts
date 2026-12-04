@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Relative URLs (ohne führenden „/“) – funktioniert direkt und hinter HA-Ingress.
 // Jede Anfrage sagt dem Server die Sprache (Fehlermeldungen, Build-Hinweise kommen dann passend).

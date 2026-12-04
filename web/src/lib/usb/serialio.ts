@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Kleine Hilfe für Web Serial: Bytes lesen mit Zeitlimit, schreiben, DTR/RTS.
 import { t } from '../i18n';

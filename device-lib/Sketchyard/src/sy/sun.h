@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
 // Sonnenaufgang, Mittag, Sonnenuntergang aus Datum und Koordinaten (NOAA-Näherung, ±2 min).

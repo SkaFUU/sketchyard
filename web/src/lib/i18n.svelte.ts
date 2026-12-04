@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sprache der Oberfläche. Der englische Text ist der Schlüssel: t('Build') → „Bauen“ auf Deutsch.
 // Englisch ist damit immer die Rückfallsprache; eine neue Sprache = eine Datei in i18n/ (Wörterbuch

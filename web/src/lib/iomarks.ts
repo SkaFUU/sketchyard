@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Pin-Regeln der Pin-Tabelle, gemeinsam für E/A-Reiter und Pinout-Seite:
 // welcher Pin welche Art kann, und wie belegte Pins im Board-Bild gefärbt werden.

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 // Host-Test Baustein time: Sonnenzeiten (sy/sun.h) und Sommer-/Winterzeit nach POSIX-Regel.
 //   g++ -std=gnu++17 -Wall -Wextra -I../src time_test.cpp -o /tmp/time_test && /tmp/time_test

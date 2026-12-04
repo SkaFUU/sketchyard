@@ -110,6 +110,10 @@ Source and issues: <https://github.com/SkaFUU/sketchyard>
 License: the app is [GNU AGPL-3.0](https://github.com/SkaFUU/sketchyard/blob/main/LICENSE), the device library
 [MIT](https://github.com/SkaFUU/sketchyard/blob/main/device-lib/Sketchyard/LICENSE) – your sketches and firmware stay yours
 (the AGPL does not apply to them). *Settings → About* links to the source of the running version.
+From 0.8.0 the app carries one additional term (AGPL section 7(b), see
+[NOTICE](https://github.com/SkaFUU/sketchyard/blob/main/NOTICE)): the attribution
+*Sketchyard by MT-Automation (Michael Thallmayer)* stays in the info area.
+Copyright (C) 2026 Michael Thallmayer (MT-Automation).
 
 Sketchyard uses [arduino-cli](https://github.com/arduino/arduino-cli) (GPL-3.0) as a separate
 program. Arduino is a trademark of Arduino SA. Sketchyard is an independent project and not

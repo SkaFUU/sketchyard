@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Echttest WLAN-Notfall (A11) – nur Testboards, gegen den Test-Broker. Das echte WLAN und der Router

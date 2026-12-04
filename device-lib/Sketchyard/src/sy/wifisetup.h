@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
 // WLAN-Notfall (Baustein network, nur WLAN): gespeicherte Zugangsdaten und Hotspot mit Portal.

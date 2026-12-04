@@ -1,4 +1,4 @@
-<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation) -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';

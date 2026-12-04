@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Passiv mitlesen (DTR/RTS aus, kein Reset auf NodeMCU-Schaltung). npx tsx tools/test/listen.ts COM17 12 [baud]
 import { SerialPort } from 'serialport';

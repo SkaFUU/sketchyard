@@ -1,0 +1,31 @@
+Sketchyard
+Copyright (C) 2026 Michael Thallmayer (MT-Automation)
+
+The Sketchyard app (server, web interface, tools – everything in this repository except the
+device library in device-lib/Sketchyard) is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License version 3 as published by the Free
+Software Foundation (see LICENSE), together with the additional term below.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+Affero General Public License for more details.
+
+The device library (device-lib/Sketchyard) is licensed under the MIT License, see
+device-lib/Sketchyard/LICENSE. The additional term below does not apply to it.
+
+Third-party components and their licenses: THIRD_PARTY.md.
+
+
+Additional terms (AGPL-3.0 section 7)
+-------------------------------------
+
+For Sketchyard version 0.8.0 and later, the following additional term applies under section 7,
+paragraph (b) of the GNU AGPL-3.0 (preservation of author attributions):
+
+  The attribution "Sketchyard by MT-Automation (Michael Thallmayer)" must be preserved
+  in the Appropriate Legal Notices of the app, that is in its info area (Settings -> About,
+  or the equivalent place of a modified version), including in modified versions.
+
+This term does not require showing the attribution on a start screen, in advertising or anywhere
+else, and it does not restrict the use, modification or distribution of the app in any other way.
+It does not apply to the device library or to Sketchyard 0.7.0 and earlier.

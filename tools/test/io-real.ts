@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Echttest der Pin-Tabelle auf den Testboards (M6/S4) – gegen den Test-Broker, nicht gegen HA.

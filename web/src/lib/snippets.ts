@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Code-Schnipsel im Editor (C++): Tippen von „ha“ schlägt „HA: … anlegen / einrichten“ vor.
 // Anlegen = globale Zeile (über setup()), Einrichten = Zeilen für setup() nach node.begin().

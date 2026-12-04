@@ -1,4 +1,4 @@
-<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation) -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script module lang="ts">
   import type { BoardLayout, PinFacts } from '../lib/pinsvg';

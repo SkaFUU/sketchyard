@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Manage, build and flash Arduino-compatible C++ firmware from the browser",
+  "author": "Michael Thallmayer (MT-Automation)",
   "license": "AGPL-3.0-only",
   "workspaces": [
     "server",

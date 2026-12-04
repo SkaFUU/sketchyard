@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 // SPS-Bausteine wie in IEC 61131-3 – nicht blockierend, für jedes Board (auch ohne die übrigen Bausteine).
 //   #include <SketchyardPLC.h>          // in Sketchyard.h schon enthalten

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // RP2040/RP2350 (arduino-pico): 1200-Baud-Reset per Web Serial → Board startet als Laufwerk
 // (BOOTSEL, „RPI-RP2“ bzw. „RP2350“) → .uf2 dort speichern.

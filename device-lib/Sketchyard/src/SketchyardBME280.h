@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
 // BME280 (Temperatur, Feuchte, Luftdruck) am I2C-Bus – Bibliothek: Adafruit BME280 Library (BSD).

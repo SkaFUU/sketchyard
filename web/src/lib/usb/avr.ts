@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // AVR (Nano, Uno, Mega) per Web Serial flashen – eigener schlanker STK500-Code:
 //  stk500v1 = „arduino“-Protokoll (Optiboot, alter Nano-Bootloader)

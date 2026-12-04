@@ -84,6 +84,14 @@ Release (maintainers): `npm run pack:release` → `dist-ha/sketchyard-app-<versi
 `v<version>` and attach the archive to the GitHub release; the app's Dockerfile downloads it.
 Local test install: `npm run pack:ha` and copy `dist-ha/sketchyard` into the `addons` share.
 
+## For companies
+
+You may use Sketchyard freely, also at work and to build devices you sell – the firmware of your
+devices is yours. If you pass on a modified version of the app (also as a service over a network),
+the AGPL requires you to publish its source; if that does not suit you, a commercial license is
+available. Support, own blocks, hardware profiles and setup are available on request. Contact:
+<https://mt-automation.at>.
+
 ## Licenses
 
 Free and open source – **app AGPL-3.0, device library MIT (your firmware stays yours)**.
@@ -94,6 +102,9 @@ Free and open source – **app AGPL-3.0, device library MIT (your firmware stays
 - The device library [`device-lib/Sketchyard`](device-lib/Sketchyard) is
   [MIT](device-lib/Sketchyard/LICENSE). Your sketches and the firmware built from them only use the
   library, so the AGPL does not apply to them – keep them private or sell devices with them.
+- From 0.8.0 the app has one additional term under AGPL section 7(b): the attribution
+  *Sketchyard by MT-Automation (Michael Thallmayer)* stays in the app's info area (Settings →
+  About), also in modified versions. Nothing else changes – see [NOTICE](NOTICE).
 - Versions up to 0.6.1 were released under MIT and stay that way.
 
 It calls [arduino-cli](https://github.com/arduino/arduino-cli)
@@ -105,4 +116,4 @@ Arduino, Espressif, Raspberry Pi or Home Assistant.
 
 Made by [MT-Automation](https://www.mt-automation.at/) · [Impressum](https://www.mt-automation.at/impressum.html)
 
-Copyright (c) 2026 SkaFUU
+Copyright (C) 2026 Michael Thallmayer (MT-Automation)

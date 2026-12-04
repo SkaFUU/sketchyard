@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 // Minimales Arduino für Host-Tests: Pins mit Zustand + Protokoll aller Pin-Aktionen, simulierte Uhr.
 #pragma once

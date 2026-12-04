@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Test: ESP32 per RTS/DTR neu starten und Ausgabe mitlesen. npx tsx tools/test/reset-probe.ts COM12 [sekunden]
 import { NodeSerialPort } from './webserial-node';

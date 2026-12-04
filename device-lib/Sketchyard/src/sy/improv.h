@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
 // Improv-Serial (https://www.improv-wifi.com/serial/): WLAN über USB einrichten, z. B. direkt nach dem

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Stellt den Ordner für die Home-Assistant-App zusammen: dist-ha/sketchyard
 // (App-Dateien aus ha-app/sketchyard + gebaute Server-/Web-Dateien unter app/).
@@ -19,7 +19,7 @@ fs.cpSync(path.join(root, 'ha-app', 'sketchyard'), out, { recursive: true });
 const app = path.join(out, 'app');
 const copy = (rel) => fs.cpSync(path.join(root, rel), path.join(app, rel), { recursive: true });
 // device-lib: Geräte-Bibliothek Sketchyard, wird mit der App ausgeliefert (Bausteine)
-for (const rel of ['package.json', 'package-lock.json', 'LICENSE', 'server/package.json', 'server/dist', 'web/package.json', 'web/dist', 'device-lib']) copy(rel);
+for (const rel of ['package.json', 'package-lock.json', 'LICENSE', 'NOTICE', 'server/package.json', 'server/dist', 'web/package.json', 'web/dist', 'device-lib']) copy(rel);
 
 // Version aus package.json in config.yaml übernehmen
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;

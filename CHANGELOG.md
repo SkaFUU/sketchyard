@@ -14,6 +14,15 @@
 - Pin-table message about missing pull resistors now uses the field name from the app
   (*Pull resistor: none*)
 - Website: pictures renewed; workflow actions on Node 24
+- **Copyright holder:** Michael Thallmayer (MT-Automation) – NOTICE file, SPDX headers, device
+  library LICENSE, package.json
+- **Additional term for the app (AGPL section 7(b)), from 0.8.0:** the attribution *Sketchyard by
+  MT-Automation (Michael Thallmayer)* stays in the info area (Settings → About), also in
+  modified versions. Nothing else changes; the device library and 0.7.0 and earlier are not
+  affected. *Settings → About* now shows it with the copyright and a link to mt-automation.at
+- Contributions to the app need the [CLA](CLA.md) (you keep your copyright; the maintainer may also
+  license them commercially). Pull-request template with the CLA checkbox
+- README and website: *For companies*
 
 ## 0.7.0 – ready for the public
 

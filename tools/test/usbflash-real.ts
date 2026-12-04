@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Echter Test des Browser-Flash-Codes gegen ein Board, über den laufenden Sketchyard-Server
 // (Plan, Aufgabe, Dateien) – wie die Oberfläche, nur ohne Auswahldialog.

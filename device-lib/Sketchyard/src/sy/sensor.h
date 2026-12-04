@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
 // Gemeinsame Basis der Sensoren in der Pin-Tabelle (DS18B20, DHT22, BME280, BMP280, SHT3x).

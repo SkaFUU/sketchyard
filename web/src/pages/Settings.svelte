@@ -1,4 +1,4 @@
-<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation) -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -6,7 +6,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ask, askText, confirmBox } from '../lib/dialog.svelte';
   import CodeBox from '../components/CodeBox.svelte';
-  import { sourceUrl } from '../lib/source';
+  import { ATTRIBUTION, COPYRIGHT, MAKER_URL, sourceUrl } from '../lib/source';
   import { t, lang, setLang, langChosen, locale, LANGS, type Lang } from '../lib/i18n.svelte';
 
   // ---------- Sprache ----------
@@ -330,8 +330,10 @@
         <h2>{t('About')}</h2>
         <table>
           <tbody>
+            <!-- Namensnennung nach AGPL-3.0 §7(b), siehe NOTICE: muss erhalten bleiben, auch in veränderten Fassungen -->
+            <tr><td class="muted">Sketchyard</td><td><b>{ATTRIBUTION}</b> – <a href={MAKER_URL} target="_blank" rel="noreferrer">mt-automation.at</a><div class="muted small">{COPYRIGHT}</div></td></tr>
             <tr><td class="muted">Version</td><td>{info.version}</td></tr>
-            <tr><td class="muted">{t('License')}</td><td>{t('App AGPL-3.0, device library MIT (your firmware stays yours)')} – <a href={sourceUrl(info.version)} target="_blank" rel="noreferrer">{t('Source code')}</a></td></tr>
+            <tr><td class="muted">{t('License')}</td><td>{t('App AGPL-3.0 with an attribution term (NOTICE), device library MIT (your firmware stays yours)')} – <a href={sourceUrl(info.version)} target="_blank" rel="noreferrer">{t('Source code')}</a></td></tr>
             <tr><td class="muted">{t('Data folder')}</td><td class="mono">{info.data}</td></tr>
             <tr><td class="muted">Port</td><td>{info.port}</td></tr>
             <tr><td class="muted">Build</td><td>{t('arduino-cli (GPL-3.0, separate program)')} – <a href="https://github.com/arduino/arduino-cli" target="_blank" rel="noreferrer">{t('Source code')}</a></td></tr>

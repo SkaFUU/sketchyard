@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
 // DS18B20 (Temperatur) am 1-Wire-Bus – Bibliotheken: OneWire (MIT), DallasTemperature (MIT).

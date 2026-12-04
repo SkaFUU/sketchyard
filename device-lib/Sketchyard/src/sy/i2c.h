@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
 // I2C-Bus der Pin-Tabelle: einmal mit den gewählten Pins starten, mehrere Sensoren teilen ihn.

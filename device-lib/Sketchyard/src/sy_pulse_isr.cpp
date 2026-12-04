@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 // ESP32: interrupt of the pulse counter (SyPulse) in its own translation unit – see sy/pulse.h.
 #if defined(ESP32)

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Komponenten der Pin-Tabelle für die Doku: je Art ein Beispiel (Zeile + Sketch), Verdrahtung und die

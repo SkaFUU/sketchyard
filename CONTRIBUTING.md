@@ -28,8 +28,10 @@ cd web && npx svelte-check --threshold error
   you used.
 - Never commit passwords, tokens or home IP addresses (also not in screenshots or logs).
 
-By contributing you agree that your contribution is licensed under the license of the part you
-change: contributions to the app (`server/`, `web/`, `tools/`, `ha-app/`) under the GNU AGPL-3.0
-([LICENSE](LICENSE)), contributions to the device library (`device-lib/Sketchyard/`) under MIT
-([device-lib/Sketchyard/LICENSE](device-lib/Sketchyard/LICENSE)). New source files start with an
-`SPDX-License-Identifier` line for their part.
+**License of contributions.** Contributions to the app (`server/`, `web/`, `tools/`, `ha-app/`)
+are licensed under the GNU AGPL-3.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)) **and** require the
+[Contributor License Agreement](CLA.md): you keep your copyright and allow the maintainer to also
+license your contribution under other terms (for example a commercial license). Tick *"I agree to
+CLA.md"* in the pull request. Contributions to the device library (`device-lib/Sketchyard/`) are
+accepted under MIT ([device-lib/Sketchyard/LICENSE](device-lib/Sketchyard/LICENSE)), no CLA
+needed. New source files start with the SPDX lines of their part.

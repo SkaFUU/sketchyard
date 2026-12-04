@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Oberflächentexte der Pin-Tabelle und der E/A-Palette an einer Stelle. Jeder Text ist ein Getter,
 // damit er beim Zugriff in der aktuellen Sprache kommt (englischer Text = Schlüssel, siehe i18n.ts).

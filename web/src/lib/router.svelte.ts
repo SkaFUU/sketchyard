@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Einfache Hash-Navigation (#/device/xyz?tab=libs) – funktioniert ohne Server-Routing (Ingress).
 function parse() {

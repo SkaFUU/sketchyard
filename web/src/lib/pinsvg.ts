@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 SkaFUU
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Board-Bild als SVG – eigene schematische Zeichnung aus der Pin-Datei (keine Herstellergrafik).
 // Reine Funktionen ohne DOM: genutzt von der App (Pin-Tabelle, Board-Auswahl, Pinout-Seite)
