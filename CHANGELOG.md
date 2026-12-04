@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 – board pictures (in progress)
+## 0.8.0 – board pictures
 
 - **Board pictures:** Sketchyard draws 11 common boards itself from its pin files: ESP32 DevKitC
   (38 pins), ESP32 DevKit V1 (30 pins), ESP32-C3 SuperMini, D1 mini, NodeMCU v2/v3, Raspberry Pi
@@ -23,6 +23,7 @@
 - Contributions to the app need the [CLA](CLA.md) (you keep your copyright; the maintainer may also
   license them commercially). Pull-request template with the CLA checkbox
 - README and website: *For companies*
+- Device library **0.8.0**: only the version and the copyright holder changed – updating is optional
 
 ## 0.7.0 – ready for the public
 
