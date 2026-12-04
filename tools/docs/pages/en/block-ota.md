@@ -28,7 +28,7 @@ Which restart counts:
 | Crash, watchdog, brownout (voltage drop) | yes |
 | `ESP.restart()` / `rp2040.reboot()` from your code | yes – use `node.restart()` for an intended restart |
 | `node.restart()`, restart command, after OTA, after new Wi-Fi | no – resets the counter |
-| Restart after a long time without network | no – the counter stays; safe mode stays until the device has run 60 s with network |
+| Restart after a long time without network | no – the counter stays; safe mode stays (it ends with **Start normally**, the restart command, power on or new firmware) |
 | Opening the monitor (USB) and reset button | per chip, see below |
 
 Monitor and reset button only don't count where the chip reports the reason reliably:

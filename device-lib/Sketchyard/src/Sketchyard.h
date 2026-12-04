@@ -420,8 +420,9 @@ private:
 #endif
     if (net_.restartWanted()) {
       if (net_.restartNoNet()) {
-        // lange kein Netz: kein Fehlstart, setzt den Zähler aber auch nicht zurück (Safe-Mode bleibt,
-        // bis das Gerät 60 s stabil mit Netz lief) und macht keine neue Firmware gültig
+        // lange kein Netz: kein Fehlstart, setzt den Zähler aber auch nicht zurück (ein Safe-Mode bleibt;
+        // er endet nur mit „normal starten“, Neustart-Befehl, Einschalten oder neuer Firmware) und macht
+        // keine neue Firmware gültig
         log(SyLevel::Warn, "WiFi: restart (no network for a long time)");
         restartAs(sy::F_KEEP);
       } else {
