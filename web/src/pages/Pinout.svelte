@@ -1,0 +1,148 @@
+<!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<script lang="ts">
+  import { get, enc } from '../lib/api';
+  import { t } from '../lib/i18n.svelte';
+  import BoardImage, { type BoardData } from '../components/BoardImage.svelte';
+  import { pinFunctions, type LayoutPin, type PinMark } from '../lib/pinsvg';
+
+  let { query }: { query: Record<string, string> } = $props();
+
+  interface Resp {
+    board: BoardData | null;
+    fqbn: string;
+    title?: string;
+    items?: { name: string; pin?: number | null; pin2?: number; type: string }[];
+  }
+  let data = $state<Resp | null>(null);
+  let err = $state('');
+
+  const url = $derived(query.device ? `api/pinout?device=${enc(query.device)}` : `api/pinout?core=${enc(query.core ?? '')}&fqbn=${enc(query.fqbn ?? '')}`);
+  $effect(() => {
+    get<Resp>(url)
+      .then((r) => (data = r))
+      .catch((e) => (err = (e as Error).message));
+  });
+
+  const I2C = ['bme280', 'bmp280', 'sht3x'];
+  const marks = $derived.by(() => {
+    const m: Record<number, PinMark> = {};
+    for (const it of data?.items ?? []) {
+      if (typeof it.pin === 'number') m[it.pin] = { name: I2C.includes(it.type) ? `${it.name} SDA` : it.name, level: 'ok' };
+      if (typeof it.pin2 === 'number') m[it.pin2] = { name: `${it.name} SCL`, level: 'ok' };
+    }
+    return m;
+  });
+  const layout = $derived(data?.board?.layouts[0]);
+  /** Stiftleiste in Reihenfolge: links oben → unten, dann rechts */
+  const rows = $derived(
+    layout
+      ? [
+          ...layout.left.map((p, i) => ({ p, side: 'L', n: i + 1 })),
+          ...layout.right.map((p, i) => ({ p, side: 'R', n: i + 1 })),
+        ]
+      : [],
+  );
+  const facts = (lp: LayoutPin) => data?.board?.pins.find((x) => x.gpio === lp.gpio);
+</script>
+
+<div class="pinout">
+  <div class="row noprint">
+    <a href="#/" class="small">← {t('To the overview')}</a>
+    <span class="grow"></span>
+    <button onclick={() => print()}>{t('Print')}</button>
+  </div>
+  {#if err}<div class="notice err">{err}</div>{/if}
+  {#if data && !data.board}<div class="notice">{t('No pin data for this board.')}</div>{/if}
+  {#if data?.board}
+    <h1>{t('Pinout')}: {layout?.title ?? data.board.title}{#if data.title}{' – '}{data.title}{/if}</h1>
+    <p class="muted small">{t('L = left, R = right header, counted from the top')} · FQBN <code>{data.fqbn}</code> · {t('Chip')}: {data.board.title} · {t('top view')}</p>
+    <div class="img">
+      <BoardImage board={data.board} {marks} big />
+    </div>
+    {#if layout}
+      <table class="small tab">
+        <thead><tr><th title={t('L = left, R = right header, counted from the top')}>#</th><th>{t('Print on board')}</th><th>GPIO</th><th>{t('Functions')}</th><th>{t('Note')}</th>{#if data.items}<th>{t('Used by')}</th>{/if}</tr></thead>
+        <tbody>
+          {#each rows as r (r.side + r.n)}
+            {@const f = facts(r.p)}
+            <tr class:pw={r.p.kind !== 'gpio'}>
+              <td class="nw">{r.side}{r.n}</td>
+              <td class="mono nw">{r.p.silk}</td>
+              <td class="mono">{r.p.gpio ?? ''}</td>
+              <td>{f ? pinFunctions(f) : ''}</td>
+              <td>{f ? (f.error ?? f.onboard ?? f.strap ?? f.warn ?? f.note ?? '') : ''}</td>
+              {#if data.items}<td>{r.p.gpio !== undefined ? (marks[r.p.gpio]?.name ?? '') : ''}</td>{/if}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+    <p class="muted small">{t('Source')}: {layout?.source ?? ''}{layout ? ' · ' : ''}{data.board.source}. {t('Sketchyard draws the board itself from its pin file – check the print on your board.')}</p>
+  {/if}
+</div>
+
+<style>
+  .pinout {
+    max-width: 900px;
+  }
+  .img {
+    max-width: 640px;
+  }
+  .tab {
+    width: 100%;
+    margin-top: 12px;
+  }
+  .tab td,
+  .tab th {
+    padding: 3px 6px;
+    text-align: left;
+  }
+  .nw {
+    white-space: nowrap;
+  }
+  tr.pw {
+    color: var(--text2);
+  }
+  @media print {
+    :global(body) {
+      background: #fff !important;
+      color: #000 !important;
+    }
+    :global(aside),
+    :global(.toasts),
+    .noprint {
+      display: none !important;
+    }
+    :global(.layout) {
+      display: block !important;
+    }
+    :global(main) {
+      width: auto !important;
+      overflow: visible !important;
+      padding: 0 !important;
+      margin: 0 !important;
+    }
+    .pinout {
+      max-width: none;
+      color: #000;
+    }
+    .img {
+      max-width: 120mm;
+    }
+    .img :global(svg) {
+      max-height: 150mm !important;
+    }
+    .tab {
+      font-size: 9pt;
+      page-break-inside: auto;
+    }
+    .tab tr {
+      page-break-inside: avoid;
+    }
+  }
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+</style>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinout: ESP32-C3 SuperMini – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/board-supermini.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/board-supermini.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/board-supermini.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/board-supermini.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html" aria-current="page">ESP32-C3 SuperMini</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Pinout: ESP32-C3 SuperMini</h1>
+<p class="lead">In the board list: <b>Nologo ESP32C3 Super Mini</b> · Chip ESP32-C3</p>
+<div class="pinimg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 277 212" class="sy-board" role="img" aria-label="ESP32-C3 SuperMini" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif"><rect x="59" y="18" width="152" height="184" rx="10" fill="#dfe8df" stroke="#56745c" stroke-width="1.5"/><rect x="119" y="10" width="32" height="26" rx="6" fill="#c9d3ca" stroke="#9aa79c"/><rect x="119" y="98" width="32" height="32" rx="2" fill="#9aa79c"/><g class="pin pwr"><title>5V</title><circle cx="75" cy="44" r="5.5" fill="#c62828" stroke="#9a9a9a" stroke-width="2"/><text x="86" y="47.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">5V</text></g><g class="pin gnd"><title>GND</title><circle cx="75" cy="64" r="5.5" fill="#3a3a3a" stroke="#9a9a9a" stroke-width="2"/><text x="86" y="67.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">GND</text></g><g class="pin pwr"><title>3V3</title><circle cx="75" cy="84" r="5.5" fill="#c62828" stroke="#9a9a9a" stroke-width="2"/><text x="86" y="87.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">3V3</text></g><g class="pin gpio" data-gpio="4"><title>GPIO4 · ADC1_4 · SPI SCK · PWM</title><circle cx="75" cy="104" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="86" y="107.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">4</text><text x="51" y="108" font-size="11" fill="currentColor" opacity=".75" text-anchor="end">GPIO4</text></g><g class="pin gpio" data-gpio="3"><title>GPIO3 · ADC1_3 · PWM</title><circle cx="75" cy="124" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="86" y="127.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">3</text><text x="51" y="128" font-size="11" fill="currentColor" opacity=".75" text-anchor="end">GPIO3</text></g><g class="pin gpio care" data-gpio="2"><title>GPIO2 · ADC1_2 · PWM</title><circle cx="75" cy="144" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="86" y="147.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">2</text><text x="51" y="148" font-size="11" fill="currentColor" opacity=".75" text-anchor="end">GPIO2</text></g><g class="pin gpio" data-gpio="1"><title>GPIO1 · ADC1_1 · PWM</title><circle cx="75" cy="164" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="86" y="167.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">1</text><text x="51" y="168" font-size="11" fill="currentColor" opacity=".75" text-anchor="end">GPIO1</text></g><g class="pin gpio" data-gpio="0"><title>GPIO0 · ADC1_0 · PWM</title><circle cx="75" cy="184" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="86" y="187.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">0</text><text x="51" y="188" font-size="11" fill="currentColor" opacity=".75" text-anchor="end">GPIO0</text></g><g class="pin gpio" data-gpio="5"><title>GPIO5 · ADC2_0 · SPI MISO · PWM</title><circle cx="195" cy="44" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="184" y="47.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">5</text><text x="219" y="48" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO5</text></g><g class="pin gpio" data-gpio="6"><title>GPIO6 · SPI MOSI · PWM</title><circle cx="195" cy="64" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="184" y="67.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">6</text><text x="219" y="68" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO6</text></g><g class="pin gpio" data-gpio="7"><title>GPIO7 · SPI CS · PWM</title><circle cx="195" cy="84" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="184" y="87.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">7</text><text x="219" y="88" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO7</text></g><g class="pin gpio care" data-gpio="8"><title>GPIO8 · Wire SDA · PWM</title><circle cx="195" cy="104" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="184" y="107.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">8</text><text x="219" y="108" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO8</text></g><g class="pin gpio care" data-gpio="9"><title>GPIO9 · Wire SCL · PWM</title><circle cx="195" cy="124" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="184" y="127.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">9</text><text x="219" y="128" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO9</text></g><g class="pin gpio" data-gpio="10"><title>GPIO10 · PWM</title><circle cx="195" cy="144" r="5.5" fill="#fff" stroke="#9a9a9a" stroke-width="2"/><text x="184" y="147.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">10</text><text x="219" y="148" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO10</text></g><g class="pin gpio care" data-gpio="20"><title>GPIO20 · Serial RX · PWM</title><circle cx="195" cy="164" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="184" y="167.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">20</text><text x="219" y="168" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO20</text></g><g class="pin gpio care" data-gpio="21"><title>GPIO21 · Serial TX · PWM</title><circle cx="195" cy="184" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="184" y="187.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">21</text><text x="219" y="188" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO21</text></g></svg></div>
+<p class="pinlegend small"><span><i class="ring"></i>take care (boot/serial/onboard)</span> <span><i class="off"></i>not usable</span></p>
+<p class="small">Not on the header: GPIO18 – USB D− – goes to the USB-C socket; GPIO19 – USB D+ – goes to the USB-C socket</p>
+<p class="small muted">L = left, R = right header, counted from the top. Printable (A4): print this page from the browser.</p>
+<div class="tablewrap"><table class="pintab"><tr><th>Pin</th><th>Print</th><th>GPIO</th><th>Functions</th><th>Note</th></tr>
+<tr class="muted"><td>L1</td><td><code>5V</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>L2</td><td><code>GND</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>L3</td><td><code>3V3</code></td><td></td><td></td><td></td></tr>
+<tr><td>L4</td><td><code>4</code></td><td>4</td><td>ADC1_4 · SPI SCK · PWM</td><td></td></tr>
+<tr><td>L5</td><td><code>3</code></td><td>3</td><td>ADC1_3 · PWM</td><td></td></tr>
+<tr><td>L6</td><td><code>2</code></td><td>2</td><td>ADC1_2 · PWM</td><td>Strapping pin: must be HIGH at start (pull-up) – outputs there only if a HIGH while booting switches nothing</td></tr>
+<tr><td>L7</td><td><code>1</code></td><td>1</td><td>ADC1_1 · PWM</td><td></td></tr>
+<tr><td>L8</td><td><code>0</code></td><td>0</td><td>ADC1_0 · PWM</td><td></td></tr>
+<tr><td>R1</td><td><code>5</code></td><td>5</td><td>ADC2_0 · SPI MISO · PWM</td><td></td></tr>
+<tr><td>R2</td><td><code>6</code></td><td>6</td><td>SPI MOSI · PWM</td><td></td></tr>
+<tr><td>R3</td><td><code>7</code></td><td>7</td><td>SPI CS · PWM</td><td></td></tr>
+<tr><td>R4</td><td><code>8</code></td><td>8</td><td>Wire SDA · PWM</td><td>Strapping pin: must be HIGH when flashing via USB/serial; the onboard LED on many boards</td></tr>
+<tr><td>R5</td><td><code>9</code></td><td>9</td><td>Wire SCL · PWM</td><td>Strapping pin (BOOT button): LOW at start → bootloader instead of firmware</td></tr>
+<tr><td>R6</td><td><code>10</code></td><td>10</td><td>PWM</td><td></td></tr>
+<tr><td>R7</td><td><code>20</code></td><td>20</td><td>Serial RX · PWM</td><td>Serial RX (UART0)</td></tr>
+<tr><td>R8</td><td><code>21</code></td><td>21</td><td>Serial TX · PWM</td><td>Serial TX (UART0) – boot messages run over it</td></tr>
+</table></div>
+<p class="muted small">Source: ESP32-C3 SuperMini pin header (front side, USB-C at the top), esp32 3.3.12 variants/nologo_esp32c3_super_mini · esp32 3.3.12 variants/esp32c3/pins_arduino.h, ESP32-C3 datasheet ch. 2 (Strapping GPIO2/8/9, Flash GPIO12–17)</p>
+<p class="muted small">This page is generated from the Sketchyard sources (app texts, pin table generator, device library).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

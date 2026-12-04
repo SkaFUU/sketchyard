@@ -14,6 +14,7 @@
   import Libraries from './pages/Libraries.svelte';
   import Jobs from './pages/Jobs.svelte';
   import Settings from './pages/Settings.svelte';
+  import Pinout from './pages/Pinout.svelte';
   import Dialog from './components/Dialog.svelte';
   import { t, lang } from './lib/i18n.svelte';
   import { sourceUrl } from './lib/source';
@@ -102,6 +103,8 @@
       <Jobs id={p[1]} />
     {:else if p[0] === 'settings'}
       <Settings />
+    {:else if p[0] === 'pinout'}
+      {#key route.query}<Pinout query={route.query} />{/key}
     {:else}
       <p>{t('Page not found.')} <a href="#/">{t('To the overview')}</a></p>
     {/if}

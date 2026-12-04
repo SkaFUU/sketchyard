@@ -231,8 +231,63 @@ interface FamilyJson {
   pins: PinJson[];
   spi?: { miso: number; sck: number; mosi: number };
   variants?: Record<string, { error?: Record<string, string>; warn?: Record<string, string>; onboard?: Record<string, string>; labels?: Record<string, string> }>;
+  /** Board-Bilder: Stiftleisten von oben gesehen (Zahl = GPIO, Text = Versorgung/Steuerung, [GPIO, "Aufdruck"]) */
+  boards?: Record<string, LayoutJson>;
+}
+interface LayoutJson {
+  title: string;
+  for: Record<string, string>;
+  source: string;
+  look: string;
+  usb: 'top' | 'bottom';
+  gap: number;
+  silk: string;
+  left: (number | string | [number, string])[];
+  right: (number | string | [number, string])[];
+  absent?: Record<string, string>;
 }
 const FAMILIES = [rp2040, rp2350, esp32, esp32c3, esp8266] as FamilyJson[];
+
+/** Ein Stift der Stiftleiste. kind: gpio | gnd | pwr (Versorgung) | ctl (EN, RST, RUN …) */
+export interface LayoutPin {
+  silk: string;
+  kind: 'gpio' | 'gnd' | 'pwr' | 'ctl';
+  gpio?: number;
+}
+export interface BoardLayout {
+  id: string;
+  title: string;
+  /** Board-IDs (FQBN-Teil) → Name in der Board-Liste */
+  boards: Record<string, string>;
+  source: string;
+  look: string;
+  usb: 'top' | 'bottom';
+  /** Abstand der Stiftleisten in Rastern (2,54 mm) */
+  gap: number;
+  left: LayoutPin[];
+  right: LayoutPin[];
+  /** GPIOs, die nicht an der Stiftleiste liegen (mit Grund) */
+  absent: Record<string, string>;
+}
+
+function layoutPin(f: FamilyJson, l: LayoutJson, boardId: string | undefined, e: number | string | [number, string]): LayoutPin {
+  if (typeof e === 'string') return { silk: e, kind: /GND/.test(e) ? 'gnd' : /^(3V3|5V|VIN|VBUS|VSYS)$/.test(e) ? 'pwr' : 'ctl' };
+  const [gpio, own] = Array.isArray(e) ? e : [e, undefined];
+  const labels = f.variants?.[boardId ?? Object.keys(l.for)[0]]?.labels;
+  const silk = own ?? labels?.[String(gpio)] ?? f.pins.find((p) => p.gpio === gpio)?.label ?? l.silk.replace('{n}', String(gpio));
+  return { silk, kind: 'gpio', gpio };
+}
+
+function boardLayout(f: FamilyJson, id: string, l: LayoutJson, boardId?: string): BoardLayout {
+  const side = (s: LayoutJson['left']) => s.map((e) => layoutPin(f, l, boardId && Object.hasOwn(l.for, boardId) ? boardId : undefined, e));
+  const absent = Object.fromEntries(Object.entries(l.absent ?? {}).map(([k, v]) => [k, tr(v)]));
+  return { id, title: l.title, boards: l.for, source: l.source, look: l.look, usb: l.usb, gap: l.gap, left: side(l.left), right: side(l.right), absent };
+}
+
+/** Alle Board-Bilder (für Doku, Webseite und Tests). */
+export function allLayouts(): { family: string; chip: string; layout: BoardLayout }[] {
+  return FAMILIES.flatMap((f) => Object.entries(f.boards ?? {}).map(([id, l]) => ({ family: f.family, chip: f.chips[0], layout: boardLayout(f, id, l) })));
+}
 
 export interface BoardPin {
   gpio: number;
@@ -256,6 +311,10 @@ export interface BoardPins {
   adc2Warn?: string;
   source: string;
   spi?: { miso: number; sck: number; mosi: number };
+  /** Bilder für dieses Board (erstes = Vorgabe); leer = kein Bild */
+  layouts: BoardLayout[];
+  /** Ohne Bild: Boards dieser Familie mit Bild (Vorschlag „Board genauer wählen“) */
+  suggest: { board: string; name: string }[];
 }
 
 export function familyForChip(chip: string): FamilyJson | undefined {
@@ -287,7 +346,12 @@ export function boardPins(chip: string, boardId: string): BoardPins | null {
       ...(v?.onboard?.[g] ? { onboard: tr(v.onboard[g]) } : {}),
     };
   });
-  return { family: f.family, title: f.title, adcMax: f.adcMax, pins, pdWarn: f.pdWarn && tr(f.pdWarn), adc2Warn: f.adc2Warn && tr(f.adc2Warn), source: f.source, spi: f.spi };
+  const layouts = Object.entries(f.boards ?? {})
+    .filter(([, l]) => Object.hasOwn(l.for, boardId))
+    .map(([id, l]) => boardLayout(f, id, l, boardId));
+  const suggest = layouts.length ? [] : Object.values(f.boards ?? {}).flatMap((l) => Object.entries(l.for).map(([board, name]) => ({ board, name })));
+  const uniq = suggest.filter((s, i) => suggest.findIndex((x) => x.board === s.board) === i);
+  return { family: f.family, title: f.title, adcMax: f.adcMax, pins, pdWarn: f.pdWarn && tr(f.pdWarn), adc2Warn: f.adc2Warn && tr(f.adc2Warn), source: f.source, spi: f.spi, layouts, suggest: uniq };
 }
 
 // ---------- Prüfung gegen das Board ----------
@@ -418,9 +482,9 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     } else {
       if (need('in', 'noin', tr('cannot be an input'))) {
         const pull = it.pull ?? 'up';
-        if (pull === 'up') need('pu', 'nopu', tr('has no internal pull-up – use an external resistor and choose “Pull: none”'));
+        if (pull === 'up') need('pu', 'nopu', tr('has no internal pull-up – use an external resistor and choose “Pull resistor: none (external resistor)”'));
         if (pull === 'down') {
-          if (need('pd', 'nopd', tr('has no internal pull-down – use an external resistor and choose “Pull: none”')) && b.pdWarn) add(i, 'warn', 'pd-erratum', `${p.label}: ${b.pdWarn}`);
+          if (need('pd', 'nopd', tr('has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”')) && b.pdWarn) add(i, 'warn', 'pd-erratum', `${p.label}: ${b.pdWarn}`);
         }
         if (t === 'pulse') need('irq', 'noirq', tr('cannot do interrupts – use another pin for pulses'));
       }

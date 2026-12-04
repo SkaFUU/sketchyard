@@ -6,6 +6,7 @@
   import { live, onJobFinished } from '../lib/live.svelte';
   import { onMount } from 'svelte';
   import type { BoardValue } from '../lib/types';
+  import BoardImage, { type BoardData } from './BoardImage.svelte';
 
   let { value = $bindable() }: { value: BoardValue } = $props();
 
@@ -143,6 +144,20 @@
   const w5500Warn = $derived(isPico && /5500/.test(boardId) && version !== W5500_CORE);
   const w5500Avail = $derived(!!group?.versions.some((v) => v.version === W5500_CORE));
 
+  // Board-Bild / Chip-Pins zum gewählten Board
+  let pinout = $state<BoardData | null>(null);
+  $effect(() => {
+    const c = core;
+    const id = boardId;
+    pinout = null;
+    if (!c || !id || !boards?.some((b) => b.id === id)) return;
+    get<{ board: BoardData | null }>(`api/pinout?core=${enc(c)}&fqbn=${enc(`${groupId}:${id}`)}`)
+      .then((r) => {
+        if (core === c && boardId === id) pinout = r.board;
+      })
+      .catch(() => {});
+  });
+
   // Optionen auf gültige Werte bringen, Wert nach außen geben
   $effect(() => {
     if (!board) {
@@ -235,8 +250,15 @@
         {/if}
       </div>
     </div>
-    {#if w5500Warn}
-      <div class="notice small row">
+    {#if pinout}
+      <details class="pimg" open>
+        <summary class="small">{pinout.layouts.length ? t('Board picture') : t('Pins of the chip')}</summary>
+        <div class="pwrap">
+          <BoardImage board={pinout} pinoutHref="#/pinout?core={enc(core)}&fqbn={enc(`${groupId}:${boardId}`)}" onsuggest={(b) => boards?.some((x) => x.id === b) && (boardId = b)} />
+        </div>
+      </details>
+    {/if}
+    {#if w5500Warn}      <div class="notice small row">
         <span class="grow">⚠ {t('For boards with W5500, arduino-pico {v} is tested. 6.3.2 makes the W5500 deaf at times (ping/MQTT gone), newer versions are not tested with it.', { v: W5500_CORE })}</span>
         {#if w5500Avail}<button class="small" onclick={() => (version = W5500_CORE)}>{t('Use {v}', { v: W5500_CORE })}</button>{/if}
       </div>
@@ -277,6 +299,15 @@
     max-height: 340px;
     overflow: auto;
     padding-right: 4px;
+  }
+  .pwrap {
+    max-width: 420px;
+  }
+  .pwrap :global(.bimg .svg svg) {
+    max-height: 300px;
+  }
+  .pimg summary {
+    cursor: pointer;
   }
   @media (max-width: 800px) {
     .cols {

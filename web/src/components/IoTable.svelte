@@ -1,6 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 SkaFUU -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script module lang="ts">
+  import type { BoardData } from './BoardImage.svelte';
   export interface IoRow {
     name: string;
     pin: number | null;
@@ -58,7 +59,7 @@
   interface IoData {
     items: IoRow[];
     chip: string;
-    board: { family: string; title: string; adcMax: number; pins: BoardPin[]; source: string } | null;
+    board: (BoardData & { adcMax: number; pins: BoardPin[] }) | null;
     issues: IoIssue[];
     ha: boolean;
     withLib: boolean;
@@ -70,6 +71,9 @@
   import { get, put, enc } from '../lib/api';
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ioText as T } from '../lib/texts';
+  import BoardImage from './BoardImage.svelte';
+  import { pinState, type PinMark } from '../lib/pinsvg';
+  import { t } from '../lib/i18n.svelte';
 
   let { device, onchanged }: { device: string; onchanged: () => Promise<void> | void } = $props();
 
@@ -181,6 +185,55 @@
   }
   const issuesFor = (i: number) => (dirty ? [] : (data?.issues ?? []).filter((x) => x.row === i));
   const global = $derived((data?.issues ?? []).filter((x) => x.row < 0));
+
+  // ---- Board-Bild: belegte Pins mit Namen und Prüfergebnis (Server-Prüfung + dieselben Regeln wie die Auswahl)
+  let sel = $state<number | null>(null);
+  let showImg = $state(localStorage.getItem('sketchyard.ioimg') !== '0');
+  $effect(() => localStorage.setItem('sketchyard.ioimg', showImg ? '1' : '0'));
+  const rank = { ok: 0, warn: 1, error: 2 } as const;
+  const marks = $derived.by(() => {
+    const m: Record<number, PinMark> = {};
+    const put = (g: number | null | undefined, name: string, level: PinMark['level']) => {
+      if (g === null || g === undefined) return;
+      const old = m[g];
+      if (old) {
+        // zwei Zeilen am selben Pin: nur ein gemeinsamer I2C-Bus ist erlaubt
+        m[g] = { name: old.name === name ? name : `${old.name}+`, level: rank[level] > rank[old.level] ? level : old.level };
+      } else m[g] = { name, level };
+    };
+    rows.forEach((r, i) => {
+      const iss = issuesFor(i);
+      const level: PinMark['level'] = iss.some((x) => x.level === 'error') ? 'error' : iss.length ? 'warn' : 'ok';
+      for (const g of [r.pin, r.pin2]) {
+        const p = pinOf(g ?? null);
+        let lv = level;
+        if (g !== null && g !== undefined && (!p || !fits(p, r.type))) lv = 'error';
+        else if (pinState(p) === 'care' && lv === 'ok') lv = 'warn';
+        // gemeinsamer Bus ist erlaubt: I2C (SDA+SCL gleich) oder mehrere DS18B20 an einem 1-Wire-Pin
+        const i2c = I2C.includes(r.type) && rows.some((x, k) => k !== i && I2C.includes(x.type) && x.pin === r.pin && x.pin2 === r.pin2);
+        const ow = r.type === 'ds18b20' && rows.some((x, k) => k !== i && x.type === 'ds18b20' && x.pin === r.pin);
+        const shared = i2c || ow;
+        if (!shared && rows.some((x, k) => k !== i && (x.pin === g || x.pin2 === g))) lv = 'error';
+        const nm = r.name || '?';
+        put(g, I2C.includes(r.type) ? `${i2c ? 'I2C' : nm} ${g === r.pin ? 'SDA' : 'SCL'}` : ow ? '1-Wire' : nm, lv);
+      }
+    });
+    return m;
+  });
+  function onPin(g: number) {
+    sel = g;
+    const i = rows.findIndex((r) => r.pin === g || r.pin2 === g);
+    if (i >= 0) {
+      open[i] = true;
+      document.getElementById(`io-row-${device}-${i}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+    const p = pinOf(g);
+    const type = p && ['relay', 'input', 'analog', 'pwm'].find((x) => fits(p, x));
+    if (!p || !type) return toast(`${p?.label ?? `GPIO${g}`}: ${p?.error ?? t('cannot be used here')}`, true);
+    rows.push({ name: '', pin: g, type, ha: !!data?.ha });
+    open[rows.length - 1] = true;
+  }
   const codeHint = (r: IoRow) =>
     SENSORS.includes(r.type)
       ? `io.${r.name}.temperature()${['dht22', 'bme280', 'sht3x'].includes(r.type) ? '  .humidity()' : ''}${['bme280', 'bmp280'].includes(r.type) ? '  .pressure()' : ''}  .ok()`
@@ -210,12 +263,18 @@
   {#if !data.ha && rows.some((r) => r.ha)}<div class="notice small">{T.noHa}</div>{/if}
   {#each global as g, gi (gi)}<div class="notice small" class:err={g.level === 'error'}>{g.text}</div>{/each}
 
+  {#if data.board}
+    <details class="imgbox" bind:open={showImg}>
+      <summary class="small">{t('Board picture')}{#if data.board.layouts.length}{' – '}{t('click a pin to select or add it')}{/if}</summary>
+      <BoardImage board={data.board} {marks} {sel} onpin={onPin} pinoutHref="#/pinout?device={enc(device)}" />
+    </details>
+  {/if}
   {#if !rows.length}<p class="muted small">{T.empty}</p>{/if}
   <div class="io">
     {#each rows as r, i (i)}
       {@const p = pinOf(r.pin)}
       {@const iss = issuesFor(i)}
-      <div class="iorow" class:bad={iss.some((x) => x.level === 'error')}>
+      <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && (r.pin === sel || r.pin2 === sel)} onfocusin={() => (sel = r.pin)}>
         <div class="line">
           <input class="mono name" bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => (r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))} />
           <div class="pin" class:two={I2C.includes(r.type)}>
@@ -394,6 +453,16 @@
   }
   .iorow.bad {
     border-color: var(--err);
+  }
+  .iorow.sel {
+    box-shadow: 0 0 0 2px var(--primary);
+  }
+  .imgbox {
+    margin: 6px 0;
+  }
+  .imgbox summary {
+    cursor: pointer;
+    margin-bottom: 6px;
   }
   .io {
     container-type: inline-size;

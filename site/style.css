@@ -142,3 +142,22 @@ details.gen pre { max-height: 420px; }
 footer { border-top: 1px solid var(--line); padding: 26px 0 40px; color: var(--muted); font-size: 0.9em; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
 footer a { color: var(--muted); }
+
+/* Board-Pinouts (eigene Zeichnungen aus den Pin-Dateien) */
+.pinimg svg { width: 100%; max-width: 560px; height: auto; display: block; margin: 10px 0; }
+.pinlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.pinlegend i.ring { border: 2.5px solid #e08a00; width: 6px; height: 6px; }
+.pinlegend i.off { background: #c4c4c4; }
+.pinlegend span { margin-right: 12px; }
+.pintab td:first-child, .pintab td:nth-child(2) { white-space: nowrap; }
+.boardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; margin: 16px 0; }
+.boardcard { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; text-decoration: none; color: var(--fg); text-align: center; }
+.boardcard svg { width: 70px; height: auto; }
+@media print {
+  header.top, nav.side, footer { display: none; }
+  body { background: #fff; color: #000; }
+  .docgrid { display: block; }
+  .pinimg svg { max-height: 150mm; width: auto; }
+  .pintab { font-size: 9pt; }
+  .pintab tr { break-inside: avoid; }
+}

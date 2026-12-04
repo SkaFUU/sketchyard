@@ -52,5 +52,25 @@
       "warn": { "25": "Onboard LED" },
       "onboard": { "16": "W5500 MISO", "17": "W5500 CS", "18": "W5500 SCK", "19": "W5500 MOSI", "20": "W5500 RESET", "21": "W5500 INT" }
     }
+  },
+  "boards": {
+    "pico": {
+      "title": "Raspberry Pi Pico / Pico W",
+      "for": { "rpipico": "Raspberry Pi Pico", "rpipicow": "Raspberry Pi Pico W" },
+      "source": "Raspberry Pi Pico datasheet (pinout, physical pins 1–40), top view",
+      "look": "pico", "usb": "top", "gap": 7, "silk": "GP{n}",
+      "left": [0, 1, "GND", 2, 3, 4, 5, "GND", 6, 7, 8, 9, "GND", 10, 11, 12, 13, "GND", 14, 15],
+      "right": ["VBUS", "VSYS", "GND", "3V3_EN", "3V3", "ADC_VREF", 28, "AGND", 27, 26, "RUN", 22, "GND", 21, 20, 19, 18, "GND", 17, 16],
+      "absent": { "25": "onboard LED, not on the header" }
+    },
+    "pico-w5500": {
+      "title": "WIZnet W5500-EVB-Pico",
+      "for": { "wiznet_5500_evb_pico": "WIZnet W5500-EVB-Pico" },
+      "source": "WIZnet W5500-EVB-Pico pinout (same header as the Raspberry Pi Pico, RJ45 at the end), top view",
+      "look": "pico-eth", "usb": "top", "gap": 7, "silk": "GP{n}",
+      "left": [0, 1, "GND", 2, 3, 4, 5, "GND", 6, 7, 8, 9, "GND", 10, 11, 12, 13, "GND", 14, 15],
+      "right": ["VBUS", "VSYS", "GND", "3V3_EN", "3V3", "ADC_VREF", 28, "AGND", 27, 26, "RUN", 22, "GND", 21, 20, 19, 18, "GND", 17, 16],
+      "absent": { "25": "onboard LED, not on the header" }
+    }
   }
 }

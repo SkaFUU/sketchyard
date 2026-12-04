@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0 – board pictures (in progress)
+
+- **Board pictures:** Sketchyard draws 11 common boards itself from its pin files: ESP32 DevKitC
+  (38 pins), ESP32 DevKit V1 (30 pins), ESP32-C3 SuperMini, D1 mini, NodeMCU v2/v3, Raspberry Pi
+  Pico/Pico W, Pico 2/Pico 2 W, W5500-EVB-Pico and W5500-EVB-Pico2. The picture is in the board
+  selection and in tab *I/O*. Used pins show their names and are colored by the pin-table checks.
+  Click a pin to jump to its row, or click a free pin to add a row
+- Boards without a picture show the pin list of the chip and suggest a board with a picture
+  (*choose the board more exactly*)
+- **Pinout page** per board, printable on A4, English/German. It is in the app (link below the
+  picture, with your pins) and on the website under *Boards*
+- Pin-table message about missing pull resistors now uses the field name from the app
+  (*Pull resistor: none*)
+- Website: pictures renewed; workflow actions on Node 24
+
 ## 0.7.0 – ready for the public
 
 - **English and German** everywhere: app (Settings → Language, default follows Home Assistant),

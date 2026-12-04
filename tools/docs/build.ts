@@ -16,7 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { md, inline, esc, type MdBlock } from './md.js';
 import { COMPONENTS, rowFor, type DocComponent, type DocOption, type L } from './components.js';
-import { ioHeader, IO_TYPES, SENSOR_LIBS, type IoItem } from '../../server/src/io.js';
+import { allLayouts, boardPins, ioHeader, IO_TYPES, SENSOR_LIBS, type IoItem } from '../../server/src/io.js';
+import { boardSvg, pinFunctions, pinState } from '../../web/src/lib/pinsvg.js';
 import { setBackgroundLang } from '../../server/src/i18n.js';
 import type { DeviceDef } from '../../server/src/store.js';
 import { setLangSource } from '../../web/src/lib/i18n.js';
@@ -45,6 +46,10 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
   {
     group: { en: 'Blocks', de: 'Bausteine' },
     pages: (['network', 'ota', 'status', 'logs', 'ha', 'time'] as const).map((b) => ({ id: `block-${b}`, title: { en: b, de: b } })),
+  },
+  {
+    group: { en: 'Boards', de: 'Boards' },
+    pages: [{ id: 'boards', title: { en: 'Board pinouts', de: 'Board-Pinouts' } }, ...allLayouts().map((b) => ({ id: `board-${b.layout.id}`, title: { en: b.layout.title, de: b.layout.title } }))],
   },
   {
     group: { en: 'Reference', de: 'Nachschlagen' },
@@ -255,6 +260,66 @@ function componentsIndex(l: Lang): string {
   ].join('\n');
 }
 
+const BT: Record<string, L> = {
+  boardsTitle: { en: 'Board pinouts', de: 'Board-Pinouts' },
+  boardsIntro: {
+    en: 'Sketchyard draws these boards itself from its pin files – the same data the pin table checks against. Top view; check the print on your board. In the app the picture is in the board selection and in tab **I/O**, with your pins marked.',
+    de: 'Sketchyard zeichnet diese Boards selbst aus seinen Pin-Dateien – dieselben Daten, gegen die die Pin-Tabelle prüft. Ansicht von oben; vergleiche mit dem Aufdruck auf deinem Board. In der App steht das Bild in der Board-Auswahl und im Reiter **E/A**, mit deinen Pins markiert.',
+  },
+  other: {
+    en: 'Other boards: the app shows the pin list of the chip and suggests a board with picture from the same family.',
+    de: 'Andere Boards: Die App zeigt die Pin-Liste des Chips und schlägt ein Board mit Bild aus derselben Familie vor.',
+  },
+  inArduino: { en: 'In the board list', de: 'In der Board-Liste' },
+  pin: { en: 'Pin', de: 'Pin' },
+  print: { en: 'Print', de: 'Aufdruck' },
+  fn: { en: 'Functions', de: 'Funktionen' },
+  note: { en: 'Note', de: 'Hinweis' },
+  care: { en: 'take care (boot/serial/onboard)', de: 'Vorsicht (Start/Seriell/auf dem Board belegt)' },
+  off: { en: 'not usable', de: 'nicht nutzbar' },
+  absent: { en: 'Not on the header', de: 'Nicht an der Stiftleiste' },
+  pos: { en: 'L = left, R = right header, counted from the top.', de: 'L = linke, R = rechte Stiftleiste, von oben gezählt.' },
+  source: { en: 'Source', de: 'Quelle' },
+  printHint: { en: 'Printable (A4): print this page from the browser.', de: 'Druckbar (A4): diese Seite im Browser drucken.' },
+};
+const bt = (k: string, l: Lang) => BT[k][l];
+
+function boardPage(chip: string, id: string, l: Lang): { title: string; body: string } {
+  const lay = allLayouts().find((x) => x.layout.id === id)!.layout;
+  const boardId = Object.keys(lay.boards)[0];
+  const b = boardPins(chip, boardId)!;
+  const ly = b.layouts.find((x) => x.id === id)!;
+  const titles = Object.fromEntries(b.pins.map((p) => [p.gpio, [p.label, pinFunctions(p)].filter(Boolean).join(' · ')]));
+  const rows = [...ly.left.map((p, i) => ({ p, pos: `L${i + 1}` })), ...ly.right.map((p, i) => ({ p, pos: `R${i + 1}` }))].map(({ p, pos }) => {
+    const f = p.gpio !== undefined ? b.pins.find((x) => x.gpio === p.gpio) : undefined;
+    const note = f ? (f.error ?? f.onboard ?? f.strap ?? f.warn ?? f.note ?? '') : '';
+    return `<tr${p.kind !== 'gpio' ? ' class="muted"' : ''}><td>${pos}</td><td><code>${esc(p.silk)}</code></td><td>${p.gpio ?? ''}</td><td>${f ? esc(pinFunctions(f)) : ''}</td><td>${esc(note)}</td></tr>`;
+  });
+  const absent = Object.entries(ly.absent).filter(([g]) => pinState(b.pins.find((p) => p.gpio === Number(g))) !== 'off');
+  const P = [
+    `<h1>Pinout: ${esc(ly.title)}</h1>`,
+    `<p class="lead">${bt('inArduino', l)}: ${Object.values(ly.boards).map((n) => `<b>${esc(n)}</b>`).join(', ')} · Chip ${esc(b.title)}</p>`,
+    `<div class="pinimg">${boardSvg(ly, b.pins, { titles })}</div>`,
+    `<p class="pinlegend small"><span><i class="ring"></i>${bt('care', l)}</span> <span><i class="off"></i>${bt('off', l)}</span></p>`,
+    absent.length ? `<p class="small">${bt('absent', l)}: ${absent.map(([g, w]) => `GPIO${g} – ${esc(w)}`).join('; ')}</p>` : '',
+    `<p class="small muted">${bt('pos', l)} ${bt('printHint', l)}</p>`,
+    `<div class="tablewrap"><table class="pintab"><tr><th>${bt('pin', l)}</th><th>${bt('print', l)}</th><th>GPIO</th><th>${bt('fn', l)}</th><th>${bt('note', l)}</th></tr>`,
+    ...rows,
+    '</table></div>',
+    `<p class="muted small">${bt('source', l)}: ${esc(ly.source)} · ${esc(b.source)}</p>`,
+    `<p class="muted small">${u('generatedNote', l)}</p>`,
+  ];
+  return { title: `Pinout: ${ly.title}`, body: P.filter(Boolean).join('\n') };
+}
+
+function boardsIndex(l: Lang): string {
+  const cards = allLayouts().map(({ chip, layout: ly }) => {
+    const b = boardPins(chip, Object.keys(ly.boards)[0])!;
+    return `<a class="boardcard" href="board-${ly.id}.html">${boardSvg(b.layouts.find((x) => x.id === ly.id)!, b.pins, { thumb: true })}<span>${esc(ly.title)}</span></a>`;
+  });
+  return [`<h1>${bt('boardsTitle', l)}</h1>`, `<p class="lead">${inline(bt('boardsIntro', l))}</p>`, `<div class="boardgrid">${cards.join('')}</div>`, `<p>${bt('other', l)}</p>`].join('\n');
+}
+
 function navTitle(id: string, l: Lang): string {
   if (id.startsWith('component-')) return (ioText.types as Record<string, string>)[id.slice(10)];
   for (const g of NAV) for (const p of g.pages) if (p.id === id) return p.title[l];
@@ -340,6 +405,12 @@ export function buildAll(): { files: Map<string, string>; sketches: DocSketch[];
         } else if (p.id === 'components') {
           title = u('allTitle', l);
           body = componentsIndex(l);
+        } else if (p.id === 'boards') {
+          title = bt('boardsTitle', l);
+          body = boardsIndex(l);
+        } else if (p.id.startsWith('board-')) {
+          const x = allLayouts().find((b) => `board-${b.layout.id}` === p.id)!;
+          ({ title, body } = boardPage(x.chip, x.layout.id, l));
         } else {
           const file = path.join(PAGES_DIR, l, `${p.id}.md`);
           if (!fs.existsSync(file)) {

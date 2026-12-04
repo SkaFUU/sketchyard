@@ -148,8 +148,8 @@ const de: Record<string, string> = {
   "cannot do PWM": "kann kein PWM",
   "cannot be an output": "kann kein Ausgang sein",
   "cannot be an input": "kann kein Eingang sein",
-  "has no internal pull-up – use an external resistor and choose “Pull: none”": "hat keinen internen Pull-up – externen Widerstand und „Pull: keiner“ wählen",
-  "has no internal pull-down – use an external resistor and choose “Pull: none”": "hat keinen internen Pull-down – externen Widerstand und „Pull: keiner“ wählen",
+  "has no internal pull-up – use an external resistor and choose “Pull resistor: none (external resistor)”": "hat keinen internen Pull-up – externen Widerstand und „Pull-Widerstand: keiner (externer Widerstand)“ wählen",
+  "has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”": "hat keinen internen Pull-down – externen Widerstand und „Pull-Widerstand: keiner (externer Widerstand)“ wählen",
   "cannot do interrupts – use another pin for pulses": "kann keinen Interrupt – für Impulse einen anderen Pin nehmen",
   "cannot send and receive – I2C needs an input/output": "kann nicht senden und empfangen – I2C braucht einen Ein-/Ausgang",
   "cannot send and receive – the sensor needs an input/output": "kann nicht senden und empfangen – Sensor braucht einen Ein-/Ausgang",
@@ -382,5 +382,9 @@ const de: Record<string, string> = {
   "WiFi name": "WLAN-Name",
   "WiFi password": "WLAN-Passwort",
   "Hotspot password": "Hotspot-Passwort",
+  "only on the BOOT button, not on the header": "nur am BOOT-Taster, nicht an der Stiftleiste",
+  "USB D− – goes to the USB-C socket": "USB D− – geht zur USB-C-Buchse",
+  "USB D+ – goes to the USB-C socket": "USB D+ – geht zur USB-C-Buchse",
+  "onboard LED, not on the header": "Onboard-LED, nicht an der Stiftleiste",
 };
 export default de;

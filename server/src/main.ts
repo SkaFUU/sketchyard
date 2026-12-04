@@ -720,6 +720,20 @@ app.get<{ Params: { core: string } }>('/api/cores/:core/boards', async (req) => 
   }
   return { ready: true, boards: await pk.listBoards(core), knownBad: pk.knownBadFor(core) };
 });
+// Pins und Board-Bild zu einem Board (Board-Auswahl, Pinout-Seite) – ohne Gerät
+app.get<{ Querystring: { core?: string; fqbn?: string; device?: string } }>('/api/pinout', async (req) => {
+  const { core, fqbn, device } = req.query;
+  if (device) {
+    const def = await store.loadDevice(device);
+    const { chip, board } = await devicePins(def);
+    return { chip, board, title: def.name, items: def.io ?? [], fqbn: def.board.fqbn };
+  }
+  if (!core || !fqbn) throw new UserError('core and fqbn needed');
+  if (!(await pk.hasCoreDefs(core))) return { chip: '', board: null, fqbn };
+  const def = { name: '', project: '', board: { core, fqbn, options: {} } } as unknown as store.DeviceDef;
+  const { chip, board } = await devicePins(def).catch(() => ({ chip: '', board: null }));
+  return { chip, board, fqbn };
+});
 app.post<{ Params: { core: string } }>('/api/cores/:core/defs', async (req) => {
   const core = req.params.core;
   await pk.findPlatform(core);
