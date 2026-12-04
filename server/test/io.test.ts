@@ -319,3 +319,41 @@ test('sketchyard_io.h: Sensoren', () => {
   assert.match(h, /VORLAUF\.setPrecision\(2\);[\s\S]*VORLAUF\.attachT/, 'Nachkommastellen vor attach');
   assert.match(h, /AUSSEN\s+=\s+2;\s+\/\/ SHT3x SDA \(SCL 3\)/);
 });
+
+test('Pin-Dateien: jeder Hinweistext hat eine deutsche Übersetzung', async () => {
+  const { readdir, readFile } = await import('node:fs/promises');
+  const { default: de } = await import('../src/i18n/de.js');
+  const dir = new URL('../src/pins/', import.meta.url);
+  // onboard = Bauteilnamen (W5500 MISO …), bleiben wie sie sind
+  const keys = new Set(['strap', 'warn', 'error', 'note', 'opi', 'adc2Warn', 'pdWarn', 'absent']);
+  const missing: string[] = [];
+  const walk = (v: unknown, key = '') => {
+    if (typeof v === 'string') {
+      if (keys.has(key) && !de[v]) missing.push(v);
+    } else if (Array.isArray(v)) v.forEach((x) => walk(x, key));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, keys.has(key) && !keys.has(k) ? key : k);
+  };
+  for (const name of (await readdir(dir)).filter((n) => n.endsWith('.json'))) walk(JSON.parse(await readFile(new URL(name, dir), 'utf8')));
+  assert.deepEqual([...new Set(missing)], []);
+});
+
+test('Heltec (ESP32-S3): Onboard-Hardware als Hinweis, Bus-Pins des Board-Kerns', () => {
+  const v3 = boardPins('esp32s3', 'heltec_wifi_lora_32_V3')!;
+  const p = (b: typeof v3, g: number) => b.pins.find((x) => x.gpio === g)!;
+  assert.equal(v3.layouts[0].id, 'heltec-lora32-v3');
+  assert.deepEqual(v3.spi, { miso: 11, sck: 9, mosi: 10 });
+  assert.equal(p(v3, 41).bus, 'Wire SDA');
+  assert.equal(p(v3, 42).bus, 'Wire SCL');
+  assert.equal(p(v3, 12).bus, undefined, 'SPI SCK des Familien-Standards gilt hier nicht');
+  assert.match(p(v3, 36).warn!, /Vext/);
+  assert.match(v3.layouts[0].absent['8'], /LoRa/);
+  const tr = boardPins('esp32s3', 'heltec_wireless_tracker')!;
+  assert.equal(tr.layouts[0].id, 'heltec-tracker');
+  for (const g of [8, 9, 10, 11, 12, 13, 14, 33, 34, 38, 39, 40, 41, 42]) assert.match(p(tr, g).warn!, /^am Board/, `GPIO${g}`);
+  // Lücke zwischen den beiden Leisten je Seite
+  assert.equal(tr.layouts[0].left[8].kind, 'gap');
+  // gewöhnliches S3-Board unverändert
+  const dk = boardPins('esp32s3', 'esp32s3')!;
+  assert.deepEqual(dk.spi, { miso: 13, sck: 12, mosi: 11 });
+  assert.equal(p(dk, 8).bus, 'Wire SDA');
+});

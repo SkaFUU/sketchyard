@@ -235,7 +235,11 @@ interface FamilyJson {
   source: string;
   pins: PinJson[];
   spi?: { miso: number; sck: number; mosi: number };
-  variants?: Record<string, { error?: Record<string, string>; warn?: Record<string, string>; onboard?: Record<string, string>; labels?: Record<string, string> }>;
+  /** Besonderheiten je Board-ID. bus: andere Standard-Bus-Pins des Board-Kerns ("" = keiner); spi: andere SPI-Pins */
+  variants?: Record<
+    string,
+    { error?: Record<string, string>; warn?: Record<string, string>; onboard?: Record<string, string>; labels?: Record<string, string>; bus?: Record<string, string>; spi?: { miso: number; sck: number; mosi: number } }
+  >;
   /** Board-Bilder: Stiftleisten von oben gesehen (Zahl = GPIO, Text = Versorgung/Steuerung, [GPIO, "Aufdruck"]) */
   boards?: Record<string, LayoutJson>;
   /** Feste I2C-Pins (AVR): nur diese Paare */
@@ -254,16 +258,17 @@ interface LayoutJson {
   usb: 'top' | 'bottom';
   gap: number;
   silk: string;
-  left: (number | string | [number, string])[];
-  right: (number | string | [number, string])[];
+  /** null = Lücke zwischen zwei Stiftleisten */
+  left: (number | string | [number, string] | null)[];
+  right: (number | string | [number, string] | null)[];
   absent?: Record<string, string>;
 }
 const FAMILIES = [rp2040, rp2350, esp32, esp32c3, esp32s3, esp8266, avr328, avr2560] as FamilyJson[];
 
-/** Ein Stift der Stiftleiste. kind: gpio | gnd | pwr (Versorgung) | ctl (EN, RST, RUN …) */
+/** Ein Stift der Stiftleiste. kind: gpio | gnd | pwr (Versorgung) | ctl (EN, RST, RUN …) | gap (kein Stift, Lücke zwischen Leisten) */
 export interface LayoutPin {
   silk: string;
-  kind: 'gpio' | 'gnd' | 'pwr' | 'ctl';
+  kind: 'gpio' | 'gnd' | 'pwr' | 'ctl' | 'gap';
   gpio?: number;
 }
 export interface BoardLayout {
@@ -284,8 +289,9 @@ export interface BoardLayout {
   absent: Record<string, string>;
 }
 
-function layoutPin(f: FamilyJson, l: LayoutJson, boardId: string | undefined, e: number | string | [number, string]): LayoutPin {
-  if (typeof e === 'string') return { silk: e, kind: /GND/.test(e) ? 'gnd' : /^(3V3|5V|VIN|VBUS|VSYS)$/.test(e) ? 'pwr' : 'ctl' };
+function layoutPin(f: FamilyJson, l: LayoutJson, boardId: string | undefined, e: number | string | [number, string] | null): LayoutPin {
+  if (e === null) return { silk: '', kind: 'gap' };
+  if (typeof e === 'string') return { silk: e, kind: /GND/.test(e) ? 'gnd' : /^(3V3|5V|VIN|VBUS|VSYS|Vext|Ve)$/.test(e) ? 'pwr' : 'ctl' };
   const [gpio, own] = Array.isArray(e) ? e : [e, undefined];
   const labels = f.variants?.[boardId ?? Object.keys(l.for)[0]]?.labels;
   const silk = own ?? labels?.[String(gpio)] ?? f.pins.find((p) => p.gpio === gpio)?.label ?? l.silk.replace('{n}', String(gpio));
@@ -346,13 +352,15 @@ export function boardPins(chip: string, boardId: string, options: Record<string,
     const caps = [...(p.caps ?? f.caps)];
     if (p.adc) caps.push('adc');
     const label = v?.labels?.[g] ? `${v.labels[g]} (GPIO${p.gpio})` : p.label ?? f.label.replace('{n}', g);
+    // Board-Kern mit anderen Standard-Bus-Pins (Heltec: Wire auf 41/42, SPI auf 8–11)
+    const bus = v?.bus && Object.hasOwn(v.bus, g) ? v.bus[g] : p.bus;
     return {
       gpio: p.gpio,
       label,
       caps,
       ...(p.adc ? { adc: p.adc } : {}),
       ...(p.adc2 ? { adc2: true } : {}),
-      ...(p.bus ? { bus: p.bus } : {}),
+      ...(bus ? { bus } : {}),
       // Hinweise aus den Pin-Dateien (englisch) in der Sprache der Anfrage
       ...(p.strap ? { strap: tr(p.strap) } : {}),
       ...(p.warn || v?.warn?.[g] ? { warn: tr((v?.warn?.[g] ?? p.warn)!) } : {}),
@@ -366,7 +374,7 @@ export function boardPins(chip: string, boardId: string, options: Record<string,
     .map(([id, l]) => boardLayout(f, id, l, boardId));
   const suggest = layouts.length || f.nopicture?.includes(boardId) ? [] : Object.values(f.boards ?? {}).flatMap((l) => Object.entries(l.for).map(([board, name]) => ({ board, name })));
   const uniq = suggest.filter((s, i) => suggest.findIndex((x) => x.board === s.board) === i);
-  return { family: f.family, title: f.title, adcMax: f.adcMax, pins, pdWarn: f.pdWarn && tr(f.pdWarn), adc2Warn: f.adc2Warn && tr(f.adc2Warn), source: f.source, spi: f.spi, layouts, suggest: uniq };
+  return { family: f.family, title: f.title, adcMax: f.adcMax, pins, pdWarn: f.pdWarn && tr(f.pdWarn), adc2Warn: f.adc2Warn && tr(f.adc2Warn), source: f.source, spi: v?.spi ?? f.spi, layouts, suggest: uniq };
 }
 
 // ---------- Prüfung gegen das Board ----------

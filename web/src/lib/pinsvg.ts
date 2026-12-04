@@ -6,7 +6,7 @@
 
 export interface LayoutPin {
   silk: string;
-  kind: 'gpio' | 'gnd' | 'pwr' | 'ctl';
+  kind: 'gpio' | 'gnd' | 'pwr' | 'ctl' | 'gap';
   gpio?: number;
 }
 export interface BoardLayout {
@@ -212,8 +212,9 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
     const cls = `pin ${lp.kind}${st ? ` ${st}` : ''}${mk ? ' used' : ''}`;
     return `<g class="${cls}"${attrs}>${title ? `<title>${esc(title)}</title>` : lp.kind !== 'gpio' ? `<title>${esc(lp.silk)}</title>` : ''}${parts.join('')}</g>`;
   };
-  l.left.forEach((lp, i) => out.push(pinSvg(lp, lx, y0 + i * P, true)));
-  l.right.forEach((lp, i) => out.push(pinSvg(lp, rx, y0 + i * P, false)));
+  // gap = Lücke zwischen zwei Stiftleisten: kein Stift
+  l.left.forEach((lp, i) => lp.kind !== 'gap' && out.push(pinSvg(lp, lx, y0 + i * P, true)));
+  l.right.forEach((lp, i) => lp.kind !== 'gap' && out.push(pinSvg(lp, rx, y0 + i * P, false)));
   out.push('</svg>');
   return out.join('');
 }

@@ -33,8 +33,8 @@
   const rows = $derived(
     layout
       ? [
-          ...layout.left.map((p, i) => ({ p, side: 'L', n: i + 1 })),
-          ...layout.right.map((p, i) => ({ p, side: 'R', n: i + 1 })),
+          ...layout.left.filter((p) => p.kind !== 'gap').map((p, i) => ({ p, side: 'L', n: i + 1 })),
+          ...layout.right.filter((p) => p.kind !== 'gap').map((p, i) => ({ p, side: 'R', n: i + 1 })),
         ]
       : [],
   );

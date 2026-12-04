@@ -293,7 +293,8 @@ function boardPage(chip: string, id: string, l: Lang): { title: string; body: st
   const b = boardPins(chip, boardId)!;
   const ly = b.layouts.find((x) => x.id === id)!;
   const titles = Object.fromEntries(b.pins.map((p) => [p.gpio, [p.label, pinFunctions(p)].filter(Boolean).join(' · ')]));
-  const rows = [...ly.left.map((p, i) => ({ p, pos: `L${i + 1}` })), ...ly.right.map((p, i) => ({ p, pos: `R${i + 1}` }))].map(({ p, pos }) => {
+  const pins = (s: typeof ly.left) => s.filter((p) => p.kind !== 'gap');
+  const rows = [...pins(ly.left).map((p, i) => ({ p, pos: `L${i + 1}` })), ...pins(ly.right).map((p, i) => ({ p, pos: `R${i + 1}` }))].map(({ p, pos }) => {
     const f = p.gpio !== undefined ? b.pins.find((x) => x.gpio === p.gpio) : undefined;
     const note = f ? (f.error ?? f.onboard ?? f.strap ?? f.warn ?? f.note ?? '') : '';
     return `<tr${p.kind !== 'gpio' ? ' class="muted"' : ''}><td>${pos}</td><td><code>${esc(p.silk)}</code></td><td>${p.gpio ?? ''}</td><td>${f ? esc(pinFunctions(f)) : ''}</td><td>${esc(note)}</td></tr>`;
