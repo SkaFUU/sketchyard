@@ -16,6 +16,8 @@
   import IoPalette from '../components/IoPalette.svelte';
   import { paletteText } from '../lib/texts';
   import DevicePanel, { type Detail, type Fw, type Tab } from '../components/DevicePanel.svelte';
+  import InstallDialog from '../components/InstallDialog.svelte';
+  import MoreMenu from '../components/MoreMenu.svelte';
   import { t } from '../lib/i18n.svelte';
 
   // Aufruf: #/device/<gerät> (Projekt des Geräts) oder #/editor/<projekt> (erstes Gerät des Projekts)
@@ -44,15 +46,17 @@
 
   // ---------- Layout (verstellbar, gemerkt) ----------
   const LS = 'sketchyard.ws';
-  const saved = JSON.parse(localStorage.getItem(LS) ?? '{}') as { files?: number; panel?: number; log?: number; logOpen?: boolean; panelOpen?: boolean };
+  const saved = JSON.parse(localStorage.getItem(LS) ?? '{}') as { files?: number; panel?: number; log?: number; panelOpen?: boolean };
   let wFiles = $state(saved.files ?? 230);
   let wPanel = $state(saved.panel ?? 420);
   let hLog = $state(saved.log ?? 220);
-  let logOpen = $state(saved.logOpen ?? true);
+  // Log nur offen, wenn eine Aktion läuft oder der Anwender ihn aufklappt (B9) – nicht gemerkt
+  let logOpen = $state(live.jobs.some((j) => j.device === (untrack(() => deviceProp) ?? '') && (j.state === 'running' || j.state === 'queued')));
   let panelOpen = $state(saved.panelOpen ?? true);
-  $effect(() => localStorage.setItem(LS, JSON.stringify({ files: wFiles, panel: wPanel, log: hLog, logOpen, panelOpen })));
+  $effect(() => localStorage.setItem(LS, JSON.stringify({ files: wFiles, panel: wPanel, log: hLog, panelOpen })));
   let narrow = $state(innerWidth < 900);
-  let pane = $state<'files' | 'code' | 'device'>('code'); // schmale Ansicht: ein Bereich
+  // schmale Ansicht: ein Bereich – Gerät zuerst (Checkliste), Code nur auf Wunsch (B13)
+  let pane = $state<'files' | 'code' | 'device'>(untrack(() => deviceProp) && innerWidth < 900 ? 'device' : 'code');
   function drag(e: PointerEvent, what: 'files' | 'panel' | 'log') {
     e.preventDefault();
     const x0 = e.clientX;
@@ -141,7 +145,7 @@
   async function loadFiles() {
     files = await get<PFile[]>(`api/projects/${enc(project)}/files`);
   }
-  async function open(path: string, line?: number) {
+  async function open(path: string, line?: number, show = true) {
     if (!ed) return;
     let m = models.get(path);
     if (!m) {
@@ -154,13 +158,13 @@
     }
     ed.setModel(m.model);
     current = path;
-    if (narrow) pane = 'code';
+    if (narrow && show) pane = 'code';
     applyMarkers();
     if (line) {
       ed.revealLineInCenter(line);
       ed.setPosition({ lineNumber: line, column: 1 });
     }
-    ed.focus();
+    if (show) ed.focus();
   }
   async function save(path = current) {
     if (!path) return;
@@ -279,6 +283,9 @@
   type Diag = { file: string; line: number; col?: number; severity: string; message: string };
   let diags = $state<Diag[]>([]);
   const errFiles = $derived(new Set(diags.filter((d) => d.severity === 'error').map((d) => d.file)));
+  // Warnungen aus Fremd-Bibliotheken (Datei nicht im Projekt) nur grau als Info (B12)
+  const ownWarn = $derived(diags.filter((d) => d.severity === 'warning' && files.some((f) => f.path === d.file)).length);
+  const libWarn = $derived(diags.filter((d) => d.severity === 'warning').length - ownWarn);
   function applyMarkers() {
     for (const [path, m] of models) {
       monaco.editor.setModelMarkers(
@@ -315,6 +322,7 @@
     }
   }
   let panelTab = $state<Tab | undefined>();
+  let installOpen = $state(false);
 
   onMount(() => {
     const onResize = () => (narrow = innerWidth < 900);
@@ -359,7 +367,8 @@
       const last = live.jobs.find((j) => j.kind === 'build' && j.device === device && (j.state === 'done' || j.state === 'failed'));
       if (last) diags = ((last.result as { diags?: Diag[] })?.diags ?? []) as Diag[];
       const want = route.query.file && files.some((x) => x.path === route.query.file) ? route.query.file : `${project}.ino`;
-      await open(files.some((f) => f.path === want) ? want : (files.find((f) => !f.dir)?.path ?? want), Number(route.query.line) || undefined);
+      // erste Datei laden; auf dem Handy bleibt die Geräteseite vorn (außer bei Sprung zu Datei/Zeile)
+      await open(files.some((f) => f.path === want) ? want : (files.find((f) => !f.dir)?.path ?? want), Number(route.query.line) || undefined, !narrow || !!route.query.file || pane === 'code');
     })();
     const off = onJobFinished((j) => {
       if (j.device !== device) return;
@@ -436,26 +445,26 @@
         </div>
       </div>
       <span class="grow"></span>
-      <button class="flat" onclick={saveAll} disabled={!anyDirty} title={t('Ctrl+S saves the open file')}>{t('Save all')}</button>
-      {#if dev?.blocks?.status}
-        {#if rt?.report?.safe_mode}
-          <button class="flat" onclick={() => deviceCommand(dev!, 'normal')} title={t('Leave safe mode, restart with own code')}>{t('Start normally')}</button>
-        {:else}
-          <button class="flat" onclick={() => deviceCommand(dev!, 'restart')} disabled={!rt?.online} title={rt?.online ? t('Restart the device') : t('Device does not report')}>{t('Restart')}</button>
-        {/if}
+      {#if anyDirty}<button class="flat" onclick={saveAll} title={t('Ctrl+S saves the open file')}>{t('Save all')}</button>{/if}
+      {#if rt?.report?.safe_mode && dev?.blocks?.status}
+        <button class="flat" onclick={() => deviceCommand(dev!, 'normal')} title={t('Leave safe mode, restart with own code')}>{t('Start normally')}</button>
       {/if}
       {#if dev}
-        <button onclick={build} disabled={!!dev.error || busy('build')} title={t('Ctrl+B')}>{#if busy('build')}<span class="spin"></span>{/if}{t('Build')}</button>
-        {#if dev.ota}
-          <button onclick={flash} disabled={!!dev.error || !fws.length || !dev.host || busy('flash')} title={!dev.host ? t('OTA address missing (definition)') : dev.protected ? t('Protected: type the name') : t('Newest firmware via OTA')}>
-            {#if busy('flash')}<span class="spin"></span>{/if}{dev.protected ? '🔒 ' : ''}{t('Flash')}
-          </button>
-        {:else}
-          <button class="flat" onclick={() => ((panelTab = 'fw'), (panelOpen = true), (pane = 'device'))} title={t('No OTA for this board')}>{t('Via USB …')}</button>
-        {/if}
+        <!-- ein Hauptknopf (A15/B9): bauen + übers WLAN oder per USB -->
+        <button onclick={() => (installOpen = true)} disabled={!!dev.error} title={dev.updateDue ? t('Newer firmware is ready') : t('Build and put it on the device')}>
+          {#if busy('build') || busy('flash')}<span class="spin"></span>{/if}{dev.protected ? '🔒 ' : ''}{t('Install')}
+        </button>
+        <MoreMenu
+          items={[
+            { label: `${t('Build only (check)')}  Ctrl+B`, run: build, disabled: busy('build') },
+            dev.ota ? { label: t('Flash newest over WiFi'), run: flash, disabled: !fws.length || !dev.host || busy('flash'), title: !dev.host ? t('OTA address missing (definition)') : undefined } : null,
+            { label: t('Firmware versions and USB …'), run: () => ((panelTab = 'fw'), (panelOpen = true), (pane = 'device')) },
+            dev.blocks?.status && !rt?.report?.safe_mode ? { label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
+          ].filter((x) => x)}
+        />
       {/if}
       {#if !narrow}
-        <button class="flat icon" onclick={() => (panelOpen = !panelOpen)} title={panelOpen ? t('Hide device panel') : t('Show device panel')}>{panelOpen ? `${t('Hide device')} ⇥` : `⇤ ${t('Show device')}`}</button>
+        <button class="flat icon" onclick={() => (panelOpen = !panelOpen)} title={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')} aria-label={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')}>{panelOpen ? '⇥' : '⇤'}</button>
       {/if}
     </header>
 
@@ -483,7 +492,7 @@
         {#if !narrow}<div class="grip v" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag(e, 'panel')}></div>{/if}
         <div class="side" class:hide={narrow && pane !== 'device'}>
           {#key dev.name}
-            <DevicePanel {dev} {fws} busyFlash={busy('flash')} onchanged={loadDevice} onjob={(j) => ((shownJob = j), (logOpen = true))} bind:tab={panelTab} />
+            <DevicePanel {dev} {fws} busyFlash={busy('flash')} onchanged={loadDevice} onjob={(j) => ((shownJob = j), (logOpen = true))} bind:tab={panelTab} oninstall={() => (installOpen = true)} />
           {/key}
         </div>
       {/if}
@@ -505,7 +514,8 @@
           </button>
         {/each}
         {#if diags.filter((d) => d.severity === 'error').length}<span class="badge err">{t('{n} errors', { n: diags.filter((d) => d.severity === 'error').length })}</span>{/if}
-        {#if diags.filter((d) => d.severity === 'warning').length}<span class="badge warn">{t('{n} warnings', { n: diags.filter((d) => d.severity === 'warning').length })}</span>{/if}
+        {#if ownWarn}<span class="badge warn">{t('{n} warnings', { n: ownWarn })}</span>{/if}
+        {#if libWarn}<span class="badge" title={t('Warnings from libraries – not from your code; usually harmless')}>{t('{n} notes from libraries', { n: libWarn })}</span>{/if}
       </div>
       {#if logOpen}
         <div class="logbody">
@@ -514,6 +524,10 @@
       {/if}
     </div>
   </div>
+{/if}
+
+{#if installOpen && dev}
+  <InstallDialog {dev} {fws} beforeBuild={async () => { if (anyDirty) await saveAll(); }} onjob={(j) => ((shownJob = j), (logOpen = true))} onchanged={loadDevice} onclose={() => (installOpen = false)} />
 {/if}
 
 {#if modPreview}

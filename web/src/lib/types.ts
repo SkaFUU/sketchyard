@@ -104,6 +104,16 @@ export function fmtUptime(s?: number) {
   return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : m ? `${m} min` : `${s} s`;
 }
 
+/** „zuletzt gesehen vor …“ (B8) */
+export function fmtAgo(at?: number) {
+  if (!at) return '';
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (s < 60) return t('just now');
+  if (s < 3600) return t('{n} min ago', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('{n} h ago', { n: Math.floor(s / 3600) });
+  return t('{n} d ago', { n: Math.floor(s / 86400) });
+}
+
 export type LibSpec = string | { git: string } | { local: string };
 
 export function specLabel(s: LibSpec) {

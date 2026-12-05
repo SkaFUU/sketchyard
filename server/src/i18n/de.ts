@@ -542,5 +542,7 @@ const de: Record<string, string> = {
   "Block lora_gateway: each radio device needs a name": "Baustein lora_gateway: jedes Funkgerät braucht einen Namen",
   "sketchyard.lora_gateway must be a mapping with devices: (list of name + key: !secret …)": "sketchyard.lora_gateway muss eine Zuordnung mit devices: sein (Liste aus name + key: !secret …)",
   "sketchyard.lora_gateway.devices: each entry needs name: (device name)": "sketchyard.lora_gateway.devices: jeder Eintrag braucht name: (Gerätename)",
+  "Enter the WiFi name": "WLAN-Namen eingeben",
+  "The device has no WiFi network block": "Das Gerät hat keinen WLAN-Netzwerk-Baustein",
 };
 export default de;

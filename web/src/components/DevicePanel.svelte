@@ -60,6 +60,7 @@
   import BoardPicker from './BoardPicker.svelte';
   import UsbFlash from './UsbFlash.svelte';
   import IoTable from './IoTable.svelte';
+  import SetupChecklist, { type Fix } from './SetupChecklist.svelte';
   import { ioText } from '../lib/texts';
   import { specLabel, type BoardValue } from '../lib/types';
   import { t, locale } from '../lib/i18n.svelte';
@@ -71,7 +72,8 @@
     onchanged,
     onjob,
     tab = $bindable(),
-  }: { dev: Detail; fws: Fw[]; busyFlash: boolean; onchanged: () => Promise<void> | void; onjob: (id: string) => void; tab?: Tab } = $props();
+    oninstall,
+  }: { dev: Detail; fws: Fw[]; busyFlash: boolean; onchanged: () => Promise<void> | void; onjob: (id: string) => void; tab?: Tab; oninstall?: () => void } = $props();
 
   if (!tab) tab = (localStorage.getItem('sketchyard.panel.tab') as Tab) ?? 'def';
   $effect(() => {
@@ -463,9 +465,27 @@
     const j = await flashUsb(dev, usbPort, f);
     if (j) onjob(j);
   }
+
+  // ---------- Checkliste: Punkt anklicken → zur Stelle ----------
+  function fix(f: Fix) {
+    if (f === 'board') {
+      tab = 'def';
+      if (!showBoard) openBoard();
+    } else if (f === 'install') {
+      if (oninstall) oninstall();
+      else tab = 'fw';
+    } else if (f === 'haOn') {
+      if (!bf.enabled || blocksDirty) tab = 'blocks';
+      else {
+        bf.ha = true;
+        void saveBlocks();
+      }
+    }
+  }
 </script>
 
 <div class="panel">
+  <SetupChecklist {dev} hasFw={fws.length > 0} {onchanged} ontab={(x) => (tab = x)} onfix={fix} />
   <div class="tabs small-tabs" role="tablist">
     <button class:active={tab === 'def'} onclick={() => (tab = 'def')}>{t('Definition')}{yamlDirty || formDirty ? ' •' : ''}</button>
     <button class:active={tab === 'params'} onclick={() => (tab = 'params')}>{t('Parameters')}{paramsDirty ? ' •' : ''}</button>

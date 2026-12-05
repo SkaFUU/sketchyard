@@ -559,6 +559,21 @@ app.put<{
   return { ok: true };
 });
 
+/** Checkliste „WLAN fehlt“: Name + Passwort als Secrets ablegen und im Baustein network eintragen (nur WLAN). */
+app.put<{ Params: { name: string }; Body: { ssid?: string; password?: string } }>('/api/devices/:name/wifi', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  const ssid = String(req.body?.ssid ?? '').trim();
+  if (!ssid) throw new UserError(tr('Enter the WiFi name'));
+  if (def.sketchyard?.network?.type !== 'wifi') throw new UserError(tr('The device has no WiFi network block'));
+  const w = await wifiSecrets(def.name, { ssid, password: req.body?.password || undefined });
+  await store.patchDevice(req.params.name, (doc) => {
+    doc.setIn(['sketchyard', 'network', 'ssid'], doc.createNode(w.ssid));
+    if (w.password) doc.setIn(['sketchyard', 'network', 'password'], doc.createNode(w.password));
+  });
+  void publishAll();
+  return { ok: true };
+});
+
 /** Baustein time: Zeitzonen-Liste, Zeitzone der App, Standort aus HA (nur in der HA-App). */
 app.get('/api/time-info', async () => {
   const [loc, tz] = await Promise.all([haLocation(), haTimeZone()]);
