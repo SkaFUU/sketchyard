@@ -13,8 +13,10 @@
 //   je Variable setInterval(s)), außerdem vor jedem geplanten Neustart, Safe-Mode-Befehl und OTA-Update.
 //   Ändert sich nichts, wird nie geschrieben (Flash schonen). Bei Stromausfall/Absturz fehlt höchstens
 //   die Änderung seit der letzten Sicherung.
-// - Datensatz mit Version, Länge und CRC-32: passt etwas nicht (anderer Typ, neue Version, kaputt),
-//   gilt der Startwert (from() == Reset) – nie ein halber oder falscher Wert.
+// - Datensatz mit Typkennung, Version, Länge und CRC-32: passt etwas nicht (anderer Typ, neue Version,
+//   kaputt), gilt der Startwert (from() == Reset) – nie ein halber oder falscher Wert. Typkennung: Zahlen,
+//   bool, Gleitkomma nach Art + Größe; Strukturen/enum/Felder nach Typname + Größe (umbenannt → Startwert).
+//   Geänderte Felder bei gleichem Strukturnamen erkennt nur die Version (ver erhöhen).
 // - Speicher: ESP32 NVS (Namensraum "sy", Schlüssel p<hash>), ESP8266/RP2040 LittleFS /sy/p<hash>.
 //   Ohne Dateisystem (fremde Daten im Bereich) bleibt es beim Startwert – node.begin() warnt im Log.
 // Typen: Zahlen, bool, enum, Strukturen ohne Zeiger (bis 512 Byte) und String (bis 512 Zeichen).
@@ -35,8 +37,8 @@
 namespace sy {
 
 static constexpr size_t P_MAX = 512;   // Nutzdaten je Variable
-static constexpr uint8_t P_MAGIC = 0xA7;
-static constexpr size_t P_HEAD = 8;    // magic, ver, len (2), crc (4)
+static constexpr uint8_t P_MAGIC = 0xA8;
+static constexpr size_t P_HEAD = 12;   // magic, ver, len (2), crc (4), typ (4)
 
 /** Speicher für einen ganzen Datensatz (Kopf + Daten) unter tag. read: Bytes, -1 = nichts da. */
 struct PStore {
@@ -119,10 +121,36 @@ inline uint32_t pCrc(const uint8_t* p, size_t n, uint32_t c = 0xFFFFFFFFu) {
   }
   return c;
 }
+inline uint32_t pHashN(const char* s, size_t n, uint32_t h = 2166136261u) {  // FNV-1a
+  while (n--) h = (h ^ (uint8_t)*s++) * 16777619u;
+  return h;
+}
 inline uint32_t pHash(const char* s) {
-  uint32_t h = 2166136261u;  // FNV-1a
-  for (; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;
+  uint32_t h = pHashN(s, strlen(s));
   return h ? h : 1;
+}
+
+/** Typkennung für den Datensatz: Zahlen/bool/Gleitkomma nach Art + Größe (unabhängig vom Compiler),
+ *  sonst (Struktur, enum, Feld) nach Typname + Größe aus __PRETTY_FUNCTION__ (alle Kerne: gcc). */
+template <class T>
+inline uint32_t pTypeId() {
+  char k[4] = {'s', (char)(sizeof(T) & 0xFF), (char)((sizeof(T) >> 8) & 0xFF), 0};
+  if (std::is_same<T, bool>::value) k[0] = 'b';
+  else if (std::is_floating_point<T>::value) k[0] = 'f';
+  else if (std::is_integral<T>::value) k[0] = std::is_signed<T>::value ? 'i' : 'u';
+  uint32_t h = pHashN(k, 3);
+  if (k[0] == 's') {
+    // "… pTypeId() [with T = Cfg]" → nur der Typname zählt (Rest der Signatur kann je Compiler abweichen)
+    const char* f = __PRETTY_FUNCTION__;
+    const char* a = strstr(f, "T = ");
+    if (a) {
+      a += 4;
+      const char* e = strchr(a, ';');
+      if (!e) e = f + strlen(f) - 1;  // letztes ']'
+      h = pHashN(a, (size_t)(e - a), h);
+    }
+  }
+  return h;
 }
 
 /** Gemeinsame Basis: Anmeldung (statische Liste), Laden, gebündeltes Sichern. */
@@ -192,6 +220,7 @@ protected:
   virtual bool decode(const uint8_t* in, size_t n) = 0;
   virtual bool changed() const = 0;  // anders als zuletzt gespeichert/geladen?
   virtual void snapshot() = 0;       // aktuellen Wert als „gespeichert“ merken
+  virtual uint32_t typeId() const = 0;  // Typkennung im Datensatz (anderer Typ → Startwert)
 
 private:
   const char* key_;
@@ -202,17 +231,22 @@ private:
   From from_ = From::New;
   PItem* next_;
 
-  static void head(uint8_t* b, uint8_t ver, size_t len) {
+  static uint32_t u32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24; }
+  static void put32(uint8_t* b, uint32_t v) {
+    for (int i = 0; i < 4; i++) b[i] = (uint8_t)(v >> (8 * i));
+  }
+  static void head(uint8_t* b, uint8_t ver, size_t len, uint32_t type) {
     b[0] = P_MAGIC;
     b[1] = ver;
     b[2] = (uint8_t)len;
     b[3] = (uint8_t)(len >> 8);
     memset(b + 4, 0, 4);
+    put32(b + 8, type);
   }
   static uint32_t crcOf(const uint8_t* rec, size_t len) {
     uint8_t h[P_HEAD];
-    memcpy(h, rec, 4);
-    memset(h + 4, 0, 4);
+    memcpy(h, rec, P_HEAD);
+    memset(h + 4, 0, 4);  // CRC-Feld selbst zählt als 0; Typkennung ist mit drin
     return pCrc(rec + P_HEAD, len, pCrc(h, P_HEAD));
   }
   void load() {
@@ -221,8 +255,8 @@ private:
     int n = pStore().read ? pStore().read(tag_, buf, sizeof(buf)) : -1;
     if (n >= 0) {
       size_t len = n >= (int)P_HEAD ? (size_t)(buf[2] | (buf[3] << 8)) : 0;
-      uint32_t crc = n >= (int)P_HEAD ? (uint32_t)buf[4] | (uint32_t)buf[5] << 8 | (uint32_t)buf[6] << 16 | (uint32_t)buf[7] << 24 : 0;
-      bool ok = n >= (int)P_HEAD && buf[0] == P_MAGIC && buf[1] == ver_ && len == (size_t)n - P_HEAD && crc == crcOf(buf, len);
+      bool ok = n >= (int)P_HEAD && buf[0] == P_MAGIC && buf[1] == ver_ && len == (size_t)n - P_HEAD && u32(buf + 4) == crcOf(buf, len) &&
+                u32(buf + 8) == typeId();
       from_ = ok && decode(buf + P_HEAD, len) ? From::Flash : From::Reset;
     }
     snapshot();  // Startwert bzw. geladener Wert gilt als gespeichert – geschrieben wird erst bei Änderung
@@ -240,9 +274,8 @@ private:
     size_t len = encode(buf + P_HEAD, P_MAX);
     bool ok = false;
     if (len || encodesEmpty()) {  // sonst zu groß → nicht speichern, failed()
-      head(buf, ver_, len);
-      uint32_t crc = crcOf(buf, len);
-      for (int i = 0; i < 4; i++) buf[4 + i] = (uint8_t)(crc >> (8 * i));
+      head(buf, ver_, len, typeId());
+      put32(buf + 4, crcOf(buf, len));
       ok = pStore().write(tag_, buf, P_HEAD + len);
     }
     failed_ = !ok;
@@ -342,6 +375,10 @@ protected:
   }
   bool changed() const override { return memcmp(&v_, &saved_, sizeof(T)) != 0; }
   void snapshot() override { memcpy(&saved_, &v_, sizeof(T)); }
+  uint32_t typeId() const override {
+    static const uint32_t id = pTypeId<T>();
+    return id;
+  }
 
 private:
   T v_;
@@ -401,6 +438,7 @@ protected:
   }
   bool changed() const override { return v_.length() != saved_.length() || strcmp(v_.c_str(), saved_.c_str()) != 0; }
   void snapshot() override { saved_ = v_; }
+  uint32_t typeId() const override { return pHash("t:text"); }
 
 private:
   S v_;

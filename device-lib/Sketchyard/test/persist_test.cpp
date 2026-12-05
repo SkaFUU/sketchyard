@@ -212,7 +212,83 @@ int main() {
   CHECK(n24 >= 1400 && n24 <= 1441);  // Fenster beginnt mit der ersten Änderung nach dem Schreiben → 61-s-Takt
   printf("Dauertest 24 h, Änderung jede Sekunde: %u Schreibvorgänge\n", (unsigned)n24);
 
-  // 14) doppelter Schlüssel wird gemeldet
+  // 14) anderer Typ bei gleicher Länge → Startwert mit Reset, nie umgedeuteter Wert (Abnahme M1)
+  struct TwoI16 {
+    int16_t a, b;
+  };
+  struct OneF {
+    float f;
+  };
+  enum class EA : uint8_t { X = 1, Y = 2 };
+  enum class EB : uint8_t { P = 1, Q = 2 };
+  struct Arr4 {
+    uint8_t v[4];
+  };
+  auto typeCase = [](auto oldInit, auto newInit, const char* key) {
+    using O = decltype(oldInit);
+    using N = decltype(newInit);
+    {
+      sy::PVar<O> o(key, O{});
+      o = oldInit;
+      CHECK(o.save());
+    }
+    sy::PVar<N> n(key, newInit);
+    bool ok = n.from() == PItem::From::Reset && memcmp(&n.get(), &newInit, sizeof(N)) == 0;
+    if (!ok) printf("  Typwechsel %s: from=%d\n", key, (int)n.from());
+    return ok;
+  };
+  CHECK(typeCase(int32_t(1000), 21.5f, "t_i32_f"));
+  CHECK(typeCase(uint32_t(4000000000u), int32_t(7), "t_u32_i32"));
+  CHECK(typeCase(TwoI16{1, 2}, OneF{3.5f}, "t_struct"));
+  CHECK(typeCase(true, uint8_t(9), "t_bool_u8"));
+  CHECK(typeCase(uint8_t(9), true, "t_u8_bool"));
+  CHECK(typeCase(EA::Y, EB::Q, "t_enum"));
+  CHECK(typeCase(EA::Y, uint8_t(5), "t_enum_u8"));
+  CHECK(typeCase(uint32_t(5), Arr4{{1, 2, 3, 4}}, "t_u32_arr"));
+  CHECK(typeCase(int64_t(5), 2.5, "t_i64_dbl"));
+  // Text ↔ Zahl (gleiche Länge 4)
+  {
+    sy::PText<Str> t("t_txt_u32", "");
+    t = "abcd";
+    CHECK(t.save());
+  }
+  {
+    sy::PVar<uint32_t> u("t_txt_u32", 77);
+    CHECK(u.get() == 77 && u.from() == PItem::From::Reset);
+    u = 0x41424344u;
+    CHECK(u.save());
+  }
+  {
+    sy::PText<Str> t("t_txt_u32", "start");
+    CHECK(std::string(t.c_str()) == "start" && t.from() == PItem::From::Reset);
+  }
+  // gleicher Typ bleibt gültig (auch Struktur, enum, Feld)
+  {
+    sy::PVar<TwoI16> a("t_same", TwoI16{0, 0});
+    a = TwoI16{5, 6};
+    CHECK(a.save());
+  }
+  {
+    sy::PVar<TwoI16> a("t_same", TwoI16{0, 0});
+    CHECK(a.get().a == 5 && a.get().b == 6 && a.from() == PItem::From::Flash);
+  }
+  {
+    sy::PVar<EA> e("t_same_e", EA::X);
+    e = EA::Y;
+    CHECK(e.save());
+  }
+  {
+    sy::PVar<EA> e("t_same_e", EA::X);
+    CHECK(e.get() == EA::Y && e.from() == PItem::From::Flash);
+  }
+  // Datensatz im alten Format (A16-Testgeräte, Magic 0xA7, 8-Byte-Kopf) → Startwert
+  flash[sy::pHash("t_old")] = {0xA7, 1, 4, 0, 0, 0, 0, 0, 1, 2, 3, 4};
+  {
+    sy::PVar<uint32_t> o("t_old", 3);
+    CHECK(o.get() == 3 && o.from() == PItem::From::Reset);
+  }
+
+  // 15) doppelter Schlüssel wird gemeldet
   CHECK(sy::persistDuplicate() == nullptr);
   var<int>("soll", 0);
   CHECK(sy::persistDuplicate() != nullptr);

@@ -48,13 +48,13 @@ Flash memory can only be written a limited number of times (ESP32/ESP8266/RP2040
 
 ## Safe against wrong values
 
-Every value is stored with version, length and CRC-32. If it does not fit – other type, new version number, damaged – the **start value** applies, never half a value. `node.begin()` then logs a warning. Ask in the sketch where the value came from:
+Every value is stored with type tag, version, length and CRC-32. If it does not fit – other type, new version number, damaged – the **start value** applies, never half a value. `node.begin()` then logs a warning. Ask in the sketch where the value came from:
 
 ```cpp
 if (cfg.from() == sy::PItem::From::Reset) node.log(SyLevel::Warn, "cfg reset");
 ```
 
-`From::New` = never saved, `From::Flash` = read, `From::Reset` = did not fit. If you change a structure, increase its version (third argument): the old record is then ignored on purpose.
+`From::New` = never saved, `From::Flash` = read, `From::Reset` = did not fit. A different type (e.g. `int` → `float`, number → text, another structure) is detected; a renamed structure counts as a different type. If you change the fields of a structure and keep its name, increase its version (third argument): the old record is then ignored on purpose.
 
 ## Storage
 

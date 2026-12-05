@@ -48,13 +48,13 @@ Flash lässt sich nur begrenzt oft beschreiben (ESP32/ESP8266/RP2040: etwa 10 00
 
 ## Sicher gegen falsche Werte
 
-Jeder Wert wird mit Version, Länge und CRC-32 gespeichert. Passt er nicht – anderer Typ, neue Versionsnummer, beschädigt –, gilt der **Startwert**, nie ein halber Wert. `node.begin()` warnt dann im Log. Im Sketch lässt sich fragen, woher der Wert kam:
+Jeder Wert wird mit Typkennung, Version, Länge und CRC-32 gespeichert. Passt er nicht – anderer Typ, neue Versionsnummer, beschädigt –, gilt der **Startwert**, nie ein halber Wert. `node.begin()` warnt dann im Log. Im Sketch lässt sich fragen, woher der Wert kam:
 
 ```cpp
 if (cfg.from() == sy::PItem::From::Reset) node.log(SyLevel::Warn, "cfg zurückgesetzt");
 ```
 
-`From::New` = noch nie gespeichert, `From::Flash` = gelesen, `From::Reset` = passte nicht. Wer eine Struktur ändert, erhöht ihre Version (drittes Argument): Der alte Datensatz wird dann absichtlich verworfen.
+`From::New` = noch nie gespeichert, `From::Flash` = gelesen, `From::Reset` = passte nicht. Ein anderer Typ (z. B. `int` → `float`, Zahl → Text, andere Struktur) wird erkannt; eine umbenannte Struktur gilt als anderer Typ. Wer die Felder einer Struktur ändert und den Namen behält, erhöht ihre Version (drittes Argument): Der alte Datensatz wird dann absichtlich verworfen.
 
 ## Speicher
 
