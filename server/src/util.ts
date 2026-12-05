@@ -18,6 +18,9 @@ export const gitLike = (seg: string) => {
   const x = seg.trim().toLowerCase().replace(/[. ]+$/, '');
   return x === '.git' || /^git~\d+$/.test(x);
 };
+/** Branch-/Ref-Name wie „refs/heads/main“: nur [\w./-], kein leerer Teil, kein Teil mit Punkt am Anfang/Ende, kein „..“, kein „.lock“. */
+export const refNameOk = (r: string, prefix = 'refs/') =>
+  r.startsWith(prefix) && /^[\w./-]+$/.test(r) && !r.includes('..') && !r.split('/').some((s) => s === '' || s.startsWith('.') || s.endsWith('.') || s.endsWith('.lock'));
 
 export async function ensureDir(d: string): Promise<string> {
   await fsp.mkdir(d, { recursive: true });

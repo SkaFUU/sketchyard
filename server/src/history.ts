@@ -8,7 +8,7 @@ import git from 'isomorphic-git';
 import { listFirmware, firmwareDir, type FirmwareMeta } from './build.js';
 import { hit, projectNeedles } from './secretscan.js';
 import { getState, installedOf, listDevices, projectDir } from './store.js';
-import { exists, gitLike, UserError, winSafe, writeFileAtomic, writeJson } from './util.js';
+import { exists, gitLike, refNameOk, UserError, winSafe, writeFileAtomic, writeJson } from './util.js';
 import { tr } from './i18n.js';
 
 /*
@@ -82,23 +82,119 @@ async function ensureOwn(project: string): Promise<string> {
   return dir;
 }
 
+const isCommit = (dir: string, oid: string) => git.readCommit({ fs, dir, oid }).then(() => true, () => false);
+const MAX_SCAN = 20000;
+
+/** Alle Objekt-Kennungen (lose + Pack-Index v2); null = zu viele zum Durchsuchen. */
+async function objectIds(dir: string): Promise<string[] | null> {
+  const ids = new Set<string>();
+  const od = path.join(dir, '.git', 'objects');
+  for (const d of await fsp.readdir(od).catch(() => [] as string[])) {
+    if (!/^[0-9a-f]{2}$/.test(d)) continue;
+    for (const f of await fsp.readdir(path.join(od, d)).catch(() => [] as string[])) if (/^[0-9a-f]{38}$/.test(f)) ids.add(d + f);
+    if (ids.size > MAX_SCAN) return null;
+  }
+  for (const f of await fsp.readdir(path.join(od, 'pack')).catch(() => [] as string[])) {
+    if (!/^pack-[0-9a-f]{40}\.idx$/.test(f)) continue;
+    const b = await fsp.readFile(path.join(od, 'pack', f)).catch(() => null);
+    if (!b || b.length < 1032 || b.readUInt32BE(0) !== 0xff744f63 || b.readUInt32BE(4) !== 2) continue;
+    const n = b.readUInt32BE(8 + 255 * 4);
+    if (ids.size + n > MAX_SCAN) return null;
+    for (let i = 0; i < n && 1032 + (i + 1) * 20 <= b.length; i++) ids.add(b.toString('hex', 1032 + i * 20, 1052 + i * 20));
+  }
+  return [...ids];
+}
+
 /**
- * Eigener Verlauf mit fehlendem/ungültigem HEAD (z. B. aus einer kaputten Sicherung): HEAD neu auf
- * einen vorhandenen Branch (main bevorzugt) bzw. auf ein leeres main setzen, damit „Stand merken“
- * wieder geht. true = repariert.
+ * Letzter gültiger Stand, wenn die Branch-Datei leer/Müll ist oder auf einen fehlenden Eintrag zeigt:
+ * 1. Reflog (neueste Zeile zuerst), 2. neuester Eintrag, der keinen Nachfolger hat.
  */
-export async function healHead(dir: string): Promise<boolean> {
-  const f = path.join(dir, '.git', 'HEAD');
+async function lastGoodCommit(dir: string, branch: string): Promise<string | undefined> {
+  for (const log of [path.join(dir, '.git', 'logs', 'refs', 'heads', ...branch.split('/')), path.join(dir, '.git', 'logs', 'HEAD')]) {
+    const lines = (await fsp.readFile(log, 'utf8').catch(() => '')).split('\n').reverse();
+    for (const l of lines) {
+      const oid = /^[0-9a-f]{40} ([0-9a-f]{40}) /.exec(l)?.[1];
+      if (oid && !/^0{40}$/.test(oid) && (await isCommit(dir, oid))) return oid;
+    }
+  }
+  const ids = await objectIds(dir);
+  if (!ids) return undefined;
+  const commits = new Map<string, { parents: string[]; t: number }>();
+  for (const oid of ids) {
+    const c = await git.readCommit({ fs, dir, oid }).catch(() => null);
+    if (c) commits.set(oid, { parents: c.commit.parent, t: c.commit.committer.timestamp });
+  }
+  const parents = new Set([...commits.values()].flatMap((c) => c.parents));
+  let best: { oid: string; t: number } | undefined;
+  for (const [oid, c] of commits) if (!parents.has(oid) && (!best || c.t > best.t)) best = { oid, t: c.t };
+  return best?.oid;
+}
+
+/**
+ * Eigener Verlauf beschädigt (z. B. kaputte Sicherung, Stromausfall beim Schreiben):
+ * - HEAD fehlt/ungültig → neu auf einen vorhandenen Branch (main bevorzugt) bzw. ein leeres main.
+ * - Branch-Datei leer/Müll oder zeigt auf einen fehlenden Eintrag → auf den letzten gültigen Eintrag
+ *   setzen (Reflog, sonst neuester Eintrag ohne Nachfolger), nie still eine neue Kette beginnen.
+ *   Gibt es gar keinen lesbaren Eintrag, wird die Branch-Datei entfernt (neuer Verlauf, mit Hinweis).
+ * Rückgabe: Hinweis für die Anzeige, undefined = alles in Ordnung.
+ */
+export async function healHead(dir: string): Promise<string | undefined> {
+  const g = path.join(dir, '.git');
+  const f = path.join(g, 'HEAD');
   const cur = (await fsp.readFile(f, 'utf8').catch(() => '')).trim();
   const branches = await git.listBranches({ fs, dir }).catch(() => [] as string[]);
-  // gültig: Commit-Kennung, die es gibt – oder ein Branch, den es gibt (ohne Branches: leeres main ok)
-  if (/^[0-9a-f]{40}$/.test(cur) && (await git.readCommit({ fs, dir, oid: cur }).then(() => true, () => false))) return false;
-  const m = /^ref: refs\/heads\/([\w./-]+)$/.exec(cur);
-  if (m && !m[1].split('/').some((s) => s === '' || s.startsWith('.')) && (branches.includes(m[1]) || (!branches.length && m[1] === 'main'))) return false;
-  await fsp.mkdir(path.join(dir, '.git', 'objects'), { recursive: true });
-  await fsp.mkdir(path.join(dir, '.git', 'refs', 'heads'), { recursive: true });
-  await writeFileAtomic(f, `ref: refs/heads/${branches.includes('main') || !branches.length ? 'main' : branches[0]}\n`);
-  return true;
+  // losgelöster HEAD auf einen vorhandenen Eintrag: in Ordnung
+  if (/^[0-9a-f]{40}$/.test(cur) && (await isCommit(dir, cur))) return undefined;
+  let headFixed = false;
+  let branch = /^ref: (refs\/heads\/[\w./-]+)$/.exec(cur)?.[1];
+  if (!branch || !refNameOk(branch, 'refs/heads/') || !(branches.includes(branch.slice(11)) || (!branches.length && branch === 'refs/heads/main'))) {
+    branch = `refs/heads/${branches.includes('main') || !branches.length ? 'main' : branches[0]}`;
+    await fsp.mkdir(path.join(g, 'objects'), { recursive: true });
+    await fsp.mkdir(path.join(g, 'refs', 'heads'), { recursive: true });
+    await writeFileAtomic(f, `ref: ${branch}\n`);
+    headFixed = true;
+  }
+  const repaired = tr('The history of this project was damaged and has been repaired.');
+  // Branch-Datei prüfen: gültig = zeigt auf einen lesbaren Eintrag
+  const loose = path.join(g, ...branch.split('/'));
+  const hasLoose = await exists(loose);
+  const oid = await git.resolveRef({ fs, dir, ref: branch }).catch(() => undefined);
+  if (oid && (await isCommit(dir, oid))) return headFixed ? repaired : undefined;
+  // fehlt der Branch ganz und gibt es keinen Eintrag, ist es ein neuer, leerer Verlauf
+  const good = await lastGoodCommit(dir, branch.slice(11));
+  if (!oid && !hasLoose && !good) return headFixed ? repaired : undefined;
+  if (good) {
+    await fsp.mkdir(path.dirname(loose), { recursive: true });
+    await writeFileAtomic(loose, `${good}\n`); // lose Ref geht vor packed-refs
+    return repaired;
+  }
+  // kein lesbarer Eintrag: kaputten Verweis entfernen (lose Datei und Zeile in packed-refs)
+  await fsp.rm(loose, { force: true });
+  const pr = path.join(g, 'packed-refs');
+  const packed = await fsp.readFile(pr, 'utf8').catch(() => null);
+  if (packed !== null) {
+    const lines = packed.split('\n');
+    const keep = lines.filter((l, i) => !l.endsWith(` ${branch}`) && !(l.startsWith('^') && lines[i - 1]?.endsWith(` ${branch}`)));
+    if (keep.length !== lines.length) await writeFileAtomic(pr, keep.join('\n'));
+  }
+  return tr('The history of this project was damaged and no readable entry was found. The next entry starts a new history.');
+}
+
+/** Einträge ab HEAD (nur erster Vorgänger, wie der eigene Verlauf entsteht); fehlt ein älterer, stoppt die Liste dort. */
+async function ownLog(dir: string) {
+  const out: { oid: string; commit: Awaited<ReturnType<typeof git.readCommit>>['commit'] }[] = [];
+  let oid = await git.resolveRef({ fs, dir, ref: 'HEAD' }).catch(() => undefined);
+  let broken = false;
+  while (oid && out.length < MAX_LOG) {
+    const c = await git.readCommit({ fs, dir, oid }).catch(() => null);
+    if (!c) {
+      broken = true;
+      break;
+    }
+    out.push({ oid, commit: c.commit });
+    oid = c.commit.parent[0];
+  }
+  return { log: out, broken };
 }
 
 /** Dateien des Arbeitsstands ohne die festen Ausnahmen; zu große werden übersprungen. */
@@ -241,14 +337,20 @@ export async function historyInfo(project: string) {
   if (!(await exists(dir))) throw new UserError(tr('Project “{name}” does not exist', { name: project }));
   const mode = await historyMode(project);
   if (mode === 'none') return { mode, entries: [] as HistoryEntry[], dirty: true, skipped: [] as string[] };
-  // eigener Verlauf mit kaputtem HEAD (z. B. aus einer Sicherung) → selbst reparieren, Hinweis zeigen
-  const repaired = mode === 'own' && (await serial(project, () => healHead(dir)));
-  let log: Awaited<ReturnType<typeof git.log>> = [];
-  try {
-    log = await git.log({ fs, dir, depth: MAX_LOG });
-  } catch (e) {
-    // leeres Repo (noch kein Eintrag) ist kein Fehler; ein fremdes, unlesbares schon
-    if (mode === 'foreign') return { mode, entries: [], dirty: undefined, skipped: [], error: tr('The Git repository of this project cannot be read ({err})', { err: (e as Error).message.split('\n')[0].slice(0, 120) }) };
+  // eigener Verlauf beschädigt (HEAD, Branch-Datei) → selbst reparieren, Hinweis zeigen
+  const notice = mode === 'own' ? await serial(project, () => healHead(dir)) : undefined;
+  let log: { oid: string; commit: Awaited<ReturnType<typeof git.readCommit>>['commit'] }[] = [];
+  let error: string | undefined;
+  if (mode === 'own') {
+    const r = await serial(project, () => ownLog(dir));
+    log = r.log;
+    if (r.broken) error = r.log.length ? tr('Older entries of this history cannot be read – only the {n} newest are shown.', { n: r.log.length }) : tr('The latest entry of this history cannot be read.');
+  } else {
+    try {
+      log = await git.log({ fs, dir, depth: MAX_LOG });
+    } catch (e) {
+      return { mode, entries: [], dirty: undefined, skipped: [], error: tr('The Git repository of this project cannot be read ({err})', { err: (e as Error).message.split('\n')[0].slice(0, 120) }) };
+    }
   }
   // Geräte-Marken: installierte Firmware → Tree, aus dem sie gebaut wurde → neuester Eintrag mit diesem Tree
   const marks = new Map<string, string[]>();
@@ -271,7 +373,7 @@ export async function historyInfo(project: string) {
     skipped = w.skipped;
     dirty = (await buildTree(dir, w.files, false)) !== log[0]?.commit.tree;
   }
-  return { mode, entries, dirty, skipped, ...(repaired ? { notice: tr('The history of this project was damaged and has been repaired.') } : {}) };
+  return { mode, entries, dirty, skipped, ...(notice ? { notice } : {}), ...(error ? { error } : {}) };
 }
 
 async function commitOid(dir: string, oid: string) {

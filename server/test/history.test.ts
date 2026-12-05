@@ -378,6 +378,74 @@ test('M7.4b M3: unbrauchbarer Verlauf in der Sicherung wird nicht übernommen; k
   }
 });
 
+test('M4/H1: kaputte Branch-Datei → letzter gültiger Eintrag statt neuer Kette; fehlende Einträge mit Grund', async () => {
+  const ref = path.join(G, '.git', 'refs', 'heads', 'main');
+  const before = (await h.historyInfo('Garten')).entries;
+  assert.ok(before.length >= 3);
+  // leer, Müll, fehlender Eintrag, Datei weg → zurück auf den neuesten Eintrag, alte Kette sichtbar
+  for (const bad of ['', 'kaputt\n', 'e'.repeat(40) + '\n', null]) {
+    if (bad === null) fs.rmSync(ref);
+    else fs.writeFileSync(ref, bad);
+    const info = await h.historyInfo('Garten');
+    assert.match(info.notice ?? '', /beschädigt und wurde repariert/, String(bad));
+    assert.equal(info.error, undefined, String(bad));
+    assert.deepEqual(info.entries.map((e) => e.oid), before.map((e) => e.oid), String(bad));
+    assert.equal(fs.readFileSync(ref, 'utf8').trim(), before[0].oid);
+  }
+  // auch ohne vorheriges Öffnen: „Stand merken“ hängt an die alte Kette an
+  fs.writeFileSync(ref, '');
+  w('projects/Garten/src/m4.h', '// m4\n');
+  const s = await h.saveState('Garten', 'nach M4');
+  assert.deepEqual((await git.readCommit({ fs, dir: G, oid: s.oid })).commit.parent, [before[0].oid]);
+  fs.rmSync(path.join(G, 'src', 'm4.h'));
+  const head = (await h.saveState('Garten')).oid;
+  // Reflog geht vor: neueste gültige Zeile zählt (ungültige/fehlende werden übersprungen)
+  const log = path.join(G, '.git', 'logs', 'refs', 'heads', 'main');
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  const z = '0'.repeat(40);
+  fs.writeFileSync(log, `${z} ${before[1].oid} A <a> 1 +0000\tcommit\n${before[1].oid} ${'d'.repeat(40)} A <a> 2 +0000\tcommit\n`);
+  fs.writeFileSync(ref, 'kaputt');
+  assert.equal((await h.historyInfo('Garten')).entries[0].oid, before[1].oid);
+  fs.rmSync(path.join(G, '.git', 'logs'), { recursive: true });
+  fs.writeFileSync(ref, `${head}\n`);
+
+  // eigenes Projekt für zerstörende Fälle
+  w('projects/Kette/Kette.ino', 'void setup() {}\nvoid loop() {}\n');
+  const K = path.join(data, 'projects', 'Kette');
+  const oids: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    w('projects/Kette/a.h', `// ${i}\n`);
+    oids.push((await h.saveState('Kette', `Stand ${i}`)).oid);
+  }
+  const obj = (o: string) => path.join(K, '.git', 'objects', o.slice(0, 2), o.slice(2));
+  // H1: älterer Eintrag fehlt → die lesbaren werden gezeigt, mit Grund
+  fs.rmSync(obj(oids[0]));
+  let info = await h.historyInfo('Kette');
+  assert.deepEqual(info.entries.map((e) => e.oid), [oids[2], oids[1]]);
+  assert.match(info.error ?? '', /Ältere Einträge .* nicht lesbar/);
+  // neuester Eintrag fehlt → zurück auf den letzten lesbaren (Branch zeigte ins Leere)
+  fs.rmSync(obj(oids[2]));
+  info = await h.historyInfo('Kette');
+  assert.match(info.notice ?? '', /repariert/);
+  assert.equal(info.entries[0].oid, oids[1]);
+  // gar kein lesbarer Eintrag → Hinweis, Branch-Datei weg, neuer Verlauf geht
+  fs.rmSync(obj(oids[1]));
+  info = await h.historyInfo('Kette');
+  assert.match(info.notice ?? '', /kein lesbarer Eintrag/);
+  assert.deepEqual(info.entries, []);
+  assert.ok(!fs.existsSync(path.join(K, '.git', 'refs', 'heads', 'main')));
+  assert.equal((await h.historyInfo('Kette')).notice, undefined, 'nur einmal');
+  assert.ok((await h.saveState('Kette', 'neu')).created);
+});
+
+test('H2: Ref-Namen ohne „..“ (auch mitten im Teil) und ohne „.lock“', async () => {
+  const { refNameOk } = await import('../src/util.js');
+  for (const ok of ['refs/heads/main', 'refs/heads/feature/x-1', 'refs/tags/v1.2'])
+    assert.ok(refNameOk(ok), ok);
+  for (const bad of ['refs/heads/a..b', 'refs/heads/x.lock', 'refs/heads/.x', 'refs/heads/x.', 'refs/heads//x', 'refs/heads/a b', 'heads/main', 'refs/heads/../x'])
+    assert.ok(!refNameOk(bad), bad);
+});
+
 test('Projekt-Paket: enthält nie ein .git, ein .git im Paket wird abgelehnt', async () => {
   // (das Paket verweigert Dateien mit Secret-Werten ohnehin – hier geht es nur ums .git)
   for (const f of ['arduino_secrets.h', 'sketchyard_config.h']) fs.rmSync(path.join(G, f));

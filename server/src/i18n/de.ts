@@ -646,6 +646,9 @@ const de: Record<string, string> = {
   "The entry contains the file “{a}” and also “{b}” – nothing was changed": "Der Eintrag enthält die Datei „{a}“ und zugleich „{b}“ – es wurde nichts geändert",
   "The history of this project is damaged (the latest entry is missing). Remove the .git folder in the project folder to start a new history.": "Der Verlauf dieses Projekts ist beschädigt (der neueste Eintrag fehlt). Den Ordner .git im Projektordner entfernen, dann beginnt ein neuer Verlauf.",
   "The history of this project was damaged and has been repaired.": "Der Verlauf dieses Projekts war beschädigt und wurde repariert.",
+  "The history of this project was damaged and no readable entry was found. The next entry starts a new history.": "Der Verlauf dieses Projekts war beschädigt, es wurde kein lesbarer Eintrag gefunden. Der nächste Eintrag beginnt einen neuen Verlauf.",
+  "Older entries of this history cannot be read – only the {n} newest are shown.": "Ältere Einträge dieses Verlaufs sind nicht lesbar – nur die {n} neuesten werden gezeigt.",
+  "The latest entry of this history cannot be read.": "Der neueste Eintrag dieses Verlaufs ist nicht lesbar.",
   "History not usable (no valid HEAD) – not taken over": "Verlauf unbrauchbar (kein gültiger HEAD) – wird nicht übernommen",
 };
 export default de;

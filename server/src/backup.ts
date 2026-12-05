@@ -7,7 +7,7 @@ import AdmZip from 'adm-zip';
 import YAML from 'yaml';
 import { APP_VERSION, P } from './config.js';
 import { getSettings, getState, installedOf, loadSecrets, saveSettings, setSecret, updateState, yamlTags, type DeviceState, type Settings } from './store.js';
-import { ensureDir, exists, gitLike, NAME_RE, UserError, writeFileAtomic } from './util.js';
+import { ensureDir, exists, gitLike, NAME_RE, refNameOk, UserError, writeFileAtomic } from './util.js';
 import { tr } from './i18n.js';
 
 /*
@@ -35,8 +35,8 @@ const SKIP_FILE = /\.(tmp|part)$|\.tmp-\d+/;
  * Nie: config, hooks/, info/, logs/, modules/, worktrees/ … – die config schreibt Sketchyard selbst.
  */
 const GIT_KEEP = /^(HEAD|packed-refs|objects\/[0-9a-f]{2}\/[0-9a-f]{38}|objects\/pack\/pack-[0-9a-f]{40}\.(pack|idx)|refs\/[\w./-]+)$/;
-/** Ref-Name ohne „..“, leere Teile oder Teile mit Punkt am Anfang. */
-const refOk = (r: string) => /^refs\/[\w./-]+$/.test(r) && !r.split('/').some((s) => s === '' || s.startsWith('.'));
+/** Ref-Name: kein „..“ (auch nicht mitten im Teil), keine leeren Teile, kein Punkt am Anfang/Ende, kein „.lock“. */
+const refOk = (r: string) => refNameOk(r);
 const PACKED_LINE = /^([0-9a-f]{40}) (\S+)$/;
 /** Inhalt einer übernommenen .git-Datei passt zu ihrer Art (HEAD, Ref, packed-refs)? */
 function gitDataOk(rel: string, b: Buffer) {
