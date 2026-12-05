@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from 'node:crypto';
 import mqtt, { type MqttClient } from 'mqtt';
-import { APP_VERSION, DATA } from './config.js';
+import { APP_VERSION } from './config.js';
 import { listFirmware, startBuild } from './build.js';
 import { haDeviceId, objectId } from './blocks.js';
 import { addLog, devEvents, runningVersion, runtime, setAvail, setReport, type DevReport } from './devstate.js';
@@ -65,17 +65,50 @@ async function connection(): Promise<Conn | null> {
 
 async function ensureInstanceId() {
   if (instanceId) return;
-  const s = (await getSettings()) as { instanceId?: string; instanceDir?: string } & Awaited<ReturnType<typeof getSettings>>;
-  // Kopie des Datenordners (Test, Umzug): neue ID, sonst teilen sich zwei Instanzen einen Status-Topic
-  const sameDir = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
-  const copied = !!s.instanceId && !!s.instanceDir && !sameDir(s.instanceDir, DATA);
-  if (!s.instanceId || copied || !s.instanceDir) {
-    if (!s.instanceId || copied) s.instanceId = crypto.randomBytes(4).toString('hex');
-    s.instanceDir = DATA;
+  const s = (await getSettings()) as { instanceId?: string } & Awaited<ReturnType<typeof getSettings>>;
+  if (!s.instanceId) {
+    s.instanceId = crypto.randomBytes(4).toString('hex');
     await saveSettings(s);
   }
-  instanceId = s.instanceId;
-  statusTopic = `${BASE}/app/${instanceId}/status`;
+  setInstanceId(s.instanceId);
+}
+
+function setInstanceId(id: string) {
+  instanceId = id;
+  statusTopic = `${BASE}/app/${id}/status`;
+  pingTopic = `${BASE}/app/${id}/ping`;
+  pongTopic = `${BASE}/app/${id}/pong`;
+}
+
+// Sitzungskennung dieses Prozesses: unterscheidet eine andere laufende Instanz mit gleicher ID vom
+// eigenen, noch gehaltenen Status eines früheren Laufs (Neustart, Container neu angelegt)
+const SESSION = crypto.randomBytes(6).toString('hex');
+let pingTopic = '';
+let pongTopic = '';
+// gehaltener Wert des eigenen Status-Topics beim Verbinden
+let retainedStatus: string | undefined;
+let foreignPong = false;
+
+/**
+ * Läuft gerade eine andere Instanz mit derselben ID (echte Kopie des Datenordners im Parallelbetrieb)?
+ * Nur dann gibt es eine neue ID. Der Pfad zählt nicht: Neustart oder neu angelegter Container mit
+ * demselben Datenordner behält die ID. Geprüft wird nur, wenn der Status gehalten auf „online“ steht:
+ * Ping an die ID; antwortet eine andere Sitzung, läuft sie wirklich (ein alter Status nach Absturz
+ * antwortet nicht).
+ */
+async function otherSessionOnline(cl: MqttClient): Promise<boolean> {
+  if (retainedStatus !== 'online') return false;
+  foreignPong = false;
+  cl.publish(pingTopic, SESSION, { qos: 1 });
+  for (let i = 0; i < 30 && !foreignPong; i++) await new Promise((r) => setTimeout(r, 100));
+  return foreignPong;
+}
+
+async function newInstanceId() {
+  const s = (await getSettings()) as { instanceId?: string } & Awaited<ReturnType<typeof getSettings>>;
+  s.instanceId = crypto.randomBytes(4).toString('hex');
+  await saveSettings(s);
+  setInstanceId(s.instanceId);
 }
 
 const fwLabel = (f?: { version?: string; id: string }) => (f ? `${f.version ?? '?'} (${f.id})` : null);
@@ -360,10 +393,21 @@ export async function startMqtt() {
     mqttState.connected = true;
     mqttState.error = undefined;
     statusSent = false;
-    cl.subscribe([statusTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${prefix}/status`]);
+    retainedStatus = undefined;
+    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${prefix}/status`]);
     // gehaltene Instanz-Meldung abwarten, dann entscheiden, ob diese Instanz meldet
     await new Promise((r) => setTimeout(r, 1500));
     if (client !== cl) return;
+    if (!statusSent && (await otherSessionOnline(cl))) {
+      if (client !== cl) return;
+      console.warn(tr('Another running instance uses the same ID (copied data folder?) – this instance gets a new ID.'));
+      await newInstanceId();
+      // ohne „offline“ trennen (der Topic gehört der anderen Instanz), mit neuer ID neu verbinden
+      client = null;
+      mqttState.connected = false;
+      cl.end();
+      return void startMqtt();
+    }
     if (!mqttState.passive) {
       await pub(statusTopic, 'online');
       statusSent = true;
@@ -374,7 +418,17 @@ export async function startMqtt() {
   });
   cl.on('message', (topic, buf, packet) => {
     const p = buf.toString();
+    // Ping einer anderen Sitzung mit gleicher ID: antworten, damit sie sich eine neue ID nimmt
+    if (topic === pingTopic) {
+      if (p !== SESSION && statusSent && client === cl) cl.publish(pongTopic, SESSION, { qos: 1 });
+      return;
+    }
+    if (topic === pongTopic) {
+      if (p !== SESSION) foreignPong = true;
+      return;
+    }
     if (topic === statusTopic) {
+      if (packet.retain && !statusSent) retainedStatus = p;
       // Eigener Status wurde während der Verbindung auf „offline“ gesetzt – meist eine zweite Instanz
       // mit derselben ID (Datenkopie), deren Testament gegriffen hat. Gehaltene Altmeldungen beim
       // Abonnieren (retain) zählen nicht.

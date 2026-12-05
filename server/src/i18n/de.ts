@@ -608,6 +608,7 @@ const de: Record<string, string> = {
   "The first device failed – the others were not flashed.": "Das erste Gerät ist fehlgeschlagen – die anderen wurden nicht geflasht.",
   "did not report back after the flash": "hat sich nach dem Flashen nicht zurückgemeldet",
   "check cancelled": "Prüfung abgebrochen",
+  "Another running instance uses the same ID (copied data folder?) – this instance gets a new ID.": "Eine andere laufende Instanz nutzt dieselbe ID (Datenordner kopiert?) – diese Instanz bekommt eine neue ID.",
   "MQTT: the app status was set to “offline” while connected – “online” sent again. Another instance with the same ID?": "MQTT: Der App-Status wurde während der Verbindung auf „offline“ gesetzt – „online“ neu gesendet. Andere Instanz mit gleicher ID?",
   "“{name}” is in the running “Update all” – cancel it first": "„{name}“ ist im Sammel-Update – erst abbrechen",
   "The first device did not come back properly – the others were not flashed.": "Das erste Gerät ist nicht sauber zurückgekommen – die anderen wurden nicht geflasht.",

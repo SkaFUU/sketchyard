@@ -48,6 +48,13 @@ Any MQTT broker works – the Mosquitto app of Home Assistant (create a user the
 
 Without a broker, building and flashing still work; only the entities in Home Assistant are missing.
 
+**Connecting to Home Assistant, in short:**
+
+- **Broker:** in Home Assistant install the *Mosquitto broker* app and set up the *MQTT* integration. Create a **separate Home Assistant user** for Sketchyard (e.g. `sketchyard`, local sign-in only) and enter it in Sketchyard – not your own account.
+- **Discovery:** in the MQTT integration *Discovery* is on by default; leave it on. The discovery prefix in Sketchyard stays `homeassistant`.
+- **Where the devices appear:** *Settings → Devices & services → MQTT → Devices*, each with its name from Sketchyard (online, firmware update, build button, with the *status* block also diagnostics).
+- **Only one instance for the same devices:** do not run the Home Assistant app and the Docker container at the same time with the same devices. If the app runs in Home Assistant on the same broker, the container reports nothing to Home Assistant (it only reads along) – see [Moving](#move).
+
 ## 5. Install over USB {#usb}
 
 The first flash needs USB. Two ways:

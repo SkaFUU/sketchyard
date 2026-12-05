@@ -1,25 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
-// M7.2 Nebenfund: Eine Kopie des Datenordners bekommt eine neue Instanz-ID – sonst teilen sich zwei
-// Instanzen den Status-Topic sketchyard/app/<id>/status und setzen sich gegenseitig „offline“.
+// Neustart / Container neu angelegt mit demselben Datenordner: die ID bleibt – auch wenn der Status
+// vom vorigen Lauf noch gehalten auf „online“ steht (keine doppelten Einträge in HA).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { OLD_ID, startWithSameId } from './instance-id-helper.js';
 
-const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-instid-'));
-process.env.SKETCHYARD_DATA = data;
-// wie eine Kopie: ID und Ordner stammen von einer anderen Instanz
-fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ instanceId: 'aaaaaaaa', instanceDir: path.join(os.tmpdir(), 'sy-original') }));
-const { startMqtt, mqttInfo } = await import('../src/mqtt.js');
-
-test('Datenordner-Kopie bekommt neue Instanz-ID und merkt sich ihren Ordner', async () => {
-  await startMqtt(); // ohne Broker-Einstellung: nur ID prüfen
-  const id = mqttInfo().instance;
-  assert.match(id, /^[0-9a-f]{8}$/);
-  assert.notEqual(id, 'aaaaaaaa');
-  const s = JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8')) as { instanceId: string; instanceDir: string };
-  assert.equal(s.instanceId, id);
-  assert.equal(path.resolve(s.instanceDir), path.resolve(data));
+test('Neustart: gehaltenes „online“ ohne laufende Instanz → ID bleibt', async () => {
+  const r = await startWithSameId('stale');
+  assert.equal(r.id, OLD_ID);
+  assert.equal(r.settings.instanceId, OLD_ID);
+  assert.equal(r.statusSeen, 'online'); // frisch gemeldet, nicht nur der alte gehaltene Wert
 });

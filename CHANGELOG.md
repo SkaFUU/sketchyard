@@ -21,8 +21,10 @@
   until the run has ended. Cancelling during the check of the first device leaves it as “flashed
   (check cancelled)”
 - The app's own MQTT status: if “offline” arrives while connected (e.g. a copy of the data folder
-  with the same instance ID), the app sends “online” again and warns in the log. A copied data
-  folder now gets a new instance ID on start
+  with the same instance ID), the app sends “online” again and warns in the log. If another
+  instance with the same ID is running when the app starts (a copied data folder in use in
+  parallel), the app takes a new ID and warns. A restart or a re-created container with the same
+  data folder keeps its ID
 - **Project package:** Projects → *Project package* exports a project with its devices, a lock file
   (core, board, libraries per device), the own libraries the devices need and – optionally – finished
   firmware. Never included: secret values, Wi-Fi data, LoRa keys – plain-text access data in a device
