@@ -35,7 +35,7 @@ If the radio device exists in the app, the app checks while building that freque
 
 Only **one** gateway per device key. The gateway remembers the last counter of every device (permanently in flash, saved before every reply) – two gateways with the same key could use the same number twice, and that weakens the encryption. Several gateways are fine if each serves other devices.
 
-If the gateway's flash is erased or the gateway is replaced, it no longer knows the counters and accepts the devices again with their next packet. An old recording could then get through once – in that case best give the devices new keys.
+If the gateway's flash is erased or the gateway is replaced, it no longer knows the counters and accepts the devices again with their next packet. The encryption stays safe (the gateway picks a new random number for its replies), but an old recording of a radio packet could reach the broker once as an old value – in that case best give the devices new keys.
 
 ## Commands from Home Assistant
 

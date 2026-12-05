@@ -35,7 +35,7 @@ Ist das Funkgerät in der App angelegt, prüft die App beim Bauen, dass Frequenz
 
 Je Geräteschlüssel nur **ein** Gateway. Das Gateway merkt sich für jedes Gerät den letzten Zähler (dauerhaft im Flash, vor jeder Antwort gespeichert) – zwei Gateways mit demselben Schlüssel könnten dieselbe Nummer zweimal verwenden, und das schwächt die Verschlüsselung. Mehrere Gateways gehen, wenn jedes andere Geräte bedient.
 
-Wird der Flash des Gateways gelöscht oder das Gateway getauscht, kennt es die Zählerstände nicht mehr und nimmt die Geräte beim nächsten Paket wieder an. Ein alter Mitschnitt könnte dann einmal durchgehen – gib den Geräten in diesem Fall am besten neue Schlüssel.
+Wird der Flash des Gateways gelöscht oder das Gateway getauscht, kennt es die Zählerstände nicht mehr und nimmt die Geräte beim nächsten Paket wieder an. Die Verschlüsselung bleibt dabei sicher (das Gateway wählt eine neue Zufallszahl für seine Antworten), aber ein alter Mitschnitt eines Funkpakets könnte einmal als alter Wert beim Broker ankommen – gib den Geräten in diesem Fall am besten neue Schlüssel.
 
 ## Befehle aus Home Assistant
 

@@ -42,6 +42,7 @@ public:
     epoch_ = epoch;
     up_ = upStored, upReserved_ = upStored;  // erste Sendung reserviert neu
     replay_ = Replay();
+    gwGuard_ = UpGuard();
     if (downLast) replay_.set(downLast);
     saveUp_ = saveUp, saveDown_ = saveDown, ctx_ = ctx;
   }
@@ -192,21 +193,25 @@ public:
   enum RxResult : int8_t { RX_OK = 0, RX_FOREIGN = -1, RX_BAD = -2, RX_REPLAY = -3 };
   /**
    * Downlink prüfen und Nachrichten an fn geben. Fremde Rahmen (anderes Gerät, Uplink) still ignorieren.
-   * Downlinks tragen die Epoche des Geräts; eine andere Epoche (Mitschnitt von vor dem Löschen) = Replay.
+   * Downlinks tragen die Epoche des Gateways im Kopf, die Epoche des Geräts ist über die AAD gebunden
+   * (Downlink für eine frühere Geräte-Epoche = falscher Tag). Zähler = beantworteter eigener Uplink:
+   * nur steigend und nur bis zum zuletzt gesendeten. Frühere Gateway-Epochen (Gateway gelöscht/getauscht,
+   * Mitschnitt des alten) werden gesperrt.
    */
   RxResult receive(const uint8_t* frame, size_t len, MsgFn fn, void* ctx) {
-    uint32_t dev, epoch, ctr;
+    uint32_t dev, gwEpoch, ctr;
     uint8_t dir;
-    if (!peek(frame, len, dev, epoch, ctr, dir) || dev != id_ || dir != Down) return RX_FOREIGN;
-    int pl = open(key_, frame, len, rx_);
+    if (!peek(frame, len, dev, gwEpoch, ctr, dir) || dev != id_ || dir != Down) return RX_FOREIGN;
+    int pl = openDown(key_, epoch_, frame, len, rx_);
     if (pl < 0) {
       rejected_++;
       return RX_BAD;
     }
-    if (epoch != epoch_ || !replay_.accept(ctr)) {
+    if (ctr >= up_ || gwGuard_.check(gwEpoch, ctr) == UpGuard::OLD_EPOCH || !replay_.accept(ctr)) {
       rejected_++;
       return RX_REPLAY;
     }
+    gwGuard_.accept(gwEpoch, ctr);
     if (saveDown_) saveDown_(ctr, ctx_);  // selten (Befehle) – jeder angenommene Downlink
     Reader r(rx_, (size_t)pl);
     uint8_t t, l;
@@ -238,6 +243,7 @@ private:
   uint8_t rx_[MAX_PLAIN];
   uint32_t epoch_ = 0, up_ = 0, upReserved_ = 0;
   Replay replay_;
+  UpGuard gwGuard_;  // Epochen des Gateways (nur RAM; Zähler-Replay deckt Neustarts ab)
   SaveFn saveUp_ = nullptr, saveDown_ = nullptr;
   void* ctx_ = nullptr;
   Reassembly<1024> frags_;

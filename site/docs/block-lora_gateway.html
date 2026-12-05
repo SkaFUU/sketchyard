@@ -54,7 +54,7 @@
 <p>If the radio device exists in the app, the app checks while building that frequency, spreading factor, bandwidth, coding rate and sync word match. A key may only appear for one device.</p>
 <h2 id="one-gateway-per-device">One gateway per device</h2>
 <p>Only <strong>one</strong> gateway per device key. The gateway remembers the last counter of every device (permanently in flash, saved before every reply) – two gateways with the same key could use the same number twice, and that weakens the encryption. Several gateways are fine if each serves other devices.</p>
-<p>If the gateway's flash is erased or the gateway is replaced, it no longer knows the counters and accepts the devices again with their next packet. An old recording could then get through once – in that case best give the devices new keys.</p>
+<p>If the gateway's flash is erased or the gateway is replaced, it no longer knows the counters and accepts the devices again with their next packet. The encryption stays safe (the gateway picks a new random number for its replies), but an old recording of a radio packet could reach the broker once as an old value – in that case best give the devices new keys.</p>
 <h2 id="commands-from-home-assistant">Commands from Home Assistant</h2>
 <p>A radio device only listens briefly after each of its own packets (1.5 s). A command from Home Assistant therefore waits in the gateway until the device sends next – if it only sends once a minute, that takes up to a minute. Several commands for the same entity: the newest wins.</p>
 <p>From spreading factor 9 large replies no longer fit into the device's receive window; the gateway then skips them. For devices with commands SF7 or SF8 is the better choice.</p>

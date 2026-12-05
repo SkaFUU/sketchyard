@@ -3,9 +3,11 @@
 #pragma once
 // Baustein lora_gateway: SX1262 im Dauerempfang, Uplinks der Funkgeräte an den Broker (loragw.h), Befehle als
 // Downlink im Empfangsfenster des Geräts – nur innerhalb der eigenen Sendezeit (duty.h, EU868). Zustand der
-// Geräte (Epoche, letzter Zähler, Abos) im Flash (NVS "sy_lgw"). Nur EIN Gateway je Geräteschlüssel.
+// Geräte (Epochen, letzter Zähler, Downlink-Epoche, Abos) im Flash (NVS "sy_lgw"). Nur EIN Gateway je
+// Geräteschlüssel.
 #include "loraradio.h"
 #include <Preferences.h>
+#include <esp_random.h>
 #include "loragw.h"
 #include "mqtt.h"
 
@@ -148,10 +150,13 @@ public:
   }
   bool subscribe(const char* topic) override { return m_->subscribe(topic); }
   bool saveGuard(uint32_t dev, const lora::UpGuard::State& s) override { return prefs_.putBytes(key('g', dev), &s, sizeof s) == sizeof s; }
-  bool saveCounter(uint32_t dev, uint32_t epoch, uint32_t ctr) override {
-    uint32_t v[2] = {epoch, ctr};
+  bool saveCounter(uint32_t dev, uint32_t epoch, uint32_t ctr, uint32_t downEpoch) override {
+    uint32_t v[3] = {epoch, ctr, downEpoch};
     return prefs_.putBytes(key('c', dev), v, sizeof v) == sizeof v;
   }
+  // WLAN läuft → esp_random() liefert echte Zufallszahlen (RF-Rauschen); den Funkchip nicht fragen,
+  // er steht gerade im Empfang.
+  uint32_t random32() override { return esp_random(); }
   bool saveSubs(uint32_t dev, const char* buf, size_t len) override {
     if (!len) return prefs_.remove(key('s', dev)) || !prefs_.isKey(key('s', dev));
     return prefs_.putBytes(key('s', dev), buf, len) == len;
@@ -184,11 +189,11 @@ private:
     uint32_t id = core_.id(i);
     lora::UpGuard::State g;
     bool hasG = prefs_.getBytes(key('g', id), &g, sizeof g) == sizeof g;
-    uint32_t c[2] = {0, 0};
-    prefs_.getBytes(key('c', id), c, sizeof c);
+    uint32_t c[3] = {0, 0, 0};  // Epoche, Zähler, Downlink-Epoche
+    if (prefs_.isKey(key('c', id))) prefs_.getBytes(key('c', id), c, sizeof c);
     static char subs[Core::SUBS];
     size_t sl = prefs_.isKey(key('s', id)) ? prefs_.getBytes(key('s', id), subs, sizeof subs) : 0;
-    core_.restore(i, hasG ? &g : nullptr, c[0], c[1], subs, sl);
+    core_.restore(i, hasG ? &g : nullptr, c[0], c[1], c[2], subs, sl);
   }
   /** Antwort im Fenster des Geräts einplanen – oder auslassen (Sendezeit, Fenster zu kurz). */
   void planReply(uint32_t rxAt) {

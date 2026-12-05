@@ -21,13 +21,16 @@ other sub-bands 1 % or 0.1 % (863–865 MHz: 0.1 %), 14 dBm). Gateway downlinks 
 +------+--------+---------+---------+--------------------+--------+
 hdr: bits 7–4 version (1), bit 0 direction (0 = device → gateway, 1 = gateway → device)
 dev id: FNV-1a 32 of the device name (SKETCHYARD_ID), little endian
-epoch: random 32-bit number of the device (≠ 0), little endian; downlinks carry the device's epoch
-counter: per direction and epoch, little endian, strictly increasing
+epoch: random 32-bit number (≠ 0), little endian – uplink: the device's epoch; downlink: the gateway's
+       downlink epoch for this device
+counter: uplink: per epoch, strictly increasing; downlink: the counter of the uplink it answers
 ```
 
 - AES-128-CCM (RFC 3610), tag 8 bytes, key = 16 bytes per device (`!secret`, 32 hex digits).
 - Nonce (13 bytes) = dev id (4) ‖ epoch (4) ‖ counter (4) ‖ direction (1).
-- AAD = the 13 header bytes. A frame with a wrong tag is dropped (diagnostic counter "rejected").
+- AAD = the 13 header bytes; for a downlink additionally the device's epoch (4 bytes, little endian), so a
+  downlink is only valid for the device epoch in which the device sent the answered uplink. A frame with a wrong
+  tag is dropped (diagnostic counter "rejected").
 - Replay: the receiver accepts a counter only if it is greater than the last accepted one of that device,
   epoch and direction. The device reserves its counter in steps of 64 in flash (one write per 64 packets); after a
   restart it continues from the reservation, so a counter is never used twice.
@@ -39,7 +42,13 @@ counter: per direction and epoch, little endian, strictly increasing
   epochs of each device. Current epoch with a higher counter → accepted; a frame of an earlier epoch (recording from
   before the erase) → dropped ("old epoch"); an unknown epoch → accepted as the device's new epoch and shown as
   diagnosis "device restarted without its counter (flash erased)". The gateway must keep this state across its own
-  restarts. A downlink with another epoch than the device's is dropped as a replay.
+  restarts.
+- Downlink epoch: a random number of the gateway per device (hardware random generator of the ESP32 with WiFi
+  on), stored in its flash with the counters. New when the device starts a new epoch and when the gateway has
+  none stored (flash erased, gateway replaced) – so a downlink nonce never repeats, also not after the gateway
+  was erased while the same uplink counters are answered again. The device accepts a downlink only for a counter
+  it has sent, strictly increasing (stored in NVS `sy_lora`/`dn`), and keeps the last 16 gateway epochs it saw
+  (`UpGuard`, RAM): a downlink of an earlier gateway epoch (old gateway, recording) is dropped.
 - Maximum frame 255 bytes → at most 234 bytes of plaintext.
 
 ## Plaintext: records
@@ -97,11 +106,11 @@ hears the device and `offline` after 30 minutes without an uplink.
   with `via_device` = gateway; the gateway adds per device: RSSI, SNR, packet loss, last seen, restarts without
   counter, rejected packets (state topic `sketchyard/<gateway>/lora/<device>`). On the gateway: airtime used and
   foreign frames.
-- State per device in NVS (`sy_lgw`): `UpGuard` (epochs), last accepted counter, subscriptions. The counter is
-  saved **before** anything is published or sent.
-- Downlink counter = counter of the uplink it answers. Every uplink counter is accepted only once per epoch and
-  saved, so no downlink nonce repeats without the gateway keeping its own counter. Therefore only **one gateway
-  per key**.
+- State per device in NVS (`sy_lgw`): `UpGuard` (epochs), last accepted counter with the downlink epoch,
+  subscriptions. Counter and downlink epoch are saved **before** anything is published or sent.
+- Downlink = downlink epoch ‖ counter of the uplink it answers. Every uplink counter is accepted only once per
+  epoch and saved, so no downlink nonce repeats without the gateway keeping its own counter. Only **one gateway
+  per key** (two would accept the same uplinks).
 - Reply 200 ms after the RX interrupt (ISR timestamp), at most one frame, only if it fits into the device's 1.5 s
   window (from SF9 large frames do not – counted as "too long", not sent) and the gateway's own duty-cycle budget
   (persisted like on the device). Pending commands: 6 per device, a newer value for the same topic replaces the
@@ -109,7 +118,8 @@ hears the device and `offline` after 30 minutes without an uplink.
 - `homeassistant/status` is **not** forwarded to the devices (a rediscovery of all LoRa devices would cost minutes
   of airtime); the discovery the devices sent is retained on the broker.
 - Limitation: if the gateway's flash is erased (or a new gateway takes over the key) it knows no epochs. The first
-  frame of any epoch is accepted – also a recorded old one, which then reaches the broker once and may be
-  answered with a downlink whose nonce the old gateway already used. Mitigation: change the device key when
+  frame of any epoch is accepted – also a recorded old one, which then reaches the broker once as an old value.
+  A reply to it uses a new downlink epoch (no nonce repeats) and carries only current commands; the device drops
+  it if it already accepted a downlink for that counter. Recommendation: give the devices new keys after
   replacing or erasing the gateway.
 - Command `discovery` on the device's cmd topic: the device sends its discovery again (costs airtime).

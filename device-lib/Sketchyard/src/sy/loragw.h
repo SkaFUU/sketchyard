@@ -28,7 +28,10 @@ public:
   virtual bool publish(const char* topic, const uint8_t* payload, size_t len, bool retain) = 0;
   virtual bool subscribe(const char* topic) = 0;
   virtual bool saveGuard(uint32_t dev, const UpGuard::State& s) = 0;
-  virtual bool saveCounter(uint32_t dev, uint32_t epoch, uint32_t ctr) = 0;
+  /** Letzter angenommener Zähler (epoch, ctr) und die Downlink-Epoche des Gateways für dieses Gerät. */
+  virtual bool saveCounter(uint32_t dev, uint32_t epoch, uint32_t ctr, uint32_t downEpoch) = 0;
+  /** Zufallszahl aus dem Hardware-Zufallsgenerator (Downlink-Epoche). */
+  virtual uint32_t random32() = 0;
   virtual bool saveSubs(uint32_t dev, const char* buf, size_t len) = 0;
 };
 
@@ -66,9 +69,11 @@ inline bool hexKey(const char* s, uint8_t k[16]) {
 /**
  * N = Anzahl Funkgeräte, RCAP = größte zusammengesetzte Nachricht (Fragmente, z. B. HA-Discovery).
  * Ablauf je Uplink: receive() → (Weiterleiten am Broker) → stageReply() → Sendezeit prüfen → sealReply().
- * Downlink-Zähler = Zähler des beantworteten Uplinks (je Epoche nur einmal angenommen und gespeichert) –
- * so wiederholt sich keine Nonce, ohne dass das Gateway einen eigenen Zähler speichert. Deshalb nur EIN
- * Gateway je Schlüssel.
+ * Downlink-Nonce = Gerät ‖ Downlink-Epoche des Gateways ‖ Zähler des beantworteten Uplinks. Die Downlink-
+ * Epoche ist eine Zufallszahl je Gerät, neu bei jeder neuen Geräte-Epoche und wenn keine gespeichert ist
+ * (Gateway gelöscht/getauscht) – so wiederholt sich keine Nonce, auch nicht nach dem Löschen des Gateways.
+ * Uplink-Zähler und Downlink-Epoche sind gespeichert, bevor geantwortet wird. Trotzdem nur EIN Gateway je
+ * Schlüssel (zwei würden dieselben Uplinks annehmen).
  */
 template <size_t N, size_t RCAP = 4096>
 class Gateway {
@@ -99,10 +104,13 @@ public:
   bool keyOk(size_t i) const { return d_[i].keyOk; }
 
   /** Gespeicherten Zustand laden (vor dem ersten receive): Epochen-Wächter, letzter Zähler, Abos. */
-  void restore(size_t i, const UpGuard::State* g, uint32_t epoch, uint32_t ctr, const char* subs, size_t subsLen) {
+  void restore(size_t i, const UpGuard::State* g, uint32_t epoch, uint32_t ctr, uint32_t downEpoch, const char* subs, size_t subsLen) {
     Dev& d = d_[i];
     if (g) d.guard.restore(*g);
-    if (g && epoch == d.guard.epoch()) d.guard.raise(ctr);  // Zähler gehört nur zur selben Epoche
+    if (g && epoch == d.guard.epoch()) {  // Zähler und Downlink-Epoche gehören nur zur selben Geräte-Epoche
+      d.guard.raise(ctr);
+      d.downEpoch = downEpoch;
+    }
     if (subs && subsLen <= SUBS) {
       memcpy(d.subs, subs, subsLen);
       d.subsLen = subsLen;
@@ -139,8 +147,15 @@ public:
       return g == UpGuard::REPLAY ? RX_REPLAY : RX_OLD_EPOCH;
     }
     // Zustand sichern, bevor etwas gesendet wird: nach einem Neustart des Gateways darf derselbe Zähler
-    // nie wieder angenommen werden (sonst zweiter Downlink mit derselben Nonce).
-    bool saved = g == UpGuard::NEW_EPOCH ? io_->saveGuard(d.id, d.guard.state()) && io_->saveCounter(d.id, epoch, ctr) : io_->saveCounter(d.id, epoch, ctr);
+    // nie wieder angenommen werden (sonst zweiter Downlink mit derselben Nonce). Neue Geräte-Epoche oder
+    // keine gespeicherte Downlink-Epoche (Gateway gelöscht/getauscht) → neue Downlink-Epoche.
+    if (g == UpGuard::NEW_EPOCH || !d.downEpoch) {
+      uint32_t e;
+      do e = io_->random32();
+      while (!e || e == d.downEpoch);
+      d.downEpoch = e;
+    }
+    bool saved = (g != UpGuard::NEW_EPOCH || io_->saveGuard(d.id, d.guard.state())) && io_->saveCounter(d.id, epoch, ctr, d.downEpoch);
     if (!saved) saveErr_++;
     if (g == UpGuard::NEW_EPOCH && prevSeen) d.restarts++;
     d.rx++;
@@ -208,7 +223,7 @@ public:
         used += l;
         e.used = false;
       }
-    size_t n = seal(d.key, d.id, d.guard.epoch(), replyCtr_, Down, out_, staged_, frame);
+    size_t n = sealDown(d.key, d.id, d.downEpoch, d.guard.epoch(), replyCtr_, out_, staged_, frame);
     reply_ = -1, staged_ = 0;
     d.down++;
     return n;
@@ -275,6 +290,7 @@ public:
     return c;
   }
   const UpGuard& guard(size_t i) const { return d_[i].guard; }
+  uint32_t downEpoch(size_t i) const { return d_[i].downEpoch; }
 
 private:
   struct Pend {
@@ -290,6 +306,7 @@ private:
     char haId[HAID] = "";
     char avail[96] = "";
     UpGuard guard;
+    uint32_t downEpoch = 0;  // eigene Epoche für Downlinks an dieses Gerät (0 = noch keine)
     Reassembly<RCAP> frags;
     char subs[SUBS];
     size_t subsLen = 0;

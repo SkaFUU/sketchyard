@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 // Host-Test LoRa-Gateway ohne Funk (sy/loragw.h) mit echtem Gerät (sy/loracore.h): Weiterleiten 1:1,
 // via_device in der Discovery, Abo-Filter, Befehl im Downlink (Zähler = Uplink), Replay auch nach
-// Neustart des Gateways, neue Epoche, falscher Schlüssel, Paketverlust, offline, Speicherfehler.
+// Neustart des Gateways, Gateway gelöscht/getauscht (neue Downlink-Epoche, keine Nonce doppelt, alte
+// Gateway-Epoche gesperrt), neue Epoche, falscher Schlüssel, Paketverlust, offline, Speicherfehler.
 //   g++ -std=gnu++17 -Wall -Wextra -I../src loragw_test.cpp -o /tmp/loragw_test && /tmp/loragw_test
 #include <stdio.h>
 #include <map>
@@ -37,9 +38,17 @@ struct Io : L::GwIo {
   std::vector<Pub> pubs;
   std::vector<std::string> subs;
   std::map<uint32_t, L::UpGuard::State> guards;
-  std::map<uint32_t, std::pair<uint32_t, uint32_t>> ctrs;
+  struct Ctr {
+    uint32_t epoch, ctr, down;
+  };
+  std::map<uint32_t, Ctr> ctrs;
   std::map<uint32_t, std::string> subStore;
   bool ok = true;
+  uint32_t rng = 0x12345678u;
+  uint32_t random32() override {  // xorshift32 – im Test reproduzierbar
+    rng ^= rng << 13, rng ^= rng >> 17, rng ^= rng << 5;
+    return rng;
+  }
   bool publish(const char* t, const uint8_t* p, size_t l, bool r) override {
     pubs.push_back({t, std::string((const char*)p, l), r});
     return true;
@@ -53,9 +62,9 @@ struct Io : L::GwIo {
     guards[d] = s;
     return true;
   }
-  bool saveCounter(uint32_t d, uint32_t e, uint32_t c) override {
+  bool saveCounter(uint32_t d, uint32_t e, uint32_t c, uint32_t down) override {
     if (!ok) return false;
-    ctrs[d] = {e, c};
+    ctrs[d] = {e, c, down};
     return true;
   }
   bool saveSubs(uint32_t d, const char* b, size_t l) override {
@@ -91,7 +100,8 @@ static void restoreAll(Gw& g, Io& io) {
     auto gi = io.guards.find(id);
     auto ci = io.ctrs.find(id);
     auto si = io.subStore.find(id);
-    g.restore(i, gi == io.guards.end() ? nullptr : &gi->second, ci == io.ctrs.end() ? 0 : ci->second.first, ci == io.ctrs.end() ? 0 : ci->second.second,
+    bool c = ci != io.ctrs.end();
+    g.restore(i, gi == io.guards.end() ? nullptr : &gi->second, c ? ci->second.epoch : 0, c ? ci->second.ctr : 0, c ? ci->second.down : 0,
               si == io.subStore.end() ? nullptr : si->second.data(), si == io.subStore.end() ? 0 : si->second.size());
   }
 }
@@ -188,12 +198,15 @@ int main() {
   dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"13", 2, false, now);
   size_t n = up(dev, f);
   uint32_t upCtr = L::get32(f + 9);
+  std::vector<uint8_t> upRec(f, f + n);  // Mitschnitt für „Gateway gelöscht“
   CHECK(gw.receive(f, n, -81, 7.0f, now) == Gw::RX_OK);
   size_t fl = gw.stageReply();
   CHECK(fl > 0);
   size_t dl = gw.sealReply(dn);
   CHECK(dl == fl && gw.pending(0) == 0);
-  CHECK(L::get32(dn + 9) == upCtr && (dn[0] & 1) == L::Down && L::get32(dn + 5) == 0xABCD0001u);
+  uint32_t d1 = gw.downEpoch(0);  // Downlink-Epoche des Gateways (Zufall), gespeichert vor der Antwort
+  CHECK(d1 && d1 != 0xABCD0001u && io.ctrs[gw.id(0)].down == d1);
+  CHECK(L::get32(dn + 9) == upCtr && (dn[0] & 1) == L::Down && L::get32(dn + 5) == d1);
   got.clear();
   CHECK(dev.receive(dn, dl, onMsg, nullptr) == Core::RX_OK);
   CHECK(got.size() == 2);
@@ -206,6 +219,55 @@ int main() {
   CHECK(gw.receive(sent[0].data(), sent[0].size(), -80, 7.0f, now) == Gw::RX_REPLAY);
   CHECK(io.pubs.empty() && gw.stageReply() == 0);
   CHECK(gw.receive(f, n, -80, 7.0f, now) == Gw::RX_REPLAY);
+
+  // ---------- Gateway gelöscht/getauscht: keine Nonce doppelt ----------
+  {
+    static Io ioX;
+    ioX.rng = 0x0BADF00Du;
+    static Gw gwX;  // leerer Flash: kein restore
+    gwX.begin(DEVS, 2, "gateway", "sketchyard_gateway", "homeassistant", &ioX, false);
+    // Mitschnitte gehen einmal durch (dokumentierte Grenze) – auch der schon beantwortete Uplink
+    for (size_t i = 0; i < sent.size(); i++) CHECK(gwX.receive(sent[i].data(), sent[i].size(), -80, 7.0f, now) == (i ? Gw::RX_OK : Gw::RX_NEW_EPOCH));
+    CHECK(gwX.receive(upRec.data(), upRec.size(), -80, 7.0f, now) == Gw::RX_OK);
+    CHECK(gwX.message("sketchyard/tracker/ha/licht/c/set", "OFF"));
+    CHECK(gwX.stageReply() > 0);
+    uint8_t dx[L::MAX_FRAME];
+    size_t xl = gwX.sealReply(dx);
+    uint32_t d2 = gwX.downEpoch(0);
+    // derselbe beantwortete Uplink-Zähler, aber andere Gateway-Epoche → andere Nonce
+    CHECK(xl > 0 && L::get32(dx + 9) == upCtr && L::get32(dx + 5) == d2 && d2 && d2 != d1);
+    uint8_t n1[13], n2[13];
+    L::nonce(n1, L::get32(dn + 1), L::get32(dn + 5), L::get32(dn + 9), L::Down);
+    L::nonce(n2, L::get32(dx + 1), L::get32(dx + 5), L::get32(dx + 9), L::Down);
+    CHECK(memcmp(n1, n2, 13) != 0);
+    got.clear();
+    CHECK(dev.receive(dx, xl, onMsg, nullptr) == Core::RX_REPLAY && got.empty());  // Gerät: Zähler schon beantwortet
+    // echter neuer Uplink über das neue Gateway → Antwort mit neuer Gateway-Epoche angenommen
+    dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"5", 1, false, now);
+    n = up(dev, f);
+    CHECK(gwX.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+    gwX.message("sketchyard/tracker/ha/licht/c/set", "ON");
+    CHECK(gwX.stageReply() > 0);
+    xl = gwX.sealReply(dx);
+    got.clear();
+    CHECK(dev.receive(dx, xl, onMsg, nullptr) == Core::RX_OK && got.size() == 1);
+    // altes Gateway (Mitschnitt bzw. noch eingeschaltet) mit seiner früheren Epoche → gesperrt
+    dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"6", 1, false, now);
+    n = up(dev, f);
+    CHECK(gw.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+    gw.message("sketchyard/tracker/ha/licht/c/set", "OFF");
+    CHECK(gw.stageReply() > 0);
+    size_t ol = gw.sealReply(dn);
+    CHECK(L::get32(dn + 5) == d1);
+    got.clear();
+    CHECK(dev.receive(dn, ol, onMsg, nullptr) == Core::RX_REPLAY && got.empty());
+    // Downlink für einen Zähler, den das Gerät noch nie gesendet hat → verworfen
+    uint8_t pl[8] = {L::PUB, 3, 0, 'x', 0};
+    size_t fl2 = L::sealDown(kT, dev.id(), d2, 0xABCD0001u, dev.upCounter() + 5, pl, 5, dx);
+    CHECK(dev.receive(dx, fl2, onMsg, nullptr) == Core::RX_REPLAY);
+    // Uplink-Rahmen (Richtung) → nicht für das Gerät
+    CHECK(dev.receive(upRec.data(), upRec.size(), onMsg, nullptr) == Core::RX_FOREIGN);
+  }
 
   // ---------- Falscher Schlüssel, fremdes Gerät, Downlink-Richtung ----------
   static Core bad;
@@ -251,6 +313,7 @@ int main() {
   gw2.begin(DEVS, 2, "gateway", "sketchyard_gateway", "homeassistant", &io2, false);
   restoreAll(gw2, io2);
   CHECK(gw2.guard(0).epoch() == 0xABCD0001u);
+  CHECK(gw2.downEpoch(0) == d1);  // Neustart ohne Löschen: Downlink-Epoche bleibt
   CHECK(gw2.guard(0).last() == lostCtr - 1);  // der nicht gespeicherte Zähler fehlt (strenger nie lockerer)
   for (auto& fr : sent) CHECK(gw2.receive(fr.data(), fr.size(), -80, 7.0f, now) == Gw::RX_REPLAY);
   io.subs.clear();
@@ -271,6 +334,16 @@ int main() {
   n = up(dev2, f);
   uint32_t r0 = gw2.restarts(0), l0 = gw2.lost(0);
   CHECK(gw2.receive(f, n, -80, 7.0f, now) == Gw::RX_NEW_EPOCH && gw2.restarts(0) == r0 + 1 && gw2.lost(0) == l0);
+  // neue Geräte-Epoche → neue Downlink-Epoche (Zähler beginnt wieder bei 1), gespeichert
+  CHECK(gw2.downEpoch(0) && gw2.downEpoch(0) != d1 && io.ctrs[gw2.id(0)].down == gw2.downEpoch(0));
+  {
+    // Downlink für die frühere Geräte-Epoche (über die AAD gebunden) → falscher Tag; für die aktuelle → ok
+    uint8_t pl[8] = {L::PUB, 3, 0, 'x', 0}, dx[L::MAX_FRAME];
+    size_t xl = L::sealDown(kT, dev2.id(), 0x1234u, 0xABCD0001u, 1, pl, 5, dx);
+    CHECK(dev2.receive(dx, xl, onMsg, nullptr) == Core::RX_BAD);
+    xl = L::sealDown(kT, dev2.id(), 0x1234u, 0x77770001u, 1, pl, 5, dx);
+    CHECK(dev2.receive(dx, xl, onMsg, nullptr) == Core::RX_OK);
+  }
   s = gw2.subs(0, sl);
   CHECK(std::string(s, sl) == std::string("sketchyard/tracker/dev/cmd") + '\0');  // HELLO setzt die Abos neu
   CHECK(gw2.receive(sent[1].data(), sent[1].size(), -80, 7.0f, now) == Gw::RX_OLD_EPOCH);
@@ -287,8 +360,8 @@ int main() {
   static Gw gw4;
   gw4.begin(DEVS, 2, "gateway", "sketchyard_gateway", "homeassistant", &io, false);
   L::UpGuard::State gs = io.guards[gw4.id(0)];
-  gw4.restore(0, &gs, 0xABCD0001u, 9999, nullptr, 0);
-  CHECK(gw4.guard(0).last() == 1);
+  gw4.restore(0, &gs, 0xABCD0001u, 9999, 0x5555u, nullptr, 0);
+  CHECK(gw4.guard(0).last() == 1 && gw4.downEpoch(0) == 0);
 
   // ---------- offline / online ----------
   io.pubs.clear();

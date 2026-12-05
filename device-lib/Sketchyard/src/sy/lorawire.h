@@ -75,6 +75,38 @@ inline int open(const uint8_t key[16], const uint8_t* frame, size_t len, uint8_t
   return Ccm(key, TAG).open(n, frame, HDR, frame + HDR, pl, plain) ? (int)pl : -1;
 }
 
+/**
+ * Downlink: Im Kopf steht die Epoche des GATEWAYS (Zufallszahl, neu nach Löschen/Tausch des Gateways und bei
+ * jeder neuen Geräte-Epoche), der Zähler ist der des beantworteten Uplinks. Die Epoche des Geräts ist über
+ * die AAD gebunden (Kopf ‖ Geräte-Epoche) – ein Downlink gilt nur für die Epoche, in der das Gerät gefragt hat.
+ */
+inline size_t sealDown(const uint8_t key[16], uint32_t dev, uint32_t gwEpoch, uint32_t devEpoch, uint32_t ctr, const uint8_t* plain, size_t len, uint8_t* frame) {
+  if (len > MAX_PLAIN) return 0;
+  uint8_t aad[HDR + 4];
+  frame[0] = (uint8_t)((VERSION << 4) | Down);
+  put32(frame + 1, dev);
+  put32(frame + 5, gwEpoch);
+  put32(frame + 9, ctr);
+  memcpy(aad, frame, HDR);
+  put32(aad + HDR, devEpoch);
+  uint8_t n[13];
+  nonce(n, dev, gwEpoch, ctr, Down);
+  Ccm(key, TAG).seal(n, aad, sizeof aad, plain, len, frame + HDR);
+  return HDR + len + TAG;
+}
+/** Downlink prüfen (Gerät mit seiner Epoche): Länge des Klartexts oder -1. */
+inline int openDown(const uint8_t key[16], uint32_t devEpoch, const uint8_t* frame, size_t len, uint8_t* plain) {
+  uint32_t dev, epoch, ctr;
+  uint8_t dir;
+  if (!peek(frame, len, dev, epoch, ctr, dir) || dir != Down) return -1;
+  uint8_t aad[HDR + 4], n[13];
+  memcpy(aad, frame, HDR);
+  put32(aad + HDR, devEpoch);
+  nonce(n, dev, epoch, ctr, Down);
+  size_t pl = len - HDR - TAG;
+  return Ccm(key, TAG).open(n, aad, sizeof aad, frame + HDR, pl, plain) ? (int)pl : -1;
+}
+
 /** Schutz gegen Wiederholung: nur strikt steigende Zähler. */
 class Replay {
 public:

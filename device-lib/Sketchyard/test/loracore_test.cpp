@@ -238,30 +238,43 @@ int main() {
   {
     static Core c;
     c.begin(DEV, "homeassistant", KEY);
-    c.setCounters(EP, 1, 0, saveUp, saveDown, nullptr);
+    c.setCounters(EP, 64, 0, saveUp, saveDown, nullptr);  // Uplinks bis 63 gesendet
+    const uint32_t GW = 0x6A7E0001u;                       // Downlink-Epoche des Gateways
     uint8_t p[L::MAX_PLAIN], f[L::MAX_FRAME];
     L::Writer w(p, sizeof p);
     w.pub("\x01ha/licht/c/set", "ON", false);
-    size_t fl = L::seal(KEY, L::devId(DEV), EP, 5, L::Down, p, w.len(), f);
+    size_t fl = L::sealDown(KEY, L::devId(DEV), GW, EP, 5, p, w.len(), f);
     got.clear();
     CHECK(c.receive(f, fl, onMsg, nullptr) == Core::RX_OK);
     CHECK(got.size() == 1 && got[0].topic == "sketchyard/tracker-a12/ha/licht/c/set" && got[0].payload == "ON" && flashDown == 5);
     CHECK(c.receive(f, fl, onMsg, nullptr) == Core::RX_REPLAY && got.size() == 1);
     uint8_t fb[L::MAX_FRAME];
-    size_t fbl = L::seal(OTHER, L::devId(DEV), EP, 6, L::Down, p, w.len(), fb);
+    size_t fbl = L::sealDown(OTHER, L::devId(DEV), GW, EP, 6, p, w.len(), fb);
     CHECK(c.receive(fb, fbl, onMsg, nullptr) == Core::RX_BAD && got.size() == 1);
-    fbl = L::seal(KEY, L::devId("tracker-b"), EP, 7, L::Down, p, w.len(), fb);
+    fbl = L::sealDown(KEY, L::devId("tracker-b"), GW, EP, 7, p, w.len(), fb);
     CHECK(c.receive(fb, fbl, onMsg, nullptr) == Core::RX_FOREIGN);
     fbl = L::seal(KEY, L::devId(DEV), EP, 8, L::Up, p, w.len(), fb);
     CHECK(c.receive(fb, fbl, onMsg, nullptr) == Core::RX_FOREIGN);
     CHECK(c.rejected() == 2);
-    // Downlink mit anderer Epoche (Mitschnitt von vor dem Löschen), auch mit neuem Zähler → verworfen
-    fbl = L::seal(KEY, L::devId(DEV), EP ^ 0x80, 9, L::Down, p, w.len(), fb);
-    CHECK(c.receive(fb, fbl, onMsg, nullptr) == Core::RX_REPLAY && got.size() == 1 && c.rejected() == 3);
+    // Downlink für eine andere Geräte-Epoche (Mitschnitt von vor dem Löschen), auch mit neuem Zähler → falscher Tag
+    fbl = L::sealDown(KEY, L::devId(DEV), GW, EP ^ 0x80, 9, p, w.len(), fb);
+    CHECK(c.receive(fb, fbl, onMsg, nullptr) == Core::RX_BAD && got.size() == 1 && c.rejected() == 3);
+    // alte Nonce-Form (ohne gebundene Geräte-Epoche) → falscher Tag
+    fbl = L::seal(KEY, L::devId(DEV), EP, 9, L::Down, p, w.len(), fb);
+    CHECK(c.receive(fb, fbl, onMsg, nullptr) == Core::RX_BAD && c.rejected() == 4);
+    // Zähler eines nie gesendeten Uplinks → verworfen
+    fbl = L::sealDown(KEY, L::devId(DEV), GW, EP, 64, p, w.len(), fb);
+    CHECK(c.receive(fb, fbl, onMsg, nullptr) == Core::RX_REPLAY && c.rejected() == 5);
+    // neues Gateway (andere Epoche) → angenommen; danach die alte Gateway-Epoche gesperrt
+    fbl = L::sealDown(KEY, L::devId(DEV), GW + 1, EP, 10, p, w.len(), fb);
+    CHECK(c.receive(fb, fbl, onMsg, nullptr) == Core::RX_OK && got.size() == 2);
+    fbl = L::sealDown(KEY, L::devId(DEV), GW, EP, 11, p, w.len(), fb);
+    CHECK(c.receive(fb, fbl, onMsg, nullptr) == Core::RX_REPLAY && got.size() == 2 && c.rejected() == 6);
+    got.pop_back();
     // nach Neustart: gespeicherter Downlink-Zähler → alter Rahmen bleibt verworfen
     static Core c2;
     c2.begin(DEV, "homeassistant", KEY);
-    c2.setCounters(EP, 1, flashDown, saveUp, saveDown, nullptr);
+    c2.setCounters(EP, 64, flashDown, saveUp, saveDown, nullptr);
     CHECK(c2.receive(f, fl, onMsg, nullptr) == Core::RX_REPLAY && got.size() == 1);
     // Downlink in Fragmenten (langer Text)
     std::string big(400, 'z');
@@ -274,7 +287,7 @@ int main() {
       memcpy(fr + 3, rec.data() + off, l);
       L::Writer w2(p, sizeof p);
       w2.rec(L::FRAG, fr, 3 + l);
-      size_t l2 = L::seal(KEY, L::devId(DEV), EP, 20 + i, L::Down, p, w2.len(), f);
+      size_t l2 = L::sealDown(KEY, L::devId(DEV), GW, EP, 20 + i, p, w2.len(), f);
       CHECK(c2.receive(f, l2, onMsg, nullptr) == Core::RX_OK);
     }
     CHECK(got.size() == 2 && got[1].topic == "sketchyard/tracker-a12/ha/text/c/set" && got[1].payload == big);
