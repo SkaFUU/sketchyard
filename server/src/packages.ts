@@ -433,6 +433,17 @@ export async function prepareToolset(def: DeviceDef, ctx?: Ctx) {
   else ctx?.log(tr('Tools: {list} (instead of {n})', { list: req.deps.map((d) => d.name).join(', '), n: (await findPlatform(core)).toolsDependencies.length }));
 }
 
+/** Sind Core und alle Werkzeuge dieses Geräts schon da? (sonst lädt der nächste Bau sie – „erster Bau“, A15) */
+export async function toolsReady(def: DeviceDef): Promise<boolean> {
+  try {
+    if (!(await installedCoreDirs(def.board.core)).length) return false;
+    const have = new Set((await readJson<ToolsetState>(toolsetFile(), {}))[def.board.core] ?? []);
+    return (await requiredTools(def)).deps.every((t) => have.has(toolKey(t)));
+  } catch {
+    return false;
+  }
+}
+
 /** Inhalt des Index, den arduino-cli für einen Core abholt. */
 export async function servedIndex(file: string) {
   const m = /^(.+)_([^_]+)_([^_]+)\.json$/.exec(decodeURIComponent(file));

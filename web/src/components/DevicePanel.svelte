@@ -5,6 +5,7 @@
   export type Define = { key: string; type: 'text' | 'number' | 'bool' | 'secret'; value?: string | number | boolean; secret?: string };
   export type Detail = DeviceSummary & {
     yaml: string;
+    toolsReady?: boolean;
     libraries: LibSpec[];
     options: Record<string, string>;
     otaRaw: { host: string; port: number | null; method: string; passwordSecret: string | null; passwordPlain: boolean };
@@ -953,6 +954,22 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
     border-bottom: none;
     font-size: 15px;
     padding: 6px 8px;
+  }
+  /* Handy (390 px): Reiter etwas enger, damit das ⓘ nicht allein in eine zweite Zeile rutscht */
+  @media (max-width: 700px) {
+    .small-tabs button {
+      padding: 9px 4px;
+      font-size: 12px;
+      min-width: 0;
+    }
+    .small-tabs button.info {
+      padding: 6px 5px;
+      min-width: 28px;
+    }
+  }
+  @media (max-width: 380px) {
+    .small-tabs button { padding: 9px 2px; font-size: 11.5px; }
+    .small-tabs button.info { padding: 6px 3px; min-width: 24px; }
   }
   .tabhelp {
     margin: 0;

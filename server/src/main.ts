@@ -247,6 +247,8 @@ app.get<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
   return {
     ...(await deviceSummary(e)),
     yaml: e.yaml,
+    // Werkzeuge für Board/Core schon geladen → kein Hinweis „erster Bau ca. 5 min“ (A15)
+    toolsReady: d ? await pk.toolsReady(d) : false,
     libraries: d?.libraries ?? [],
     options: d?.board.options ?? {},
     // Rohwerte fürs Formular – Passwörter nur als Name des Secrets, nie der Wert

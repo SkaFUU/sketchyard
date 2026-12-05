@@ -34,7 +34,8 @@
 
   let rebuild = $state(true);
   // erster Bau: Werkzeuge/Core werden geladen (Boardname fehlt, solange der Core nicht geladen ist)
-  const firstBuild = $derived(!dev.boardName || !fws.length);
+  // Nur wenn Kern oder Werkzeuge für dieses Board noch fehlen – sonst dauert ein Bau kein 5 min
+  const firstBuild = $derived(!dev.toolsReady);
   let step = $state<'start' | 'build' | 'flash' | 'usb' | 'done' | 'fail'>('start');
   let buildJob = $state<string | null>(null);
   let flashJob = $state<string | null>(null);
