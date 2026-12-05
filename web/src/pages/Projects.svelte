@@ -7,6 +7,7 @@
   import { t } from '../lib/i18n.svelte';
   import { go } from '../lib/router.svelte';
   import ExamplePicker from '../components/ExamplePicker.svelte';
+  import ProjectPackage from '../components/ProjectPackage.svelte';
 
   let projects = $state<{ name: string; devices: string[] }[]>([]);
   let newName = $state('');
@@ -200,6 +201,7 @@
         <ExamplePicker bind:selected={newExample} />
       {/if}
     </div>
+    <ProjectPackage {projects} onimported={load} />
   </div>
 </div>
 

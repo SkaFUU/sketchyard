@@ -56,6 +56,10 @@ Jedes Gerät behält seine Core-Version, bis du sie selbst änderst – Sketchya
 
 Übersicht → **Alle aktualisieren …**: Geräte wählen, Sketchyard baut zuerst alle. Schlägt ein Build fehl, wird nichts geflasht. Danach werden die Geräte übers Netz nacheinander geflasht, nie gleichzeitig; Geräte, die offline sind, werden übersprungen. Mit *Erst ein Gerät, dann der Rest* (standardmäßig an) muss das erste Gerät nach dem Flashen zurückkommen (meldet sich, nicht im abgesicherten Modus), bevor die anderen folgen. Nie in der Liste: geschützte Geräte, Geräte ohne OTA (nur USB), Boards mit HTTP-OTA (Arduino Mega & Co.) sowie LoRa-Geräte und -Gateways – die bitte einzeln aktualisieren.
 
+## Wie gebe ich ein Projekt an jemand anderen weiter? {#package}
+
+*Projekte → Projekt-Paket*: Projekt wählen, Geräte anhaken, *Prüfen*, dann *Paket herunterladen*. Das Paket enthält den Projektordner, die Gerätedateien, eine Lock-Datei (Core, Board, Bibliotheken je Gerät), die eigenen Bibliotheken der Geräte und auf Wunsch die fertige Firmware. **Nie im Paket:** Secret-Werte, WLAN-Daten und LoRa-Schlüssel. Steht ein Passwort wörtlich in einer Gerätedatei, wird daraus ein `!secret`-Platzhalter. Danach wird jede Datei nach allen Secret-Werten durchsucht: Ein Treffer in einer Projektdatei bricht den Export ab und nennt Datei und Secret-Namen. Firmware mit eingebauten Zugangsdaten (z. B. WLAN-Geräte) bleibt draußen und wird beim Empfänger neu gebaut. Beim **Import** zeigt Sketchyard zuerst eine Vorschau und fragt fehlende Secrets ab. Ein Gerät mit gleichem Namen wird nie still überschrieben: überspringen, ersetzen oder unter anderem Namen übernehmen. Geschützte Geräte ersetzt ein Paket nie. Danach baut Sketchyard jedes Gerät einmal zur Probe und installiert dabei Core und Bibliotheken.
+
 ## Welche Boards?
 
 ESP32 (klassisch, C3, S3 …), ESP8266, Raspberry Pi Pico W / Pico 2 W und RP2040/RP2350-Boards mit W5500-Ethernet bekommen alle Bausteine. Ein Arduino Mega mit Ethernet-Shield bekommt Entitäten ([wie](migrate-arduinoha.html#mega)). Jedes andere Board, das arduino-cli kennt, lässt sich bauen und per USB flashen.

@@ -56,6 +56,10 @@ Each device keeps its core version until you change it – Sketchyard never swit
 
 Dashboard → **Update all …**: pick the devices, Sketchyard builds all of them first. If one build fails, nothing is flashed. Then the devices are flashed over the network one after the other, never at the same time; offline devices are skipped. With *First one device, then the rest* (on by default) the first device must come back after the flash (reporting, not in safe mode) before the others follow. Never listed: protected devices, devices without OTA (USB only), boards with HTTP OTA (Arduino Mega & Co.) and LoRa devices and gateways – update those one by one.
 
+## How do I pass a project to someone else? {#package}
+
+*Projects → Project package*: choose the project, tick the devices, *Check*, then *Download package*. The package contains the project folder, the device files, a lock file (core, board, libraries per device), the devices' own libraries and, if wanted, the finished firmware. **Never included:** secret values, Wi-Fi data and LoRa keys. A password written in plain text in a device file becomes a `!secret` placeholder. Then every file is searched for all secret values: a hit in a project file stops the export and names the file and the secret. Firmware with built-in access data (e.g. Wi-Fi devices) stays out and is built again by the receiver. On **import** Sketchyard first shows a preview and asks for missing secrets. A device with the same name is never overwritten silently: skip, replace or import under another name. A package never replaces protected devices. Afterwards Sketchyard does one trial build per device, which installs core and libraries.
+
 ## Which boards?
 
 ESP32 (classic, C3, S3 …), ESP8266, Raspberry Pi Pico W / Pico 2 W and RP2040/RP2350 boards with W5500 Ethernet get all blocks. An Arduino Mega with Ethernet shield gets entities ([how](migrate-arduinoha.html#mega)). Any other board arduino-cli supports can be built and flashed over USB.

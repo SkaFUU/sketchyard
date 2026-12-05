@@ -17,6 +17,14 @@
   the first device must report back without safe mode before the others follow. Offline devices are
   skipped, a run can be cancelled. Protected devices, USB-only boards, HTTP-OTA boards (Mega & Co.)
   and LoRa devices/gateways are never listed
+- **Project package:** Projects → *Project package* exports a project with its devices, a lock file
+  (core, board, libraries per device), the own libraries the devices need and – optionally – finished
+  firmware. Never included: secret values, Wi-Fi data, LoRa keys – plain-text access data in a device
+  file becomes a `!secret` placeholder, and every file is searched for all secret values (hit in a
+  project file → export stops and names the file and the secret; firmware with built-in access data
+  stays out and is built again). Import shows a preview, asks for missing secrets, never overwrites a
+  device with the same name silently (skip, replace or another name; protected devices are never
+  replaced) and then does a trial build per device, which installs core and libraries
 
 ## Unreleased (0.10.0) – easier to use, persist variables
 

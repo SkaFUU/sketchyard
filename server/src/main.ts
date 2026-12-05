@@ -32,6 +32,7 @@ import { getProfile, listProfiles } from './profiles.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
+import { applyPackage, createPackage, packagePreview, stagePackage, type PackageChoices } from './package.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
 import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
 import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
@@ -176,6 +177,29 @@ app.post('/api/backup/preview', async (req) => {
 });
 app.post<{ Body: { upload: string; choices: Record<string, Choice> } }>('/api/backup/import', async (req) => {
   const r = await applyBackup(req.body.upload, req.body.choices ?? {});
+  void publishAll();
+  return r;
+});
+
+// ---------- Projekt-Paket (M7) ----------
+
+type PkgQuery = { devices?: string; firmware?: string };
+const pkgOpts = (q: PkgQuery) => ({ devices: q.devices ? q.devices.split(',').filter(Boolean) : undefined, firmware: q.firmware === '1' });
+app.get<{ Params: { name: string }; Querystring: PkgQuery }>('/api/projects/:name/package/preview', async (req) => packagePreview(req.params.name, pkgOpts(req.query)));
+app.get<{ Params: { name: string }; Querystring: PkgQuery }>('/api/projects/:name/package', async (req, reply) => {
+  const { buffer, filename } = await createPackage(req.params.name, pkgOpts(req.query));
+  reply.header('content-disposition', `attachment; filename="${filename}"`);
+  reply.type('application/zip');
+  return reply.send(buffer);
+});
+app.post('/api/package/preview', async (req) => {
+  const file = await req.file();
+  if (!file) throw new UserError(tr('No file'));
+  return stagePackage(await file.toBuffer());
+});
+app.post<{ Body: PackageChoices & { upload: string } }>('/api/package/import', async (req) => {
+  const { upload, ...choices } = req.body ?? ({} as PackageChoices & { upload: string });
+  const r = await applyPackage(upload, choices);
   void publishAll();
   return r;
 });
