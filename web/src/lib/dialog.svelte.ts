@@ -8,6 +8,8 @@ export interface DialogReq {
   /** Eingabefeld zeigen; mit `expect` muss genau dieser Text eingetippt werden */
   input?: { label: string; placeholder?: string; value?: string; expect?: string };
   ok?: string;
+  /** zweiter Knopf (z. B. „Verwerfen“), liefert 'alt' */
+  alt?: string;
   danger?: boolean;
   resolve: (v: string | null) => void;
 }

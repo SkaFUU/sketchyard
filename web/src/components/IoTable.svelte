@@ -89,7 +89,7 @@
   import BoardImage from './BoardImage.svelte';
   import { fits, pinMarks, rowUses, HW, EXTRA_PINS, I2C } from '../lib/iomarks';
   import { t } from '../lib/i18n.svelte';
-  import { pendingSaves, ioFocus, type SaveProblem, type SaveResult } from '../lib/pending';
+  import { pendingSaves, unsaved, ioFocus, type SaveProblem, type SaveResult } from '../lib/pending';
 
   let { device, onchanged }: { device: string; onchanged: () => Promise<void> | void } = $props();
 
@@ -313,6 +313,13 @@
     const key = `io:${device}`;
     pendingSaves.set(key, save);
     return () => pendingSaves.delete(key);
+  });
+  // Reiter-/Seitenwechsel mit ungespeicherten Zeilen nur nach Rückfrage (M2)
+  $effect(() => {
+    if (!dirty) return;
+    const key = `io:${device}`;
+    unsaved.set(key, save);
+    return () => unsaved.delete(key);
   });
   const issuesFor = (i: number) => (dirty ? [] : (data?.issues ?? []).filter((x) => x.row === i));
   const global = $derived((data?.issues ?? []).filter((x) => x.row < 0));

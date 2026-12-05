@@ -781,6 +781,7 @@ const de: Record<string, string> = {
   "name used twice": "Name doppelt vergeben",
   "Not installed – first fix this:": "Nicht installiert – zuerst beheben:",
   "Go to the field": "Zum Feld",
+  "The pin table has changes that are not saved yet.": "Die Pin-Tabelle hat Änderungen, die noch nicht gespeichert sind.",
   "Sensors": "Sensoren",
   "DS18B20: data with 4.7 kΩ to 3.3 V. Several sensors on one pin: one row per sensor with its own number (0, 1, …) or fixed ROM address.": "DS18B20: Daten mit 4,7 kΩ auf 3,3 V. Mehrere Fühler an einem Pin: je Fühler eine Zeile mit eigener Nummer (0, 1, …) oder fester ROM-Adresse.",
   "DHT22/AM2302: data with 10 kΩ to 3.3 V (modules usually have it). At most every 2 s.": "DHT22/AM2302: Daten mit 10 kΩ auf 3,3 V (Module haben ihn meist). Höchstens alle 2 s.",

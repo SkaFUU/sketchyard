@@ -40,6 +40,7 @@
       <div class="row actions">
         <span class="grow"></span>
         <button type="button" class="flat" onclick={() => close(null)}>{t('Cancel')}</button>
+        {#if d.alt}<button type="button" class="flat" onclick={() => close('alt')}>{d.alt}</button>{/if}
         <button type="submit" class:warnbtn={d.danger} disabled={!okEnabled}>{d.ok ?? 'OK'}</button>
       </div>
     </form>

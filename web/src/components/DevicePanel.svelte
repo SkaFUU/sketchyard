@@ -61,6 +61,7 @@
   import BoardPicker from './BoardPicker.svelte';
   import UsbFlash from './UsbFlash.svelte';
   import IoTable from './IoTable.svelte';
+  import { leaveOk } from '../lib/pending';
   import SetupChecklist, { type Fix } from './SetupChecklist.svelte';
   import { ioText } from '../lib/texts';
   import { specLabel, type BoardValue } from '../lib/types';
@@ -478,16 +479,24 @@
     if (j) onjob(j);
   }
 
+  /** Reiter wechseln; ungespeicherte Pin-Zeilen nur nach Rückfrage (M2) */
+  async function pick(x: Tab): Promise<boolean> {
+    if (x === tab) return true;
+    if (tab === 'io' && !(await leaveOk())) return false;
+    tab = x;
+    return true;
+  }
+
   // ---------- Checkliste: Punkt anklicken → zur Stelle ----------
-  function fix(f: Fix) {
+  async function fix(f: Fix) {
     if (f === 'board') {
-      tab = 'def';
+      if (!(await pick('def'))) return;
       if (!showBoard) openBoard();
     } else if (f === 'install') {
       if (oninstall) oninstall();
-      else tab = 'fw';
+      else void pick('fw');
     } else if (f === 'haOn') {
-      if (!bf.enabled || blocksDirty) tab = 'blocks';
+      if (!bf.enabled || blocksDirty) void pick('blocks');
       else {
         bf.ha = true;
         void saveBlocks();
@@ -497,14 +506,14 @@
 </script>
 
 <div class="panel">
-  <SetupChecklist {dev} hasFw={fws.length > 0} {onchanged} ontab={(x) => (tab = x)} onfix={fix} />
+  <SetupChecklist {dev} hasFw={fws.length > 0} {onchanged} ontab={(x) => pick(x)} onfix={fix} />
   <div class="tabs small-tabs" role="tablist">
-    <button class:active={tab === 'def'} onclick={() => (tab = 'def')}>{t('Definition')}{yamlDirty || formDirty ? ' •' : ''}</button>
-    <button class:active={tab === 'params'} onclick={() => (tab = 'params')}>{t('Parameters')}{paramsDirty ? ' •' : ''}</button>
-    <button class:active={tab === 'io'} onclick={() => (tab = 'io')}>{ioText.tab}</button>
-    <button class:active={tab === 'blocks'} onclick={() => (tab = 'blocks')}>{t('Blocks')}</button>
-    <button class:active={tab === 'libs'} onclick={() => (tab = 'libs')}>{t('Libraries')}{dev.libraries.length ? ` (${dev.libraries.length})` : ''}</button>
-    <button class:active={tab === 'fw'} onclick={() => (tab = 'fw')}>Firmware</button>
+    <button class:active={tab === 'def'} onclick={() => pick('def')}>{t('Definition')}{yamlDirty || formDirty ? ' •' : ''}</button>
+    <button class:active={tab === 'params'} onclick={() => pick('params')}>{t('Parameters')}{paramsDirty ? ' •' : ''}</button>
+    <button class:active={tab === 'io'} onclick={() => pick('io')}>{ioText.tab}</button>
+    <button class:active={tab === 'blocks'} onclick={() => pick('blocks')}>{t('Blocks')}</button>
+    <button class:active={tab === 'libs'} onclick={() => pick('libs')}>{t('Libraries')}{dev.libraries.length ? ` (${dev.libraries.length})` : ''}</button>
+    <button class:active={tab === 'fw'} onclick={() => pick('fw')}>Firmware</button>
     <span class="grow"></span>
     <button class="info" class:active={tabHelp} onclick={() => (tabHelp = !tabHelp)} title={t('What is this tab for?')} aria-label={t('What is this tab for?')} aria-expanded={tabHelp}>ⓘ</button>
   </div>

@@ -18,7 +18,7 @@
   import DevicePanel, { type Detail, type Fw, type Tab } from '../components/DevicePanel.svelte';
   import InstallDialog from '../components/InstallDialog.svelte';
   import MoreMenu from '../components/MoreMenu.svelte';
-  import { savePending, ioFocus, type SaveResult } from '../lib/pending';
+  import { savePending, leaveOk, unsaved, ioFocus, type SaveResult } from '../lib/pending';
   import { t } from '../lib/i18n.svelte';
 
   // Aufruf: #/device/<gerät> (Projekt des Geräts) oder #/editor/<projekt> (erstes Gerät des Projekts)
@@ -419,7 +419,7 @@
       }
     });
     const warn = (e: BeforeUnloadEvent) => {
-      if (Object.values(dirty).some(Boolean)) e.preventDefault();
+      if (Object.values(dirty).some(Boolean) || unsaved.size) e.preventDefault();
     };
     addEventListener('beforeunload', warn);
     return () => {
@@ -496,14 +496,14 @@
           items={[
             { label: `${t('Build only (check)')}  Ctrl+B`, run: build, disabled: busy('build') },
             dev.ota ? { label: t('Flash newest over WiFi'), run: flash, disabled: !fws.length || !dev.host || busy('flash'), title: !dev.host ? t('OTA address missing (definition)') : undefined } : null,
-            { label: t('Firmware versions and USB …'), run: () => ((panelTab = 'fw'), (panelOpen = true), (pane = 'device')) },
+            { label: t('Firmware versions and USB …'), run: async () => { if (panelTab === 'io' && !(await leaveOk())) return; panelTab = 'fw'; panelOpen = true; pane = 'device'; } },
             dev.blocks?.status && !rt?.report?.safe_mode ? { label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
           ].filter((x) => x)}
         />
         </span>
       {/if}
       {#if !narrow}
-        <button class="flat icon" onclick={() => (panelOpen = !panelOpen)} title={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')} aria-label={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')}>{panelOpen ? '⇥' : '⇤'}</button>
+        <button class="flat icon" onclick={async () => { if (panelOpen && !narrow && !(await leaveOk())) return; panelOpen = !panelOpen; }} title={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')} aria-label={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')}>{panelOpen ? '⇥' : '⇤'}</button>
       {/if}
     </header>
 
