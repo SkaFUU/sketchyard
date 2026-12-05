@@ -65,8 +65,7 @@
     const start = what === 'files' ? wFiles : what === 'panel' ? wPanel : hLog;
     const move = (m: PointerEvent) => {
       if (what === 'files') wFiles = Math.min(480, Math.max(150, start + m.clientX - x0));
-      // Gerätepanel steht links: nach rechts ziehen = breiter (gemerkte Breite bleibt die Panelbreite)
-      else if (what === 'panel') wPanel = Math.min(720, Math.max(280, start + m.clientX - x0));
+      else if (what === 'panel') wPanel = Math.min(720, Math.max(280, start - (m.clientX - x0)));
       else hLog = Math.min(innerHeight - 200, Math.max(90, start - (m.clientY - y0)));
     };
     const up = () => {
@@ -504,7 +503,7 @@
         </span>
       {/if}
       {#if !narrow}
-        <button class="flat icon" onclick={async () => { if (panelOpen && !narrow && !(await leaveOk())) return; panelOpen = !panelOpen; }} title={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')} aria-label={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')}>{panelOpen ? '⇤' : '⇥'}</button>
+        <button class="flat icon" onclick={async () => { if (panelOpen && !narrow && !(await leaveOk())) return; panelOpen = !panelOpen; }} title={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')} aria-label={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')}>{panelOpen ? '⇥' : '⇤'}</button>
       {/if}
     </header>
 
@@ -516,16 +515,7 @@
       </div>
     {/if}
 
-    <!-- Konfiguration links, Code rechts (A15-Rückmeldung): Gerät | Dateien | Code -->
-    <div class="cols" style={narrow ? '' : `grid-template-columns:${panelOpen && dev ? `${wPanel}px 5px ` : ''}${wFiles}px 5px minmax(0,1fr)`}>
-      {#if dev && (narrow || panelOpen)}
-        <div class="side" class:hide={narrow && pane !== 'device'}>
-          {#key dev.name}
-            <DevicePanel {dev} {fws} busyFlash={busy('flash')} onchanged={loadDevice} onjob={(j) => ((shownJob = j), (logOpen = true))} bind:tab={panelTab} oninstall={() => (installOpen = true)} />
-          {/key}
-        </div>
-        {#if !narrow}<div class="grip v" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag(e, 'panel')}></div>{/if}
-      {/if}
+    <div class="cols" style={narrow ? '' : `grid-template-columns:${wFiles}px 5px minmax(0,1fr)${panelOpen && dev ? ` 5px ${wPanel}px` : ''}`}>
       <div class="files" class:hide={narrow && pane !== 'files'}>
         <FileTree {project} {files} {current} {dirty} {errFiles} onopen={open} onnewfile={newFile} onnewdir={newDir} onnewmodule={newModule} onrename={rename} ondelete={remove} palette={dev ? palette : undefined} paletteLabel={paletteText.tab} paletteTitle={paletteText.tabTitle} />
         {#snippet palette()}
@@ -537,6 +527,14 @@
         {#if current}<div class="crumb mono small">{current}{dirty[current] ? ' ●' : ''}</div>{/if}
         <div class="editor" bind:this={el}></div>
       </div>
+      {#if dev && (narrow || panelOpen)}
+        {#if !narrow}<div class="grip v" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag(e, 'panel')}></div>{/if}
+        <div class="side" class:hide={narrow && pane !== 'device'}>
+          {#key dev.name}
+            <DevicePanel {dev} {fws} busyFlash={busy('flash')} onchanged={loadDevice} onjob={(j) => ((shownJob = j), (logOpen = true))} bind:tab={panelTab} oninstall={() => (installOpen = true)} />
+          {/key}
+        </div>
+      {/if}
     </div>
 
     <!-- Build-/Flash-Log unten, einklappbar -->
