@@ -1,0 +1,18 @@
+{
+  "title": "Operating hours counter",
+  "category": "Energy",
+  "description": "Counts operating hours and starts of a machine (pump, compressor, heater) and reminds of the next service. The values are persist variables: they survive restart, power loss and OTA update.",
+  "hardware": ["running signal: potential-free contact (e.g. auxiliary contact of the motor contactor) between RUNNING and GND"],
+  "de": {
+    "title": "Betriebsstunden-Zähler",
+    "category": "Energie",
+    "description": "Zählt Betriebsstunden und Starts einer Maschine (Pumpe, Kompressor, Heizung) und erinnert an die nächste Wartung. Die Werte sind Persist-Variablen: Sie überstehen Neustart, Stromausfall und OTA-Update.",
+    "hardware": ["Laufmeldung: potentialfreier Kontakt (z. B. Hilfskontakt des Motorschützes) zwischen RUNNING und GND"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 61,
+  "io": [
+    { "name": "RUNNING", "type": "input", "pin": { "esp32": 25, "esp32c3": 3, "esp8266": 14, "rp2040": 3 }, "ha": true, "label": "Machine running" }
+  ]
+}

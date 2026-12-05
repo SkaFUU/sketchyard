@@ -213,6 +213,7 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
     }
     if (t.ha === false) out.SY_TIME_HA = 0;
   }
+  if (b.persist?.interval_s !== undefined) out.SY_PERSIST_S = persistInterval(b.persist.interval_s);
   if (b.lora) {
     Object.assign(out, await loraDefines(def));
   } else if (b.status || b.logs || b.ha) {
@@ -228,6 +229,13 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
   }
   if (b.lora_gateway) Object.assign(out, await loraGatewayDefines(def));
   return out;
+}
+
+/** Speicherintervall der Persist-Variablen prüfen: ganze Sekunden 10…86400 (Flash-Verschleiß). */
+export function persistInterval(v: unknown): number {
+  const s = Number(v);
+  if (!Number.isInteger(s) || s < 10 || s > 86400) throw new UserError(tr('Persist variables: save interval 10 to 86400 seconds'));
+  return s;
 }
 
 /**

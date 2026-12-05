@@ -78,6 +78,16 @@ test('Baustein time: POSIX-Zeitzone, NTP-Server, Koordinaten, Prüfungen', async
   await assert.rejects(blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { time: true } })), /braucht den Baustein network/);
 });
 
+test('Persist-Variablen: Speicherintervall 10…86400 s als SY_PERSIST_S, ohne Angabe kein Define', async () => {
+  const wifi = { type: 'wifi' as const, ssid: new store.Secret('wifi_ssid') };
+  const v = await blocks.blockDefines(dev('esp32:esp32:esp32c3', { sketchyard: { network: wifi, persist: { interval_s: 600 } } }));
+  assert.equal(v.SY_PERSIST_S, 600);
+  assert.match(configHeader(dev('esp32:esp32:esp32c3'), v), /#define SY_PERSIST_S 600\n/);
+  assert.equal((await blocks.blockDefines(dev('esp32:esp32:esp32c3', { sketchyard: { network: wifi } }))).SY_PERSIST_S, undefined);
+  for (const bad of [5, 100000, 30.5, 'x'])
+    await assert.rejects(blocks.blockDefines(dev('esp32:esp32:esp32c3', { sketchyard: { network: wifi, persist: { interval_s: bad as number } } })), /Speicherintervall 10 bis 86400/);
+});
+
 test('WLAN-Notfall-Hotspot: Minuten → Sekunden, Passwort nur als Secret mit 8–63 Zeichen, nie offen', async () => {
   const net = (hotspot: unknown) => dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: { type: 'wifi', ssid: new store.Secret('wifi_ssid'), hotspot } as never } });
   const v = await blocks.blockDefines(net({ after_min: 3, password: new store.Secret('ap_password') }));

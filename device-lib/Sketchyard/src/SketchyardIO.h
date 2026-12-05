@@ -34,6 +34,7 @@
 #endif
 #include "SketchyardPLC.h"
 #include "sy/keep.h"
+#include "sy/persist.h"  // SyPersist<T>: dauerhafte Variablen (laden/sichern mit den IO-Zyklen)
 #include "sy/pulse.h"
 
 #if defined(ESP8266) || defined(ESP32)
@@ -84,17 +85,20 @@ inline bool& ioStarted() {
 inline void ioBeginAll() {
   if (ioStarted()) return;
   ioStarted() = true;
+  persistBeginAll();  // dauerhafte Variablen vor dem ersten Zyklus lesen
   for (IoItem* i = IoItem::first(); i; i = i->next()) i->begin();
 }
 inline void ioLoopAll() {
   if (!ioStarted()) return;
   uint32_t now = millis();
   for (IoItem* i = IoItem::first(); i; i = i->next()) i->update(now);
+  persistLoopAll(now);
 }
 inline void ioIdleAll() {
   for (IoItem* i = IoItem::first(); i; i = i->next()) i->idle();
 }
 inline void ioSaveAll() {
+  persistSaveAll();  // geänderte dauerhafte Variablen sofort in den Flash
   if (!ioStarted()) return;
   for (IoItem* i = IoItem::first(); i; i = i->next()) i->save();
 }

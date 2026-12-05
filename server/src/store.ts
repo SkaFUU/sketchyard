@@ -63,6 +63,8 @@ export interface Blocks {
   /** Uhrzeit: Zeitzone als Name (Europe/Vienna), NTP-Server, Koordinaten für Sonnenzeiten,
    *  ha: Diagnose „Zeit gültig“/„letzte Synchronisation“ (Standard an, nur mit Baustein ha). */
   time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
+  /** Persist-Variablen (Persist<T>): Änderungen höchstens alle interval_s Sekunden sichern (Standard 60). */
+  persist?: { interval_s?: number };
   /** Funk statt Netzwerk (SX1262, nur EU868): Frequenz MHz, Bandbreite kHz, SF, CR (4/5…4/8), Sync-Word,
    *  TCXO-Spannung (0 = Quarz), Sendeleistung dBm, Schlüssel als !secret (32 Hex-Zeichen), Pins. */
   lora?: {

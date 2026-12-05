@@ -459,6 +459,7 @@ const de: Record<string, string> = {
   "Block time needs the block network (NTP or time via MQTT)": "Baustein time braucht den Baustein network (NTP bzw. Zeit über MQTT)",
   "Block time: NTP server “{name}” is not a valid name": "Baustein time: NTP-Server „{name}“ ist kein gültiger Name",
   "Block time: at most two NTP servers": "Baustein time: höchstens zwei NTP-Server",
+  "Persist variables: save interval 10 to 86400 seconds": "Persist-Variablen: Speicherintervall 10 bis 86400 Sekunden",
   "Block time: give latitude AND longitude for sun times": "Baustein time: für Sonnenzeiten Breite UND Länge angeben",
   "Block time: invalid coordinates (latitude −90…90, longitude −180…180)": "Baustein time: Koordinaten ungültig (Breite −90…90, Länge −180…180)",
   "Blocks status/logs/ha: enter the broker (IP of Home Assistant) under “MQTT for devices” in the settings": "Bausteine status/logs/ha: in den Einstellungen „MQTT für Geräte“ den Broker (IP von Home Assistant) eintragen",

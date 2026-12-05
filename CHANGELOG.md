@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased (0.10.0) – easier to use, persist variables
+
+- **New device in three steps** (name → board or hardware profile → network); expert options under
+  *Advanced*. Wi-Fi goes straight into the secrets, never into the device file. *Later* creates the
+  device without Wi-Fi: it then waits for Improv (USB) or the hotspot, and the checklist shows
+  "Wi-Fi missing"
+- **Setup checklist** at the top of the device page; every open point leads to the place where it is
+  fixed
+- **Install** = build + OTA or USB in one dialog (USB automatically the first time or when offline,
+  with the reason). It stops at the first check error and leads to the field
+- **Overview cards** with board, last seen, version, update strip, safe mode and outdated library
+- **Pin table:** quick buttons (+ Relay, + Button, + DS18B20) add a row with a free pin and a default
+  name (RELAY1, BUTTON1 …). Leaving the pin table with unsaved rows asks *Save / Discard / Cancel*
+- Phone: compact device tabs, header and log chips
+- **Persist variables:** `Persist<uint32_t> hours("hours", 0);` keeps its value through restart,
+  power loss and OTA update – numbers, bool, structures and `String`. Changes are saved together at
+  most once per interval (block settings *Persist variables*, default 60 s) and always before a
+  planned restart or OTA; version + CRC check, an invalid record gives the start value. New
+  documentation page *Persist variables* and example **Operating hours counter**
+
 ## Unreleased (0.9.0) – hardware profiles
 
 - **Hardware profiles** when creating a device: choose "Board" or "Hardware profile". A profile is a

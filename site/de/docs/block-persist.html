@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Persist-Variablen – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/block-persist.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-persist.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-persist.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/block-persist.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" aria-current="page" class="mono">persist</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Persist-Variablen</h1>
+<p>Variablen, die Neustart, Stromausfall und OTA-Update überstehen – Zähler, Betriebsstunden, Sollwerte, ein Name. <code>Persist&lt;…&gt;</code> vor den Typ schreiben, sonst geht alles wie mit einer normalen Variable:</p>
+<pre><code class="lang-cpp">Persist&lt;uint32_t&gt; runMinutes("op_minutes", 0);    // Schlüssel, Startwert
+Persist&lt;float&gt; setpoint("setpoint", 21.5f);
+Persist&lt;bool&gt; holiday("holiday", false);
+Persist&lt;String&gt; label("label", "Pumpe");
+
+struct Cfg { int16_t offset; bool summer; };
+Persist&lt;Cfg&gt; cfg("cfg", {0, false}, 2);             // 2 = Version der Struktur
+
+void loop() {
+  node.loop();
+  if (io.BUTTON.clicked()) runMinutes++;
+  if (setpoint &gt; 25) setpoint = 25;
+  cfg-&gt;offset = 3;                                  // Feld direkt ändern
+}</code></pre>
+<p>Das Beispiel <strong>Betriebsstunden-Zähler</strong> in der Galerie zeigt es mit Home Assistant.</p>
+<h2 id="typen">Typen</h2>
+<p>Zahlen, <code>bool</code>, <code>enum</code>, Strukturen ohne Zeiger (bis 512 Byte) und <code>String</code> (bis 512 Zeichen). Arrays kommen in eine Struktur.</p>
+<h2 id="schluessel">Schlüssel</h2>
+<p>Das erste Argument ist der Name im Flash. Jede Variable braucht einen eigenen Schlüssel; nicht ändern, sonst beginnt der Wert neu. Zwei Variablen mit demselben Schlüssel überschreiben sich gegenseitig – <code>node.begin()</code> meldet das als Fehler im Log.</p>
+<h2 id="wann-wird-gesichert">Wann wird gesichert?</h2>
+<ul><li>Beim Start liest <code>node.begin()</code> alle Werte.</li><li>Änderungen werden <strong>gebündelt, höchstens einmal je Intervall</strong> gesichert: Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>Persist-Variablen</em>, Standard <strong>60 s</strong> (10 s bis 24 h). Für eine Variable: <code>runMinutes.setInterval(600);</code></li><li><strong>Immer</strong> vor einem geplanten Neustart (Knopf, Befehl), dem Safe-Mode-Befehl und einem OTA-Update.</li><li>Ändert sich nichts, wird nichts geschrieben.</li></ul>
+<p>Ein Stromausfall oder Absturz verliert höchstens die Änderungen des letzten Intervalls.</p>
+<h2 id="flash-verschleiss">Flash-Verschleiß</h2>
+<p>Flash lässt sich nur begrenzt oft beschreiben (ESP32/ESP8266/RP2040: etwa 10 000 bis 100 000 Mal je Sektor; Dateisystem und NVS verteilen die Schreibvorgänge). Mit dem Standard von 60 s wird ein Wert, der sich dauernd ändert, höchstens 1440 Mal am Tag geschrieben.</p>
+<ul><li>Schnelle Werte (Sekunden, Impulse) nicht direkt zählen: im RAM zählen und nur ganze Minuten oder kWh zur Persist-Variable addieren – so macht es das Beispiel.</li><li><code>setInterval(0)</code> sichert bei jeder Änderung. Nur für Werte, die sich selten ändern.</li><li><code>runMinutes.writes()</code> sagt, wie oft eine Variable seit dem Start geschrieben wurde.</li></ul>
+<h2 id="sicher-gegen-falsche-werte">Sicher gegen falsche Werte</h2>
+<p>Jeder Wert wird mit Version, Länge und CRC-32 gespeichert. Passt er nicht – anderer Typ, neue Versionsnummer, beschädigt –, gilt der <strong>Startwert</strong>, nie ein halber Wert. <code>node.begin()</code> warnt dann im Log. Im Sketch lässt sich fragen, woher der Wert kam:</p>
+<pre><code class="lang-cpp">if (cfg.from() == sy::PItem::From::Reset) node.log(SyLevel::Warn, "cfg zurückgesetzt");</code></pre>
+<p><code>From::New</code> = noch nie gespeichert, <code>From::Flash</code> = gelesen, <code>From::Reset</code> = passte nicht. Wer eine Struktur ändert, erhöht ihre Version (drittes Argument): Der alte Datensatz wird dann absichtlich verworfen.</p>
+<h2 id="speicher">Speicher</h2>
+<div class="tablewrap"><table><tr><th>Board</th><th>Wo</th></tr><tr><td>ESP32</td><td>NVS (Namensraum <code>sy</code>)</td></tr><tr><td>ESP8266, RP2040/RP2350</td><td>LittleFS, Ordner <code>/sy</code></td></tr></table></div>
+<p>ESP8266 und Pico brauchen einen Dateisystem-Bereich im Flash-Layout (<em>Flash Size</em> mit FS). Liegen dort fremde Daten, formatiert Sketchyard nicht – die Werte bleiben dann nur im RAM, das Log sagt es. Flash löschen (<em>erase flash</em>) löscht auch die Werte.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

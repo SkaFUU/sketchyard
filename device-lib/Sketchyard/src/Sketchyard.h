@@ -176,10 +176,14 @@ public:
 #if SY_KEEP && !defined(ESP32)
     // Zählerstände (Impuls mit „behalten“): ohne Dateisystem nur im RAM – nach Update/Stromausfall weg
     if (sy::keepFsState() == 0)
-      log(SyLevel::Warn, "Counters in RAM only: no LittleFS (missing/foreign data) - lost after update/power loss");
+      log(SyLevel::Warn, "Counters and persist variables in RAM only: no LittleFS (missing/foreign data) - lost after update/power loss");
     else if (sy::keepFsState() == 2)
       log(SyLevel::Info, "File system for counter values created (area was empty)");
 #endif
+    // Persist-Variablen: ungültiger Datensatz (Typ/Version geändert, beschädigt) → Startwert; doppelter Schlüssel
+    for (sy::PItem* p = sy::PItem::first(); p; p = p->next())
+      if (p->from() == sy::PItem::From::Reset) log(SyLevel::Warn, "Persist \"%s\": stored value does not fit (type/version changed or damaged) - start value", p->key());
+    if (const char* dup = sy::persistDuplicate()) log(SyLevel::Error, "Persist: key \"%s\" is used twice - the values overwrite each other", dup);
     sy::wdtBegin(SY_WDT_S * 1000UL);
 #if SY_TIME
     clock_.begin();

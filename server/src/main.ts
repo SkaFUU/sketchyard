@@ -22,7 +22,7 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks, loraDefines, loraGatewayDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks, loraDefines, loraGatewayDefines, persistInterval } from './blocks.js';
 import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
@@ -464,7 +464,7 @@ function radioForm(r: RadioBody, block: string) {
 }
 app.put<{
   Params: { name: string };
-  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; lora?: LoraBody | null; lora_gateway?: LoraGwBody | null };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; persist?: { interval_s?: number | string } | null; lora?: LoraBody | null; lora_gateway?: LoraGwBody | null };
 }>('/api/devices/:name/blocks', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const b = req.body;
@@ -540,6 +540,12 @@ app.put<{
       ...(t.ha === false ? { ha: false } : {}),
     };
     next.time = Object.keys(o).length ? o : true;
+  }
+  // Persist-Variablen: Speicherintervall aus dem Formular (null = Standard 60 s), sonst bisheriger Wert
+  const ps = b.persist === undefined ? cur.persist : b.persist;
+  if (ps?.interval_s !== undefined && ps.interval_s !== null && ps.interval_s !== '') {
+    const s = persistInterval(ps.interval_s);
+    if (s !== 60) next.persist = { interval_s: s };
   }
   // Baustein lora: aus dem Formular (null = aus), sonst bisheriger Wert. Pins bleiben (nur in der YAML).
   const lo = b.lora === undefined ? cur.lora : b.lora;

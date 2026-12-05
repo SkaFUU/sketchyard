@@ -46,6 +46,7 @@
     logs?: boolean | { level?: string };
     ha?: boolean | { device_id?: string; prefix?: string };
     time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
+    persist?: { interval_s?: number };
     lora?: { key?: string | { name?: string }; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
     lora_gateway?: { frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; devices?: { name?: string; key?: string | { name?: string } }[] };
   }
@@ -266,6 +267,7 @@
     ha: boolean;
     haDevice: string;
     haPrefix: string;
+    persistS: number;
     time: boolean;
     tz: string;
     ntp: string;
@@ -293,7 +295,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [] };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [] };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -348,6 +350,7 @@
         ha: !!b.ha,
         haDevice: h.device_id ?? '',
         haPrefix: h.prefix ?? '',
+        persistS: b.persist?.interval_s ?? 60,
       });
     }
     bf = f;
@@ -380,6 +383,7 @@
                   ...(f.timeHa ? {} : { ha: false }),
                 }
               : null,
+            persist: Number(f.persistS) !== 60 ? { interval_s: Number(f.persistS) } : null,
             lora: f.lora
               ? { key: f.loraKey ? { secret: f.loraKey } : null, frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm }
               : null,
@@ -831,6 +835,12 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
               {#if bf.ha}<label class="switch"><input type="checkbox" bind:checked={bf.timeHa} /><span>{t('In HA: diagnostics “Time valid” and “Last time sync”')}</span></label>{/if}
               <p class="muted small">{@html t('Until the clock is set (<code>node.timeValid()</code>), your own switching times should not trigger – the example “Timer switch” shows how. Without network the time stays invalid.')}</p>
             {/if}
+          </section>
+
+          <section>
+            <strong>{t('Persist variables')}</strong>
+            <label class="field">{t('Save changes at most every (s)')}<input type="number" min="10" max="86400" bind:value={bf.persistS} /></label>
+            <p class="muted small">{@html t('Values that survive restart, power loss and updates: <code>Persist&lt;uint32_t&gt; hours("hours", 0);</code> – see example “Operating hours counter”. Changes are saved together at most this often (flash wears out), and always before a planned restart or OTA. A power cut loses at most the last interval.')}</p>
           </section>
 
           <div class="row">
