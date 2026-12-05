@@ -39,7 +39,7 @@ In EU868 darf ein Gerät je Teilband nur einen Teil der Zeit senden – im Stand
 
 Mehrere Werte, die innerhalb von 2 s anfallen, gehen in einem Paket. Nach jedem Paket hört das Gerät 1,5 s auf Befehle vom Gateway (Schalter, Zahlen aus HA).
 
-**Ein Schalter in HA wirkt deshalb erst beim nächsten Paket des Geräts** – sendet es jede Minute, dauert es bis zu einer Minute. Bis dahin zeigt HA den alten Zustand; der neue erscheint, sobald das Gerät ihn bestätigt. Wird derselbe Schalter in der Zwischenzeit mehrmals geschaltet, kommt nur sein letzter Befehl an; Befehle an verschiedene Schalter kommen alle an. Wer schneller reagieren will, lässt das Gerät öfter senden (z. B. einen Wert alle 15 s). Mit `setOptimistic(true)` zeigt HA den neuen Zustand sofort, auch bevor das Gerät ihn bestätigt.
+**Ein Schalter in HA wirkt deshalb erst beim nächsten Paket des Geräts** – sendet es jede Minute, dauert es bis zu einer Minute. Bis dahin zeigt HA den alten Zustand; der neue erscheint, sobald das Gerät ihn bestätigt. Wird derselbe Schalter in der Zwischenzeit mehrmals geschaltet, kommt nur sein letzter Befehl an; Befehle an verschiedene Schalter kommen alle an – bis zu 6 je Gerät, weitere verwirft das Gateway. Wer schneller reagieren will, lässt das Gerät öfter senden (z. B. einen Wert alle 15 s). Mit `setOptimistic(true)` zeigt HA den neuen Zustand sofort, auch bevor das Gerät ihn bestätigt.
 
 ## Sicherheit
 
