@@ -37,6 +37,7 @@
   let secretNames = $state<string[]>([]);
   let wifiMode = $state<'saved' | 'new' | 'later'>('new');
   let wifiSsid = $state('');
+  let savedSsid = $state('');
   let wifiPw = $state('');
   let showWifiPw = $state(false);
   let broker = $state(false);
@@ -65,12 +66,14 @@
   }
 
   onMount(async () => {
-    const [pr, pf, sn, st] = await Promise.all([
+    const [pr, pf, sn, st, wn] = await Promise.all([
       get<{ name: string; devices: string[] }[]>('api/projects'),
       get<Profile[]>('api/profiles').catch(() => [] as Profile[]),
       get<string[]>('api/secrets/names').catch(() => [] as string[]),
       get<{ deviceMqtt?: { host?: string } }>('api/settings').catch(() => ({}) as { deviceMqtt?: { host?: string } }),
+      get<{ ssid: string | null }>('api/secrets/wifi-name').catch(() => ({ ssid: null })),
     ]);
+    savedSsid = wn.ssid ?? '';
     projects = pr;
     profiles = pf;
     secretNames = sn;
@@ -126,7 +129,7 @@
           // Neuling-Weg: OTA-Passwort erzeugen, HA nur abschalten, wenn ausdrücklich gewählt
           otaAuto: true,
           ha: withLib ? (ha ? undefined : false) : undefined,
-          wifi: withLib && wifiBoard && wifiMode === 'new' && wifiSsid.trim() ? { ssid: wifiSsid.trim(), password: wifiPw || undefined } : undefined,
+          wifi: !withLib || !wifiBoard ? undefined : wifiMode === 'later' ? false : wifiMode === 'new' && wifiSsid.trim() ? { ssid: wifiSsid.trim(), password: wifiPw || undefined } : undefined,
         }),
       t('Device “{name}” created', { name }),
     );
@@ -239,7 +242,7 @@
         {#if secretNames.includes('wifi_ssid')}
           <label class:on={wifiMode === 'saved'}>
             <input type="radio" bind:group={wifiMode} value="saved" />
-            <span><strong>{t('Saved WiFi')}</strong><br /><span class="muted small">{@html t('as for the other devices (<code>wifi_ssid</code> in secrets.yaml)')}</span></span>
+            <span><strong>{savedSsid ? t('Use saved WiFi ({ssid})', { ssid: savedSsid }) : t('Use saved WiFi')}</strong><br /><span class="muted small">{@html t('as for the other devices (<code>wifi_ssid</code> in secrets.yaml)')}</span></span>
           </label>
         {/if}
         <label class:on={wifiMode === 'new'}>
@@ -248,7 +251,7 @@
         </label>
         <label class:on={wifiMode === 'later'}>
           <input type="radio" bind:group={wifiMode} value="later" />
-          <span><strong>{t('Later')}</strong><br /><span class="muted small">{t('e.g. via the USB cable right after the first install (“Set up WiFi”).')}</span></span>
+          <span><strong>{t('Later')}</strong><br /><span class="muted small">{t('No WiFi is entered now – set it up via the USB cable right after the first install (“Set up WiFi”).')}</span></span>
         </label>
       </div>
       {#if wifiMode === 'new'}

@@ -173,6 +173,11 @@ app.post<{ Body: { upload: string; choices: Record<string, Choice> } }>('/api/ba
 app.get('/api/secrets', async () => ({ text: await store.readSecretsText() }));
 // Nur die Namen (Auswahllisten in Formularen) – Werte bleiben verdeckt
 app.get('/api/secrets/names', async () => Object.keys(await store.loadSecrets()).sort());
+// Name des gespeicherten WLANs für den Anlege-Assistenten („Gespeichertes WLAN verwenden (…)“) – nie das Passwort
+app.get('/api/secrets/wifi-name', async () => {
+  const s = (await store.loadSecrets()).wifi_ssid;
+  return { ssid: s === null || s === undefined || typeof s === 'object' ? null : String(s) };
+});
 // Einträge für die verdeckte Liste (Anzeige maskiert, „zeigen“ im Browser)
 app.get('/api/secrets/entries', async () =>
   Object.entries(await store.loadSecrets()).map(([key, v]) => ({ key, value: v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v) })),
@@ -336,7 +341,7 @@ app.post<{
     /** OTA-Passwort automatisch erzeugen und als Secret <gerät>_ota ablegen (wenn keins angegeben) */
     otaAuto?: boolean;
     /** neues WLAN gleich als Secrets ablegen (sonst wifi_ssid/wifi_password aus secrets.yaml) */
-    wifi?: { ssid: string; password?: string };
+    wifi?: { ssid: string; password?: string } | false;
   };
 }>(
   '/api/devices',
@@ -392,7 +397,13 @@ app.post<{
       // Neuling-Weg: HA gleich an, sobald der Broker für Geräte steht (die HA-Haken der Pins wirken sonst nicht)
       if (b.ha ?? !!(await store.getSettings()).deviceMqtt?.host) def.sketchyard.ha = true;
       else if (b.ha === false && !extra.ha) delete def.sketchyard.ha;
-      if (b.wifi?.ssid?.trim() && def.sketchyard.network?.type === 'wifi') def.sketchyard.network = { ...def.sketchyard.network, ...(await wifiSecrets(b.name, b.wifi)) };
+      if (def.sketchyard.network?.type === 'wifi') {
+        // „Später“: wirklich kein WLAN eintragen (Checkliste zeigt „WLAN fehlt“, Improv bleibt an)
+        if (b.wifi === false) {
+          const { ssid: _s, password: _p, ...rest } = def.sketchyard.network;
+          def.sketchyard.network = { ...rest, improv: true };
+        } else if (b.wifi?.ssid?.trim()) def.sketchyard.network = { ...def.sketchyard.network, ...(await wifiSecrets(b.name, b.wifi)) };
+      }
     }
     // Profil mit Baustein ha: Akku und GPS gleich als HA-Entitäten
     if (prof && def.sketchyard?.ha) for (const r of def.io ?? []) if ((r.type === 'battery' || r.type === 'gnss') && prof.io.some((p) => p.name === r.name)) r.ha = true;

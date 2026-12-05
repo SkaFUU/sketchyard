@@ -323,8 +323,11 @@ private:
 #if SY_WIFI_STORE
     if (wifiLoad(saved_)) creds_[nCreds_++] = {saved_.ssid, saved_.pass, true};
 #endif
-    creds_[nCreds_++] = {SY_WIFI_SSID, SY_WIFI_PASSWORD, false};
+    // leerer Name = „WLAN später“ (Improv/Hotspot): nur als Platzhalter, wenn nichts gespeichert ist
+    if (SY_WIFI_SSID[0] || !nCreds_) creds_[nCreds_++] = {SY_WIFI_SSID, SY_WIFI_PASSWORD, false};
   }
+  /** Noch keine Zugangsdaten (WLAN später per USB/Hotspot): nicht verbinden, nur warten */
+  bool noCreds() const { return !cred().ssid[0]; }
   const Cred& cred() const { return creds_[ci_ < nCreds_ ? ci_ : 0]; }
   void nextCred() { ci_ = (uint8_t)((ci_ + 1) % nCreds_); }
 
@@ -341,6 +344,11 @@ private:
   void startScan() {
     nAps_ = 0;
     cur_ = -1;
+    if (noCreds()) {
+      scanning_ = false;
+      tryStart_ = millis();  // in 12/20 s wieder nachsehen (Improv/Hotspot kann inzwischen Daten gespeichert haben)
+      return;
+    }
 #if defined(ESP8266) || defined(ESP32)
     WiFi.disconnect();
     WiFi.scanNetworks(true);  // asynchron
@@ -384,7 +392,7 @@ private:
     if (millis() - tryStart_ > 20000UL) {
       WiFi.disconnect();
       nextCred();
-      WiFi.begin(cred().ssid, cred().pass);
+      if (!noCreds()) WiFi.begin(cred().ssid, cred().pass);
       tryStart_ = millis();
     }
 #endif
@@ -407,7 +415,7 @@ private:
     if (cur_ < nAps_) {
       WiFi.begin(cred().ssid, cred().pass, aps_[cur_].ch, aps_[cur_].bssid);
       txLimit();
-    } else if (nAps_ == 0 && cur_ == 0) {
+    } else if (nAps_ == 0 && cur_ == 0 && !noCreds()) {
       WiFi.begin(cred().ssid, cred().pass);  // nicht gefunden (versteckt?) → normal versuchen
       txLimit();
     } else {

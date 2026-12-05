@@ -143,8 +143,9 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
     out.SY_NETWORK = n.type === 'wifi' ? 1 : 2;
     if (n.type === 'wifi') {
       const ssid = val(n.ssid, tr('WiFi name'));
-      if (!ssid) throw new UserError(tr('Network block (WiFi): WiFi name missing'));
-      out.SY_WIFI_SSID = ssid;
+      // ohne Namen nur mit Improv/Hotspot („WLAN später“): Gerät wartet auf die Daten per USB oder Hotspot-Seite
+      if (!ssid && !n.improv && !n.hotspot) throw new UserError(tr('Network block (WiFi): WiFi name missing'));
+      out.SY_WIFI_SSID = ssid ?? '';
       out.SY_WIFI_PASSWORD = val(n.password, tr('WiFi password')) ?? '';
       // Sendeleistung begrenzen (dBm): hilft bei Boards mit schlecht angepasster Antenne (ESP32-C3 SuperMini)
       if (n.tx_power !== undefined && n.tx_power !== null) {
