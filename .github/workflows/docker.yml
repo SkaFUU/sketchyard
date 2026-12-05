@@ -52,7 +52,8 @@ jobs:
           # Older line (fix after a newer release): latest stays on the highest release version
           NEWEST=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/v##' \
             | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
-          if [ -n "$NEWEST" ] && [ "$V" != "$NEWEST" ]; then L=false; fi
+          # The release tag itself always exists – an empty result means ls-remote failed: no latest then
+          if [ "$V" != "$NEWEST" ]; then L=false; fi
           echo "version $V, newest tag: ${NEWEST:-none}, pre-release on GitHub: ${PRE:-n/a}, latest: $L"
           TAGS="ghcr.io/skafuu/sketchyard:$V"
           if [ "$L" = "true" ]; then TAGS="$TAGS,ghcr.io/skafuu/sketchyard:latest"; fi
