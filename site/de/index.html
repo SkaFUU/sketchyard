@@ -236,6 +236,15 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.11.0</h3>
+    <ul>
+      <li>Core-Updates je Gerät mit Probebau – umgestellt wird nur, wenn der Bau klappt – und Weg zurück zur alten Version.</li>
+      <li><em>Alle aktualisieren</em>: baut zuerst alle gewählten Geräte, flasht sie dann nacheinander übers Netz; erst ein Gerät, der Rest erst, wenn es sich zurückmeldet.</li>
+      <li>Projekt-Paket: Projekt mit Geräten, Versionen und eigenen Bibliotheken exportieren und importieren – nie mit Geheimnissen oder WLAN-Daten.</li>
+      <li>Lokaler Verlauf je Projekt: ein Stand nach jedem Flashen und von Hand, mit Unterschieden und <em>Zurück zu diesem Stand</em>.</li>
+      <li>Die App behält ihre MQTT-Instanz-ID über Neustart und neu erstellten Container.</li>
+      <li>LoRa-Gateway: Funkgeräte behalten in Home Assistant ihren eigenen Namen und erscheinen unter dem Gateway.</li>
+    </ul>
     <h3>0.10.0</h3>
     <ul>
       <li>Neues Gerät in drei Schritten (Name → Board oder Hardware-Profil → Netzwerk), Einrichtungs-Checkliste auf der Geräteseite und <em>Installieren</em> = Bauen + OTA oder USB in einem Dialog.</li>

@@ -14,7 +14,8 @@ import * as store from './store.js';
 import * as pk from './packages.js';
 import * as libs from './libraries.js';
 import { firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
-import { assertFlashAllowed, defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
+import * as bulk from './bulk.js';
+import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
 import { importProject, importZip, previewImport, previewZip, stageZip, type ImportOptions } from './importer.js';
 
@@ -31,7 +32,9 @@ import { getProfile, listProfiles } from './profiles.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
+import { applyPackage, createPackage, packagePreview, stagePackage, type PackageChoices } from './package.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
+import { historyChanges, historyFile, historyInfo, restoreState, saveState } from './history.js';
 import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
 import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
 import { authOn, initAuth, registerAuth } from './auth.js';
@@ -56,7 +59,9 @@ if (IN_HA && process.env.SKETCHYARD_DIRECT_ACCESS !== '1') {
 }
 // Fehlerformat {error} – vor allen Routen setzen, Fastify bindet den Handler beim Anlegen der Route
 app.setErrorHandler((err: Error & { status?: number; statusCode?: number }, _req, reply) => {
-  const code = err.statusCode ?? (err instanceof UserError ? 400 : 500);
+  // isomorphic-git: ungültiger Pfad im Verlauf → Fehler der Anfrage, kein Serverfehler
+  const badPath = (err as { code?: string }).code === 'UnsafeFilepathError';
+  const code = err.statusCode ?? (err instanceof UserError || badPath ? 400 : 500);
   if (code >= 500) app.log.error(err);
   reply.status(code).send({ error: store.redactSecrets(err.message) });
 });
@@ -178,6 +183,30 @@ app.post<{ Body: { upload: string; choices: Record<string, Choice> } }>('/api/ba
   void publishAll();
   return r;
 });
+
+// ---------- Projekt-Paket (M7) ----------
+
+type PkgQuery = { devices?: string; firmware?: string };
+// devices fehlt → alle Geräte; devices= (leer) → keine Geräte, nur das Projekt
+const pkgOpts = (q: PkgQuery) => ({ devices: typeof q.devices === 'string' ? q.devices.split(',').filter(Boolean) : undefined, firmware: q.firmware === '1' });
+app.get<{ Params: { name: string }; Querystring: PkgQuery }>('/api/projects/:name/package/preview', async (req) => packagePreview(req.params.name, pkgOpts(req.query)));
+app.get<{ Params: { name: string }; Querystring: PkgQuery }>('/api/projects/:name/package', async (req, reply) => {
+  const { buffer, filename } = await createPackage(req.params.name, pkgOpts(req.query));
+  reply.header('content-disposition', `attachment; filename="${filename}"`);
+  reply.type('application/zip');
+  return reply.send(buffer);
+});
+app.post('/api/package/preview', async (req) => {
+  const file = await req.file();
+  if (!file) throw new UserError(tr('No file'));
+  return stagePackage(await file.toBuffer());
+});
+app.post<{ Body: PackageChoices & { upload: string } }>('/api/package/import', async (req) => {
+  const { upload, ...choices } = req.body ?? ({} as PackageChoices & { upload: string });
+  const r = await applyPackage(upload, choices);
+  void publishAll();
+  return r;
+});
 app.get('/api/secrets', async () => ({ text: await store.readSecretsText() }));
 // Nur die Namen (Auswahllisten in Formularen) – Werte bleiben verdeckt
 app.get('/api/secrets/names', async () => Object.keys(await store.loadSecrets()).sort());
@@ -234,7 +263,11 @@ async function deviceSummary(e: store.DeviceEntry) {
     // nur wenn Sketchyard schon geflasht hat – sonst ist unbekannt, was auf dem Gerät läuft
     installed: store.installedOf(st),
     updateDue: !!fw && !!store.installedOf(st) && store.installedOf(st)!.id !== fw.id,
-    knownBad: d ? pk.knownBadFor(d.board.core) : undefined,
+    knownBad: d ? pk.knownBadFor(d.board.core, d) : undefined,
+    // M7: neueste für dieses Gerät freie Core-Version; nur gesperrte neuere → Hinweis statt Abzeichen.
+    // Rückweg nur, solange die alte Version noch installiert ist
+    ...(d ? await pk.newerCore(d.board.core, d).then((n) => ({ coreNewer: n.version, coreNewerBlocked: n.blocked })).catch(() => ({})) : {}),
+    corePrev: d && st.prevCore && st.prevCore !== d.board.core && (await pk.installedCoreDirs(st.prevCore).catch(() => [])).length ? st.prevCore : undefined,
     // was das Gerät selbst meldet (Baustein status bzw. mDNS) – nur dann „läuft“
     runtime: runtime.get(name),
     runningVersion: runningVersion(name),
@@ -714,6 +747,46 @@ app.delete<{ Params: { name: string; idx: string } }>('/api/devices/:name/librar
   return { ok: true };
 });
 
+// ---------- M7: Core-Version pro Gerät umstellen (Probebau, Rückweg) ----------
+
+app.get<{ Params: { name: string } }>('/api/devices/:name/core', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  const st = (await store.getState())[req.params.name] ?? {};
+  const prev = st.prevCore && st.prevCore !== def.board.core && (await pk.installedCoreDirs(st.prevCore)).length ? st.prevCore : undefined;
+  return { core: def.board.core, versions: await pk.coreChoices(def.board.core, def), prev, prevKnownBad: prev ? pk.knownBadFor(prev, def) : undefined };
+});
+app.post<{ Params: { name: string }; Body: { version: string; confirm?: boolean } }>('/api/devices/:name/core', async (req) => {
+  const name = req.params.name;
+  const def = await store.loadDevice(name);
+  const old = def.board.core;
+  const { packager, arch } = pk.parseCore(old);
+  const target = `${packager}:${arch}@${String(req.body?.version ?? '').trim()}`;
+  pk.parseCore(target);
+  if (target === old) throw new UserError(tr('{core} is already in use', { core: old }));
+  await pk.findPlatform(target);
+  const bad = pk.knownBadFor(target, def);
+  if (bad && !req.body.confirm) throw new UserError(tr('{core} is known to be problematic: {why}', { core: target, why: bad }));
+  if (jobs.jobs.some((j) => j.device === name && (j.state === 'running' || j.state === 'queued'))) throw new UserError(tr('A job for this device is still running'));
+  const job = startBuild(name, {
+    core: target,
+    title: `Core ${name}: ${old.split('@')[1]} → ${target.split('@')[1]}`,
+    accept: async () => {
+      await store.patchDevice(name, (doc) => doc.setIn(['board', 'core'], target));
+      await store.updateState(name, (s) => (s.prevCore = old));
+    },
+  });
+  return { job: job.id };
+});
+
+// ---------- M7: Alle aktualisieren (erst alle bauen, dann nacheinander per OTA) ----------
+
+app.get('/api/update-all', async () => ({ devices: await bulk.bulkCandidates(), running: bulk.bulkActive()?.id }));
+app.post<{ Body: { devices: string[]; firstAlone?: boolean; first?: string } }>('/api/update-all', async (req) => {
+  const names = await bulk.checkSelection(req.body?.devices);
+  return { job: bulk.startUpdateAll(names, req.body?.firstAlone !== false, typeof req.body?.first === 'string' ? req.body.first : undefined).id };
+});
+app.post('/api/update-all/cancel', async () => ({ ok: bulk.cancelUpdateAll() }));
+
 app.post<{ Params: { name: string } }>('/api/devices/:name/build', async (req) => {
   await store.loadDevice(req.params.name);
   return { job: startBuild(req.params.name).id };
@@ -847,6 +920,12 @@ app.delete<{ Params: { p: string }; Querystring: { path: string } }>('/api/proje
   await store.deleteProjectFile(req.params.p, req.query.path);
   return { ok: true };
 });
+// Verlauf (lokales Git je Projekt)
+app.get<{ Params: { p: string } }>('/api/projects/:p/history', async (req) => historyInfo(req.params.p));
+app.post<{ Params: { p: string }; Body: { note?: string } }>('/api/projects/:p/history', async (req) => saveState(req.params.p, req.body?.note));
+app.get<{ Params: { p: string; oid: string } }>('/api/projects/:p/history/:oid', async (req) => historyChanges(req.params.p, req.params.oid));
+app.get<{ Params: { p: string; oid: string }; Querystring: { path: string } }>('/api/projects/:p/history/:oid/file', async (req) => historyFile(req.params.p, req.params.oid, req.query.path ?? ''));
+app.post<{ Params: { p: string; oid: string } }>('/api/projects/:p/history/:oid/restore', async (req) => restoreState(req.params.p, req.params.oid));
 
 // ---------- Boards / Cores ----------
 

@@ -18,6 +18,7 @@
   import DevicePanel, { type Detail, type Fw, type Tab } from '../components/DevicePanel.svelte';
   import InstallDialog from '../components/InstallDialog.svelte';
   import MoreMenu from '../components/MoreMenu.svelte';
+  import HistoryDialog from '../components/HistoryDialog.svelte';
   import { savePending, leaveOk, unsaved, ioFocus, type SaveResult } from '../lib/pending';
   import { t } from '../lib/i18n.svelte';
 
@@ -274,6 +275,27 @@
     toast(t('Module created: {files}', { files: r.files.join(', ') }) + (r.notes.length ? '\n' + r.notes.join('\n') : ''));
   }
 
+  // ---------- Verlauf (M7.4) ----------
+  let historyOpen = $state(false);
+  /** Vor „Stand merken“/„Zurück“: offene Änderungen speichern (sonst fehlen sie im Stand bzw. gehen verloren). */
+  async function historyBefore() {
+    if (!anyDirty) return true;
+    if (!(await confirmBox(t('Unsaved changes'), t('Save all open files first?'), t('Save')))) return false;
+    await saveAll();
+    return !anyDirty;
+  }
+  /** Nach „Zurück“: Dateien neu laden, offene Editor-Inhalte verwerfen und neu öffnen. */
+  async function afterRestore() {
+    const was = current;
+    for (const m of models.values()) m.model.dispose();
+    models.clear();
+    dirty = {};
+    current = null;
+    await loadFiles();
+    const f = was && files.some((x) => x.path === was) ? was : files.find((x) => !x.dir)?.path;
+    if (f) await open(f, undefined, false);
+  }
+
   // ---------- Bauen / Flashen / Log ----------
   const LIVE = '__live';
   let shownJob = $state<string | null>(null);
@@ -483,6 +505,7 @@
       </div>
       <span class="grow"></span>
       {#if anyDirty}<button class="flat" onclick={saveAll} title={t('Ctrl+S saves the open file')}>{t('Save all')}</button>{/if}
+      {#if project}<button class="flat" onclick={() => (historyOpen = true)} title={t('Earlier states of the project, what changed, back to a state')}>{t('History')}</button>{/if}
       {#if rt?.report?.safe_mode && dev?.blocks?.status}
         <button class="flat" onclick={() => deviceCommand(dev!, 'normal')} title={t('Leave safe mode, restart with own code')}>{t('Start normally')}</button>
       {/if}
@@ -567,6 +590,10 @@
 
 {#if installOpen && dev}
   <InstallDialog {dev} {fws} beforeBuild={beforeInstall} onjob={(j) => ((shownJob = j), (logOpen = true))} onchanged={loadDevice} onclose={() => (installOpen = false)} />
+{/if}
+
+{#if historyOpen}
+  <HistoryDialog {project} beforeChange={historyBefore} onrestored={afterRestore} onclose={() => (historyOpen = false)} />
 {/if}
 
 {#if modPreview}

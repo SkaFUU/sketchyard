@@ -6,9 +6,9 @@ import crypto from 'node:crypto';
 import AdmZip from 'adm-zip';
 import { ARDUINO, INDEX_BASE, P } from './config.js';
 import type { Ctx } from './jobs.js';
-import { getSettings, listDevices, type DeviceDef } from './store.js';
+import { getSettings, getState, listDevices, type DeviceDef } from './store.js';
 import { compareVersions, dirSize, download, ensureDir, exists, readJson, run, singleflight, UserError, writeJson } from './util.js';
-import { tr } from './i18n.js';
+import { curLang, tr } from './i18n.js';
 import knownBad from './known-bad.json' with { type: 'json' };
 
 /*
@@ -151,10 +151,87 @@ export async function listCores() {
   return { cores: out.sort((a, b) => dep(a.name) - dep(b.name) || a.name.localeCompare(b.name)), errors: c.errors };
 }
 
-export function knownBadFor(core: string): string | undefined {
+/**
+ * Bekannte Probleme einer Core-Version (known-bad.json): genaue Versionen (versions) und/oder ein
+ * Bereich from ≤ v < before. Der Grund steht im Klartext je Sprache (M7: „W5500 geht ab Pico-Core 6.x nicht“).
+ * only: gilt nur für Geräte mit dieser Hardware (w5500 = Baustein network ethernet/W5500 oder ein
+ * W5500-Board). Ohne Gerät (Board-Auswahl) wird der Grund als Hinweis gezeigt.
+ */
+interface KnownBad {
+  core: string;
+  versions?: string[];
+  from?: string;
+  before?: string;
+  only?: 'w5500';
+  hint: { en: string; de: string };
+}
+type DevHw = Pick<DeviceDef, 'board' | 'sketchyard'>;
+/** Verwendet das Gerät einen W5500? (Ethernet-Baustein mit Chip w5500 – Standard – oder ein W5500-Board) */
+export function usesW5500(def: DevHw): boolean {
+  const n = def.sketchyard?.network;
+  return (n?.type === 'ethernet' && (n.chip ?? 'w5500') === 'w5500') || /5500/i.test(def.board.fqbn);
+}
+export function knownBadFor(core: string, def?: DevHw): string | undefined {
+  const hit = knownBadEntry(core, def);
+  return hit ? hit.hint[curLang()] : undefined;
+}
+function knownBadEntry(core: string, def?: DevHw): KnownBad | undefined {
   const { packager, arch, version } = parseCore(core);
-  const hit = (knownBad as { core: string; versions: string[]; hint: string }[]).find((k) => k.core === `${packager}:${arch}` && k.versions.includes(version));
-  return hit?.hint;
+  return (knownBad as KnownBad[]).find(
+    (k) =>
+      k.core === `${packager}:${arch}` &&
+      (!def || !k.only || (k.only === 'w5500' && usesW5500(def))) &&
+      (k.versions?.includes(version) || (!!(k.from || k.before) && (!k.from || compareVersions(version, k.from) >= 0) && (!k.before || compareVersions(version, k.before) < 0))),
+  );
+}
+
+/** Boards-Seite: Hinweis, wenn ein Gerät auf dem Core betroffen ist; ohne Geräte allgemein. */
+function overviewKnownBad(core: string, users: DevHw[]): string | undefined {
+  if (!users.length) return knownBadFor(core);
+  for (const d of users) {
+    const bad = knownBadFor(core, d);
+    if (bad) return bad;
+  }
+  return undefined;
+}
+
+/** Core-Versionen eines Geräts zur Auswahl (M7): neueste zuerst, mit bekannten Problemen und „schon geladen“. */
+export async function coreChoices(core: string, def?: DevHw) {
+  const { packager, arch, version } = parseCore(core);
+  const c = await loadIndexes();
+  const list = c.platforms
+    .filter((p) => p.packager === packager && p.arch === arch)
+    .map((p) => p.version)
+    .sort((a, b) => compareVersions(b, a));
+  const out: { version: string; current?: boolean; installed?: boolean; knownBad?: string }[] = [];
+  for (const v of list) {
+    const id = `${packager}:${arch}@${v}`;
+    const bad = knownBadFor(id, def);
+    out.push({ version: v, ...(v === version ? { current: true } : {}), ...((await installedCoreDirs(id)).length ? { installed: true } : {}), ...(bad ? { knownBad: bad } : {}) });
+  }
+  return out;
+}
+
+/**
+ * Neuere Version desselben Cores für das Gerät: version = neueste ohne bekanntes Problem für dieses
+ * Gerät. Gibt es nur gesperrte neuere, kommt statt der Version blocked („6.x für W5500 gesperrt: Grund“).
+ */
+export async function newerCore(core: string, def?: DevHw): Promise<{ version?: string; blocked?: string }> {
+  const { packager, arch } = parseCore(core);
+  const c = await loadIndexes();
+  return pickNewer(core, c.platforms.filter((p) => p.packager === packager && p.arch === arch).map((p) => p.version), def);
+}
+/** Auswahl zu newerCore aus den Versionen im Index (ohne Index testbar). */
+export function pickNewer(core: string, versions: string[], def?: DevHw): { version?: string; blocked?: string } {
+  const { packager, arch, version } = parseCore(core);
+  const newer = versions.filter((v) => compareVersions(v, version) > 0).sort((a, b) => compareVersions(b, a));
+  const free = newer.find((v) => !knownBadEntry(`${packager}:${arch}@${v}`, def));
+  if (free) return { version: free };
+  const hit = newer.length ? knownBadEntry(`${packager}:${arch}@${newer[0]}`, def) : undefined;
+  if (!hit) return {};
+  const range = hit.from && !hit.before ? `${hit.from.split('.')[0]}.x` : newer.length === 1 ? newer[0] : `${newer[newer.length - 1]}–${newer[0]}`;
+  const blocked = hit.only === 'w5500' ? tr('{range} blocked for W5500', { range }) : tr('{range} blocked', { range });
+  return { blocked: `${blocked} (${hit.hint[curLang()]})` };
 }
 
 // ---------- Board-Definitionen (boards.txt / platform.txt) ----------
@@ -501,7 +578,8 @@ export async function toolchainOverview() {
   } catch {
     /* noch nichts installiert */
   }
-  const cores: { core: string; dir: string; size: number; devices: string[]; tools: string[]; knownBad?: string; newest?: string }[] = [];
+  const cores: { core: string; dir: string; size: number; devices: string[]; tools: string[]; knownBad?: string; newest?: string; fallbackFor?: string[] }[] = [];
+  const devState = await getState();
   const tools: { tool: string; dir: string; size: number; usedBy: string[] }[] = [];
   const libs: { dir: string; size: number }[] = [];
   const claimed = new Set<string>();
@@ -514,7 +592,7 @@ export async function toolchainOverview() {
         .filter((p) => p.packager === pl.packager && p.arch === pl.arch)
         .map((p) => p.version)
         .sort((a, b) => compareVersions(b, a))[0];
-      cores.push({ core, dir: d, size: await internalSize(d), devices: devices.filter((x) => x.board.core === core).map((x) => x.name), tools: state[core] ?? [], knownBad: knownBadFor(core), newest });
+      cores.push({ core, dir: d, size: await internalSize(d), devices: devices.filter((x) => x.board.core === core).map((x) => x.name), tools: state[core] ?? [], knownBad: overviewKnownBad(core, devices.filter((x) => x.board.core === core)), newest, fallbackFor: devices.filter((x) => x.board.core !== core && devState[x.name]?.prevCore === core).map((x) => x.name) });
     }
   }
   for (const t of c.tools.values()) {

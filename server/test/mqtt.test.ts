@@ -206,6 +206,11 @@ test('Andere Instanz in HA am selben Broker → diese Instanz wird passiv', asyn
   watcher.publish('sketchyard/instance', JSON.stringify({ id: 'ha000001', ha: true }), { retain: true });
   await waitFor(() => !!mqttState.passive);
   assert.match(mqttState.passiveReason ?? '', /Home Assistant/);
+  // Grund in der Sprache der Anfrage, nicht in der Hintergrundsprache (Abnahme-Hinweis A17)
+  const { mqttInfo } = await import('../src/mqtt.js');
+  const { withLang } = await import('../src/i18n.js');
+  assert.match(withLang('de', () => mqttInfo().passiveReason) ?? '', /^Eine Sketchyard-Instanz/);
+  assert.match(withLang('en', () => mqttInfo().passiveReason) ?? '', /^A Sketchyard instance/);
   // Befehle aus HA bedient jetzt nur noch die HA-Instanz
   const before = jobs.jobs.length;
   watcher.publish('sketchyard/heizung_keller/build', 'PRESS');

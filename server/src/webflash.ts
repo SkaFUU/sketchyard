@@ -10,6 +10,7 @@ import { uploadInfo } from './packages.js';
 import { installedOf, loadDevice, updateState } from './store.js';
 import { UserError } from './util.js';
 import { tr } from './i18n.js';
+import { historyAfterFlash } from './history.js';
 
 /*
  * Flashen per USB im Browser (Web Serial): Der Server plant (welche Dateien wohin), prüft Schutz
@@ -165,6 +166,7 @@ async function endExt(jobId: string, e: Ext, done: { ok: boolean; error?: string
       s.installed = { id: e.fw.id, version: e.fw.version, at };
     });
     e.ctx.log(tr('Flash successful'));
+    await historyAfterFlash(e.device, e.fw, e.ctx.log);
     e.resolve({ firmware: e.fw.id, via: 'browser' });
   } else {
     await updateState(e.device, (s) => {

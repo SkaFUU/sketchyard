@@ -65,13 +65,52 @@ async function connection(): Promise<Conn | null> {
 
 async function ensureInstanceId() {
   if (instanceId) return;
-  const s = (await getSettings()) as { instanceId?: string } & Awaited<ReturnType<typeof getSettings>>;
-  if (!s.instanceId) {
-    s.instanceId = crypto.randomBytes(4).toString('hex');
+  const s = (await getSettings()) as { instanceId?: string; instanceDir?: string } & Awaited<ReturnType<typeof getSettings>>;
+  // instanceDir: Altlast der verworfenen Pfad-Erkennung (8f61ee4) – beim nächsten Start entfernen
+  if (!s.instanceId || 'instanceDir' in s) {
+    s.instanceId ||= crypto.randomBytes(4).toString('hex');
+    delete s.instanceDir;
     await saveSettings(s);
   }
-  instanceId = s.instanceId;
-  statusTopic = `${BASE}/app/${instanceId}/status`;
+  setInstanceId(s.instanceId);
+}
+
+function setInstanceId(id: string) {
+  instanceId = id;
+  statusTopic = `${BASE}/app/${id}/status`;
+  pingTopic = `${BASE}/app/${id}/ping`;
+  pongTopic = `${BASE}/app/${id}/pong`;
+}
+
+// Sitzungskennung dieses Prozesses: unterscheidet eine andere laufende Instanz mit gleicher ID vom
+// eigenen, noch gehaltenen Status eines früheren Laufs (Neustart, Container neu angelegt)
+const SESSION = crypto.randomBytes(6).toString('hex');
+let pingTopic = '';
+let pongTopic = '';
+// gehaltener Wert des eigenen Status-Topics beim Verbinden
+let retainedStatus: string | undefined;
+let foreignPong = false;
+
+/**
+ * Läuft gerade eine andere Instanz mit derselben ID (echte Kopie des Datenordners im Parallelbetrieb)?
+ * Nur dann gibt es eine neue ID. Der Pfad zählt nicht: Neustart oder neu angelegter Container mit
+ * demselben Datenordner behält die ID. Geprüft wird nur, wenn der Status gehalten auf „online“ steht:
+ * Ping an die ID; antwortet eine andere Sitzung, läuft sie wirklich (ein alter Status nach Absturz
+ * antwortet nicht).
+ */
+async function otherSessionOnline(cl: MqttClient): Promise<boolean> {
+  if (retainedStatus !== 'online') return false;
+  foreignPong = false;
+  cl.publish(pingTopic, SESSION, { qos: 1 });
+  for (let i = 0; i < 30 && !foreignPong; i++) await new Promise((r) => setTimeout(r, 100));
+  return foreignPong;
+}
+
+async function newInstanceId() {
+  const s = (await getSettings()) as { instanceId?: string } & Awaited<ReturnType<typeof getSettings>>;
+  s.instanceId = crypto.randomBytes(4).toString('hex');
+  await saveSettings(s);
+  setInstanceId(s.instanceId);
 }
 
 const fwLabel = (f?: { version?: string; id: string }) => (f ? `${f.version ?? '?'} (${f.id})` : null);
@@ -328,7 +367,7 @@ async function onInstance(payload: string) {
   lastPeer = other;
   if (other.ha && !IN_HA && !(await getSettings()).mqttForce && !mqttState.passive) {
     mqttState.passive = true;
-    mqttState.passiveReason = tr('A Sketchyard instance in Home Assistant is active on the same broker – this instance reports nothing to HA (only reads device messages).');
+    mqttState.passiveReason = tr('A Sketchyard instance in Home Assistant is active on the same broker – this instance reports nothing to HA (only reads device messages).', undefined, 'en'); // Schlüssel; mqttInfo übersetzt je Anfrage
   }
 }
 
@@ -355,19 +394,52 @@ export async function startMqtt() {
   cl.on('connect', async () => {
     mqttState.connected = true;
     mqttState.error = undefined;
-    cl.subscribe([`${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${prefix}/status`]);
+    statusSent = false;
+    retainedStatus = undefined;
+    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${prefix}/status`]);
     // gehaltene Instanz-Meldung abwarten, dann entscheiden, ob diese Instanz meldet
     await new Promise((r) => setTimeout(r, 1500));
     if (client !== cl) return;
+    if (!statusSent && (await otherSessionOnline(cl))) {
+      if (client !== cl) return;
+      console.warn(tr('Another running instance uses the same ID (copied data folder?) – this instance gets a new ID.'));
+      await newInstanceId();
+      // ohne „offline“ trennen (der Topic gehört der anderen Instanz), mit neuer ID neu verbinden
+      client = null;
+      mqttState.connected = false;
+      cl.end();
+      return void startMqtt();
+    }
     if (!mqttState.passive) {
       await pub(statusTopic, 'online');
+      statusSent = true;
       if (IN_HA || !(await peerIsHa())) await pub(`${BASE}/instance`, { id: instanceId, ha: IN_HA, version: APP_VERSION, at: new Date().toISOString() });
       await publishAll();
       startTimeBeacon(cl);
     }
   });
-  cl.on('message', (topic, buf) => {
+  cl.on('message', (topic, buf, packet) => {
     const p = buf.toString();
+    // Ping einer anderen Sitzung mit gleicher ID: antworten, damit sie sich eine neue ID nimmt
+    if (topic === pingTopic) {
+      if (p !== SESSION && statusSent && client === cl) cl.publish(pongTopic, SESSION, { qos: 1 });
+      return;
+    }
+    if (topic === pongTopic) {
+      if (p !== SESSION) foreignPong = true;
+      return;
+    }
+    if (topic === statusTopic) {
+      if (packet.retain && !statusSent) retainedStatus = p;
+      // Eigener Status wurde während der Verbindung auf „offline“ gesetzt – meist eine zweite Instanz
+      // mit derselben ID (Datenkopie), deren Testament gegriffen hat. Gehaltene Altmeldungen beim
+      // Abonnieren (retain) zählen nicht.
+      if (p === 'offline' && !packet.retain && statusSent && client === cl && cl.connected && !mqttState.passive) {
+        console.warn(tr('MQTT: the app status was set to “offline” while connected – “online” sent again. Another instance with the same ID?'));
+        void pub(statusTopic, 'online');
+      }
+      return;
+    }
     if (topic === `${prefix}/status` && p === 'online') void publishAll(); // HA neu gestartet
     // nacheinander verarbeiten – sonst überholen sich Logzeilen (onMessage wartet auf die Geräteliste)
     else msgChain = msgChain.then(() => onMessage(topic, p)).catch(() => undefined);
@@ -377,6 +449,8 @@ export async function startMqtt() {
 }
 
 let msgChain: Promise<void> = Promise.resolve();
+// „online“ ist für diese Verbindung gesendet (erst dann wird ein fremdes „offline“ korrigiert)
+let statusSent = false;
 
 /** Zeit für Geräte mit Baustein time ohne NTP-Zugang: Sekunden UTC, jede Minute, nicht gehalten
  *  (eine gehaltene, alte Zeit wäre falsch). */
@@ -430,4 +504,11 @@ async function publishDevice(name: string) {
   await publishState(name);
 }
 
-export const mqttInfo = () => ({ ...mqttState, version: APP_VERSION, instance: instanceId, ha: IN_HA });
+// passiveReason wird im Hintergrund gesetzt (Hintergrundsprache) – hier in der Sprache der Anfrage übersetzen
+export const mqttInfo = () => ({
+  ...mqttState,
+  passiveReason: mqttState.passiveReason ? tr(mqttState.passiveReason) : undefined,
+  version: APP_VERSION,
+  instance: instanceId,
+  ha: IN_HA,
+});

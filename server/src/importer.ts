@@ -51,7 +51,7 @@ export async function importProject(src: string, opts: ImportOptions = {}, ctx?:
       const rel = path.relative(src, s);
       if (!rel) return true;
       const parts = rel.split(path.sep);
-      if (parts.some((p) => SKIP_DIRS.has(p))) return false;
+      if (parts.some((p) => SKIP_DIRS.has(p.toLowerCase()))) return false;
       if (rel === 'sketch.yaml' || rel === 'sketch.json') return false;
       if (exclude.has(parts.join('/'))) return false;
       return !SKIP_FILES.test(rel);

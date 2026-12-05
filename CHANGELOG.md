@@ -1,7 +1,59 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 – everyday features
 
+- **Core updates per device:** the device page shows the newest core version that is free for this
+  device (if there are only blocked newer ones, a hint such as “6.x blocked for W5500” with reason).
+  *Change core version …* first does a trial build with the chosen version; only if it succeeds is
+  the device switched (nothing is flashed). *Use old version … again* goes back as long as the old
+  version is installed; the Boards page shows which core is the way back for which device
+- Known core problems now name the reason in plain text (English/German) and can cover a version
+  range and to certain hardware: arduino-pico from 6.x on is marked only for devices with W5500
+  Ethernet (tested with 6.3.2); Pico devices without Ethernet can use 6.x freely. Such a version can
+  only be chosen on purpose
+- **Update all:** dashboard → *Update all …* builds all selected devices first – if one build fails,
+  nothing is flashed – then flashes them over the network one after the other (OTA never runs in
+  parallel, also not between single flashes). *First one device, then the rest* is on by default:
+  the first device must report back without safe mode before the others follow. Offline devices are
+  skipped, a run can be cancelled. Protected devices, USB-only boards, HTTP-OTA boards (Mega & Co.)
+  and LoRa devices/gateways are never listed. The first device can be chosen. While a run is active,
+  its devices cannot be flashed one by one (“cancel first”); single flashes of other devices wait
+  until the run has ended. Cancelling during the check of the first device leaves it as “flashed
+  (check cancelled)”
+- The app's own MQTT status: if “offline” arrives while connected (e.g. a copy of the data folder
+  with the same instance ID), the app sends “online” again and warns in the log. If another
+  instance with the same ID is running when the app starts (a copied data folder in use in
+  parallel), the app takes a new ID and warns. A restart or a re-created container with the same
+  data folder keeps its ID
+- **Project package:** Projects → *Project package* exports a project with its devices, a lock file
+  (core, board, libraries per device), the own libraries the devices need and – optionally – finished
+  firmware. Never included: secret values, Wi-Fi data, LoRa keys – plain-text access data in a device
+  file becomes a `!secret` placeholder, and every file is searched for all secret values (hit in a
+  project file → export stops and names the file and the secret; firmware with built-in access data
+  stays out and is built again). Import shows a preview, asks for missing secrets, never overwrites a
+  device with the same name silently (skip, replace or another name; protected devices are never
+  replaced) and then does a trial build per device, which installs core and libraries. Names are
+  compared without upper/lower case (Windows), secrets are also found as hex, `0x` list or base64,
+  replacing a project deletes local-only files only after confirmation and never touches a project
+  with protected devices, existing secrets are never changed, paths invalid on Windows and oversized
+  packages are rejected before anything is written; an empty device selection exports no devices
+- **History:** every project gets a local history (Git in the project folder via isomorphic-git, no
+  remote, no push). An entry is made after every successful flash (OTA, USB, browser) – always the
+  state the firmware was built from – and by hand with *Remember state*. The editor's *History* shows
+  the entries with a marker for the device each state is on, the changed files with a diff, and
+  *Back to this state* (the current state is remembered first). Fixed ignore list (build folders,
+  secrets/credentials files, `.env`, key files, generated `sketchyard_config.h` …); before every
+  entry all files and the note are searched for secret values like in the project package – a hit
+  writes nothing. A project with its own `.git` is only read. The backup now contains the history;
+  restoring from a backup without history keeps the local one. Packages and the file functions can
+  never reach `.git`. *Back to this state* first checks every file name of the entry (invalid on
+  Windows, `:`, trailing dot/space, reserved names, upper/lower-case duplicates, anything like `.git`)
+  and changes nothing if one is invalid. From the history in a backup only objects, refs and `HEAD`
+  are taken over – never hooks, the Git config (Sketchyard writes its own) or `objects/info`; a history
+  without a valid `HEAD` is not taken over (shown in the preview), a damaged `HEAD` here repairs itself; an empty or broken branch file goes back to the last readable entry
+  (reflog, else the newest entry) instead of silently starting a new chain, and missing older entries are reported; `.git.`, `.GIT`, `GIT~1` in a backup are rejected. Entries are shown in the language
+  of the interface
+- Update all: the job title says “Update 1 device” for a single device
 - **LoRa gateway: devices keep their own name in Home Assistant.** The gateway's diagnostic
   entities (signal, last seen …) now carry the radio device's name and `via_device` = gateway. Before,
   they could create the device without a name when they arrived first, and Home Assistant showed a

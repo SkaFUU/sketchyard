@@ -315,7 +315,7 @@ export async function projectFiles(name: string): Promise<{ path: string; size: 
   const out: { path: string; size: number; dir?: boolean }[] = [];
   const walk = async (dir: string) => {
     for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
-      if (SKIP.has(e.name)) continue;
+      if (SKIP.has(e.name.toLowerCase())) continue;
       const f = path.join(dir, e.name);
       const rel = path.relative(root, f).split(path.sep).join('/');
       if (e.isDirectory()) {
@@ -329,19 +329,26 @@ export async function projectFiles(name: string): Promise<{ path: string; size: 
   return out.sort((a, b) => (a.path === main ? -1 : b.path === main ? 1 : a.path.localeCompare(b.path)));
 }
 
+/** Pfad im Projekt. Der Ordner .git (Verlauf) ist über die Datei-Funktionen nie erreichbar. */
+export function projectPath(name: string, rel: string) {
+  const isGit = (s: string) => { const x = s.trim().toLowerCase().replace(/[. ]+$/, ''); return x === '.git' || /^git~\d+$/.test(x); };
+  if (rel.split(/[\\/]/).some(isGit)) throw new UserError(tr('The .git folder belongs to the history and cannot be changed here'));
+  return safeJoin(projectDir(name), rel);
+}
+
 export async function readProjectFile(name: string, rel: string) {
-  return fsp.readFile(safeJoin(projectDir(name), rel), 'utf8');
+  return fsp.readFile(projectPath(name, rel), 'utf8');
 }
 
 export async function writeProjectFile(name: string, rel: string, content: string) {
   if (!rel || rel.endsWith('/')) throw new UserError(tr('File name missing'));
-  await writeFileAtomic(safeJoin(projectDir(name), rel), content);
+  await writeFileAtomic(projectPath(name, rel), content);
 }
 
 export async function deleteProjectFile(name: string, rel: string) {
   if (rel === `${name}.ino`) throw new UserError(tr('The main file cannot be deleted'));
   if (!rel.trim() || rel === '.' || rel === '/') throw new UserError(tr('Path missing'));
-  await fsp.rm(safeJoin(projectDir(name), rel), { force: true, recursive: true });
+  await fsp.rm(projectPath(name, rel), { force: true, recursive: true });
 }
 
 export async function createProject(name: string) {
@@ -394,6 +401,8 @@ export interface DeviceState {
   installed?: FirmwareRef;
   /** Version der Geräte-Bibliothek, die das Gerät zuletzt gemeldet hat (Baustein status) */
   lib?: string;
+  /** M7: Core-Version vor der letzten Umstellung – Rückweg „alte Version wieder verwenden“ */
+  prevCore?: string;
 }
 
 /** Stand auf dem Gerät; ältere state.json kennen nur lastFlash. */

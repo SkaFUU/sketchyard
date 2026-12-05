@@ -235,6 +235,15 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.11.0</h3>
+    <ul>
+      <li>Core updates per device with a trial build first – the device is only switched if it builds – and a way back to the old version.</li>
+      <li><em>Update all</em>: builds all selected devices first, then flashes them over the network one after the other; one device first, the rest only after it reports back.</li>
+      <li>Project package: export and import a project with its devices, versions and own libraries – never with secrets or Wi-Fi data.</li>
+      <li>Local history per project: a state after every flash and by hand, with diff and <em>Back to this state</em>.</li>
+      <li>The app keeps its MQTT instance ID through restarts and a re-created container.</li>
+      <li>LoRa gateway: radio devices keep their own name in Home Assistant and appear under the gateway.</li>
+    </ul>
     <h3>0.10.0</h3>
     <ul>
       <li>New device in three steps (name → board or hardware profile → network), a setup checklist on the device page, and <em>Install</em> = build + OTA or USB in one dialog.</li>
