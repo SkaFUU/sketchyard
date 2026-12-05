@@ -154,26 +154,46 @@ export async function listCores() {
 /**
  * Bekannte Probleme einer Core-Version (known-bad.json): genaue Versionen (versions) und/oder ein
  * Bereich from ≤ v < before. Der Grund steht im Klartext je Sprache (M7: „W5500 geht ab Pico-Core 6.x nicht“).
+ * only: gilt nur für Geräte mit dieser Hardware (w5500 = Baustein network ethernet/W5500 oder ein
+ * W5500-Board). Ohne Gerät (Board-Auswahl) wird der Grund als Hinweis gezeigt.
  */
 interface KnownBad {
   core: string;
   versions?: string[];
   from?: string;
   before?: string;
+  only?: 'w5500';
   hint: { en: string; de: string };
 }
-export function knownBadFor(core: string): string | undefined {
+type DevHw = Pick<DeviceDef, 'board' | 'sketchyard'>;
+/** Verwendet das Gerät einen W5500? (Ethernet-Baustein mit Chip w5500 – Standard – oder ein W5500-Board) */
+export function usesW5500(def: DevHw): boolean {
+  const n = def.sketchyard?.network;
+  return (n?.type === 'ethernet' && (n.chip ?? 'w5500') === 'w5500') || /5500/i.test(def.board.fqbn);
+}
+export function knownBadFor(core: string, def?: DevHw): string | undefined {
   const { packager, arch, version } = parseCore(core);
   const hit = (knownBad as KnownBad[]).find(
     (k) =>
       k.core === `${packager}:${arch}` &&
+      (!def || !k.only || (k.only === 'w5500' && usesW5500(def))) &&
       (k.versions?.includes(version) || (!!(k.from || k.before) && (!k.from || compareVersions(version, k.from) >= 0) && (!k.before || compareVersions(version, k.before) < 0))),
   );
   return hit ? hit.hint[curLang()] : undefined;
 }
 
+/** Boards-Seite: Hinweis, wenn ein Gerät auf dem Core betroffen ist; ohne Geräte allgemein. */
+function overviewKnownBad(core: string, users: DevHw[]): string | undefined {
+  if (!users.length) return knownBadFor(core);
+  for (const d of users) {
+    const bad = knownBadFor(core, d);
+    if (bad) return bad;
+  }
+  return undefined;
+}
+
 /** Core-Versionen eines Geräts zur Auswahl (M7): neueste zuerst, mit bekannten Problemen und „schon geladen“. */
-export async function coreChoices(core: string) {
+export async function coreChoices(core: string, def?: DevHw) {
   const { packager, arch, version } = parseCore(core);
   const c = await loadIndexes();
   const list = c.platforms
@@ -183,7 +203,7 @@ export async function coreChoices(core: string) {
   const out: { version: string; current?: boolean; installed?: boolean; knownBad?: string }[] = [];
   for (const v of list) {
     const id = `${packager}:${arch}@${v}`;
-    const bad = knownBadFor(id);
+    const bad = knownBadFor(id, def);
     out.push({ version: v, ...(v === version ? { current: true } : {}), ...((await installedCoreDirs(id)).length ? { installed: true } : {}), ...(bad ? { knownBad: bad } : {}) });
   }
   return out;
@@ -558,7 +578,7 @@ export async function toolchainOverview() {
         .filter((p) => p.packager === pl.packager && p.arch === pl.arch)
         .map((p) => p.version)
         .sort((a, b) => compareVersions(b, a))[0];
-      cores.push({ core, dir: d, size: await internalSize(d), devices: devices.filter((x) => x.board.core === core).map((x) => x.name), tools: state[core] ?? [], knownBad: knownBadFor(core), newest, fallbackFor: devices.filter((x) => x.board.core !== core && devState[x.name]?.prevCore === core).map((x) => x.name) });
+      cores.push({ core, dir: d, size: await internalSize(d), devices: devices.filter((x) => x.board.core === core).map((x) => x.name), tools: state[core] ?? [], knownBad: overviewKnownBad(core, devices.filter((x) => x.board.core === core)), newest, fallbackFor: devices.filter((x) => x.board.core !== core && devState[x.name]?.prevCore === core).map((x) => x.name) });
     }
   }
   for (const t of c.tools.values()) {

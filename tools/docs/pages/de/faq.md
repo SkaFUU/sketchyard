@@ -50,7 +50,7 @@ Es werden nur die Teile der Toolchain geladen, die deine Boards brauchen (z. B. 
 
 ## Wie stelle ich ein Gerät auf eine neuere Core-Version um? {#core-update}
 
-Jedes Gerät behält seine Core-Version, bis du sie selbst änderst – Sketchyard stellt nie automatisch um. Unter Gerät → Definition → Board steht „neuere Version verfügbar“; mit „Core-Version ändern …“ wählst du die Version. Sketchyard baut zuerst einmal damit (Probebau). Nur wenn das klappt, wird das Gerät umgestellt; geflasht wird erst, wenn du flashst. Solange die alte Version installiert ist, bringt „Alte Version … wieder verwenden“ das Gerät zurück. Versionen mit bekanntem Problem (z. B. W5500 ab Pico-Core 6.x) zeigen den Grund und lassen sich nur bewusst wählen.
+Jedes Gerät behält seine Core-Version, bis du sie selbst änderst – Sketchyard stellt nie automatisch um. Unter Gerät → Definition → Board steht „neuere Version verfügbar“; mit „Core-Version ändern …“ wählst du die Version. Sketchyard baut zuerst einmal damit (Probebau). Nur wenn das klappt, wird das Gerät umgestellt; geflasht wird erst, wenn du flashst. Solange die alte Version installiert ist, bringt „Alte Version … wieder verwenden“ das Gerät zurück. Versionen mit bekanntem Problem (z. B. W5500 ab Pico-Core 6.x – betrifft nur Geräte mit W5500-Ethernet) zeigen den Grund und lassen sich nur bewusst wählen.
 
 ## Welche Boards?
 

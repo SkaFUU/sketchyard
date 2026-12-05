@@ -50,7 +50,7 @@ Only the toolchain parts your boards use are downloaded (e.g. classic ESP32: abo
 
 ## How do I move a device to a newer core version? {#core-update}
 
-Each device keeps its core version until you change it – Sketchyard never switches on its own. Under device → Definition → Board you see “newer version available”; “Change core version …” lets you pick the version. Sketchyard first builds once with it (trial build). Only if that works is the device switched; nothing is flashed until you flash. As long as the old version is installed, “Use old version … again” takes the device back. Versions with a known problem (e.g. W5500 from Pico core 6.x on) show the reason and can only be picked on purpose.
+Each device keeps its core version until you change it – Sketchyard never switches on its own. Under device → Definition → Board you see “newer version available”; “Change core version …” lets you pick the version. Sketchyard first builds once with it (trial build). Only if that works is the device switched; nothing is flashed until you flash. As long as the old version is installed, “Use old version … again” takes the device back. Versions with a known problem (e.g. W5500 from Pico core 6.x on – only devices with W5500 Ethernet are affected) show the reason and can only be picked on purpose.
 
 ## Which boards?
 

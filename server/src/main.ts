@@ -234,7 +234,7 @@ async function deviceSummary(e: store.DeviceEntry) {
     // nur wenn Sketchyard schon geflasht hat – sonst ist unbekannt, was auf dem Gerät läuft
     installed: store.installedOf(st),
     updateDue: !!fw && !!store.installedOf(st) && store.installedOf(st)!.id !== fw.id,
-    knownBad: d ? pk.knownBadFor(d.board.core) : undefined,
+    knownBad: d ? pk.knownBadFor(d.board.core, d) : undefined,
     // M7: neuere Core-Version im Index; Rückweg nur, solange die alte Version noch installiert ist
     coreNewer: d ? await pk.newerCore(d.board.core).catch(() => undefined) : undefined,
     corePrev: d && st.prevCore && st.prevCore !== d.board.core && (await pk.installedCoreDirs(st.prevCore).catch(() => [])).length ? st.prevCore : undefined,
@@ -723,7 +723,7 @@ app.get<{ Params: { name: string } }>('/api/devices/:name/core', async (req) => 
   const def = await store.loadDevice(req.params.name);
   const st = (await store.getState())[req.params.name] ?? {};
   const prev = st.prevCore && st.prevCore !== def.board.core && (await pk.installedCoreDirs(st.prevCore)).length ? st.prevCore : undefined;
-  return { core: def.board.core, versions: await pk.coreChoices(def.board.core), prev, prevKnownBad: prev ? pk.knownBadFor(prev) : undefined };
+  return { core: def.board.core, versions: await pk.coreChoices(def.board.core, def), prev, prevKnownBad: prev ? pk.knownBadFor(prev, def) : undefined };
 });
 app.post<{ Params: { name: string }; Body: { version: string; confirm?: boolean } }>('/api/devices/:name/core', async (req) => {
   const name = req.params.name;
@@ -734,7 +734,7 @@ app.post<{ Params: { name: string }; Body: { version: string; confirm?: boolean 
   pk.parseCore(target);
   if (target === old) throw new UserError(tr('{core} is already in use', { core: old }));
   await pk.findPlatform(target);
-  const bad = pk.knownBadFor(target);
+  const bad = pk.knownBadFor(target, def);
   if (bad && !req.body.confirm) throw new UserError(tr('{core} is known to be problematic: {why}', { core: target, why: bad }));
   if (jobs.jobs.some((j) => j.device === name && (j.state === 'running' || j.state === 'queued'))) throw new UserError(tr('A job for this device is still running'));
   const job = startBuild(name, {

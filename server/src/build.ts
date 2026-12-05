@@ -201,7 +201,7 @@ export function startBuild(device: string, trial?: { core: string; title: string
     const saved = await loadDevice(device);
     const def = trial ? { ...saved, board: { ...saved.board, core: trial.core } } : saved;
     if (trial) ctx.log(tr('Trial build with {core} – the device definition is only changed if it succeeds.', { core: trial.core }));
-    const bad = knownBadFor(def.board.core);
+    const bad = knownBadFor(def.board.core, def);
     if (bad) ctx.log(tr('WARNING: {core} is known to be problematic – {why}', { core: def.board.core, why: bad }));
     ctx.log(tr('Device {name}: project {project}, {fqbn} (core {core})', { name: def.name, project: def.project, fqbn: fqbnFull(def), core: def.board.core }));
     if (def.board.fqbn.startsWith('rp2040:') && /_0$/.test(def.board.options?.flash ?? ''))

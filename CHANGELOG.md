@@ -7,8 +7,9 @@
   the device switched (nothing is flashed). *Use old version … again* goes back as long as the old
   version is installed; the Boards page shows which core is the way back for which device
 - Known core problems now name the reason in plain text (English/German) and can cover a version
-  range: arduino-pico from 6.x on is marked for W5500 (tested with 6.3.2). Such a version can only be
-  chosen on purpose
+  range and to certain hardware: arduino-pico from 6.x on is marked only for devices with W5500
+  Ethernet (tested with 6.3.2); Pico devices without Ethernet can use 6.x freely. Such a version can
+  only be chosen on purpose
 
 ## Unreleased (0.10.0) – easier to use, persist variables
 
