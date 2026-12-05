@@ -26,7 +26,8 @@ const MIN_LEN = 8;
 interface AuthFile {
   hash?: string; // scrypt$N$salt$hash (base64)
   sessions?: Record<string, number>; // sha256(token) → gültig bis (ms)
-  fromEnv?: string; // sha256 des Env-Passworts: geändert → alle Sitzungen ungültig
+  /** Altlast bis 0.10.0-Vorab: ungesalzener sha256 des Env-Passworts – wird beim Start gelöscht (A17-M1). */
+  fromEnv?: string;
 }
 
 export const authOn = (inHa: boolean) => !inHa && process.env.SKETCHYARD_AUTH === '1';
@@ -65,16 +66,20 @@ function prune() {
 export async function initAuth(): Promise<void> {
   data = await readJson<AuthFile>(FILE(), {});
   data.sessions ??= {};
+  // Nur der gesalzene scrypt-Hash wird gespeichert. Ob sich das Env-Passwort geändert hat, zeigt der
+  // Vergleich mit diesem Hash allein; ein schneller ungesalzener Hash daneben ließe sich offline raten.
+  let dirty = 'fromEnv' in data;
+  delete data.fromEnv;
   const env = process.env.SKETCHYARD_PASSWORD;
   if (env) {
     if (env.length < MIN_LEN) console.error(`SKETCHYARD_PASSWORD: at least ${MIN_LEN} characters - ignored`);
-    else if (data.fromEnv !== sha(env) || !(await checkPassword(env, data.hash))) {
+    else if (!(await checkPassword(env, data.hash))) {
       data.hash = await hashPassword(env);
-      data.fromEnv = sha(env);
       data.sessions = {};
-      await save();
+      dirty = true;
     }
   }
+  if (dirty) await save();
   prune();
   if (!data.hash) {
     setupCode = crypto.randomBytes(5).toString('hex').toUpperCase();
