@@ -10,4 +10,5 @@ test('Neustart nach sauberem Ende → ID bleibt', async () => {
   assert.equal(r.id, OLD_ID);
   assert.equal(r.settings.instanceId, OLD_ID);
   assert.equal(r.statusSeen, 'online');
+  assert.equal(r.settings.instanceDir, undefined); // Altlast der Pfad-Erkennung entfernt
 });

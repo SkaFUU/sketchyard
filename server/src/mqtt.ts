@@ -65,9 +65,11 @@ async function connection(): Promise<Conn | null> {
 
 async function ensureInstanceId() {
   if (instanceId) return;
-  const s = (await getSettings()) as { instanceId?: string } & Awaited<ReturnType<typeof getSettings>>;
-  if (!s.instanceId) {
-    s.instanceId = crypto.randomBytes(4).toString('hex');
+  const s = (await getSettings()) as { instanceId?: string; instanceDir?: string } & Awaited<ReturnType<typeof getSettings>>;
+  // instanceDir: Altlast der verworfenen Pfad-Erkennung (8f61ee4) – beim nächsten Start entfernen
+  if (!s.instanceId || 'instanceDir' in s) {
+    s.instanceId ||= crypto.randomBytes(4).toString('hex');
+    delete s.instanceDir;
     await saveSettings(s);
   }
   setInstanceId(s.instanceId);
@@ -365,7 +367,7 @@ async function onInstance(payload: string) {
   lastPeer = other;
   if (other.ha && !IN_HA && !(await getSettings()).mqttForce && !mqttState.passive) {
     mqttState.passive = true;
-    mqttState.passiveReason = tr('A Sketchyard instance in Home Assistant is active on the same broker – this instance reports nothing to HA (only reads device messages).');
+    mqttState.passiveReason = tr('A Sketchyard instance in Home Assistant is active on the same broker – this instance reports nothing to HA (only reads device messages).', undefined, 'en'); // Schlüssel; mqttInfo übersetzt je Anfrage
   }
 }
 
@@ -502,4 +504,11 @@ async function publishDevice(name: string) {
   await publishState(name);
 }
 
-export const mqttInfo = () => ({ ...mqttState, version: APP_VERSION, instance: instanceId, ha: IN_HA });
+// passiveReason wird im Hintergrund gesetzt (Hintergrundsprache) – hier in der Sprache der Anfrage übersetzen
+export const mqttInfo = () => ({
+  ...mqttState,
+  passiveReason: mqttState.passiveReason ? tr(mqttState.passiveReason) : undefined,
+  version: APP_VERSION,
+  instance: instanceId,
+  ha: IN_HA,
+});

@@ -36,7 +36,7 @@ export async function startWithSameId(mode: 'offline' | 'stale' | 'live') {
   // erst halten, dann abonnieren – sonst käme die eigene Meldung als „frisch“ zurück
   await other.publishAsync(`sketchyard/app/${OLD_ID}/status`, mode === 'offline' ? 'offline' : 'online', { retain: true, qos: 1 });
   await other.subscribeAsync(['sketchyard/app/+/status', `sketchyard/app/${OLD_ID}/ping`]);
-  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ indexUrls: [], mqtt: { url: `mqtt://127.0.0.1:${port}` }, instanceId: OLD_ID }));
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ indexUrls: [], mqtt: { url: `mqtt://127.0.0.1:${port}` }, instanceId: OLD_ID, instanceDir: 'C:/alt/pfad' }));
   const app = await import('../src/mqtt.js');
   await app.startMqtt();
   const t0 = Date.now();
@@ -46,7 +46,7 @@ export async function startWithSameId(mode: 'offline' | 'stale' | 'live') {
     if (app.mqttState.connected && seen.get(`sketchyard/app/${id}/status`) === 'online' && (mode !== 'live' || id !== OLD_ID)) break;
     await new Promise((r) => setTimeout(r, 50));
   }
-  const settings = JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8')) as { instanceId: string };
+  const settings = JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8')) as { instanceId: string; instanceDir?: string };
   // Status der alten ID, wie er jetzt am Broker gehalten wird
   const check = mqtt.connect(`mqtt://127.0.0.1:${port}`);
   await once(check, 'connect');
