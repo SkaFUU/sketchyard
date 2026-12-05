@@ -1,0 +1,216 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: MIT
+#pragma once
+// Baustein lora_gateway: SX1262 im Dauerempfang, Uplinks der Funkgeräte an den Broker (loragw.h), Befehle als
+// Downlink im Empfangsfenster des Geräts – nur innerhalb der eigenen Sendezeit (duty.h, EU868). Zustand der
+// Geräte (Epoche, letzter Zähler, Abos) im Flash (NVS "sy_lgw"). Nur EIN Gateway je Geräteschlüssel.
+#include "loraradio.h"
+#include <Preferences.h>
+#include "loragw.h"
+#include "mqtt.h"
+
+#ifndef SY_LORA_GW_N
+#error "Sketchyard lora_gateway: device list missing (SY_LORA_GW_N)"
+#endif
+#ifndef SY_LORA_GW_OFFLINE_S
+#define SY_LORA_GW_OFFLINE_S 1800  // 3 Diagnose-Intervalle des Geräts ohne Uplink → offline
+#endif
+#ifndef SY_LORA_GW_REPLY_MS
+#define SY_LORA_GW_REPLY_MS 200  // Abstand nach dem Uplink: Gerät schaltet erst auf Empfang
+#endif
+#ifndef SY_LORA_GW_RCAP
+#define SY_LORA_GW_RCAP 4096  // größte zusammengesetzte Nachricht je Gerät (HA-Discovery)
+#endif
+
+namespace sy {
+
+extern volatile uint32_t loraIrqMs;  // sy_lora_isr.cpp: Zeitpunkt des letzten Interrupts
+
+class LoraGateway : public lora::GwIo {
+public:
+  using Core = lora::Gateway<(SY_LORA_GW_N > 0 ? SY_LORA_GW_N : 1), SY_LORA_GW_RCAP>;
+
+  /** Funk einrichten, Zustand laden. Fehlertext (Englisch, Log) oder nullptr. Schlüssel nie im Log. */
+  const char* begin(Mqtt& m, const lora::GwDevice* devs, size_t n, const char* gw, const char* gwHaId, const char* prefix, bool de) {
+    m_ = &m;
+    core_.begin(devs, n, gw, gwHaId, prefix, this, de);
+    for (size_t i = 0; i < core_.count(); i++)
+      if (!core_.keyOk(i)) {
+        snprintf(err_, sizeof err_, "key of %s must be 32 hex digits", core_.name(i));
+        return err_;
+      }
+    band_ = eu868Band(SY_LORA_FREQ_HZ, SY_LORA_BW_HZ);
+    if (!band_) return "channel not inside an EU868 sub-band - radio off";
+#ifdef SY_LORA_DUTY_PERMILLE
+    duty_.setLimit(SY_LORA_DUTY_PERMILLE < band_->dutyPermille ? SY_LORA_DUTY_PERMILLE : band_->dutyPermille);
+#else
+    duty_.setLimit(band_->dutyPermille);
+#endif
+    duty_.load(loraDuty, millis());
+    if (!prefs_.begin("sy_lgw", false)) return "state storage (NVS) not available - radio off";
+    for (size_t i = 0; i < core_.count(); i++) load(i);
+    dbm_ = loraDbm(band_);
+    int16_t st = loraRadioBegin(radio_, spi_, dbm_);
+    if (st != RADIOLIB_ERR_NONE) {
+      snprintf(err_, sizeof err_, "radio SX1262 not ready (RadioLib %d)", st);
+      return err_;
+    }
+    loraIrq = false;
+    if (radio_.startReceive() != RADIOLIB_ERR_NONE) return "radio does not receive";
+    ok_ = true;
+    return nullptr;
+  }
+  void silence() {
+    if (ok_) radio_.sleep();
+    ok_ = false;
+  }
+  bool radioOk() const { return ok_; }
+  int8_t powerDbm() const { return dbm_; }
+  const Eu868Band* band() const { return band_; }
+  Core& core() { return core_; }
+
+  /** Nach jedem Verbinden mit dem Broker. */
+  void connected() { core_.connected(); }
+  /** Nachricht vom Broker: true = Befehl für ein Funkgerät (vorgemerkt). */
+  bool message(const char* topic, const char* payload) { return core_.message(topic, payload); }
+
+  /** In jedem Durchlauf. Blockiert nicht. */
+  void loop() {
+    if (!ok_) return;
+    uint32_t now = millis();
+    switch (st_) {
+      case Rx:
+        if (!loraIrq) break;
+        loraIrq = false;
+        {
+          uint32_t at = loraIrqMs;
+          size_t len = radio_.getPacketLength();
+          int16_t rs = radio_.readData(rx_, len <= lora::MAX_FRAME ? len : 0);
+          float rssi = radio_.getRSSI(), snr = radio_.getSNR();
+          if (rs == RADIOLIB_ERR_NONE && len && len <= lora::MAX_FRAME) {
+            frames_++;
+            Core::Rx r = core_.receive(rx_, len, (int16_t)rssi, snr, now);
+            if (r >= 0) planReply(at);
+          } else
+            crcErr_++;
+        }
+        if (st_ == Rx) radio_.startReceive();
+        break;
+      case Wait:
+        if (now - rxAt_ < SY_LORA_GW_REPLY_MS) break;
+        if (now - rxAt_ + txAir_ + 100 > SY_LORA_RX_MS) {  // Schleife war zu langsam: Fenster des Geräts zu
+          late_++;
+          st_ = Rx;
+          radio_.startReceive();
+          break;
+        }
+        loraIrq = false;
+        duty_.add(txAir_, now);  // vor dem Senden verbuchen
+        duty_.save(loraDuty);
+        if (radio_.startTransmit(frame_, txLen_) != RADIOLIB_ERR_NONE) {
+          txErr_++;
+          st_ = Rx;
+          radio_.startReceive();
+          break;
+        }
+        txAt_ = now, st_ = Tx;
+        break;
+      case Tx:
+        if (loraIrq || now - txAt_ > txAir_ * 2 + 500) {
+          if (!loraIrq) txTimeout_++;
+          loraIrq = false;
+          radio_.finishTransmit();
+          radio_.startReceive();
+          st_ = Rx;
+        }
+        break;
+    }
+    core_.loop(now, SY_LORA_GW_OFFLINE_S * 1000UL);
+  }
+
+  // ---------- Diagnose ----------
+  uint16_t airtimePermille() { return duty_.usedPermilleOfBudget(millis()); }
+  uint32_t frames() const { return frames_; }
+  uint32_t foreign() const { return core_.foreign(); }
+  uint32_t crcErrors() const { return crcErr_; }
+  /** Antworten, die nicht gingen: Sendezeit aufgebraucht / Fenster des Geräts zu kurz / zu spät. */
+  uint32_t blocked() const { return blocked_; }
+  uint32_t tooLong() const { return tooLong_; }
+  uint32_t late() const { return late_; }
+  uint32_t saveErrors() const { return core_.saveErrors(); }
+
+  // ---------- GwIo ----------
+  bool publish(const char* topic, const uint8_t* p, size_t len, bool retain) override {
+    if (!m_->beginPublish(topic, len, retain)) return false;
+    size_t w = m_->client()->write(p, len);
+    m_->endPublish();
+    return w == len;
+  }
+  bool subscribe(const char* topic) override { return m_->subscribe(topic); }
+  bool saveGuard(uint32_t dev, const lora::UpGuard::State& s) override { return prefs_.putBytes(key('g', dev), &s, sizeof s) == sizeof s; }
+  bool saveCounter(uint32_t dev, uint32_t epoch, uint32_t ctr) override {
+    uint32_t v[2] = {epoch, ctr};
+    return prefs_.putBytes(key('c', dev), v, sizeof v) == sizeof v;
+  }
+  bool saveSubs(uint32_t dev, const char* buf, size_t len) override {
+    if (!len) return prefs_.remove(key('s', dev)) || !prefs_.isKey(key('s', dev));
+    return prefs_.putBytes(key('s', dev), buf, len) == len;
+  }
+
+private:
+  enum State : uint8_t { Rx, Wait, Tx };
+  SPIClass spi_{HSPI};
+  SX1262 radio_{new Module(SY_LORA_NSS, SY_LORA_DIO1, SY_LORA_RST, SY_LORA_BUSY, spi_)};
+  Preferences prefs_;
+  Mqtt* m_ = nullptr;
+  Core core_;
+  DutyCycle duty_{0};
+  const Eu868Band* band_ = nullptr;
+  bool ok_ = false;
+  int8_t dbm_ = 0;
+  State st_ = Rx;
+  uint32_t rxAt_ = 0, txAt_ = 0, txAir_ = 0;
+  size_t txLen_ = 0;
+  uint32_t frames_ = 0, crcErr_ = 0, blocked_ = 0, tooLong_ = 0, late_ = 0, txErr_ = 0, txTimeout_ = 0;
+  uint8_t rx_[lora::MAX_FRAME], frame_[lora::MAX_FRAME];
+  char err_[64];
+  char key_[12];
+
+  const char* key(char c, uint32_t dev) {
+    snprintf(key_, sizeof key_, "%c%08lx", c, (unsigned long)dev);
+    return key_;
+  }
+  void load(size_t i) {
+    uint32_t id = core_.id(i);
+    lora::UpGuard::State g;
+    bool hasG = prefs_.getBytes(key('g', id), &g, sizeof g) == sizeof g;
+    uint32_t c[2] = {0, 0};
+    prefs_.getBytes(key('c', id), c, sizeof c);
+    static char subs[Core::SUBS];
+    size_t sl = prefs_.isKey(key('s', id)) ? prefs_.getBytes(key('s', id), subs, sizeof subs) : 0;
+    core_.restore(i, hasG ? &g : nullptr, c[0], c[1], subs, sl);
+  }
+  /** Antwort im Fenster des Geräts einplanen – oder auslassen (Sendezeit, Fenster zu kurz). */
+  void planReply(uint32_t rxAt) {
+    uint32_t now = millis();
+    size_t fl = core_.stageReply();
+    if (!fl) return;  // nichts wartet
+    uint32_t air = loraAirMs(radio_, fl);
+    if (SY_LORA_GW_REPLY_MS + air + 100 > SY_LORA_RX_MS) {  // passt nie ins Fenster (SF zu hoch / zu lang)
+      tooLong_++;
+      core_.skipReply();
+      return;
+    }
+    if (!duty_.allowed(air, now)) {
+      blocked_++;
+      core_.skipReply();
+      return;
+    }
+    txLen_ = core_.sealReply(frame_);  // gleich versiegeln: Befehle, die in der Wartezeit kommen, gehen später
+    if (!txLen_) return;
+    txAir_ = air, rxAt_ = rxAt, st_ = Wait;
+    radio_.standby();
+  }
+};
+
+}  // namespace sy

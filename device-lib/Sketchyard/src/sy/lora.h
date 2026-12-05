@@ -7,13 +7,10 @@
 // höchstens die des Teilbands. Nach jedem Senden 1,5 s Empfangsfenster für Befehle (Downlink).
 // Verschlüsselt und signiert (AES-128-CCM, lorawire.h); Zähler im Flash reserviert (alle 64 Pakete ein Schreiben).
 // Nur ESP32 (Preferences für die Zähler). Protokoll: docs/lora-protocol.md.
-#include <Arduino.h>
-#include <SPI.h>
-#include <RadioLib.h>
+#include "loraradio.h"
 #include <Preferences.h>
 #include <bootloader_random.h>
 #include <esp_random.h>
-#include "duty.h"
 #include "loracore.h"
 #include "version.h"
 
@@ -21,37 +18,6 @@
 #define FW_VERSION "0.0.0"
 #endif
 
-#if !defined(ESP32)
-#error "Sketchyard lora: only ESP32 boards in this version"
-#endif
-
-#ifndef SY_LORA_FREQ_HZ
-#define SY_LORA_FREQ_HZ 869525000UL
-#endif
-#ifndef SY_LORA_BW_HZ
-#define SY_LORA_BW_HZ 125000UL
-#endif
-#ifndef SY_LORA_SF
-#define SY_LORA_SF 7
-#endif
-#ifndef SY_LORA_CR
-#define SY_LORA_CR 6  // 4/6
-#endif
-#ifndef SY_LORA_SYNC
-#define SY_LORA_SYNC 0x12  // privat (SX126x: 0x1424)
-#endif
-#ifndef SY_LORA_TCXO_MV
-#define SY_LORA_TCXO_MV 1800  // 0 = Quarz ohne TCXO
-#endif
-#ifndef SY_LORA_DBM
-#define SY_LORA_DBM 22
-#endif
-#ifndef SY_LORA_PREAMBLE
-#define SY_LORA_PREAMBLE 8
-#endif
-#ifndef SY_LORA_RX_MS
-#define SY_LORA_RX_MS 1500  // Empfangsfenster nach jedem Senden
-#endif
 #ifndef SY_LORA_BATCH_MS
 #define SY_LORA_BATCH_MS 2000  // so lange auf weitere Nachrichten warten (ein Rahmen statt vieler)
 #endif
@@ -61,34 +27,7 @@
 #ifndef SY_LORA_KEY
 #error "Sketchyard lora: SY_LORA_KEY missing – key per device as !secret (32 hex digits) in the block lora"
 #endif
-// Pins: Standard = Heltec Wireless Tracker / WiFi LoRa 32 V3 (ESP32-S3 + SX1262)
-#ifndef SY_LORA_NSS
-#define SY_LORA_NSS 8
-#endif
-#ifndef SY_LORA_SCK
-#define SY_LORA_SCK 9
-#endif
-#ifndef SY_LORA_MOSI
-#define SY_LORA_MOSI 10
-#endif
-#ifndef SY_LORA_MISO
-#define SY_LORA_MISO 11
-#endif
-#ifndef SY_LORA_RST
-#define SY_LORA_RST 12
-#endif
-#ifndef SY_LORA_BUSY
-#define SY_LORA_BUSY 13
-#endif
-#ifndef SY_LORA_DIO1
-#define SY_LORA_DIO1 14
-#endif
-
 namespace sy {
-
-extern volatile bool loraIrq;  // sy_lora_isr.cpp
-void loraIsr();
-extern DutySnap loraDuty;  // sy_lora_isr.cpp, RTC-Speicher
 
 class LoraLink : public Print {
 public:
@@ -110,45 +49,12 @@ public:
 #endif
     // Sendezeit der letzten Stunde über den Neustart (RTC): eine Absturz-Schleife bleibt im Budget
     duty_.load(loraDuty, millis());
-    int8_t dbm = SY_LORA_DBM < band_->maxDbm ? SY_LORA_DBM : band_->maxDbm;
-    if (dbm > 22) dbm = 22;  // SX1262
-    dbm_ = dbm;
-    spi_.begin(SY_LORA_SCK, SY_LORA_MISO, SY_LORA_MOSI, SY_LORA_NSS);
-#if SY_LORA_TCXO_MV == 0
-    radio_.tcxoVoltage = RadioLibTCXOVoltage_t::VoltageNone;
-#elif SY_LORA_TCXO_MV == 1600
-    radio_.tcxoVoltage = RadioLibTCXOVoltage_t::Voltage1V6;
-#elif SY_LORA_TCXO_MV == 1700
-    radio_.tcxoVoltage = RadioLibTCXOVoltage_t::Voltage1V7;
-#elif SY_LORA_TCXO_MV == 1800
-    radio_.tcxoVoltage = RadioLibTCXOVoltage_t::Voltage1V8;
-#elif SY_LORA_TCXO_MV == 2200
-    radio_.tcxoVoltage = RadioLibTCXOVoltage_t::Voltage2V2;
-#elif SY_LORA_TCXO_MV == 2400
-    radio_.tcxoVoltage = RadioLibTCXOVoltage_t::Voltage2V4;
-#elif SY_LORA_TCXO_MV == 2700
-    radio_.tcxoVoltage = RadioLibTCXOVoltage_t::Voltage2V7;
-#elif SY_LORA_TCXO_MV == 3000
-    radio_.tcxoVoltage = RadioLibTCXOVoltage_t::Voltage3V0;
-#elif SY_LORA_TCXO_MV == 3300
-    radio_.tcxoVoltage = RadioLibTCXOVoltage_t::Voltage3V3;
-#else
-#error "Sketchyard lora: SY_LORA_TCXO_MV 0, 1600, 1700, 1800, 2200, 2400, 2700, 3000 or 3300"
-#endif
-    ConfigLoRa_t c;
-    c.frequency = SY_LORA_FREQ_HZ;
-    c.bandwidth = SY_LORA_BW_HZ;
-    c.spreadingFactor = SY_LORA_SF;
-    c.codingRate = SY_LORA_CR;
-    c.syncWord = SY_LORA_SYNC;
-    c.power = dbm_;
-    c.preambleLength = SY_LORA_PREAMBLE;
-    int16_t st = radio_.begin(c);
+    dbm_ = loraDbm(band_);
+    int16_t st = loraRadioBegin(radio_, spi_, dbm_);
     if (st != RADIOLIB_ERR_NONE) {
       snprintf(err_, sizeof err_, "radio SX1262 not ready (RadioLib %d)", st);
       return err_;
     }
-    radio_.setDio1Action(&loraIsr);
     radio_.standby();
     // Zähler: Epoche + Reservierung aus dem Flash (nach Neustart dort weiter), letzter angenommener Downlink.
     // Fehlt die Epoche (neues Gerät, Flash gelöscht), gibt es eine neue zufällige – damit wiederholt sich
@@ -318,7 +224,7 @@ private:
   uint32_t blocked_ = 0, txErr_ = 0, saveErr_ = 0, txTimeout_ = 0;
   uint8_t frame_[lora::MAX_FRAME], rx_[lora::MAX_FRAME];
   char err_[48];
-  uint32_t airMs(size_t len) { return (uint32_t)((radio_.getTimeOnAir(len) + 999) / 1000); }
+  uint32_t airMs(size_t len) { return loraAirMs(radio_, len); }
   static bool saveUp(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("up", v) == sizeof(uint32_t); }
   static bool saveDown(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("dn", v) == sizeof(uint32_t); }
   /** Zufällige Epoche ≠ 0: Hardware-Zufall des ESP32 (Rauschquelle eingeschaltet, Funk ist aus) gemischt

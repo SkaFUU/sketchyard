@@ -4,7 +4,7 @@ Funk statt WLAN: Das Gerät schickt seine Home-Assistant-Entitäten verschlüsse
 
 Geräte-Panel → Reiter **Bausteine** → *LoRa* (ab Geräte-Bibliothek 0.9.0). Nur ESP32-Boards mit SX1262 (z. B. Heltec Wireless Tracker). Braucht den Baustein *ha*; ersetzt den Baustein *network* (beide zusammen gehen in dieser Version nicht). *status* und *logs* gehen nicht über Funk – zu viel Sendezeit.
 
-<div class="callout"><p>Das Sketchyard-Gateway (Baustein <code>lora_gateway</code>) kommt mit der nächsten Version. Bis dahin sendet das Gerät, aber nichts gibt die Werte an Home Assistant weiter.</p></div>
+Die Werte bringt ein zweites Board mit dem Baustein [lora_gateway](block-lora_gateway.html) zum Broker – ohne Gateway sendet das Gerät ins Leere.
 
 ## Einstellungen
 

@@ -4,7 +4,7 @@ Radio instead of WiFi: the device sends its Home Assistant entities encrypted ov
 
 Device panel → tab **Blocks** → *LoRa* (device library 0.9.0 or newer). ESP32 boards with SX1262 only (e.g. Heltec Wireless Tracker). Needs the block *ha*; replaces the block *network* (both together are not possible in this version). *status* and *logs* do not go over the radio – too much airtime.
 
-<div class="callout"><p>The Sketchyard gateway (block <code>lora_gateway</code>) comes with the next version. Until then the device sends, but nothing passes the values on to Home Assistant.</p></div>
+A second board with the block [lora_gateway](block-lora_gateway.html) brings the values to the broker – without a gateway the device sends into the void.
 
 ## Settings
 

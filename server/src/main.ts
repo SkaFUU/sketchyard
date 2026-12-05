@@ -21,7 +21,7 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks, loraDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks, loraDefines, loraGatewayDefines } from './blocks.js';
 import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
@@ -391,10 +391,25 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
  * kommt der Vorschlag fürs Board dazu. WLAN-Zugang nur als { secret: name }.
  */
 type SecretRef = { secret: string } | null | undefined;
-type LoraBody = { key?: SecretRef; frequency?: number | string; bandwidth?: number | string; spreading_factor?: number | string; coding_rate?: string; sync_word?: number | string; tcxo?: number | string; power?: number | string };
+type RadioBody = { frequency?: number | string; bandwidth?: number | string; spreading_factor?: number | string; coding_rate?: string; sync_word?: number | string; tcxo?: number | string; power?: number | string };
+type LoraBody = RadioBody & { key?: SecretRef };
+type LoraGwBody = RadioBody & { devices?: { name?: string; key?: SecretRef }[] };
+/** Funkwerte aus dem Formular (leer = Standard der Bibliothek). */
+function radioForm(r: RadioBody, block: string) {
+  const o: Omit<NonNullable<store.Blocks['lora']>, 'key'> = {};
+  for (const k of ['frequency', 'bandwidth', 'spreading_factor', 'sync_word', 'tcxo', 'power'] as const) {
+    const v = r[k];
+    if (v === undefined || v === null || String(v).trim() === '') continue;
+    const x = Number(String(v).trim().replace(',', '.'));
+    if (!Number.isFinite(x)) throw new UserError(tr('{block}: {k} must be a number', { block, k }));
+    o[k] = x;
+  }
+  if (r.coding_rate) o.coding_rate = String(r.coding_rate);
+  return o;
+}
 app.put<{
   Params: { name: string };
-  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; lora?: LoraBody | null };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; lora?: LoraBody | null; lora_gateway?: LoraGwBody | null };
 }>('/api/devices/:name/blocks', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const b = req.body;
@@ -477,22 +492,26 @@ app.put<{
     if (b.lora) {
       const key = ref(b.lora.key as SecretRef, tr('LoRa key'));
       if (!key) throw new UserError(tr('Block lora: choose the key (secret with 32 hex digits, one per device)'));
-      const o: NonNullable<store.Blocks['lora']> = { key };
-      for (const k of ['frequency', 'bandwidth', 'spreading_factor', 'sync_word', 'tcxo', 'power'] as const) {
-        const v = b.lora[k];
-        if (v === undefined || v === null || String(v).trim() === '') continue;
-        const x = Number(String(v).trim().replace(',', '.'));
-        if (!Number.isFinite(x)) throw new UserError(tr('Block lora: {k} must be a number', { k }));
-        o[k] = x;
-      }
-      if (b.lora.coding_rate) o.coding_rate = String(b.lora.coding_rate);
-      if (cur.lora?.pins) o.pins = cur.lora.pins;
-      next.lora = o;
+      next.lora = { key, ...radioForm(b.lora, tr('Block lora')), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };
     } else next.lora = cur.lora;
     if (next.network) throw new UserError(tr('Block lora replaces the block network – switch network off'));
-    // gleiche Prüfung wie beim Bauen: Band, Leistung, Schlüssel (Format), Bibliotheksversion
-    await loraDefines({ ...def, sketchyard: next });
   }
+  // Baustein lora_gateway: aus dem Formular (null = aus), sonst bisheriger Wert. Pins bleiben (nur in der YAML).
+  const gw = b.lora_gateway === undefined ? cur.lora_gateway : b.lora_gateway;
+  if (gw) {
+    if (b.lora_gateway) {
+      const devices = (b.lora_gateway.devices ?? []).map((d) => {
+        const name = String(d?.name ?? '').trim();
+        if (!name) throw new UserError(tr('Block lora_gateway: each radio device needs a name'));
+        const key = ref(d.key as SecretRef, tr('LoRa key'));
+        return key ? { name, key } : { name };
+      });
+      next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), devices };
+    } else next.lora_gateway = cur.lora_gateway;
+  }
+  // gleiche Prüfung wie beim Bauen: Band, Leistung, Schlüssel (Format), Bibliotheksversion, Geräteliste
+  if (next.lora) await loraDefines({ ...def, sketchyard: next });
+  if (next.lora_gateway) await loraGatewayDefines({ ...def, sketchyard: next });
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();
   return { ok: true };

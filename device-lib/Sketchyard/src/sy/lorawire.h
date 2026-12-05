@@ -134,6 +134,28 @@ public:
   bool seen() const { return seen_; }
   uint8_t knownOld() const { return nOld_; }
 
+  /** Zustand zum dauerhaften Speichern (Gateway, NVS-Blob). */
+  struct State {
+    uint32_t epoch, last;
+    uint32_t old[KNOWN];
+    uint8_t nOld, seen;
+  };
+  State state() const {
+    State s{};
+    s.epoch = epoch_, s.last = last_, s.nOld = nOld_, s.seen = seen_ ? 1 : 0;
+    memcpy(s.old, old_, sizeof old_);
+    return s;
+  }
+  void restore(const State& s) {
+    epoch_ = s.epoch, last_ = s.last, seen_ = s.seen != 0;
+    nOld_ = s.nOld > KNOWN ? KNOWN : s.nOld;
+    memcpy(old_, s.old, sizeof old_);
+  }
+  /** Zähler nach dem Laden anheben (getrennt gespeicherter letzter Zähler der aktuellen Epoche). */
+  void raise(uint32_t ctr) {
+    if (seen_ && ctr > last_) last_ = ctr;
+  }
+
 private:
   uint32_t epoch_ = 0, last_ = 0;
   uint32_t old_[KNOWN] = {};

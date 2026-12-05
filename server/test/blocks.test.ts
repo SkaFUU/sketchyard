@@ -9,7 +9,7 @@ import path from 'node:path';
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-blocks-'));
 process.env.SKETCHYARD_DATA = data;
 after(() => fs.rmSync(data, { recursive: true, force: true }));
-fs.writeFileSync(path.join(data, 'secrets.yaml'), 'wifi_ssid: "MeinNetz"\nwifi_password: "WlanGeheim1"\nmqtt_geraete: "MqttGeheim1"\nap_password: "SetupGeheim1"\nap_kurz: "kurz"\nlora_test: "00112233445566778899aabbccddeeff"\nlora_kurz: "0011"\n');
+fs.writeFileSync(path.join(data, 'secrets.yaml'), 'wifi_ssid: "MeinNetz"\nwifi_password: "WlanGeheim1"\nmqtt_geraete: "MqttGeheim1"\nap_password: "SetupGeheim1"\nap_kurz: "kurz"\nlora_test: "00112233445566778899aabbccddeeff"\nlora_test2: "ffeeddccbbaa99887766554433221100"\nlora_kurz: "0011"\n');
 
 const store = await import('../src/store.js');
 const blocks = await import('../src/blocks.js');
@@ -196,6 +196,50 @@ test('Baustein lora: EU868-Teilband, Leistung, Schlüssel nur als Secret, kein N
   // Bibliothek ohne LoRa: klare Meldung statt eines fremden Build-Fehlers
   await assert.rejects(blocks.blockDefines(lo({ key }, { version: '0.8.3' })), /Geräte-Bibliothek 0\.9\.0 oder neuer \(dieses Gerät: 0\.8\.3\)/);
   await assert.rejects(blocks.blockDefines(lo({ key }, { time: true })), /time/);
+});
+
+test('Baustein lora_gateway: Geräteliste mit Schlüssel und HA-Kennung, gleiche Funkwerte, Prüfungen', async () => {
+  const tr = 'esp32:esp32:heltec_wireless_tracker';
+  await store.saveSettings({ indexUrls: [], deviceMqtt: { host: '10.0.0.5' } });
+  const wifi = { type: 'wifi' as const, ssid: new store.Secret('wifi_ssid'), password: new store.Secret('wifi_password') };
+  // Funkgerät in der App: Schlüssel und HA-Kennung kommen aus seiner Gerätedatei
+  await store.createDevice(dev(tr, { name: 'Funk-Garten', sketchyard: { ha: { device_id: 'alt_garten' }, lora: { key: new store.Secret('lora_test') } } }));
+  const gw = (g: unknown, extra: Record<string, unknown> = {}) => dev(tr, { name: 'Gateway-Dach', sketchyard: { network: wifi, ha: true, lora_gateway: g, ...extra } as never });
+  const v = await blocks.blockDefines(gw({ devices: [{ name: 'Funk-Garten' }, { name: 'Fremd-Teich', key: new store.Secret('lora_test2') }] }));
+  assert.equal(v.SY_LORA_GW, 1);
+  assert.equal(v.SY_LORA_GW_N, 2);
+  assert.equal(v.SY_NETWORK, 1);
+  assert.equal(v.SY_MQTT_HOST, '10.0.0.5');
+  assert.equal(v.SY_LORA, undefined);
+  assert.equal(v.SY_LORA_FREQ_HZ, 869525000);
+  assert.equal(v.SY_LORA_GW_NAME_0, 'funk_garten');
+  assert.equal(v.SY_LORA_GW_KEY_0, '00112233445566778899aabbccddeeff');
+  assert.equal(v.SY_LORA_GW_HA_0, 'alt_garten');
+  assert.equal(v.SY_LORA_GW_NAME_1, 'fremd_teich');
+  assert.equal(v.SY_LORA_GW_HA_1, '');  // nicht in der App: Standard der Bibliothek
+  assert.match(configHeader(gw({ devices: [] }), v), /#define SY_LORA_GW_HA_1 ""/);
+  assert.equal((await blocks.blockDefines(gw({ devices: [] }))).SY_LORA_GW_N, 0);
+  // Prüfungen
+  await assert.rejects(blocks.blockDefines(gw({ devices: [{ name: 'Fremd-Teich' }] })), /Schlüssel fehlt/);
+  await assert.rejects(blocks.blockDefines(gw({ devices: [{ name: 'Fremd-Teich', key: 'ffeeddccbbaa99887766554433221100' }] })), /als !secret/);
+  await assert.rejects(blocks.blockDefines(gw({ devices: [{ name: 'Funk-Garten' }, { name: 'funk_garten', key: new store.Secret('lora_test2') }] })), /zweimal/);
+  await assert.rejects(blocks.blockDefines(gw({ devices: [{ name: 'Funk-Garten' }, { name: 'Teich', key: new store.Secret('lora_test') }] })), /eigenen/);
+  await assert.rejects(blocks.blockDefines(gw({ devices: [{ name: 'Gateway-Dach', key: new store.Secret('lora_test2') }] })), /eigenen Geräteliste/);
+  await assert.rejects(blocks.blockDefines(gw({ spreading_factor: 9, devices: [{ name: 'Funk-Garten' }] })), /gleich sein/);
+  await assert.rejects(blocks.blockDefines(gw({ frequency: 915, devices: [] })), /EU868-Teilband/);
+  await assert.rejects(blocks.blockDefines(gw({ devices: Array.from({ length: 17 }, (_, i) => ({ name: `d${i}`, key: new store.Secret('lora_test') })) })), /höchstens 16/);
+  await assert.rejects(blocks.blockDefines(gw({ devices: [] }, { network: undefined })), /Baustein network/);
+  await assert.rejects(blocks.blockDefines(gw({ devices: [] }, { ha: false })), /Baustein ha/);
+  await assert.rejects(blocks.blockDefines(gw({ devices: [] }, { lora: { key: new store.Secret('lora_test2') } })), /nicht beides|network entfernen/);
+  await assert.rejects(blocks.blockDefines(gw({ devices: [] }, { version: '0.8.3' })), /0\.9\.0 oder neuer/);
+  await assert.rejects(blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: wifi, ha: true, lora_gateway: { devices: [] } } as never })), /nur ESP32/);
+  // Gerät ohne Baustein lora in der Liste
+  await store.createDevice(dev(tr, { name: 'Ohne-Funk' }));
+  await assert.rejects(blocks.blockDefines(gw({ devices: [{ name: 'Ohne-Funk', key: new store.Secret('lora_test2') }] })), /keinen Baustein lora/);
+  assert.throws(() => store.validateDevice(gw({ devices: [{}] })), /name:/);
+  assert.throws(() => store.validateDevice(gw([])), /devices:/);
+  await store.deleteDevice('Funk-Garten');
+  await store.deleteDevice('Ohne-Funk');
 });
 
 test('EU868: 863–865 MHz 0,1 %, 865–868 MHz 1 %; Tabelle in sy/duty.h gleich wie im Server', () => {

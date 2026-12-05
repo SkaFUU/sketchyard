@@ -6,11 +6,16 @@
 // eine Absturz-Schleife die erlaubte Sendezeit nicht überschreitet).
 #if defined(ESP32)
 #include <Arduino.h>
+#include <esp_timer.h>
 #include "sy/duty.h"
 
 namespace sy {
 volatile bool loraIrq = false;
-void IRAM_ATTR loraIsr() { loraIrq = true; }
+volatile uint32_t loraIrqMs = 0;  // Gateway: Antwort im Fenster des Geräts zeitlich ab dem Empfang
+void IRAM_ATTR loraIsr() {
+  loraIrqMs = (uint32_t)(esp_timer_get_time() / 1000);  // = millis(), aber IRAM-sicher
+  loraIrq = true;
+}
 RTC_NOINIT_ATTR DutySnap loraDuty;
 }  // namespace sy
 #endif

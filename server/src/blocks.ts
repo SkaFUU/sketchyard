@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { P } from './config.js';
-import { getSettings, loadSecrets, Secret, type Blocks, type DeviceDef } from './store.js';
+import { getSettings, listDevices, loadSecrets, Secret, type Blocks, type DeviceDef } from './store.js';
 import { compareVersions, ensureDir, exists, UserError } from './util.js';
 import { deviceLang, tr } from './i18n.js';
 import { posixTz } from './tz.js';
@@ -30,7 +30,7 @@ export async function bundledVersion(): Promise<string> {
   return bundled;
 }
 
-export const hasBlocks = (def: DeviceDef) => !!def.sketchyard && !!(def.sketchyard.network || def.sketchyard.ota || def.sketchyard.status || def.sketchyard.logs || def.sketchyard.ha || def.sketchyard.time || def.sketchyard.lora);
+export const hasBlocks = (def: DeviceDef) => !!def.sketchyard && !!(def.sketchyard.network || def.sketchyard.ota || def.sketchyard.status || def.sketchyard.logs || def.sketchyard.ha || def.sketchyard.time || def.sketchyard.lora || def.sketchyard.lora_gateway);
 
 /** Funk-Bibliothek des Bausteins lora (MIT, THIRD_PARTY.md) – feste Version. */
 export const LORA_LIB = 'RadioLib@8.0.0';
@@ -225,6 +225,7 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
       out.SY_MQTT_PASSWORD = String(secrets[m.passwordSecret]);
     }
   }
+  if (b.lora_gateway) Object.assign(out, await loraGatewayDefines(def));
   return out;
 }
 
@@ -244,11 +245,22 @@ export async function loraDefines(def: DeviceDef): Promise<Record<string, unknow
   if (b.status || b.logs) throw bad(tr('status and logs do not go over LoRa (airtime) – switch them off'));
   if (b.time) throw bad(tr('the block time needs the block network – switch time off'));
   if (!b.ha) throw bad(tr('needs the block ha (the values go to Home Assistant via the gateway)'));
-  if (!(lo.key instanceof Secret)) throw bad(tr('give the key as !secret (e.g. key: !secret lora_key_tracker), never as plain text in the device file'));
+  const key = await loraKey(lo.key, bad);
+  return { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, ...loraRadio(lo, bad) };
+}
+
+/** Schlüssel eines Funkgeräts aus secrets.yaml (32 Hex). Fehlertexte nennen nie den Wert. */
+async function loraKey(k: unknown, bad: (m: string) => UserError): Promise<string> {
+  if (!(k instanceof Secret)) throw bad(tr('give the key as !secret (e.g. key: !secret lora_key_tracker), never as plain text in the device file'));
   const secrets = await loadSecrets();
-  if (!(lo.key.name in secrets)) throw bad(tr('Secret “{name}” missing in secrets.yaml', { name: lo.key.name }));
-  const key = String(secrets[lo.key.name]);
+  if (!(k.name in secrets)) throw bad(tr('Secret “{name}” missing in secrets.yaml', { name: k.name }));
+  const key = String(secrets[k.name]);
   if (!/^[0-9a-fA-F]{32}$/.test(key)) throw bad(tr('the key must have exactly 32 hex digits (16 bytes), one key per device'));
+  return key;
+}
+
+/** Funkwerte (lora und lora_gateway gleich): nur innerhalb eines EU868-Teilbands. */
+function loraRadio(lo: Omit<NonNullable<Blocks['lora']>, 'key'>, bad: (m: string) => UserError): Record<string, unknown> {
   const num = (v: unknown, def: number) => (v === undefined || v === null ? def : Number(v));
   const mhz = num(lo.frequency, 869.525);
   const khz = num(lo.bandwidth, 125);
@@ -269,9 +281,7 @@ export async function loraDefines(def: DeviceDef): Promise<Record<string, unknow
   const dbm = num(lo.power, Math.min(22, band.maxDbm));
   if (!Number.isInteger(dbm) || dbm < -9 || dbm > 22) throw bad(tr('power in dBm -9 to 22 (SX1262)'));
   if (dbm > band.maxDbm) throw bad(tr('power {p} dBm is more than this sub-band allows ({max} dBm)', { p: dbm, max: band.maxDbm }));
-  const out: Record<string, unknown> = { SY_NETWORK: 0 };
-  out.SY_LORA = 1;
-  out.SY_LORA_KEY = key;
+  const out: Record<string, unknown> = {};
   out.SY_LORA_FREQ_HZ = fHz;
   out.SY_LORA_BW_HZ = bwHz;
   out.SY_LORA_SF = sf;
@@ -284,6 +294,62 @@ export async function loraDefines(def: DeviceDef): Promise<Record<string, unknow
     if (p === undefined || p === null) continue;
     if (!Number.isInteger(p) || p < 0 || p > 48) throw bad(tr('pins.{k}: GPIO number', { k }));
     out[`SY_LORA_${k.toUpperCase()}`] = p;
+  }
+  return out;
+}
+
+/** Höchstens so viele Funkgeräte je Gateway (Speicher: je Gerät ein Puffer für HA-Discovery). */
+export const LORA_GW_MAX = 16;
+const RADIO_SAME = ['SY_LORA_FREQ_HZ', 'SY_LORA_BW_HZ', 'SY_LORA_SF', 'SY_LORA_CR', 'SY_LORA_SYNC'];
+
+/**
+ * Baustein lora_gateway prüfen und die SY_LORA_*-Werte liefern. Je Funkgerät: Topic-Name, Schlüssel und
+ * HA-Kennung (aus der Gerätedatei in der App, sonst Standard). Fehlertexte nennen nie einen Schlüsselwert.
+ */
+export async function loraGatewayDefines(def: DeviceDef): Promise<Record<string, unknown>> {
+  const b = def.sketchyard!;
+  const g = b.lora_gateway!;
+  const bad = (msg: string) => new UserError(`${tr('Block lora_gateway')}: ${msg}`);
+  const ver = String(b.version ?? (await bundledVersion()));
+  if (compareVersions(ver, LORA_MIN_LIB) < 0) throw bad(tr('needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: LORA_MIN_LIB, cur: ver }));
+  if (!/^esp32:esp32:/.test(def.board.fqbn)) throw bad(tr('only ESP32 boards (SX1262 radio, e.g. Heltec Wireless Tracker)'));
+  if (b.lora) throw bad(tr('a device is either a LoRa device (block lora) or a gateway, not both'));
+  if (!b.network) throw bad(tr('needs the block network (the gateway brings the values to the broker)'));
+  if (!b.ha) throw bad(tr('needs the block ha (radio devices appear in Home Assistant through the gateway)'));
+  const devs = g.devices ?? [];
+  if (devs.length > LORA_GW_MAX) throw bad(tr('at most {n} radio devices per gateway', { n: LORA_GW_MAX }));
+  const radio = loraRadio(g, bad);
+  const all = await listDevices();
+  const out: Record<string, unknown> = { SY_LORA_GW: 1, SY_LORA_GW_N: devs.length, ...radio };
+  const ids = new Set<string>([objectId(def.name)]);
+  const keys = new Set<string>();
+  for (const [i, d] of devs.entries()) {
+    const id = objectId(String(d.name));
+    if (ids.has(id)) throw bad(id === objectId(def.name) ? tr('the gateway cannot be in its own device list') : tr('device “{name}” twice in the list', { name: String(d.name) }));
+    ids.add(id);
+    const app = all.find((e) => e.def && objectId(e.def.name) === id)?.def;
+    const lo = app?.sketchyard?.lora;
+    const dbad = (msg: string) => bad(`${d.name}: ${msg}`);
+    if (app && !lo) throw dbad(tr('this device has no block lora – switch it on there or remove the device from the list'));
+    const k = d.key ?? lo?.key;
+    if (k === undefined || k === null) throw dbad(tr('key missing (key: !secret …, the same as at the device)'));
+    const key = (await loraKey(k, dbad)).toLowerCase();
+    if (keys.has(key)) throw dbad(tr('the same key as another device – each device needs its own key'));
+    keys.add(key);
+    if (lo) {
+      // gleiche Funkwerte wie das Gerät, sonst hört das Gateway nichts
+      const r = (() => {
+        try {
+          return loraRadio(lo, dbad);
+        } catch {
+          return null;
+        }
+      })();
+      if (r && RADIO_SAME.some((x) => r[x] !== radio[x])) throw dbad(tr('frequency, bandwidth, spreading_factor, coding_rate and sync_word must be the same at the gateway and the device'));
+    }
+    out[`SY_LORA_GW_NAME_${i}`] = id;
+    out[`SY_LORA_GW_KEY_${i}`] = key;
+    out[`SY_LORA_GW_HA_${i}`] = app ? haDeviceId(app) : '';
   }
   return out;
 }

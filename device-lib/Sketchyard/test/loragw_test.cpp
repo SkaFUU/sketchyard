@@ -1,0 +1,335 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: MIT
+// Host-Test LoRa-Gateway ohne Funk (sy/loragw.h) mit echtem Gerät (sy/loracore.h): Weiterleiten 1:1,
+// via_device in der Discovery, Abo-Filter, Befehl im Downlink (Zähler = Uplink), Replay auch nach
+// Neustart des Gateways, neue Epoche, falscher Schlüssel, Paketverlust, offline, Speicherfehler.
+//   g++ -std=gnu++17 -Wall -Wextra -I../src loragw_test.cpp -o /tmp/loragw_test && /tmp/loragw_test
+#include <stdio.h>
+#include <map>
+#include <string>
+#include <vector>
+#include "sy/loracore.h"
+#include "sy/loragw.h"
+
+static int fails = 0, checks = 0;
+#define CHECK(c)                                            \
+  do {                                                      \
+    checks++;                                               \
+    if (!(c)) {                                             \
+      fails++;                                              \
+      printf("FEHLER %s:%d: %s\n", __FILE__, __LINE__, #c); \
+    }                                                       \
+  } while (0)
+
+namespace L = sy::lora;
+using Core = L::Core<4096>;
+using Gw = L::Gateway<4>;
+
+static const char* KEY_T = "000102030405060708090a0b0c0d0e0f";
+static const char* KEY_B = "f0e0d0c0b0a090807060504030201000";
+static uint8_t kT[16], kB[16];
+
+struct Pub {
+  std::string topic, payload;
+  bool retain;
+};
+struct Io : L::GwIo {
+  std::vector<Pub> pubs;
+  std::vector<std::string> subs;
+  std::map<uint32_t, L::UpGuard::State> guards;
+  std::map<uint32_t, std::pair<uint32_t, uint32_t>> ctrs;
+  std::map<uint32_t, std::string> subStore;
+  bool ok = true;
+  bool publish(const char* t, const uint8_t* p, size_t l, bool r) override {
+    pubs.push_back({t, std::string((const char*)p, l), r});
+    return true;
+  }
+  bool subscribe(const char* t) override {
+    subs.push_back(t);
+    return true;
+  }
+  bool saveGuard(uint32_t d, const L::UpGuard::State& s) override {
+    if (!ok) return false;
+    guards[d] = s;
+    return true;
+  }
+  bool saveCounter(uint32_t d, uint32_t e, uint32_t c) override {
+    if (!ok) return false;
+    ctrs[d] = {e, c};
+    return true;
+  }
+  bool saveSubs(uint32_t d, const char* b, size_t l) override {
+    if (!ok) return false;
+    subStore[d] = std::string(b, l);
+    return true;
+  }
+  const Pub* find(const std::string& t) const {
+    for (auto it = pubs.rbegin(); it != pubs.rend(); ++it)
+      if (it->topic == t) return &*it;
+    return nullptr;
+  }
+};
+
+static const L::GwDevice DEVS[] = {{"tracker", KEY_T, "sketchyard_tracker"}, {"boje", KEY_B, ""}};
+
+static bool saveTrue(uint32_t, void*) { return true; }
+struct Msg {
+  std::string topic, payload;
+};
+static std::vector<Msg> got;
+static void onMsg(const char* t, const char* p, void*) { got.push_back({t, p}); }
+
+static uint32_t now = 1000;
+/** Gerät: alles Wartende als Rahmen. */
+static size_t up(Core& c, uint8_t* f) {
+  if (!c.stage()) return 0;
+  return c.seal(f);
+}
+static void restoreAll(Gw& g, Io& io) {
+  for (size_t i = 0; i < g.count(); i++) {
+    uint32_t id = g.id(i);
+    auto gi = io.guards.find(id);
+    auto ci = io.ctrs.find(id);
+    auto si = io.subStore.find(id);
+    g.restore(i, gi == io.guards.end() ? nullptr : &gi->second, ci == io.ctrs.end() ? 0 : ci->second.first, ci == io.ctrs.end() ? 0 : ci->second.second,
+              si == io.subStore.end() ? nullptr : si->second.data(), si == io.subStore.end() ? 0 : si->second.size());
+  }
+}
+
+int main() {
+  L::hexKey(KEY_T, kT);
+  L::hexKey(KEY_B, kB);
+
+  // ---------- topicMatch ----------
+  CHECK(L::topicMatch("a/+/c/#", "a/b/c/d/e"));
+  CHECK(L::topicMatch("a/+/c/#", "a/b/c"));
+  CHECK(!L::topicMatch("a/+/c/#", "a/b/x/d"));
+  CHECK(L::topicMatch("a/b", "a/b"));
+  CHECK(!L::topicMatch("a/b", "a/bc"));
+  CHECK(!L::topicMatch("a/+", "a/b/c"));
+  CHECK(L::topicMatch("#", "x/y"));
+  CHECK(!L::topicMatch("#", "$SYS/x"));
+
+  Io io;
+  static Gw gw;
+  gw.begin(DEVS, 2, "gateway", "sketchyard_gateway", "homeassistant", &io, false);
+  CHECK(gw.count() == 2 && gw.keyOk(0) && gw.keyOk(1));
+  CHECK(!strcmp(gw.haId(1), "sketchyard_boje"));
+  gw.connected();  // Diagnose-Discovery je Gerät
+  const Pub* dz = io.find("homeassistant/sensor/sketchyard_tracker/lgw_rssi/config");
+  CHECK(dz && dz->retain && dz->payload.find("\"ids\":[\"sketchyard_tracker\"]") != std::string::npos);
+  CHECK(dz && dz->payload.find("\"avty_t\":\"sketchyard/gateway/dev/avail\"") != std::string::npos);
+  CHECK(io.find("homeassistant/sensor/sketchyard_boje/lgw_seen/config") != nullptr);
+  io.pubs.clear();
+
+  // ---------- Gerät verbindet: HELLO, Abos, Discovery (Fragmente), Werte ----------
+  static Core dev;
+  dev.begin("tracker", "homeassistant", kT);
+  dev.setCounters(0xABCD0001u, 1, 0, saveTrue, saveTrue, nullptr);
+  dev.hello("0.9.0", "1.2.3", now);
+  dev.subscribe("sketchyard/tracker/dev/cmd", now);
+  dev.subscribe("sketchyard/tracker/ha/+/c/#", now);
+  dev.subscribe("homeassistant/status", now);
+  dev.subscribe("sketchyard/tracker/ha/+/s/#", now);
+  std::string disc = "{\"name\":\"Speed\",\"uniq_id\":\"tracker_speed\",\"stat_t\":\"sketchyard/tracker/ha/speed/state\",\"device\":{\"identifiers\":[\"sketchyard_tracker\"],\"name\":\"Tracker\"";
+  while (disc.size() < 700) disc += ",\"x\":\"0123456789\"";
+  disc += "}}";
+  dev.publish("homeassistant/sensor/tracker/speed/config", (const uint8_t*)disc.data(), disc.size(), true, now);
+  dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"12.5", 4, false, now);
+  dev.publish("sketchyard/tracker/dev/avail", (const uint8_t*)"online", 6, true, now);
+  uint8_t f[L::MAX_FRAME], dn[L::MAX_FRAME];
+  std::vector<std::vector<uint8_t>> sent;
+  int frames = 0, first = 1;
+  while (size_t n = up(dev, f)) {
+    sent.emplace_back(f, f + n);
+    Gw::Rx r = gw.receive(f, n, -80, 7.5f, now);
+    CHECK(r == (first ? Gw::RX_NEW_EPOCH : Gw::RX_OK));
+    first = 0;
+    frames++;
+  }
+  CHECK(frames >= 4);
+  const Pub* cfg = io.find("homeassistant/sensor/tracker/speed/config");
+  CHECK(cfg && cfg->retain);
+  CHECK(cfg && cfg->payload.find("\"device\":{\"via_device\":\"sketchyard_gateway\",\"identifiers\":[\"sketchyard_tracker\"]") != std::string::npos);
+  CHECK(cfg && cfg->payload.size() == disc.size() + strlen("\"via_device\":\"sketchyard_gateway\","));
+  const Pub* st = io.find("sketchyard/tracker/ha/speed/state");
+  CHECK(st && st->payload == "12.5" && !st->retain);
+  const Pub* av = io.find("sketchyard/tracker/dev/avail");
+  CHECK(av && av->payload == "online" && av->retain);
+  CHECK(gw.online(0));
+  // Abos: Befehle und cmd ja, HA-Status und Wiederherstellen nein
+  size_t sl;
+  const char* s = gw.subs(0, sl);
+  std::string subs(s, sl);
+  CHECK(subs.find("sketchyard/tracker/dev/cmd") != std::string::npos);
+  CHECK(subs.find("sketchyard/tracker/ha/+/c/#") != std::string::npos);
+  CHECK(subs.find("homeassistant/status") == std::string::npos);
+  CHECK(subs.find("/s/#") == std::string::npos);
+  CHECK(io.subs.size() == 2);
+  CHECK(io.subStore.count(gw.id(0)) && io.subStore[gw.id(0)] == subs);
+  const Pub* stat = io.find("sketchyard/gateway/lora/tracker");
+  CHECK(stat && stat->payload.find("\"rssi\":-80") != std::string::npos && stat->payload.find("\"loss\":0.0") != std::string::npos);
+  // Discovery-Kennung gelernt
+  CHECK(!strcmp(gw.haId(0), "sketchyard_tracker"));
+  // nichts wartet → keine Antwort
+  CHECK(gw.stageReply() == 0);
+
+  // ---------- Befehl aus HA → Downlink im Fenster des nächsten Uplinks ----------
+  CHECK(!gw.message("homeassistant/status", "online"));
+  CHECK(!gw.message("sketchyard/other/ha/x/c/set", "ON"));
+  CHECK(gw.message("sketchyard/tracker/ha/licht/c/set", "OFF"));
+  CHECK(gw.message("sketchyard/tracker/ha/licht/c/set", "ON"));  // ersetzt
+  CHECK(gw.message("sketchyard/tracker/dev/cmd", "discovery"));
+  CHECK(gw.pending(0) == 2);
+  std::string big(200, 'x');
+  gw.message("sketchyard/tracker/ha/text/c/set", big.c_str());  // passt in keinen Rahmen (PP)
+  CHECK(gw.pending(0) == 2 && gw.dropped() == 1);
+  CHECK(gw.stageReply() == 0);  // ohne Uplink keine Antwort
+  dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"13", 2, false, now);
+  size_t n = up(dev, f);
+  uint32_t upCtr = L::get32(f + 9);
+  CHECK(gw.receive(f, n, -81, 7.0f, now) == Gw::RX_OK);
+  size_t fl = gw.stageReply();
+  CHECK(fl > 0);
+  size_t dl = gw.sealReply(dn);
+  CHECK(dl == fl && gw.pending(0) == 0);
+  CHECK(L::get32(dn + 9) == upCtr && (dn[0] & 1) == L::Down && L::get32(dn + 5) == 0xABCD0001u);
+  got.clear();
+  CHECK(dev.receive(dn, dl, onMsg, nullptr) == Core::RX_OK);
+  CHECK(got.size() == 2);
+  CHECK(got.size() == 2 && got[0].topic == "sketchyard/tracker/ha/licht/c/set" && got[0].payload == "ON");
+  CHECK(got.size() == 2 && got[1].topic == "sketchyard/tracker/dev/cmd" && got[1].payload == "discovery");
+  CHECK(dev.receive(dn, dl, onMsg, nullptr) == Core::RX_REPLAY);  // derselbe Downlink nochmal
+
+  // ---------- Replay eines Uplinks ----------
+  io.pubs.clear();
+  CHECK(gw.receive(sent[0].data(), sent[0].size(), -80, 7.0f, now) == Gw::RX_REPLAY);
+  CHECK(io.pubs.empty() && gw.stageReply() == 0);
+  CHECK(gw.receive(f, n, -80, 7.0f, now) == Gw::RX_REPLAY);
+
+  // ---------- Falscher Schlüssel, fremdes Gerät, Downlink-Richtung ----------
+  static Core bad;
+  bad.begin("tracker", "homeassistant", kB);  // Name stimmt, Schlüssel nicht
+  bad.setCounters(0xABCD0001u, 500, 0, saveTrue, saveTrue, nullptr);
+  bad.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"99", 2, false, now);
+  n = up(bad, f);
+  uint32_t rej = gw.rejected(0);
+  CHECK(gw.receive(f, n, -80, 7.0f, now) == Gw::RX_BAD && gw.rejected(0) == rej + 1);
+  static Core stranger;
+  stranger.begin("fremd", "homeassistant", kT);
+  stranger.setCounters(1, 1, 0, saveTrue, saveTrue, nullptr);
+  stranger.publish("x", (const uint8_t*)"1", 1, false, now);
+  n = up(stranger, f);
+  CHECK(gw.receive(f, n, -80, 7.0f, now) == Gw::RX_UNKNOWN);
+  CHECK(gw.receive(dn, dl, -80, 7.0f, now) == Gw::RX_FOREIGN);
+
+  // ---------- Paketverlust ----------
+  uint32_t lost0 = gw.lost(0);
+  for (int i = 0; i < 3; i++) {
+    dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"1", 1, false, now);
+    up(dev, f);  // geht verloren
+  }
+  dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"2", 1, false, now);
+  n = up(dev, f);
+  CHECK(gw.receive(f, n, -90, 1.0f, now) == Gw::RX_OK && gw.lost(0) == lost0 + 3);
+  stat = io.find("sketchyard/gateway/lora/tracker");
+  CHECK(stat && stat->payload.find("\"loss\":0.0") == std::string::npos);
+
+  // ---------- Speichern geht nicht → weiterleiten ja, antworten nein ----------
+  gw.message("sketchyard/tracker/ha/licht/c/set", "OFF");
+  io.ok = false;
+  dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"3", 1, false, now);
+  n = up(dev, f);
+  uint32_t lostCtr = L::get32(f + 9);
+  CHECK(gw.receive(f, n, -90, 1.0f, now) == Gw::RX_OK && gw.saveErrors() == 1);
+  CHECK(gw.stageReply() == 0 && gw.pending(0) == 1);
+  io.ok = true;
+
+  // ---------- Neustart des Gateways: Zustand aus dem Flash ----------
+  static Gw gw2;
+  Io& io2 = io;
+  gw2.begin(DEVS, 2, "gateway", "sketchyard_gateway", "homeassistant", &io2, false);
+  restoreAll(gw2, io2);
+  CHECK(gw2.guard(0).epoch() == 0xABCD0001u);
+  CHECK(gw2.guard(0).last() == lostCtr - 1);  // der nicht gespeicherte Zähler fehlt (strenger nie lockerer)
+  for (auto& fr : sent) CHECK(gw2.receive(fr.data(), fr.size(), -80, 7.0f, now) == Gw::RX_REPLAY);
+  io.subs.clear();
+  gw2.connected();
+  CHECK(io.subs.size() == 2);  // Abos überleben den Neustart (Gerät meldet sie nicht neu)
+  dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"4", 1, false, now);
+  n = up(dev, f);
+  CHECK(gw2.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+  // nicht gespeicherter Zähler aus der Epoche vor der Fehlerstelle: wird nach Neustart nicht doppelt beantwortet,
+  // weil damals keine Antwort ging (saved=false) – Nonce bleibt eindeutig
+
+  // ---------- Flash des Geräts gelöscht: neue Epoche, alte Mitschnitte verworfen ----------
+  static Core dev2;
+  dev2.begin("tracker", "homeassistant", kT);
+  dev2.setCounters(0x77770001u, 1, 0, saveTrue, saveTrue, nullptr);
+  dev2.hello("0.9.0", "1.2.4", now);
+  dev2.subscribe("sketchyard/tracker/dev/cmd", now);
+  n = up(dev2, f);
+  uint32_t r0 = gw2.restarts(0), l0 = gw2.lost(0);
+  CHECK(gw2.receive(f, n, -80, 7.0f, now) == Gw::RX_NEW_EPOCH && gw2.restarts(0) == r0 + 1 && gw2.lost(0) == l0);
+  s = gw2.subs(0, sl);
+  CHECK(std::string(s, sl) == std::string("sketchyard/tracker/dev/cmd") + '\0');  // HELLO setzt die Abos neu
+  CHECK(gw2.receive(sent[1].data(), sent[1].size(), -80, 7.0f, now) == Gw::RX_OLD_EPOCH);
+  // gespeicherter Zähler der alten Epoche gilt nicht für die neue
+  static Gw gw3;
+  gw3.begin(DEVS, 2, "gateway", "sketchyard_gateway", "homeassistant", &io, false);
+  restoreAll(gw3, io);
+  CHECK(gw3.guard(0).epoch() == 0x77770001u && gw3.guard(0).last() == 1);
+  dev2.publish("x/y", (const uint8_t*)"1", 1, false, now);
+  n = up(dev2, f);
+  CHECK(gw3.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+  CHECK(gw3.receive(sent[2].data(), sent[2].size(), -80, 7.0f, now) == Gw::RX_OLD_EPOCH);
+  // Restore mit Zähler einer anderen Epoche: ignoriert
+  static Gw gw4;
+  gw4.begin(DEVS, 2, "gateway", "sketchyard_gateway", "homeassistant", &io, false);
+  L::UpGuard::State gs = io.guards[gw4.id(0)];
+  gw4.restore(0, &gs, 0xABCD0001u, 9999, nullptr, 0);
+  CHECK(gw4.guard(0).last() == 1);
+
+  // ---------- offline / online ----------
+  io.pubs.clear();
+  gw3.loop(now + 1000, 1800000UL);
+  CHECK(io.find("sketchyard/tracker/dev/avail") == nullptr);
+  gw3.loop(now + 1800002UL, 1800000UL);
+  av = io.find("sketchyard/tracker/dev/avail");
+  CHECK(av && av->payload == "offline" && av->retain && !gw3.online(0));
+  dev2.publish("x/y", (const uint8_t*)"2", 1, false, now);
+  n = up(dev2, f);
+  CHECK(gw3.receive(f, n, -80, 7.0f, now + 1800003UL) == Gw::RX_OK);
+  av = io.find("sketchyard/tracker/dev/avail");
+  CHECK(av && av->payload == "online" && gw3.online(0));
+  // Hardware-Befund: Uplink bei geradem now, loop im selben Durchlauf (oder mit etwas älterem now) → bleibt online
+  dev2.publish("x/y", (const uint8_t*)"3", 1, false, now);
+  n = up(dev2, f);
+  CHECK(gw3.receive(f, n, -80, 7.0f, now + 1800010UL) == Gw::RX_OK);
+  io.pubs.clear();
+  gw3.loop(now + 1800010UL, 1800000UL);
+  gw3.loop(now + 1800005UL, 1800000UL);
+  CHECK(io.find("sketchyard/tracker/dev/avail") == nullptr && gw3.online(0));
+
+  // ---------- zweites Gerät ohne HA-Kennung in der Liste ----------
+  static Core boje;
+  boje.begin("boje", "homeassistant", kB);
+  boje.setCounters(42, 1, 0, saveTrue, saveTrue, nullptr);
+  boje.publish("sketchyard/boje/ha/t/state", (const uint8_t*)"7", 1, false, now);
+  n = up(boje, f);
+  CHECK(gw3.receive(f, n, -100, -3.5f, now) == Gw::RX_NEW_EPOCH && gw3.restarts(1) == 0);
+  CHECK(io.find("sketchyard/boje/ha/t/state") != nullptr);
+
+  // ---------- Downlink nur mit Antwort ohne Kreuzung der Geräte ----------
+  gw3.message("sketchyard/tracker/dev/cmd", "restart");
+  CHECK(gw3.stageReply() == 0);  // letzter Uplink war die Boje, Befehl gehört dem Tracker
+  dev2.publish("x/y", (const uint8_t*)"3", 1, false, now);
+  n = up(dev2, f);
+  gw3.receive(f, n, -80, 7.0f, now);
+  CHECK(gw3.stageReply() > 0);
+  gw3.skipReply();  // Sendezeit aufgebraucht → wartet
+  CHECK(gw3.pending(0) == 1 && gw3.skipped() == 1);
+
+  printf("%d Prüfungen, %d Fehler\n", checks, fails);
+  return fails ? 1 : 0;
+}

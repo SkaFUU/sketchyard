@@ -35,6 +35,7 @@
     ha?: boolean | { device_id?: string; prefix?: string };
     time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
     lora?: { key?: string | { name?: string }; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
+    lora_gateway?: { frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; devices?: { name?: string; key?: string | { name?: string } }[] };
   }
 </script>
 
@@ -254,6 +255,8 @@
     loraSync: string;
     loraTcxo: string;
     loraDbm: string;
+    gw: boolean;
+    gwDevs: { name: string; key: string }[];
   }
   let bf = $state<BlockForm>(emptyBlocks());
   // Baustein time: Zeitzonen und Standort-Vorschlag aus HA (einmal laden, wenn der Abschnitt aufgeht)
@@ -264,7 +267,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '' };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [] };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -274,11 +277,14 @@
       const l = typeof b.logs === 'object' ? b.logs : {};
       const h = typeof b.ha === 'object' ? b.ha : {};
       const tm = typeof b.time === 'object' ? b.time : {};
-      const lo: NonNullable<BlocksRaw['lora']> = b.lora ?? {};
+      const lo: NonNullable<BlocksRaw['lora']> = b.lora ?? b.lora_gateway ?? {};
       const s = (v: unknown) => (v === undefined || v === null ? '' : String(v));
+      const sec = (k: unknown) => (k && typeof k === 'object' ? ((k as { name?: string }).name ?? '') : s(k));  // Secret kommt als { name }
       Object.assign(f, {
         lora: !!b.lora,
-        loraKey: lo.key && typeof lo.key === 'object' ? (lo.key.name ?? '') : s(lo.key),  // Secret kommt als { name }
+        gw: !!b.lora_gateway,
+        gwDevs: (b.lora_gateway?.devices ?? []).map((d) => ({ name: d.name ?? '', key: sec(d.key) })),
+        loraKey: sec(lo.key),
         loraFreq: s(lo.frequency),
         loraBw: s(lo.bandwidth),
         loraSf: s(lo.spreading_factor),
@@ -350,6 +356,12 @@
               : null,
             lora: f.lora
               ? { key: f.loraKey ? { secret: f.loraKey } : null, frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm }
+              : null,
+            lora_gateway: f.gw
+              ? {
+                  devices: f.gwDevs.filter((d) => d.name.trim()).map((d) => ({ name: d.name.trim(), key: d.key ? { secret: d.key } : null })),
+                  frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm,
+                }
               : null,
           };
     if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? t('Blocks saved') : t('Blocks deselected'))) {
@@ -607,7 +619,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
           </div>
 
           <section>
-            <label class="switch"><input type="checkbox" bind:checked={bf.net} disabled={bf.lora} /><span><strong>{t('Network')}</strong> – {t('connect, reconnect, hostname = device name')}</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.net} disabled={bf.lora || bf.gw} /><span><strong>{t('Network')}</strong> – {t('connect, reconnect, hostname = device name')}</span></label>
             {#if bf.net}
               <div class="two">
                 <label class="field">{t('Type')}
@@ -657,12 +669,28 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
 
           {#if dev.fqbn?.startsWith('esp32:esp32:')}
             <section>
-              <label class="switch"><input type="checkbox" bind:checked={bf.lora} onchange={() => bf.lora && Object.assign(bf, { net: false, status: false, logs: false, time: false, ha: true })} /><span>{@html t('<strong>LoRa</strong> – radio instead of network (SX1262, EU868): the HA entities go encrypted to a Sketchyard gateway')}</span></label>
-              {#if bf.lora}
+              <label class="switch"><input type="checkbox" bind:checked={bf.lora} onchange={() => bf.lora && Object.assign(bf, { net: false, status: false, logs: false, time: false, ha: true, gw: false })} /><span>{@html t('<strong>LoRa</strong> – radio instead of network (SX1262, EU868): the HA entities go encrypted to a Sketchyard gateway')}</span></label>
+              <label class="switch"><input type="checkbox" bind:checked={bf.gw} onchange={() => bf.gw && Object.assign(bf, { net: true, ha: true, lora: false })} /><span>{@html t('<strong>LoRa gateway</strong> – brings the LoRa devices to the broker; each one appears in Home Assistant as its own device (via this gateway)')}</span></label>
+              {#if bf.gw}
+                {#each bf.gwDevs as d, i (i)}
+                  <div class="three">
+                    <label class="field">{t('Radio device (name as in the app)')}<input bind:value={d.name} placeholder="tracker" /></label>
+                    <label class="field">{t('Key (secret, 32 hex digits)')}
+                      <select bind:value={d.key}><option value="">{t('– from the device in the app –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                    </label>
+                    <div class="field"><span>&nbsp;</span><button type="button" class="flat small" onclick={() => bf.gwDevs.splice(i, 1)}>{t('Remove')}</button></div>
+                  </div>
+                {/each}
+                {#if bf.gwDevs.length < 16}<button type="button" class="flat small" onclick={() => bf.gwDevs.push({ name: '', key: '' })}>+ {t('Radio device')}</button>{/if}
+                <p class="muted small">{t('Only ONE gateway per device key. Commands from Home Assistant wait until the device sends next (it listens briefly after each transmission). Without an uplink for 30 min the device shows as unavailable.')}</p>
+              {/if}
+              {#if bf.lora || bf.gw}
                 <div class="two">
-                  <label class="field">{t('Key (secret, 32 hex digits)')}
-                    <select bind:value={bf.loraKey}><option value="">{t('– choose –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
-                  </label>
+                  {#if bf.lora}
+                    <label class="field">{t('Key (secret, 32 hex digits)')}
+                      <select bind:value={bf.loraKey}><option value="">{t('– choose –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                    </label>
+                  {/if}
                   <label class="field">{t('Frequency (MHz)')}<input bind:value={bf.loraFreq} inputmode="decimal" placeholder="869.525" /></label>
                 </div>
                 <div class="three">
@@ -681,7 +709,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                   <label class="field">Sync word<input bind:value={bf.loraSync} placeholder="0x12" /></label>
                   <label class="field">{t('TCXO (V, 0 = crystal)')}<input bind:value={bf.loraTcxo} inputmode="decimal" placeholder="1.8" /></label>
                 </div>
-                <p class="muted small">{t('Empty = default (Heltec Wireless Tracker). Gateway and devices need the same frequency, spreading factor, bandwidth, coding rate and sync word. The device only sends inside EU868 and stops when the airtime budget of the sub-band is used up (869.4–869.65 MHz: 10 %). Replaces the network; status and logs do not go over the radio. Each device needs its own key; the gateway gets the same one.')}</p>
+                {#if bf.gw}<p class="muted small">{t('Empty = default (Heltec Wireless Tracker). Gateway and devices need the same frequency, spreading factor, bandwidth, coding rate and sync word. The gateway only answers inside EU868 and inside its own airtime budget.')}</p>{:else}<p class="muted small">{t('Empty = default (Heltec Wireless Tracker). Gateway and devices need the same frequency, spreading factor, bandwidth, coding rate and sync word. The device only sends inside EU868 and stops when the airtime budget of the sub-band is used up (869.4–869.65 MHz: 10 %). Replaces the network; status and logs do not go over the radio. Each device needs its own key; the gateway gets the same one.')}</p>{/if}
               {/if}
             </section>
           {/if}

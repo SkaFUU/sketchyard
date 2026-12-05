@@ -19,6 +19,8 @@
 //            Befehle erst nach begin() (OTA-Fenster), nie im Safe-Mode.
 //   time     SY_TIME: Uhrzeit per NTP (Ersatz MQTT), Zeitzone SY_TIME_TZ, Sonnenzeiten (SY_LAT/SY_LON):
 //            node.time(), node.timeValid(), node.sun() – siehe sy/time.h
+//   lora     SY_LORA: Verbindung über Funk (SX1262) statt Netzwerk – siehe sy/lora.h
+//   lora_gateway  SY_LORA_GW: Funkgeräte über dieses Gerät an Broker/HA – siehe sy/loragw_radio.h
 // Nur in der Hauptdatei (.ino) einbinden; Module nutzen  extern Sketchyard node;  und SY_MARK.
 
 #if !defined(SKETCHYARD) && __has_include("sketchyard_config.h")
@@ -100,6 +102,21 @@
 #elif (SY_STATUS || SY_LOGS || SY_HA) && !defined(SY_MQTT_HOST)
 #error "Sketchyard status/logs/ha: SY_MQTT_HOST missing – enter the broker for devices in the settings"
 #endif
+#ifndef SY_LORA_GW
+#define SY_LORA_GW 0
+#endif
+#if SY_LORA_GW
+// Baustein lora_gateway: Funkgeräte (Baustein lora) über dieses Gerät an den Broker (sy/loragw_radio.h)
+#if SY_LORA
+#error "Sketchyard lora_gateway: a device is either a LoRa device or a gateway, not both"
+#endif
+#if !SY_HA
+#error "Sketchyard lora_gateway: needs the block ha (radio devices appear in Home Assistant through the gateway)"
+#endif
+#if defined(SY_NETWORK) && SY_NETWORK == 0
+#error "Sketchyard lora_gateway: needs the block network"
+#endif
+#endif
 // SY_MQTT: Nachrichten-Verbindung (MQTT über das Netzwerk oder LoRa) für status/logs/ha
 #define SY_MQTT (SY_STATUS || SY_LOGS || SY_HA || SY_LORA)
 
@@ -121,6 +138,9 @@
 #include "sy/lora.h"
 #elif SY_MQTT
 #include "sy/mqtt.h"
+#endif
+#if SY_LORA_GW
+#include "sy/loragw_radio.h"
 #endif
 #if SY_HA
 #include "sy/ha.h"
@@ -212,6 +232,9 @@ public:
     haRej_.setEntityCategory(HaEntity::Diagnostic);
     haRej_.setIcon("mdi:shield-alert-outline");
     haRej_.setStateClass("total_increasing");
+#endif
+#if SY_LORA_GW
+    lgwBegin();
 #endif
 #endif
     // OTA-Fenster: erst nur Netzwerk + OTA, damit man auch bei hängendem eigenem Code flashen kann
@@ -511,6 +534,13 @@ private:
       loraDiag();
     }
 #endif
+#if SY_LORA_GW
+    if (!safe_) {  // Funk unabhängig vom Netz: Uplinks werden auch ohne Broker geprüft und gezählt
+      mark("sy:lora-gw");
+      lgw_.loop();
+      lgwDiag();
+    }
+#endif
     // stabil = SY_STABLE_S ohne Absturz; mit Netzwerk erst, wenn das Netz steht (sonst kein Rücksprung
     // möglich), ohne Netzwerk-Baustein (z. B. nur LoRa) allein nach der Laufzeit
     if (!stable_ && (net_.connected() || SY_NETWORK == 0) && millis() - t0_ > SY_STABLE_S * 1000UL) becameStable();
@@ -530,6 +560,112 @@ private:
   }
 #elif SY_LORA
   void loraDiag() {}
+#endif
+
+#if SY_LORA_GW
+  // Geräteliste vom Server: SY_LORA_GW_NAME_i (Topic-Name), SY_LORA_GW_KEY_i (32 Hex), SY_LORA_GW_HA_i (HA-Kennung)
+#define SY_LGW_D(i) {SY_LORA_GW_NAME_##i, SY_LORA_GW_KEY_##i, SY_LORA_GW_HA_##i}
+  static const sy::lora::GwDevice* lgwDevices() {
+    static const sy::lora::GwDevice d[] = {
+#if SY_LORA_GW_N > 0
+        SY_LGW_D(0),
+#endif
+#if SY_LORA_GW_N > 1
+        SY_LGW_D(1),
+#endif
+#if SY_LORA_GW_N > 2
+        SY_LGW_D(2),
+#endif
+#if SY_LORA_GW_N > 3
+        SY_LGW_D(3),
+#endif
+#if SY_LORA_GW_N > 4
+        SY_LGW_D(4),
+#endif
+#if SY_LORA_GW_N > 5
+        SY_LGW_D(5),
+#endif
+#if SY_LORA_GW_N > 6
+        SY_LGW_D(6),
+#endif
+#if SY_LORA_GW_N > 7
+        SY_LGW_D(7),
+#endif
+#if SY_LORA_GW_N > 8
+        SY_LGW_D(8),
+#endif
+#if SY_LORA_GW_N > 9
+        SY_LGW_D(9),
+#endif
+#if SY_LORA_GW_N > 10
+        SY_LGW_D(10),
+#endif
+#if SY_LORA_GW_N > 11
+        SY_LGW_D(11),
+#endif
+#if SY_LORA_GW_N > 12
+        SY_LGW_D(12),
+#endif
+#if SY_LORA_GW_N > 13
+        SY_LGW_D(13),
+#endif
+#if SY_LORA_GW_N > 14
+        SY_LGW_D(14),
+#endif
+#if SY_LORA_GW_N > 15
+        SY_LGW_D(15),
+#endif
+#if SY_LORA_GW_N > 16
+#error "Sketchyard lora_gateway: at most 16 radio devices"
+#endif
+#if SY_LORA_GW_N == 0
+        {"", "", ""},
+#endif
+    };
+    return d;
+  }
+#undef SY_LGW_D
+  sy::LoraGateway lgw_;
+  HaSensor haGwAir_{"sy_lgw_airtime"};
+  HaSensor haGwForeign_{"sy_lgw_foreign"};
+  uint32_t lgwDiagAt_ = 0, lgwSaveWarn_ = 0;
+
+  void lgwBegin() {
+#ifdef SY_LANG_DE
+    const bool de = true;
+#else
+    const bool de = false;
+#endif
+    const char* e = lgw_.begin(mqtt_, lgwDevices(), SY_LORA_GW_N, SKETCHYARD_ID, sy::Ha::get().device().uniqueId(), SY_HA_PREFIX, de);
+    if (e)
+      log(SyLevel::Error, "LoRa gateway: %s", e);
+    else if (safe_)
+      log(SyLevel::Warn, "LoRa gateway: safe mode - radio asleep, nothing is received or sent");
+    else
+      log(SyLevel::Info, "LoRa gateway: %.3f MHz SF%d BW%lu kHz %d dBm, band %s, %u devices", SY_LORA_FREQ_HZ / 1e6, SY_LORA_SF, (unsigned long)(SY_LORA_BW_HZ / 1000), lgw_.powerDbm(),
+          lgw_.band()->name, (unsigned)SY_LORA_GW_N);
+    if (safe_) lgw_.silence();
+    haGwAir_.setName(SY_T("LoRa airtime used", "LoRa Sendezeit verbraucht"));
+    haGwAir_.setEntityCategory(HaEntity::Diagnostic);
+    haGwAir_.setIcon("mdi:timer-sand");
+    haGwAir_.setUnit("%");
+    haGwAir_.setStateClass("measurement");
+    haGwAir_.setPrecision(1);
+    haGwForeign_.setName(SY_T("LoRa foreign frames", "LoRa fremde Funkpakete"));
+    haGwForeign_.setEntityCategory(HaEntity::Diagnostic);
+    haGwForeign_.setIcon("mdi:radio-tower");
+    haGwForeign_.setStateClass("total_increasing");
+  }
+  void lgwDiag() {
+    if (lgw_.saveErrors() != lgwSaveWarn_) {
+      lgwSaveWarn_ = lgw_.saveErrors();
+      log(SyLevel::Error, "LoRa gateway: state not saved (flash) - commands wait until it works");
+    }
+    if (!haActive_ || (lgwDiagAt_ && millis() - lgwDiagAt_ < 60000UL)) return;
+    lgwDiagAt_ = millis() | 1;
+    haGwAir_.setValue(lgw_.airtimePermille() / 10.0f);
+    haGwForeign_.setValue((unsigned long)lgw_.foreign());
+  }
 #endif
 
 #if SY_OTA_NET
@@ -649,6 +785,9 @@ private:
       mqtt_.subscribe("sketchyard/time");  // Ersatz für NTP: die App sendet die Zeit jede Minute
 #endif
       for (uint8_t i = 0; i < nSubs_; i++) mqtt_.subscribe(subs_[i]);
+#if SY_LORA_GW
+      if (!safe_) lgw_.connected();  // Abos der Funkgeräte erneuern, Diagnose-Discovery
+#endif
       connPending_ = true;
       lastState_ = 0;
     }
@@ -703,6 +842,9 @@ private:
   void onMsg(const char* topic, const char* payload) {
 #if SY_HA
     if (haActive_ && sy::Ha::get().message(topic, payload)) return;
+#endif
+#if SY_LORA_GW
+    if (!safe_ && lgw_.message(topic, payload)) return;  // Befehl für ein Funkgerät: wartet auf dessen Uplink
 #endif
 #if SY_TIME
     if (!strcmp(topic, "sketchyard/time")) {

@@ -1,0 +1,65 @@
+# Baustein lora_gateway
+
+Das Gateway empfängt die Funkpakete der Geräte mit dem Baustein [lora](block-lora.html), prüft und entschlüsselt sie und gibt sie 1:1 an den MQTT-Broker weiter – als kämen sie über WLAN. Jedes Funkgerät erscheint in Home Assistant als **eigenes Gerät** („über“ das Gateway). Befehle aus Home Assistant (Schalter, Zahlen …) schickt das Gateway zurück, sobald sich das Gerät das nächste Mal meldet.
+
+Geräte-Panel → Reiter **Bausteine** → *LoRa-Gateway* (ab Geräte-Bibliothek 0.9.0). Nur ESP32-Boards mit SX1262 und WLAN (z. B. Heltec Wireless Tracker). Braucht die Bausteine *network* und *ha*; *lora* und *lora_gateway* zusammen auf einem Board gehen nicht.
+
+## Einstellungen
+
+| Einstellung | Bedeutung | Standard |
+|---|---|---|
+| `devices` | Liste der Funkgeräte, höchstens 16: `name` (wie in der App) und `key` | – |
+| `devices[].key` | Schlüssel des Geräts als `!secret` – leer lassen, wenn das Gerät in der App angelegt ist (dann nimmt die App seinen Schlüssel) | vom Gerät |
+| `frequency`, `bandwidth`, `spreading_factor`, `coding_rate`, `sync_word` | wie beim Baustein [lora](block-lora.html) – **müssen bei Gateway und Geräten gleich sein** | wie lora |
+| `tcxo`, `power`, `pins` | wie beim Baustein lora, für das Board des Gateways | Heltec Wireless Tracker |
+
+```yaml
+sketchyard:
+  version: 0.9.0
+  network:
+    type: wifi
+    ssid: !secret wifi_ssid
+    password: !secret wifi_password
+  lora_gateway:
+    devices:
+      - name: tracker          # in der App angelegt: Schlüssel und Funkwerte von dort
+      - name: boje
+        key: !secret lora_key_boje
+  ota: true
+  ha: true
+```
+
+Ist das Funkgerät in der App angelegt, prüft die App beim Bauen, dass Frequenz, Spreading-Factor, Bandbreite, Coding-Rate und Sync-Word zusammenpassen. Ein Schlüssel darf nur bei einem Gerät stehen.
+
+## Ein Gateway je Gerät
+
+Je Geräteschlüssel nur **ein** Gateway. Das Gateway merkt sich für jedes Gerät den letzten Zähler (dauerhaft im Flash, vor jeder Antwort gespeichert) – zwei Gateways mit demselben Schlüssel könnten dieselbe Nummer zweimal verwenden, und das schwächt die Verschlüsselung. Mehrere Gateways gehen, wenn jedes andere Geräte bedient.
+
+Wird der Flash des Gateways gelöscht oder das Gateway getauscht, kennt es die Zählerstände nicht mehr und nimmt die Geräte beim nächsten Paket wieder an. Ein alter Mitschnitt könnte dann einmal durchgehen – gib den Geräten in diesem Fall am besten neue Schlüssel.
+
+## Befehle aus Home Assistant
+
+Ein Funkgerät hört nur kurz nach jedem eigenen Paket zu (1,5 s). Ein Befehl aus Home Assistant wartet deshalb im Gateway, bis das Gerät das nächste Mal sendet – sendet es nur jede Minute, dauert es bis zu einer Minute. Mehrere Befehle für dieselbe Entität: Der neueste gilt.
+
+Ab Spreading-Factor 9 passen große Antworten nicht mehr ins Empfangsfenster des Geräts; das Gateway lässt sie dann aus. Für Geräte mit Befehlen ist SF7 oder SF8 die bessere Wahl.
+
+Auch das Gateway hält die EU868-Regeln ein: Es antwortet nur im erlaubten Teilband und nur, solange seine eigene Sendezeit der letzten Stunde reicht.
+
+## In Home Assistant
+
+Je Funkgerät ein eigenes Gerät mit seinen Entitäten und dazu als Diagnose:
+
+| Entität | Bedeutung |
+|---|---|
+| *LoRa RSSI am Gateway*, *LoRa SNR am Gateway* | Empfang des letzten Pakets |
+| *LoRa Paketverlust* | Anteil verlorener Pakete in % (aus Lücken im Zähler) |
+| *LoRa zuletzt gesehen* | Zeit des letzten Pakets |
+| *LoRa Neustarts ohne Zählerstand* | Neubeginn des Geräts mit neuer Epoche (z. B. Flash gelöscht) |
+| *LoRa verworfene Pakete* | falscher Schlüssel oder Wiederholung |
+
+Kommt 30 Minuten lang kein Paket, zeigt Home Assistant das Funkgerät als **nicht verfügbar**. Am Gateway selbst: *LoRa Sendezeit verbraucht* (eigene Sendezeit in % des Budgets) und *LoRa fremde Frames* (Pakete anderer LoRa-Geräte auf derselben Frequenz).
+
+## Grenzen
+
+- Fällt das Gateway aus, gehen die Werte der Funkgeräte in dieser Zeit verloren – die Geräte senden weiter, aber niemand hört zu.
+- Kein LoRaWAN: Das Gateway versteht nur Sketchyard-Geräte.

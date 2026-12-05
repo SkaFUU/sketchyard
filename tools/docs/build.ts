@@ -45,7 +45,7 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
   },
   {
     group: { en: 'Blocks', de: 'Bausteine' },
-    pages: (['network', 'ota', 'status', 'logs', 'ha', 'time', 'lora'] as const).map((b) => ({ id: `block-${b}`, title: { en: b, de: b } })),
+    pages: (['network', 'ota', 'status', 'logs', 'ha', 'time', 'lora', 'lora_gateway'] as const).map((b) => ({ id: `block-${b}`, title: { en: b, de: b } })),
   },
   {
     group: { en: 'Boards', de: 'Boards' },

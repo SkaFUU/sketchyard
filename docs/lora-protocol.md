@@ -66,7 +66,7 @@ Topics are shortened: a leading byte 0x01 stands for `sketchyard/<device>/`, 0x0
 After each uplink the device listens for 1.5 s (receive window). The gateway answers in that window with
 pending commands (PUB records for topics the device subscribed to) – at most one frame per uplink. If nothing is
 pending, it does not send. Availability: the gateway publishes `online` on the device's `avail` topic when it
-hears the device and `offline` after 3 missed report intervals.
+hears the device and `offline` after 30 minutes without an uplink.
 
 ## Device (block `lora`, library 0.9.0)
 
@@ -86,14 +86,30 @@ hears the device and `offline` after 3 missed report intervals.
   start stays within the airtime limit. The time between saving and the restart is not deducted (stricter).
 - First connect: the HA discovery of a typical device needs about 13 frames and 4–5 s airtime at SF7.
 
-## Notes for the gateway (stage 4)
+## Gateway (block `lora_gateway`, library 0.9.0)
 
-- Keys per device as `!secret`; the gateway knows the device names (dev id = FNV-1a of the name).
-- Expand topic shortcuts, publish 1:1 on the broker, keep retain flags. Downlinks only in the receive window
-  after an uplink, at most one frame, within the gateway's own duty-cycle budget.
-- `homeassistant/status` = online must **not** be forwarded to the devices (a rediscovery of all LoRa devices
-  would cost minutes of airtime); the gateway repeats the retained discovery itself.
-- After an HA restart the device does not restore its switch/number states from the broker over LoRa (restore
-  wait 2.5 s is too short for the radio round trip) – the gateway may answer with retained command topics in the
-  receive window instead.
+- Core in `loragw.h` (host-tested), radio in `loragw_radio.h`. ESP32 with SX1262 and WiFi; needs `network` and
+  `ha`, not together with `lora`. At most 16 devices.
+- Device list from the app: name (dev id = FNV-1a of the object id of the name) and key as `!secret`. If the device
+  exists in the app with a `lora` block, the app takes its key and HA device id from there and checks that
+  frequency, bandwidth, spreading factor, coding rate and sync word match. A key may appear only once.
+- Expand topic shortcuts, publish 1:1 on the broker, keep retain flags. Each device becomes its own HA device
+  with `via_device` = gateway; the gateway adds per device: RSSI, SNR, packet loss, last seen, restarts without
+  counter, rejected packets (state topic `sketchyard/<gateway>/lora/<device>`). On the gateway: airtime used and
+  foreign frames.
+- State per device in NVS (`sy_lgw`): `UpGuard` (epochs), last accepted counter, subscriptions. The counter is
+  saved **before** anything is published or sent.
+- Downlink counter = counter of the uplink it answers. Every uplink counter is accepted only once per epoch and
+  saved, so no downlink nonce repeats without the gateway keeping its own counter. Therefore only **one gateway
+  per key**.
+- Reply 200 ms after the RX interrupt (ISR timestamp), at most one frame, only if it fits into the device's 1.5 s
+  window (from SF9 large frames do not – counted as "too long", not sent) and the gateway's own duty-cycle budget
+  (persisted like on the device). Pending commands: 6 per device, a newer value for the same topic replaces the
+  waiting one; retained command topics arrive on subscribe and wait for the next uplink.
+- `homeassistant/status` is **not** forwarded to the devices (a rediscovery of all LoRa devices would cost minutes
+  of airtime); the discovery the devices sent is retained on the broker.
+- Limitation: if the gateway's flash is erased (or a new gateway takes over the key) it knows no epochs. The first
+  frame of any epoch is accepted – also a recorded old one, which then reaches the broker once and may be
+  answered with a downlink whose nonce the old gateway already used. Mitigation: change the device key when
+  replacing or erasing the gateway.
 - Command `discovery` on the device's cmd topic: the device sends its discovery again (costs airtime).

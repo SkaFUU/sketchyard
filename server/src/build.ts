@@ -151,9 +151,9 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   if (hasBlocks(def)) {
     const id = await ensureLibrary(String(def.sketchyard!.version ?? (await bundledVersion())));
     libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
-    ctx?.log(tr('Blocks: {list} (library {id})', { list: ['network', 'lora', 'ota', 'status', 'logs', 'ha'].filter((k) => def.sketchyard![k as 'ota']).join(', '), id }));
-    // Baustein lora: Funk-Bibliothek in fester Version (eine eingetragene gleichen Namens bleibt)
-    if (def.sketchyard!.lora && !(def.libraries ?? []).some((l) => typeof l === 'string' && l.startsWith('RadioLib@'))) libDef = { ...libDef, libraries: [...(libDef.libraries ?? []), LORA_LIB] };
+    ctx?.log(tr('Blocks: {list} (library {id})', { list: ['network', 'lora', 'lora_gateway', 'ota', 'status', 'logs', 'ha'].filter((k) => def.sketchyard![k as 'ota']).join(', '), id }));
+    // Bausteine lora/lora_gateway: Funk-Bibliothek in fester Version (eine eingetragene gleichen Namens bleibt)
+    if ((def.sketchyard!.lora || def.sketchyard!.lora_gateway) &&!(def.libraries ?? []).some((l) => typeof l === 'string' && l.startsWith('RadioLib@'))) libDef = { ...libDef, libraries: [...(libDef.libraries ?? []), LORA_LIB] };
   } else if (io.needsLib) {
     // Pin-Tabelle ohne Bausteine: Bibliothek nur für io.* (kein Netzwerk, kein OTA-Fenster)
     const id = await ensureLibrary(String(def.sketchyard?.version ?? (await bundledVersion())));
