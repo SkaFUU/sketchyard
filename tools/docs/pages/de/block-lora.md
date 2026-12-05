@@ -39,6 +39,8 @@ In EU868 darf ein Gerät je Teilband nur einen Teil der Zeit senden – im Stand
 
 Mehrere Werte, die innerhalb von 2 s anfallen, gehen in einem Paket. Nach jedem Paket hört das Gerät 1,5 s auf Befehle vom Gateway (Schalter, Zahlen aus HA).
 
+**Ein Schalter in HA wirkt deshalb erst beim nächsten Paket des Geräts** – sendet es jede Minute, dauert es bis zu einer Minute. Bis dahin zeigt HA den alten Zustand; der neue erscheint, sobald das Gerät ihn bestätigt. Wird derselbe Schalter in der Zwischenzeit mehrmals geschaltet, kommt nur sein letzter Befehl an; Befehle an verschiedene Schalter kommen alle an – bis zu 6 je Gerät, weitere verwirft das Gateway. Wer schneller reagieren will, lässt das Gerät öfter senden (z. B. einen Wert alle 15 s). Mit `setOptimistic(true)` zeigt HA den neuen Zustand sofort, auch bevor das Gerät ihn bestätigt.
+
 ## Sicherheit
 
 Jedes Paket ist mit AES-CCM verschlüsselt und signiert und trägt einen Zähler. Das Gateway verwirft Pakete mit falschem Schlüssel oder altem Zähler (Wiederholung), das Gerät genauso Befehle. Der Zähler übersteht Neustarts (im Flash, nur alle 64 Pakete geschrieben). Wird der Flash gelöscht, beginnt der Zähler neu – mit einer neuen Zufallszahl (Epoche), damit sich nichts wiederholt, was die Verschlüsselung schwächen würde. Das Gateway nimmt das Gerät dann wieder an, zeigt den Neubeginn als Diagnose und verwirft alte Mitschnitte.

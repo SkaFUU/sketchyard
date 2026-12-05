@@ -28,8 +28,21 @@
   Assistant nothing changes (ingress). New documentation page *Installation with Docker*
   (network, sign-in, any MQTT broker, USB over HTTPS or on the server, update, moving from the app)
 
-## Unreleased (0.9.0) – hardware profiles
+## 0.9.0 – LoRa + gateway, hardware profiles
 
+- **LoRa** (new blocks, EU868, ESP32 with SX1262, RadioLib 8.0.0):
+  - **`lora`**: the device sends its values over LoRa instead of Wi-Fi – encrypted (AES-128-CCM, one key
+    per device as `!secret`), within the airtime limit (duty cycle), waiting values are coalesced
+  - **`lora_gateway`**: an ESP32 with Wi-Fi forwards up to 16 LoRa devices to the MQTT broker; each one
+    becomes its own Home Assistant device (via the gateway) with RSSI, SNR, packet loss and last seen
+  - The gateway only publishes a device's own topics (`sketchyard/<device>/…` and its own HA discovery);
+    anything else is dropped
+  - Commands from Home Assistant carry a command number, each packet carries an epoch: recorded or
+    repeated packets are dropped, a button press is never executed twice
+  - **Switches and buttons from Home Assistant act at the device's next packet** (about one send
+    interval) – LoRa devices only listen right after they sent. At most **6 waiting
+    commands per device**; a newer value for the same switch replaces the waiting one
+  - Protocol and limits: `docs/lora-protocol.md`
 - **Hardware profiles** when creating a device: choose "Board" or "Hardware profile". A profile is a
   board plus its built-in hardware: **Heltec Wireless Tracker (V1.1)** and **Heltec WiFi LoRa 32 (V3)**.
   The pin table is prefilled with the built-in parts (see the new rows below); the pins of the
@@ -55,6 +68,7 @@
 - **Safe mode:** opening the serial monitor (USB) and the reset button no longer count as failed
   starts on ESP32 boards; crashes, watchdog, brownout and `ESP.restart()` from your code still do.
   Which restart counts on which chip: table on the *ota* page
+- Device library **0.9.0**
 
 ## 0.8.3 – fix: safe mode after a Wi-Fi outage
 
