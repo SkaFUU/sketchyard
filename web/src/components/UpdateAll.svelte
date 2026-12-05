@@ -1,0 +1,114 @@
+<!-- SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation) -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- M7 „Alle aktualisieren“: Auswahl, Ablauf erklären, starten, abbrechen. -->
+<script lang="ts">
+  import { get, post } from '../lib/api';
+  import { live } from '../lib/live.svelte';
+  import { tryDo } from '../lib/toast.svelte';
+  import { go } from '../lib/router.svelte';
+  import { confirmBox } from '../lib/dialog.svelte';
+  import { t } from '../lib/i18n.svelte';
+
+  let { onclose }: { onclose: () => void } = $props();
+
+  interface Cand {
+    name: string;
+    online: boolean;
+    version?: string;
+    busy: boolean;
+  }
+  let list = $state<Cand[] | null>(null);
+  let runningId = $state<string | undefined>();
+  let pick = $state<Record<string, boolean>>({});
+  let firstAlone = $state(true);
+
+  async function load() {
+    const r = await tryDo(() => get<{ devices: Cand[]; running?: string }>('api/update-all'));
+    if (!r) return;
+    list = r.devices;
+    runningId = r.running;
+    // vorausgewählt: online und gerade frei
+    pick = Object.fromEntries(r.devices.map((d) => [d.name, pick[d.name] ?? (d.online && !d.busy)]));
+  }
+  void load();
+
+  // laufendes Sammel-Update (vom Server); fertig, sobald die Aufgabe live als beendet gemeldet wird
+  const running = $derived(runningId && !live.jobs.some((j) => j.id === runningId && (j.state === 'done' || j.state === 'failed')) ? runningId : undefined);
+  const chosen = $derived((list ?? []).filter((d) => pick[d.name] && !d.busy).map((d) => d.name));
+
+  async function start() {
+    const n = chosen.length;
+    const msg = firstAlone
+      ? t('{n} devices are built first. Only if all builds succeed, {first} is flashed and must come back; then the others follow one by one.', { n, first: chosen[0] })
+      : t('{n} devices are built first. Only if all builds succeed, they are flashed one by one.', { n });
+    if (!(await confirmBox(t('Update all'), msg, t('Start')))) return;
+    const r = await tryDo(() => post<{ job: string }>('api/update-all', { devices: chosen, firstAlone }));
+    if (r) go(`/jobs/${r.job}`);
+  }
+  async function cancel() {
+    if (await tryDo(() => post('api/update-all/cancel', {}), t('Stops after the current device'))) await load();
+  }
+</script>
+
+<div class="card stack ua">
+  <div class="row">
+    <h2 class="grow">{t('Update all')}</h2>
+    <button class="small flat" onclick={onclose}>{t('Close')}</button>
+  </div>
+  <p class="muted small">
+    {t('All selected devices are built first – if one build fails, nothing is flashed. Then they are flashed over the network one after the other, never at the same time. Offline devices are skipped.')}
+    {t('Not listed: protected devices, devices without OTA (USB only), boards with HTTP OTA (Arduino Mega & Co.) and LoRa devices and gateways.')}
+  </p>
+  {#if running}
+    <div class="notice small row">
+      <span class="grow">{t('An update of several devices is running.')} <a href="#/jobs/{running}">{t('Show progress')}</a></span>
+      <button class="small danger" onclick={cancel}>{t('Cancel')}</button>
+    </div>
+  {:else if list === null}
+    <p class="muted">{t('Loading …')}</p>
+  {:else if !list.length}
+    <p class="muted">{t('No device can be updated this way.')}</p>
+  {:else}
+    <div class="list">
+      {#each list as d (d.name)}
+        <label class="item" class:dim={!d.online}>
+          <input type="checkbox" bind:checked={pick[d.name]} disabled={d.busy} />
+          <span class="grow">{d.name}{#if d.version}<span class="muted small"> · v{d.version}</span>{/if}</span>
+          <span class="small" class:ok-text={d.online} class:muted={!d.online}>{d.busy ? t('busy') : d.online ? 'online' : t('offline – will be skipped')}</span>
+        </label>
+      {/each}
+    </div>
+    <label class="small"><input type="checkbox" bind:checked={firstAlone} /> {t('First one device, then the rest')} <span class="muted">– {t('the first device must come back after the flash (without safe mode) before the others are flashed')}</span></label>
+    <div class="row">
+      <span class="grow muted small">{t('{n} selected', { n: chosen.length })}</span>
+      <button disabled={!chosen.length} onclick={start}>{t('Build and update')}</button>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .ua {
+    margin-bottom: 16px;
+  }
+  .ua h2 {
+    margin: 0;
+  }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .item {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--divider);
+  }
+  .item.dim {
+    opacity: 0.6;
+  }
+  .ok-text {
+    color: var(--ok);
+  }
+</style>

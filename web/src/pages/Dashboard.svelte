@@ -10,6 +10,7 @@
   import { confirmBox } from '../lib/dialog.svelte';
   import { fmtAgo, fmtUptime, resetText, type DeviceSummary } from '../lib/types';
   import MoreMenu from '../components/MoreMenu.svelte';
+  import UpdateAll from '../components/UpdateAll.svelte';
   import { t } from '../lib/i18n.svelte';
 
   interface Found {
@@ -22,6 +23,7 @@
   }
   let devices = $state<DeviceSummary[] | null>(null);
   let discovered = $state<Found[]>([]);
+  let showUpdateAll = $state(false);
 
   async function load() {
     devices = await get<DeviceSummary[]>('api/devices');
@@ -106,9 +108,12 @@
 <div class="row head">
   <h1 class="grow">{t('Devices')}</h1>
   <button class="flat" onclick={refresh}>{t('Check status')}</button>
+  {#if devices?.length}<button class="flat" onclick={() => (showUpdateAll = !showUpdateAll)}>{t('Update all')} …</button>{/if}
   <a class="btn flat" href="#/projects">{t('Import sketch')}</a>
   <a class="btn" href="#/new">+ {t('Device')}</a>
 </div>
+
+{#if showUpdateAll}<UpdateAll onclose={() => (showUpdateAll = false)} />{/if}
 
 {#if devices === null}
   <p class="muted">{t('Loading …')}</p>

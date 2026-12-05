@@ -52,6 +52,10 @@ Only the toolchain parts your boards use are downloaded (e.g. classic ESP32: abo
 
 Each device keeps its core version until you change it – Sketchyard never switches on its own. Under device → Definition → Board you see “newer version available”; “Change core version …” lets you pick the version. Sketchyard first builds once with it (trial build). Only if that works is the device switched; nothing is flashed until you flash. As long as the old version is installed, “Use old version … again” takes the device back. Versions with a known problem (e.g. W5500 from Pico core 6.x on – only devices with W5500 Ethernet are affected) show the reason and can only be picked on purpose.
 
+## Can I update several devices at once? {#update-all}
+
+Dashboard → **Update all …**: pick the devices, Sketchyard builds all of them first. If one build fails, nothing is flashed. Then the devices are flashed over the network one after the other, never at the same time; offline devices are skipped. With *First one device, then the rest* (on by default) the first device must come back after the flash (reporting, not in safe mode) before the others follow. Never listed: protected devices, devices without OTA (USB only), boards with HTTP OTA (Arduino Mega & Co.) and LoRa devices and gateways – update those one by one.
+
 ## Which boards?
 
 ESP32 (classic, C3, S3 …), ESP8266, Raspberry Pi Pico W / Pico 2 W and RP2040/RP2350 boards with W5500 Ethernet get all blocks. An Arduino Mega with Ethernet shield gets entities ([how](migrate-arduinoha.html#mega)). Any other board arduino-cli supports can be built and flashed over USB.

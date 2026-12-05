@@ -170,7 +170,8 @@ export async function assertFlashAllowed(device: string, auth: FlashAuth) {
 }
 
 export function startFlash(device: string, fwId: string | undefined, auth: FlashAuth): Job {
-  return jobs.start('flash', `Flash ${device}`, { device, lock: [`flash:${device}`] }, async (ctx) => {
+  // „ota“: OTA-Übertragungen nie parallel (M7), auch nicht zwischen verschiedenen Geräten
+  return jobs.start('flash', `Flash ${device}`, { device, lock: [`flash:${device}`, 'ota'] }, async (ctx) => {
     const def = await resolveSecrets(await loadDevice(device));
     checkProtection(def, auth);
     const ota = def.ota ?? {};

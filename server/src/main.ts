@@ -14,7 +14,8 @@ import * as store from './store.js';
 import * as pk from './packages.js';
 import * as libs from './libraries.js';
 import { firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
-import { assertFlashAllowed, defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
+import * as bulk from './bulk.js';
+import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
 import { importProject, importZip, previewImport, previewZip, stageZip, type ImportOptions } from './importer.js';
 
@@ -747,6 +748,15 @@ app.post<{ Params: { name: string }; Body: { version: string; confirm?: boolean 
   });
   return { job: job.id };
 });
+
+// ---------- M7: Alle aktualisieren (erst alle bauen, dann nacheinander per OTA) ----------
+
+app.get('/api/update-all', async () => ({ devices: await bulk.bulkCandidates(), running: bulk.bulkActive()?.id }));
+app.post<{ Body: { devices: string[]; firstAlone?: boolean } }>('/api/update-all', async (req) => {
+  const names = await bulk.checkSelection(req.body?.devices);
+  return { job: bulk.startUpdateAll(names, req.body?.firstAlone !== false).id };
+});
+app.post('/api/update-all/cancel', async () => ({ ok: bulk.cancelUpdateAll() }));
 
 app.post<{ Params: { name: string } }>('/api/devices/:name/build', async (req) => {
   await store.loadDevice(req.params.name);

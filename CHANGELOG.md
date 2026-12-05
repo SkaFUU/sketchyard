@@ -10,6 +10,12 @@
   range and to certain hardware: arduino-pico from 6.x on is marked only for devices with W5500
   Ethernet (tested with 6.3.2); Pico devices without Ethernet can use 6.x freely. Such a version can
   only be chosen on purpose
+- **Update all:** dashboard → *Update all …* builds all selected devices first – if one build fails,
+  nothing is flashed – then flashes them over the network one after the other (OTA never runs in
+  parallel, also not between single flashes). *First one device, then the rest* is on by default:
+  the first device must report back without safe mode before the others follow. Offline devices are
+  skipped, a run can be cancelled. Protected devices, USB-only boards, HTTP-OTA boards (Mega & Co.)
+  and LoRa devices/gateways are never listed
 
 ## Unreleased (0.10.0) – easier to use, persist variables
 

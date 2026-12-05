@@ -1086,5 +1086,21 @@ const de: Record<string, string> = {
   "The password is set with SKETCHYARD_PASSWORD (docker-compose.yml) - change it there and restart the container.": "Das Passwort kommt aus SKETCHYARD_PASSWORD (docker-compose.yml) – dort ändern und den Container neu starten.",
   "Forgotten? Set SKETCHYARD_PASSWORD in docker-compose.yml and restart the container.": "Vergessen? SKETCHYARD_PASSWORD in der docker-compose.yml setzen und den Container neu starten.",
   "Any MQTT broker works, e.g. the Mosquitto app of Home Assistant (create a user there) or your own Mosquitto. Without a broker, building and flashing still work – only the entities in Home Assistant are missing.": "Jeder MQTT-Broker geht, z. B. die Mosquitto-App von Home Assistant (dort einen Benutzer anlegen) oder ein eigener Mosquitto. Ohne Broker gehen Bauen und Flashen trotzdem – nur die Entitäten in Home Assistant fehlen.",
+  // M7 Alle aktualisieren
+  "{n} devices are built first. Only if all builds succeed, {first} is flashed and must come back; then the others follow one by one.": "Zuerst werden {n} Geräte gebaut. Nur wenn alle Builds klappen, wird {first} geflasht und muss sich zurückmelden; danach folgen die anderen einzeln nacheinander.",
+  "{n} devices are built first. Only if all builds succeed, they are flashed one by one.": "Zuerst werden {n} Geräte gebaut. Nur wenn alle Builds klappen, werden sie einzeln nacheinander geflasht.",
+  "Update all": "Alle aktualisieren",
+  "Stops after the current device": "Stoppt nach dem aktuellen Gerät",
+  "All selected devices are built first – if one build fails, nothing is flashed. Then they are flashed over the network one after the other, never at the same time. Offline devices are skipped.": "Zuerst werden alle gewählten Geräte gebaut – schlägt ein Build fehl, wird nichts geflasht. Danach wird über das Netzwerk eines nach dem anderen geflasht, nie gleichzeitig. Geräte, die offline sind, werden übersprungen.",
+  "Not listed: protected devices, devices without OTA (USB only), boards with HTTP OTA (Arduino Mega & Co.) and LoRa devices and gateways.": "Nicht in der Liste: geschützte Geräte, Geräte ohne OTA (nur USB), Boards mit HTTP-OTA (Arduino Mega & Co.) sowie LoRa-Geräte und -Gateways.",
+  "An update of several devices is running.": "Ein Update mehrerer Geräte läuft.",
+  "Show progress": "Fortschritt zeigen",
+  "No device can be updated this way.": "Kein Gerät lässt sich so aktualisieren.",
+  "busy": "beschäftigt",
+  "offline – will be skipped": "offline – wird übersprungen",
+  "First one device, then the rest": "Erst ein Gerät, dann der Rest",
+  "the first device must come back after the flash (without safe mode) before the others are flashed": "das erste Gerät muss sich nach dem Flashen zurückmelden (ohne Safe-Mode), bevor die anderen geflasht werden",
+  "{n} selected": "{n} gewählt",
+  "Build and update": "Bauen und aktualisieren",
 };
 export default de;
