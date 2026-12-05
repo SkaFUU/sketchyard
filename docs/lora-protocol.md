@@ -39,10 +39,14 @@ One frame carries one or more records, each `type (1) ‖ length (1) ‖ data (l
 | type | name | data | direction |
 |---|---|---|---|
 | 0x01 | PUB | flags (1: bit0 retain) ‖ topic ‖ 0x00 ‖ payload | both |
-| 0x02 | FRAG | msg id (1) ‖ index (1) ‖ count (1) ‖ part of a PUB record | both |
+| 0x02 | FRAG | msg id (1) ‖ index (1) ‖ count (1) ‖ part of the data of a PUB record (233 bytes, last part shorter) | both |
 | 0x03 | SUB | topic | device → gateway |
 | 0x04 | HELLO | library version ‖ 0x00 ‖ firmware version | device → gateway |
 | 0x05 | DIAG | rssi of last downlink (int8) ‖ snr ×4 (int8) ‖ airtime used ‰ of budget (uint16 LE) | device → gateway |
+
+A record whose data does not fit into one frame (e.g. the HA discovery of an entity) is sent as a FRAG sequence:
+one fragment per frame, never mixed with other records, at most 32 parts (7456 bytes). The receiver joins the parts
+of one msg id and handles the result like a PUB record; a sequence with a gap is dropped.
 
 Topics are shortened: a leading byte 0x01 stands for `sketchyard/<device>/`, 0x02 for the discovery prefix
 (`homeassistant/`). The gateway expands them with the name it has for the dev id.
@@ -53,3 +57,29 @@ After each uplink the device listens for 1.5 s (receive window). The gateway ans
 pending commands (PUB records for topics the device subscribed to) – at most one frame per uplink. If nothing is
 pending, it does not send. Availability: the gateway publishes `online` on the device's `avail` topic when it
 hears the device and `offline` after 3 missed report intervals.
+
+## Device (block `lora`, library 0.9.0)
+
+- Radio: RadioLib 8.0.0 (MIT), SX1262; default pins = Heltec Wireless Tracker (NSS 8, SCK 9, MOSI 10, MISO 11,
+  RST 12, BUSY 13, DIO1 14). The key is only in the generated `sketchyard_config.h`, never in logs.
+- Queue (4 KB): a new value for the same topic replaces the waiting one; records that come up within 2 s go into
+  one frame. If the queue is full, the new message is dropped (counter "dropped").
+- HELLO when the link starts, DIAG every 10 minutes (replaces a waiting DIAG).
+- If the airtime budget is used up, nothing is sent until the window frees enough airtime for the next frame;
+  the values wait (coalesced). HA diagnostics on the device: *LoRa airtime used* (% of the budget) and *LoRa
+  rejected downlinks*, every 5 minutes. Last seen, RSSI, SNR and packet loss come from the gateway.
+- Without network the device counts as stable after 60 s without crash (safe-mode counter reset, OTA rollback
+  confirmed). OTA over the network does not exist on a LoRa-only device – flash over USB.
+- First connect: the HA discovery of a typical device needs about 13 frames and 4–5 s airtime at SF7.
+
+## Notes for the gateway (stage 4)
+
+- Keys per device as `!secret`; the gateway knows the device names (dev id = FNV-1a of the name).
+- Expand topic shortcuts, publish 1:1 on the broker, keep retain flags. Downlinks only in the receive window
+  after an uplink, at most one frame, within the gateway's own duty-cycle budget.
+- `homeassistant/status` = online must **not** be forwarded to the devices (a rediscovery of all LoRa devices
+  would cost minutes of airtime); the gateway repeats the retained discovery itself.
+- After an HA restart the device does not restore its switch/number states from the broker over LoRa (restore
+  wait 2.5 s is too short for the radio round trip) – the gateway may answer with retained command topics in the
+  receive window instead.
+- Command `discovery` on the device's cmd topic: the device sends its discovery again (costs airtime).

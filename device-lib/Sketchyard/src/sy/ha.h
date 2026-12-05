@@ -20,7 +20,12 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+// Verbindung: MQTT (Netzwerk) oder LoRa (Baustein lora, sy/lora.h) – gleiche Methoden
+#if defined(SY_LORA) && SY_LORA
+#include "lora.h"
+#else
 #include "mqtt.h"
+#endif
 
 #ifndef SY_HA_PREFIX
 #define SY_HA_PREFIX "homeassistant"
@@ -31,10 +36,16 @@ class HaDevice;
 
 namespace sy {
 
+#if defined(SY_LORA) && SY_LORA
+using HaLink = LoraLink;
+#else
+using HaLink = Mqtt;
+#endif
+
 /** JSON-Ausgabe: zählt nur (Client null) oder schreibt gepuffert in den Client. */
 class HaOut {
 public:
-  explicit HaOut(Client* c) : c_(c) {}
+  explicit HaOut(Print* c) : c_(c) {}
   size_t size() const { return n_; }
   void ch(char x) {
     n_++;
@@ -130,7 +141,7 @@ public:
   }
 
 private:
-  Client* c_;
+  Print* c_;
   char b_[64];
   uint8_t l_ = 0;
   size_t n_ = 0;
@@ -250,7 +261,7 @@ public:
   }
 
   /** id = Topic-Name des Geräts (SKETCHYARD_ID), avail = LWT-Topic des Geräts. */
-  void begin(Mqtt& m, const char* id, const char* availTopic, const char* name, const char* sw) {
+  void begin(HaLink& m, const char* id, const char* availTopic, const char* name, const char* sw) {
     m_ = &m;
     snprintf(base_, sizeof(base_), "sketchyard/%s/ha", id);
     avail_ = availTopic;
@@ -306,7 +317,7 @@ public:
   const HaDevice* mainDevice() const { return &dev_; }
 
 private:
-  Mqtt* m_ = nullptr;
+  HaLink* m_ = nullptr;
   char base_[56] = "";
   char devId_[48] = "";
   const char* avail_ = nullptr;

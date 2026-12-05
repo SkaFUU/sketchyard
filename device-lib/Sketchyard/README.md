@@ -36,6 +36,7 @@ void loop() {
 | logs (`SY_LOGS`) | `node.log(level, fmt, …)` → Serial and `…/dev/log` (`L|seconds|text`), ring buffer until MQTT is up, max 10 lines/s |
 | ha (`SY_HA`) | Home Assistant entities from your sketch via MQTT discovery – see below |
 | time (`SY_TIME`) | Clock via NTP (fallback: the Sketchyard app sends the time over MQTT), time zone with daylight saving, sunrise/sunset – see below |
+| lora (`SY_LORA`, ESP32 + SX1262) | Radio instead of network: the `ha` entities go AES-CCM encrypted (`SY_LORA_KEY`, 16 bytes as 32 hex digits, one per device) with a replay counter to a Sketchyard gateway; EU868 only, duty-cycle guard per sub-band; radio settings `SY_LORA_FREQ_HZ`, `_BW_HZ`, `_SF`, `_CR`, `_SYNC`, `_TCXO_MV`, `_DBM`, pins `SY_LORA_NSS` … `_DIO1` (default Heltec Wireless Tracker). Needs [RadioLib](https://github.com/jgromes/RadioLib) 8.0.0 (MIT). Protocol: `docs/lora-protocol.md` in the Sketchyard repository |
 
 MQTT: `SY_MQTT_HOST`, `SY_MQTT_PORT`, `SY_MQTT_USER`, `SY_MQTT_PASSWORD`; own small MQTT 3.1.1
 client (QoS 0), no other library needed.

@@ -9,7 +9,7 @@ import path from 'node:path';
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-blocks-'));
 process.env.SKETCHYARD_DATA = data;
 after(() => fs.rmSync(data, { recursive: true, force: true }));
-fs.writeFileSync(path.join(data, 'secrets.yaml'), 'wifi_ssid: "MeinNetz"\nwifi_password: "WlanGeheim1"\nmqtt_geraete: "MqttGeheim1"\nap_password: "SetupGeheim1"\nap_kurz: "kurz"\n');
+fs.writeFileSync(path.join(data, 'secrets.yaml'), 'wifi_ssid: "MeinNetz"\nwifi_password: "WlanGeheim1"\nmqtt_geraete: "MqttGeheim1"\nap_password: "SetupGeheim1"\nap_kurz: "kurz"\nlora_test: "00112233445566778899aabbccddeeff"\nlora_kurz: "0011"\n');
 
 const store = await import('../src/store.js');
 const blocks = await import('../src/blocks.js');
@@ -147,4 +147,50 @@ test('Bibliotheks-Verwendung: Geräte-Bibliothek über Bausteine zählt als verw
   assert.equal(e.blocks, true);
   assert.deepEqual(e.devices, ['mit-bausteinen']);
   await assert.rejects(libs.removeOwn('local', `Sketchyard@${bv}`), /verwendet|nicht gefunden|nicht gelöscht/);
+});
+
+test('Baustein lora: EU868-Teilband, Leistung, Schlüssel nur als Secret, kein Netzwerk/status/logs', async () => {
+  const tr = 'esp32:esp32:heltec_wireless_tracker';
+  const lo = (lora: unknown, extra: Record<string, unknown> = {}) => dev(tr, { sketchyard: { ha: true, lora, ...extra } as never });
+  const key = new store.Secret('lora_test');
+  const v = await blocks.blockDefines(lo({ key }));
+  assert.equal(v.SY_LORA, 1);
+  assert.equal(v.SY_NETWORK, 0);
+  assert.equal(v.SY_LORA_FREQ_HZ, 869525000);
+  assert.equal(v.SY_LORA_BW_HZ, 125000);
+  assert.equal(v.SY_LORA_SF, 7);
+  assert.equal(v.SY_LORA_CR, 6);
+  assert.equal(v.SY_LORA_SYNC, 0x12);
+  assert.equal(v.SY_LORA_TCXO_MV, 1800);
+  assert.equal(v.SY_LORA_DBM, 22);
+  assert.equal(v.SY_MQTT_HOST, undefined);  // kein Broker auf dem Funkgerät
+  const w = await blocks.blockDefines(lo({ key, frequency: 868.1, spreading_factor: 9, coding_rate: '4/5', sync_word: 0x34, tcxo: 0, power: 14, pins: { nss: 5 } }));
+  assert.equal(w.SY_LORA_FREQ_HZ, 868100000);
+  assert.equal(w.SY_LORA_SF, 9);
+  assert.equal(w.SY_LORA_CR, 5);
+  assert.equal(w.SY_LORA_TCXO_MV, 0);
+  assert.equal(w.SY_LORA_DBM, 14);
+  assert.equal(w.SY_LORA_NSS, 5);
+  assert.equal((await blocks.blockDefines(lo({ key, frequency: 868.1 }))).SY_LORA_DBM, 14);  // Standard = Grenze des Teilbands
+  // Außerhalb EU868 oder über den Rand des Teilbands: nicht bauen
+  await assert.rejects(blocks.blockDefines(lo({ key, frequency: 915 })), /EU868-Teilband/);
+  await assert.rejects(blocks.blockDefines(lo({ key, frequency: 869.6, bandwidth: 125 })), /EU868-Teilband/);
+  await assert.rejects(blocks.blockDefines(lo({ key, frequency: 868.1, power: 20 })), /mehr, als dieses Teilband erlaubt/);
+  await assert.rejects(blocks.blockDefines(lo({ key, power: 23 })), /-9 bis 22/);
+  await assert.rejects(blocks.blockDefines(lo({ key, spreading_factor: 6 })), /7 bis 12/);
+  await assert.rejects(blocks.blockDefines(lo({ key, bandwidth: 100 })), /bandwidth/);
+  await assert.rejects(blocks.blockDefines(lo({ key, coding_rate: '4/9' })), /coding_rate/);
+  await assert.rejects(blocks.blockDefines(lo({ key, tcxo: 2 })), /tcxo/);
+  // Schlüssel: nur !secret, genau 32 Hex-Zeichen
+  await assert.rejects(blocks.blockDefines(lo({ key: '00112233445566778899aabbccddeeff' })), /als !secret/);
+  await assert.rejects(blocks.blockDefines(lo({ key: new store.Secret('lora_kurz') })), /32 Hex-Zeichen/);
+  await assert.rejects(blocks.blockDefines(lo({})), /als !secret/);
+  // Bausteine, die nicht über Funk gehen
+  await assert.rejects(blocks.blockDefines(lo({ key }, { network: { type: 'wifi', ssid: new store.Secret('wifi_ssid') } })), /network entfernen/);
+  await assert.rejects(blocks.blockDefines(lo({ key }, { status: true })), /status und logs/);
+  await assert.rejects(blocks.blockDefines(lo({ key }, { ha: false })), /braucht den Baustein ha/);
+  await assert.rejects(blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { ha: true, lora: { key } } as never })), /nur ESP32/);
+  // Der Schlüssel landet nur im erzeugten Kopf, nie im Gerätefile
+  assert.match(configHeader(lo({ key }), v), /#define SY_LORA_FREQ_HZ 869525000\b/);
+  assert.throws(() => store.validateDevice(lo(5)), /Zuordnung/);
 });

@@ -75,17 +75,41 @@
 #ifndef SY_MQTT_PORT
 #define SY_MQTT_PORT 1883
 #endif
-#if (SY_STATUS || SY_LOGS || SY_HA) && !defined(SY_MQTT_HOST)
+#ifndef SY_LORA
+#define SY_LORA 0
+#endif
+#if SY_LORA
+// Baustein lora: Verbindung über Funk statt Netzwerk (sy/lora.h); ha läuft darüber unverändert
+#ifndef SY_NETWORK
+#define SY_NETWORK 0
+#endif
+#if SY_NETWORK != 0
+#error "Sketchyard lora: in this version LoRa replaces the block network (no network block together with lora)"
+#endif
+#if SY_STATUS || SY_LOGS
+#error "Sketchyard lora: status and logs do not go over LoRa (airtime) – switch them off"
+#endif
+#if SY_TIME
+#error "Sketchyard lora: the block time needs the block network"
+#endif
+#undef SY_OTA_WINDOW_S
+#define SY_OTA_WINDOW_S 0  // ohne Netz kein OTA-Fenster (Watchdog und Safe-Mode bleiben)
+#ifndef SY_HA_PREFIX
+#define SY_HA_PREFIX "homeassistant"
+#endif
+#elif (SY_STATUS || SY_LOGS || SY_HA) && !defined(SY_MQTT_HOST)
 #error "Sketchyard status/logs/ha: SY_MQTT_HOST missing – enter the broker for devices in the settings"
 #endif
-#define SY_MQTT (SY_STATUS || SY_LOGS || SY_HA)
+// SY_MQTT: Nachrichten-Verbindung (MQTT über das Netzwerk oder LoRa) für status/logs/ha
+#define SY_MQTT (SY_STATUS || SY_LOGS || SY_HA || SY_LORA)
 
 #include "sy/platform.h"
 #include "sy/net.h"
 #if SY_IMPROV
 #include "sy/improv.h"
 #endif
-#if SY_OTA
+#define SY_OTA_NET (SY_OTA && SY_NETWORK != 0)  // OTA übers Netz (ohne Netz: nur Watchdog/Safe-Mode)
+#if SY_OTA_NET
 #include <ArduinoOTA.h>
 #if defined(ESP8266)
 #include <ESP8266mDNS.h>
@@ -93,7 +117,9 @@
 #include <ESPmDNS.h>
 #endif
 #endif
-#if SY_MQTT
+#if SY_LORA
+#include "sy/lora.h"
+#elif SY_MQTT
 #include "sy/mqtt.h"
 #endif
 #if SY_HA
@@ -141,7 +167,14 @@ public:
 #if SY_MQTT
     snprintf(avail_, sizeof(avail_), "%s/avail", topic_);
     snprintf(cmdTopic_, sizeof(cmdTopic_), "%s/cmd", topic_);
+#if SY_LORA
+    if (const char* e = mqtt_.begin(SKETCHYARD_ID, SY_HA_PREFIX))
+      log(SyLevel::Error, "LoRa: %s", e);
+    else
+      log(SyLevel::Info, "LoRa: %.3f MHz SF%d BW%lu kHz %d dBm, band %s", SY_LORA_FREQ_HZ / 1e6, SY_LORA_SF, (unsigned long)(SY_LORA_BW_HZ / 1000), mqtt_.powerDbm(), mqtt_.band()->name);
+#else
     mqtt_.setClient(tcp_);
+#endif
     mqtt_.onMessage(&Sketchyard::onMsgStatic, this);
 #endif
 #if SY_HA
@@ -157,6 +190,19 @@ public:
     haTimeSync_.setName(SY_T("Last time sync", "Letzte Zeit-Synchronisation"));
     haTimeSync_.setEntityCategory(HaEntity::Diagnostic);
     haTimeSync_.setDeviceClass("timestamp");
+#endif
+#if SY_LORA
+    // Diagnose am Gerät; zuletzt gesehen, RSSI/SNR am Gateway und Paketverlust meldet das Gateway
+    haAir_.setName(SY_T("LoRa airtime used", "LoRa Sendezeit verbraucht"));
+    haAir_.setEntityCategory(HaEntity::Diagnostic);
+    haAir_.setIcon("mdi:timer-sand");
+    haAir_.setUnit("%");
+    haAir_.setStateClass("measurement");
+    haAir_.setPrecision(1);
+    haRej_.setName(SY_T("LoRa rejected downlinks", "LoRa verworfene Befehle"));
+    haRej_.setEntityCategory(HaEntity::Diagnostic);
+    haRej_.setIcon("mdi:shield-alert-outline");
+    haRej_.setStateClass("total_increasing");
 #endif
 #endif
     // OTA-Fenster: erst nur Netzwerk + OTA, damit man auch bei hängendem eigenem Code flashen kann
@@ -234,6 +280,10 @@ public:
   uint32_t timeSinceSync() const { return clock_.sinceSync(); }
   /** Woher die Zeit zuletzt kam: "ntp", "mqtt" (von der Sketchyard-App) oder "" (noch nie). */
   const char* timeSource() const { return clock_.source(); }
+#endif
+#if SY_LORA
+  /** Funkverbindung (Diagnose: Sendezeit, verworfene Befehle, Zähler …). */
+  sy::LoraLink& lora() { return mqtt_; }
 #endif
 #if SY_HA
   /** Hauptgerät in HA (Name, Modell, Raum …; Kennung für den Umzug: setUniqueId). */
@@ -436,18 +486,41 @@ private:
     timeChanged();
 #endif
     if (net_.connected()) {
-#if SY_OTA
+#if SY_OTA_NET
       if (!otaUp_) startOta();
       ArduinoOTA.handle();
 #endif
-#if SY_MQTT
+#if SY_MQTT && !SY_LORA
       mqttLoop();
 #endif
     }
-    if (!stable_ && net_.connected() && millis() - t0_ > SY_STABLE_S * 1000UL) becameStable();
+#if SY_LORA
+    mark("sy:lora");
+    mqttLoop();  // Funk statt Netz: senden/empfangen ohne Netzwerk
+    loraDiag();
+#endif
+    // stabil = SY_STABLE_S ohne Absturz; mit Netzwerk erst, wenn das Netz steht (sonst kein Rücksprung
+    // möglich), ohne Netzwerk-Baustein (z. B. nur LoRa) allein nach der Laufzeit
+    if (!stable_ && (net_.connected() || SY_NETWORK == 0) && millis() - t0_ > SY_STABLE_S * 1000UL) becameStable();
   }
 
-#if SY_OTA
+#if SY_LORA && SY_HA
+  HaSensor haAir_{"sy_lora_airtime"};
+  HaSensor haRej_{"sy_lora_rejected"};
+  uint32_t loraDiagAt_ = 0;
+  void loraDiag() {
+    if (!haActive_ || (loraDiagAt_ && millis() - loraDiagAt_ < 300000UL)) return;  // alle 5 min (Sendezeit)
+    loraDiagAt_ = millis() | 1;
+    uint16_t pm = mqtt_.airtimePermille();
+    haAir_.setValue(pm / 10.0f);
+    haRej_.setValue((unsigned long)mqtt_.rejected());
+    if (mqtt_.waiting()) log(SyLevel::Warn, "LoRa: airtime used up - sending waits (%u blocked)", (unsigned)mqtt_.blocked());
+  }
+#elif SY_LORA
+  void loraDiag() {}
+#endif
+
+#if SY_OTA_NET
   void startOta() {
     otaUp_ = true;
     ArduinoOTA.setHostname(SKETCHYARD_DEVICE);
@@ -509,8 +582,12 @@ private:
 #endif
 
 #if SY_MQTT
+#if SY_LORA
+  sy::LoraLink mqtt_;  // gleiche Methoden wie sy::Mqtt
+#else
   WiFiClient tcp_;
   sy::Mqtt mqtt_;
+#endif
   uint32_t mqttTry_ = 0, mqttWait_ = 2000, lastState_ = 0;
   bool mqttWarned_ = false;
   char avail_[72] = "", cmdTopic_[72] = "";
@@ -541,9 +618,14 @@ private:
 #else
       const char* pass = nullptr;
 #endif
-      if (!mqtt_.connect(SY_MQTT_HOST, SY_MQTT_PORT, cid, user, pass, will, "offline")) {
+#if SY_LORA
+      const char* host = "lora";  // LoRa: kein Broker, Funk bereit genügt
+#else
+      const char* host = SY_MQTT_HOST;
+#endif
+      if (!mqtt_.connect(host, SY_MQTT_PORT, cid, user, pass, will, "offline")) {
         mqttWait_ = mqttWait_ < 60000 ? mqttWait_ * 2 : 60000;
-        if (!mqttWarned_) Serial.printf("[W] MQTT %s:%d not reachable (rc %u)\n", SY_MQTT_HOST, SY_MQTT_PORT, mqtt_.lastRc());
+        if (!mqttWarned_) Serial.printf("[W] MQTT %s:%d not reachable (rc %u)\n", host, SY_MQTT_PORT, mqtt_.lastRc());
         mqttWarned_ = true;
         return;
       }
@@ -647,6 +729,10 @@ private:
       sy::restart();
     } else if (!strcmp(payload, "state")) {
       publishState();
+#if SY_HA
+    } else if (!strcmp(payload, "discovery")) {
+      if (haUp_) sy::Ha::get().connected();  // HA-Discovery und Zustände neu senden (z. B. Gateway neu)
+#endif
 #if SY_WIFI_STORE
     } else if (!strcmp(payload, "wifi_forget")) {
       bool used = net_.forgetStored();

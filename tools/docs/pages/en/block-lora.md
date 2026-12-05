@@ -1,0 +1,89 @@
+# Block lora
+
+Radio instead of WiFi: the device sends its Home Assistant entities encrypted over LoRa (SX1262) to a gateway, which passes them on to MQTT. Your code stays the same as on a WiFi device – `HaSensor`, `HaSwitch` and the pin table with **HA** work unchanged.
+
+Device panel → tab **Blocks** → *LoRa*. ESP32 boards with SX1262 only (e.g. Heltec Wireless Tracker). Needs the block *ha*; replaces the block *network* (both together are not possible in this version). *status* and *logs* do not go over the radio – too much airtime.
+
+<div class="callout"><p>The Sketchyard gateway (block <code>lora_gateway</code>) comes with the next version. Until then the device sends, but nothing passes the values on to Home Assistant.</p></div>
+
+## Settings
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `key` | key of the device, 32 hex digits (16 bytes), **always as `!secret`** – one per device | – |
+| `frequency` | frequency in MHz, must lie completely inside an EU868 sub-band | `869.525` |
+| `bandwidth` | bandwidth in kHz: 62.5, 125, 250, 500 | `125` |
+| `spreading_factor` | 7–12: higher = farther, but longer on air | `7` |
+| `coding_rate` | `4/5` … `4/8` | `4/6` |
+| `sync_word` | one byte; gateway and devices need the same | `0x12` |
+| `tcxo` | TCXO voltage in volts, `0` = crystal without TCXO | `1.8` |
+| `power` | transmit power in dBm, at most what the sub-band allows (869.4–869.65 MHz: 27 dBm, SX1262: 22) | `22` |
+| `pins` | `nss`, `sck`, `mosi`, `miso`, `rst`, `busy`, `dio1` – only for other boards | Heltec Wireless Tracker |
+
+```yaml
+sketchyard:
+  version: 0.9.0
+  lora:
+    key: !secret lora_key_tracker
+  ota: true
+  ha: true
+```
+
+Create a key under **Settings → Secrets** (e.g. `lora_key_tracker`, 32 characters of 0–9 and a–f). The gateway gets the same key. Never write it into the device file – the app refuses plain text.
+
+## Airtime (duty cycle)
+
+In EU868 a device may only send part of the time per sub-band – in the default sub-band 869.4–869.65 MHz **10 %** (6 minutes per hour). Sketchyard calculates the airtime of every packet and does not send when the budget of the last hour is used up; the values then wait in the queue (new values of the same entity replace older ones). Outside an EU868 sub-band the app does not even build.
+
+Values that come up within 2 s go in one packet. After each packet the device listens 1.5 s for commands from the gateway (switches, numbers from HA).
+
+## Security
+
+Every packet is encrypted and signed with AES-CCM and carries a counter. The gateway drops packets with a wrong key or an old counter (replay), and the device does the same with commands. The counter survives restarts (in flash, written only every 64 packets).
+
+## In Home Assistant
+
+The same entities as over WiFi, plus as diagnostics:
+
+| Entity | Meaning |
+|---|---|
+| *LoRa airtime used* | airtime used in the last hour in % of the budget – at 100 % the device waits |
+| *LoRa rejected downlinks* | dropped commands (wrong key, replay) |
+
+Last seen, RSSI, SNR and packet loss are reported by the gateway.
+
+## In your code
+
+Nothing special – the same code as over WiFi. A GPS tracker with a *GPS* row (checkbox **HA**) in the pin table:
+
+```ino io=gnss
+#include "sketchyard_config.h"
+#include <Sketchyard.h>
+
+Sketchyard node;
+HaSensor speed("speed");
+
+uint32_t last = 0;
+
+void setup() {
+  node.begin();
+  speed.setName("Speed");
+  speed.setUnitOfMeasurement("km/h");
+}
+
+void loop() {
+  node.loop();  // also sends the position (pin table, HA checkbox)
+  if (millis() - last > 60000 && io.GPS.valid()) {  // once a minute is enough – airtime
+    last = millis();
+    speed.setValue(io.GPS.speedKmh());
+  }
+}
+```
+
+Only send what is needed: one value per minute is a lot for LoRa. On the first connect the device sends the description of all entities (a few seconds of airtime).
+
+| Call | Meaning |
+|---|---|
+| `node.lora().airtimePermille()` | airtime used in ‰ of the budget |
+| `node.lora().waiting()` | true while the budget is used up |
+| `node.lora().lastRssi()`, `lastSnr()` | reception of the last command from the gateway |

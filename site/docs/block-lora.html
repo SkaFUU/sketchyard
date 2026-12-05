@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block lora – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/block-lora.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-lora.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-lora.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/block-lora.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a><a href="block-lora.html" aria-current="page" class="mono">lora</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Block lora</h1>
+<p>Radio instead of WiFi: the device sends its Home Assistant entities encrypted over LoRa (SX1262) to a gateway, which passes them on to MQTT. Your code stays the same as on a WiFi device – <code>HaSensor</code>, <code>HaSwitch</code> and the pin table with <strong>HA</strong> work unchanged.</p>
+<p>Device panel → tab <strong>Blocks</strong> → <em>LoRa</em>. ESP32 boards with SX1262 only (e.g. Heltec Wireless Tracker). Needs the block <em>ha</em>; replaces the block <em>network</em> (both together are not possible in this version). <em>status</em> and <em>logs</em> do not go over the radio – too much airtime.</p>
+<div class="callout"><p>The Sketchyard gateway (block <code>lora_gateway</code>) comes with the next version. Until then the device sends, but nothing passes the values on to Home Assistant.</p></div>
+<h2 id="settings">Settings</h2>
+<div class="tablewrap"><table><tr><th>Setting</th><th>Meaning</th><th>Default</th></tr><tr><td><code>key</code></td><td>key of the device, 32 hex digits (16 bytes), <strong>always as <code>!secret</code></strong> – one per device</td><td>–</td></tr><tr><td><code>frequency</code></td><td>frequency in MHz, must lie completely inside an EU868 sub-band</td><td><code>869.525</code></td></tr><tr><td><code>bandwidth</code></td><td>bandwidth in kHz: 62.5, 125, 250, 500</td><td><code>125</code></td></tr><tr><td><code>spreading_factor</code></td><td>7–12: higher = farther, but longer on air</td><td><code>7</code></td></tr><tr><td><code>coding_rate</code></td><td><code>4/5</code> … <code>4/8</code></td><td><code>4/6</code></td></tr><tr><td><code>sync_word</code></td><td>one byte; gateway and devices need the same</td><td><code>0x12</code></td></tr><tr><td><code>tcxo</code></td><td>TCXO voltage in volts, <code>0</code> = crystal without TCXO</td><td><code>1.8</code></td></tr><tr><td><code>power</code></td><td>transmit power in dBm, at most what the sub-band allows (869.4–869.65 MHz: 27 dBm, SX1262: 22)</td><td><code>22</code></td></tr><tr><td><code>pins</code></td><td><code>nss</code>, <code>sck</code>, <code>mosi</code>, <code>miso</code>, <code>rst</code>, <code>busy</code>, <code>dio1</code> – only for other boards</td><td>Heltec Wireless Tracker</td></tr></table></div>
+<pre><code class="lang-yaml">sketchyard:
+  version: 0.9.0
+  lora:
+    key: !secret lora_key_tracker
+  ota: true
+  ha: true</code></pre>
+<p>Create a key under <strong>Settings → Secrets</strong> (e.g. <code>lora_key_tracker</code>, 32 characters of 0–9 and a–f). The gateway gets the same key. Never write it into the device file – the app refuses plain text.</p>
+<h2 id="airtime-duty-cycle">Airtime (duty cycle)</h2>
+<p>In EU868 a device may only send part of the time per sub-band – in the default sub-band 869.4–869.65 MHz <strong>10 %</strong> (6 minutes per hour). Sketchyard calculates the airtime of every packet and does not send when the budget of the last hour is used up; the values then wait in the queue (new values of the same entity replace older ones). Outside an EU868 sub-band the app does not even build.</p>
+<p>Values that come up within 2 s go in one packet. After each packet the device listens 1.5 s for commands from the gateway (switches, numbers from HA).</p>
+<h2 id="security">Security</h2>
+<p>Every packet is encrypted and signed with AES-CCM and carries a counter. The gateway drops packets with a wrong key or an old counter (replay), and the device does the same with commands. The counter survives restarts (in flash, written only every 64 packets).</p>
+<h2 id="in-home-assistant">In Home Assistant</h2>
+<p>The same entities as over WiFi, plus as diagnostics:</p>
+<div class="tablewrap"><table><tr><th>Entity</th><th>Meaning</th></tr><tr><td><em>LoRa airtime used</em></td><td>airtime used in the last hour in % of the budget – at 100 % the device waits</td></tr><tr><td><em>LoRa rejected downlinks</em></td><td>dropped commands (wrong key, replay)</td></tr></table></div>
+<p>Last seen, RSSI, SNR and packet loss are reported by the gateway.</p>
+<h2 id="in-your-code">In your code</h2>
+<p>Nothing special – the same code as over WiFi. A GPS tracker with a <em>GPS</em> row (checkbox <strong>HA</strong>) in the pin table:</p>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+HaSensor speed("speed");
+
+uint32_t last = 0;
+
+void setup() {
+  node.begin();
+  speed.setName("Speed");
+  speed.setUnitOfMeasurement("km/h");
+}
+
+void loop() {
+  node.loop();  // also sends the position (pin table, HA checkbox)
+  if (millis() - last &gt; 60000 &amp;&amp; io.GPS.valid()) {  // once a minute is enough – airtime
+    last = millis();
+    speed.setValue(io.GPS.speedKmh());
+  }
+}</code></pre>
+<p>Only send what is needed: one value per minute is a lot for LoRa. On the first connect the device sends the description of all entities (a few seconds of airtime).</p>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr><tr><td><code>node.lora().airtimePermille()</code></td><td>airtime used in ‰ of the budget</td></tr><tr><td><code>node.lora().waiting()</code></td><td>true while the budget is used up</td></tr><tr><td><code>node.lora().lastRssi()</code>, <code>lastSnr()</code></td><td>reception of the last command from the gateway</td></tr></table></div>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,299 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: MIT
+#pragma once
+// LoRa-Gerät ohne Funk und ohne Arduino (Host-Test test/loracore_test.cpp): Warteschlange der Nachrichten,
+// Zusammenfassen gleicher Topics, Rahmen bauen (Fragmente für lange Nachrichten wie die HA-Discovery),
+// Zähler mit Reservierung im Flash, Downlinks prüfen (Schlüssel, Gerät, Richtung, Replay) und verteilen.
+// Protokoll: docs/lora-protocol.md, Rahmen: lorawire.h. Funk und Sendezeit: lora.h.
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "lorawire.h"
+
+namespace sy {
+namespace lora {
+
+/**
+ * CAP = Bytes der Warteschlange. Einträge: Typ (1) ‖ Länge (2, LE) ‖ Daten (wie im Datensatz;
+ * PUB = flags ‖ Topic ‖ 0 ‖ Payload). Einträge über eine Rahmenlänge gehen als FRAG-Folge hinaus.
+ */
+template <size_t CAP>
+class Core {
+public:
+  /** Speichert eine Zähler-Reservierung (Flash). false = ging nicht → nicht senden. */
+  using SaveFn = bool (*)(uint32_t value, void* ctx);
+  using MsgFn = void (*)(const char* topic, const char* payload, void* ctx);
+
+  void begin(const char* dev, const char* prefix, const uint8_t key[16]) {
+    dev_ = dev;
+    prefix_ = prefix;
+    memcpy(key_, key, 16);
+    id_ = devId(dev);
+    n_ = 0, fragOff_ = 0, staged_ = 0, firstAt_ = 0;
+  }
+  uint32_t id() const { return id_; }
+
+  /**
+   * Zähler laden: upStored = gespeicherte Reservierung (nächster freier Zähler nach einem Neustart),
+   * downLast = zuletzt angenommener Downlink-Zähler (0 = keiner).
+   */
+  void setCounters(uint32_t upStored, uint32_t downLast, SaveFn saveUp, SaveFn saveDown, void* ctx) {
+    up_ = upStored, upReserved_ = upStored;  // erste Sendung reserviert neu
+    if (downLast) replay_.set(downLast);
+    saveUp_ = saveUp, saveDown_ = saveDown, ctx_ = ctx;
+  }
+  uint32_t upCounter() const { return up_; }
+
+  // ---------- Warteschlange ----------
+
+  /** Nachricht anhängen (Topic voll, wird gekürzt). Gleiches Topic noch nicht gesendet → ersetzt. */
+  bool publish(const char* topic, const uint8_t* payload, size_t plen, bool retain, uint32_t now) {
+    if (!beginPublish(topic, plen, retain, now)) return false;
+    write(payload, plen);
+    return endPublish();
+  }
+  /** Nachricht in Stücken: beginPublish → write(…) genau len Bytes → endPublish. */
+  bool beginPublish(const char* topic, size_t len, bool retain, uint32_t now) {
+    if (open_) return false;
+    char t[TOPIC_MAX];
+    shorten(topic, dev_, prefix_, t, sizeof t);
+    size_t tl = strlen(t);
+    if (tl + 1 >= sizeof t) return false;  // abgeschnitten
+    dropSame(PUB, t, tl + 1);
+    size_t dl = 1 + tl + 1 + len;
+    if (dl > 0xFFFF || dl > MAX_MSG || n_ + 3 + dl > CAP) {
+      drops_++;
+      return false;
+    }
+    openAt_ = n_;
+    q_[n_++] = PUB;
+    q_[n_++] = (uint8_t)dl;
+    q_[n_++] = (uint8_t)(dl >> 8);
+    q_[n_++] = retain ? 1 : 0;
+    memcpy(q_ + n_, t, tl + 1);
+    n_ += tl + 1;
+    left_ = len;
+    open_ = true;
+    if (!firstAt_) firstAt_ = now | 1;
+    return true;
+  }
+  size_t write(const uint8_t* d, size_t l) {
+    if (!open_) return 0;
+    if (l > left_) l = left_;
+    memcpy(q_ + n_, d, l);
+    n_ += l, left_ -= l;
+    return l;
+  }
+  bool endPublish() {
+    if (!open_) return false;
+    open_ = false;
+    if (left_) {  // zu wenig geschrieben → verwerfen
+      n_ = openAt_;
+      return false;
+    }
+    return true;
+  }
+  /** Abo melden (Gateway leitet Befehle für dieses Topic weiter). Doppelte entfallen. */
+  bool subscribe(const char* topic, uint32_t now) {
+    char t[TOPIC_MAX];
+    shorten(topic, dev_, prefix_, t, sizeof t);
+    return putRec(SUB, (const uint8_t*)t, strlen(t), now, true);
+  }
+  /** HELLO: Bibliotheks- und Firmware-Version. */
+  bool hello(const char* lib, const char* fw, uint32_t now) {
+    uint8_t b[64];
+    size_t a = strlen(lib), f = strlen(fw);
+    if (a + 1 + f > sizeof b) return false;
+    memcpy(b, lib, a + 1);
+    memcpy(b + a + 1, fw, f);
+    return putRec(HELLO, b, a + 1 + f, now, true);
+  }
+  /** DIAG: RSSI/SNR des letzten Downlinks, Sendezeit in ‰ des Budgets. Ersetzt einen wartenden. */
+  bool diag(int8_t rssi, float snr, uint16_t airPermille, uint32_t now) {
+    int s4 = (int)(snr * 4);
+    uint8_t b[4] = {(uint8_t)rssi, (uint8_t)(int8_t)(s4 < -128 ? -128 : s4 > 127 ? 127 : s4), (uint8_t)airPermille, (uint8_t)(airPermille >> 8)};
+    dropType(DIAG);
+    return putRec(DIAG, b, 4, now, false);
+  }
+
+  size_t queued() const { return n_; }
+  bool pending() const { return staged_ || (n_ && !open_); }
+  /** Senden lohnt: Rahmen fertig, genug für einen vollen Rahmen oder älteste Nachricht wartet batchMs. */
+  bool due(uint32_t now, uint32_t batchMs) const {
+    if (staged_) return true;
+    if (!n_ || open_) return false;
+    return fragOff_ || n_ >= MAX_PLAIN || (firstAt_ && now - firstAt_ >= batchMs);
+  }
+  uint32_t drops() const { return drops_; }
+
+  // ---------- Senden ----------
+
+  /** Nächsten Klartext vorbereiten (bleibt liegen, bis er gesendet ist). Länge des Rahmens oder 0. */
+  size_t stage() {
+    if (staged_) return HDR + staged_ + TAG;
+    if (open_) return 0;
+    Writer w(plain_, MAX_PLAIN);
+    size_t i = 0;
+    while (i < n_) {
+      uint8_t type = q_[i];
+      size_t dl = (size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8);
+      const uint8_t* d = q_ + i + 3;
+      if (dl > 255 || 2 + dl > MAX_PLAIN) {  // Fragmente: je Rahmen ein Stück, nie gemischt
+        if (i) break;  // erst die Kleinen davor senden
+        const size_t part = MAX_PLAIN - 2 - 3;
+        uint8_t cnt = (uint8_t)((dl + part - 1) / part);
+        size_t off = fragOff_, l = dl - off < part ? dl - off : part;
+        uint8_t f[3 + part];
+        if (!fragOff_) msgId_++;
+        f[0] = msgId_, f[1] = (uint8_t)(off / part), f[2] = cnt;
+        memcpy(f + 3, d + off, l);
+        w.rec(FRAG, f, 3 + l);
+        fragOff_ += l;
+        if (fragOff_ >= dl) {
+          fragOff_ = 0;
+          i += 3 + dl;
+        }
+        break;
+      }
+      if (!w.rec(type, d, dl)) break;  // passt nicht mehr → nächster Rahmen
+      i += 3 + dl;
+    }
+    if (i) remove(0, i);
+    if (!n_) firstAt_ = 0;
+    staged_ = w.len();
+    return staged_ ? HDR + staged_ + TAG : 0;
+  }
+  /** Vorbereiteten Klartext versiegeln (neuer Zähler). Länge oder 0 (Zähler nicht gesichert → nicht senden). */
+  size_t seal(uint8_t* frame) {
+    if (!staged_) return 0;
+    if (up_ >= upReserved_) {  // nächste Reservierung erst sichern, dann senden
+      uint32_t r = up_ + RESERVE;
+      if (!saveUp_ || !saveUp_(r, ctx_)) return 0;
+      upReserved_ = r;
+    }
+    size_t l = lora::seal(key_, id_, up_++, Up, plain_, staged_, frame);
+    staged_ = 0;
+    sent_++;
+    return l;
+  }
+  /** Vorbereiteten Klartext verwerfen (passt nie ins Budget). */
+  void dropStaged() {
+    if (staged_) drops_++;
+    staged_ = 0;
+  }
+  uint32_t sent() const { return sent_; }
+
+  // ---------- Empfangen ----------
+
+  enum RxResult : int8_t { RX_OK = 0, RX_FOREIGN = -1, RX_BAD = -2, RX_REPLAY = -3 };
+  /** Downlink prüfen und Nachrichten an fn geben. Fremde Rahmen (anderes Gerät, Uplink) still ignorieren. */
+  RxResult receive(const uint8_t* frame, size_t len, MsgFn fn, void* ctx) {
+    uint32_t dev, ctr;
+    uint8_t dir;
+    if (!peek(frame, len, dev, ctr, dir) || dev != id_ || dir != Down) return RX_FOREIGN;
+    int pl = open(key_, frame, len, rx_);
+    if (pl < 0) {
+      rejected_++;
+      return RX_BAD;
+    }
+    if (!replay_.accept(ctr)) {
+      rejected_++;
+      return RX_REPLAY;
+    }
+    if (saveDown_) saveDown_(ctr, ctx_);  // selten (Befehle) – jeder angenommene Downlink
+    Reader r(rx_, (size_t)pl);
+    uint8_t t, l;
+    const uint8_t* d;
+    while (r.next(t, d, l)) {
+      if (t == PUB)
+        deliver(d, l, fn, ctx);
+      else if (t == FRAG && frags_.add(d, l))
+        deliver(frags_.data(), frags_.len(), fn, ctx);
+    }
+    return RX_OK;
+  }
+  uint32_t rejected() const { return rejected_; }
+
+  static constexpr uint32_t RESERVE = 64;
+  static constexpr size_t TOPIC_MAX = 128, MAX_MSG = 32 * (MAX_PLAIN - 5);
+
+private:
+  const char* dev_ = "";
+  const char* prefix_ = "homeassistant";
+  uint8_t key_[16] = {};
+  uint32_t id_ = 0;
+  uint8_t q_[CAP];
+  size_t n_ = 0, openAt_ = 0, left_ = 0, fragOff_ = 0, staged_ = 0;
+  bool open_ = false;
+  uint8_t msgId_ = 0;
+  uint32_t firstAt_ = 0, drops_ = 0, sent_ = 0, rejected_ = 0;
+  uint8_t plain_[MAX_PLAIN];
+  uint8_t rx_[MAX_PLAIN];
+  uint32_t up_ = 0, upReserved_ = 0;
+  Replay replay_;
+  SaveFn saveUp_ = nullptr, saveDown_ = nullptr;
+  void* ctx_ = nullptr;
+  Reassembly<1024> frags_;
+  char msg_[1024];
+
+  bool putRec(uint8_t type, const uint8_t* d, size_t l, uint32_t now, bool unique) {
+    if (unique)
+      for (size_t i = 0; i < n_;) {  // genau gleicher Eintrag wartet schon
+        size_t dl = (size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8);
+        if (q_[i] == type && dl == l && !memcmp(q_ + i + 3, d, l)) return true;
+        i += 3 + dl;
+      }
+    if (open_ || n_ + 3 + l > CAP) {
+      drops_++;
+      return false;
+    }
+    q_[n_++] = type;
+    q_[n_++] = (uint8_t)l;
+    q_[n_++] = (uint8_t)(l >> 8);
+    memcpy(q_ + n_, d, l);
+    n_ += l;
+    if (!firstAt_) firstAt_ = now | 1;
+    return true;
+  }
+  /** Eintrag dieses Typs, dessen Daten ab Stelle skip mit key (Länge kl) beginnen und mind. minLen lang sind. */
+  size_t find(uint8_t type, const uint8_t* key, size_t kl, size_t minLen, size_t skip = 0) const {
+    for (size_t i = 0; i < n_;) {
+      size_t dl = (size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8);
+      bool busy = i == 0 && fragOff_;  // wird gerade in Stücken gesendet
+      if (!busy && q_[i] == type && dl >= minLen && dl >= skip + kl && (!kl || !memcmp(q_ + i + 3 + skip, key, kl))) return i;
+      i += 3 + dl;
+    }
+    return SIZE_MAX;
+  }
+  /** Wartende Nachricht auf dasselbe Topic entfernen (nur der neueste Wert zählt). */
+  void dropSame(uint8_t type, const char* t, size_t tl0) {
+    size_t i = find(type, (const uint8_t*)t, tl0, 1 + tl0, 1);
+    if (i != SIZE_MAX) remove(i, 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8)));
+  }
+  void dropType(uint8_t type) {
+    size_t i = find(type, nullptr, 0, 0);
+    if (i != SIZE_MAX) remove(i, 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8)));
+  }
+  void remove(size_t at, size_t len) {
+    memmove(q_ + at, q_ + at + len, n_ - at - len);
+    n_ -= len;
+    if (open_ && openAt_ > at) openAt_ -= len;
+  }
+  void deliver(const uint8_t* d, size_t l, MsgFn fn, void* ctx) {
+    // wie parsePub, aber Fragmente können länger als 255 Bytes sein
+    if (l < 2) return;
+    const uint8_t* z = (const uint8_t*)memchr(d + 1, 0, l - 1);
+    if (!z) return;
+    const uint8_t* pay = z + 1;
+    size_t plen = (size_t)(d + l - pay);
+    char t[TOPIC_MAX + 64];
+    expand((const char*)(d + 1), dev_, prefix_, t, sizeof t);
+    if (plen >= sizeof msg_) return;
+    memcpy(msg_, pay, plen);
+    msg_[plen] = 0;
+    if (fn) fn(t, msg_, ctx);
+  }
+};
+
+}  // namespace lora
+}  // namespace sy

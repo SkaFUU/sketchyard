@@ -30,7 +30,29 @@ export async function bundledVersion(): Promise<string> {
   return bundled;
 }
 
-export const hasBlocks = (def: DeviceDef) => !!def.sketchyard && !!(def.sketchyard.network || def.sketchyard.ota || def.sketchyard.status || def.sketchyard.logs || def.sketchyard.ha || def.sketchyard.time);
+export const hasBlocks = (def: DeviceDef) => !!def.sketchyard && !!(def.sketchyard.network || def.sketchyard.ota || def.sketchyard.status || def.sketchyard.logs || def.sketchyard.ha || def.sketchyard.time || def.sketchyard.lora);
+
+/** Funk-Bibliothek des Bausteins lora (MIT, THIRD_PARTY.md) – feste Version. */
+export const LORA_LIB = 'RadioLib@8.0.0';
+
+/**
+ * EU868-Teilbänder (ERC/REC 70-03 Anhang 1) – gleiche Tabelle wie sy/duty.h im Gerät. Der ganze Kanal
+ * (Mitte ± Bandbreite/2) muss in einem Teilband liegen; Leistung höchstens maxDbm (ERP).
+ */
+const EU868 = [
+  { lo: 863000000, hi: 868000000, duty: '1 %', maxDbm: 14 },
+  { lo: 868000000, hi: 868600000, duty: '1 %', maxDbm: 14 },
+  { lo: 868700000, hi: 869200000, duty: '0.1 %', maxDbm: 14 },
+  { lo: 869400000, hi: 869650000, duty: '10 %', maxDbm: 27 },
+  { lo: 869700000, hi: 870000000, duty: '1 %', maxDbm: 14 },
+];
+export function eu868Band(freqHz: number, bwHz: number) {
+  const half = bwHz / 2;
+  return EU868.find((b) => freqHz - half >= b.lo && freqHz + half <= b.hi) ?? null;
+}
+const LORA_BW = [62.5, 125, 250, 500];
+const LORA_TCXO = [0, 1.6, 1.7, 1.8, 2.2, 2.4, 2.7, 3.0, 3.3];
+const LORA_PINS = ['nss', 'sck', 'mosi', 'miso', 'rst', 'busy', 'dio1'] as const;
 
 /** Zeitzone dieser App (in HA: die von Home Assistant) – Vorschlag für den Baustein time. */
 export const appTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -186,7 +208,54 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
     }
     if (t.ha === false) out.SY_TIME_HA = 0;
   }
-  if (b.status || b.logs || b.ha) {
+  if (b.lora) {
+    // Funk statt Netzwerk: Gateway (A12 Stufe 4) gibt alles an den Broker weiter
+    const lo = b.lora;
+    const bad = (msg: string) => new UserError(`${tr('Block lora')}: ${msg}`);
+    if (!/^esp32:esp32:/.test(def.board.fqbn)) throw bad(tr('only ESP32 boards (SX1262 radio, e.g. Heltec Wireless Tracker)'));
+    if (n) throw bad(tr('replaces the block network in this version – remove network'));
+    if (b.status || b.logs) throw bad(tr('status and logs do not go over LoRa (airtime) – switch them off'));
+    if (!b.ha) throw bad(tr('needs the block ha (the values go to Home Assistant via the gateway)'));
+    if (!(lo.key instanceof Secret)) throw bad(tr('give the key as !secret (e.g. key: !secret lora_key_tracker), never as plain text in the device file'));
+    const key = val(lo.key, tr('LoRa key'))!;
+    if (!/^[0-9a-fA-F]{32}$/.test(key)) throw bad(tr('the key must have exactly 32 hex digits (16 bytes), one key per device'));
+    const num = (v: unknown, def: number) => (v === undefined || v === null ? def : Number(v));
+    const mhz = num(lo.frequency, 869.525);
+    const khz = num(lo.bandwidth, 125);
+    if (!LORA_BW.includes(khz)) throw bad(tr('bandwidth in kHz: {list}', { list: LORA_BW.join(', ') }));
+    const fHz = Math.round(mhz * 1e6);
+    const bwHz = Math.round(khz * 1000);
+    const band = Number.isFinite(fHz) ? eu868Band(fHz, bwHz) : null;
+    if (!band) throw bad(tr('{f} MHz with {bw} kHz is not completely inside an EU868 sub-band (e.g. 869.525 MHz with 125 kHz) – the device does not send outside the EU868 rules', { f: mhz, bw: khz }));
+    const sf = num(lo.spreading_factor, 7);
+    if (!Number.isInteger(sf) || sf < 7 || sf > 12) throw bad(tr('spreading_factor 7 to 12'));
+    const crRaw = lo.coding_rate ?? '4/6';
+    const cr = typeof crRaw === 'string' ? Number(/^4\/([5-8])$/.exec(crRaw.trim())?.[1]) : Number(crRaw);
+    if (!(cr >= 5 && cr <= 8) || !Number.isInteger(cr)) throw bad(tr('coding_rate 4/5, 4/6, 4/7 or 4/8'));
+    const sync = num(lo.sync_word, 0x12);
+    if (!Number.isInteger(sync) || sync < 0 || sync > 255) throw bad(tr('sync_word one byte (0x12 = private, like ESPHome 0x14 0x24)'));
+    const tcxo = num(lo.tcxo, 1.8);
+    if (!LORA_TCXO.includes(tcxo)) throw bad(tr('tcxo in volts: {list} (0 = crystal without TCXO)', { list: LORA_TCXO.join(', ') }));
+    const dbm = num(lo.power, Math.min(22, band.maxDbm));
+    if (!Number.isInteger(dbm) || dbm < -9 || dbm > 22) throw bad(tr('power in dBm -9 to 22 (SX1262)'));
+    if (dbm > band.maxDbm) throw bad(tr('power {p} dBm is more than this sub-band allows ({max} dBm)', { p: dbm, max: band.maxDbm }));
+    out.SY_NETWORK = 0;
+    out.SY_LORA = 1;
+    out.SY_LORA_KEY = key;
+    out.SY_LORA_FREQ_HZ = fHz;
+    out.SY_LORA_BW_HZ = bwHz;
+    out.SY_LORA_SF = sf;
+    out.SY_LORA_CR = cr;
+    out.SY_LORA_SYNC = sync;
+    out.SY_LORA_TCXO_MV = Math.round(tcxo * 1000);
+    out.SY_LORA_DBM = dbm;
+    for (const k of LORA_PINS) {
+      const p = lo.pins?.[k];
+      if (p === undefined || p === null) continue;
+      if (!Number.isInteger(p) || p < 0 || p > 48) throw bad(tr('pins.{k}: GPIO number', { k }));
+      out[`SY_LORA_${k.toUpperCase()}`] = p;
+    }
+  } else if (b.status || b.logs || b.ha) {
     const m = (await getSettings()).deviceMqtt;
     if (!m?.host) throw new UserError(tr('Blocks status/logs/ha: enter the broker (IP of Home Assistant) under “MQTT for devices” in the settings'));
     out.SY_MQTT_HOST = m.host;

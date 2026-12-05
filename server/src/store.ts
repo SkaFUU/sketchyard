@@ -63,6 +63,19 @@ export interface Blocks {
   /** Uhrzeit: Zeitzone als Name (Europe/Vienna), NTP-Server, Koordinaten für Sonnenzeiten,
    *  ha: Diagnose „Zeit gültig“/„letzte Synchronisation“ (Standard an, nur mit Baustein ha). */
   time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
+  /** Funk statt Netzwerk (SX1262, nur EU868): Frequenz MHz, Bandbreite kHz, SF, CR (4/5…4/8), Sync-Word,
+   *  TCXO-Spannung (0 = Quarz), Sendeleistung dBm, Schlüssel als !secret (32 Hex-Zeichen), Pins. */
+  lora?: {
+    key?: unknown;
+    frequency?: number;
+    bandwidth?: number;
+    spreading_factor?: number;
+    coding_rate?: string | number;
+    sync_word?: number;
+    tcxo?: number;
+    power?: number;
+    pins?: { nss?: number; sck?: number; mosi?: number; miso?: number; rst?: number; busy?: number; dio1?: number };
+  };
 }
 
 export interface DeviceEntry {
@@ -109,6 +122,7 @@ export function validateDevice(d: DeviceDef) {
     if (b.network && !['wifi', 'ethernet'].includes(b.network.type)) throw new UserError(tr('sketchyard.network.type: wifi or ethernet'));
     if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60'].includes(b.network.chip)) throw new UserError(tr('sketchyard.network.chip: w5500, w5100s or enc28j60'));
     if (b.version !== undefined && !/^\d+\.\d+\.\d+$/.test(String(b.version))) throw new UserError(tr('sketchyard.version: e.g. 0.3.0'));
+    if (b.lora !== undefined && b.lora !== null && (typeof b.lora !== 'object' || Array.isArray(b.lora))) throw new UserError(tr('sketchyard.lora must be a mapping (at least key: !secret …)'));
   }
   if (d.profile !== undefined) {
     const p = getProfile(d.profile);

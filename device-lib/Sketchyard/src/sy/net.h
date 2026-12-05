@@ -24,6 +24,10 @@
 #define SY_IMPROV 0
 #endif
 
+#if SY_NETWORK == 0
+#include "net0.h"  // ohne Netzwerk (z. B. nur LoRa)
+#else
+
 #if SY_NETWORK == 1
 #if defined(ESP8266)
 #include <ESP8266WiFi.h>
@@ -634,3 +638,4 @@ private:
 };
 
 }  // namespace sy
+#endif  // SY_NETWORK != 0

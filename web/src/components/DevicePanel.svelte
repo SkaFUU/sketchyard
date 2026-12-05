@@ -34,6 +34,7 @@
     logs?: boolean | { level?: string };
     ha?: boolean | { device_id?: string; prefix?: string };
     time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
+    lora?: { key?: string; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
   }
 </script>
 
@@ -244,6 +245,15 @@
     lat: string;
     lon: string;
     timeHa: boolean;
+    lora: boolean;
+    loraKey: string;
+    loraFreq: string;
+    loraBw: string;
+    loraSf: string;
+    loraCr: string;
+    loraSync: string;
+    loraTcxo: string;
+    loraDbm: string;
   }
   let bf = $state<BlockForm>(emptyBlocks());
   // Baustein time: Zeitzonen und Standort-Vorschlag aus HA (einmal laden, wenn der Abschnitt aufgeht)
@@ -254,7 +264,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '' };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -264,7 +274,18 @@
       const l = typeof b.logs === 'object' ? b.logs : {};
       const h = typeof b.ha === 'object' ? b.ha : {};
       const tm = typeof b.time === 'object' ? b.time : {};
+      const lo: NonNullable<BlocksRaw['lora']> = b.lora ?? {};
+      const s = (v: unknown) => (v === undefined || v === null ? '' : String(v));
       Object.assign(f, {
+        lora: !!b.lora,
+        loraKey: s(lo.key),
+        loraFreq: s(lo.frequency),
+        loraBw: s(lo.bandwidth),
+        loraSf: s(lo.spreading_factor),
+        loraCr: s(lo.coding_rate),
+        loraSync: lo.sync_word !== undefined && lo.sync_word !== null ? `0x${Number(lo.sync_word).toString(16)}` : '',
+        loraTcxo: s(lo.tcxo),
+        loraDbm: s(lo.power),
         time: !!b.time,
         tz: tm.tz ?? '',
         ntp: (tm.ntp ?? []).join(', '),
@@ -326,6 +347,9 @@
                   lon: f.lon.trim() ? Number(f.lon.replace(',', '.')) : null,
                   ...(f.timeHa ? {} : { ha: false }),
                 }
+              : null,
+            lora: f.lora
+              ? { key: f.loraKey ? { secret: f.loraKey } : null, frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm }
               : null,
           };
     if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? t('Blocks saved') : t('Blocks deselected'))) {
@@ -583,7 +607,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
           </div>
 
           <section>
-            <label class="switch"><input type="checkbox" bind:checked={bf.net} /><span><strong>{t('Network')}</strong> – {t('connect, reconnect, hostname = device name')}</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.net} disabled={bf.lora} /><span><strong>{t('Network')}</strong> – {t('connect, reconnect, hostname = device name')}</span></label>
             {#if bf.net}
               <div class="two">
                 <label class="field">{t('Type')}
@@ -631,6 +655,37 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             {/if}
           </section>
 
+          {#if dev.fqbn?.startsWith('esp32:esp32:')}
+            <section>
+              <label class="switch"><input type="checkbox" bind:checked={bf.lora} onchange={() => bf.lora && Object.assign(bf, { net: false, status: false, logs: false, time: false, ha: true })} /><span>{@html t('<strong>LoRa</strong> – radio instead of network (SX1262, EU868): the HA entities go encrypted to a Sketchyard gateway')}</span></label>
+              {#if bf.lora}
+                <div class="two">
+                  <label class="field">{t('Key (secret, 32 hex digits)')}
+                    <select bind:value={bf.loraKey}><option value="">{t('– choose –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                  </label>
+                  <label class="field">{t('Frequency (MHz)')}<input bind:value={bf.loraFreq} inputmode="decimal" placeholder="869.525" /></label>
+                </div>
+                <div class="three">
+                  <label class="field">{t('Spreading factor')}
+                    <select bind:value={bf.loraSf}><option value="">7</option>{#each ['8', '9', '10', '11', '12'] as v (v)}<option value={v}>{v}</option>{/each}</select>
+                  </label>
+                  <label class="field">{t('Bandwidth (kHz)')}
+                    <select bind:value={bf.loraBw}><option value="">125</option>{#each ['62.5', '250', '500'] as v (v)}<option value={v}>{v}</option>{/each}</select>
+                  </label>
+                  <label class="field">{t('Power (dBm)')}<input bind:value={bf.loraDbm} inputmode="numeric" placeholder="22" /></label>
+                </div>
+                <div class="three">
+                  <label class="field">Coding rate
+                    <select bind:value={bf.loraCr}><option value="">4/6</option>{#each ['4/5', '4/7', '4/8'] as v (v)}<option value={v}>{v}</option>{/each}</select>
+                  </label>
+                  <label class="field">Sync word<input bind:value={bf.loraSync} placeholder="0x12" /></label>
+                  <label class="field">{t('TCXO (V, 0 = crystal)')}<input bind:value={bf.loraTcxo} inputmode="decimal" placeholder="1.8" /></label>
+                </div>
+                <p class="muted small">{t('Empty = default (Heltec Wireless Tracker). Gateway and devices need the same frequency, spreading factor, bandwidth, coding rate and sync word. The device only sends inside EU868 and stops when the airtime budget of the sub-band is used up (869.4–869.65 MHz: 10 %). Replaces the network; status and logs do not go over the radio. Each device needs its own key; the gateway gets the same one.')}</p>
+              {/if}
+            </section>
+          {/if}
+
           <section>
             <label class="switch"><input type="checkbox" bind:checked={bf.ota} /><span><strong>{t('OTA + safe mode')}</strong> – {t('flashing over the network with the password from the definition')}</span></label>
             {#if bf.ota}
@@ -644,8 +699,8 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
           </section>
 
           <section>
-            <label class="switch"><input type="checkbox" bind:checked={bf.status} /><span><strong>Status</strong> – {t('running version, uptime, IP, last restart (with location), safe mode → here and in Home Assistant')}</span></label>
-            <label class="switch"><input type="checkbox" bind:checked={bf.logs} /><span><strong>Logs</strong> – <code>node.log(SyLevel::Info, "…")</code> → {t('Serial and live log here')}</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.status} disabled={bf.lora} /><span><strong>Status</strong> – {t('running version, uptime, IP, last restart (with location), safe mode → here and in Home Assistant')}</span></label>
+            <label class="switch"><input type="checkbox" bind:checked={bf.logs} disabled={bf.lora} /><span><strong>Logs</strong> – <code>node.log(SyLevel::Info, "…")</code> → {t('Serial and live log here')}</span></label>
             {#if bf.logs}
               <label class="field">{t('From level')}
                 <select bind:value={bf.level}><option value="debug">Debug</option><option value="info">Info</option><option value="warn">{t('Warning')}</option><option value="error">{t('Error')}</option></select>

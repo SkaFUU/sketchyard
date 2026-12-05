@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baustein lora – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/block-lora.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-lora.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-lora.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/block-lora.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a><a href="block-lora.html" aria-current="page" class="mono">lora</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Baustein lora</h1>
+<p>Funk statt WLAN: Das Gerät schickt seine Home-Assistant-Entitäten verschlüsselt per LoRa (SX1262) an ein Gateway, das sie an MQTT weitergibt. Dein Code bleibt derselbe wie bei einem WLAN-Gerät – <code>HaSensor</code>, <code>HaSwitch</code>, Pin-Tabelle mit <strong>HA</strong> funktionieren unverändert.</p>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>LoRa</em>. Nur ESP32-Boards mit SX1262 (z. B. Heltec Wireless Tracker). Braucht den Baustein <em>ha</em>; ersetzt den Baustein <em>network</em> (beide zusammen gehen in dieser Version nicht). <em>status</em> und <em>logs</em> gehen nicht über Funk – zu viel Sendezeit.</p>
+<div class="callout"><p>Das Sketchyard-Gateway (Baustein <code>lora_gateway</code>) kommt mit der nächsten Version. Bis dahin sendet das Gerät, aber nichts gibt die Werte an Home Assistant weiter.</p></div>
+<h2 id="einstellungen">Einstellungen</h2>
+<div class="tablewrap"><table><tr><th>Einstellung</th><th>Bedeutung</th><th>Standard</th></tr><tr><td><code>key</code></td><td>Schlüssel des Geräts, 32 Hex-Ziffern (16 Byte), <strong>immer als <code>!secret</code></strong> – je Gerät ein eigener</td><td>–</td></tr><tr><td><code>frequency</code></td><td>Frequenz in MHz, muss ganz in einem EU868-Teilband liegen</td><td><code>869.525</code></td></tr><tr><td><code>bandwidth</code></td><td>Bandbreite in kHz: 62.5, 125, 250, 500</td><td><code>125</code></td></tr><tr><td><code>spreading_factor</code></td><td>7–12: höher = weiter, aber länger in der Luft</td><td><code>7</code></td></tr><tr><td><code>coding_rate</code></td><td><code>4/5</code> … <code>4/8</code></td><td><code>4/6</code></td></tr><tr><td><code>sync_word</code></td><td>ein Byte; Gateway und Geräte brauchen denselben</td><td><code>0x12</code></td></tr><tr><td><code>tcxo</code></td><td>Spannung des TCXO in Volt, <code>0</code> = Quarz ohne TCXO</td><td><code>1.8</code></td></tr><tr><td><code>power</code></td><td>Sendeleistung in dBm, höchstens was das Teilband erlaubt (869,4–869,65 MHz: 27 dBm, SX1262: 22)</td><td><code>22</code></td></tr><tr><td><code>pins</code></td><td><code>nss</code>, <code>sck</code>, <code>mosi</code>, <code>miso</code>, <code>rst</code>, <code>busy</code>, <code>dio1</code> – nur bei anderen Boards</td><td>Heltec Wireless Tracker</td></tr></table></div>
+<pre><code class="lang-yaml">sketchyard:
+  version: 0.9.0
+  lora:
+    key: !secret lora_key_tracker
+  ota: true
+  ha: true</code></pre>
+<p>Einen Schlüssel erzeugst du unter <strong>Einstellungen → Secrets</strong> (z. B. <code>lora_key_tracker</code>, 32 Zeichen aus 0–9 und a–f). Das Gateway bekommt denselben Schlüssel. Nie in die Gerätedatei schreiben – die App lehnt Klartext ab.</p>
+<h2 id="sendezeit-duty-cycle">Sendezeit (Duty Cycle)</h2>
+<p>In EU868 darf ein Gerät je Teilband nur einen Teil der Zeit senden – im Standard-Teilband 869,4–869,65 MHz <strong>10 %</strong> (6 Minuten pro Stunde). Sketchyard rechnet die Sendezeit jedes Pakets aus und sendet nicht, wenn das Budget der letzten Stunde aufgebraucht ist; die Werte warten dann in der Warteschlange (neue Werte derselben Entität ersetzen die alten). Außerhalb eines EU868-Teilbands baut die App gar nicht erst.</p>
+<p>Mehrere Werte, die innerhalb von 2 s anfallen, gehen in einem Paket. Nach jedem Paket hört das Gerät 1,5 s auf Befehle vom Gateway (Schalter, Zahlen aus HA).</p>
+<h2 id="sicherheit">Sicherheit</h2>
+<p>Jedes Paket ist mit AES-CCM verschlüsselt und signiert und trägt einen Zähler. Das Gateway verwirft Pakete mit falschem Schlüssel oder altem Zähler (Wiederholung), das Gerät genauso Befehle. Der Zähler übersteht Neustarts (im Flash, nur alle 64 Pakete geschrieben).</p>
+<h2 id="in-home-assistant">In Home Assistant</h2>
+<p>Dieselben Entitäten wie über WLAN, dazu als Diagnose:</p>
+<div class="tablewrap"><table><tr><th>Entität</th><th>Bedeutung</th></tr><tr><td><em>LoRa Sendezeit verbraucht</em></td><td>verbrauchte Sendezeit der letzten Stunde in % des Budgets – bei 100 % wartet das Gerät</td></tr><tr><td><em>LoRa verworfene Befehle</em></td><td>verworfene Befehle (falscher Schlüssel, Wiederholung)</td></tr></table></div>
+<p>Zuletzt gesehen, RSSI, SNR und Paketverlust meldet das Gateway.</p>
+<h2 id="im-code">Im Code</h2>
+<p>Nichts Besonderes – derselbe Code wie über WLAN. Ein GPS-Tracker mit einer <em>GPS</em>-Zeile (Häkchen <strong>HA</strong>) in der Pin-Tabelle:</p>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+HaSensor speed("speed");
+
+uint32_t last = 0;
+
+void setup() {
+  node.begin();
+  speed.setName("Speed");
+  speed.setUnitOfMeasurement("km/h");
+}
+
+void loop() {
+  node.loop();  // also sends the position (pin table, HA checkbox)
+  if (millis() - last &gt; 60000 &amp;&amp; io.GPS.valid()) {  // once a minute is enough – airtime
+    last = millis();
+    speed.setValue(io.GPS.speedKmh());
+  }
+}</code></pre>
+<p>Sende nur, was nötig ist: Jede Minute ein Wert ist für LoRa viel. Beim ersten Verbinden schickt das Gerät die Beschreibung aller Entitäten (einige Sekunden Sendezeit).</p>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr><tr><td><code>node.lora().airtimePermille()</code></td><td>verbrauchte Sendezeit in ‰ des Budgets</td></tr><tr><td><code>node.lora().waiting()</code></td><td>true, solange das Budget aufgebraucht ist</td></tr><tr><td><code>node.lora().lastRssi()</code>, <code>lastSnr()</code></td><td>Empfang des letzten Befehls vom Gateway</td></tr></table></div>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>
