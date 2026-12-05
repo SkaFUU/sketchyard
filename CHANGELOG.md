@@ -32,7 +32,11 @@
   project file → export stops and names the file and the secret; firmware with built-in access data
   stays out and is built again). Import shows a preview, asks for missing secrets, never overwrites a
   device with the same name silently (skip, replace or another name; protected devices are never
-  replaced) and then does a trial build per device, which installs core and libraries
+  replaced) and then does a trial build per device, which installs core and libraries. Names are
+  compared without upper/lower case (Windows), secrets are also found as hex, `0x` list or base64,
+  replacing a project deletes local-only files only after confirmation and never touches a project
+  with protected devices, existing secrets are never changed, paths invalid on Windows and oversized
+  packages are rejected before anything is written; an empty device selection exports no devices
 
 ## Unreleased (0.10.0) – easier to use, persist variables
 

@@ -184,7 +184,8 @@ app.post<{ Body: { upload: string; choices: Record<string, Choice> } }>('/api/ba
 // ---------- Projekt-Paket (M7) ----------
 
 type PkgQuery = { devices?: string; firmware?: string };
-const pkgOpts = (q: PkgQuery) => ({ devices: q.devices ? q.devices.split(',').filter(Boolean) : undefined, firmware: q.firmware === '1' });
+// devices fehlt → alle Geräte; devices= (leer) → keine Geräte, nur das Projekt
+const pkgOpts = (q: PkgQuery) => ({ devices: typeof q.devices === 'string' ? q.devices.split(',').filter(Boolean) : undefined, firmware: q.firmware === '1' });
 app.get<{ Params: { name: string }; Querystring: PkgQuery }>('/api/projects/:name/package/preview', async (req) => packagePreview(req.params.name, pkgOpts(req.query)));
 app.get<{ Params: { name: string }; Querystring: PkgQuery }>('/api/projects/:name/package', async (req, reply) => {
   const { buffer, filename } = await createPackage(req.params.name, pkgOpts(req.query));

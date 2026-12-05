@@ -620,5 +620,12 @@ const de: Record<string, string> = {
   "Summary:": "Zusammenfassung:",
   "Cancelled – the remaining devices were not flashed.": "Abgebrochen – die übrigen Geräte wurden nicht geflasht.",
   "{n} of {total} devices failed": "{n} von {total} Geräten fehlgeschlagen",
+  "First device “{name}” is not among the selected devices": "Erstgerät „{name}“ ist nicht unter den gewählten Geräten",
+  "Package too large: more than {n} files": "Paket zu groß: mehr als {n} Dateien",
+  "The package contains “{p}” twice (differing only in upper/lower case)": "Das Paket enthält „{p}“ doppelt (nur Groß/Klein verschieden)",
+  "Package too large: more than {n} MB unpacked": "Paket zu groß: entpackt mehr als {n} MB",
+  "Project “{name}” has protected devices here ({list}) – it is never replaced by a package; import it under another name": "Projekt „{name}“ hat hier geschützte Geräte ({list}) – es wird nie durch ein Paket ersetzt; unter anderem Namen übernehmen",
+  "Replacing deletes {n} files that exist only here ({list}) – confirm this or import under another name": "Ersetzen löscht {n} Dateien, die es nur hier gibt ({list}) – bestätigen oder unter anderem Namen übernehmen",
+  "Secret “{name}” already exists here – a package never changes it (Settings → Secrets)": "Secret „{name}“ gibt es hier schon – ein Paket ändert es nie (Einstellungen → Secrets)",
 };
 export default de;

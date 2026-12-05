@@ -1128,5 +1128,11 @@ const de: Record<string, string> = {
   "trial build afterwards (installs core and libraries)": "danach Probebau (installiert Core und Bibliotheken)",
   "{dev} is not built – missing: {list}": "{dev} wird nicht gebaut – fehlt: {list}",
   "Trial builds started: {list} (see Jobs)": "Probebau gestartet: {list} (siehe Aufgaben)",
+  "No device selected – choose at least one.": "Kein Gerät gewählt – wähle mindestens eines.",
+  "here: {name}": "hier: {name}",
+  "Not replaceable: protected devices here ({list})": "Nicht ersetzbar: geschützte Geräte hier ({list})",
+  "These files exist only here and will be deleted:": "Diese Dateien gibt es nur hier, sie werden gelöscht:",
+  "delete them": "löschen",
+  "exists here as {name}": "gibt es hier schon als {name}",
 };
 export default de;

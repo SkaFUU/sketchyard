@@ -116,7 +116,10 @@ async function cameBack(def: DeviceDef, since: number, ctx: Ctx, timeoutMs = 180
 export function startUpdateAll(names: string[], firstAlone = true, first?: string): Job {
   cancelRequested = false;
   // gewähltes Erstgerät nach vorn (Vorgabe: das erste der Liste)
-  if (first && names.includes(first)) names = [first, ...names.filter((n) => n !== first)];
+  if (first !== undefined) {
+    if (!names.includes(first)) throw new UserError(tr('First device “{name}” is not among the selected devices', { name: first }));
+    names = [first, ...names.filter((n) => n !== first)];
+  }
   // Geräte im Sammel-Update sind für Einzel-Flashes gesperrt, bis es fertig ist
   setBulkDevices(names);
   return jobs.start('update-all', tr('Update {n} devices', { n: names.length }), { lock: ['update-all'] }, (ctx) => runUpdateAll(ctx, names, firstAlone).finally(() => setBulkDevices()));

@@ -72,3 +72,9 @@ test('Sammel-Update: eigener Flash (bulk) ist nicht gesperrt; ohne Sammel-Update
   assert.equal(later.state, 'failed'); // Gerät gibt es nicht – entscheidend: nicht gesperrt
   assert.doesNotMatch(later.error ?? '', /Update all|Sammel-Update/);
 });
+
+test('Sammel-Update: unbekanntes Erstgerät → Fehlermeldung, kein Start', async () => {
+  const { startUpdateAll, bulkActive } = await import('../src/bulk.js');
+  assert.throws(() => startUpdateAll(['a', 'b'], true, 'zz'), /zz/);
+  assert.equal(bulkActive(), undefined);
+});

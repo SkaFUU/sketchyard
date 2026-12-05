@@ -196,3 +196,136 @@ test('Import unter neuem Namen: Projekt umbenannt, fehlende Secrets abgefragt, F
   // Upload ist danach verbraucht
   await assert.rejects(pkg.applyPackage(up, { build: false }), /nicht mehr verfügbar/);
 });
+
+// ---------- M7.3 Abnahme-Funde ----------
+
+/** Paket umschreiben: Einträge umbenennen/weglassen, Manifest ändern. */
+function remap(buf: Buffer, f: (n: string) => string | null, man?: (m: Record<string, unknown>) => Record<string, unknown>) {
+  const out = new AdmZip();
+  for (const e of new AdmZip(buf).getEntries()) {
+    if (e.isDirectory) continue;
+    const n = f(e.entryName);
+    if (n === null) continue;
+    let d = e.getData();
+    if (e.entryName === 'manifest.json' && man) d = Buffer.from(JSON.stringify(man(JSON.parse(d.toString('utf8')))));
+    out.addFile(n, d);
+  }
+  return out.toBuffer();
+}
+
+test('M2: leere Geräteauswahl → keine Geräte im Paket (nicht alle)', async () => {
+  const p = await pkg.packagePreview('Garten', { devices: [] });
+  assert.deepEqual(p.devices, []);
+  const zip = new AdmZip((await pkg.createPackage('Garten', { devices: [] })).buffer);
+  assert.ok(!zip.getEntries().some((e) => e.entryName.startsWith('devices/')));
+  assert.ok(zip.getEntry('project/Garten.ino'));
+});
+
+test('M3: Secrets auch kodiert erkannt (0x-Liste, C-Array, :-hex, base64, Basic-Auth, hex, \\x)', async () => {
+  const key = Buffer.from(SECRETS.lora_key_sender, 'hex');
+  const pw = Buffer.from(SECRETS.wifi_password);
+  const hx = (b: number) => b.toString(16).padStart(2, '0');
+  const forms: [string, string][] = [
+    ['lora_key_sender', `{ ${[...key].map((b) => '0x' + hx(b).toUpperCase()).join(', ')} }`],
+    ['lora_key_sender', [...key].map((b) => '0x' + hx(b)).join(',')],
+    ['lora_key_sender', [...key].map((b) => hx(b).toUpperCase()).join(':')],
+    ['lora_key_sender', key.toString('base64')],
+    ['lora_key_sender', 'xy' + key.toString('base64url')],
+    ['wifi_password', pw.toString('base64')],
+    ['wifi_password', 'Authorization: Basic ' + Buffer.from('admin:' + SECRETS.wifi_password).toString('base64')],
+    ['wifi_password', 'Basic ' + Buffer.from('ab:' + SECRETS.wifi_password).toString('base64')],
+    ['wifi_password', pw.toString('hex')],
+    ['wifi_password', pw.toString('hex').toUpperCase()],
+    ['wifi_password', `"${[...pw].map((b) => '\\x' + hx(b)).join('')}"`],
+  ];
+  try {
+    for (const [name, text] of forms) {
+      w('projects/Garten/zugang.h', `const char* X = ${JSON.stringify(text)};\n`);
+      await assert.rejects(pkg.createPackage('Garten', {}), (e: Error) => {
+        assert.ok(e.message.includes(name), `${text} nicht erkannt: ${e.message}`);
+        assert.ok(!e.message.includes(text));
+        return true;
+      }, `nicht erkannt: ${name} ${text}`);
+    }
+  } finally {
+    fs.rmSync(path.join(data, 'projects/Garten/zugang.h'));
+  }
+  // base64-Kerne: drei Ausrichtungen, je mind. 6 Zeichen
+  assert.equal(pkg.base64Cores(Buffer.from('abcd')).length, 0);
+  assert.ok(pkg.base64Cores(Buffer.from('abcdefgh')).length >= 3);
+});
+
+test('M1: Groß/Klein – vorhandene/geschützte Geräte und Projekte werden erkannt, nie überschrieben', async () => {
+  const senderBefore = fs.readFileSync(path.join(data, 'devices/sender.yaml'), 'utf8');
+  const pumpeBefore = fs.readFileSync(path.join(data, 'devices/pumpe.yaml'), 'utf8');
+  const buf = remap(zipBuf, (n) => (n === 'devices/sender.yaml' ? 'devices/Sender.yaml' : n));
+  const s = await pkg.stagePackage(buf);
+  const d = s.devices.find((x) => x.name === 'Sender')!;
+  assert.equal(d.status, 'exists');
+  assert.equal(d.local, 'sender');
+  assert.equal(d.protected, true);
+  const r = await pkg.applyPackage((await pkg.stagePackage(buf)).upload, { build: false });
+  assert.deepEqual(r.devices, []);
+  await assert.rejects(pkg.applyPackage(s.upload, { devices: { Sender: { action: 'import' } }, build: false }), /nie still überschrieben/);
+  await assert.rejects(pkg.applyPackage(s.upload, { devices: { Sender: { action: 'replace' } }, build: false }), /geschützt/);
+  await assert.rejects(pkg.applyPackage(s.upload, { devices: { pumpe: { action: 'rename', name: 'PUMPE' } }, build: false }), /nie still überschrieben/);
+  await assert.rejects(pkg.applyPackage(s.upload, { devices: { tor: { action: 'rename', name: 'SENDER' } }, build: false }), /nie still überschrieben/);
+  await assert.rejects(pkg.applyPackage(s.upload, { devices: { pumpe: { action: 'rename', name: 'neu1' }, tor: { action: 'rename', name: 'NEU1' } }, build: false }), /doppelt/);
+  assert.equal(fs.readFileSync(path.join(data, 'devices/sender.yaml'), 'utf8'), senderBefore);
+  assert.equal(fs.readFileSync(path.join(data, 'devices/pumpe.yaml'), 'utf8'), pumpeBefore);
+  assert.ok(!fs.readdirSync(path.join(data, 'devices')).some((f) => /^neu1\.yaml$/i.test(f)));
+  // Projektname in anderer Schreibweise = dasselbe Projekt
+  const pbuf = remap(zipBuf, (n) => n, (m) => ({ ...m, project: 'garten' }));
+  const ps = await pkg.stagePackage(pbuf);
+  assert.notEqual(ps.project.status, 'new');
+  assert.equal(ps.project.local, 'Garten');
+  await assert.rejects(pkg.applyPackage(ps.upload, { project: { action: 'import' }, devices: {}, build: false }), /Garten/);
+  await assert.rejects(pkg.applyPackage(ps.upload, { project: { action: 'rename', name: 'GARTEN' }, build: false }), /Garten/);
+  assert.deepEqual(fs.readdirSync(path.join(data, 'projects')).filter((p) => /^garten$/i.test(p)), ['Garten']);
+});
+
+test('Import: ungültige Windows-Namen, Doppel nach Groß/Klein und zu viele Einträge werden vorher abgelehnt', async () => {
+  for (const bad of ['project/mal.ino:stream', 'project/con.h', 'project/src/NUL', 'project/lpt1.txt', 'project/a.', 'project/b ', 'project/x?.h', 'project/aux/y.h']) {
+    const z = new AdmZip(zipBuf);
+    z.addFile(bad, Buffer.from('x'));
+    await assert.rejects(pkg.stagePackage(z.toBuffer()), (e: Error) => e.message.includes(bad), bad);
+  }
+  const z = new AdmZip(zipBuf);
+  z.addFile('project/src/HILFE.h', Buffer.from('x'));
+  await assert.rejects(pkg.stagePackage(z.toBuffer()), /doppelt/);
+  const big = new AdmZip(zipBuf);
+  for (let i = 0; i <= pkg.MAX_ENTRIES; i++) big.addFile(`project/viele/${i}.h`, Buffer.alloc(0));
+  await assert.rejects(pkg.stagePackage(big.toBuffer()), /zu groß/);
+});
+
+test('Import: Fehlerhinweis ohne YAML-Ausschnitt/Wert; vorhandene Secrets nie überschreibbar', async () => {
+  const z = new AdmZip(zipBuf);
+  z.addFile('devices/kaputt.yaml', Buffer.from(`name: kaputt\nproject: Garten\nboard: [\n  passwort: "${SECRETS.wifi_password}"\n`));
+  const s = await pkg.stagePackage(z.toBuffer());
+  const k = s.devices.find((d) => d.name === 'kaputt')!;
+  assert.ok(k.error);
+  assert.ok(!k.error!.includes('\n') && !k.error!.includes(SECRETS.wifi_password), k.error);
+  await assert.rejects(pkg.applyPackage(s.upload, { secrets: { wifi_password: 'Anders123' }, build: false }), /gibt es hier schon/);
+  assert.equal((await store.loadSecrets()).wifi_password, SECRETS.wifi_password);
+});
+
+test('Projekt ersetzen: Nur-hier-Dateien nur nach Bestätigung, .git bleibt; geschützte Geräte sperren', async () => {
+  w('projects/Hof/Hof.ino', 'void setup() {}\nvoid loop() {}\n');
+  w('devices/licht.yaml', 'name: licht\nproject: Hof\nboard: { core: "esp32:esp32@3.3.0", fqbn: "esp32:esp32:esp32c3" }\n');
+  const buf = (await pkg.createPackage('Hof', {})).buffer;
+  w('projects/Hof/lokal/nur-hier.h', '// lokal\n');
+  w('projects/Hof/.git/HEAD', 'ref: refs/heads/main\n');
+  const s = await pkg.stagePackage(buf);
+  assert.deepEqual(s.project.localOnly, ['lokal/nur-hier.h']);
+  assert.deepEqual(s.project.protected, []);
+  await assert.rejects(pkg.applyPackage(s.upload, { project: { action: 'replace' }, build: false }), /nur-hier\.h/);
+  assert.ok(fs.existsSync(path.join(data, 'projects/Hof/lokal/nur-hier.h')));
+  await pkg.applyPackage(s.upload, { project: { action: 'replace', discardLocal: true }, build: false });
+  assert.ok(!fs.existsSync(path.join(data, 'projects/Hof/lokal')));
+  assert.ok(fs.existsSync(path.join(data, 'projects/Hof/.git/HEAD')));
+  assert.ok(fs.existsSync(path.join(data, 'projects/Hof/Hof.ino')));
+  const g = await pkg.stagePackage(zipBuf);
+  assert.deepEqual(g.project.protected, ['sender']);
+  await assert.rejects(pkg.applyPackage(g.upload, { project: { action: 'replace', discardLocal: true }, build: false }), /geschützte Geräte/);
+  assert.ok(fs.existsSync(path.join(data, 'projects/Garten/src/hilfe.h')));
+});

@@ -16,6 +16,7 @@
   type ExpPreview = { devices: string[]; secrets: { name: string; devices: string[] }[]; firmware: string[]; notes: string[] };
   let exp = $state<ExpPreview | null>(null);
   const devs = $derived(projects.find((p) => p.name === project)?.devices ?? []);
+  const none = $derived(devs.length > 0 && !devs.some((d) => pick[d]));
   const query = $derived(`devices=${enc(devs.filter((d) => pick[d]).join(','))}${firmware ? '&firmware=1' : ''}`);
 
   function choose(p: string) {
@@ -41,8 +42,8 @@
   type Act = 'import' | 'replace' | 'skip' | 'rename';
   interface ImpPreview {
     upload: string;
-    project: { name: string; status: 'new' | 'same' | 'different'; files: number };
-    devices: { name: string; status: 'new' | 'exists'; protected: boolean; core?: string; error?: string; secrets: string[] }[];
+    project: { name: string; status: 'new' | 'same' | 'different'; files: number; local?: string; localOnly: string[]; protected: string[] };
+    devices: { name: string; status: 'new' | 'exists'; local?: string; protected: boolean; core?: string; error?: string; secrets: string[] }[];
     secrets: { name: string; devices: string[]; have: boolean }[];
     libraries: { id: string; status: string }[];
     firmware: string[];
@@ -51,6 +52,7 @@
   let imp = $state<ImpPreview | null>(null);
   let pAct = $state<Act>('import');
   let pName = $state('');
+  let discard = $state(false);
   let dAct = $state<Record<string, { action: Act; name: string }>>({});
   let sVal = $state<Record<string, string>>({});
   let build = $state(true);
@@ -71,20 +73,21 @@
     imp = p;
     pAct = p.project.status === 'new' ? 'import' : 'skip';
     pName = p.project.name;
+    discard = false;
     // gleichnamige Geräte: Standard überspringen – nie still überschreiben
     dAct = Object.fromEntries(p.devices.map((d) => [d.name, { action: (d.status === 'new' && !d.error ? 'import' : 'skip') as Act, name: d.name }]));
     sVal = Object.fromEntries(p.secrets.filter((s) => !s.have).map((s) => [s.name, '']));
   }
   const missingFor = (dev: string) => (imp?.devices.find((d) => d.name === dev)?.secrets ?? []).filter((n) => !imp!.secrets.find((s) => s.name === n)?.have && !sVal[n]);
   const nameOk = (n: string) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(n);
-  const valid = $derived(!!imp && (pAct !== 'rename' || nameOk(pName)) && Object.values(dAct).every((d) => d.action !== 'rename' || nameOk(d.name)));
+  const valid = $derived(!!imp && (pAct !== 'rename' || nameOk(pName)) && (pAct !== 'replace' || !imp.project.localOnly.length || discard) && Object.values(dAct).every((d) => d.action !== 'rename' || nameOk(d.name)));
 
   async function doImport() {
     if (!imp) return;
     busy = true;
     const body = {
       upload: imp.upload,
-      project: { action: pAct, name: pAct === 'rename' ? pName : undefined },
+      project: { action: pAct, name: pAct === 'rename' ? pName : undefined, discardLocal: pAct === 'replace' && discard },
       devices: Object.fromEntries(Object.entries(dAct).map(([k, v]) => [k, { action: v.action, name: v.action === 'rename' ? v.name : undefined }])),
       secrets: Object.fromEntries(Object.entries(sVal).filter(([, v]) => v)),
       build,
@@ -117,6 +120,7 @@
         {#each devs as d (d)}<label class="chk"><input type="checkbox" bind:checked={pick[d]} onchange={() => (exp = null)} /> {d}</label>{/each}
       </div>
     {:else}<p class="muted small">{t('no device')}</p>{/if}
+    {#if none}<p class="muted small">{t('No device selected – choose at least one.')}</p>{/if}
     <label class="chk"><input type="checkbox" bind:checked={firmware} onchange={() => (exp = null)} /> {t('include finished firmware (only if it contains no access data)')}</label>
     {#if exp}
       <div class="notice info small">
@@ -128,7 +132,7 @@
     <div class="row">
       <span class="grow"></span>
       {#if !exp}
-        <button disabled={busy} onclick={check}>{#if busy}<span class="spin"></span>{/if}{t('Check')}</button>
+        <button disabled={busy || none} onclick={check}>{#if busy}<span class="spin"></span>{/if}{t('Check')}</button>
       {:else}
         <button onclick={download}>{t('Download package')}</button>
       {/if}
@@ -143,20 +147,27 @@
   {:else}
     <div class="stack">
       <div>
-        <strong>{t('Project')} {imp.project.name}</strong> <span class="muted small">({pStatus[imp.project.status]}, {t('{n} files', { n: imp.project.files })})</span>
+        <strong>{t('Project')} {imp.project.name}</strong> <span class="muted small">({pStatus[imp.project.status]}{#if imp.project.local}{` · ${t('here: {name}', { name: imp.project.local })}`}{/if}, {t('{n} files', { n: imp.project.files })})</span>
         <div class="row">
           <select bind:value={pAct}>
-            {#if imp.project.status === 'new'}<option value="import">{t('import')}</option>{:else}<option value="skip">{t('keep the one here')}</option><option value="replace">{t('replace')}</option>{/if}
+            {#if imp.project.status === 'new'}<option value="import">{t('import')}</option>{:else}<option value="skip">{t('keep the one here')}</option>{#if !imp.project.protected.length}<option value="replace">{t('replace')}</option>{/if}{/if}
             <option value="rename">{t('import under another name')}</option>
           </select>
           {#if pAct === 'rename'}<input class="grow" bind:value={pName} />{/if}
         </div>
+        {#if imp.project.protected.length}<div class="muted small">{t('Not replaceable: protected devices here ({list})', { list: imp.project.protected.join(', ') })}</div>{/if}
+        {#if pAct === 'replace' && imp.project.localOnly.length}
+          <div class="notice small">
+            <div>{t('These files exist only here and will be deleted:')} {imp.project.localOnly.slice(0, 10).join(', ')}{imp.project.localOnly.length > 10 ? ', …' : ''}</div>
+            <label class="chk"><input type="checkbox" bind:checked={discard} /> {t('delete them')}</label>
+          </div>
+        {/if}
       </div>
       <table>
         <tbody>
           {#each imp.devices as d (d.name)}
             <tr>
-              <td><strong>{d.name}</strong><div class="muted small">{d.core ?? ''}{#if d.status === 'exists'} · {t('exists here')}{/if}{#if d.protected} · {t('protected')}{/if}</div>
+              <td><strong>{d.name}</strong><div class="muted small">{d.core ?? ''}{#if d.status === 'exists'}{` · ${d.local ? t('exists here as {name}', { name: d.local }) : t('exists here')}`}{/if}{#if d.protected}{` · ${t('protected')}`}{/if}</div>
                 {#if d.error}<div class="small err">{d.error}</div>{/if}</td>
               <td>
                 <select bind:value={dAct[d.name].action} disabled={!!d.error}>

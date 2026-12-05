@@ -76,7 +76,7 @@
       {#each list as d (d.name)}
         <label class="item" class:dim={!d.online}>
           <input type="checkbox" bind:checked={pick[d.name]} disabled={d.busy} />
-          <span class="grow">{d.name}{#if d.version}<span class="muted small"> · v{d.version}</span>{/if}</span>
+          <span class="grow">{d.name}{#if d.version}<span class="muted small">{` · v${d.version}`}</span>{/if}</span>
           <span class="small" class:ok-text={d.online} class:muted={!d.online}>{d.busy ? t('busy') : d.online ? 'online' : t('offline – will be skipped')}</span>
         </label>
       {/each}
