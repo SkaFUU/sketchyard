@@ -85,10 +85,10 @@ Release (maintainers): `npm run pack:release` → `dist-ha/sketchyard-app-<versi
 app's Dockerfile downloads the archive. Publishing the release builds the Docker image
 (`.github/workflows/docker.yml`): `latest` only for the highest version without a suffix – a fix of
 an older line (e.g. 0.9.1 after 0.10.0) does not get it. Check the log line `latest:` of the run.
-The push to `main` deploys the website (`.github/workflows/pages.yml`). If the deploy step fails
-("try again later"), never re-run it with `gh run rerun --failed` – that builds a second
-`github-pages` artifact and fails again; start a new run instead:
-`gh workflow run pages.yml --ref main`.
+The push to `main` deploys the website (`.github/workflows/pages.yml`); if GitHub answers "try
+again later", the run itself tries twice more (after 90 s and 180 s). If the run still fails, never
+re-run it with `gh run rerun --failed` – that builds a second `github-pages` artifact and fails
+again; start a new run instead: `gh workflow run pages.yml --ref main`.
 Local test install: `npm run pack:ha` and copy `dist-ha/sketchyard` into the `addons` share.
 
 ## For companies
