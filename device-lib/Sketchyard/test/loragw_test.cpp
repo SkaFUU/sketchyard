@@ -79,7 +79,7 @@ struct Io : L::GwIo {
   }
 };
 
-static const L::GwDevice DEVS[] = {{"tracker", KEY_T, "sketchyard_tracker"}, {"boje", KEY_B, ""}};
+static const L::GwDevice DEVS[] = {{"tracker", KEY_T, "sketchyard_tracker", "Tracker \"Hof\""}, {"boje", KEY_B, ""}};
 
 static bool saveTrue(uint32_t, void*) { return true; }
 struct Msg {
@@ -129,8 +129,20 @@ int main() {
   const Pub* dz = io.find("homeassistant/sensor/sketchyard_tracker/lgw_rssi/config");
   CHECK(dz && dz->retain && dz->payload.find("\"ids\":[\"sketchyard_tracker\"]") != std::string::npos);
   CHECK(dz && dz->payload.find("\"avty_t\":\"sketchyard/gateway/dev/avail\"") != std::string::npos);
-  CHECK(io.find("homeassistant/sensor/sketchyard_boje/lgw_seen/config") != nullptr);
+  // eigener Gerätename (JSON-escaped) und via_device = Gateway – sonst legt HA ein namenloses Gerät an
+  CHECK(dz && dz->payload.find("\"dev\":{\"ids\":[\"sketchyard_tracker\"],\"name\":\"Tracker \\\"Hof\\\"\",\"via_device\":\"sketchyard_gateway\"}}") != std::string::npos);
+  const Pub* db = io.find("homeassistant/sensor/sketchyard_boje/lgw_seen/config");
+  CHECK(db != nullptr);
+  CHECK(db && db->payload.find("\"dev\":{\"ids\":[\"sketchyard_boje\"],\"name\":\"boje\",\"via_device\":\"sketchyard_gateway\"}}") != std::string::npos);
   io.pubs.clear();
+  {  // ohne Gateway-Kennung: kein leeres via_device
+    Io io2;
+    static Gw g2;
+    g2.begin(DEVS, 1, "gateway", "", "homeassistant", &io2, false);
+    g2.connected();
+    const Pub* p = io2.find("homeassistant/sensor/sketchyard_tracker/lgw_rssi/config");
+    CHECK(p && p->payload.find("via_device") == std::string::npos && p->payload.find("\"name\":\"Tracker") != std::string::npos);
+  }
 
   // ---------- Gerät verbindet: HELLO, Abos, Discovery (Fragmente), Werte ----------
   static Core dev;

@@ -227,6 +227,10 @@ test('Baustein lora_gateway: Geräteliste mit Schlüssel und HA-Kennung, gleiche
   assert.equal(v.SY_LORA_GW_HA_0, 'alt_garten');
   assert.equal(v.SY_LORA_GW_NAME_1, 'fremd_teich');
   assert.equal(v.SY_LORA_GW_HA_1, '');  // nicht in der App: Standard der Bibliothek
+  // Gerätename in HA = Gerätename des Funkgeräts (SKETCHYARD_DEVICE), nicht der Topic-Name
+  assert.equal(v.SY_LORA_GW_LABEL_0, 'Funk-Garten');
+  assert.equal(v.SY_LORA_GW_LABEL_1, 'Fremd-Teich');
+  assert.match(configHeader(gw({ devices: [] }), v), /#define SY_LORA_GW_LABEL_0 "Funk-Garten"/);
   assert.match(configHeader(gw({ devices: [] }), v), /#define SY_LORA_GW_HA_1 ""/);
   assert.equal((await blocks.blockDefines(gw({ devices: [] }))).SY_LORA_GW_N, 0);
   // Prüfungen

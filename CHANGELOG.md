@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **LoRa gateway: devices keep their own name in Home Assistant.** The gateway's diagnostic
+  entities (signal, last seen …) now carry the radio device's name and `via_device` = gateway. Before,
+  they could create the device without a name when they arrived first, and Home Assistant showed a
+  substitute name (e.g. the title of the MQTT integration). Build and flash the gateway again; Home
+  Assistant then takes over the name (unless you renamed the device there yourself).
+
 ## 0.10.0 – easier to use, persist variables, Docker
 
 - **New device in three steps** (name → board or hardware profile → network); expert options under

@@ -15,11 +15,13 @@
 namespace sy {
 namespace lora {
 
-/** Eintrag der Geräteliste (vom Server erzeugt): Topic-Name des Geräts (SKETCHYARD_ID), Schlüssel (32 Hex), HA-Kennung. */
+/** Eintrag der Geräteliste (vom Server erzeugt): Topic-Name des Geräts (SKETCHYARD_ID), Schlüssel (32 Hex), HA-Kennung,
+ *  Gerätename (SKETCHYARD_DEVICE – derselbe Name, den das Funkgerät selbst in HA meldet; leer = Topic-Name). */
 struct GwDevice {
   const char* name;
   const char* key;
   const char* haId;
+  const char* label = nullptr;
 };
 
 /** Broker und Flash des Gateways (Arduino: loragw_radio.h, Host: Test). Alle false = ging nicht. */
@@ -88,6 +90,7 @@ public:
     for (size_t i = 0; i < n_; i++) {
       Dev& d = d_[i];  // nur einmal nach dem Start (kein großes Temporärobjekt auf dem Stack)
       d.name = devs[i].name;
+      d.label = devs[i].label && *devs[i].label ? devs[i].label : devs[i].name;
       d.id = devId(devs[i].name);
       d.keyOk = hexKey(devs[i].key, d.key);
       if (devs[i].haId && *devs[i].haId)
@@ -334,6 +337,7 @@ private:
   };
   struct Dev {
     const char* name = "";
+    const char* label = "";  // Gerätename in HA
     uint32_t id = 0;
     uint8_t key[16] = {};
     bool keyOk = false, online = false, diag = false, statsDue = false;
@@ -588,6 +592,18 @@ private:
     snprintf(js + n, sizeof js - n, "}");
     io_->publish(t, (const uint8_t*)js, strlen(js), false);
   }
+  /** Text als JSON-String-Inhalt (ohne Anführungszeichen) schreiben; Rückgabe = geschriebene Zeichen. */
+  static int jsonEsc(char* out, size_t cap, const char* s) {
+    size_t o = 0;
+    for (; *s && o + 2 < cap; s++) {
+      unsigned char c = (unsigned char)*s;
+      if (c < 0x20) continue;
+      if (c == '"' || c == '\\') out[o++] = '\\';
+      out[o++] = (char)c;
+    }
+    if (cap) out[o < cap ? o : cap - 1] = 0;
+    return (int)o;
+  }
   void publishDiscovery(Dev& d) {
     struct E {
       const char *key, *en, *de, *tpl, *unit, *cls, *sc, *icon;
@@ -612,7 +628,14 @@ private:
       if (e.cls) n += snprintf(msg_ + n, sizeof msg_ - n, ",\"dev_cla\":\"%s\"", e.cls);
       if (e.sc) n += snprintf(msg_ + n, sizeof msg_ - n, ",\"stat_cla\":\"%s\"", e.sc);
       if (e.icon) n += snprintf(msg_ + n, sizeof msg_ - n, ",\"ic\":\"%s\"", e.icon);
-      n += snprintf(msg_ + n, sizeof msg_ - n, ",\"dev\":{\"ids\":[\"%s\"]}}", d.haId);
+      // Gerät mit eigenem Namen und am Gateway: Kommt diese Discovery vor der des Funkgeräts, legt HA das
+      // Gerät sonst ohne Namen an (HA zeigt dann einen Ersatznamen, z. B. den Titel der MQTT-Integration).
+      n += snprintf(msg_ + n, sizeof msg_ - n, ",\"dev\":{\"ids\":[\"%s\"],\"name\":\"", d.haId);
+      n += jsonEsc(msg_ + n, sizeof msg_ - n, d.label);
+      n += snprintf(msg_ + n, sizeof msg_ - n, "\"");
+      if (*gwHa_) n += snprintf(msg_ + n, sizeof msg_ - n, ",\"via_device\":\"%s\"", gwHa_);
+      n += snprintf(msg_ + n, sizeof msg_ - n, "}}");
+      if ((size_t)n >= sizeof msg_) continue;  // zu lang: lieber keine als eine abgeschnittene Discovery
       io_->publish(t, (const uint8_t*)msg_, (size_t)n, true);
     }
   }

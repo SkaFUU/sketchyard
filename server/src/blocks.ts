@@ -359,6 +359,8 @@ export async function loraGatewayDefines(def: DeviceDef): Promise<Record<string,
     out[`SY_LORA_GW_NAME_${i}`] = id;
     out[`SY_LORA_GW_KEY_${i}`] = key;
     out[`SY_LORA_GW_HA_${i}`] = app ? haDeviceId(app) : '';
+    // Gerätename in HA = SKETCHYARD_DEVICE des Funkgeräts (Diagnose-Discovery des Gateways)
+    out[`SY_LORA_GW_LABEL_${i}`] = app ? app.name : String(d.name);
   }
   return out;
 }

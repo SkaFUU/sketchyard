@@ -567,8 +567,9 @@ private:
 #endif
 
 #if SY_LORA_GW
-  // Geräteliste vom Server: SY_LORA_GW_NAME_i (Topic-Name), SY_LORA_GW_KEY_i (32 Hex), SY_LORA_GW_HA_i (HA-Kennung)
-#define SY_LGW_D(i) {SY_LORA_GW_NAME_##i, SY_LORA_GW_KEY_##i, SY_LORA_GW_HA_##i}
+  // Geräteliste vom Server: SY_LORA_GW_NAME_i (Topic-Name), SY_LORA_GW_KEY_i (32 Hex), SY_LORA_GW_HA_i (HA-Kennung),
+  // SY_LORA_GW_LABEL_i (Gerätename in HA)
+#define SY_LGW_D(i) {SY_LORA_GW_NAME_##i, SY_LORA_GW_KEY_##i, SY_LORA_GW_HA_##i, SY_LORA_GW_LABEL_##i}
   static const sy::lora::GwDevice* lgwDevices() {
     static const sy::lora::GwDevice d[] = {
 #if SY_LORA_GW_N > 0
