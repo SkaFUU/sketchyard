@@ -111,10 +111,17 @@ public:
       d.guard.raise(ctr);
       d.downEpoch = downEpoch;
     }
-    if (subs && subsLen <= SUBS) {
-      memcpy(d.subs, subs, subsLen);
-      d.subsLen = subsLen;
-    }
+    d.subsLen = 0;
+    if (subs && subsLen <= SUBS)  // nur erlaubte Abos (gespeichert von älteren Versionen ohne Prüfung)
+      for (size_t o = 0; o < subsLen;) {
+        size_t l = strnlen(subs + o, subsLen - o);
+        if (o + l >= subsLen) break;
+        if (subOk(d, subs + o)) {
+          memcpy(d.subs + d.subsLen, subs + o, l + 1);
+          d.subsLen += l + 1;
+        }
+        o += l + 1;
+      }
   }
 
   // ---------- Uplink ----------
@@ -178,7 +185,7 @@ public:
         d.hellos++;
         if (d.subsLen) subsChanged = true;
         d.subsLen = 0;  // Gerät meldet seine Abos gleich neu
-        for (auto& e : d.pend) e.used = false;
+        for (auto& e : d.pend) e.used = e.sent = false;
         size_t a = strnlen((const char*)p, l);
         snprintf(d.lib, sizeof d.lib, "%.*s", (int)a, (const char*)p);
         snprintf(d.fw, sizeof d.fw, "%.*s", a < l ? (int)(l - a - 1) : 0, a < l ? (const char*)p + a + 1 : "");
@@ -211,9 +218,11 @@ public:
     if (!staged_) reply_ = -1;  // nur direkt nach dem Uplink
     return staged_ ? HDR + staged_ + TAG : 0;
   }
-  /** Versiegeln (Zähler = beantworteter Uplink) und die gesendeten Befehle austragen. Länge oder 0. */
+  /** Versiegeln (Zähler = beantworteter Uplink), die Befehle im Rahmen als „unterwegs“ merken. Länge oder 0.
+   *  Danach immer replyDone(): erst ein gesendeter Rahmen trägt die Befehle aus. */
   size_t sealReply(uint8_t* frame) {
     if (reply_ < 0 || !staged_) return 0;
+    if (sentDev_ >= 0) replyDone(false);
     Dev& d = d_[reply_];
     size_t used = 0;
     for (auto& e : d.pend)  // dieselbe Reihenfolge wie stageReply
@@ -221,12 +230,29 @@ public:
         size_t l = 2 + 1 + strlen(e.t) + 1 + strlen(e.p);
         if (used + l > staged_) continue;
         used += l;
-        e.used = false;
+        e.sent = true;
       }
     size_t n = sealDown(d.key, d.id, d.downEpoch, d.guard.epoch(), replyCtr_, out_, staged_, frame);
+    sentDev_ = reply_;
     reply_ = -1, staged_ = 0;
-    d.down++;
     return n;
+  }
+  /** Ergebnis des Sendens: ok = Rahmen ging hinaus → Befehle austragen (außer ein neuerer Wert kam inzwischen).
+   *  Sonst (zu spät, Sendefehler) bleiben sie und gehen im nächsten Fenster des Geräts. */
+  void replyDone(bool ok) {
+    if (sentDev_ < 0) return;
+    Dev& d = d_[sentDev_];
+    sentDev_ = -1;
+    for (auto& e : d.pend)
+      if (e.sent) {
+        if (ok) e.used = false;
+        e.sent = false;
+      }
+    if (ok)
+      d.down++;
+    else
+      failed_++;
+    d.statsDue = true;
   }
   /** Antwort fällt aus (Sendezeit, Fenster zu kurz) – Befehle warten auf den nächsten Uplink. */
   void skipReply() { reply_ = -1, staged_ = 0, skipped_++; }
@@ -256,10 +282,14 @@ public:
     return any;
   }
 
-  /** Regelmäßig: Geräte ohne Uplink seit offlineMs → offline. */
+  /** Regelmäßig: Geräte ohne Uplink seit offlineMs → offline; geänderte Diagnose (Befehl wartet) senden. */
   void loop(uint32_t now, uint32_t offlineMs) {
     for (size_t i = 0; i < n_; i++) {
       Dev& d = d_[i];
+      if (d.statsDue) {  // nicht in message(): dort zeigen topic/payload in den Puffer des MQTT-Clients
+        d.statsDue = false;
+        publishStats(d);
+      }
       // vorzeichenbehaftet: seenMs darf nie „in der Zukunft“ liegen und dadurch sofort offline schalten
       if (d.online && (int32_t)(now - d.seenMs) > (int32_t)offlineMs) {
         d.online = false;
@@ -273,6 +303,8 @@ public:
   uint32_t saveErrors() const { return saveErr_; }
   uint32_t skipped() const { return skipped_; }
   uint32_t dropped() const { return dropped_; }
+  /** Antworten, die versiegelt, aber nicht gesendet wurden (zu spät, Sendefehler) – Befehle blieben. */
+  uint32_t failed() const { return failed_; }
   uint32_t rejected(size_t i) const { return d_[i].rejected; }
   uint32_t received(size_t i) const { return d_[i].rx; }
   uint32_t lost(size_t i) const { return d_[i].lost; }
@@ -296,13 +328,13 @@ private:
   struct Pend {
     char t[PT];
     char p[PP];
-    bool retain, used;
+    bool retain, used, sent;  // sent = im versiegelten Rahmen, Senden noch nicht bestätigt
   };
   struct Dev {
     const char* name = "";
     uint32_t id = 0;
     uint8_t key[16] = {};
-    bool keyOk = false, online = false, diag = false;
+    bool keyOk = false, online = false, diag = false, statsDue = false;
     char haId[HAID] = "";
     char avail[96] = "";
     UpGuard guard;
@@ -325,8 +357,8 @@ private:
   const char* gwHa_ = "";
   const char* prefix_ = "homeassistant";
   bool de_ = false;
-  int reply_ = -1;
-  uint32_t replyCtr_ = 0, foreign_ = 0, saveErr_ = 0, skipped_ = 0, dropped_ = 0;
+  int reply_ = -1, sentDev_ = -1;
+  uint32_t replyCtr_ = 0, foreign_ = 0, saveErr_ = 0, skipped_ = 0, dropped_ = 0, failed_ = 0;
   size_t staged_ = 0;
   uint8_t plain_[MAX_PLAIN];
   uint8_t out_[MAX_PLAIN];
@@ -339,7 +371,10 @@ private:
     return -1;
   }
 
-  /** PUB-Daten (flags ‖ Topic ‖ 0 ‖ Payload) an den Broker. */
+  /** PUB-Daten (flags ‖ Topic ‖ 0 ‖ Payload) an den Broker – nur in den eigenen Bereich des Geräts:
+   *  sketchyard/<name>/… und die eigene HA-Discovery (<prefix>/<typ>/<haId>/…/config, haId aus der App).
+   *  Alles andere wird verworfen und gezählt (ein Funkgerät mit bekanntem Schlüssel darf weder fremde
+   *  Geräte schalten noch fremde Discovery überschreiben). */
   void deliver(Dev& d, const uint8_t* p, size_t l) {
     if (l < 2) return;
     const uint8_t* z = (const uint8_t*)memchr(p + 1, 0, l - 1);
@@ -348,9 +383,24 @@ private:
     expand((const char*)(p + 1), d.name, prefix_, topic_, sizeof topic_);
     const uint8_t* pay = z + 1;
     size_t plen = (size_t)(p + l - pay);
-    if (isConfig(topic_)) {
-      // HA-Discovery: Gerät hängt in HA „über“ dem Gateway (via_device), Kennung merken für die Diagnose
-      size_t n = withVia(d, pay, plen);
+    bool cfg = ownConfig(d, topic_);
+    if (strpbrk(topic_, "+#") || (!cfg && !ownTopic(d, topic_))) {
+      d.rejected++;
+      return;
+    }
+    if (cfg && plen) {  // leere Nachricht = Entität entfernen, immer erlaubt
+      if (plen >= sizeof msg_ - HAID - 32 || memchr(pay, 0, plen)) {
+        d.rejected++;
+        return;
+      }
+      memcpy(msg_, pay, plen);
+      msg_[plen] = 0;
+      if (!discOk(d, msg_)) {
+        d.rejected++;
+        return;
+      }
+      // HA-Discovery: Gerät hängt in HA „über“ dem Gateway (via_device)
+      size_t n = withVia(plen);
       if (n) {
         io_->publish(topic_, (const uint8_t*)msg_, n, retain);
         return;
@@ -358,26 +408,96 @@ private:
     }
     io_->publish(topic_, pay, plen, retain);
   }
-  bool isConfig(const char* t) const {
-    size_t np = strlen(prefix_), tl = strlen(t);
-    return !strncmp(t, prefix_, np) && t[np] == '/' && tl > 7 && !strcmp(t + tl - 7, "/config");
+  /** "sketchyard/<name>/…" (Wildcards dahinter bleiben im eigenen Bereich). */
+  static bool ownTopic(const Dev& d, const char* t) {
+    size_t nl = strlen(d.name);
+    return nl && !strncmp(t, "sketchyard/", 11) && !strncmp(t + 11, d.name, nl) && t[11 + nl] == '/' && t[12 + nl];
   }
-  /** Discovery-JSON mit "via_device" in msg_ (Länge) – 0 = unverändert lassen. */
-  size_t withVia(Dev& d, const uint8_t* pay, size_t plen) {
-    if (plen >= sizeof msg_ - HAID - 32) return 0;
-    memcpy(msg_, pay, plen);
-    msg_[plen] = 0;
+  /** "<prefix>/<typ>/<haId>/config" oder "<prefix>/<typ>/<haId>/<objekt>/config". */
+  bool ownConfig(const Dev& d, const char* t) const {
+    size_t np = strlen(prefix_), hl = strlen(d.haId);
+    if (!hl || strncmp(t, prefix_, np) || t[np] != '/') return false;
+    const char* c = t + np + 1;
+    const char* s = strchr(c, '/');
+    if (!s || s == c || strncmp(s + 1, d.haId, hl) || s[1 + hl] != '/') return false;
+    const char* r = s + 2 + hl;
+    if (!strcmp(r, "config")) return true;
+    const char* o = strchr(r, '/');
+    return o && o != r && !strcmp(o + 1, "config");
+  }
+  /** Abo erlaubt: eigener Bereich oder die Uhrzeit der App (sketchyard/time). */
+  static bool subOk(const Dev& d, const char* t) { return ownTopic(d, t) || !strcmp(t, "sketchyard/time"); }
+  static bool keyIs(const char* s, size_t l, const char* k) { return strlen(k) == l && !strncmp(s, k, l); }
+  static bool keyEnds(const char* s, size_t l, const char* k) {
+    size_t kl = strlen(k);
+    return l > kl && !strncmp(s + l - kl, k, kl);
+  }
+  static const char* ws(const char* q) {
+    while (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r') q++;
+    return q;
+  }
+  /** Discovery-JSON prüfen: alle "identifiers"/"ids" = haId des Geräts (mindestens einmal), keine
+   *  "connections" (HA würde Geräte darüber zusammenlegen), "~" und alle Topics (…_t, …_topic, topic) im
+   *  eigenen Bereich, keine Escapes in Schlüsseln. */
+  bool discOk(const Dev& d, const char* js) const {
+    char own[80];
+    int ol = snprintf(own, sizeof own, "sketchyard/%s/", d.name);
+    if (ol <= 0 || (size_t)ol >= sizeof own) return false;
+    size_t hl = strlen(d.haId);
+    bool ids = false;
+    const char* p = js;
+    while ((p = strchr(p, '"'))) {
+      const char* s = ++p;
+      bool esc = false;
+      while (*p && *p != '"') {
+        if (*p == '\\') {
+          esc = true;
+          if (!*++p) return false;
+        }
+        p++;
+      }
+      if (!*p) return false;
+      size_t sl = (size_t)(p - s);
+      const char* q = ws(p + 1);
+      p++;
+      if (*q != ':') continue;  // Wert, kein Schlüssel
+      if (esc) return false;
+      q = ws(q + 1);
+      if (keyIs(s, sl, "connections") || keyIs(s, sl, "cns")) return false;
+      if (keyIs(s, sl, "identifiers") || keyIs(s, sl, "ids")) {
+        bool arr = *q == '[';
+        if (arr) q = ws(q + 1);
+        for (;;) {
+          if (*q != '"' || strncmp(q + 1, d.haId, hl) || q[1 + hl] != '"') return false;
+          q = ws(q + hl + 2);
+          ids = true;
+          if (!arr) break;
+          if (*q == ',') {
+            q = ws(q + 1);
+            continue;
+          }
+          if (*q != ']') return false;
+          q++;
+          break;
+        }
+        p = q;
+        continue;
+      }
+      bool tilde = keyIs(s, sl, "~");
+      if (tilde || keyIs(s, sl, "topic") || keyEnds(s, sl, "_t") || keyEnds(s, sl, "_topic")) {
+        if (*q != '"') return false;
+        if (!(q[1] == '~' && !tilde) && strncmp(q + 1, own, (size_t)ol)) return false;
+      }
+      p = q;
+    }
+    return ids;
+  }
+  /** Discovery-JSON in msg_ (Länge plen) um "via_device" ergänzen – Länge oder 0 = unverändert lassen. */
+  size_t withVia(size_t plen) {
     const char* dv = strstr(msg_, "\"device\":{");
     size_t key = 10;
     if (!dv) dv = strstr(msg_, "\"dev\":{"), key = 7;
     if (!dv) return 0;
-    const char* ids = strstr(dv, "\"identifiers\":[\"");
-    size_t il = 16;
-    if (!ids) ids = strstr(dv, "\"ids\":[\""), il = 8;
-    if (ids) {
-      const char* e = strchr(ids + il, '"');
-      if (e && (size_t)(e - ids - il) < sizeof d.haId) snprintf(d.haId, sizeof d.haId, "%.*s", (int)(e - ids - il), ids + il);
-    }
     if (!*gwHa_ || strstr(dv, "\"via_device\"")) return 0;
     char ins[HAID + 24];
     int il2 = snprintf(ins, sizeof ins, "\"via_device\":\"%s\",", gwHa_);
@@ -402,6 +522,10 @@ private:
     if (!strcmp(topic_, skip)) return false;
     snprintf(skip, sizeof skip, "sketchyard/%s/ha/+/s/#", d.name);
     if (!strcmp(topic_, skip)) return false;
+    if (!subOk(d, topic_)) {  // fremde Topics, „#“, „+/…“: nicht abonnieren
+      d.rejected++;
+      return false;
+    }
     size_t tl = strlen(topic_);
     for (size_t o = 0; o < d.subsLen; o += strlen(d.subs + o) + 1)
       if (!strcmp(d.subs + o, topic_)) return false;
@@ -440,6 +564,8 @@ private:
     memcpy(slot->t, t, tl + 1);
     memcpy(slot->p, payload, pl + 1);
     slot->retain = false, slot->used = true;
+    slot->sent = false;  // neuerer Wert: geht auch dann, wenn der ältere gerade unterwegs ist
+    d.statsDue = true;
   }
 
   // ---------- Diagnose in HA (am Funkgerät, Werte vom Gateway) ----------
@@ -450,6 +576,9 @@ private:
     float loss = all ? 100.0f * (float)d.lost / (float)all : 0.0f;
     int n = snprintf(js, sizeof js, "{\"rssi\":%d,\"snr\":%.1f,\"loss\":%.1f,\"restarts\":%lu,\"rejected\":%lu,\"received\":%lu", d.rssi, (double)d.snr, (double)loss,
                      (unsigned long)d.restarts, (unsigned long)d.rejected, (unsigned long)d.rx);
+    size_t w = 0;
+    for (auto& e : d.pend) w += e.used;
+    n += snprintf(js + n, sizeof js - n, ",\"waiting\":%u", (unsigned)w);
     if (d.diag) n += snprintf(js + n, sizeof js - n, ",\"dev_rssi\":%d,\"dev_snr\":%.2f", d.devRssi, d.devSnr4 / 4.0);
     snprintf(js + n, sizeof js - n, "}");
     io_->publish(t, (const uint8_t*)js, strlen(js), false);
@@ -465,6 +594,7 @@ private:
         {"seen", "LoRa last seen", "LoRa zuletzt gesehen", "{{ now().isoformat() }}", nullptr, "timestamp", nullptr, nullptr},
         {"restarts", "LoRa restarts without counter", "LoRa Neustarts ohne Zählerstand", "{{ value_json.restarts }}", nullptr, nullptr, "total_increasing", "mdi:restart-alert"},
         {"rejected", "LoRa rejected packets", "LoRa verworfene Pakete", "{{ value_json.rejected }}", nullptr, nullptr, "total_increasing", "mdi:shield-alert-outline"},
+        {"waiting", "LoRa commands waiting", "LoRa Befehl wartet", "{{ value_json.waiting | default(0) }}", nullptr, nullptr, "measurement", "mdi:timer-sand"},
     };
     for (const E& e : es) {
       char t[160];

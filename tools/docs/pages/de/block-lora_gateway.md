@@ -29,21 +29,25 @@ sketchyard:
   ha: true
 ```
 
-Ist das Funkgerät in der App angelegt, prüft die App beim Bauen, dass Frequenz, Spreading-Factor, Bandbreite, Coding-Rate und Sync-Word zusammenpassen. Ein Schlüssel darf nur bei einem Gerät stehen.
+Ist das Funkgerät in der App angelegt, prüft die App beim Speichern, dass Frequenz, Spreading-Factor, Bandbreite, Coding-Rate und Sync-Word zusammenpassen. Ein Schlüssel darf nur bei einem Gerät stehen.
 
 ## Ein Gateway je Gerät
 
-Je Geräteschlüssel nur **ein** Gateway. Das Gateway merkt sich für jedes Gerät den letzten Zähler (dauerhaft im Flash, vor jeder Antwort gespeichert) – zwei Gateways mit demselben Schlüssel könnten dieselbe Nummer zweimal verwenden, und das schwächt die Verschlüsselung. Mehrere Gateways gehen, wenn jedes andere Geräte bedient.
+Je Geräteschlüssel nur **ein** Gateway. Das Gateway merkt sich für jedes Gerät den letzten Zähler (dauerhaft im Flash, vor jeder Antwort gespeichert) – zwei Gateways mit demselben Schlüssel könnten dieselbe Nummer zweimal verwenden, und das schwächt die Verschlüsselung. Mehrere Gateways gehen, wenn jedes andere Geräte bedient – also **ein Gateway je Funkgerät**. Mehrere Gateways für dasselbe Gerät (mehr Reichweite, Ausfallsicherheit) gibt es noch nicht.
 
 Wird der Flash des Gateways gelöscht oder das Gateway getauscht, kennt es die Zählerstände nicht mehr und nimmt die Geräte beim nächsten Paket wieder an. Die Verschlüsselung bleibt dabei sicher (das Gateway wählt eine neue Zufallszahl für seine Antworten), aber ein alter Mitschnitt eines Funkpakets könnte einmal als alter Wert beim Broker ankommen – gib den Geräten in diesem Fall am besten neue Schlüssel.
 
 ## Befehle aus Home Assistant
 
-Ein Funkgerät hört nur kurz nach jedem eigenen Paket zu (1,5 s). Ein Befehl aus Home Assistant wartet deshalb im Gateway, bis das Gerät das nächste Mal sendet – sendet es nur jede Minute, dauert es bis zu einer Minute. Mehrere Befehle für dieselbe Entität: Der neueste gilt.
+Ein Funkgerät hört nur kurz nach jedem eigenen Paket zu (1,5 s). Ein Befehl aus Home Assistant wartet deshalb im Gateway, bis das Gerät das nächste Mal sendet – sendet es nur jede Minute, dauert es bis zu einer Minute. Mehrere Befehle für dieselbe Entität: Der neueste gilt. Geht eine Antwort nicht hinaus (Fenster schon zu, Sendefehler), bleibt der Befehl im Gateway und geht beim nächsten Paket des Geräts – die Diagnose *LoRa Befehl wartet* zeigt, wie viele noch warten.
 
 Ab Spreading-Factor 9 passen große Antworten nicht mehr ins Empfangsfenster des Geräts; das Gateway lässt sie dann aus. Für Geräte mit Befehlen ist SF7 oder SF8 die bessere Wahl.
 
 Auch das Gateway hält die EU868-Regeln ein: Es antwortet nur im erlaubten Teilband und nur, solange seine eigene Sendezeit der letzten Stunde reicht.
+
+## Nur der eigene Bereich
+
+Ein Funkgerät darf nur über sich selbst sprechen: Das Gateway gibt nur Topics unter `sketchyard/<name>/…` weiter und die eigene Discovery (`<präfix>/<typ>/<HA-Kennung>/…/config`, Kennung aus der App, im JSON dieselbe Kennung und alle Topics im eigenen Bereich). Abos nur im eigenen Bereich und `sketchyard/time`. Alles andere verwirft das Gateway und zählt es unter *LoRa verworfene Pakete* – so kann ein Gerät mit bekanntem Schlüssel weder ein anderes Gerät schalten noch dessen Discovery überschreiben.
 
 ## In Home Assistant
 
@@ -55,7 +59,7 @@ Je Funkgerät ein eigenes Gerät mit seinen Entitäten und dazu als Diagnose:
 | *LoRa Paketverlust* | Anteil verlorener Pakete in % (aus Lücken im Zähler) |
 | *LoRa zuletzt gesehen* | Zeit des letzten Pakets |
 | *LoRa Neustarts ohne Zählerstand* | Neubeginn des Geräts mit neuer Epoche (z. B. Flash gelöscht) |
-| *LoRa verworfene Pakete* | falscher Schlüssel oder Wiederholung |
+| *LoRa verworfene Pakete* | falscher Schlüssel, Wiederholung oder Topic außerhalb des eigenen Bereichs |
 
 Kommt 30 Minuten lang kein Paket, zeigt Home Assistant das Funkgerät als **nicht verfügbar**. Am Gateway selbst: *LoRa Sendezeit verbraucht* (eigene Sendezeit in % des Budgets) und *LoRa fremde Frames* (Pakete anderer LoRa-Geräte auf derselben Frequenz).
 

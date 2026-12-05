@@ -29,21 +29,25 @@ sketchyard:
   ha: true
 ```
 
-If the radio device exists in the app, the app checks while building that frequency, spreading factor, bandwidth, coding rate and sync word match. A key may only appear for one device.
+If the radio device exists in the app, the app checks when saving that frequency, spreading factor, bandwidth, coding rate and sync word match. A key may only appear for one device.
 
 ## One gateway per device
 
-Only **one** gateway per device key. The gateway remembers the last counter of every device (permanently in flash, saved before every reply) – two gateways with the same key could use the same number twice, and that weakens the encryption. Several gateways are fine if each serves other devices.
+Only **one** gateway per device key. The gateway remembers the last counter of every device (permanently in flash, saved before every reply) – two gateways with the same key could use the same number twice, and that weakens the encryption. Several gateways are fine if each serves other devices – so **one gateway per radio device**. Several gateways for the same device (more range, redundancy) are not possible yet.
 
 If the gateway's flash is erased or the gateway is replaced, it no longer knows the counters and accepts the devices again with their next packet. The encryption stays safe (the gateway picks a new random number for its replies), but an old recording of a radio packet could reach the broker once as an old value – in that case best give the devices new keys.
 
 ## Commands from Home Assistant
 
-A radio device only listens briefly after each of its own packets (1.5 s). A command from Home Assistant therefore waits in the gateway until the device sends next – if it only sends once a minute, that takes up to a minute. Several commands for the same entity: the newest wins.
+A radio device only listens briefly after each of its own packets (1.5 s). A command from Home Assistant therefore waits in the gateway until the device sends next – if it only sends once a minute, that takes up to a minute. Several commands for the same entity: the newest wins. If a reply does not go out (window already closed, send error), the command stays in the gateway and goes with the next packet of the device – the diagnostic *LoRa commands waiting* shows how many are still waiting.
 
 From spreading factor 9 large replies no longer fit into the device's receive window; the gateway then skips them. For devices with commands SF7 or SF8 is the better choice.
 
 The gateway also keeps to the EU868 rules: it only replies inside the allowed sub-band and only while its own airtime of the last hour allows.
+
+## Only its own space
+
+A radio device may only speak about itself: the gateway only passes on topics under `sketchyard/<name>/…` and its own discovery (`<prefix>/<type>/<HA id>/…/config`, id from the app, the same id in the JSON and all topics in its own space). Subscriptions only in its own space and `sketchyard/time`. The gateway drops everything else and counts it under *LoRa rejected packets* – so a device with a known key can neither switch another device nor overwrite its discovery.
 
 ## In Home Assistant
 
@@ -55,7 +59,7 @@ One device per radio device with its entities, plus as diagnostics:
 | *LoRa packet loss* | share of lost packets in % (from gaps in the counter) |
 | *LoRa last seen* | time of the last packet |
 | *LoRa restarts without counter* | device started anew with a new epoch (e.g. flash erased) |
-| *LoRa rejected packets* | wrong key or replay |
+| *LoRa rejected packets* | wrong key, replay or topic outside its own space |
 
 Without a packet for 30 minutes Home Assistant shows the radio device as **unavailable**. On the gateway itself: *LoRa airtime used* (own airtime in % of the budget) and *LoRa foreign frames* (packets of other LoRa devices on the same frequency).
 

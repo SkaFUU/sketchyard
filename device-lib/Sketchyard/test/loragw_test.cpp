@@ -144,7 +144,7 @@ int main() {
   std::string disc = "{\"name\":\"Speed\",\"uniq_id\":\"tracker_speed\",\"stat_t\":\"sketchyard/tracker/ha/speed/state\",\"device\":{\"identifiers\":[\"sketchyard_tracker\"],\"name\":\"Tracker\"";
   while (disc.size() < 700) disc += ",\"x\":\"0123456789\"";
   disc += "}}";
-  dev.publish("homeassistant/sensor/tracker/speed/config", (const uint8_t*)disc.data(), disc.size(), true, now);
+  dev.publish("homeassistant/sensor/sketchyard_tracker/speed/config", (const uint8_t*)disc.data(), disc.size(), true, now);
   dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"12.5", 4, false, now);
   dev.publish("sketchyard/tracker/dev/avail", (const uint8_t*)"online", 6, true, now);
   uint8_t f[L::MAX_FRAME], dn[L::MAX_FRAME];
@@ -158,7 +158,7 @@ int main() {
     frames++;
   }
   CHECK(frames >= 4);
-  const Pub* cfg = io.find("homeassistant/sensor/tracker/speed/config");
+  const Pub* cfg = io.find("homeassistant/sensor/sketchyard_tracker/speed/config");
   CHECK(cfg && cfg->retain);
   CHECK(cfg && cfg->payload.find("\"device\":{\"via_device\":\"sketchyard_gateway\",\"identifiers\":[\"sketchyard_tracker\"]") != std::string::npos);
   CHECK(cfg && cfg->payload.size() == disc.size() + strlen("\"via_device\":\"sketchyard_gateway\","));
@@ -179,7 +179,7 @@ int main() {
   CHECK(io.subStore.count(gw.id(0)) && io.subStore[gw.id(0)] == subs);
   const Pub* stat = io.find("sketchyard/gateway/lora/tracker");
   CHECK(stat && stat->payload.find("\"rssi\":-80") != std::string::npos && stat->payload.find("\"loss\":0.0") != std::string::npos);
-  // Discovery-Kennung gelernt
+  // Kennung bleibt die aus der App
   CHECK(!strcmp(gw.haId(0), "sketchyard_tracker"));
   // nichts wartet → keine Antwort
   CHECK(gw.stageReply() == 0);
@@ -203,7 +203,9 @@ int main() {
   size_t fl = gw.stageReply();
   CHECK(fl > 0);
   size_t dl = gw.sealReply(dn);
-  CHECK(dl == fl && gw.pending(0) == 0);
+  CHECK(dl == fl && gw.pending(0) == 2);  // erst nach dem Senden ausgetragen
+  gw.replyDone(true);
+  CHECK(gw.pending(0) == 0 && gw.downlinks(0) == 1);
   uint32_t d1 = gw.downEpoch(0);  // Downlink-Epoche des Gateways (Zufall), gespeichert vor der Antwort
   CHECK(d1 && d1 != 0xABCD0001u && io.ctrs[gw.id(0)].down == d1);
   CHECK(L::get32(dn + 9) == upCtr && (dn[0] & 1) == L::Down && L::get32(dn + 5) == d1);
@@ -362,6 +364,12 @@ int main() {
   L::UpGuard::State gs = io.guards[gw4.id(0)];
   gw4.restore(0, &gs, 0xABCD0001u, 9999, 0x5555u, nullptr, 0);
   CHECK(gw4.guard(0).last() == 1 && gw4.downEpoch(0) == 0);
+  {  // gespeicherte Abos einer älteren Version mit fremden Topics: beim Laden aussortiert
+    std::string old = std::string("#") + '\0' + "sketchyard/boje/ha/+/c/#" + '\0' + "sketchyard/tracker/dev/cmd" + '\0' + "sketchyard/time" + '\0';
+    gw4.restore(0, &gs, 0, 0, 0, old.data(), old.size());
+    s = gw4.subs(0, sl);
+    CHECK(std::string(s, sl) == std::string("sketchyard/tracker/dev/cmd") + '\0' + "sketchyard/time" + '\0');
+  }
 
   // ---------- offline / online ----------
   io.pubs.clear();
@@ -402,6 +410,126 @@ int main() {
   CHECK(gw3.stageReply() > 0);
   gw3.skipReply();  // Sendezeit aufgebraucht → wartet
   CHECK(gw3.pending(0) == 1 && gw3.skipped() == 1);
+
+  // ---------- S1: nur eigene Topics und die eigene Discovery (haId aus der App) ----------
+  {
+    auto pub = [&](const char* t, const std::string& p) { dev2.publish(t, (const uint8_t*)p.data(), p.size(), true, now); };
+    auto flush = [&]() {
+      while (size_t m = up(dev2, f)) CHECK(gw3.receive(f, m, -80, 7.0f, now) == Gw::RX_OK);
+    };
+    const std::string ownDev = "\"dev\":{\"ids\":[\"sketchyard_tracker\"]}";
+    io.pubs.clear();
+    io.subs.clear();
+    uint32_t rj = gw3.rejected(0);
+    // Angriffe mit gültigem Schlüssel des Trackers
+    pub("sketchyard/boje/ha/relais/c/set", "ON");                                                                                    // fremdes Gerät schalten
+    pub("homeassistant/switch/sketchyard_boje/relais/config", "{\"name\":\"x\",\"dev\":{\"ids\":[\"sketchyard_boje\"]}}");               // fremde Discovery überschreiben
+    pub("homeassistant/switch/sketchyard_tracker/a/config", "{\"~\":\"sketchyard/boje/ha/relais\",\"cmd_t\":\"~/c/set\"," + ownDev + "}");  // eigene Discovery, fremde Topics
+    pub("homeassistant/switch/sketchyard_tracker/b/config", "{\"cmd_t\":\"zigbee2mqtt/lampe/set\"," + ownDev + "}");
+    pub("homeassistant/switch/sketchyard_tracker/c/config", "{\"name\":\"x\",\"dev\":{\"ids\":[\"sketchyard_boje\"]}}");                 // fremde Kennung
+    pub("homeassistant/switch/sketchyard_tracker/d/config", "{\"dev\":{\"ids\":[\"sketchyard_tracker\",\"sketchyard_boje\"]}}");
+    pub("homeassistant/switch/sketchyard_tracker/e/config", "{" + ownDev + ",\"dev\" : { \"ids\" : [ \"sketchyard_boje\" ] }}");      // doppelter Schlüssel, Leerzeichen
+    pub("homeassistant/switch/sketchyard_tracker/f/config", "{\"dev\":{\"ids\":[\"sketchyard_tracker\"],\"cns\":[[\"mac\",\"00:11\"]]}}");  // Geräte zusammenlegen
+    pub("homeassistant/switch/sketchyard_tracker/g/config", "{\"dev\":{\"\\u0069ds\":[\"sketchyard_boje\"]}}");                          // Escape im Schlüssel
+    pub("homeassistant/switch/sketchyard_tracker/h/config", "{\"name\":\"ohne Gerät\"}");
+    pub("homeassistant/status", "online");
+    pub("sketchyard/tracker/ha/+/c/set", "ON");  // Wildcard im Topic
+    pub("zigbee2mqtt/lampe/set", "ON");
+    pub("homeassistant/switch/sketchyard_tracker_x/i/config", "{\"dev\":{\"ids\":[\"sketchyard_tracker_x\"]}}");  // andere Kennung im Topic
+    const uint32_t attacks = 14;
+    // erlaubt
+    pub("sketchyard/tracker/ha/relais/s/state", "ON");
+    pub("homeassistant/switch/sketchyard_tracker/relais/config",
+        "{\"~\":\"sketchyard/tracker/ha/relais\",\"name\":\"Relais \\\"A\\\"\",\"cmd_t\":\"~/c/set\",\"stat_t\":\"~/s/state\",\"avty_t\":\"sketchyard/tracker/dev/avail\","
+        "\"availability\":[{\"topic\":\"~/s/avail\"}],\"dev\":{\"identifiers\" : [ \"sketchyard_tracker\" ],\"name\":\"Tracker\"}}");
+    pub("homeassistant/switch/sketchyard_tracker/alt/config", "");  // Entität entfernen
+    pub("homeassistant/sensor/sketchyard_tracker/config", "{\"dev\":{\"ids\":\"sketchyard_tracker\"}}");  // ohne Objekt-Teil, Kennung als Text
+    flush();
+    CHECK(gw3.rejected(0) == rj + attacks);
+    pub("homeassistant/switch/sketchyard_boje/relais/config", "");  // fremde Discovery löschen (eigener Rahmen: gleiches Topic ersetzt im Gerät)
+    flush();
+    CHECK(gw3.rejected(0) == rj + attacks + 1);
+    CHECK(io.find("sketchyard/boje/ha/relais/c/set") == nullptr);
+    CHECK(io.find("homeassistant/switch/sketchyard_boje/relais/config") == nullptr);
+    for (char c = 'a'; c <= 'h'; c++) CHECK(io.find(std::string("homeassistant/switch/sketchyard_tracker/") + c + "/config") == nullptr);
+    CHECK(io.find("homeassistant/status") == nullptr && io.find("zigbee2mqtt/lampe/set") == nullptr);
+    CHECK(io.find("sketchyard/tracker/ha/+/c/set") == nullptr);
+    CHECK(io.find("sketchyard/tracker/ha/relais/s/state") != nullptr);
+    const Pub* rc = io.find("homeassistant/switch/sketchyard_tracker/relais/config");
+    CHECK(rc && rc->payload.find("\"via_device\":\"sketchyard_gateway\"") != std::string::npos);
+    const Pub* rm = io.find("homeassistant/switch/sketchyard_tracker/alt/config");
+    CHECK(rm && rm->payload.empty() && rm->retain);
+    CHECK(io.find("homeassistant/sensor/sketchyard_tracker/config") != nullptr);
+    CHECK(!strcmp(gw3.haId(0), "sketchyard_tracker"));  // Kennung nie aus dem Funk übernommen
+    // Abos: nur eigener Bereich und die Uhrzeit
+    rj = gw3.rejected(0);
+    dev2.subscribe("#", now);
+    dev2.subscribe("+/+/+", now);
+    dev2.subscribe("sketchyard/boje/ha/+/c/#", now);
+    dev2.subscribe("homeassistant/+/+/+/config", now);
+    dev2.subscribe("sketchyard/+/dev/cmd", now);
+    dev2.subscribe("sketchyard/trackerx/dev/cmd", now);
+    dev2.subscribe("sketchyard/tracker/ha/+/c/#", now);
+    dev2.subscribe("sketchyard/time", now);
+    flush();
+    CHECK(gw3.rejected(0) == rj + 6);
+    CHECK(io.subs.size() == 2 && io.subs[0] == "sketchyard/tracker/ha/+/c/#" && io.subs[1] == "sketchyard/time");
+    CHECK(!gw3.message("sketchyard/boje/ha/relais/c/set", "ON") && !gw3.message("homeassistant/switch/x/config", "{}"));
+    CHECK(gw3.message("sketchyard/time", "1733400000"));
+    // Diagnose zählt die verworfenen
+    gw3.loop(now, 1800000UL);
+    const Pub* sd = io.find("sketchyard/gateway/lora/tracker");
+    CHECK(sd && sd->payload.find("\"rejected\":") != std::string::npos);
+  }
+
+  // ---------- G1: Befehl geht nicht verloren (zu spät, Sendefehler), neuester Wert gewinnt ----------
+  {
+    size_t p0 = gw3.pending(0);
+    CHECK(p0 >= 1);  // „restart“ aus dem Abschnitt davor wartet noch
+    uint32_t dn0 = gw3.downlinks(0), fl0 = gw3.failed();
+    dev2.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"1", 1, false, now);
+    n = up(dev2, f);
+    CHECK(gw3.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+    CHECK(gw3.stageReply() > 0 && gw3.sealReply(dn) > 0);
+    gw3.replyDone(false);  // Fenster des Geräts schon zu
+    CHECK(gw3.pending(0) == p0 && gw3.downlinks(0) == dn0 && gw3.failed() == fl0 + 1);
+    io.pubs.clear();
+    gw3.loop(now, 1800000UL);  // Diagnose „Befehl wartet“
+    const Pub* w = io.find("sketchyard/gateway/lora/tracker");
+    CHECK(w && w->payload.find("\"waiting\":" + std::to_string(p0)) != std::string::npos);
+    // nächstes Fenster: gesendet, aber während des Sendens kommt ein neuerer Wert für „licht“
+    gw3.message("sketchyard/tracker/ha/licht/c/set", "OFF");
+    dev2.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"2", 1, false, now);
+    n = up(dev2, f);
+    CHECK(gw3.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+    CHECK(gw3.stageReply() > 0);
+    size_t m = gw3.sealReply(dn);
+    gw3.message("sketchyard/tracker/ha/licht/c/set", "ON");
+    gw3.replyDone(true);
+    CHECK(gw3.pending(0) == 1 && gw3.downlinks(0) == dn0 + 1);
+    got.clear();
+    CHECK(dev2.receive(dn, m, onMsg, nullptr) == Core::RX_OK);
+    CHECK(!got.empty() && got.back().topic == "sketchyard/tracker/ha/licht/c/set" && got.back().payload == "OFF");
+    dev2.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"3", 1, false, now);
+    n = up(dev2, f);
+    CHECK(gw3.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+    CHECK(gw3.stageReply() > 0);
+    m = gw3.sealReply(dn);
+    gw3.replyDone(true);
+    got.clear();
+    CHECK(dev2.receive(dn, m, onMsg, nullptr) == Core::RX_OK && got.size() == 1 && got[0].payload == "ON");
+    CHECK(gw3.pending(0) == 0);
+    io.pubs.clear();
+    gw3.loop(now, 1800000UL);
+    w = io.find("sketchyard/gateway/lora/tracker");
+    CHECK(w && w->payload.find("\"waiting\":0") != std::string::npos);
+  }
+  {  // Diagnose-Entität „Befehl wartet“
+    io.pubs.clear();
+    gw3.connected();
+    const Pub* we = io.find("homeassistant/sensor/sketchyard_tracker/lgw_waiting/config");
+    CHECK(we && we->payload.find("value_json.waiting") != std::string::npos);
+  }
 
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;

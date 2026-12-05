@@ -164,6 +164,18 @@ test('Geschütztes Gerät: Update-Entität ohne Installieren, Befehl wird abgele
   assert.equal(jobs.jobs.filter((j) => j.device === 'dach').length, before);
 });
 
+test('Nur LoRa: keine Update-Entität (kein OTA über Funk), mit WLAN bleibt sie', async () => {
+  const lo = discoveryMessages('boje', { loraOnly: true }, 'ha', 'av');
+  assert.equal(lo.find((m) => m.topic === 'ha/update/sketchyard_boje/firmware/config')!.payload, '');
+  const wl = discoveryMessages('boje', {}, 'ha', 'av');
+  assert.notEqual(wl.find((m) => m.topic === 'ha/update/sketchyard_boje/firmware/config')!.payload, '');
+  const { loraOnly } = await import('../src/mqtt.js');
+  const def = (sy: object) => ({ name: 'boje', board: { core: 'esp32:esp32', fqbn: 'esp32:esp32:x', options: {} }, sketchyard: sy }) as Parameters<typeof loraOnly>[0];
+  assert.equal(loraOnly(def({ lora: { key: 'k' } })), true);
+  assert.equal(loraOnly(def({ lora: { key: 'k' }, network: { type: 'wifi' } })), false);
+  assert.equal(loraOnly(def({ network: { type: 'wifi' } })), false);
+});
+
 test('Baustein status: Diagnose-Entitäten, Neustart-Knopf nur ungeschützt; ohne Baustein entfernt', () => {
   const on = discoveryMessages('pumpe', { status: true }, 'ha', 'av');
   const restart = on.find((m) => m.topic === 'ha/button/sketchyard_pumpe/restart/config')!;

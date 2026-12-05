@@ -102,6 +102,7 @@ public:
         if (now - rxAt_ < SY_LORA_GW_REPLY_MS) break;
         if (now - rxAt_ + txAir_ + 100 > SY_LORA_RX_MS) {  // Schleife war zu langsam: Fenster des Geräts zu
           late_++;
+          core_.replyDone(false);  // Befehle bleiben für das nächste Fenster
           st_ = Rx;
           radio_.startReceive();
           break;
@@ -111,6 +112,7 @@ public:
         duty_.save(loraDuty);
         if (radio_.startTransmit(frame_, txLen_) != RADIOLIB_ERR_NONE) {
           txErr_++;
+          core_.replyDone(false);
           st_ = Rx;
           radio_.startReceive();
           break;
@@ -120,6 +122,7 @@ public:
       case Tx:
         if (loraIrq || now - txAt_ > txAir_ * 2 + 500) {
           if (!loraIrq) txTimeout_++;
+          core_.replyDone(loraIrq);  // ohne „fertig“ vom Funkchip: Befehle noch einmal senden
           loraIrq = false;
           radio_.finishTransmit();
           radio_.startReceive();
@@ -211,7 +214,8 @@ private:
       core_.skipReply();
       return;
     }
-    txLen_ = core_.sealReply(frame_);  // gleich versiegeln: Befehle, die in der Wartezeit kommen, gehen später
+    txLen_ = core_.sealReply(frame_);  // gleich versiegeln: Befehle, die in der Wartezeit kommen, gehen später;
+                                       // ausgetragen werden sie erst nach dem Senden (replyDone)
     if (!txLen_) return;
     txAir_ = air, rxAt_ = rxAt, st_ = Wait;
     radio_.standby();

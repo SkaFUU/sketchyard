@@ -443,6 +443,7 @@ const de: Record<string, string> = {
   "protected": "geschützt",
   "protected – flash only in Sketchyard": "geschützt – flashen nur in Sketchyard",
   "USB only": "nur USB",
+  "update waits for WiFi": "Update wartet auf WLAN",
   "{n} files": "{n} Dateien",
   "Settings": "Einstellungen",
   "Libraries: {list}": "Bibliotheken: {list}",

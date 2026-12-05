@@ -673,12 +673,12 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
               <label class="switch"><input type="checkbox" bind:checked={bf.gw} onchange={() => bf.gw && Object.assign(bf, { net: true, ha: true, lora: false })} /><span>{@html t('<strong>LoRa gateway</strong> – brings the LoRa devices to the broker; each one appears in Home Assistant as its own device (via this gateway)')}</span></label>
               {#if bf.gw}
                 {#each bf.gwDevs as d, i (i)}
-                  <div class="three">
-                    <label class="field">{t('Radio device (name as in the app)')}<input bind:value={d.name} placeholder="tracker" /></label>
-                    <label class="field">{t('Key (secret, 32 hex digits)')}
+                  <div class="gwdev">
+                    <label class="field gn">{t('Radio device (name as in the app)')}<input bind:value={d.name} placeholder="tracker" /></label>
+                    <label class="field gk">{t('Key (secret, 32 hex digits)')}
                       <select bind:value={d.key}><option value="">{t('– from the device in the app –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
                     </label>
-                    <div class="field"><span>&nbsp;</span><button type="button" class="flat small" onclick={() => bf.gwDevs.splice(i, 1)}>{t('Remove')}</button></div>
+                    <button type="button" class="flat small gr" onclick={() => bf.gwDevs.splice(i, 1)}>{t('Remove')}</button>
                   </div>
                 {/each}
                 {#if bf.gwDevs.length < 16}<button type="button" class="flat small" onclick={() => bf.gwDevs.push({ name: '', key: '' })}>+ {t('Radio device')}</button>{/if}
@@ -971,6 +971,31 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
     gap: 8px;
+  }
+  /* Funkgerät am Gateway: Name oben, Schlüssel + Entfernen darunter (passt auch bei 390 px) */
+  .gwdev {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'n n' 'k r';
+    gap: 6px 8px;
+    align-items: end;
+    padding: 6px 0 8px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .gwdev .gn {
+    grid-area: n;
+  }
+  .gwdev .gk {
+    grid-area: k;
+    min-width: 0;
+  }
+  .gwdev .gr {
+    grid-area: r;
+  }
+  .gwdev select,
+  .gwdev input {
+    min-width: 0;
+    width: 100%;
   }
   .three input,
   .two input {

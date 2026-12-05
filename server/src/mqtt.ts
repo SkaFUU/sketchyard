@@ -92,6 +92,8 @@ export interface DiscoInfo {
   haBlock?: boolean;
   /** Version der Geräte-Bibliothek (sketchyard.version) für hw_version ohne Baustein ha */
   libVersion?: string;
+  /** nur Funk (Baustein lora ohne network): kein OTA → keine Update-Entität in HA */
+  loraOnly?: boolean;
 }
 
 /** Discovery-Nachrichten eines Geräts (exportiert für Tests). */
@@ -126,7 +128,7 @@ export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, a
       topic: `${pre}/binary_sensor/sketchyard_${id}/online/config`,
       payload: { name: L('Online'), unique_id: `sketchyard_${id}_online`, object_id: `${id}_online`, device_class: 'connectivity', state_topic: `${t}/online`, ...avail, device },
     },
-    {
+    only(!info.loraOnly, {
       topic: `${pre}/update/sketchyard_${id}/firmware/config`,
       payload: {
         name: L('Firmware'),
@@ -138,7 +140,7 @@ export function discoveryMessages(name: string, info: DiscoInfo, pre = prefix, a
         ...avail,
         device,
       },
-    },
+    }),
     {
       topic: `${pre}/button/sketchyard_${id}/build/config`,
       payload: { name: L('Build'), unique_id: `sketchyard_${id}_build`, object_id: `${id}_build`, command_topic: `${t}/build`, payload_press: 'PRESS', icon: 'mdi:hammer-wrench', ...avail, device },
@@ -225,7 +227,11 @@ const discoInfo = async (d: DeviceDef, installed: string | null): Promise<DiscoI
   // Geräteinfo vom Gerät erst ab Bibliothek 0.8.1 (ältere senden kein Modell/keine hw_version)
   haBlock: !!d.sketchyard?.ha && libAtLeast((await getState())[d.name]?.lib, '0.8.1'),
   libVersion: (await getState())[d.name]?.lib ?? d.sketchyard?.version,
+  loraOnly: loraOnly(d),
 });
+
+/** Gerät nur über LoRa erreichbar: kein OTA über Funk → keine Update-Entität in HA. */
+export const loraOnly = (d: DeviceDef) => !!d.sketchyard?.lora && !d.sketchyard?.network;
 
 const active = () => !!client?.connected && !mqttState.passive;
 
@@ -252,11 +258,12 @@ export async function publishState(name: string) {
   const dev = (await listDevices()).find((d) => d.def?.name === name)?.def;
   const online = runtime.get(name)?.online ?? status.get(name)?.online;
   await pub(`${BASE}/${id}/online`, online ? 'ON' : 'OFF');
+  if (dev && loraOnly(dev)) return; // keine Update-Entität (Discovery leer)
   const latest = fwLabel(fw);
   await pub(`${BASE}/${id}/update`, {
     installed_version: installed,
     latest_version: latest ?? installed,
-    title: `${name}${dev?.protected ? ` (${tr('protected – flash only in Sketchyard', undefined, deviceLang())})` : dev && !otaPossible(dev) ? ` (${tr('USB only', undefined, deviceLang())})` : ''}`,
+    title: `${name}${dev?.protected ? ` (${tr('protected – flash only in Sketchyard', undefined, deviceLang())})` : dev?.sketchyard?.lora ? ` (${tr('update waits for WiFi', undefined, deviceLang())})` : dev && !otaPossible(dev) ? ` (${tr('USB only', undefined, deviceLang())})` : ''}`,
     release_summary: fw ? `Gebaut ${fw.builtAt.slice(0, 16).replace('T', ' ')} · ${fw.core}` : undefined,
     in_progress: jobs.jobs.some((j) => j.device === name && j.kind === 'flash' && (j.state === 'running' || j.state === 'queued')),
   });
@@ -300,7 +307,7 @@ async function onMessage(topic: string, payload: string) {
     if (m[2] === 'build' && payload === 'PRESS') startBuild(dev.name);
     else if (m[2] === 'update/install' && payload === 'install') {
       if (dev.protected) throw new Error(tr('Device is protected – flashing only in the Sketchyard interface'));
-      if (!otaPossible(dev)) throw new Error(tr('no OTA for this device'));
+      if (loraOnly(dev) || !otaPossible(dev)) throw new Error(tr('no OTA for this device'));
       startFlash(dev.name, undefined, { source: 'mqtt' });
     }
     await publishState(dev.name);
