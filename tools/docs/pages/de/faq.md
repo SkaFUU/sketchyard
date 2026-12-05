@@ -48,6 +48,10 @@ Als **geschützt** markieren: Flashen braucht dann den in der App eingetippten G
 
 Es werden nur die Teile der Toolchain geladen, die deine Boards brauchen (z. B. klassischer ESP32: etwa 1,7 GB statt 7 GB). Sie sind von Home-Assistant-Backups ausgenommen und werden bei Bedarf neu geladen.
 
+## Wie stelle ich ein Gerät auf eine neuere Core-Version um? {#core-update}
+
+Jedes Gerät behält seine Core-Version, bis du sie selbst änderst – Sketchyard stellt nie automatisch um. Unter Gerät → Definition → Board steht „neuere Version verfügbar“; mit „Core-Version ändern …“ wählst du die Version. Sketchyard baut zuerst einmal damit (Probebau). Nur wenn das klappt, wird das Gerät umgestellt; geflasht wird erst, wenn du flashst. Solange die alte Version installiert ist, bringt „Alte Version … wieder verwenden“ das Gerät zurück. Versionen mit bekanntem Problem (z. B. W5500 ab Pico-Core 6.x) zeigen den Grund und lassen sich nur bewusst wählen.
+
 ## Welche Boards?
 
 ESP32 (klassisch, C3, S3 …), ESP8266, Raspberry Pi Pico W / Pico 2 W und RP2040/RP2350-Boards mit W5500-Ethernet bekommen alle Bausteine. Ein Arduino Mega mit Ethernet-Shield bekommt Entitäten ([wie](migrate-arduinoha.html#mega)). Jedes andere Board, das arduino-cli kennt, lässt sich bauen und per USB flashen.

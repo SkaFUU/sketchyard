@@ -6,9 +6,9 @@ import crypto from 'node:crypto';
 import AdmZip from 'adm-zip';
 import { ARDUINO, INDEX_BASE, P } from './config.js';
 import type { Ctx } from './jobs.js';
-import { getSettings, listDevices, type DeviceDef } from './store.js';
+import { getSettings, getState, listDevices, type DeviceDef } from './store.js';
 import { compareVersions, dirSize, download, ensureDir, exists, readJson, run, singleflight, UserError, writeJson } from './util.js';
-import { tr } from './i18n.js';
+import { curLang, tr } from './i18n.js';
 import knownBad from './known-bad.json' with { type: 'json' };
 
 /*
@@ -151,10 +151,53 @@ export async function listCores() {
   return { cores: out.sort((a, b) => dep(a.name) - dep(b.name) || a.name.localeCompare(b.name)), errors: c.errors };
 }
 
+/**
+ * Bekannte Probleme einer Core-Version (known-bad.json): genaue Versionen (versions) und/oder ein
+ * Bereich from ≤ v < before. Der Grund steht im Klartext je Sprache (M7: „W5500 geht ab Pico-Core 6.x nicht“).
+ */
+interface KnownBad {
+  core: string;
+  versions?: string[];
+  from?: string;
+  before?: string;
+  hint: { en: string; de: string };
+}
 export function knownBadFor(core: string): string | undefined {
   const { packager, arch, version } = parseCore(core);
-  const hit = (knownBad as { core: string; versions: string[]; hint: string }[]).find((k) => k.core === `${packager}:${arch}` && k.versions.includes(version));
-  return hit?.hint;
+  const hit = (knownBad as KnownBad[]).find(
+    (k) =>
+      k.core === `${packager}:${arch}` &&
+      (k.versions?.includes(version) || (!!(k.from || k.before) && (!k.from || compareVersions(version, k.from) >= 0) && (!k.before || compareVersions(version, k.before) < 0))),
+  );
+  return hit ? hit.hint[curLang()] : undefined;
+}
+
+/** Core-Versionen eines Geräts zur Auswahl (M7): neueste zuerst, mit bekannten Problemen und „schon geladen“. */
+export async function coreChoices(core: string) {
+  const { packager, arch, version } = parseCore(core);
+  const c = await loadIndexes();
+  const list = c.platforms
+    .filter((p) => p.packager === packager && p.arch === arch)
+    .map((p) => p.version)
+    .sort((a, b) => compareVersions(b, a));
+  const out: { version: string; current?: boolean; installed?: boolean; knownBad?: string }[] = [];
+  for (const v of list) {
+    const id = `${packager}:${arch}@${v}`;
+    const bad = knownBadFor(id);
+    out.push({ version: v, ...(v === version ? { current: true } : {}), ...((await installedCoreDirs(id)).length ? { installed: true } : {}), ...(bad ? { knownBad: bad } : {}) });
+  }
+  return out;
+}
+
+/** Neueste Version desselben Cores, wenn sie neuer als die genutzte ist (sonst undefined). */
+export async function newerCore(core: string): Promise<string | undefined> {
+  const { packager, arch, version } = parseCore(core);
+  const c = await loadIndexes();
+  const newest = c.platforms
+    .filter((p) => p.packager === packager && p.arch === arch)
+    .map((p) => p.version)
+    .sort((a, b) => compareVersions(b, a))[0];
+  return newest && compareVersions(newest, version) > 0 ? newest : undefined;
 }
 
 // ---------- Board-Definitionen (boards.txt / platform.txt) ----------
@@ -501,7 +544,8 @@ export async function toolchainOverview() {
   } catch {
     /* noch nichts installiert */
   }
-  const cores: { core: string; dir: string; size: number; devices: string[]; tools: string[]; knownBad?: string; newest?: string }[] = [];
+  const cores: { core: string; dir: string; size: number; devices: string[]; tools: string[]; knownBad?: string; newest?: string; fallbackFor?: string[] }[] = [];
+  const devState = await getState();
   const tools: { tool: string; dir: string; size: number; usedBy: string[] }[] = [];
   const libs: { dir: string; size: number }[] = [];
   const claimed = new Set<string>();
@@ -514,7 +558,7 @@ export async function toolchainOverview() {
         .filter((p) => p.packager === pl.packager && p.arch === pl.arch)
         .map((p) => p.version)
         .sort((a, b) => compareVersions(b, a))[0];
-      cores.push({ core, dir: d, size: await internalSize(d), devices: devices.filter((x) => x.board.core === core).map((x) => x.name), tools: state[core] ?? [], knownBad: knownBadFor(core), newest });
+      cores.push({ core, dir: d, size: await internalSize(d), devices: devices.filter((x) => x.board.core === core).map((x) => x.name), tools: state[core] ?? [], knownBad: knownBadFor(core), newest, fallbackFor: devices.filter((x) => x.board.core !== core && devState[x.name]?.prevCore === core).map((x) => x.name) });
     }
   }
   for (const t of c.tools.values()) {

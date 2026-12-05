@@ -28,6 +28,10 @@ export interface DeviceSummary {
   latestFirmware?: { id: string; version?: string; builtAt: string };
   updateDue: boolean;
   knownBad?: string;
+  /** M7: neuere Version desselben Cores im Index */
+  coreNewer?: string;
+  /** M7: Core vor der letzten Umstellung, solange noch installiert (Rückweg) */
+  corePrev?: string;
   running: { id: string; kind: string }[];
   /** was das Gerät selbst meldet (Baustein status, mDNS) */
   runtime?: Runtime;

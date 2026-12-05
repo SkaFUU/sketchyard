@@ -1,5 +1,15 @@
 # Changelog
 
+## Next (after 0.10.0) – M7 everyday functions
+
+- **Core updates per device:** the device page shows when a newer core version is available.
+  *Change core version …* first does a trial build with the chosen version; only if it succeeds is
+  the device switched (nothing is flashed). *Use old version … again* goes back as long as the old
+  version is installed; the Boards page shows which core is the way back for which device
+- Known core problems now name the reason in plain text (English/German) and can cover a version
+  range: arduino-pico from 6.x on is marked for W5500 (tested with 6.3.2). Such a version can only be
+  chosen on purpose
+
 ## Unreleased (0.10.0) – easier to use, persist variables
 
 - **New device in three steps** (name → board or hardware profile → network); expert options under

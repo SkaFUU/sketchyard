@@ -394,6 +394,8 @@ export interface DeviceState {
   installed?: FirmwareRef;
   /** Version der Geräte-Bibliothek, die das Gerät zuletzt gemeldet hat (Baustein status) */
   lib?: string;
+  /** M7: Core-Version vor der letzten Umstellung – Rückweg „alte Version wieder verwenden“ */
+  prevCore?: string;
 }
 
 /** Stand auf dem Gerät; ältere state.json kennen nur lastFlash. */

@@ -9,7 +9,7 @@
   import { t } from '../lib/i18n.svelte';
 
   interface Overview {
-    cores: { core: string; dir: string; size: number; devices: string[]; tools: string[]; knownBad?: string; newest?: string }[];
+    cores: { core: string; dir: string; size: number; devices: string[]; tools: string[]; knownBad?: string; newest?: string; fallbackFor?: string[] }[];
     tools: { tool: string; dir: string; size: number; usedBy: string[] }[];
     other: { dir: string; size: number }[];
     downloads: number;
@@ -47,8 +47,9 @@
   const shown = $derived(groups.filter((g) => !filter || `${g.name} ${g.id} ${g.maintainer ?? ''}`.toLowerCase().includes(filter.toLowerCase())));
   const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
-  async function remove(core: string) {
-    if (!(await confirmBox(t('Remove core'), t('Remove {core}? Tools nobody needs any more are removed too.', { core }), t('Remove'), true))) return;
+  async function remove(core: string, fallbackFor: string[] = []) {
+    const back = fallbackFor.length ? ` ${t('Then {list} can no longer switch back to this version.', { list: fallbackFor.join(', ') })}` : '';
+    if (!(await confirmBox(t('Remove core'), t('Remove {core}? Tools nobody needs any more are removed too.', { core }) + back, t('Remove'), true))) return;
     if (await tryDo(() => del(`api/toolchain/${enc(core)}`), t('{core} removed', { core }))) await load();
   }
   async function cleanup() {
@@ -87,10 +88,11 @@
               <td>{#each c.devices as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{:else}<span class="muted">{t('none')}</span>{/each}</td>
               <td class="small">{c.tools.map((x) => x.split(':')[1].split('@')[0]).join(', ')}</td>
               <td class="small">
-                {#if c.knownBad}<span class="badge warn" title={c.knownBad}>⚠ {t('known problem')}</span>{/if}
                 {#if c.newest && cmp(c.newest, c.core.split('@')[1]) > 0}<span class="badge info">{t('{v} available', { v: c.newest })}</span>{/if}
+                {#if c.fallbackFor?.length}<span class="badge">{t('way back for: {list}', { list: c.fallbackFor.join(', ') })}</span>{/if}
+                {#if c.knownBad}<div class="warntxt">⚠ {c.knownBad}</div>{/if}
               </td>
-              <td>{#if !c.devices.length}<button class="small danger" onclick={() => remove(c.core)}>{t('Remove')}</button>{/if}</td>
+              <td>{#if !c.devices.length}<button class="small danger" onclick={() => remove(c.core, c.fallbackFor)}>{t('Remove')}</button>{/if}</td>
             </tr>
           {/each}
         </tbody>
@@ -132,7 +134,7 @@
         </tbody>
       </table>
     </div>
-    <p class="muted small">{t('The core version is chosen per device (add device / definition → change board).')}</p>
+    <p class="muted small">{t('The core version is chosen per device (device → Definition → Board: “Change core version …”, with trial build and way back).')}</p>
   </div>
 
   <div class="card stack">
@@ -154,5 +156,9 @@
   }
   .search {
     max-width: 420px;
+  }
+  .warntxt {
+    color: var(--warn-text);
+    margin-top: 2px;
   }
 </style>

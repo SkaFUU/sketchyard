@@ -1,7 +1,10 @@
 [
   {
     "core": "rp2040:rp2040",
-    "versions": ["6.3.2"],
-    "hint": "Mit W5500 zeitweise taub (kein Ping/ARP, MQTT-Abbrüche alle ~32 s). 5.6.1 läuft stabil (getestet 2026-11-30)."
+    "from": "6.0.0",
+    "hint": {
+      "en": "W5500 (Ethernet) does not work reliably from Pico core 6.x on: no ping/ARP at times, MQTT drops about every 32 s (tested with 6.3.2). 5.6.1 runs stable.",
+      "de": "W5500 (Ethernet) geht ab Pico-Core 6.x nicht zuverlässig: zeitweise kein Ping/ARP, MQTT-Abbrüche etwa alle 32 s (getestet mit 6.3.2). 5.6.1 läuft stabil."
+    }
   }
 ]

@@ -554,5 +554,11 @@ const de: Record<string, string> = {
   "sketchyard.lora_gateway.devices: each entry needs name: (device name)": "sketchyard.lora_gateway.devices: jeder Eintrag braucht name: (Gerätename)",
   "Enter the WiFi name": "WLAN-Namen eingeben",
   "The device has no WiFi network block": "Das Gerät hat keinen WLAN-Netzwerk-Baustein",
+  "Trial build with {core} – the device definition is only changed if it succeeds.": "Probebau mit {core} – die Gerätedefinition wird nur geändert, wenn er klappt.",
+  "Trial build failed – the device stays on {core}.": "Probebau fehlgeschlagen – das Gerät bleibt auf {core}.",
+  "Trial build OK – the device now uses {core} (before: {old}).": "Probebau OK – das Gerät nutzt jetzt {core} (vorher: {old}).",
+  "{core} is already in use": "{core} ist schon in Verwendung",
+  "{core} is known to be problematic: {why}": "{core} hat ein bekanntes Problem: {why}",
+  "A job for this device is still running": "Für dieses Gerät läuft noch eine Aufgabe",
 };
 export default de;

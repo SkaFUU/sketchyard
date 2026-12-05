@@ -235,6 +235,9 @@ async function deviceSummary(e: store.DeviceEntry) {
     installed: store.installedOf(st),
     updateDue: !!fw && !!store.installedOf(st) && store.installedOf(st)!.id !== fw.id,
     knownBad: d ? pk.knownBadFor(d.board.core) : undefined,
+    // M7: neuere Core-Version im Index; Rückweg nur, solange die alte Version noch installiert ist
+    coreNewer: d ? await pk.newerCore(d.board.core).catch(() => undefined) : undefined,
+    corePrev: d && st.prevCore && st.prevCore !== d.board.core && (await pk.installedCoreDirs(st.prevCore).catch(() => [])).length ? st.prevCore : undefined,
     // was das Gerät selbst meldet (Baustein status bzw. mDNS) – nur dann „läuft“
     runtime: runtime.get(name),
     runningVersion: runningVersion(name),
@@ -712,6 +715,37 @@ app.delete<{ Params: { name: string; idx: string } }>('/api/devices/:name/librar
   list.splice(Number(req.params.idx), 1);
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['libraries'], doc.createNode(list)));
   return { ok: true };
+});
+
+// ---------- M7: Core-Version pro Gerät umstellen (Probebau, Rückweg) ----------
+
+app.get<{ Params: { name: string } }>('/api/devices/:name/core', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  const st = (await store.getState())[req.params.name] ?? {};
+  const prev = st.prevCore && st.prevCore !== def.board.core && (await pk.installedCoreDirs(st.prevCore)).length ? st.prevCore : undefined;
+  return { core: def.board.core, versions: await pk.coreChoices(def.board.core), prev, prevKnownBad: prev ? pk.knownBadFor(prev) : undefined };
+});
+app.post<{ Params: { name: string }; Body: { version: string; confirm?: boolean } }>('/api/devices/:name/core', async (req) => {
+  const name = req.params.name;
+  const def = await store.loadDevice(name);
+  const old = def.board.core;
+  const { packager, arch } = pk.parseCore(old);
+  const target = `${packager}:${arch}@${String(req.body?.version ?? '').trim()}`;
+  pk.parseCore(target);
+  if (target === old) throw new UserError(tr('{core} is already in use', { core: old }));
+  await pk.findPlatform(target);
+  const bad = pk.knownBadFor(target);
+  if (bad && !req.body.confirm) throw new UserError(tr('{core} is known to be problematic: {why}', { core: target, why: bad }));
+  if (jobs.jobs.some((j) => j.device === name && (j.state === 'running' || j.state === 'queued'))) throw new UserError(tr('A job for this device is still running'));
+  const job = startBuild(name, {
+    core: target,
+    title: `Core ${name}: ${old.split('@')[1]} → ${target.split('@')[1]}`,
+    accept: async () => {
+      await store.patchDevice(name, (doc) => doc.setIn(['board', 'core'], target));
+      await store.updateState(name, (s) => (s.prevCore = old));
+    },
+  });
+  return { job: job.id };
 });
 
 app.post<{ Params: { name: string } }>('/api/devices/:name/build', async (req) => {

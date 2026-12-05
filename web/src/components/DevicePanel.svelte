@@ -60,6 +60,7 @@
   import { go } from '../lib/router.svelte';
   import CodeBox from './CodeBox.svelte';
   import BoardPicker from './BoardPicker.svelte';
+  import CoreVersion from './CoreVersion.svelte';
   import UsbFlash from './UsbFlash.svelte';
   import IoTable from './IoTable.svelte';
   import { leaveOk } from '../lib/pending';
@@ -555,7 +556,7 @@
           <h3>Board</h3>
           <div class="kv">
             <span class="muted">Board</span><span title={dev.fqbn}>{boardInfo?.name ?? dev.board}</span>
-            <span class="muted">Core</span><span class="mono">{dev.core}</span>
+            {#if dev.core}<CoreVersion {name} core={dev.core} knownBad={dev.knownBad} newer={dev.coreNewer} prev={dev.corePrev} {onjob} {onchanged} />{/if}
             <span class="muted">{t('Project')}</span><span><a href="#/editor/{enc(dev.project ?? '')}">{dev.project}</a></span>
           </div>
           {#if optList.length}
