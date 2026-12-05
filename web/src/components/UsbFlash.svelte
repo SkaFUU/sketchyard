@@ -1,6 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation) -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { get, post, enc, fmtBytes, fwDate } from '../lib/api';
   import { confirmProtected, confirmBox } from '../lib/dialog.svelte';
   import { usbSupport, openTopLevel } from '../lib/usb/support';
@@ -8,7 +9,8 @@
   import { t } from '../lib/i18n.svelte';
 
   // Flashen per USB im Browser: das Board steckt am Rechner mit diesem Browser (nicht am Server).
-  let { device, fwId, onjob, ondone }: { device: string; fwId?: string; onjob?: (id: string) => void; ondone?: () => void } = $props();
+  // presetPort: im „Installieren“-Dialog schon vor dem Bau gewählt → sofort schreiben, ohne zweiten Klick (A15)
+  let { device, fwId, onjob, ondone, presetPort = null }: { device: string; fwId?: string; onjob?: (id: string) => void; ondone?: () => void; presetPort?: SerialPort | null } = $props();
 
   const sup = usbSupport();
   let plan = $state<Plan | null>(null);
@@ -111,6 +113,14 @@
       .catch((e) => (err = (e as Error).message));
   });
 
+  // vorgewählter Port: einmal von selbst starten, sobald der Plan da ist
+  let autoDone = false;
+  $effect(() => {
+    if (autoDone || !plan || !presetPort || plan.kind === 'uf2' || !sup.ok) return;
+    autoDone = true;
+    untrack(() => void start());
+  });
+
   function log(l: string) {
     lines.push(l);
     void flush();
@@ -198,7 +208,8 @@
     // 2. Schnittstelle wählen (Browser-Dialog) – Pico im BOOTSEL-Modus braucht keine
     let port: SerialPort | null = null;
     picoStep = 0;
-    if (!(plan.kind === 'uf2' && alreadyBootsel)) {
+    if (presetPort && plan.kind !== 'uf2' && !usedPort) port = presetPort;
+    else if (!(plan.kind === 'uf2' && alreadyBootsel)) {
       if (plan.kind === 'uf2') picoStep = 1;
       try {
         port = await navigator.serial.requestPort();

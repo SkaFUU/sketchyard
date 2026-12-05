@@ -49,7 +49,10 @@
       }),
     ),
   );
-  const svg = $derived(layout ? boardSvg(layout, board.pins, { marks, sel, titles, interactive: !!onpin, compact: !big && width < 520 }) : '');
+  let zoom = $state(false);
+  const svg = $derived(layout ? boardSvg(layout, board.pins, { marks, sel, titles, interactive: !!onpin, compact: !big && !zoom && width < 520 }) : '');
+  /** Quelle kurz: nur der Dokumentname (Eigenname); die englischen Einzelheiten stehen im Tooltip und auf der Pinout-Seite (O3) */
+  const shortSource = (s: string) => s.split(/[:;,(]/)[0].trim();
   const absent = $derived(layout ? Object.entries(layout.absent).filter(([g]) => pinState(board.pins.find((p) => p.gpio === Number(g))) !== 'off') : []);
 
   function pick(e: Event) {
@@ -72,8 +75,12 @@
         {#each board.layouts as l, i (l.id)}<button class="small chip" class:on={i === which} onclick={() => (which = i)}>{l.title}</button>{/each}
       </div>
     {/if}
+    {#if !big}
+      <!-- O3: im schmalen Panel sind die Beschriftungen klein – vergrößern (dann seitlich schiebbar) -->
+      <div class="row small zoomrow"><span class="grow"></span><button class="small flat" onclick={() => (zoom = !zoom)} aria-pressed={zoom}>{zoom ? t('Smaller') : `🔍 ${t('Enlarge')}`}</button></div>
+    {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-    <div class="svg" class:big class:click={!!onpin} onclick={pick} onkeydown={key}>{@html svg}</div>
+    <div class="svg" class:big class:zoom={zoom && !big} class:click={!!onpin} onclick={pick} onkeydown={key}>{@html svg}</div>
     <div class="legend small muted">
       {#if Object.keys(marks).length}
         <span><i style="background:#2e7d32"></i>{t('used')}</span>
@@ -87,7 +94,7 @@
     </div>
     {#each absent as [g, why] (g)}<div class="small muted">GPIO{g}: {why}</div>{/each}
     <!-- Pinout-Seite (big) nennt Quelle und Prüfstufe selbst unter der Tabelle -->
-    {#if !big}<div class="small muted">{layout.title} · {t('own drawing, top view')} · {t('Source')}: {layout.source}{#if layout.checked === 'wokwi'} · <em>{t('Orientation from the manufacturer documents, cross-checked with Wokwi data; not checked on a real board.')}</em>{:else if layout.checked !== 'real'} · <em>{t('Orientation from the manufacturer documents, not checked on a real board.')}</em>{/if}{#if pinoutHref} · <a href={pinoutHref} target="_blank" rel="noreferrer">{t('Pinout to print')}</a>{/if}</div>{/if}
+    {#if !big}<div class="small muted">{layout.title} · {t('own drawing, top view')} · {t('Source')}: <span title={layout.source}>{shortSource(layout.source)}</span>{#if layout.checked === 'wokwi'} · <em>{t('Orientation from the manufacturer documents, cross-checked with Wokwi data; not checked on a real board.')}</em>{:else if layout.checked !== 'real'} · <em>{t('Orientation from the manufacturer documents, not checked on a real board.')}</em>{/if}{#if pinoutHref} · <a href={pinoutHref} target="_blank" rel="noreferrer">{t('Pinout to print')}</a>{/if}</div>{/if}
   {:else}
     <div class="notice info small">
       {t('No picture for this board – the list shows the pins of the chip ({chip}).', { chip: board.title })}
@@ -135,6 +142,17 @@
   }
   .svg.big :global(svg) {
     max-height: none;
+  }
+  .svg.zoom {
+    overflow: auto;
+    max-height: 70vh;
+  }
+  .svg.zoom :global(svg) {
+    width: 200%;
+    max-height: none;
+  }
+  .zoomrow {
+    margin-bottom: -4px;
   }
   .svg.click :global([data-gpio]) {
     cursor: pointer;

@@ -161,6 +161,20 @@ button.link:hover:not(:disabled) {
     min-height: 32px;
     min-width: 32px;
   }
+  /* O2: Häkchen/Radio – das Label ist die Trefferfläche (≥ 24 px hoch), das Kästchen selbst größer */
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  /* :where = Spezifität 0 – eigene Label-Stile der Komponenten (flex, Spalten) bleiben vorn */
+  :where(label:has(> input[type='checkbox']), label:has(> input[type='radio'])) {
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
   td a,
   li a {
     display: inline-block;

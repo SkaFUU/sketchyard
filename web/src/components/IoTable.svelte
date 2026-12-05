@@ -82,12 +82,14 @@
 </script>
 
 <script lang="ts">
+  import { tick } from 'svelte';
   import { get, put, enc } from '../lib/api';
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ioText as T } from '../lib/texts';
   import BoardImage from './BoardImage.svelte';
   import { fits, pinMarks, rowUses, HW, EXTRA_PINS, I2C } from '../lib/iomarks';
   import { t } from '../lib/i18n.svelte';
+  import { pendingSaves } from '../lib/pending';
 
   let { device, onchanged }: { device: string; onchanged: () => Promise<void> | void } = $props();
 
@@ -99,6 +101,7 @@
   /** Arten ohne HA-Entität */
   const NO_HA = ['power', 'st7735', 'ssd1306'];
   const OUT = ['output', 'relay'];
+  const QUICK = ['relay', 'button', 'ds18b20'];
   let data = $state<IoData | null>(null);
   let rows = $state<IoRow[]>([]);
   let base = $state('[]');
@@ -126,10 +129,18 @@
     const p = pins.find((x) => fits(x, type) && x.gpio !== not && !x.strap && !x.warn && !x.onboard && !x.fixed && !rows.some((r) => rowUses(r, x.gpio)));
     return p?.gpio ?? null;
   }
-  function addRow() {
-    const type = 'relay';
-    rows.push({ name: '', pin: freePin(type), type, ha: !!data?.ha });
-    open[rows.length - 1] = true;
+  /** Neue Zeile: erst die Art, dann der nächste freie passende Pin; HA-Haken an (B1), Zeile in Sicht (B5). */
+  async function addRow(type: string) {
+    rows.push({ name: '', pin: null, type, ha: true });
+    const r = rows[rows.length - 1];
+    setType(r, type);
+    if (r.pin === null) r.pin = freePin(type);
+    const i = rows.length - 1;
+    open[i] = true;
+    await tick();
+    const el = document.getElementById(`io-row-${device}-${i}`);
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    el?.querySelector<HTMLInputElement>('input.name')?.focus({ preventScroll: true });
   }
   function removeRow(i: number) {
     const n = rows[i].name;
@@ -202,16 +213,27 @@
     }
     return out;
   }
-  async function save() {
+  async function save(): Promise<boolean> {
     const bad = rows.find((r) => r.pin === null);
-    if (bad) return toast(T.pinMissing(bad.name || '?'), true);
+    if (bad) {
+      toast(T.pinMissing(bad.name || '?'), true);
+      return false;
+    }
     const r = await tryDo(() => put<{ issues: IoIssue[]; addedLibs?: string[]; removedLibs?: string[] }>(`api/devices/${enc(device)}/io`, { io: cleaned() }));
-    if (!r) return;
+    if (!r) return false;
     const errs = r.issues.filter((i) => i.level === 'error').length;
     toast(errs ? T.savedIssues(errs) : r.addedLibs?.length ? T.savedLibs(r.addedLibs) : r.removedLibs?.length ? T.savedLibsRemoved(r.removedLibs) : T.saved, !!errs);
     await onchanged();
     await load();
+    return !errs;
   }
+  // „Installieren“ speichert eine geänderte Pin-Tabelle vor dem Bau mit (A15)
+  $effect(() => {
+    if (!dirty) return;
+    const key = `io:${device}`;
+    pendingSaves.set(key, save);
+    return () => pendingSaves.delete(key);
+  });
   const issuesFor = (i: number) => (dirty ? [] : (data?.issues ?? []).filter((x) => x.row === i));
   const global = $derived((data?.issues ?? []).filter((x) => x.row < 0));
 
@@ -231,7 +253,7 @@
     const p = pinOf(g);
     const type = p && ['relay', 'input', 'analog', 'pwm'].find((x) => fits(p, x));
     if (!p || !type) return toast(`${p?.label ?? `GPIO${g}`}: ${p?.error ?? t('cannot be used here')}`, true);
-    rows.push({ name: '', pin: g, type, ha: !!data?.ha });
+    rows.push({ name: '', pin: g, type, ha: true });
     open[rows.length - 1] = true;
   }
   const codeHint = (r: IoRow) =>
@@ -533,13 +555,33 @@
     {/each}
   </div>
   <div class="row">
-    <button class="flat small" onclick={addRow} disabled={!data.board}>{T.add}</button>
+    <!-- häufige Arten mit einem Klick (A15-Neuling-Weg), alle übrigen in der Auswahl daneben -->
+    {#each QUICK as q (q)}<button class="small flat quick" disabled={!data.board} onclick={() => addRow(q)}>+ {T.types[q]}</button>{/each}
+    <select
+      class="add small"
+      disabled={!data.board}
+      aria-label={T.add}
+      onchange={(e) => {
+        const s = e.target as HTMLSelectElement;
+        if (s.value) void addRow(s.value);
+        s.value = '';
+      }}
+    >
+      <option value="">{T.add}</option>
+      {#each TYPES as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+      <optgroup label={T.sensorGroup}>
+        {#each SENSORS as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+      </optgroup>
+      <optgroup label={T.hwGroup}>
+        {#each HW as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+      </optgroup>
+    </select>
     <span class="grow"></span>
     <button class="flat small" disabled={!dirty} onclick={load}>{T.discard}</button>
     <button class="small" disabled={!dirty} onclick={save}>{T.save}</button>
   </div>
   <p class="muted small">{T.bootNote}</p>
-  {#if data.board}<p class="muted small">{T.source}: {data.board.title} – {data.board.source}</p>{/if}
+  {#if data.board}<p class="muted small">{T.source}: {data.board.title} – <span title={data.board.source}>{data.board.source.split(/[:;,(]/)[0].trim()}</span></p>{/if}
 {/if}
 
 <style>

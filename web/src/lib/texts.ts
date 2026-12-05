@@ -36,10 +36,11 @@ export const ioActions = new Set(['on', 'off', 'toggle', 'set', 'setPct', 'setTo
 
 /** Palette im Arbeitsbereich (Reiter E/A neben Module/Dateien) */
 export const paletteText = {
-  get tab() { return t('I/O'); },
+  get tab() { return t('Insert pins'); },
   get tabTitle() { return t('Pins and components of the pin table – a click inserts the call at the cursor, or drag it into the code'); },
   get noDevice() { return t('No device – the pin table belongs to the device.'); },
-  get empty() { return t('No pins yet. Add them in the device panel, tab I/O.'); },
+  get empty() { return t('No pins yet. They are created in the pin table of the device.'); },
+  get add() { return t('Open the pin table'); },
   get edit() { return t('Edit pin table'); },
   get hint() { return t('Click = insert, or drag into the code'); },
   get constant() { return t('GPIO number (raw, e.g. digitalRead)'); },
@@ -106,7 +107,7 @@ export const ioText = {
   get noLib() { return t('Without blocks: call io.begin() in setup() and io.loop() at the start of loop() in the code.'); },
   get noHa() { return t('HA checkboxes only take effect with the block “ha” (tab Blocks).'); },
   get empty() { return t('No inputs/outputs yet.'); },
-  get add() { return t('+ Row'); },
+  get add() { return t('+ New pin: choose type'); },
   get save() { return t('Save'); },
   get discard() { return t('Discard'); },
   get saved() { return t('Pin table saved'); },

@@ -76,6 +76,17 @@
   }: { dev: Detail; fws: Fw[]; busyFlash: boolean; onchanged: () => Promise<void> | void; onjob: (id: string) => void; tab?: Tab; oninstall?: () => void } = $props();
 
   if (!tab) tab = (localStorage.getItem('sketchyard.panel.tab') as Tab) ?? 'def';
+  // B10: ein Satz je Reiter, was er ist (Baustein = fertige Funktion der Bibliothek, Modul = eigener Code)
+  let tabHelp = $state(localStorage.getItem('sketchyard.panel.help') !== '0');
+  $effect(() => localStorage.setItem('sketchyard.panel.help', tabHelp ? '1' : '0'));
+  const TAB_HELP = $derived<Record<Tab, string>>({
+    def: t('Definition: board, network address and settings of this device – what Sketchyard builds and where it flashes.'),
+    params: t('Parameters: values for your code (e.g. times, limits) that you change here without touching the code.'),
+    io: t('I/O (pin table): which pin does what (relay, sensor, button …). Sketchyard creates the code objects and the Home Assistant entities from it.'),
+    blocks: t('Blocks: ready-made functions of the Sketchyard library (WiFi, Home Assistant, logs, updates) – switched on here, no code needed. Your own code lives in modules (left).'),
+    libs: t('Libraries: Arduino libraries this device is built with, with fixed versions.'),
+    fw: t('Firmware: built versions, install over WiFi or USB cable, go back to an older one.'),
+  });
   $effect(() => {
     if (tab) localStorage.setItem('sketchyard.panel.tab', tab);
   });
@@ -493,7 +504,10 @@
     <button class:active={tab === 'blocks'} onclick={() => (tab = 'blocks')}>{t('Blocks')}</button>
     <button class:active={tab === 'libs'} onclick={() => (tab = 'libs')}>{t('Libraries')}{dev.libraries.length ? ` (${dev.libraries.length})` : ''}</button>
     <button class:active={tab === 'fw'} onclick={() => (tab = 'fw')}>Firmware</button>
+    <span class="grow"></span>
+    <button class="info" class:active={tabHelp} onclick={() => (tabHelp = !tabHelp)} title={t('What is this tab for?')} aria-label={t('What is this tab for?')} aria-expanded={tabHelp}>ⓘ</button>
   </div>
+  {#if tabHelp}<p class="tabhelp muted small">{TAB_HELP[tab ?? 'def']}</p>{/if}
 
   <div class="body">
     {#if tab === 'def'}
@@ -933,6 +947,17 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
     border-color: var(--primary);
   }
   .small-tabs button:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .small-tabs button.info {
+    border-bottom: none;
+    font-size: 15px;
+    padding: 6px 8px;
+  }
+  .tabhelp {
+    margin: 0;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--divider);
     background: var(--hover);
   }
   .body {

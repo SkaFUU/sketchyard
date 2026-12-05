@@ -18,6 +18,7 @@
   import DevicePanel, { type Detail, type Fw, type Tab } from '../components/DevicePanel.svelte';
   import InstallDialog from '../components/InstallDialog.svelte';
   import MoreMenu from '../components/MoreMenu.svelte';
+  import { savePending } from '../lib/pending';
   import { t } from '../lib/i18n.svelte';
 
   // Aufruf: #/device/<gerät> (Projekt des Geräts) oder #/editor/<projekt> (erstes Gerät des Projekts)
@@ -323,6 +324,23 @@
   }
   let panelTab = $state<Tab | undefined>();
   let installOpen = $state(false);
+  // Knöpfe der Übersichtskarte: #/device/x?do=install bzw. ?do=log (einmal, sobald das Gerät geladen ist)
+  let didQuery = false;
+  $effect(() => {
+    if (didQuery || !dev) return;
+    didQuery = true;
+    const what = untrack(() => route.query.do);
+    if (what === 'install') installOpen = true;
+    else if (what === 'log') {
+      shownJob = LIVE;
+      logOpen = true;
+    } else if (untrack(() => route.query.setup)) {
+      // gerade angelegt: der nächste Schritt sind die Pins (A15-Neuling-Weg)
+      panelTab = 'io';
+      panelOpen = true;
+      pane = 'device';
+    }
+  });
 
   onMount(() => {
     const onResize = () => (narrow = innerWidth < 900);
@@ -450,7 +468,8 @@
         <button class="flat" onclick={() => deviceCommand(dev!, 'normal')} title={t('Leave safe mode, restart with own code')}>{t('Start normally')}</button>
       {/if}
       {#if dev}
-        <!-- ein Hauptknopf (A15/B9): bauen + übers WLAN oder per USB -->
+        <!-- ein Hauptknopf (A15/B9): bauen + übers WLAN oder per USB; ⋯ bleibt daneben (kein Umbruch) -->
+        <span class="mainact">
         <button onclick={() => (installOpen = true)} disabled={!!dev.error} title={dev.updateDue ? t('Newer firmware is ready') : t('Build and put it on the device')}>
           {#if busy('build') || busy('flash')}<span class="spin"></span>{/if}{dev.protected ? '🔒 ' : ''}{t('Install')}
         </button>
@@ -462,6 +481,7 @@
             dev.blocks?.status && !rt?.report?.safe_mode ? { label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
           ].filter((x) => x)}
         />
+        </span>
       {/if}
       {#if !narrow}
         <button class="flat icon" onclick={() => (panelOpen = !panelOpen)} title={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')} aria-label={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')}>{panelOpen ? '⇥' : '⇤'}</button>
@@ -527,7 +547,7 @@
 {/if}
 
 {#if installOpen && dev}
-  <InstallDialog {dev} {fws} beforeBuild={async () => { if (anyDirty) await saveAll(); }} onjob={(j) => ((shownJob = j), (logOpen = true))} onchanged={loadDevice} onclose={() => (installOpen = false)} />
+  <InstallDialog {dev} {fws} beforeBuild={async () => { if (anyDirty) await saveAll(); return savePending(); }} onjob={(j) => ((shownJob = j), (logOpen = true))} onchanged={loadDevice} onclose={() => (installOpen = false)} />
 {/if}
 
 {#if modPreview}
@@ -562,6 +582,13 @@
   .title {
     flex: 1 1 200px;
     min-width: 0;
+  }
+  .mainact {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    margin-left: auto;
   }
   .title h1 {
     margin: 0;

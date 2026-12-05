@@ -42,7 +42,10 @@
   {:else if rows === null}
     <p class="muted small pad"><span class="spin"></span></p>
   {:else}
-    {#if !rows.length}<p class="muted small pad">{T.empty}</p>{:else}<p class="muted small pad">{T.hint}</p>{/if}
+    {#if !rows.length}
+      <p class="muted small pad">{T.empty}</p>
+      <button class="pad add" onclick={onedit}>+ {T.add}</button>
+    {:else}<p class="muted small pad">{T.hint}</p>{/if}
     {#each rows as r (r.name)}
       <div class="it">
         <div class="head">
@@ -66,7 +69,7 @@
         {/if}
       </div>
     {/each}
-    <button class="icon edit" onclick={onedit}>{T.edit}</button>
+    {#if rows.length}<button class="icon edit" onclick={onedit}>{T.edit}</button>{/if}
   {/if}
 </div>
 
@@ -80,6 +83,11 @@
   .pad {
     padding: 2px 6px;
     margin: 4px 0;
+  }
+  button.add {
+    align-self: flex-start;
+    margin: 4px 6px;
+    padding: 6px 12px;
   }
   .head {
     display: grid;

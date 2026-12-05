@@ -190,8 +190,8 @@
     color: var(--ok);
   }
   .bad .num {
-    background: color-mix(in srgb, var(--err) 18%, transparent);
-    color: var(--err);
+    background: color-mix(in srgb, var(--warn) 22%, transparent);
+    color: var(--warn-text);
   }
   .next {
     background: color-mix(in srgb, var(--primary) 9%, transparent);
@@ -206,8 +206,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* offen ist kein Fehler – nur das Symbol markiert, Text neutral */
   .bad .txt {
-    color: var(--err);
+    color: var(--text2);
   }
   .act {
     color: var(--primary);

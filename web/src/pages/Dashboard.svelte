@@ -8,7 +8,8 @@
   import { go } from '../lib/router.svelte';
   import { buildDevice, flashOta } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
-  import { fmtUptime, resetText, type DeviceSummary } from '../lib/types';
+  import { fmtAgo, fmtUptime, resetText, type DeviceSummary } from '../lib/types';
+  import MoreMenu from '../components/MoreMenu.svelte';
   import { t } from '../lib/i18n.svelte';
 
   interface Found {
@@ -45,8 +46,6 @@
   async function flash(d: DeviceSummary) {
     if (await flashOta(d)) go(`/device/${enc(d.name)}`);
   }
-  /** Firmware ohne FW_VERSION gebaut */
-  const NOVER = $derived(t('without version number – parameter FW_VERSION missing'));
   /** Warum „Flashen“ nicht geht – steht sichtbar neben dem Knopf */
   function flashBlock(d: DeviceSummary): string {
     if (d.error) return '';
@@ -123,75 +122,80 @@
   <div class="grid">
     {#each devices as d (d.name)}
       {@const s = st(d)}
-      <div class="card dev" class:prot={d.protected}>
+      {@const r = live.runtime[d.name] ?? d.runtime}
+      {@const running = r?.report?.version ?? r?.mdnsVersion}
+      {@const isOn = !!s?.online || !!r?.online}
+      {@const seen = Math.max(s?.lastOnline ?? 0, r?.reportAt ?? 0)}
+      {@const safe = !!r?.report?.safe_mode}
+      {@const ver = running ?? d.installed?.version}
+      <div class="card dev" class:prot={d.protected} class:safe>
         <div class="top">
-          <span class="dot" class:on={s?.online || live.runtime[d.name]?.online} title={live.runtime[d.name]?.online ? t('online (reports via MQTT)') : s?.online ? `online (${s.via})` : 'offline'}></span>
+          <span class="dot" class:on={isOn} title={r?.online ? t('online (reports via MQTT)') : s?.online ? `online (${s.via})` : 'offline'}></span>
           <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
-          <span class="muted small">{s?.online || live.runtime[d.name]?.online ? 'online' : 'offline'}</span>
-          {#if d.protected}<span class="badge lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}>🔒 {t('protected')}</span>{/if}
+          {#if d.protected}<span class="badge lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}>🔒</span>{/if}
           <span class="grow"></span>
           {#if d.error}<span class="badge err">{t('Definition faulty')}</span>
-          {:else if d.lastBuild && !d.lastBuild.ok}<span class="badge err" title={t('Last build {time}', { time: fmtTime(d.lastBuild.at) })}>{t('Build failed')}</span>
-          {:else if d.updateDue}<span class="badge info" title={t('Newer firmware built than last flashed')}>{t('Update ready')}</span>{/if}
+          {:else if safe}<span class="badge err">{t('Safe mode')}</span>
+          {:else if d.lastBuild && !d.lastBuild.ok}<span class="badge err" title={t('Last build {time}', { time: fmtTime(d.lastBuild.at) })}>{t('Build failed')}</span>{/if}
+          {#if d.libOutdated && !d.error}<span class="badge warn" title={t('The Sketchyard library in the device is older than the bundled one – install again to update it.')}>{t('Library outdated')}</span>{/if}
+        </div>
+        <!-- Kurzzeile: Board · Version · Zustand (B8) -->
+        <div class="meta small">
+          <span title={d.fqbn}>{d.boardName ?? d.board ?? '–'}</span>
+          {#if !d.error}
+            <span class="sep">·</span>
+            <span title={running ? t('reported by the device') : t('Last flashed via Sketchyard – the device does not report whether it is still running (block status)')}>{ver ? `v${ver}` : d.installed ? t('no version') : t('not installed yet')}</span>
+            <span class="sep">·</span>
+            <span class:ok-text={isOn} class:muted={!isOn}>{isOn ? 'online' : seen ? t('last seen {ago}', { ago: fmtAgo(seen) }) : t('not seen yet')}</span>
+          {/if}
         </div>
 
         {#if d.error}
           <div class="notice err small">{d.error}</div>
         {:else}
-          {@const r = live.runtime[d.name] ?? d.runtime}
-          {@const running = r?.report?.version ?? r?.mdnsVersion}
+          {#if d.updateDue}
+            <div class="update small">
+              <strong>{t('Update available')}</strong>
+              {#if d.latestFirmware?.version}v{d.latestFirmware.version}{/if}
+              <span class="muted">· {t('built')} {d.latestFirmware ? fwDate(d.latestFirmware.id) : ''}</span>
+            </div>
+          {/if}
           {#if running && d.installed?.version && running !== d.installed.version && (r?.reportAt ?? 0) > d.installed.at}
-            <div class="notice small">{t('Device reports v{running}, v{flashed} was flashed – the new firmware probably crashed and the device fell back to the previous one (rollback). Check the log.', { running, flashed: d.installed.version })}</div>
+            <div class="notice small det">{t('Device reports v{running}, v{flashed} was flashed – the new firmware probably crashed and the device fell back to the previous one (rollback). Check the log.', { running, flashed: d.installed.version })}</div>
           {/if}
-          {#if r?.report?.safe_mode}
-            <div class="notice err small"><strong>{t('Safe mode')}</strong> – {t('own code is not running ({why}). Flash new firmware or use “Start normally” on the device.', { why: r.report.boots ? t('{n} failed starts', { n: r.report.boots - 1 }) : t('on command') })}</div>
+          {#if safe && r?.report}
+            <div class="notice err small det">{t('own code is not running ({why}). Flash new firmware or use “Start normally” on the device.', { why: r.report.boots ? t('{n} failed starts', { n: r.report.boots - 1 }) : t('on command') })}</div>
           {/if}
-          <div class="ver">
-            <div>
-              <!-- „läuft“ nur, wenn das Gerät es selbst meldet; sonst weiß die App nur, was sie geflasht hat -->
-              {#if running}
-                <div class="k" title={r?.report ? t('reported by the device (block status)') : t('reported by the device (mDNS)')}>{t('running')}</div>
-                <div class="v">v{running}</div>
-                <div class="muted small">{r?.report?.uptime !== undefined ? t('for {time}', { time: fmtUptime(r.report.uptime) }) : t('per device')}</div>
-              {:else}
-                <div class="k" title={t('Last flashed via Sketchyard – the device does not report whether it is still running (block status)')}>{t('flashed')}</div>
-                <div class="v">{#if d.installed}{#if d.installed.version}v{d.installed.version}{:else}<span class="muted small" title={NOVER}>{t('no version')}</span>{/if}{:else}<span class="muted">{t('unknown')}</span>{/if}</div>
-                <div class="muted small">{d.installed ? fwDate(d.installed.id) : t('never via Sketchyard')}</div>
-              {/if}
-            </div>
-            <div>
-              <div class="k">{t('built')}</div>
-              <div class="v">{#if d.latestFirmware}{#if d.latestFirmware.version}v{d.latestFirmware.version}{:else}<span class="muted small" title={NOVER}>{t('no version')}</span>{/if}{:else}<span class="muted">–</span>{/if}</div>
-              <div class="muted small">{d.latestFirmware ? fwDate(d.latestFirmware.id) : t('never')}</div>
-            </div>
-          </div>
-          {#if d.lastFlash && !d.lastFlash.ok}<div class="small"><span class="badge err">{t('last flash failed')}</span> <span class="muted">{fmtTime(d.lastFlash.at)}</span></div>{/if}
-          <dl>
+          {#if d.lastFlash && !d.lastFlash.ok}<div class="small det"><span class="badge err">{t('last flash failed')}</span> <span class="muted">{fmtTime(d.lastFlash.at)}</span></div>{/if}
+          <dl class="det">
+            {#if r?.report?.uptime !== undefined}
+              <dt>{t('Running')}</dt>
+              <dd>{t('for {time}', { time: fmtUptime(r.report.uptime) })}</dd>
+            {/if}
             {#if r?.report?.reset}
               <dt title={t('Reason of the last start, reported by the device')}>{t('Start')}</dt>
               <dd class:warn-text={/watchdog|absturz|unterspannung|crash|brownout/i.test(r.report.reset)}>{resetText(r.report.reset)}{#if r.report.at}&nbsp;<span class="muted small">({t('last at: {at}', { at: r.report.at })})</span>{/if}</dd>
             {/if}
             <dt>{t('Address')}</dt>
             <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else}<span class="muted">{t('not set')}</span>{/if}</dd>
-            <dt>Board</dt>
-            <dd title={d.fqbn}>{d.board} <span class="muted small">· {d.core}</span>{#if d.knownBad} <span class="badge warn" title={d.knownBad}>⚠ {t('core problem')}</span>{/if}</dd>
+            {#if d.knownBad}<dt>Core</dt><dd><span class="badge warn" title={d.knownBad}>⚠ {t('core problem')}</span></dd>{/if}
           </dl>
         {/if}
         <div class="row actions">
-          <button onclick={() => build(d)} disabled={!!d.error || busy(d, 'build')}>{#if busy(d, 'build')}<span class="spin"></span>{/if}{t('Build')}</button>
-          {#if d.ota || d.error}
-            {@const why = flashBlock(d)}
-            <button class="flat" onclick={() => flash(d)} disabled={!!d.error || !!why || busy(d, 'flash')} title={why}>{#if busy(d, 'flash')}<span class="spin"></span>{/if}{d.protected ? '🔒 ' : ''}{t('Flash')}</button>
-          {/if}
+          <a class="btn" class:flat={!d.updateDue && !!d.installed} class:disabled={!!d.error} href="#/device/{enc(d.name)}?do=install">{#if busy(d, 'build') || busy(d, 'flash')}<span class="spin"></span>{/if}{t('Install')}</a>
+          <a class="btn flat" class:disabled={!!d.error || !d.blocks?.logs} href="#/device/{enc(d.name)}?do=log" title={d.blocks?.logs ? t('Messages from the device (block logs)') : t('Messages from the device need the block “logs”')}>{t('Logs')}</a>
+          <a class="btn flat" href="#/device/{enc(d.name)}">{t('Edit')}</a>
           <span class="grow"></span>
-          <a class="btn flat" href="#/device/{enc(d.name)}">{t('Open')}</a>
+          {#if !d.error}
+            {@const why = d.ota ? flashBlock(d) : t('Flashing via USB only')}
+            <MoreMenu
+              items={[
+                { label: t('Build only (check)'), run: () => build(d), disabled: busy(d, 'build') },
+                { label: `${d.protected ? '🔒 ' : ''}${t('Flash newest over WiFi')}`, run: () => flash(d), disabled: !!why || busy(d, 'flash'), title: why },
+              ]}
+            />
+          {/if}
         </div>
-        {#if d.ota || d.error}
-          {@const why = flashBlock(d)}
-          {#if why}<div class="muted small why">{t('Flash:')} {why}</div>{/if}
-        {:else}
-          <div class="muted small why" title={t('This board cannot do OTA. Flash via USB in the workspace (tab Firmware).')}>{t('Flashing via USB only')}</div>
-        {/if}
       </div>
     {/each}
   </div>
@@ -290,23 +294,31 @@
     color: var(--text);
     word-break: break-all;
   }
-  .ver {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    padding: 10px 12px;
-    background: var(--hover);
-    border-radius: 8px;
+  .dev.safe {
+    border-top: 3px solid var(--err);
   }
-  .k {
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    margin-top: -6px;
     color: var(--text2);
   }
-  .v {
-    font-size: 18px;
-    font-weight: 500;
+  .sep {
+    color: var(--divider);
+  }
+  .ok-text {
+    color: var(--ok);
+  }
+  .update {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    color: var(--primary);
+  }
+  .actions a.disabled {
+    pointer-events: none;
+    opacity: 0.45;
   }
   dl {
     display: grid;
@@ -326,9 +338,6 @@
     border-top: 1px solid var(--divider);
     padding-top: 10px;
     flex-wrap: nowrap;
-  }
-  .why {
-    margin-top: -6px;
   }
   .empty {
     max-width: 640px;
@@ -355,6 +364,20 @@
     .name {
       display: inline-block;
       padding: 6px 0;
+    }
+    /* B14: Handy = kompakte Liste – Einzelheiten nur auf der Geräteseite */
+    .grid {
+      gap: 8px;
+    }
+    .dev {
+      gap: 8px;
+      padding: 10px 12px;
+    }
+    .dev .det {
+      display: none;
+    }
+    .actions {
+      padding-top: 6px;
     }
     .found thead {
       display: none;

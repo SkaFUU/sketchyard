@@ -5,6 +5,7 @@
   import { live } from '../lib/live.svelte';
   import { buildDevice, flashOta } from '../lib/actions';
   import UsbFlash from './UsbFlash.svelte';
+  import { usbSupport } from '../lib/usb/support';
   import type { Detail, Fw } from './DevicePanel.svelte';
   import { t } from '../lib/i18n.svelte';
 
@@ -15,7 +16,7 @@
     onjob,
     onchanged,
     onclose,
-  }: { dev: Detail; fws: Fw[]; beforeBuild?: () => Promise<void>; onjob: (id: string) => void; onchanged: () => Promise<void> | void; onclose: () => void } = $props();
+  }: { dev: Detail; fws: Fw[]; beforeBuild?: () => Promise<boolean>; onjob: (id: string) => void; onchanged: () => Promise<void> | void; onclose: () => void } = $props();
 
   const rt = $derived(live.runtime[dev.name] ?? dev.runtime);
   const st = $derived(live.status[dev.name] ?? dev.status);
@@ -49,10 +50,24 @@
   const elapsed = $derived(bj?.startedAt ? Math.max(0, Math.round((now - bj.startedAt) / 1000)) : 0);
   const fmtS = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
 
+  // USB (ESP/AVR): Port gleich beim Klick wählen (der Browser verlangt dafür einen Klick) – nach dem Bau
+  // wird ohne weiteren Klick geschrieben. Pico (UF2) hat einen eigenen Ablauf mit Laufwerk.
+  const usbOk = usbSupport().ok;
+  const portFirst = $derived(way === 'usb' && usbOk && !/^rp2040:/.test(dev.fqbn ?? ''));
+  let port = $state.raw<SerialPort | null>(null);
+
   async function start() {
     err = '';
+    if (portFirst) {
+      try {
+        port = await navigator.serial.requestPort();
+      } catch (e) {
+        if ((e as Error).name !== 'NotFoundError') err = (e as Error).message;
+        return; // Dialog abgebrochen – nichts passiert
+      }
+    }
     if (rebuild || !fws.length) {
-      await beforeBuild?.();
+      if (beforeBuild && !(await beforeBuild())) return;
       const j = await buildDevice(dev.name);
       if (!j) return;
       buildJob = j;
@@ -120,6 +135,7 @@
         <div class="notice info small">{t('The first build loads the tools for this board once – about 5 minutes. After that a build takes seconds to a minute.')}</div>
       {/if}
       {#if dev.protected}<p class="muted small">🔒 {t('Protected: you type the device name before flashing.')}</p>{/if}
+      {#if portFirst}<p class="muted small">{@html t('Plug the board into <strong>this</strong> computer via USB. After “Install” the browser asks for the port – then build and write run by themselves.')}</p>{/if}
       <div class="row"><span class="grow"></span><button class="flat" onclick={onclose}>{t('Cancel')}</button><button onclick={start}>{t('Install')}</button></div>
     {:else if step === 'build'}
       <div class="small">
@@ -135,7 +151,7 @@
       {#if fj?.progress?.total}<div class="bar"><div style="width:{Math.round((100 * fj.progress.done) / fj.progress.total)}%"></div></div>{/if}
       <div class="row"><span class="grow"></span><button class="flat" onclick={onclose}>{t('Close')}</button></div>
     {:else if step === 'usb'}
-      <UsbFlash device={dev.name} {onjob} ondone={onchanged} />
+      <UsbFlash device={dev.name} {onjob} ondone={onchanged} presetPort={port} />
       <div class="row"><span class="grow"></span><button class="flat" onclick={onclose}>{t('Close')}</button></div>
     {:else if step === 'done'}
       <div class="notice info small">{t('Installed. The device restarts with the new firmware.')}</div>
