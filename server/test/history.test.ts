@@ -299,13 +299,24 @@ test('M7.4b: Sicherung übernimmt nie .git/hooks oder Programm-Einträge der con
   z.addFile('projects/Garten/.git/hooks/post-checkout', Buffer.from('#!/bin/sh\necho boese\n'));
   z.addFile('projects/Garten/.git/info/attributes', Buffer.from('* filter=x\n'));
   const cfg = z.getEntry('projects/Garten/.git/config')!.getData().toString('utf8');
-  z.updateFile('projects/Garten/.git/config', Buffer.from(cfg + '\n[core]\n\thooksPath = /tmp/h\n\tfsmonitor = evil.sh\n[include]\n\tpath = /tmp/x\n[filter "x"]\n\tclean = evil.sh\n'));
+  // auch die Einzeilen-Form und Einträge, die eine Sperrliste übersehen würde
+  z.updateFile('projects/Garten/.git/config', Buffer.from(cfg + '\n[core] hooksPath = /tmp/h\n[core] fsmonitor = evil.sh\n[credential]\n\thelper = !evil\n[gpg]\n\tprogram = evil\n[merge "x"]\n\tdriver = evil\n[alias]\n\tst = !evil\n[include]\n\tpath = /tmp/x\n[filter "x"]\n\tclean = evil.sh\n'));
+  z.addFile('projects/Garten/.git/objects/info/alternates', Buffer.from('//server/share/objects\n'));
+  z.addFile('projects/Garten/.git/logs/HEAD', Buffer.from('x\n'));
+  z.addFile('projects/Garten/.git/modules/m/config', Buffer.from('[core]\n\tfsmonitor = evil\n'));
+  z.addFile('projects/Garten/.git/refs/heads/boese', Buffer.from('[core]\n\tfsmonitor = evil\n'));
+  z.addFile('projects/Garten/.git/packed-refs', Buffer.from('[core]\nfsmonitor = evil\n'));
   const s = await backup.stageBackup(z.toBuffer());
   await backup.applyBackup(s.upload, { 'project:Garten': 'replace' });
-  assert.ok(!fs.existsSync(path.join(G, '.git', 'hooks', 'post-checkout')));
-  assert.ok(!fs.existsSync(path.join(G, '.git', 'info', 'attributes')));
+  for (const f of ['hooks/post-checkout', 'info/attributes', 'objects/info/alternates', 'logs/HEAD', 'modules/m/config', 'refs/heads/boese', 'packed-refs'])
+    assert.ok(!fs.existsSync(path.join(G, '.git', ...f.split('/'))), f);
   const after = fs.readFileSync(path.join(G, '.git', 'config'), 'utf8');
-  assert.ok(!/hookspath|fsmonitor|\/tmp\/x|clean\s*=/i.test(after), after);
+  assert.ok(!/hookspath|fsmonitor|helper|program|driver|alias|include|\/tmp|evil|clean\s*=/i.test(after), after);
+  assert.deepEqual(after.match(/^\[[^\]]+\]/gm), ['[core]', '[sketchyard]'], 'nur die eigene Standard-config');
+  // fremdes Repo bleibt fremd (keine Kennung erfunden), sein Verlauf bleibt lesbar
+  await backup.applyBackup((await backup.stageBackup(z.toBuffer())).upload, { 'project:Fremd': 'replace' });
+  assert.equal(await h.historyMode('Fremd'), 'foreign');
+  assert.deepEqual((await h.historyInfo('Fremd')).entries.map((e) => e.message), ['eigener Commit']);
   assert.equal(await h.historyMode('Garten'), 'own', 'Kennung bleibt');
   assert.ok((await h.historyInfo('Garten')).entries.length > 0, 'Verlauf lesbar');
   for (const bad of ['projects/Garten/.git./hooks/x', 'projects/Garten/.GIT/config', 'projects/Garten/src/.git/x', 'projects/Garten/GIT~1/x', 'devices/.git/x', 'projects/.git/x']) {

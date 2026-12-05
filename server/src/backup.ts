@@ -30,23 +30,25 @@ const skipDir = (n: string) => gitLike(n) || SKIP_DIR_NAMES.has(n.toLowerCase().
 const SKIP_FILE = /\.(tmp|part)$|\.tmp-\d+/;
 
 /**
- * Aus dem Verlauf einer Sicherung kommen nur die Daten mit (HEAD, config, Objekte, Refs, Logs) –
- * nie hooks/ oder anderes, das beim Aufruf von Git Code ausführen könnte.
+ * Aus dem Verlauf einer Sicherung kommen nur reine Daten mit (Erlaubnisliste, keine Sperrliste):
+ * Objekte (lose + Pack, ohne objects/info/ → keine alternates), Refs, HEAD und geprüfte packed-refs.
+ * Nie: config, hooks/, info/, logs/, modules/, worktrees/ … – die config schreibt Sketchyard selbst.
  */
-const GIT_KEEP = /^(HEAD|config|description|packed-refs|(objects|refs|logs)\/.+)$/;
-/** In der config alles weg, was Programme startet oder fremde Dateien einbindet. */
-function cleanGitConfig(b: Buffer) {
-  const out: string[] = [];
-  let skip = false;
-  for (const line of b.toString('utf8').split(/\r?\n/)) {
-    const sec = /^\s*\[\s*([^\]\s"]+)/.exec(line);
-    if (sec) skip = /^include(if)?$/i.test(sec[1]);
-    if (skip) continue;
-    if (/^\s*(hookspath|fsmonitor|sshcommand|askpass|editor|pager|gitproxy|textconv|command|clean|smudge|process)\s*=/i.test(line)) continue;
-    out.push(line);
-  }
-  return Buffer.from(out.join('\n'));
+const GIT_KEEP = /^(HEAD|packed-refs|objects\/[0-9a-f]{2}\/[0-9a-f]{38}|objects\/pack\/pack-[0-9a-f]{40}\.(pack|idx)|refs\/[\w./-]+)$/;
+const HEAD_OK = /^(ref: refs\/heads\/[\w./-]+|[0-9a-f]{40})\s*$/;
+const PACKED_OK = /^(#[^\n]*|[0-9a-f]{40} refs\/[\w./-]+|\^[0-9a-f]{40})$/;
+/** Inhalt einer übernommenen .git-Datei passt zu ihrer Art (HEAD, Ref, packed-refs)? */
+function gitDataOk(rel: string, b: Buffer) {
+  if (rel.startsWith('objects/')) return true;
+  const t = b.toString('utf8');
+  if (rel === 'HEAD') return HEAD_OK.test(t);
+  if (rel === 'packed-refs') return t.split(/\r?\n/).every((l) => l === '' || PACKED_OK.test(l));
+  return /^([0-9a-f]{40}|ref: refs\/[\w./-]+)\s*$/.test(t); // refs/…
 }
+/** Eigene, minimale config; „von Sketchyard verwaltet“ nur, wenn es die Sicherung auch war. */
+const gitConfig = (managed: boolean) =>
+  Buffer.from('[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n\tsymlinks = false\n\tignorecase = true\n' + (managed ? '[sketchyard]\n\tmanaged = true\n' : ''));
+const wasManaged = (cfg?: Buffer) => !!cfg && /\[\s*sketchyard\s*\][^[]*?\bmanaged\s*=\s*true\b/i.test(cfg.toString('utf8'));
 
 /** Ordner ohne Ausnahmen (für .git). */
 async function addAll(zip: AdmZip, abs: string, zipDir: string) {
@@ -273,8 +275,10 @@ export async function applyBackup(upload: string, choices: Record<string, Choice
         const files = new Map<string, Buffer>();
         for (const [k, v] of projects.get(i.name)!) {
           if (!k.startsWith('.git/')) files.set(k, v);
-          else if (GIT_KEEP.test(k.slice(5))) files.set(k, k === '.git/config' ? cleanGitConfig(v) : v);
+          else if (GIT_KEEP.test(k.slice(5)) && gitDataOk(k.slice(5), v)) files.set(k, v);
         }
+        const theirGit = projects.get(i.name)!;
+        if ([...theirGit.keys()].some((k) => k.startsWith('.git/'))) files.set('.git/config', gitConfig(wasManaged(theirGit.get('.git/config'))));
         const abs = path.join(P.projects, i.name);
         // Sicherung ohne Verlauf (ältere Version): beim Ersetzen bleibt der Verlauf hier erhalten
         if (replace && ![...files.keys()].some((k) => k.startsWith('.git/')) && (await exists(abs))) {
