@@ -5,6 +5,7 @@
 # Same Dockerfile and same app archive as the Home Assistant app (release asset
 # sketchyard-app-<version>.tar.gz) – no second build path.
 # Runs when a release is published (asset must be attached), or by hand with a version.
+# Tag "latest": every version without a suffix, also if GitHub marks the release as pre-release.
 name: Docker image
 
 on:
@@ -40,8 +41,13 @@ jobs:
         run: |
           V="${INPUT:-${TAG#v}}"
           echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "bad version $V"; exit 1; }
+          # All 0.x releases are marked as pre-release on GitHub, but docker-compose.yml uses :latest.
+          # So latest follows every release without a suffix (0.10.0 yes, 0.10.0-rc.1 no).
+          # PRE stays only for the log.
           L=true
-          if [ "$PRE" = "true" ] || [ "$LATEST_IN" = "false" ]; then L=false; fi
+          case "$V" in *-*) L=false ;; esac
+          if [ "$LATEST_IN" = "false" ]; then L=false; fi
+          echo "version $V, pre-release on GitHub: ${PRE:-n/a}, latest: $L"
           TAGS="ghcr.io/skafuu/sketchyard:$V"
           if [ "$L" = "true" ]; then TAGS="$TAGS,ghcr.io/skafuu/sketchyard:latest"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"

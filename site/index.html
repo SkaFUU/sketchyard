@@ -78,6 +78,7 @@
         <p><a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FSkaFUU%2Fsketchyard">Add the repository</a>
           (or <em>App store → ⋮ → Repositories</em>, <code>https://github.com/SkaFUU/sketchyard</code>), install <strong>Sketchyard</strong> and start it.
           The image is built on your host (amd64 or aarch64) and takes a few minutes.</p>
+        <p>Without Home Assistant OS: <a href="docs/docker.html">Installation with Docker</a> (<code>ghcr.io/skafuu/sketchyard</code>, own sign-in).</p>
         <h3>3. First device</h3>
         <ol class="steps">
           <li><strong>Settings → Secrets</strong>: WiFi name and password, an OTA password.</li>
@@ -217,7 +218,7 @@ void loop() {
     <details><summary>Can I use my existing Arduino libraries and sketches?</summary>
       <p>Yes – any library from the Arduino library manager, from a ZIP or from Git, in a fixed version per device. Existing sketches can be imported; the blocks are optional.</p></details>
     <details><summary>Does it work without Home Assistant?</summary>
-      <p>Yes, as a local web app (<code>npm start</code>, Node.js 22+) on Windows or Linux. For entities you still need an MQTT broker.</p></details>
+      <p>Yes – as a <a href="docs/docker.html">Docker container</a> with its own sign-in, or as a local web app (<code>npm start</code>, Node.js 22+) on Windows or Linux. For entities you still need an MQTT broker.</p></details>
     <details><summary>Which browsers can flash over USB?</summary>
       <p>Chrome, Edge and a current Firefox (Web Serial), over HTTPS or localhost – including inside the Home Assistant window. Safari cannot; download the firmware file instead.</p></details>
     <details><summary>I use ArduinoHA – can I switch?</summary>
@@ -234,6 +235,13 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.10.0</h3>
+    <ul>
+      <li>New device in three steps (name → board or hardware profile → network), a setup checklist on the device page, and <em>Install</em> = build + OTA or USB in one dialog.</li>
+      <li>Overview cards, quick buttons in the pin table (+ Relay, + Button, + DS18B20), compact view on the phone.</li>
+      <li>Persist variables: <code>Persist&lt;T&gt;</code> keeps a value through restart, power loss and OTA update.</li>
+      <li>Docker image <code>ghcr.io/skafuu/sketchyard</code> (amd64, arm64) with <code>docker-compose.yml</code> and its own sign-in – no Home Assistant OS needed.</li>
+    </ul>
     <h3>0.9.0</h3>
     <ul>
       <li>LoRa: blocks <code>lora</code> (device sends over LoRa, encrypted, within the airtime limit) and <code>lora_gateway</code> (ESP32 forwards up to 16 LoRa devices to Home Assistant). Switches from Home Assistant act at the device's next packet (about one send interval); at most 6 waiting commands per device.</li>

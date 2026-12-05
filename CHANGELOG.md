@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.10.0) – easier to use, persist variables
+## 0.10.0 – easier to use, persist variables, Docker
 
 - **New device in three steps** (name → board or hardware profile → network); expert options under
   *Advanced*. Wi-Fi goes straight into the secrets, never into the device file. *Later* creates the
@@ -27,6 +27,7 @@
   only a hash is stored, sessions 30 days, five wrong attempts block for five minutes. In Home
   Assistant nothing changes (ingress). New documentation page *Installation with Docker*
   (network, sign-in, any MQTT broker, USB over HTTPS or on the server, update, moving from the app)
+- Device library **0.10.0**
 
 ## 0.9.0 – LoRa + gateway, hardware profiles
 

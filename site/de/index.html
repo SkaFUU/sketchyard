@@ -78,6 +78,7 @@
         <p><a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FSkaFUU%2Fsketchyard">Repository hinzufügen</a>
           (oder <em>App Store → ⋮ → Repositories</em>, <code>https://github.com/SkaFUU/sketchyard</code>), <strong>Sketchyard</strong> installieren und starten.
           Das Image wird auf deinem Host gebaut (amd64 oder aarch64) und braucht ein paar Minuten.</p>
+        <p>Ohne Home Assistant OS: <a href="docs/docker.html">Installation mit Docker</a> (<code>ghcr.io/skafuu/sketchyard</code>, eigene Anmeldung).</p>
         <h3>3. Erstes Gerät</h3>
         <ol class="steps">
           <li><strong>Einstellungen → Secrets</strong>: WLAN-Name und -Passwort, ein OTA-Passwort.</li>
@@ -218,7 +219,7 @@ void loop() {
     <details><summary>Kann ich meine Arduino-Bibliotheken und Sketches weiterverwenden?</summary>
       <p>Ja – jede Bibliothek aus dem Arduino-Bibliotheksverwalter, aus einer ZIP-Datei oder aus Git, in fester Version je Gerät. Bestehende Sketches lassen sich importieren; die Bausteine sind optional.</p></details>
     <details><summary>Geht es ohne Home Assistant?</summary>
-      <p>Ja, als lokale Web-App (<code>npm start</code>, Node.js 22+) unter Windows oder Linux. Für Entitäten brauchst du trotzdem einen MQTT-Broker.</p></details>
+      <p>Ja – als <a href="docs/docker.html">Docker-Container</a> mit eigener Anmeldung oder als lokale Web-App (<code>npm start</code>, Node.js 22+) unter Windows oder Linux. Für Entitäten brauchst du trotzdem einen MQTT-Broker.</p></details>
     <details><summary>Mit welchen Browsern geht USB-Flashen?</summary>
       <p>Chrome, Edge und ein aktueller Firefox (Web Serial), über HTTPS oder localhost – auch im Home-Assistant-Fenster. Safari kann es nicht; dort die Firmware-Datei herunterladen.</p></details>
     <details><summary>Ich nutze ArduinoHA – kann ich umsteigen?</summary>
@@ -235,6 +236,13 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.10.0</h3>
+    <ul>
+      <li>Neues Gerät in drei Schritten (Name → Board oder Hardware-Profil → Netzwerk), Einrichtungs-Checkliste auf der Geräteseite und <em>Installieren</em> = Bauen + OTA oder USB in einem Dialog.</li>
+      <li>Übersichtskarten, Schnellknöpfe in der Pin-Tabelle (+ Relais, + Taster, + DS18B20), kompakte Ansicht am Handy.</li>
+      <li>Persist-Variablen: <code>Persist&lt;T&gt;</code> behält einen Wert über Neustart, Stromausfall und OTA-Update.</li>
+      <li>Docker-Image <code>ghcr.io/skafuu/sketchyard</code> (amd64, arm64) mit <code>docker-compose.yml</code> und eigener Anmeldung – ohne Home Assistant OS.</li>
+    </ul>
     <h3>0.9.0</h3>
     <ul>
       <li>LoRa: Bausteine <code>lora</code> (Gerät sendet per LoRa, verschlüsselt, im Sendezeit-Limit) und <code>lora_gateway</code> (ESP32 leitet bis zu 16 LoRa-Geräte an Home Assistant weiter). Schalter aus Home Assistant wirken erst beim nächsten Paket des Geräts (ca. ein Sendeintervall); höchstens 6 wartende Befehle je Gerät.</li>
