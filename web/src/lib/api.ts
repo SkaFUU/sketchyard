@@ -19,6 +19,8 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
   } catch {
     data = text;
   }
+  // Sitzung abgelaufen/abgemeldet (Docker-Anmeldung) → neu laden zeigt die Anmeldung
+  if (r.status === 401 && (data as { auth?: boolean })?.auth) location.reload();
   if (!r.ok) throw new Error((data as { error?: string })?.error ?? `${r.status} ${r.statusText}`);
   return data as T;
 }

@@ -19,7 +19,21 @@
     if (devLang !== lang() && (await tryDo(() => put('api/settings', { deviceLang: lang() })))) devLang = lang();
   }
 
-  let info = $state<{ version: string; data: string; port: number; ha: boolean } | null>(null);
+  let info = $state<{ version: string; data: string; port: number; ha: boolean; auth?: boolean; docker?: boolean } | null>(null);
+
+  // ---------- Anmeldung (nur ohne Home Assistant, z. B. Docker) ----------
+  let authFixed = $state(false);
+  let pwOld = $state('');
+  let pwNew = $state('');
+  let pwNew2 = $state('');
+  async function changePassword() {
+    if (pwNew !== pwNew2) return toast(t('The two passwords differ'), true);
+    if (await tryDo(() => post('api/auth/password', { old: pwOld, password: pwNew }), t('Password changed - other browsers are signed out'))) pwOld = pwNew = pwNew2 = '';
+  }
+  async function logout() {
+    await post('api/auth/logout').catch(() => undefined);
+    location.reload();
+  }
 
   // ---------- Secrets (verdeckt) ----------
   let entries = $state<{ key: string; value: string }[]>([]);
@@ -155,6 +169,7 @@
 
   onMount(async () => {
     info = await get('api/info');
+    if (info?.auth) authFixed = !!(await get<{ fixed?: boolean }>('api/auth').catch(() => null))?.fixed;
     await loadSecrets();
     const s = await get<{ mqtt?: { url: string; username?: string; passwordSecret?: string }; deviceMqtt?: { host: string; port?: number; username?: string; passwordSecret?: string }; deviceLang?: Lang }>('api/settings');
     devLang = s.deviceLang ?? 'en';
@@ -230,7 +245,8 @@
           </label>
         </div>
         <div class="row"><span class="grow"></span><button disabled={`${mqUrl}|${mqUser}|${mqSecret}` === mqSaved} onclick={saveMqtt}>{t('Save and connect')}</button></div>
-        {#if mqUrl}<p class="muted small">{t('For development only: if a Sketchyard app in Home Assistant manages the same devices, this instance reports nothing to HA (otherwise everything would be there twice).')}</p>{/if}
+        {#if info?.docker}<p class="muted small">{t('Any MQTT broker works, e.g. the Mosquitto app of Home Assistant (create a user there) or your own Mosquitto. Without a broker, building and flashing still work – only the entities in Home Assistant are missing.')}</p>
+        {:else if mqUrl}<p class="muted small">{t('For development only: if a Sketchyard app in Home Assistant manages the same devices, this instance reports nothing to HA (otherwise everything would be there twice).')}</p>{/if}
       {/if}
       {#if mq?.passive}
         <div class="notice small">
@@ -260,8 +276,27 @@
   </div>
 
   <div class="stack">
+    {#if info?.auth}
+      <div class="card stack">
+        <div class="row">
+          <h2 class="grow">{t('Sign-in')}</h2>
+          <button class="flat small" onclick={logout}>{t('Sign out')}</button>
+        </div>
+        {#if authFixed}
+          <p class="muted small">{t('The password is set with SKETCHYARD_PASSWORD (docker-compose.yml) - change it there and restart the container.')}</p>
+        {:else}
+          <div class="grid3">
+            <label class="field">{t('Current password')}<input type="password" bind:value={pwOld} autocomplete="current-password" /></label>
+            <label class="field">{t('New password (at least 8 characters)')}<input type="password" bind:value={pwNew} autocomplete="new-password" /></label>
+            <label class="field">{t('Repeat password')}<input type="password" bind:value={pwNew2} autocomplete="new-password" /></label>
+          </div>
+          <div class="row"><span class="grow"></span><button disabled={!pwOld || pwNew.length < 8} onclick={changePassword}>{t('Change password')}</button></div>
+          <p class="muted small">{t('Forgotten? Set SKETCHYARD_PASSWORD in docker-compose.yml and restart the container.')}</p>
+        {/if}
+      </div>
+    {/if}
     <div class="card stack">
-      <h2>{t('Language')} <span class="muted small">Language / Sprache</span></h2>
+      <h2>{t('Language')}<span class="muted small">Language / Sprache</span></h2>
       <label class="field">{t('Language of the app')}
         <select value={langSel} onchange={(e) => pickLang((e.target as HTMLSelectElement).value as Lang | '')}>
           <option value="">{t('Automatic (Home Assistant / browser)')}</option>

@@ -19,6 +19,14 @@
   most once per interval (block settings *Persist variables*, default 60 s) and always before a
   planned restart or OTA; version + CRC check, an invalid record gives the start value. New
   documentation page *Persist variables* and example **Operating hours counter**
+- **Docker image** without Home Assistant OS: `ghcr.io/skafuu/sketchyard` (amd64, arm64), built
+  from the same Dockerfile and app archive as the Home Assistant app. A ready `docker-compose.yml`
+  (repo and release): one data folder, host network recommended, optional USB devices. Without
+  Home Assistant the app has its own **sign-in**: password chosen in the browser with a setup code
+  from the container log, or fixed with `SKETCHYARD_PASSWORD` (also the way back if forgotten);
+  only a hash is stored, sessions 30 days, five wrong attempts block for five minutes. In Home
+  Assistant nothing changes (ingress). New documentation page *Installation with Docker*
+  (network, sign-in, any MQTT broker, USB over HTTPS or on the server, update, moving from the app)
 
 ## Unreleased (0.9.0) – hardware profiles
 

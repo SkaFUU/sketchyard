@@ -2,7 +2,7 @@
 
 Am Ende dieser Seite hast du einen ESP32, ESP8266 oder Pico W mit einem **DS18B20-Temperaturfühler**, der in Home Assistant erscheint und seine Updates über WLAN bekommt. Das dauert etwa 30 Minuten, das meiste davon ist Warten auf den ersten Download.
 
-**Du brauchst:** Home Assistant OS oder Supervised (für Apps), ein Board (z. B. ESP32-C3 SuperMini, ESP32 DevKit, NodeMCU, D1 mini oder Pico W), einen DS18B20 (die wasserdichte Kabelversion passt), einen Widerstand 4,7 kΩ, ein USB-Datenkabel und einen Rechner mit Chrome, Edge oder aktuellem Firefox.
+**Du brauchst:** Home Assistant OS oder Supervised (für Apps), ein Board (z. B. ESP32-C3 SuperMini, ESP32 DevKit, NodeMCU, D1 mini oder Pico W), einen DS18B20 (die wasserdichte Kabelversion passt), einen Widerstand 4,7 kΩ, ein USB-Datenkabel und einen Rechner mit Chrome, Edge oder aktuellem Firefox. Ohne Home Assistant OS: [Installation mit Docker](docker.html), danach hier bei Schritt 3 weiter.
 
 ## 1. MQTT-Broker {#broker}
 

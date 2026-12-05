@@ -3,7 +3,15 @@
 // Deutsche Servermeldungen: englischer Text → Deutsch (Schlüssel siehe tr() in ../i18n.ts).
 // tools/test/i18n-check.ts meldet fehlende Einträge und falsche Platzhalter.
 const de: Record<string, string> = {
-  "Sketchyard can only be reached through Home Assistant (sidebar)": "Sketchyard ist nur über Home Assistant (Seitenleiste) erreichbar",
+  "Too many wrong attempts - please wait 5 minutes": "Zu viele Fehlversuche – bitte 5 Minuten warten",
+  "Password: at least {n} characters": "Passwort: mindestens {n} Zeichen",
+  "Please sign in": "Bitte anmelden",
+  "A password is already set": "Es ist schon ein Passwort festgelegt",
+  "Wrong setup code - it is in the log of the container (docker logs sketchyard)": "Einrichtungscode falsch – er steht im Log des Containers (docker logs sketchyard)",
+  "Wrong password": "Passwort falsch",
+  "The password is set with SKETCHYARD_PASSWORD - change it there": "Das Passwort kommt aus SKETCHYARD_PASSWORD – bitte dort ändern",
+  "Current password is wrong": "Bisheriges Passwort falsch",
+  "Sketchyard can only be reached through Home Assistant (sidebar)":"Sketchyard ist nur über Home Assistant (Seitenleiste) erreichbar",
   "Job not found": "Aufgabe nicht gefunden",
   "Not a valid URL: {url}": "Keine gültige URL: {url}",
   "Please give the MQTT address as mqtt://host:1883": "MQTT-Adresse bitte als mqtt://host:1883",

@@ -44,4 +44,7 @@ if (process.argv.includes('--release')) {
   const r = spawnSync('tar', ['-czf', tgz, '-C', app, '.'], { stdio: 'inherit' });
   if (r.status !== 0) throw new Error('tar fehlgeschlagen');
   console.log(`Release-Archiv: ${tgz} (${(fs.statSync(tgz).size / 1024 / 1024).toFixed(1)} MB)`);
+  // docker-compose.yml für die Docker-Installation hängt ebenfalls am Release
+  fs.copyFileSync(path.join(root, 'docker-compose.yml'), path.join(root, 'dist-ha', 'docker-compose.yml'));
+  console.log(`Release-Datei: ${path.join(root, 'dist-ha', 'docker-compose.yml')}`);
 }

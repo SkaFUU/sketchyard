@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installation mit Docker – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/docker.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/docker.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/docker.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/docker.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="docker.html" aria-current="page">Installation mit Docker</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Installation mit Docker</h1>
+<p>Ohne Home Assistant OS oder Supervised läuft Sketchyard als Docker-Container – auf einem Linux-Server, einem Raspberry Pi (64 Bit) oder in einem Proxmox-Container. Es ist dieselbe App wie in Home Assistant, nur ohne die Home-Assistant-Anmeldung: dafür hat sie eine eigene.</p>
+<p><strong>Du brauchst:</strong> Docker mit Compose auf einem Rechner mit <code>amd64</code> oder <code>arm64</code>, etwa 3 GB Platz für die Board-Pakete und einen MQTT-Broker, wenn die Geräte in Home Assistant erscheinen sollen.</p>
+<h2 id="start">1. Starten</h2>
+<ol class="steps"><li>Einen Ordner anlegen, z. B. <code>~/sketchyard</code>, und die <a href="https://github.com/SkaFUU/sketchyard/blob/main/docker-compose.yml">docker-compose.yml</a> hineinlegen (liegt auch jedem Release bei).</li><li>Darin <em>TZ</em> auf deine Zeitzone setzen (z. B. <code>Europe/Berlin</code>).</li><li><p>Starten:</p>
+<pre><code class="lang-sh">docker compose up -d
+docker logs sketchyard</code></pre>
+<p>Im Log steht ein <strong>Einrichtungscode</strong> mit zehn Zeichen.</p></li><li><code>http://&lt;server&gt;:6062</code> im Browser öffnen, den Einrichtungscode eingeben und ein Passwort (mindestens 8 Zeichen) festlegen.</li></ol>
+<p>Alle Daten – Geräte, Code, Secrets, Firmware, Board-Pakete – liegen im Ordner <code>./data</code> neben der <code>docker-compose.yml</code>.</p>
+<h2 id="network">2. Netzwerk</h2>
+<p>Empfohlen ist <code>network_mode: host</code> (so steht es in der Datei): Online-Status (Ping), <code>gerät.local</code>-Namen (mDNS) und OTA-Updates gehen dann wie direkt am Server. Die App hört auf Port 6062 des Servers – der Port muss dort frei sein.</p>
+<p>Ohne Host-Netzwerk: <code>network_mode</code> löschen und den <code>ports:</code>-Block einschalten. OTA-Updates und Ping gehen weiter, <code>.local</code>-Namen meist nicht – bei den Geräten dann die IP-Adresse als OTA-Adresse eintragen. Den Port innen (6062) nicht ändern, außen ist er frei wählbar, z. B. <code>"8080:6062"</code>.</p>
+<h2 id="sign-in">3. Anmeldung</h2>
+<p>Ohne Home Assistant fragt Sketchyard nach einem Passwort. Die Sitzung gilt 30 Tage je Browser; <em>Einstellungen → Anmeldung</em> meldet ab oder ändert das Passwort (meldet alle anderen Browser ab).</p>
+<ul><li><strong>Festes Passwort:</strong> <code>SKETCHYARD_PASSWORD</code> in der <code>docker-compose.yml</code> setzen und <code>docker compose up -d</code>. Es gilt dann bei jedem Start; Ändern geht nur dort.</li><li><strong>Passwort vergessen:</strong> genauso – <code>SKETCHYARD_PASSWORD</code> setzen, neu starten, anmelden. Danach darf die Zeile bleiben.</li></ul>
+<p>Gespeichert wird nur ein Hash des Passworts (<code>data/auth.json</code>), nie das Passwort selbst. Nach fünf falschen Versuchen ist die Anmeldung von dieser Adresse fünf Minuten gesperrt.</p>
+<p>Sketchyard gehört ins Heimnetz, nicht offen ins Internet. Für den Zugriff von unterwegs ein VPN (z. B. WireGuard, Tailscale) nehmen.</p>
+<h2 id="mqtt">4. MQTT und Home Assistant</h2>
+<p>Jeder MQTT-Broker geht – die Mosquitto-App von Home Assistant (dort einen Benutzer anlegen, siehe <a href="getting-started.html#broker">Erste Schritte</a>) oder ein eigener Mosquitto.</p>
+<ol class="steps"><li><strong>Einstellungen → MQTT (Home Assistant)</strong>: <em>Broker</em> = <code>mqtt://&lt;broker&gt;:1883</code>, <em>Benutzer</em> und <em>Passwort (Secret-Name)</em>. Damit meldet Sketchyard die Geräte in Home Assistant an (Online, Firmware-Update, Bauen-Knopf).</li><li><strong>Einstellungen → MQTT für Geräte</strong>: wie in den <a href="getting-started.html#settings">Ersten Schritten</a> – diese Anmeldung kommt in die Firmware.</li></ol>
+<p>Ohne Broker gehen Bauen und Flashen trotzdem, nur die Entitäten in Home Assistant fehlen.</p>
+<h2 id="usb">5. USB-Installieren</h2>
+<p>Das erste Flashen braucht USB. Zwei Wege:</p>
+<ul><li><strong>Im Browser</strong> (Board am eigenen Rechner): Web Serial geht nur über <strong>HTTPS oder localhost</strong>. <code>http://&lt;server&gt;:6062</code> reicht dafür nicht – einen Reverse-Proxy mit HTTPS davorsetzen (siehe unten) oder den zweiten Weg nehmen.</li><li><strong>Am Server-Rechner</strong> (Board am Server): den USB-Anschluss in der <code>docker-compose.yml</code> unter <code>devices:</code> eintragen (<code>ls /dev/serial/by-id/</code> zeigt die Boards), neu starten und beim Flashen <strong>Am Server-Rechner</strong> wählen.</li></ul>
+<p>Beispiel mit <a href="https://caddyserver.com">Caddy</a> als Reverse-Proxy (holt das Zertifikat selbst; bei einem Namen nur im Heimnetz <code>tls internal</code> verwenden und dem Caddy-Zertifikat im Browser vertrauen):</p>
+<pre><code class="lang-text">sketchyard.example.org {
+    reverse_proxy 127.0.0.1:6062
+}</code></pre>
+<p>Hinter HTTPS setzt Sketchyard das Anmelde-Cookie automatisch als <em>Secure</em>. Der Proxy muss <code>X-Forwarded-Proto</code> weitergeben (Caddy, nginx Proxy Manager und Traefik tun das).</p>
+<p>Danach gehen alle Updates per OTA übers Netz.</p>
+<h2 id="update">6. Update</h2>
+<pre><code class="lang-sh">docker compose pull
+docker compose up -d</code></pre>
+<p>Die Daten im Ordner <code>./data</code> bleiben. Eine bestimmte Version statt <code>latest</code>: <code>image: ghcr.io/skafuu/sketchyard:0.10.0</code>. Vor großen Sprüngen <em>Einstellungen → Sicherung → Exportieren</em> machen.</p>
+<h2 id="move">7. Umzug von der Home-Assistant-App</h2>
+<p>In der Home-Assistant-App <em>Einstellungen → Sicherung → Exportieren</em>, im Docker-Container <em>Einstellungen → Sicherung → Importieren</em>. Board-Pakete werden beim ersten Bauen neu geladen. Danach die Home-Assistant-App stoppen – zwei Sketchyard-Instanzen am selben Broker melden dieselben Geräte doppelt an.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

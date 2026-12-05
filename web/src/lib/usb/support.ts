@@ -15,7 +15,7 @@ export interface UsbSupport {
 export function usbSupport(): UsbSupport {
   const inFrame = window.top !== window.self;
   const fp = (document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy;
-  if (!window.isSecureContext) return { ok: false, reason: t('USB in the browser only works over HTTPS (or localhost). Open Home Assistant e.g. via https://…ts.net or Nabu Casa.') };
+  if (!window.isSecureContext) return { ok: false, reason: t('USB in the browser only works over HTTPS (or localhost). Open Home Assistant e.g. via https://…ts.net or Nabu Casa. With Docker: a reverse proxy with HTTPS in front, or the USB device plugged into the server (see Installation with Docker).') };
   if (!('serial' in navigator)) {
     if (inFrame) return { ok: false, newTab: true, reason: t('USB is blocked in the embedded Home Assistant window.') };
     return { ok: false, reason: t('This browser cannot do Web Serial. Use Chrome or Edge – or download the firmware.') };

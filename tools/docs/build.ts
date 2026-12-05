@@ -36,6 +36,7 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
     pages: [
       { id: 'index', title: { en: 'Overview', de: 'Überblick' } },
       { id: 'getting-started', title: { en: 'Getting started', de: 'Erste Schritte' } },
+      { id: 'docker', title: { en: 'Installation with Docker', de: 'Installation mit Docker' } },
       { id: 'your-code', title: { en: 'Your code', de: 'Dein Code' } },
     ],
   },

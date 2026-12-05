@@ -34,6 +34,7 @@ import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, typ
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
 import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
 import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
+import { authOn, initAuth, registerAuth } from './auth.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Background error:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -53,10 +54,16 @@ if (IN_HA && process.env.SKETCHYARD_DIRECT_ACCESS !== '1') {
     reply.code(403).send({ error: tr('Sketchyard can only be reached through Home Assistant (sidebar)') });
   });
 }
+// Ohne HA (Docker): eigene Anmeldung; sonst meldet /api/auth „aus“
+const AUTH = authOn(IN_HA);
+if (AUTH) {
+  await initAuth();
+  registerAuth(app);
+} else app.get('/api/auth', async () => ({ on: false }));
 await app.register(multipart, { limits: { fileSize: 200 * 1024 * 1024 } });
 
 app.setErrorHandler((err: Error & { status?: number; statusCode?: number }, _req, reply) => {
-  const code = err instanceof UserError ? 400 : (err.statusCode ?? 500);
+  const code = err.statusCode ?? (err instanceof UserError ? 400 : 500);
   if (code >= 500) app.log.error(err);
   reply.status(code).send({ error: store.redactSecrets(err.message) });
 });
@@ -117,7 +124,7 @@ app.get<{ Params: { id: string } }>('/api/jobs/:id', async (req) => {
 
 // ---------- Allgemein ----------
 
-app.get('/api/info', async () => ({ version: APP_VERSION, data: DATA, port: PORT, platform: process.platform, ha: IN_HA }));
+app.get('/api/info', async () => ({ version: APP_VERSION, data: DATA, port: PORT, platform: process.platform, ha: IN_HA, auth: AUTH, docker: !IN_HA && process.env.SKETCHYARD_DOCKER === '1' }));
 app.get('/api/settings', async () => store.getSettings());
 app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   const cur = await store.getSettings();

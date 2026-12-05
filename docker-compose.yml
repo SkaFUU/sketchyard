@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Sketchyard without Home Assistant OS – start: docker compose up -d
+# Then open http://<server>:6062 and enter the setup code from: docker logs sketchyard
+# Docs: https://skafuu.github.io/sketchyard/docs/docker.html
+services:
+  sketchyard:
+    image: ghcr.io/skafuu/sketchyard:latest
+    container_name: sketchyard
+    restart: unless-stopped
+    # Recommended: host network – online status (ping), device.local names (mDNS) and OTA updates
+    # work as on the host. The app then listens on port 6062 of the host.
+    network_mode: host
+    # Without host network: remove network_mode above and use ports instead.
+    # OTA updates and ping still work; device.local names often do not – enter IP addresses.
+    # ports:
+    #   - "6062:6062"
+    volumes:
+      # All data: devices, code, secrets, firmware, board packages. Stays on updates.
+      - ./data:/data
+    environment:
+      TZ: Europe/Vienna
+      # Optional: fixed password for the app (min. 8 characters). Without it you choose
+      # the password in the browser on first start. Also the way out if it is forgotten.
+      # SKETCHYARD_PASSWORD: "change-me-please"
+    # Optional: flash boards plugged into this server ("On the server computer").
+    # List the USB serial ports of your boards (ls /dev/serial/by-id/).
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+    #   - /dev/ttyACM0:/dev/ttyACM0
