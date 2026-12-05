@@ -193,4 +193,17 @@ test('Baustein lora: EU868-Teilband, Leistung, Schlüssel nur als Secret, kein N
   // Der Schlüssel landet nur im erzeugten Kopf, nie im Gerätefile
   assert.match(configHeader(lo({ key }), v), /#define SY_LORA_FREQ_HZ 869525000\b/);
   assert.throws(() => store.validateDevice(lo(5)), /Zuordnung/);
+  // Bibliothek ohne LoRa: klare Meldung statt eines fremden Build-Fehlers
+  await assert.rejects(blocks.blockDefines(lo({ key }, { version: '0.8.3' })), /Geräte-Bibliothek 0\.9\.0 oder neuer \(dieses Gerät: 0\.8\.3\)/);
+  await assert.rejects(blocks.blockDefines(lo({ key }, { time: true })), /time/);
+});
+
+test('EU868: 863–865 MHz 0,1 %, 865–868 MHz 1 %; Tabelle in sy/duty.h gleich wie im Server', () => {
+  assert.equal(blocks.eu868Band(864100000, 125000)?.dutyPermille, 1);
+  assert.equal(blocks.eu868Band(865100000, 125000)?.dutyPermille, 10);
+  assert.equal(blocks.eu868Band(864950000, 125000), null);  // Kanal über die Grenze bei 865 MHz
+  assert.equal(blocks.eu868Band(869525000, 125000)?.dutyPermille, 100);
+  const h = fs.readFileSync(path.join(blocks.BUNDLED_DIR, 'src', 'sy', 'duty.h'), 'utf8');
+  const rows = [...h.matchAll(/\{(\d{9}), (\d{9}), (\d+), (\d+), "/g)].map((m) => ({ lo: +m[1], hi: +m[2], dutyPermille: +m[3], maxDbm: +m[4] }));
+  assert.deepEqual(rows, blocks.EU868);
 });

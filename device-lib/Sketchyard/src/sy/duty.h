@@ -21,8 +21,10 @@ struct Eu868Band {
  * Bänder ohne Sendezeit-Grenze (LBT/AFA) unterstützt Sketchyard nicht: es gilt immer eine Grenze.
  */
 inline const Eu868Band* eu868Band(uint32_t freqHz, uint32_t bwHz) {
+  // gleiche Tabelle wie EU868 in server/src/blocks.ts (Test blocks.test.ts vergleicht beide)
   static const Eu868Band B[] = {
-      {863000000, 868000000, 10, 14, "863-868 MHz (1 %)"},
+      {863000000, 865000000, 1, 14, "863-865 MHz (0.1 %)"},
+      {865000000, 868000000, 10, 14, "865-868 MHz (1 %)"},
       {868000000, 868600000, 10, 14, "868.0-868.6 MHz (1 %)"},
       {868700000, 869200000, 1, 14, "868.7-869.2 MHz (0.1 %)"},
       {869400000, 869650000, 100, 27, "869.4-869.65 MHz (10 %)"},
@@ -34,6 +36,24 @@ inline const Eu868Band* eu868Band(uint32_t freqHz, uint32_t bwHz) {
     if (freqHz - half >= b.lo && freqHz + half <= b.hi) return &b;
   return nullptr;
 }
+
+/**
+ * Stand des Sendezeit-Wächters über einen Neustart (ESP32: RTC-Speicher ohne Initialisierung, überlebt
+ * Absturz, Watchdog und Neustart). Prüfsumme gegen Zufallsinhalt nach dem Einschalten.
+ */
+struct DutySnap {
+  static constexpr uint32_t MAGIC = 0x5944434Bu;  // "KCDY"
+  uint32_t magic;
+  uint32_t bins[61];
+  uint32_t cur;
+  uint32_t sum;
+  static uint32_t calc(const DutySnap& s) {
+    uint32_t h = 2166136261u ^ s.magic ^ (s.cur * 0x9E3779B9u);
+    for (uint32_t v : s.bins) h = (h ^ v) * 16777619u;
+    return h;
+  }
+  bool valid() const { return magic == MAGIC && cur < 61 && sum == calc(*this); }
+};
 
 /** Sendezeit-Wächter: gleitendes Fenster (61 Minuten-Fächer), je Minute die belegte Sendezeit. */
 class DutyCycle {
@@ -75,6 +95,26 @@ public:
     if (!budgetMs_) return 1000;
     uint32_t u = usedMs(nowMs);
     return (uint16_t)(u >= budgetMs_ ? 1000 : (uint64_t)u * 1000 / budgetMs_);
+  }
+
+  /** Stand sichern (nach jedem add). */
+  void save(DutySnap& s) const {
+    s.magic = DutySnap::MAGIC;
+    for (uint8_t i = 0; i < N; i++) s.bins[i] = min_[i];
+    s.cur = cur_;
+    s.sum = DutySnap::calc(s);
+  }
+  /**
+   * Stand nach einem Neustart übernehmen (false = ungültig, Wächter bleibt leer). Vorsichtig: die Zeit
+   * seit dem Sichern ist unbekannt und wird NICHT abgezogen – die aktuelle Minute beginnt jetzt neu.
+   */
+  bool load(const DutySnap& s, uint32_t nowMs) {
+    if (!s.valid()) return false;
+    for (uint8_t i = 0; i < N; i++) min_[i] = s.bins[i];
+    cur_ = (uint8_t)s.cur;
+    minStart_ = nowMs;
+    started_ = true;
+    return true;
   }
 
 private:

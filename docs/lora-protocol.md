@@ -10,27 +10,37 @@ EU868 only. Default = 869.525 MHz, BW 125 kHz, SF7, CR 4/6, sync word 0x12 (priv
 The whole channel (centre ± BW/2) must lie inside one sub-band of ERC/REC 70-03 annex 1; the device refuses to
 send otherwise. Duty-cycle guard: a sliding window of 61 one-minute slots; a packet is only sent if the airtime of
 the last hour plus this packet stays within the sub-band limit (869.4–869.65 MHz: 10 % = 360 s/h, 27 dBm ERP;
-other sub-bands 1 % or 0.1 %, 14 dBm). Gateway downlinks count against the gateway's own budget.
+other sub-bands 1 % or 0.1 % (863–865 MHz: 0.1 %), 14 dBm). Gateway downlinks count against the gateway's own budget.
 
 ## Frame
 
 ```
- 0      1        5         9                    9+n      9+n+8
-+------+--------+---------+--------------------+--------+
-| hdr  | dev id | counter | ciphertext (n)     | tag 8  |
-+------+--------+---------+--------------------+--------+
+ 0      1        5         9         13                   13+n     13+n+8
++------+--------+---------+---------+--------------------+--------+
+| hdr  | dev id | epoch   | counter | ciphertext (n)     | tag 8  |
++------+--------+---------+---------+--------------------+--------+
 hdr: bits 7–4 version (1), bit 0 direction (0 = device → gateway, 1 = gateway → device)
 dev id: FNV-1a 32 of the device name (SKETCHYARD_ID), little endian
-counter: per direction, little endian, strictly increasing
+epoch: random 32-bit number of the device (≠ 0), little endian; downlinks carry the device's epoch
+counter: per direction and epoch, little endian, strictly increasing
 ```
 
 - AES-128-CCM (RFC 3610), tag 8 bytes, key = 16 bytes per device (`!secret`, 32 hex digits).
-- Nonce (13 bytes) = dev id (4) ‖ counter (4) ‖ direction (1) ‖ "SYLR".
-- AAD = the 9 header bytes. A frame with a wrong tag is dropped (diagnostic counter "rejected").
-- Replay: the receiver accepts a counter only if it is greater than the last accepted one of that device and
-  direction. The device reserves its counter in steps of 64 in flash (one write per 64 packets); after a restart it
-  continues from the reservation, so a counter is never used twice.
-- Maximum frame 255 bytes → at most 238 bytes of plaintext.
+- Nonce (13 bytes) = dev id (4) ‖ epoch (4) ‖ counter (4) ‖ direction (1).
+- AAD = the 13 header bytes. A frame with a wrong tag is dropped (diagnostic counter "rejected").
+- Replay: the receiver accepts a counter only if it is greater than the last accepted one of that device,
+  epoch and direction. The device reserves its counter in steps of 64 in flash (one write per 64 packets); after a
+  restart it continues from the reservation, so a counter is never used twice.
+- Epoch: made once from the hardware random generator of the ESP32 (noise source on) mixed with the wideband noise
+  of the SX1262, stored in flash next to the counters (NVS `sy_lora`/`ep`). If the flash is erased, the counters
+  start at 1 again – with a new epoch, so no nonce repeats (the same key with a repeated nonce would break CCM).
+  The probability that two epochs of one device collide is 2⁻³² per erase.
+- Gateway (`UpGuard` in `lorawire.h`): keeps the current epoch with its last counter and the last 16 earlier
+  epochs of each device. Current epoch with a higher counter → accepted; a frame of an earlier epoch (recording from
+  before the erase) → dropped ("old epoch"); an unknown epoch → accepted as the device's new epoch and shown as
+  diagnosis "device restarted without its counter (flash erased)". The gateway must keep this state across its own
+  restarts. A downlink with another epoch than the device's is dropped as a replay.
+- Maximum frame 255 bytes → at most 234 bytes of plaintext.
 
 ## Plaintext: records
 
@@ -39,13 +49,13 @@ One frame carries one or more records, each `type (1) ‖ length (1) ‖ data (l
 | type | name | data | direction |
 |---|---|---|---|
 | 0x01 | PUB | flags (1: bit0 retain) ‖ topic ‖ 0x00 ‖ payload | both |
-| 0x02 | FRAG | msg id (1) ‖ index (1) ‖ count (1) ‖ part of the data of a PUB record (233 bytes, last part shorter) | both |
+| 0x02 | FRAG | msg id (1) ‖ index (1) ‖ count (1) ‖ part of the data of a PUB record (229 bytes, last part shorter) | both |
 | 0x03 | SUB | topic | device → gateway |
 | 0x04 | HELLO | library version ‖ 0x00 ‖ firmware version | device → gateway |
 | 0x05 | DIAG | rssi of last downlink (int8) ‖ snr ×4 (int8) ‖ airtime used ‰ of budget (uint16 LE) | device → gateway |
 
 A record whose data does not fit into one frame (e.g. the HA discovery of an entity) is sent as a FRAG sequence:
-one fragment per frame, never mixed with other records, at most 32 parts (7456 bytes). The receiver joins the parts
+one fragment per frame, never mixed with other records, at most 32 parts (7328 bytes). The receiver joins the parts
 of one msg id and handles the result like a PUB record; a sequence with a gap is dropped.
 
 Topics are shortened: a leading byte 0x01 stands for `sketchyard/<device>/`, 0x02 for the discovery prefix
@@ -70,6 +80,10 @@ hears the device and `offline` after 3 missed report intervals.
   rejected downlinks*, every 5 minutes. Last seen, RSSI, SNR and packet loss come from the gateway.
 - Without network the device counts as stable after 60 s without crash (safe-mode counter reset, OTA rollback
   confirmed). OTA over the network does not exist on a LoRa-only device – flash over USB.
+- Failed-start counter and safe mode also work without the `ota` block. In safe mode the radio is reset and put to
+  sleep: nothing is sent or received. It ends with power off/on or new firmware over USB.
+- The duty-cycle window survives restarts (RTC memory, checksum): a crash loop that sends HELLO/discovery on every
+  start stays within the airtime limit. The time between saving and the restart is not deducted (stricter).
 - First connect: the HA discovery of a typical device needs about 13 frames and 4–5 s airtime at SF7.
 
 ## Notes for the gateway (stage 4)

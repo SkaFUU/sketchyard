@@ -55,6 +55,9 @@ int main() {
   CHECK(!sy::eu868Band(869300000, 125000));                                                         // Lücke 869,2–869,4
   CHECK(sy::eu868Band(868100000, 125000)->dutyPermille == 10 && sy::eu868Band(868100000, 125000)->maxDbm == 14);
   CHECK(sy::eu868Band(869000000, 125000)->dutyPermille == 1);
+  CHECK(sy::eu868Band(864100000, 125000)->dutyPermille == 1);   // 863–865 MHz: 0,1 %
+  CHECK(sy::eu868Band(865100000, 125000)->dutyPermille == 10);  // 865–868 MHz: 1 %
+  CHECK(!sy::eu868Band(864950000, 125000));                     // Kanal über 865 MHz hinweg
   CHECK(!sy::eu868Band(915000000, 125000) && !sy::eu868Band(433000000, 125000) && !sy::eu868Band(0, 125000));
 
   // Dauersenden mit 10 %: jede Stunde ≤ 360 s, und der Wächter nutzt das Budget weitgehend
@@ -84,6 +87,45 @@ int main() {
     CHECK(!d.allowed(1000, t + w - 1));
     CHECK(d.allowed(1000, t + w));
     CHECK(d.waitMs(400000, t) == 0xFFFFFFFFUL);  // länger als das ganze Budget: nie
+  }
+  // Absturz-Schleife: alle 4 s Neustart (millis ab 0), Stand aus dem RTC-Speicher – auch über Neustarts
+  // in JEDER Stunde ≤ 10 %; ohne Sichern wäre es ein Vielfaches
+  for (bool keep : {true, false}) {
+    sy::DutySnap snap{};
+    std::vector<Tx> v;
+    uint64_t real = 0;
+    for (int boot = 0; boot < 2 * 900; boot++) {  // 2 Stunden
+      sy::DutyCycle d(100);
+      uint32_t t = 300;  // millis nach dem Start
+      if (keep && boot) CHECK(d.load(snap, t));
+      for (; t < 4000; t += 10)
+        if (d.allowed(370, t)) {  // HELLO + Discovery: so viel wie erlaubt
+          d.add(370, t);
+          d.save(snap);
+          v.push_back({real + t, 370});
+          t += 370;
+        }
+      real += 4000;
+    }
+    uint64_t w = worstHour(v);
+    if (keep)
+      CHECK(w <= 360000);
+    else
+      CHECK(w > 360000);  // Gegenprobe: der Test erkennt das Problem
+  }
+  // Stand mit Zufallsinhalt (nach dem Einschalten) oder verändert → nicht übernommen
+  {
+    sy::DutyCycle d(100);
+    d.add(1000, 0);
+    sy::DutySnap s;
+    d.save(s);
+    CHECK(s.valid());
+    sy::DutyCycle d2(100);
+    CHECK(d2.load(s, 50) && d2.usedMs(50) == 1000);
+    s.bins[3] ^= 1;
+    CHECK(!s.valid() && !sy::DutyCycle(100).load(s, 0));
+    sy::DutySnap z{};
+    CHECK(!z.valid());
   }
   // Grenze 0 (kein Band) → nie senden
   {

@@ -13,7 +13,10 @@ namespace sy {
 namespace lora {
 
 constexpr uint8_t VERSION = 1;
-constexpr size_t HDR = 9, TAG = 8, MAX_FRAME = 255, MAX_PLAIN = MAX_FRAME - HDR - TAG;  // 238
+// Kopf: Version/Richtung (1) ‖ Gerät (4) ‖ Epoche (4) ‖ Zähler (4). Die Epoche ist eine Zufallszahl des
+// Geräts (neu, wenn der Flash gelöscht wurde) – so wiederholt sich eine Nonce nie, auch wenn der Zähler
+// wieder bei 1 beginnt.
+constexpr size_t HDR = 13, TAG = 8, MAX_FRAME = 255, MAX_PLAIN = MAX_FRAME - HDR - TAG;  // 234
 enum Dir : uint8_t { Up = 0, Down = 1 };
 enum Rec : uint8_t { PUB = 1, FRAG = 2, SUB = 3, HELLO = 4, DIAG = 5 };
 constexpr uint8_t TOPIC_DEV = 0x01, TOPIC_DISC = 0x02;  // Kürzel am Topic-Anfang
@@ -30,41 +33,44 @@ inline void put32(uint8_t* p, uint32_t v) {
 }
 inline uint32_t get32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
 
-inline void nonce(uint8_t n[13], uint32_t dev, uint32_t ctr, uint8_t dir) {
+/** Nonce (13 Byte): Gerät ‖ Epoche ‖ Zähler ‖ Richtung – eindeutig je Schlüssel, solange (Epoche, Zähler) neu ist. */
+inline void nonce(uint8_t n[13], uint32_t dev, uint32_t epoch, uint32_t ctr, uint8_t dir) {
   put32(n, dev);
-  put32(n + 4, ctr);
-  n[8] = dir;
-  memcpy(n + 9, "SYLR", 4);
+  put32(n + 4, epoch);
+  put32(n + 8, ctr);
+  n[12] = dir;
 }
 
 /** Rahmen bauen: liefert die Länge (0 = Klartext zu lang). */
-inline size_t seal(const uint8_t key[16], uint32_t dev, uint32_t ctr, uint8_t dir, const uint8_t* plain, size_t len, uint8_t* frame) {
+inline size_t seal(const uint8_t key[16], uint32_t dev, uint32_t epoch, uint32_t ctr, uint8_t dir, const uint8_t* plain, size_t len, uint8_t* frame) {
   if (len > MAX_PLAIN) return 0;
   frame[0] = (uint8_t)((VERSION << 4) | (dir & 1));
   put32(frame + 1, dev);
-  put32(frame + 5, ctr);
+  put32(frame + 5, epoch);
+  put32(frame + 9, ctr);
   uint8_t n[13];
-  nonce(n, dev, ctr, dir);
+  nonce(n, dev, epoch, ctr, dir);
   Ccm(key, TAG).seal(n, frame, HDR, plain, len, frame + HDR);
   return HDR + len + TAG;
 }
 
 /** Kopf lesen ohne Schlüssel (Gateway: welcher Schlüssel?). false = kein Sketchyard-Rahmen v1. */
-inline bool peek(const uint8_t* frame, size_t len, uint32_t& dev, uint32_t& ctr, uint8_t& dir) {
+inline bool peek(const uint8_t* frame, size_t len, uint32_t& dev, uint32_t& epoch, uint32_t& ctr, uint8_t& dir) {
   if (len < HDR + TAG || len > MAX_FRAME || (frame[0] >> 4) != VERSION || (frame[0] & 0x0E)) return false;
   dir = frame[0] & 1;
   dev = get32(frame + 1);
-  ctr = get32(frame + 5);
+  epoch = get32(frame + 5);
+  ctr = get32(frame + 9);
   return true;
 }
 
 /** Rahmen prüfen und entschlüsseln: Länge des Klartexts oder -1 (falscher Schlüssel/verändert). */
 inline int open(const uint8_t key[16], const uint8_t* frame, size_t len, uint8_t* plain) {
-  uint32_t dev, ctr;
+  uint32_t dev, epoch, ctr;
   uint8_t dir;
-  if (!peek(frame, len, dev, ctr, dir)) return -1;
+  if (!peek(frame, len, dev, epoch, ctr, dir)) return -1;
   uint8_t n[13];
-  nonce(n, dev, ctr, dir);
+  nonce(n, dev, epoch, ctr, dir);
   size_t pl = len - HDR - TAG;
   return Ccm(key, TAG).open(n, frame, HDR, frame + HDR, pl, plain) ? (int)pl : -1;
 }
@@ -82,6 +88,56 @@ public:
 
 private:
   uint32_t last_ = 0;
+  bool seen_ = false;
+};
+
+/**
+ * Gateway: Uplinks eines Geräts prüfen (nach dem erfolgreichen open). Hält die aktuelle Epoche mit dem
+ * letzten Zähler und die letzten KNOWN früheren Epochen. Ergebnis:
+ *  OK         – aktuelle Epoche, Zähler steigt
+ *  NEW_EPOCH  – unbekannte Epoche: Gerät hat seinen Zählerstand verloren (Flash gelöscht) oder ist neu;
+ *               angenommen, alte Epoche wandert in die Liste (Diagnose „Gerät neu gestartet ohne Zählerstand“)
+ *  REPLAY     – aktuelle Epoche, Zähler nicht größer → verworfen
+ *  OLD_EPOCH  – frühere Epoche (Mitschnitt von vor dem Löschen) → verworfen
+ * Den Zustand muss das Gateway dauerhaft speichern (Stufe 4), sonst nimmt es nach seinem Neustart
+ * Mitschnitte als NEW_EPOCH an.
+ */
+class UpGuard {
+public:
+  static constexpr uint8_t KNOWN = 16;
+  enum Result : uint8_t { OK, NEW_EPOCH, REPLAY, OLD_EPOCH };
+
+  /** Nur prüfen (nichts ändern). */
+  Result check(uint32_t epoch, uint32_t ctr) const {
+    if (!seen_) return NEW_EPOCH;
+    if (epoch == epoch_) return ctr > last_ ? OK : REPLAY;
+    for (uint8_t i = 0; i < nOld_; i++)
+      if (old_[i] == epoch) return OLD_EPOCH;
+    return NEW_EPOCH;
+  }
+  /** Prüfen und bei OK/NEW_EPOCH übernehmen. */
+  Result accept(uint32_t epoch, uint32_t ctr) {
+    Result r = check(epoch, ctr);
+    if (r == NEW_EPOCH) {
+      if (seen_) {
+        if (nOld_ < KNOWN) nOld_++;
+        memmove(old_ + 1, old_, (size_t)(nOld_ - 1) * sizeof old_[0]);  // neueste vorn, älteste fällt hinaus
+        old_[0] = epoch_;
+      }
+      epoch_ = epoch, seen_ = true;
+    }
+    if (r == OK || r == NEW_EPOCH) last_ = ctr;
+    return r;
+  }
+  uint32_t epoch() const { return epoch_; }
+  uint32_t last() const { return last_; }
+  bool seen() const { return seen_; }
+  uint8_t knownOld() const { return nOld_; }
+
+private:
+  uint32_t epoch_ = 0, last_ = 0;
+  uint32_t old_[KNOWN] = {};
+  uint8_t nOld_ = 0;
   bool seen_ = false;
 };
 

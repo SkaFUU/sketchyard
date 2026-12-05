@@ -11,6 +11,8 @@
 #include <SPI.h>
 #include <RadioLib.h>
 #include <Preferences.h>
+#include <bootloader_random.h>
+#include <esp_random.h>
 #include "duty.h"
 #include "loracore.h"
 #include "version.h"
@@ -86,6 +88,7 @@ namespace sy {
 
 extern volatile bool loraIrq;  // sy_lora_isr.cpp
 void loraIsr();
+extern DutySnap loraDuty;  // sy_lora_isr.cpp, RTC-Speicher
 
 class LoraLink : public Print {
 public:
@@ -105,13 +108,11 @@ public:
 #else
     duty_.setLimit(band_->dutyPermille);
 #endif
+    // Sendezeit der letzten Stunde über den Neustart (RTC): eine Absturz-Schleife bleibt im Budget
+    duty_.load(loraDuty, millis());
     int8_t dbm = SY_LORA_DBM < band_->maxDbm ? SY_LORA_DBM : band_->maxDbm;
     if (dbm > 22) dbm = 22;  // SX1262
     dbm_ = dbm;
-    // Zähler: Reservierung aus dem Flash (nach Neustart dort weiter), letzter angenommener Downlink
-    prefs_.begin("sy_lora", false);
-    uint32_t up = prefs_.getULong("up", 1), down = prefs_.getULong("dn", 0);
-    core_.setCounters(up ? up : 1, down, &LoraLink::saveUp, &LoraLink::saveDown, this);
     spi_.begin(SY_LORA_SCK, SY_LORA_MISO, SY_LORA_MOSI, SY_LORA_NSS);
 #if SY_LORA_TCXO_MV == 0
     radio_.tcxoVoltage = RadioLibTCXOVoltage_t::VoltageNone;
@@ -149,10 +150,31 @@ public:
     }
     radio_.setDio1Action(&loraIsr);
     radio_.standby();
+    // Zähler: Epoche + Reservierung aus dem Flash (nach Neustart dort weiter), letzter angenommener Downlink.
+    // Fehlt die Epoche (neues Gerät, Flash gelöscht), gibt es eine neue zufällige – damit wiederholt sich
+    // keine Nonce, obwohl der Zähler wieder bei 1 beginnt (docs/lora-protocol.md).
+    prefs_.begin("sy_lora", false);
+    uint32_t ep = prefs_.getULong("ep", 0);
+    if (!ep) {
+      ep = makeEpoch();
+      prefs_.remove("dn");  // Downlink-Zähler gehörte zur alten Epoche
+      if (prefs_.putULong("ep", ep) != sizeof(uint32_t)) return "counter storage (NVS) not writable - sending off";
+      newEpoch_ = true;
+    }
+    uint32_t up = prefs_.getULong("up", 1), down = prefs_.getULong("dn", 0);
+    core_.setCounters(ep, up ? up : 1, down, &LoraLink::saveUp, &LoraLink::saveDown, this);
     ok_ = true;
     return nullptr;
   }
+  /** Safe-Mode: Funkchip schlafen legen, nichts senden und nichts empfangen (bis zum nächsten Start). */
+  void silence() {
+    if (ok_) radio_.sleep();
+    ok_ = false, up_ = false;
+  }
   bool radioOk() const { return ok_; }
+  /** Epoche wurde bei diesem Start neu angelegt (neues Gerät oder Flash gelöscht). */
+  bool epochIsNew() const { return newEpoch_; }
+  uint32_t epoch() const { return core_.epoch(); }
   int8_t powerDbm() const { return dbm_; }
   const Eu868Band* band() const { return band_; }
 
@@ -211,6 +233,7 @@ public:
         }
         loraIrq = false;
         duty_.add(air, now);  // vor dem Senden verbuchen (auch wenn es scheitert)
+        duty_.save(loraDuty);
         if (radio_.startTransmit(frame_, n) != RADIOLIB_ERR_NONE) {
           txErr_++;
           radio_.standby();
@@ -287,7 +310,7 @@ private:
   const Eu868Band* band_ = nullptr;
   Handler handler_ = nullptr;
   void* ctx_ = nullptr;
-  bool ok_ = false, up_ = false, waiting_ = false;
+  bool ok_ = false, up_ = false, waiting_ = false, newEpoch_ = false;
   int8_t dbm_ = 0, rssi_ = 0;
   float snr_ = 0;
   State st_ = Idle;
@@ -298,6 +321,16 @@ private:
   uint32_t airMs(size_t len) { return (uint32_t)((radio_.getTimeOnAir(len) + 999) / 1000); }
   static bool saveUp(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("up", v) == sizeof(uint32_t); }
   static bool saveDown(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("dn", v) == sizeof(uint32_t); }
+  /** Zufällige Epoche ≠ 0: Hardware-Zufall des ESP32 (Rauschquelle eingeschaltet, Funk ist aus) gemischt
+   *  mit dem Breitband-Rauschen des Funkchips. */
+  uint32_t makeEpoch() {
+    bootloader_random_enable();
+    uint32_t e = 0;
+    for (int i = 0; i < 4; i++) e ^= esp_random();
+    bootloader_random_disable();
+    for (int i = 0; i < 4; i++) e ^= (uint32_t)radio_.randomByte() << (8 * i);
+    return e ? e : 1;
+  }
   static bool hexKey(const char* s, uint8_t k[16]) {
     if (strlen(s) != 32) return false;
     for (int i = 0; i < 32; i++) {

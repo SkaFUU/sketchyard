@@ -20,7 +20,7 @@ namespace L = sy::lora;
 int main() {
   uint8_t key[16], other[16];
   for (int i = 0; i < 16; i++) key[i] = (uint8_t)(i * 13 + 1), other[i] = key[i] ^ 0x40;
-  const uint32_t dev = L::devId("tracker-a12");
+  const uint32_t dev = L::devId("tracker-a12"), EP = 0xA1B2C3D4u;
   CHECK(dev == L::devId("tracker-a12") && dev != L::devId("tracker-a13"));
 
   // Rahmen hin und zurück
@@ -28,11 +28,11 @@ int main() {
   L::Writer w(plain, sizeof plain);
   CHECK(w.pub("\x01ha/akku_v/s/state", "3.98", false));
   CHECK(w.rec(L::SUB, (const uint8_t*)"\x01ha/+/c/#", 9));
-  size_t fl = L::seal(key, dev, 7, L::Up, plain, w.len(), frame);
+  size_t fl = L::seal(key, dev, EP, 7, L::Up, plain, w.len(), frame);
   CHECK(fl == L::HDR + w.len() + L::TAG);
-  uint32_t d2, c2;
+  uint32_t d2, e2, c2;
   uint8_t dir;
-  CHECK(L::peek(frame, fl, d2, c2, dir) && d2 == dev && c2 == 7 && dir == L::Up);
+  CHECK(L::peek(frame, fl, d2, e2, c2, dir) && d2 == dev && e2 == EP && c2 == 7 && dir == L::Up);
   int pl = L::open(key, frame, fl, back);
   CHECK(pl == (int)w.len() && memcmp(back, plain, (size_t)pl) == 0);
   // Klartext steht nicht im Rahmen
@@ -53,15 +53,46 @@ int main() {
   // gleicher Inhalt, andere Richtung oder anderer Zähler → anderer Chiffretext (Nonce eindeutig)
   {
     uint8_t f2[L::MAX_FRAME], f3[L::MAX_FRAME];
-    L::seal(key, dev, 7, L::Down, plain, w.len(), f2);
-    L::seal(key, dev, 8, L::Up, plain, w.len(), f3);
+    L::seal(key, dev, EP, 7, L::Down, plain, w.len(), f2);
+    L::seal(key, dev, EP, 8, L::Up, plain, w.len(), f3);
     CHECK(memcmp(f2 + L::HDR, frame + L::HDR, w.len()) != 0 && memcmp(f3 + L::HDR, frame + L::HDR, w.len()) != 0);
+    // gleicher Zähler, andere Epoche (Flash gelöscht, Zähler wieder bei 7) → andere Nonce, anderer Chiffretext
+    uint8_t f5[L::MAX_FRAME];
+    L::seal(key, dev, EP + 1, 7, L::Up, plain, w.len(), f5);
+    CHECK(memcmp(f5 + L::HDR, frame + L::HDR, w.len()) != 0);
+    uint8_t n1[13], n2[13];
+    L::nonce(n1, dev, EP, 7, L::Up);
+    L::nonce(n2, dev, EP + 1, 7, L::Up);
+    CHECK(memcmp(n1, n2, 13) != 0);
+    // Epoche im Kopf umgeschrieben → Prüfsumme falsch
+    f5[5] ^= 1;
+    CHECK(L::open(key, f5, fl, back) < 0);
+  }
+
+  // Gateway: Epoche + Zähler (Gerät verliert seinen Zählerstand → neue Epoche, alte bleibt gesperrt)
+  {
+    L::UpGuard g;
+    CHECK(g.accept(100, 1) == L::UpGuard::NEW_EPOCH);  // erstes Paket
+    CHECK(g.accept(100, 2) == L::UpGuard::OK && g.accept(100, 2) == L::UpGuard::REPLAY && g.accept(100, 1) == L::UpGuard::REPLAY);
+    CHECK(g.accept(100, 50) == L::UpGuard::OK);
+    // Löschen: neue Epoche 200, Zähler wieder 1 → angenommen mit Diagnose
+    CHECK(g.check(200, 1) == L::UpGuard::NEW_EPOCH && g.epoch() == 100);  // check ändert nichts
+    CHECK(g.accept(200, 1) == L::UpGuard::NEW_EPOCH && g.epoch() == 200 && g.knownOld() == 1);
+    CHECK(g.accept(200, 2) == L::UpGuard::OK);
+    // Mitschnitt aus der alten Epoche (auch mit hohem Zähler) → verworfen, ändert nichts
+    CHECK(g.accept(100, 51) == L::UpGuard::OLD_EPOCH && g.accept(100, 9999) == L::UpGuard::OLD_EPOCH);
+    CHECK(g.epoch() == 200 && g.accept(200, 3) == L::UpGuard::OK);
+    // viele Löschungen: die letzten KNOWN Epochen bleiben gesperrt
+    for (uint32_t e = 300; e < 300 + L::UpGuard::KNOWN; e++) CHECK(g.accept(e, 1) == L::UpGuard::NEW_EPOCH);
+    CHECK(g.knownOld() == L::UpGuard::KNOWN);
+    CHECK(g.accept(300 + L::UpGuard::KNOWN - 2, 5) == L::UpGuard::OLD_EPOCH);
+    CHECK(g.accept(200, 5) == L::UpGuard::OLD_EPOCH);
   }
   // zu langer Klartext
   {
     uint8_t f4[L::MAX_FRAME];
-    CHECK(L::seal(key, dev, 1, L::Up, plain, L::MAX_PLAIN + 1, f4) == 0);
-    CHECK(L::seal(key, dev, 1, L::Up, plain, L::MAX_PLAIN, f4) == L::MAX_FRAME);
+    CHECK(L::seal(key, dev, EP, 1, L::Up, plain, L::MAX_PLAIN + 1, f4) == 0);
+    CHECK(L::seal(key, dev, EP, 1, L::Up, plain, L::MAX_PLAIN, f4) == L::MAX_FRAME);
   }
 
   // Replay: nur steigend, auch nach Neustart des Empfängers mit gespeichertem Stand

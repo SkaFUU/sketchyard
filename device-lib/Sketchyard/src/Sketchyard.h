@@ -148,7 +148,11 @@ public:
     Serial.begin(115200);  // eigenes Serial.begin danach mit anderer Rate ist erlaubt
     snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
     log(SyLevel::Info, "%s %s, Start: %s%s%s%s", SKETCHYARD_DEVICE, FW_VERSION, resetText_, lastMark_[0] ? " (last: " : "", lastMark_, lastMark_[0] ? ")" : "");
+#if SY_LORA
+    if (safe_) log(SyLevel::Error, "Safe mode: %lu failed starts – own code does not run, radio silent (USB flashing works)", (unsigned long)boots_ - 1);
+#else
     if (safe_) log(SyLevel::Error, "Safe mode: %lu failed starts – only network, status and OTA run", (unsigned long)boots_ - 1);
+#endif
 #if SY_KEEP && !defined(ESP32)
     // Zählerstände (Impuls mit „behalten“): ohne Dateisystem nur im RAM – nach Update/Stromausfall weg
     if (sy::keepFsState() == 0)
@@ -170,8 +174,13 @@ public:
 #if SY_LORA
     if (const char* e = mqtt_.begin(SKETCHYARD_ID, SY_HA_PREFIX))
       log(SyLevel::Error, "LoRa: %s", e);
-    else
+    else if (safe_)
+      log(SyLevel::Warn, "LoRa: safe mode - radio asleep, nothing is sent");
+    else {
       log(SyLevel::Info, "LoRa: %.3f MHz SF%d BW%lu kHz %d dBm, band %s", SY_LORA_FREQ_HZ / 1e6, SY_LORA_SF, (unsigned long)(SY_LORA_BW_HZ / 1000), mqtt_.powerDbm(), mqtt_.band()->name);
+      if (mqtt_.epochIsNew()) log(SyLevel::Warn, "LoRa: new key epoch (new device or flash erased) - the gateway shows it");
+    }
+    if (safe_) mqtt_.silence();  // Funkchip zurückgesetzt und schlafen gelegt (begin) – im Safe-Mode kein Senden
 #else
     mqtt_.setClient(tcp_);
 #endif
@@ -414,7 +423,8 @@ private:
     const bool reliable = false;
 #endif
     p.boots = sy::nextBoots(p.boots, p.flags, sy::resetCounts(r, reliable));
-    safe_ = (p.flags & sy::F_FORCE_SAFE) || (SY_OTA && sy::safeByBoots(p.boots, SY_SAFE_BOOTS));
+    // mit LoRa auch ohne ota: eine Absturz-Schleife endet sendefrei im Safe-Mode
+    safe_ = (p.flags & sy::F_FORCE_SAFE) || ((SY_OTA || SY_LORA) && sy::safeByBoots(p.boots, SY_SAFE_BOOTS));
     if (safe_ && !(p.flags & sy::F_FORCE_SAFE) && p.boots > SY_SAFE_BOOTS + 1) p.boots = SY_SAFE_BOOTS + 1;
     boots_ = p.boots;
     p.flags = sy::fwTag() | (safe_ && (p.flags & sy::F_FORCE_SAFE) ? sy::F_FORCE_SAFE : 0);
@@ -495,9 +505,11 @@ private:
 #endif
     }
 #if SY_LORA
-    mark("sy:lora");
-    mqttLoop();  // Funk statt Netz: senden/empfangen ohne Netzwerk
-    loraDiag();
+    if (!safe_) {  // Safe-Mode: Funk schweigt
+      mark("sy:lora");
+      mqttLoop();  // Funk statt Netz: senden/empfangen ohne Netzwerk
+      loraDiag();
+    }
 #endif
     // stabil = SY_STABLE_S ohne Absturz; mit Netzwerk erst, wenn das Netz steht (sonst kein Rücksprung
     // möglich), ohne Netzwerk-Baustein (z. B. nur LoRa) allein nach der Laufzeit

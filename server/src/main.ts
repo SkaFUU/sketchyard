@@ -21,7 +21,7 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks, loraDefines } from './blocks.js';
 import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
@@ -490,6 +490,8 @@ app.put<{
       next.lora = o;
     } else next.lora = cur.lora;
     if (next.network) throw new UserError(tr('Block lora replaces the block network – switch network off'));
+    // gleiche Prüfung wie beim Bauen: Band, Leistung, Schlüssel (Format), Bibliotheksversion
+    await loraDefines({ ...def, sketchyard: next });
   }
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();

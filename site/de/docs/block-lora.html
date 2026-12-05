@@ -35,22 +35,25 @@
 <main class="doc">
 <h1>Baustein lora</h1>
 <p>Funk statt WLAN: Das Gerät schickt seine Home-Assistant-Entitäten verschlüsselt per LoRa (SX1262) an ein Gateway, das sie an MQTT weitergibt. Dein Code bleibt derselbe wie bei einem WLAN-Gerät – <code>HaSensor</code>, <code>HaSwitch</code>, Pin-Tabelle mit <strong>HA</strong> funktionieren unverändert.</p>
-<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>LoRa</em>. Nur ESP32-Boards mit SX1262 (z. B. Heltec Wireless Tracker). Braucht den Baustein <em>ha</em>; ersetzt den Baustein <em>network</em> (beide zusammen gehen in dieser Version nicht). <em>status</em> und <em>logs</em> gehen nicht über Funk – zu viel Sendezeit.</p>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>LoRa</em> (ab Geräte-Bibliothek 0.9.0). Nur ESP32-Boards mit SX1262 (z. B. Heltec Wireless Tracker). Braucht den Baustein <em>ha</em>; ersetzt den Baustein <em>network</em> (beide zusammen gehen in dieser Version nicht). <em>status</em> und <em>logs</em> gehen nicht über Funk – zu viel Sendezeit.</p>
 <div class="callout"><p>Das Sketchyard-Gateway (Baustein <code>lora_gateway</code>) kommt mit der nächsten Version. Bis dahin sendet das Gerät, aber nichts gibt die Werte an Home Assistant weiter.</p></div>
 <h2 id="einstellungen">Einstellungen</h2>
 <div class="tablewrap"><table><tr><th>Einstellung</th><th>Bedeutung</th><th>Standard</th></tr><tr><td><code>key</code></td><td>Schlüssel des Geräts, 32 Hex-Ziffern (16 Byte), <strong>immer als <code>!secret</code></strong> – je Gerät ein eigener</td><td>–</td></tr><tr><td><code>frequency</code></td><td>Frequenz in MHz, muss ganz in einem EU868-Teilband liegen</td><td><code>869.525</code></td></tr><tr><td><code>bandwidth</code></td><td>Bandbreite in kHz: 62.5, 125, 250, 500</td><td><code>125</code></td></tr><tr><td><code>spreading_factor</code></td><td>7–12: höher = weiter, aber länger in der Luft</td><td><code>7</code></td></tr><tr><td><code>coding_rate</code></td><td><code>4/5</code> … <code>4/8</code></td><td><code>4/6</code></td></tr><tr><td><code>sync_word</code></td><td>ein Byte; Gateway und Geräte brauchen denselben</td><td><code>0x12</code></td></tr><tr><td><code>tcxo</code></td><td>Spannung des TCXO in Volt, <code>0</code> = Quarz ohne TCXO</td><td><code>1.8</code></td></tr><tr><td><code>power</code></td><td>Sendeleistung in dBm, höchstens was das Teilband erlaubt (869,4–869,65 MHz: 27 dBm, SX1262: 22)</td><td><code>22</code></td></tr><tr><td><code>pins</code></td><td><code>nss</code>, <code>sck</code>, <code>mosi</code>, <code>miso</code>, <code>rst</code>, <code>busy</code>, <code>dio1</code> – nur bei anderen Boards</td><td>Heltec Wireless Tracker</td></tr></table></div>
+<p>Die Grenze für <code>power</code> gilt für die <strong>abgestrahlte</strong> Leistung (ERP): Sendeleistung + Antennengewinn − Kabelverlust. Eine Antenne mit Gewinn (in dBd, also über einem Dipol) zählt mit – mit 3 dBd Gewinn im 14-dBm-Teilband also höchstens <code>power: 11</code>. Die App prüft nur die Sendeleistung, die Antenne kennt sie nicht.</p>
 <pre><code class="lang-yaml">sketchyard:
   version: 0.9.0
   lora:
     key: !secret lora_key_tracker
   ota: true
   ha: true</code></pre>
-<p>Einen Schlüssel erzeugst du unter <strong>Einstellungen → Secrets</strong> (z. B. <code>lora_key_tracker</code>, 32 Zeichen aus 0–9 und a–f). Das Gateway bekommt denselben Schlüssel. Nie in die Gerätedatei schreiben – die App lehnt Klartext ab.</p>
+<p>Einen Schlüssel erzeugst du unter <strong>Einstellungen → Secrets</strong> (z. B. <code>lora_key_tracker</code>, 32 Zeichen aus 0–9 und a–f). Das Gateway bekommt denselben Schlüssel. Nie in die Gerätedatei schreiben – die App lehnt Klartext ab. Der Schlüssel steht in der Firmware wie das WLAN-Passwort: Wer das Gerät in der Hand hat und den Flash ausliest, kann ihn lesen.</p>
 <h2 id="sendezeit-duty-cycle">Sendezeit (Duty Cycle)</h2>
-<p>In EU868 darf ein Gerät je Teilband nur einen Teil der Zeit senden – im Standard-Teilband 869,4–869,65 MHz <strong>10 %</strong> (6 Minuten pro Stunde). Sketchyard rechnet die Sendezeit jedes Pakets aus und sendet nicht, wenn das Budget der letzten Stunde aufgebraucht ist; die Werte warten dann in der Warteschlange (neue Werte derselben Entität ersetzen die alten). Außerhalb eines EU868-Teilbands baut die App gar nicht erst.</p>
+<p>In EU868 darf ein Gerät je Teilband nur einen Teil der Zeit senden – im Standard-Teilband 869,4–869,65 MHz <strong>10 %</strong> (6 Minuten pro Stunde), in den anderen 1 % oder 0,1 % (863–865 MHz: 0,1 %). Sketchyard rechnet die Sendezeit jedes Pakets aus und sendet nicht, wenn das Budget der letzten Stunde aufgebraucht ist; die Werte warten dann in der Warteschlange (neue Werte derselben Entität ersetzen die alten). Außerhalb eines EU868-Teilbands baut die App gar nicht erst. Die verbrauchte Sendezeit übersteht Neustarts – auch ein Gerät, das immer wieder abstürzt und neu startet, bleibt im Budget.</p>
 <p>Mehrere Werte, die innerhalb von 2 s anfallen, gehen in einem Paket. Nach jedem Paket hört das Gerät 1,5 s auf Befehle vom Gateway (Schalter, Zahlen aus HA).</p>
 <h2 id="sicherheit">Sicherheit</h2>
-<p>Jedes Paket ist mit AES-CCM verschlüsselt und signiert und trägt einen Zähler. Das Gateway verwirft Pakete mit falschem Schlüssel oder altem Zähler (Wiederholung), das Gerät genauso Befehle. Der Zähler übersteht Neustarts (im Flash, nur alle 64 Pakete geschrieben).</p>
+<p>Jedes Paket ist mit AES-CCM verschlüsselt und signiert und trägt einen Zähler. Das Gateway verwirft Pakete mit falschem Schlüssel oder altem Zähler (Wiederholung), das Gerät genauso Befehle. Der Zähler übersteht Neustarts (im Flash, nur alle 64 Pakete geschrieben). Wird der Flash gelöscht, beginnt der Zähler neu – mit einer neuen Zufallszahl (Epoche), damit sich nichts wiederholt, was die Verschlüsselung schwächen würde. Das Gateway nimmt das Gerät dann wieder an, zeigt den Neubeginn als Diagnose und verwirft alte Mitschnitte.</p>
+<h2 id="fehlstarts-und-safe-mode">Fehlstarts und Safe-Mode</h2>
+<p>Ohne Netzwerk gibt es kein OTA-Fenster und kein Flashen übers Netz (nur USB). Watchdog, Fehlstart-Zähler und Safe-Mode laufen trotzdem – auch ohne den Baustein <em>ota</em>. Nach 3 Fehlstarts hintereinander startet das Gerät im <strong>Safe-Mode</strong>: Dein Code läuft nicht und der Funk <strong>schweigt</strong> (der Chip schläft, nichts wird gesendet). Der Safe-Mode endet mit Strom aus/ein oder neuer Firmware über USB. 60 s ohne Absturz setzen den Zähler zurück.</p>
 <h2 id="in-home-assistant">In Home Assistant</h2>
 <p>Dieselben Entitäten wie über WLAN, dazu als Diagnose:</p>
 <div class="tablewrap"><table><tr><th>Entität</th><th>Bedeutung</th></tr><tr><td><em>LoRa Sendezeit verbraucht</em></td><td>verbrauchte Sendezeit der letzten Stunde in % des Budgets – bei 100 % wartet das Gerät</td></tr><tr><td><em>LoRa verworfene Befehle</em></td><td>verworfene Befehle (falscher Schlüssel, Wiederholung)</td></tr></table></div>
@@ -67,13 +70,13 @@ uint32_t last = 0;
 
 void setup() {
   node.begin();
-  speed.setName("Speed");
+  speed.setName("Geschwindigkeit");
   speed.setUnitOfMeasurement("km/h");
 }
 
 void loop() {
-  node.loop();  // also sends the position (pin table, HA checkbox)
-  if (millis() - last &gt; 60000 &amp;&amp; io.GPS.valid()) {  // once a minute is enough – airtime
+  node.loop();  // sendet auch die Position (Pin-Tabelle, Häkchen HA)
+  if (millis() - last &gt; 60000 &amp;&amp; io.GPS.valid()) {  // einmal pro Minute genügt – Sendezeit
     last = millis();
     speed.setValue(io.GPS.speedKmh());
   }

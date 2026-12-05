@@ -34,15 +34,19 @@ public:
   uint32_t id() const { return id_; }
 
   /**
-   * Zähler laden: upStored = gespeicherte Reservierung (nächster freier Zähler nach einem Neustart),
-   * downLast = zuletzt angenommener Downlink-Zähler (0 = keiner).
+   * Zähler laden: epoch = Epoche des Geräts (Zufall, mit den Zählern im Flash; neu, wenn der Flash
+   * gelöscht wurde), upStored = gespeicherte Reservierung (nächster freier Zähler nach einem Neustart),
+   * downLast = zuletzt angenommener Downlink-Zähler dieser Epoche (0 = keiner).
    */
-  void setCounters(uint32_t upStored, uint32_t downLast, SaveFn saveUp, SaveFn saveDown, void* ctx) {
+  void setCounters(uint32_t epoch, uint32_t upStored, uint32_t downLast, SaveFn saveUp, SaveFn saveDown, void* ctx) {
+    epoch_ = epoch;
     up_ = upStored, upReserved_ = upStored;  // erste Sendung reserviert neu
+    replay_ = Replay();
     if (downLast) replay_.set(downLast);
     saveUp_ = saveUp, saveDown_ = saveDown, ctx_ = ctx;
   }
   uint32_t upCounter() const { return up_; }
+  uint32_t epoch() const { return epoch_; }
 
   // ---------- Warteschlange ----------
 
@@ -171,7 +175,7 @@ public:
       if (!saveUp_ || !saveUp_(r, ctx_)) return 0;
       upReserved_ = r;
     }
-    size_t l = lora::seal(key_, id_, up_++, Up, plain_, staged_, frame);
+    size_t l = lora::seal(key_, id_, epoch_, up_++, Up, plain_, staged_, frame);
     staged_ = 0;
     sent_++;
     return l;
@@ -186,17 +190,20 @@ public:
   // ---------- Empfangen ----------
 
   enum RxResult : int8_t { RX_OK = 0, RX_FOREIGN = -1, RX_BAD = -2, RX_REPLAY = -3 };
-  /** Downlink prüfen und Nachrichten an fn geben. Fremde Rahmen (anderes Gerät, Uplink) still ignorieren. */
+  /**
+   * Downlink prüfen und Nachrichten an fn geben. Fremde Rahmen (anderes Gerät, Uplink) still ignorieren.
+   * Downlinks tragen die Epoche des Geräts; eine andere Epoche (Mitschnitt von vor dem Löschen) = Replay.
+   */
   RxResult receive(const uint8_t* frame, size_t len, MsgFn fn, void* ctx) {
-    uint32_t dev, ctr;
+    uint32_t dev, epoch, ctr;
     uint8_t dir;
-    if (!peek(frame, len, dev, ctr, dir) || dev != id_ || dir != Down) return RX_FOREIGN;
+    if (!peek(frame, len, dev, epoch, ctr, dir) || dev != id_ || dir != Down) return RX_FOREIGN;
     int pl = open(key_, frame, len, rx_);
     if (pl < 0) {
       rejected_++;
       return RX_BAD;
     }
-    if (!replay_.accept(ctr)) {
+    if (epoch != epoch_ || !replay_.accept(ctr)) {
       rejected_++;
       return RX_REPLAY;
     }
@@ -229,7 +236,7 @@ private:
   uint32_t firstAt_ = 0, drops_ = 0, sent_ = 0, rejected_ = 0;
   uint8_t plain_[MAX_PLAIN];
   uint8_t rx_[MAX_PLAIN];
-  uint32_t up_ = 0, upReserved_ = 0;
+  uint32_t epoch_ = 0, up_ = 0, upReserved_ = 0;
   Replay replay_;
   SaveFn saveUp_ = nullptr, saveDown_ = nullptr;
   void* ctx_ = nullptr;

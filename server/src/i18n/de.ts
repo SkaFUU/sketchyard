@@ -514,6 +514,8 @@ const de: Record<string, string> = {
   "Block lora: choose the key (secret with 32 hex digits, one per device)": "Baustein lora: Schlüssel wählen (Secret mit 32 Hex-Ziffern, je Gerät ein eigener)",
   "Block lora: {k} must be a number": "Baustein lora: {k} muss eine Zahl sein",
   "Block lora replaces the block network – switch network off": "Baustein lora ersetzt den Baustein network – Netzwerk ausschalten",
+  "needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks": "braucht die Geräte-Bibliothek {v} oder neuer (dieses Gerät: {cur}) – im Reiter Bausteine aktualisieren",
+  "the block time needs the block network – switch time off": "der Baustein time braucht den Baustein network – Zeit ausschalten",
   "the key must have exactly 32 hex digits (16 bytes), one key per device": "der Schlüssel muss genau 32 Hex-Zeichen haben (16 Byte), ein eigener je Gerät",
   "bandwidth in kHz: {list}": "bandwidth in kHz: {list}",
   "{f} MHz with {bw} kHz is not completely inside an EU868 sub-band (e.g. 869.525 MHz with 125 kHz) – the device does not send outside the EU868 rules": "{f} MHz mit {bw} kHz liegt nicht ganz in einem EU868-Teilband (z. B. 869,525 MHz mit 125 kHz) – das Gerät sendet nicht außerhalb der EU868-Regeln",

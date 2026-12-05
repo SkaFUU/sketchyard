@@ -34,7 +34,7 @@
     logs?: boolean | { level?: string };
     ha?: boolean | { device_id?: string; prefix?: string };
     time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
-    lora?: { key?: string; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
+    lora?: { key?: string | { name?: string }; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
   }
 </script>
 
@@ -278,7 +278,7 @@
       const s = (v: unknown) => (v === undefined || v === null ? '' : String(v));
       Object.assign(f, {
         lora: !!b.lora,
-        loraKey: s(lo.key),
+        loraKey: lo.key && typeof lo.key === 'object' ? (lo.key.name ?? '') : s(lo.key),  // Secret kommt als { name }
         loraFreq: s(lo.frequency),
         loraBw: s(lo.bandwidth),
         loraSf: s(lo.spreading_factor),
@@ -690,11 +690,11 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             <label class="switch"><input type="checkbox" bind:checked={bf.ota} /><span><strong>{t('OTA + safe mode')}</strong> – {t('flashing over the network with the password from the definition')}</span></label>
             {#if bf.ota}
               <div class="three">
-                <label class="field">{t('Window (s)')}<input type="number" min="0" bind:value={bf.window} /></label>
+                {#if !bf.lora}<label class="field">{t('Window (s)')}<input type="number" min="0" bind:value={bf.window} /></label>{/if}
                 <label class="field" title={t('Watchdog time in seconds')}>Watchdog s<input type="number" min="2" max="8" bind:value={bf.wdt} /></label>
                 <label class="field">{t('Failed starts')}<input type="number" min="1" bind:value={bf.boots} /></label>
               </div>
-              <p class="muted small">{t('After start, {s} s network + OTA only – so flashing works even if your own code hangs. After {n} failed starts in a row: safe mode (own code does not run, OTA and status do). 60 s stable resets the counter.', { s: bf.window, n: bf.boots })}{dev.fqbn?.startsWith('esp32') ? ' ' + t('ESP32: if new firmware crashes before that, the previous one starts.') : ''}</p>
+              {#if bf.lora}<p class="muted small">{t('With LoRa there is no OTA window and no flashing over the network (only USB). After {n} failed starts in a row: safe mode – own code does not run and the radio stays silent; it ends with power off/on or new firmware via USB. 60 s stable resets the counter. Safe mode works even with this block off.', { n: bf.boots })}</p>{:else}<p class="muted small">{t('After start, {s} s network + OTA only – so flashing works even if your own code hangs. After {n} failed starts in a row: safe mode (own code does not run, OTA and status do). 60 s stable resets the counter.', { s: bf.window, n: bf.boots })}{dev.fqbn?.startsWith('esp32') ? ' ' + t('ESP32: if new firmware crashes before that, the previous one starts.') : ''}</p>{/if}
             {/if}
           </section>
 

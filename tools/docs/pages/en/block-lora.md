@@ -2,7 +2,7 @@
 
 Radio instead of WiFi: the device sends its Home Assistant entities encrypted over LoRa (SX1262) to a gateway, which passes them on to MQTT. Your code stays the same as on a WiFi device – `HaSensor`, `HaSwitch` and the pin table with **HA** work unchanged.
 
-Device panel → tab **Blocks** → *LoRa*. ESP32 boards with SX1262 only (e.g. Heltec Wireless Tracker). Needs the block *ha*; replaces the block *network* (both together are not possible in this version). *status* and *logs* do not go over the radio – too much airtime.
+Device panel → tab **Blocks** → *LoRa* (device library 0.9.0 or newer). ESP32 boards with SX1262 only (e.g. Heltec Wireless Tracker). Needs the block *ha*; replaces the block *network* (both together are not possible in this version). *status* and *logs* do not go over the radio – too much airtime.
 
 <div class="callout"><p>The Sketchyard gateway (block <code>lora_gateway</code>) comes with the next version. Until then the device sends, but nothing passes the values on to Home Assistant.</p></div>
 
@@ -20,6 +20,8 @@ Device panel → tab **Blocks** → *LoRa*. ESP32 boards with SX1262 only (e.g. 
 | `power` | transmit power in dBm, at most what the sub-band allows (869.4–869.65 MHz: 27 dBm, SX1262: 22) | `22` |
 | `pins` | `nss`, `sck`, `mosi`, `miso`, `rst`, `busy`, `dio1` – only for other boards | Heltec Wireless Tracker |
 
+The limit for `power` applies to the **radiated** power (ERP): transmit power + antenna gain − cable loss. An antenna with gain (in dBd, i.e. over a dipole) counts – with 3 dBd gain in the 14 dBm sub-band at most `power: 11`. The app only checks the transmit power; it does not know the antenna.
+
 ```yaml
 sketchyard:
   version: 0.9.0
@@ -29,17 +31,21 @@ sketchyard:
   ha: true
 ```
 
-Create a key under **Settings → Secrets** (e.g. `lora_key_tracker`, 32 characters of 0–9 and a–f). The gateway gets the same key. Never write it into the device file – the app refuses plain text.
+Create a key under **Settings → Secrets** (e.g. `lora_key_tracker`, 32 characters of 0–9 and a–f). The gateway gets the same key. Never write it into the device file – the app refuses plain text. The key is stored in the firmware like the WiFi password: whoever holds the device and reads out the flash can read it.
 
 ## Airtime (duty cycle)
 
-In EU868 a device may only send part of the time per sub-band – in the default sub-band 869.4–869.65 MHz **10 %** (6 minutes per hour). Sketchyard calculates the airtime of every packet and does not send when the budget of the last hour is used up; the values then wait in the queue (new values of the same entity replace older ones). Outside an EU868 sub-band the app does not even build.
+In EU868 a device may only send part of the time per sub-band – in the default sub-band 869.4–869.65 MHz **10 %** (6 minutes per hour), in the others 1 % or 0.1 % (863–865 MHz: 0.1 %). Sketchyard calculates the airtime of every packet and does not send when the budget of the last hour is used up; the values then wait in the queue (new values of the same entity replace older ones). Outside an EU868 sub-band the app does not even build. The used airtime survives restarts – even a device that keeps crashing and restarting stays within the budget.
 
 Values that come up within 2 s go in one packet. After each packet the device listens 1.5 s for commands from the gateway (switches, numbers from HA).
 
 ## Security
 
-Every packet is encrypted and signed with AES-CCM and carries a counter. The gateway drops packets with a wrong key or an old counter (replay), and the device does the same with commands. The counter survives restarts (in flash, written only every 64 packets).
+Every packet is encrypted and signed with AES-CCM and carries a counter. The gateway drops packets with a wrong key or an old counter (replay), and the device does the same with commands. The counter survives restarts (in flash, written only every 64 packets). If the flash is erased, the counter starts again – with a new random number (epoch), so nothing repeats that would weaken the encryption. The gateway then accepts the device again, shows the restart as a diagnosis and drops old recordings.
+
+## Failed starts and safe mode
+
+Without network there is no OTA window and no flashing over the network (USB only). Watchdog, failed-start counter and safe mode still run – even without the block *ota*. After 3 failed starts in a row the device starts in **safe mode**: your code does not run and the radio **stays silent** (the chip sleeps, nothing is sent). Safe mode ends with power off/on or new firmware over USB. 60 s without a crash reset the counter.
 
 ## In Home Assistant
 
