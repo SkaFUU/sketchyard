@@ -1100,6 +1100,7 @@ const de: Record<string, string> = {
   "busy": "beschäftigt",
   "offline – will be skipped": "offline – wird übersprungen",
   "First one device, then the rest": "Erst ein Gerät, dann der Rest",
+  "First device": "Erstes Gerät",
   "the first device must come back after the flash (without safe mode) before the others are flashed": "das erste Gerät muss sich nach dem Flashen zurückmelden (ohne Safe-Mode), bevor die anderen geflasht werden",
   "{n} selected": "{n} gewählt",
   "Build and update": "Bauen und aktualisieren",

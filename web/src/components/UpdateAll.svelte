@@ -35,14 +35,17 @@
   // laufendes Sammel-Update (vom Server); fertig, sobald die Aufgabe live als beendet gemeldet wird
   const running = $derived(runningId && !live.jobs.some((j) => j.id === runningId && (j.state === 'done' || j.state === 'failed')) ? runningId : undefined);
   const chosen = $derived((list ?? []).filter((d) => pick[d.name] && !d.busy).map((d) => d.name));
+  // Erstgerät wählbar; Vorgabe: das erste der Liste (auch wenn das gewählte abgewählt wird)
+  let firstSel = $state('');
+  const first = $derived(chosen.includes(firstSel) ? firstSel : chosen[0]);
 
   async function start() {
     const n = chosen.length;
     const msg = firstAlone
-      ? t('{n} devices are built first. Only if all builds succeed, {first} is flashed and must come back; then the others follow one by one.', { n, first: chosen[0] })
+      ? t('{n} devices are built first. Only if all builds succeed, {first} is flashed and must come back; then the others follow one by one.', { n, first })
       : t('{n} devices are built first. Only if all builds succeed, they are flashed one by one.', { n });
     if (!(await confirmBox(t('Update all'), msg, t('Start')))) return;
-    const r = await tryDo(() => post<{ job: string }>('api/update-all', { devices: chosen, firstAlone }));
+    const r = await tryDo(() => post<{ job: string }>('api/update-all', { devices: chosen, firstAlone, first: firstAlone ? first : undefined }));
     if (r) go(`/jobs/${r.job}`);
   }
   async function cancel() {
@@ -78,7 +81,18 @@
         </label>
       {/each}
     </div>
-    <label class="small"><input type="checkbox" bind:checked={firstAlone} /> {t('First one device, then the rest')} <span class="muted">– {t('the first device must come back after the flash (without safe mode) before the others are flashed')}</span></label>
+    <label class="small opt">
+      <input type="checkbox" bind:checked={firstAlone} />
+      <span>{t('First one device, then the rest')} <span class="muted">– {t('the first device must come back after the flash (without safe mode) before the others are flashed')}</span></span>
+    </label>
+    {#if firstAlone && chosen.length > 1}
+      <label class="small first">
+        <span>{t('First device')}</span>
+        <select bind:value={() => first, (v) => (firstSel = v)}>
+          {#each chosen as n (n)}<option value={n}>{n}</option>{/each}
+        </select>
+      </label>
+    {/if}
     <div class="row">
       <span class="grow muted small">{t('{n} selected', { n: chosen.length })}</span>
       <button disabled={!chosen.length} onclick={start}>{t('Build and update')}</button>
@@ -101,9 +115,30 @@
   .item {
     display: flex;
     gap: 8px;
+    flex-wrap: wrap;
     align-items: center;
     padding: 4px 0;
     border-bottom: 1px solid var(--divider);
+  }
+  /* Checkbox links, Text bricht sauber daneben um (auch bei 390 px) */
+  .opt {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+    align-items: start;
+  }
+  .opt input {
+    margin: 2px 0 0;
+  }
+  .first {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .first select {
+    min-width: 0;
+    max-width: 100%;
   }
   .item.dim {
     opacity: 0.6;

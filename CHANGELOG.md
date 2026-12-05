@@ -16,7 +16,13 @@
   parallel, also not between single flashes). *First one device, then the rest* is on by default:
   the first device must report back without safe mode before the others follow. Offline devices are
   skipped, a run can be cancelled. Protected devices, USB-only boards, HTTP-OTA boards (Mega & Co.)
-  and LoRa devices/gateways are never listed
+  and LoRa devices/gateways are never listed. The first device can be chosen. While a run is active,
+  its devices cannot be flashed one by one (“cancel first”); single flashes of other devices wait
+  until the run has ended. Cancelling during the check of the first device leaves it as “flashed
+  (check cancelled)”
+- The app's own MQTT status: if “offline” arrives while connected (e.g. a copy of the data folder
+  with the same instance ID), the app sends “online” again and warns in the log. A copied data
+  folder now gets a new instance ID on start
 - **Project package:** Projects → *Project package* exports a project with its devices, a lock file
   (core, board, libraries per device), the own libraries the devices need and – optionally – finished
   firmware. Never included: secret values, Wi-Fi data, LoRa keys – plain-text access data in a device

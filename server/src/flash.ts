@@ -55,6 +55,26 @@ export interface FlashAuth {
   source: FlashSource;
   /** eingetippter Gerätename (Bestätigung für geschützte Geräte) */
   confirm?: string;
+  /** nur intern: Flash aus dem laufenden Sammel-Update selbst (nie aus Anfragen übernehmen) */
+  bulk?: boolean;
+}
+
+/** M7: Geräte des laufenden Sammel-Updates. Undefined = kein Sammel-Update aktiv. */
+let bulkDevices: Set<string> | undefined;
+export function setBulkDevices(names?: string[]) {
+  bulkDevices = names ? new Set(names) : undefined;
+}
+
+/**
+ * Einzel-Flash während eines Sammel-Updates: Geräte aus dem Sammel-Update sind gesperrt, andere
+ * warten, bis das Sammel-Update ganz fertig ist (jobs `after`) – nie mitten in die Erstgerät-Prüfung.
+ */
+function bulkAfter(device: string, auth: FlashAuth): Promise<unknown> | undefined {
+  if (auth.bulk) return undefined;
+  const bulk = jobs.jobs.find((j) => j.kind === 'update-all' && (j.state === 'queued' || j.state === 'running'));
+  if (!bulk) return undefined;
+  if (bulkDevices?.has(device)) throw new UserError(tr('“{name}” is in the running “Update all” – cancel it first', { name: device }));
+  return jobs.wait(bulk);
 }
 
 export function checkProtection(def: DeviceDef, auth: FlashAuth) {
@@ -130,7 +150,7 @@ export async function listSerialPorts(): Promise<SerialPort[]> {
  * Firmware. Gilt für alle Boards gleich (esptool, avrdude, picotool … kommen aus dem Core).
  */
 export function startUsbFlash(device: string, port: string, fwId: string | undefined, auth: FlashAuth): Job {
-  return jobs.start('flash', tr('USB flash {device}', { device }), { device, lock: ['cli', `flash:${device}`] }, async (ctx) => {
+  return jobs.start('flash', tr('USB flash {device}', { device }), { device, lock: ['cli', `flash:${device}`], after: bulkAfter(device, auth) }, async (ctx) => {
     if (!/^[\w./:\\-]+$/.test(port)) throw new UserError(tr('Invalid port'));
     const def = await loadDevice(device);
     checkProtection(def, auth);
@@ -171,7 +191,7 @@ export async function assertFlashAllowed(device: string, auth: FlashAuth) {
 
 export function startFlash(device: string, fwId: string | undefined, auth: FlashAuth): Job {
   // „ota“: OTA-Übertragungen nie parallel (M7), auch nicht zwischen verschiedenen Geräten
-  return jobs.start('flash', `Flash ${device}`, { device, lock: [`flash:${device}`, 'ota'] }, async (ctx) => {
+  return jobs.start('flash', `Flash ${device}`, { device, lock: [`flash:${device}`, 'ota'], after: bulkAfter(device, auth) }, async (ctx) => {
     const def = await resolveSecrets(await loadDevice(device));
     checkProtection(def, auth);
     const ota = def.ota ?? {};

@@ -69,7 +69,7 @@ class JobManager extends EventEmitter {
    * Startet eine Aufgabe. `lock`: Schlüssel, die nacheinander laufen müssen (z. B. „cli“: arduino-cli
    * nie zweimal gleichzeitig auf demselben Datenordner).
    */
-  start(kind: string, title: string, opts: { device?: string; lock?: string[]; dedupe?: boolean }, fn: (ctx: Ctx) => Promise<unknown>): Job {
+  start(kind: string, title: string, opts: { device?: string; lock?: string[]; dedupe?: boolean; after?: Promise<unknown> }, fn: (ctx: Ctx) => Promise<unknown>): Job {
     if (opts.dedupe) {
       const cur = this.findActive(kind, title);
       if (cur) return cur;
@@ -95,27 +95,33 @@ class JobManager extends EventEmitter {
       },
     };
     const locks = opts.lock ?? [];
-    const prev = Promise.all(locks.map((k) => this.locks.get(k)?.catch(() => undefined)));
-    const p = prev.then(async () => {
-      job.state = 'running';
-      job.startedAt = Date.now();
-      this.emitUpdate(job);
-      try {
-        const r = await fn(ctx);
-        // Ergebnis (z. B. Compiler-Meldungen) ebenfalls ohne Secrets
-        job.result = r === undefined ? r : JSON.parse(redactor(JSON.stringify(r)));
-        job.state = 'done';
-      } catch (e) {
-        job.state = 'failed';
-        job.error = redactor((e as Error).message);
-        ctx.log(tr('ERROR: {msg}', { msg: job.error }));
-      } finally {
-        job.endedAt = Date.now();
-        job.progress = undefined;
+    // `after`: erst danach einreihen – die Locks werden erst dann belegt, sonst blockiert die wartende
+    // Aufgabe (z. B. Einzel-Flash hinter dem Sammel-Update) dessen eigene Schritte (Verklemmung)
+    const enqueue = () => {
+      const prev = Promise.all(locks.map((k) => this.locks.get(k)?.catch(() => undefined)));
+      const p = prev.then(async () => {
+        job.state = 'running';
+        job.startedAt = Date.now();
         this.emitUpdate(job);
-      }
-    });
-    for (const k of locks) this.locks.set(k, p);
+        try {
+          const r = await fn(ctx);
+          // Ergebnis (z. B. Compiler-Meldungen) ebenfalls ohne Secrets
+          job.result = r === undefined ? r : JSON.parse(redactor(JSON.stringify(r)));
+          job.state = 'done';
+        } catch (e) {
+          job.state = 'failed';
+          job.error = redactor((e as Error).message);
+          ctx.log(tr('ERROR: {msg}', { msg: job.error }));
+        } finally {
+          job.endedAt = Date.now();
+          job.progress = undefined;
+          this.emitUpdate(job);
+        }
+      });
+      for (const k of locks) this.locks.set(k, p);
+    };
+    if (opts.after) void opts.after.catch(() => undefined).then(enqueue);
+    else enqueue();
     this.emitUpdate(job);
     return job;
   }

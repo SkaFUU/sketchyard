@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from 'node:crypto';
 import mqtt, { type MqttClient } from 'mqtt';
-import { APP_VERSION } from './config.js';
+import { APP_VERSION, DATA } from './config.js';
 import { listFirmware, startBuild } from './build.js';
 import { haDeviceId, objectId } from './blocks.js';
 import { addLog, devEvents, runningVersion, runtime, setAvail, setReport, type DevReport } from './devstate.js';
@@ -65,9 +65,13 @@ async function connection(): Promise<Conn | null> {
 
 async function ensureInstanceId() {
   if (instanceId) return;
-  const s = (await getSettings()) as { instanceId?: string } & Awaited<ReturnType<typeof getSettings>>;
-  if (!s.instanceId) {
-    s.instanceId = crypto.randomBytes(4).toString('hex');
+  const s = (await getSettings()) as { instanceId?: string; instanceDir?: string } & Awaited<ReturnType<typeof getSettings>>;
+  // Kopie des Datenordners (Test, Umzug): neue ID, sonst teilen sich zwei Instanzen einen Status-Topic
+  const sameDir = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  const copied = !!s.instanceId && !!s.instanceDir && !sameDir(s.instanceDir, DATA);
+  if (!s.instanceId || copied || !s.instanceDir) {
+    if (!s.instanceId || copied) s.instanceId = crypto.randomBytes(4).toString('hex');
+    s.instanceDir = DATA;
     await saveSettings(s);
   }
   instanceId = s.instanceId;
@@ -355,19 +359,31 @@ export async function startMqtt() {
   cl.on('connect', async () => {
     mqttState.connected = true;
     mqttState.error = undefined;
-    cl.subscribe([`${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${prefix}/status`]);
+    statusSent = false;
+    cl.subscribe([statusTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${prefix}/status`]);
     // gehaltene Instanz-Meldung abwarten, dann entscheiden, ob diese Instanz meldet
     await new Promise((r) => setTimeout(r, 1500));
     if (client !== cl) return;
     if (!mqttState.passive) {
       await pub(statusTopic, 'online');
+      statusSent = true;
       if (IN_HA || !(await peerIsHa())) await pub(`${BASE}/instance`, { id: instanceId, ha: IN_HA, version: APP_VERSION, at: new Date().toISOString() });
       await publishAll();
       startTimeBeacon(cl);
     }
   });
-  cl.on('message', (topic, buf) => {
+  cl.on('message', (topic, buf, packet) => {
     const p = buf.toString();
+    if (topic === statusTopic) {
+      // Eigener Status wurde während der Verbindung auf „offline“ gesetzt – meist eine zweite Instanz
+      // mit derselben ID (Datenkopie), deren Testament gegriffen hat. Gehaltene Altmeldungen beim
+      // Abonnieren (retain) zählen nicht.
+      if (p === 'offline' && !packet.retain && statusSent && client === cl && cl.connected && !mqttState.passive) {
+        console.warn(tr('MQTT: the app status was set to “offline” while connected – “online” sent again. Another instance with the same ID?'));
+        void pub(statusTopic, 'online');
+      }
+      return;
+    }
     if (topic === `${prefix}/status` && p === 'online') void publishAll(); // HA neu gestartet
     // nacheinander verarbeiten – sonst überholen sich Logzeilen (onMessage wartet auf die Geräteliste)
     else msgChain = msgChain.then(() => onMessage(topic, p)).catch(() => undefined);
@@ -377,6 +393,8 @@ export async function startMqtt() {
 }
 
 let msgChain: Promise<void> = Promise.resolve();
+// „online“ ist für diese Verbindung gesendet (erst dann wird ein fremdes „offline“ korrigiert)
+let statusSent = false;
 
 /** Zeit für Geräte mit Baustein time ohne NTP-Zugang: Sekunden UTC, jede Minute, nicht gehalten
  *  (eine gehaltene, alte Zeit wäre falsch). */

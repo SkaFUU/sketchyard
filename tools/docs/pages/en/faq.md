@@ -54,7 +54,7 @@ Each device keeps its core version until you change it – Sketchyard never swit
 
 ## Can I update several devices at once? {#update-all}
 
-Dashboard → **Update all …**: pick the devices, Sketchyard builds all of them first. If one build fails, nothing is flashed. Then the devices are flashed over the network one after the other, never at the same time; offline devices are skipped. With *First one device, then the rest* (on by default) the first device must come back after the flash (reporting, not in safe mode) before the others follow. Never listed: protected devices, devices without OTA (USB only), boards with HTTP OTA (Arduino Mega & Co.) and LoRa devices and gateways – update those one by one.
+Dashboard → **Update all …**: pick the devices, Sketchyard builds all of them first. If one build fails, nothing is flashed. Then the devices are flashed over the network one after the other, never at the same time; offline devices are skipped. With *First one device, then the rest* (on by default) the first device must come back after the flash (reporting, not in safe mode) before the others follow; you can choose which device goes first. While the run is active its devices cannot be flashed one by one (cancel first); single flashes of other devices wait until it has ended. Never listed: protected devices, devices without OTA (USB only), boards with HTTP OTA (Arduino Mega & Co.) and LoRa devices and gateways – update those one by one.
 
 ## How do I pass a project to someone else? {#package}
 

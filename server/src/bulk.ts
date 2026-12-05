@@ -14,7 +14,7 @@
 import { startBuild, type FirmwareMeta } from './build.js';
 import { ping, refreshNow, resolveHost, status } from './discovery.js';
 import { runtime } from './devstate.js';
-import { otaMethod, startFlash } from './flash.js';
+import { otaMethod, setBulkDevices, startFlash } from './flash.js';
 import { tr } from './i18n.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { mqttState } from './mqtt.js';
@@ -87,7 +87,7 @@ async function cameBack(def: DeviceDef, since: number, ctx: Ctx, timeoutMs = 180
   ctx.log(viaReport ? tr('Waiting for {name} to report back (up to {s} s) …', { name: def.name, s: timeoutMs / 1000 }) : tr('Waiting for {name} to answer a ping (up to {s} s) …', { name: def.name, s: timeoutMs / 1000 }));
   const end = Date.now() + timeoutMs;
   // Neustart abwarten, sonst antwortet das Gerät noch vor dem Neustart
-  await new Promise((r) => setTimeout(r, 10000));
+  for (let w = 0; w < 10 && !cancelRequested; w++) await new Promise((r) => setTimeout(r, 1000));
   while (Date.now() < end) {
     if (cancelRequested) return false;
     if (viaReport) {
@@ -113,82 +113,93 @@ async function cameBack(def: DeviceDef, since: number, ctx: Ctx, timeoutMs = 180
   return false;
 }
 
-export function startUpdateAll(names: string[], firstAlone = true): Job {
+export function startUpdateAll(names: string[], firstAlone = true, first?: string): Job {
   cancelRequested = false;
-  return jobs.start('update-all', tr('Update {n} devices', { n: names.length }), { lock: ['update-all'] }, async (ctx) => {
-    const total = names.length * 2;
-    const outcome: Outcome[] = [];
-    ctx.log(tr('Devices: {list}', { list: names.join(', ') }));
-    ctx.log(firstAlone ? tr('Order: build all → flash the first device → check → flash the rest one by one.') : tr('Order: build all → flash one by one.'));
+  // gewähltes Erstgerät nach vorn (Vorgabe: das erste der Liste)
+  if (first && names.includes(first)) names = [first, ...names.filter((n) => n !== first)];
+  // Geräte im Sammel-Update sind für Einzel-Flashes gesperrt, bis es fertig ist
+  setBulkDevices(names);
+  return jobs.start('update-all', tr('Update {n} devices', { n: names.length }), { lock: ['update-all'] }, (ctx) => runUpdateAll(ctx, names, firstAlone).finally(() => setBulkDevices()));
+}
 
-    // 1) Alle bauen – ein Fehler, und nichts wird geflasht
-    const fw = new Map<string, string>();
-    for (const [i, n] of names.entries()) {
-      if (cancelRequested) throw new UserError(tr('Cancelled before flashing – nothing was flashed.'));
-      ctx.progress(i, total, tr('Building {name}', { name: n }));
-      ctx.log(tr('— Build {name}', { name: n }));
-      const b = await jobs.wait(startBuild(n));
-      if (b.state === 'failed') throw new UserError(tr('Build of {name} failed – nothing was flashed. {err}', { name: n, err: b.error ?? '' }));
-      fw.set(n, (b.result as { firmware: FirmwareMeta }).firmware.id);
-    }
+async function runUpdateAll(ctx: Ctx, names: string[], firstAlone: boolean) {
+  const total = names.length * 2;
+  const outcome: Outcome[] = [];
+  ctx.log(tr('Devices: {list}', { list: names.join(', ') }));
+  ctx.log(firstAlone ? tr('Order: build all → flash the first device → check → flash the rest one by one.') : tr('Order: build all → flash one by one.'));
+
+  // 1) Alle bauen – ein Fehler, und nichts wird geflasht
+  const fw = new Map<string, string>();
+  for (const [i, n] of names.entries()) {
     if (cancelRequested) throw new UserError(tr('Cancelled before flashing – nothing was flashed.'));
-    ctx.log(tr('All {n} builds OK.', { n: names.length }));
+    ctx.progress(i, total, tr('Building {name}', { name: n }));
+    ctx.log(tr('— Build {name}', { name: n }));
+    const b = await jobs.wait(startBuild(n));
+    if (b.state === 'failed') throw new UserError(tr('Build of {name} failed – nothing was flashed. {err}', { name: n, err: b.error ?? '' }));
+    fw.set(n, (b.result as { firmware: FirmwareMeta }).firmware.id);
+  }
+  if (cancelRequested) throw new UserError(tr('Cancelled before flashing – nothing was flashed.'));
+  ctx.log(tr('All {n} builds OK.', { n: names.length }));
 
-    // 2) Flashen, eines nach dem anderen
-    await refreshNow().catch(() => undefined);
-    let checked = !firstAlone;
-    let stop: string | undefined;
-    for (const [i, n] of names.entries()) {
-      if (stop || cancelRequested) {
-        outcome.push({ name: n, result: cancelRequested ? 'cancelled' : 'not-flashed' });
-        continue;
-      }
-      ctx.progress(names.length + i, total, tr('Flashing {name}', { name: n }));
-      const def = await loadDevice(n);
-      if (bulkBlocked(def)) {
-        // Definition hat sich während des Laufs geändert (z. B. jetzt geschützt)
-        outcome.push({ name: n, result: 'not-flashed', note: tr('excluded') });
-        continue;
-      }
-      if (!status.get(n)?.online) {
-        ctx.log(tr('— {name} is offline – skipped.', { name: n }));
-        outcome.push({ name: n, result: 'offline' });
-        continue;
-      }
-      ctx.log(tr('— Flash {name}', { name: n }));
-      const f = await jobs.wait(startFlash(n, fw.get(n), { source: 'ui' }));
-      if (f.state === 'failed') {
-        outcome.push({ name: n, result: 'failed', note: f.error });
-        if (!checked) stop = tr('The first device failed – the others were not flashed.');
-        continue;
-      }
-      if (!checked) {
-        if (!(await cameBack(def, f.endedAt ?? Date.now(), ctx))) {
-          outcome.push({ name: n, result: 'failed', note: tr('did not report back after the flash') });
-          stop = tr('The first device did not come back properly – the others were not flashed.');
+  // 2) Flashen, eines nach dem anderen
+  await refreshNow().catch(() => undefined);
+  let checked = !firstAlone;
+  let stop: string | undefined;
+  for (const [i, n] of names.entries()) {
+    if (stop || cancelRequested) {
+      outcome.push({ name: n, result: cancelRequested ? 'cancelled' : 'not-flashed' });
+      continue;
+    }
+    ctx.progress(names.length + i, total, tr('Flashing {name}', { name: n }));
+    const def = await loadDevice(n);
+    if (bulkBlocked(def)) {
+      // Definition hat sich während des Laufs geändert (z. B. jetzt geschützt)
+      outcome.push({ name: n, result: 'not-flashed', note: tr('excluded') });
+      continue;
+    }
+    if (!status.get(n)?.online) {
+      ctx.log(tr('— {name} is offline – skipped.', { name: n }));
+      outcome.push({ name: n, result: 'offline' });
+      continue;
+    }
+    ctx.log(tr('— Flash {name}', { name: n }));
+    const f = await jobs.wait(startFlash(n, fw.get(n), { source: 'ui', bulk: true }));
+    if (f.state === 'failed') {
+      outcome.push({ name: n, result: 'failed', note: f.error });
+      if (!checked) stop = tr('The first device failed – the others were not flashed.');
+      continue;
+    }
+    if (!checked) {
+      if (!(await cameBack(def, f.endedAt ?? Date.now(), ctx))) {
+        // Abbruch während der Prüfung: geflasht ist es, nur die Prüfung fehlt – kein Fehlschlag
+        if (cancelRequested) {
+          outcome.push({ name: n, result: 'flashed', note: tr('check cancelled') });
           continue;
         }
-        checked = true;
+        outcome.push({ name: n, result: 'failed', note: tr('did not report back after the flash') });
+        stop = tr('The first device did not come back properly – the others were not flashed.');
+        continue;
       }
-      outcome.push({ name: n, result: 'flashed' });
+      checked = true;
     }
+    outcome.push({ name: n, result: 'flashed' });
+  }
 
-    const label: Record<Outcome['result'], string> = {
-      flashed: tr('flashed'),
-      failed: tr('failed'),
-      offline: tr('offline – skipped'),
-      'not-flashed': tr('not flashed'),
-      cancelled: tr('cancelled'),
-    };
-    ctx.log(tr('Summary:'));
-    for (const o of outcome) ctx.log(`  ${o.name}: ${label[o.result]}${o.note ? ` (${o.note})` : ''}`);
-    if (stop) ctx.log(stop);
-    const bad = outcome.filter((o) => o.result === 'failed').length;
-    if (bad || stop || cancelRequested) {
-      const e = new UserError(stop ?? (cancelRequested ? tr('Cancelled – the remaining devices were not flashed.') : tr('{n} of {total} devices failed', { n: bad, total: names.length })));
-      ctx.job.result = { devices: outcome };
-      throw e;
-    }
-    return { devices: outcome };
-  });
+  const label: Record<Outcome['result'], string> = {
+    flashed: tr('flashed'),
+    failed: tr('failed'),
+    offline: tr('offline – skipped'),
+    'not-flashed': tr('not flashed'),
+    cancelled: tr('cancelled'),
+  };
+  ctx.log(tr('Summary:'));
+  for (const o of outcome) ctx.log(`  ${o.name}: ${label[o.result]}${o.note ? ` (${o.note})` : ''}`);
+  if (stop) ctx.log(stop);
+  const bad = outcome.filter((o) => o.result === 'failed').length;
+  if (bad || stop || cancelRequested) {
+    const e = new UserError(stop ?? (cancelRequested ? tr('Cancelled – the remaining devices were not flashed.') : tr('{n} of {total} devices failed', { n: bad, total: names.length })));
+    ctx.job.result = { devices: outcome };
+    throw e;
+  }
+  return { devices: outcome };
 }

@@ -777,9 +777,9 @@ app.post<{ Params: { name: string }; Body: { version: string; confirm?: boolean 
 // ---------- M7: Alle aktualisieren (erst alle bauen, dann nacheinander per OTA) ----------
 
 app.get('/api/update-all', async () => ({ devices: await bulk.bulkCandidates(), running: bulk.bulkActive()?.id }));
-app.post<{ Body: { devices: string[]; firstAlone?: boolean } }>('/api/update-all', async (req) => {
+app.post<{ Body: { devices: string[]; firstAlone?: boolean; first?: string } }>('/api/update-all', async (req) => {
   const names = await bulk.checkSelection(req.body?.devices);
-  return { job: bulk.startUpdateAll(names, req.body?.firstAlone !== false).id };
+  return { job: bulk.startUpdateAll(names, req.body?.firstAlone !== false, typeof req.body?.first === 'string' ? req.body.first : undefined).id };
 });
 app.post('/api/update-all/cancel', async () => ({ ok: bulk.cancelUpdateAll() }));
 

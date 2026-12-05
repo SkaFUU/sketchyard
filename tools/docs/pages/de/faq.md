@@ -54,7 +54,7 @@ Jedes Gerät behält seine Core-Version, bis du sie selbst änderst – Sketchya
 
 ## Kann ich mehrere Geräte auf einmal aktualisieren? {#update-all}
 
-Übersicht → **Alle aktualisieren …**: Geräte wählen, Sketchyard baut zuerst alle. Schlägt ein Build fehl, wird nichts geflasht. Danach werden die Geräte übers Netz nacheinander geflasht, nie gleichzeitig; Geräte, die offline sind, werden übersprungen. Mit *Erst ein Gerät, dann der Rest* (standardmäßig an) muss das erste Gerät nach dem Flashen zurückkommen (meldet sich, nicht im abgesicherten Modus), bevor die anderen folgen. Nie in der Liste: geschützte Geräte, Geräte ohne OTA (nur USB), Boards mit HTTP-OTA (Arduino Mega & Co.) sowie LoRa-Geräte und -Gateways – die bitte einzeln aktualisieren.
+Übersicht → **Alle aktualisieren …**: Geräte wählen, Sketchyard baut zuerst alle. Schlägt ein Build fehl, wird nichts geflasht. Danach werden die Geräte übers Netz nacheinander geflasht, nie gleichzeitig; Geräte, die offline sind, werden übersprungen. Mit *Erst ein Gerät, dann der Rest* (standardmäßig an) muss das erste Gerät nach dem Flashen zurückkommen (meldet sich, nicht im abgesicherten Modus), bevor die anderen folgen; welches Gerät zuerst kommt, kannst du wählen. Solange das läuft, lassen sich seine Geräte nicht einzeln flashen (erst abbrechen); Einzel-Flashes anderer Geräte warten, bis es fertig ist. Nie in der Liste: geschützte Geräte, Geräte ohne OTA (nur USB), Boards mit HTTP-OTA (Arduino Mega & Co.) sowie LoRa-Geräte und -Gateways – die bitte einzeln aktualisieren.
 
 ## Wie gebe ich ein Projekt an jemand anderen weiter? {#package}
 
