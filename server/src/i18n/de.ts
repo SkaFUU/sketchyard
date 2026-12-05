@@ -573,6 +573,8 @@ const de: Record<string, string> = {
   "{name} did not report back in time.": "{name} hat sich nicht rechtzeitig zurückgemeldet.",
   "Update {n} devices": "{n} Geräte aktualisieren",
   "Devices: {list}": "Geräte: {list}",
+  "{range} blocked for W5500": "{range} für W5500 gesperrt",
+  "{range} blocked": "{range} gesperrt",
   "Order: build all → flash the first device → check → flash the rest one by one.": "Ablauf: alle bauen → erstes Gerät flashen → prüfen → den Rest einzeln nacheinander flashen.",
   "Order: build all → flash one by one.": "Ablauf: alle bauen → einzeln nacheinander flashen.",
   "Cancelled before flashing – nothing was flashed.": "Vor dem Flashen abgebrochen – nichts wurde geflasht.",

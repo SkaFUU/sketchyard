@@ -556,7 +556,7 @@
           <h3>Board</h3>
           <div class="kv">
             <span class="muted">Board</span><span title={dev.fqbn}>{boardInfo?.name ?? dev.board}</span>
-            {#if dev.core}<CoreVersion {name} core={dev.core} knownBad={dev.knownBad} newer={dev.coreNewer} prev={dev.corePrev} {onjob} {onchanged} />{/if}
+            {#if dev.core}<CoreVersion {name} core={dev.core} knownBad={dev.knownBad} newer={dev.coreNewer} newerBlocked={dev.coreNewerBlocked} prev={dev.corePrev} {onjob} {onchanged} />{/if}
             <span class="muted">{t('Project')}</span><span><a href="#/editor/{enc(dev.project ?? '')}">{dev.project}</a></span>
           </div>
           {#if optList.length}

@@ -172,14 +172,17 @@ export function usesW5500(def: DevHw): boolean {
   return (n?.type === 'ethernet' && (n.chip ?? 'w5500') === 'w5500') || /5500/i.test(def.board.fqbn);
 }
 export function knownBadFor(core: string, def?: DevHw): string | undefined {
+  const hit = knownBadEntry(core, def);
+  return hit ? hit.hint[curLang()] : undefined;
+}
+function knownBadEntry(core: string, def?: DevHw): KnownBad | undefined {
   const { packager, arch, version } = parseCore(core);
-  const hit = (knownBad as KnownBad[]).find(
+  return (knownBad as KnownBad[]).find(
     (k) =>
       k.core === `${packager}:${arch}` &&
       (!def || !k.only || (k.only === 'w5500' && usesW5500(def))) &&
       (k.versions?.includes(version) || (!!(k.from || k.before) && (!k.from || compareVersions(version, k.from) >= 0) && (!k.before || compareVersions(version, k.before) < 0))),
   );
-  return hit ? hit.hint[curLang()] : undefined;
 }
 
 /** Boards-Seite: Hinweis, wenn ein Gerät auf dem Core betroffen ist; ohne Geräte allgemein. */
@@ -209,15 +212,26 @@ export async function coreChoices(core: string, def?: DevHw) {
   return out;
 }
 
-/** Neueste Version desselben Cores, wenn sie neuer als die genutzte ist (sonst undefined). */
-export async function newerCore(core: string): Promise<string | undefined> {
-  const { packager, arch, version } = parseCore(core);
+/**
+ * Neuere Version desselben Cores für das Gerät: version = neueste ohne bekanntes Problem für dieses
+ * Gerät. Gibt es nur gesperrte neuere, kommt statt der Version blocked („6.x für W5500 gesperrt: Grund“).
+ */
+export async function newerCore(core: string, def?: DevHw): Promise<{ version?: string; blocked?: string }> {
+  const { packager, arch } = parseCore(core);
   const c = await loadIndexes();
-  const newest = c.platforms
-    .filter((p) => p.packager === packager && p.arch === arch)
-    .map((p) => p.version)
-    .sort((a, b) => compareVersions(b, a))[0];
-  return newest && compareVersions(newest, version) > 0 ? newest : undefined;
+  return pickNewer(core, c.platforms.filter((p) => p.packager === packager && p.arch === arch).map((p) => p.version), def);
+}
+/** Auswahl zu newerCore aus den Versionen im Index (ohne Index testbar). */
+export function pickNewer(core: string, versions: string[], def?: DevHw): { version?: string; blocked?: string } {
+  const { packager, arch, version } = parseCore(core);
+  const newer = versions.filter((v) => compareVersions(v, version) > 0).sort((a, b) => compareVersions(b, a));
+  const free = newer.find((v) => !knownBadEntry(`${packager}:${arch}@${v}`, def));
+  if (free) return { version: free };
+  const hit = newer.length ? knownBadEntry(`${packager}:${arch}@${newer[0]}`, def) : undefined;
+  if (!hit) return {};
+  const range = hit.from && !hit.before ? `${hit.from.split('.')[0]}.x` : newer.length === 1 ? newer[0] : `${newer[newer.length - 1]}–${newer[0]}`;
+  const blocked = hit.only === 'w5500' ? tr('{range} blocked for W5500', { range }) : tr('{range} blocked', { range });
+  return { blocked: `${blocked} (${hit.hint[curLang()]})` };
 }
 
 // ---------- Board-Definitionen (boards.txt / platform.txt) ----------

@@ -2,7 +2,8 @@
 
 ## Next (after 0.10.0) – M7 everyday functions
 
-- **Core updates per device:** the device page shows when a newer core version is available.
+- **Core updates per device:** the device page shows the newest core version that is free for this
+  device (if there are only blocked newer ones, a hint such as “6.x blocked for W5500” with reason).
   *Change core version …* first does a trial build with the chosen version; only if it succeeds is
   the device switched (nothing is flashed). *Use old version … again* goes back as long as the old
   version is installed; the Boards page shows which core is the way back for which device

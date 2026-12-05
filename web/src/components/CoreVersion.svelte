@@ -15,10 +15,11 @@
     core,
     knownBad,
     newer,
+    newerBlocked,
     prev,
     onjob,
     onchanged,
-  }: { name: string; core: string; knownBad?: string; newer?: string; prev?: string; onjob: (id: string) => void; onchanged: () => Promise<void> | void } = $props();
+  }: { name: string; core: string; knownBad?: string; newer?: string; newerBlocked?: string; prev?: string; onjob: (id: string) => void; onchanged: () => Promise<void> | void } = $props();
 
   interface Choices {
     core: string;
@@ -71,6 +72,7 @@
 <span class="stack0">
   <span><span class="mono">{core}</span>{#if newer}{' '}<span class="badge info">{t('{v} available', { v: newer })}</span>{/if}</span>
   {#if knownBad}<span class="small warntxt">⚠ {knownBad}</span>{/if}
+  {#if !newer && newerBlocked}<span class="small muted">{newerBlocked}</span>{/if}
   <span class="row small">
     {#if prev}<button class="small flat" onclick={back}>↩ {t('Use old version {v} again', { v: prev.split('@')[1] })}</button>{/if}
     <button class="small flat" onclick={toggle}>{open ? t('Close') : t('Change core version …')}</button>
@@ -82,7 +84,7 @@
         <label class="small">{t('Version')}
           <select bind:value={pick} onchange={() => (accept = false)}>
             {#each choices.versions as v (v.version)}
-              <option value={v.version} disabled={v.current}>{v.version}{v.current ? ` (${t('in use')})` : ''}{v.installed && !v.current ? ` · ${t('loaded')}` : ''}{v.knownBad ? ' · ⚠' : ''}</option>
+              <option value={v.version} disabled={v.current}>{v.version}{v.current ? ` (${t('currently used')})` : ''}{v.installed && !v.current ? ` · ${t('loaded')}` : ''}{v.knownBad ? ' · ⚠' : ''}</option>
             {/each}
           </select>
         </label>

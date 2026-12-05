@@ -28,8 +28,10 @@ export interface DeviceSummary {
   latestFirmware?: { id: string; version?: string; builtAt: string };
   updateDue: boolean;
   knownBad?: string;
-  /** M7: neuere Version desselben Cores im Index */
+  /** M7: neueste für dieses Gerät freie neuere Version desselben Cores */
   coreNewer?: string;
+  /** M7: nur gesperrte neuere Versionen – Hinweis mit Grund statt Abzeichen */
+  coreNewerBlocked?: string;
   /** M7: Core vor der letzten Umstellung, solange noch installiert (Rückweg) */
   corePrev?: string;
   running: { id: string; kind: string }[];

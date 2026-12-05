@@ -201,6 +201,7 @@ const de: Record<string, string> = {
   "Trial build started – the device is only switched if it succeeds.": "Probebau läuft – das Gerät wird nur umgestellt, wenn er klappt.",
   "Switch back to {v}? Sketchyard builds once with it first; then flash as usual.": "Zurück auf {v}? Sketchyard baut damit zuerst einmal; danach wie gewohnt flashen.",
   "Use old version again": "Alte Version wieder verwenden",
+  "currently used": "in Verwendung",
   "Use {v} again": "{v} wieder verwenden",
   "Use old version {v} again": "Alte Version {v} wieder verwenden",
   "Change core version …": "Core-Version ändern …",

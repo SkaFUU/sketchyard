@@ -236,8 +236,9 @@ async function deviceSummary(e: store.DeviceEntry) {
     installed: store.installedOf(st),
     updateDue: !!fw && !!store.installedOf(st) && store.installedOf(st)!.id !== fw.id,
     knownBad: d ? pk.knownBadFor(d.board.core, d) : undefined,
-    // M7: neuere Core-Version im Index; Rückweg nur, solange die alte Version noch installiert ist
-    coreNewer: d ? await pk.newerCore(d.board.core).catch(() => undefined) : undefined,
+    // M7: neueste für dieses Gerät freie Core-Version; nur gesperrte neuere → Hinweis statt Abzeichen.
+    // Rückweg nur, solange die alte Version noch installiert ist
+    ...(d ? await pk.newerCore(d.board.core, d).then((n) => ({ coreNewer: n.version, coreNewerBlocked: n.blocked })).catch(() => ({})) : {}),
     corePrev: d && st.prevCore && st.prevCore !== d.board.core && (await pk.installedCoreDirs(st.prevCore).catch(() => [])).length ? st.prevCore : undefined,
     // was das Gerät selbst meldet (Baustein status bzw. mDNS) – nur dann „läuft“
     runtime: runtime.get(name),

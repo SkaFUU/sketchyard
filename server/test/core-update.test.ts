@@ -3,7 +3,7 @@
 // M7 Core-Updates: bekannte Probleme mit Versionsbereich und Klartext je Sprache.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { knownBadFor, usesW5500 } from '../src/packages.js';
+import { knownBadFor, pickNewer, usesW5500 } from '../src/packages.js';
 import { withLang } from '../src/i18n.js';
 import knownBad from '../src/known-bad.json' with { type: 'json' };
 
@@ -26,6 +26,18 @@ test('knownBad: W5500-Sperre nur für Geräte mit W5500/Ethernet', () => {
   assert.match(knownBadFor('rp2040:rp2040@6.0.0', evb) ?? '', /W5500/, 'W5500-EVB-Pico ohne Baustein');
   assert.equal(knownBadFor('rp2040:rp2040@5.6.1', eth), undefined, '5.6.1 mit W5500 frei');
   assert.ok(usesW5500({ board: { core: 'x:y@1', fqbn: 'rp2040:rp2040:wiznet_5500_evb_pico2' } }));
+});
+
+test('Abzeichen: neueste freie Version je Gerät, sonst Hinweis „6.x für W5500 gesperrt“', () => {
+  const idx = ['5.6.1', '5.5.0', '6.0.0', '6.3.2', '5.7.0'];
+  const eth = { board: { core: 'rp2040:rp2040@5.6.1', fqbn: 'rp2040:rp2040:rpipico2' }, sketchyard: { network: { type: 'ethernet' as const } } };
+  const wifi = { board: { core: 'rp2040:rp2040@5.6.1', fqbn: 'rp2040:rp2040:rpipicow' }, sketchyard: { network: { type: 'wifi' as const } } };
+  assert.deepEqual(pickNewer('rp2040:rp2040@5.6.1', idx, wifi), { version: '6.3.2' });
+  assert.deepEqual(pickNewer('rp2040:rp2040@5.6.1', idx, eth), { version: '5.7.0' }, 'neueste freie, nicht 6.3.2');
+  const only = pickNewer('rp2040:rp2040@5.7.0', idx, eth);
+  assert.equal(only.version, undefined);
+  assert.match(only.blocked ?? '', /^6\.x für W5500 gesperrt \(W5500 \(Ethernet\) geht ab/);
+  assert.deepEqual(pickNewer('rp2040:rp2040@6.3.2', idx, eth), {}, 'schon neueste');
 });
 
 test('knownBad: Grund in der Sprache der Anfrage', () => {
