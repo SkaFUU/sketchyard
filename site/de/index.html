@@ -123,6 +123,7 @@ void loop() {
       <div class="card"><h3>logs</h3><p>Live-Logs über MQTT in der App, mit Stufen. Kein serielles Kabel nötig.</p></div>
       <div class="card"><h3>ha</h3><p>Home-Assistant-Entitäten aus dem Sketch per MQTT-Discovery – Sensoren, Schalter, Zahlen, Lichter, Rollos, Klima, Knöpfe, Ereignisse, Untergeräte.</p></div>
       <div class="card"><h3>time</h3><p>NTP mit Zeitzone nach Namen (Sommerzeit inklusive), Sonnenauf- und -untergang für deinen Standort.</p></div>
+      <div class="card"><h3>lora · lora_gateway</h3><p>Geräte ohne WLAN senden per LoRa (EU868, verschlüsselt); ein ESP32-Gateway bringt sie nach Home Assistant. Schalter wirken beim nächsten Paket des Geräts.</p></div>
     </div>
   </div>
 </section>
@@ -234,6 +235,12 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.9.0</h3>
+    <ul>
+      <li>LoRa: Bausteine <code>lora</code> (Gerät sendet per LoRa, verschlüsselt, im Sendezeit-Limit) und <code>lora_gateway</code> (ESP32 leitet bis zu 16 LoRa-Geräte an Home Assistant weiter). Schalter aus Home Assistant wirken erst beim nächsten Paket des Geräts (ca. ein Sendeintervall); höchstens 6 wartende Befehle je Gerät.</li>
+      <li>Hardware-Profile: Heltec Wireless Tracker und WiFi LoRa 32 (V3) mit ihren eingebauten Teilen vorbelegt; neue Pin-Tabellen-Zeilen für Stromschalter, Akku, GPS und Display.</li>
+      <li>Safe-Mode: Serieller Monitor und Reset-Taste zählen auf ESP32 nicht mehr als Fehlstart.</li>
+    </ul>
     <h3>0.8.3</h3>
     <ul>
       <li>Geräte ohne Hotspot gingen nach einem längeren WLAN-Ausfall dauerhaft in den Safe-Mode; jetzt nicht mehr. Gerät neu bauen + flashen.</li>
