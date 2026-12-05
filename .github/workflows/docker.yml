@@ -6,6 +6,8 @@
 # sketchyard-app-<version>.tar.gz) – no second build path.
 # Runs when a release is published (asset must be attached), or by hand with a version.
 # Tag "latest": every version without a suffix, also if GitHub marks the release as pre-release.
+# Older lines get no latest: a fix like 0.9.1 after 0.10.0 keeps latest on 0.10.0 (the run compares
+# with the highest vX.Y.Z tag in the repo). By hand, latest = false switches it off in any case.
 name: Docker image
 
 on:
@@ -47,7 +49,11 @@ jobs:
           L=true
           case "$V" in *-*) L=false ;; esac
           if [ "$LATEST_IN" = "false" ]; then L=false; fi
-          echo "version $V, pre-release on GitHub: ${PRE:-n/a}, latest: $L"
+          # Older line (fix after a newer release): latest stays on the highest release version
+          NEWEST=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/v##' \
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [ -n "$NEWEST" ] && [ "$V" != "$NEWEST" ]; then L=false; fi
+          echo "version $V, newest tag: ${NEWEST:-none}, pre-release on GitHub: ${PRE:-n/a}, latest: $L"
           TAGS="ghcr.io/skafuu/sketchyard:$V"
           if [ "$L" = "true" ]; then TAGS="$TAGS,ghcr.io/skafuu/sketchyard:latest"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"

@@ -81,7 +81,10 @@ Tests: `npm test`.
 | `SKETCHYARD_ARDUINO_CLI` | own copy in the data folder (downloaded on first start) |
 
 Release (maintainers): `npm run pack:release` → `dist-ha/sketchyard-app-<version>.tar.gz`, tag
-`v<version>` and attach the archive to the GitHub release; the app's Dockerfile downloads it.
+`v<version>` and attach the archive and `dist-ha/docker-compose.yml` to the GitHub release; the
+app's Dockerfile downloads the archive. Publishing the release builds the Docker image
+(`.github/workflows/docker.yml`): `latest` only for the highest version without a suffix – a fix of
+an older line (e.g. 0.9.1 after 0.10.0) does not get it. Check the log line `latest:` of the run.
 Local test install: `npm run pack:ha` and copy `dist-ha/sketchyard` into the `addons` share.
 
 ## For companies
