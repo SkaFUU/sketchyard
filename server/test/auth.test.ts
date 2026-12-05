@@ -17,6 +17,7 @@ after(() => fs.rmSync(data, { recursive: true, force: true }));
 
 const { authOn, initAuth, registerAuth } = await import('../src/auth.js');
 const { UserError } = await import('../src/util.js');
+const { tr } = await import('../src/i18n.js');
 
 // Einrichtungscode aus dem Log mitlesen
 let log = '';
@@ -32,10 +33,11 @@ fs.mkdirSync(web);
 fs.writeFileSync(path.join(web, 'index.html'), '<html>UI</html>');
 const SECRET = 'GEHEIM-MARKER';
 const app = Fastify();
+// Absichtlich NACH registerAuth (A17 M2): die Auth-Routen müssen ihr Fehlerformat selbst mitbringen
+await registerAuth(app);
 app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
   reply.status(err.statusCode ?? (err instanceof UserError ? 400 : 500)).send({ error: err.message });
 });
-registerAuth(app);
 app.get('/api/info', async () => ({ ok: 1, s: SECRET }));
 app.get('/api/secrets', async () => ({ text: SECRET }));
 app.get<{ Params: { id: string } }>('/api/devices/:id', async () => ({ s: SECRET }));
@@ -121,6 +123,7 @@ let cookie = '';
 test('Einrichtung: falscher Code abgelehnt, kurzes Passwort abgelehnt, richtig → Sitzung', async () => {
   const bad = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { code: 'FFFFFFFFFF', password: 'abcdefgh' }, ...remote });
   assert.equal(bad.statusCode, 400);
+  assert.equal(bad.json().error, tr('Wrong setup code - it is in the log of the container (docker logs sketchyard)')); // eigenes Fehlerformat, nicht „Bad Request“ (M2)
   const short = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { code, password: 'kurz' }, ...remote });
   assert.equal(short.statusCode, 400);
   const ok = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { code: code.toLowerCase(), password: 'erstes-pw' }, ...remote });
@@ -142,7 +145,9 @@ test('auth.json: kein Klartext, nur Hashes', () => {
 });
 
 test('Anmelden: falsch → 400, richtig → Sitzung, hinter HTTPS mit Secure', async () => {
-  assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'falsch!!' }, ...remote })).statusCode, 400);
+  const bad = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'falsch!!' }, ...remote });
+  assert.equal(bad.statusCode, 400);
+  assert.deepEqual(bad.json(), { error: tr('Wrong password') });
   const ok = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'erstes-pw' }, headers: { 'x-forwarded-proto': 'https' }, ...remote });
   assert.equal(ok.statusCode, 200);
   assert.match(String(ok.headers['set-cookie']), /; Secure/);
@@ -150,7 +155,9 @@ test('Anmelden: falsch → 400, richtig → Sitzung, hinter HTTPS mit Secure', a
 
 test('Passwort ändern: altes falsch → 400, sonst andere Sitzungen abgemeldet', async () => {
   const second = cookieFrom(await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'erstes-pw' }, ...remote }));
-  assert.equal((await app.inject({ method: 'POST', url: '/api/auth/password', payload: { old: 'nein-nein', password: 'zweites-pw' }, headers: { cookie }, ...remote })).statusCode, 400);
+  const wrong = await app.inject({ method: 'POST', url: '/api/auth/password', payload: { old: 'nein-nein', password: 'zweites-pw' }, headers: { cookie }, ...remote });
+  assert.equal(wrong.statusCode, 400);
+  assert.deepEqual(wrong.json(), { error: tr('Current password is wrong') });
   const ch = await app.inject({ method: 'POST', url: '/api/auth/password', payload: { old: 'erstes-pw', password: 'zweites-pw' }, headers: { cookie }, ...remote });
   assert.equal(ch.statusCode, 200);
   const mine = cookieFrom(ch);
@@ -169,6 +176,7 @@ test('Sperre: nach 5 Fehlversuchen 429, auch mit richtigem Passwort', async () =
   for (let i = 0; i < 5; i++) await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'falsch!!' }, ...other });
   const r = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'zweites-pw' }, ...other });
   assert.equal(r.statusCode, 429);
+  assert.deepEqual(r.json(), { error: tr('Too many wrong attempts - please wait {n} min', { n: 5 }) });
   // andere Adresse nicht betroffen
   assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'zweites-pw' }, ...remote })).statusCode, 200);
 });

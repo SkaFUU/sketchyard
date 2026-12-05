@@ -45,6 +45,7 @@
     {/if}
     {#if err}<div class="notice small err">{err}</div>{/if}
     <button type="submit" disabled={busy}>{setup ? t('Set password and sign in') : t('Sign in')}</button>
+    {#if location.protocol !== 'https:'}<p class="muted small">{t('Without HTTPS use only in the home network; from outside only via a reverse proxy with HTTPS or a VPN.')}</p>{/if}
   </form>
 </div>
 

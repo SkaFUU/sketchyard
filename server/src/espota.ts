@@ -110,7 +110,12 @@ export async function espota(o: OtaOptions): Promise<void> {
 
     log(tr('Waiting for the connection from the device …'));
     const conn = await new Promise<net.Socket>((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(tr('The device did not call back (firewall on the PC/container? An incoming TCP connection is needed)'))), 15000);
+      // Docker ohne HA: im Bridge-Netz (ports:) kommt der Rückruf auf dem Zufallsport nie an (Abnahme A17 M3)
+      const docker = process.env.SKETCHYARD_DOCKER === '1' && !process.env.SUPERVISOR_TOKEN;
+      const msg = docker
+        ? tr('The device did not call back. In Docker, OTA needs network_mode: host in docker-compose.yml (with ports: only building, USB and logs work)')
+        : tr('The device did not call back (firewall on the PC/container? An incoming TCP connection is needed)');
+      const t = setTimeout(() => reject(new Error(msg)), 15000);
       server.once('connection', (c) => {
         clearTimeout(t);
         resolve(c);

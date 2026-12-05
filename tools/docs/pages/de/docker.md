@@ -22,20 +22,22 @@ Alle Daten – Geräte, Code, Secrets, Firmware, Board-Pakete – liegen im Ordn
 
 ## 2. Netzwerk {#network}
 
-Empfohlen ist `network_mode: host` (so steht es in der Datei): Online-Status (Ping), `gerät.local`-Namen (mDNS) und OTA-Updates gehen dann wie direkt am Server. Die App hört auf Port 6062 des Servers – der Port muss dort frei sein.
+**OTA braucht `network_mode: host`** (so steht es in der Datei): Beim Update ruft das Gerät den Container auf einem wechselnden Port zurück, und `gerät.local`-Namen (mDNS) und der Online-Status gehen nur so wie direkt am Server. Die App hört auf Port 6062 des Servers – der Port muss dort frei sein.
 
-Ohne Host-Netzwerk: `network_mode` löschen und den `ports:`-Block einschalten. OTA-Updates und Ping gehen weiter, `.local`-Namen meist nicht – bei den Geräten dann die IP-Adresse als OTA-Adresse eintragen. Den Port innen (6062) nicht ändern, außen ist er frei wählbar, z. B. `"8080:6062"`.
+Mit Port-Freigabe (Bridge-Netz: `network_mode` löschen, `ports:`-Block einschalten) gehen **nur Bauen, USB und Logs** – kein OTA. Den Port innen (6062) dann nicht ändern, außen ist er frei wählbar, z. B. `"8080:6062"`.
 
 ## 3. Anmeldung {#sign-in}
 
 Ohne Home Assistant fragt Sketchyard nach einem Passwort. Die Sitzung gilt 30 Tage je Browser; *Einstellungen → Anmeldung* meldet ab oder ändert das Passwort (meldet alle anderen Browser ab).
 
 - **Festes Passwort:** `SKETCHYARD_PASSWORD` in der `docker-compose.yml` setzen und `docker compose up -d`. Es gilt dann bei jedem Start; Ändern geht nur dort.
-- **Passwort vergessen:** genauso – `SKETCHYARD_PASSWORD` setzen, neu starten, anmelden. Danach darf die Zeile bleiben.
+- **Passwort vergessen:** genauso – `SKETCHYARD_PASSWORD` setzen, neu starten, anmelden.
 
-Gespeichert wird nur ein Hash des Passworts (`data/auth.json`), nie das Passwort selbst. Nach fünf falschen Versuchen ist die Anmeldung von dieser Adresse fünf Minuten gesperrt.
+`SKETCHYARD_PASSWORD` steht lesbar in der `docker-compose.yml` und in `docker inspect`. Nach dem Anmelden die Zeile daher wieder löschen und `docker compose up -d` – das Passwort bleibt gültig und lässt sich dann wieder im Browser ändern.
 
-Sketchyard gehört ins Heimnetz, nicht offen ins Internet. Für den Zugriff von unterwegs ein VPN (z. B. WireGuard, Tailscale) nehmen.
+Gespeichert wird nur ein Hash des Passworts (`data/auth.json`), nie das Passwort selbst. Nach fünf falschen Versuchen ist die Anmeldung von dieser Adresse fünf Minuten gesperrt. Hinter einem Reverse-Proxy auf demselben Rechner kommen alle Anfragen von dort – die Sperre gilt dann für alle Browser gemeinsam.
+
+**Ohne HTTPS nur im Heimnetz verwenden:** Über `http://` gehen Passwort und Sitzungs-Cookie unverschlüsselt durchs Netz. Von außen nur über einen Reverse-Proxy mit HTTPS (Beispiel unter [USB-Installieren](#usb)) oder ein VPN (z. B. WireGuard, Tailscale) – nie den Port offen ins Internet stellen.
 
 ## 4. MQTT und Home Assistant {#mqtt}
 

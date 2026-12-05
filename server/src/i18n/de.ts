@@ -3,7 +3,8 @@
 // Deutsche Servermeldungen: englischer Text → Deutsch (Schlüssel siehe tr() in ../i18n.ts).
 // tools/test/i18n-check.ts meldet fehlende Einträge und falsche Platzhalter.
 const de: Record<string, string> = {
-  "Too many wrong attempts - please wait 5 minutes": "Zu viele Fehlversuche – bitte 5 Minuten warten",
+  "The device did not call back. In Docker, OTA needs network_mode: host in docker-compose.yml (with ports: only building, USB and logs work)": "Gerät hat sich nicht zurückgemeldet. Im Docker-Container braucht OTA network_mode: host in der docker-compose.yml (mit ports: gehen nur Bauen, USB und Logs)",
+  "Too many wrong attempts - please wait {n} min": "Zu viele Fehlversuche – bitte {n} min warten",
   "Password: at least {n} characters": "Passwort: mindestens {n} Zeichen",
   "Please sign in": "Bitte anmelden",
   "A password is already set": "Es ist schon ein Passwort festgelegt",

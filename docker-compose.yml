@@ -4,16 +4,17 @@
 # Sketchyard without Home Assistant OS – start: docker compose up -d
 # Then open http://<server>:6062 and enter the setup code from: docker logs sketchyard
 # Docs: https://skafuu.github.io/sketchyard/docs/docker.html
+# Without HTTPS only in the home network – from outside only via reverse proxy with HTTPS or VPN.
 services:
   sketchyard:
     image: ghcr.io/skafuu/sketchyard:latest
     container_name: sketchyard
     restart: unless-stopped
-    # Recommended: host network – online status (ping), device.local names (mDNS) and OTA updates
-    # work as on the host. The app then listens on port 6062 of the host.
+    # Host network: needed for OTA updates (the device calls back on a changing port), device.local
+    # names (mDNS) and online status. The app then listens on port 6062 of the host.
     network_mode: host
     # Without host network: remove network_mode above and use ports instead.
-    # OTA updates and ping still work; device.local names often do not – enter IP addresses.
+    # Then only building, USB and logs work – no OTA.
     # ports:
     #   - "6062:6062"
     volumes:
@@ -23,6 +24,7 @@ services:
       TZ: Europe/Vienna
       # Optional: fixed password for the app (min. 8 characters). Without it you choose
       # the password in the browser on first start. Also the way out if it is forgotten.
+      # Readable in docker inspect: remove the line again after signing in.
       # SKETCHYARD_PASSWORD: "change-me-please"
     # Optional: flash boards plugged into this server ("On the server computer").
     # List the USB serial ports of your boards (ls /dev/serial/by-id/).

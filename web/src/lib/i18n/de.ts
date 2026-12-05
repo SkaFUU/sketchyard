@@ -1062,6 +1062,7 @@ const de: Record<string, string> = {
   "Setup code": "Einrichtungscode",
   "New password (at least 8 characters)": "Neues Passwort (mindestens 8 Zeichen)",
   "Repeat password": "Passwort wiederholen",
+  "Without HTTPS use only in the home network; from outside only via a reverse proxy with HTTPS or a VPN.": "Ohne HTTPS nur im Heimnetz verwenden; von außen nur über einen Reverse-Proxy mit HTTPS oder ein VPN.",
   "Set password and sign in": "Passwort festlegen und anmelden",
   "Sign in": "Anmelden",
   "Sign-in": "Anmeldung",

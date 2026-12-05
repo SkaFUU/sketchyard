@@ -54,19 +54,20 @@ if (IN_HA && process.env.SKETCHYARD_DIRECT_ACCESS !== '1') {
     reply.code(403).send({ error: tr('Sketchyard can only be reached through Home Assistant (sidebar)') });
   });
 }
-// Ohne HA (Docker): eigene Anmeldung; sonst meldet /api/auth „aus“
-const AUTH = authOn(IN_HA);
-if (AUTH) {
-  await initAuth();
-  registerAuth(app);
-} else app.get('/api/auth', async () => ({ on: false }));
-await app.register(multipart, { limits: { fileSize: 200 * 1024 * 1024 } });
-
+// Fehlerformat {error} – vor allen Routen setzen, Fastify bindet den Handler beim Anlegen der Route
 app.setErrorHandler((err: Error & { status?: number; statusCode?: number }, _req, reply) => {
   const code = err.statusCode ?? (err instanceof UserError ? 400 : 500);
   if (code >= 500) app.log.error(err);
   reply.status(code).send({ error: store.redactSecrets(err.message) });
 });
+
+// Ohne HA (Docker): eigene Anmeldung; sonst meldet /api/auth „aus“
+const AUTH = authOn(IN_HA);
+if (AUTH) {
+  await initAuth();
+  await registerAuth(app);
+} else app.get('/api/auth', async () => ({ on: false }));
+await app.register(multipart, { limits: { fileSize: 200 * 1024 * 1024 } });
 
 // ---------- Live-Ereignisse (Server-Sent Events) ----------
 

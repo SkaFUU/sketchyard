@@ -293,6 +293,7 @@
           <div class="row"><span class="grow"></span><button disabled={!pwOld || pwNew.length < 8} onclick={changePassword}>{t('Change password')}</button></div>
           <p class="muted small">{t('Forgotten? Set SKETCHYARD_PASSWORD in docker-compose.yml and restart the container.')}</p>
         {/if}
+        <p class="muted small">{t('Without HTTPS use only in the home network; from outside only via a reverse proxy with HTTPS or a VPN.')}</p>
       </div>
     {/if}
     <div class="card stack">
