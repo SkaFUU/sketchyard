@@ -8,6 +8,7 @@
   import { usbSupport } from '../lib/usb/support';
   import type { Detail, Fw } from './DevicePanel.svelte';
   import { t } from '../lib/i18n.svelte';
+  import type { SaveProblem, SaveResult } from '../lib/pending';
 
   let {
     dev,
@@ -16,7 +17,7 @@
     onjob,
     onchanged,
     onclose,
-  }: { dev: Detail; fws: Fw[]; beforeBuild?: () => Promise<boolean>; onjob: (id: string) => void; onchanged: () => Promise<void> | void; onclose: () => void } = $props();
+  }: { dev: Detail; fws: Fw[]; beforeBuild?: () => Promise<SaveResult>; onjob: (id: string) => void; onchanged: () => Promise<void> | void; onclose: () => void } = $props();
 
   const rt = $derived(live.runtime[dev.name] ?? dev.runtime);
   const st = $derived(live.status[dev.name] ?? dev.status);
@@ -57,8 +58,18 @@
   const portFirst = $derived(way === 'usb' && usbOk && !/^rp2040:/.test(dev.fqbn ?? ''));
   let port = $state.raw<SerialPort | null>(null);
 
+  // Prüfregel verhindert den Bau: Fehler hier im Dialog, Klick führt zum Feld (M1)
+  let problem = $state.raw<SaveProblem | null>(null);
+  function goProblem() {
+    const p = problem;
+    if (!p) return;
+    onclose();
+    p.go();
+  }
+
   async function start() {
     err = '';
+    problem = null;
     if (portFirst) {
       try {
         port = await navigator.serial.requestPort();
@@ -68,7 +79,13 @@
       }
     }
     if (rebuild || !fws.length) {
-      if (beforeBuild && !(await beforeBuild())) return;
+      if (beforeBuild) {
+        const r = await beforeBuild();
+        if (r !== true) {
+          problem = r;
+          return;
+        }
+      }
       const j = await buildDevice(dev.name);
       if (!j) return;
       buildJob = j;
@@ -136,6 +153,12 @@
         <div class="notice info small">{t('The first build loads the tools for this board once – about 5 minutes. After that a build takes seconds to a minute.')}</div>
       {/if}
       {#if dev.protected}<p class="muted small">🔒 {t('Protected: you type the device name before flashing.')}</p>{/if}
+      {#if problem}
+        <button class="problem notice err small" onclick={goProblem}>
+          <span>{t('Not installed – first fix this:')} <strong>{problem.text}</strong></span>
+          <span class="go">{t('Go to the field')} →</span>
+        </button>
+      {/if}
       {#if portFirst}<p class="muted small">{@html t('Plug the board into <strong>this</strong> computer via USB. After “Install” the browser asks for the port – then build and write run by themselves.')}</p>{/if}
       <div class="row"><span class="grow"></span><button class="flat" onclick={onclose}>{t('Cancel')}</button><button onclick={start}>{t('Install')}</button></div>
     {:else if step === 'build'}
@@ -224,6 +247,26 @@
     gap: 8px;
     align-items: center;
     min-height: 28px;
+  }
+  .problem {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    text-align: left;
+    width: 100%;
+    cursor: pointer;
+    font-weight: normal;
+    color: var(--text);
+    border: 0;
+    border-left: 4px solid var(--err);
+    background: color-mix(in srgb, var(--err) 10%, transparent);
+  }
+  .problem:hover {
+    background: color-mix(in srgb, var(--err) 18%, transparent);
+  }
+  .problem .go {
+    text-decoration: underline;
   }
   .bar.busy div {
     width: 30%;

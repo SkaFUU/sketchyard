@@ -89,7 +89,7 @@
   import BoardImage from './BoardImage.svelte';
   import { fits, pinMarks, rowUses, HW, EXTRA_PINS, I2C } from '../lib/iomarks';
   import { t } from '../lib/i18n.svelte';
-  import { pendingSaves } from '../lib/pending';
+  import { pendingSaves, ioFocus, type SaveProblem, type SaveResult } from '../lib/pending';
 
   let { device, onchanged }: { device: string; onchanged: () => Promise<void> | void } = $props();
 
@@ -114,6 +114,67 @@
     data = d;
     rows = d.items.map((r) => ({ ...r }));
     base = JSON.stringify(rows);
+    // Sprung aus dem Installieren-Dialog (Tabelle war nicht offen)
+    const q = ioFocus.req;
+    if (q && q.device === device) {
+      ioFocus.req = null;
+      void goTo(q.row, q.field);
+    }
+  }
+
+  // ---- Vorgabenamen (TEMP1, RELAIS1 …) und Sprung zum fehlerhaften Feld (A15 M1)
+  function prefix(type: string): string {
+    const p: Record<string, string> = {
+      relay: t('RELAY'),
+      button: t('BUTTON'),
+      input: t('INPUT'),
+      output: t('OUTPUT'),
+      pulse: t('COUNTER'),
+      battery: t('BATTERY'),
+      power: t('POWER'),
+      gnss: 'GPS',
+      st7735: 'DISPLAY',
+      ssd1306: 'DISPLAY',
+    };
+    return p[type] ?? (SENSORS.includes(type) ? 'TEMP' : type.toUpperCase().replace(/[^A-Z0-9_]/g, ''));
+  }
+  function uniqueName(type: string, self?: IoRow): string {
+    const pre = prefix(type);
+    let n = 1;
+    while (rows.some((r) => r !== self && r.name === `${pre}${n}`)) n++;
+    return `${pre}${n}`;
+  }
+  const NAME_RE = /^[A-Z][A-Z0-9_]{0,31}$/;
+  let fieldErr = $state<{ row: number; field: 'name' | 'pin' } | null>(null);
+  async function goTo(row: number, field: 'name' | 'pin') {
+    if (row < 0 || row >= rows.length) {
+      document.getElementById(`io-top-${device}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+    open[row] = true;
+    fieldErr = { row, field };
+    await tick();
+    const el = document.getElementById(`io-row-${device}-${row}`);
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el?.querySelector<HTMLElement>(field === 'name' ? 'input.name' : '.pin select')?.focus({ preventScroll: true });
+  }
+  type Problem = SaveProblem & { saved?: boolean };
+  const prob = (row: number, field: 'name' | 'pin', text: string, saved = false): Problem => ({ text, saved, go: () => void goTo(row, field) });
+  /** Was der Server sicher ablehnt, gleich hier prüfen (Name leer/ungültig/doppelt, Pin fehlt). */
+  function localProblem(): Problem | null {
+    for (const [i, r] of rows.entries()) {
+      if (!r.name) return prob(i, 'name', t('Row {n}: name missing', { n: i + 1 }));
+      if (!NAME_RE.test(r.name)) return prob(i, 'name', `${r.name}: ${t('name must start with a letter (A–Z, 0–9, _)')}`);
+      if (rows.findIndex((x) => x.name === r.name) !== i) return prob(i, 'name', `${r.name}: ${t('name used twice')}`);
+      if (r.pin === null) return prob(i, 'pin', T.pinMissing(r.name));
+    }
+    return null;
+  }
+  /** Erster Fehler der Server-Prüfung (Pins, Adressen, Board) */
+  function firstError(saved = false): Problem | null {
+    const e = (data?.issues ?? []).find((x) => x.level === 'error');
+    if (!e) return null;
+    return prob(e.row, 'pin', e.row >= 0 ? `${rows[e.row]?.name ?? '?'}: ${e.text}` : e.text, saved);
   }
   void load();
 
@@ -131,7 +192,7 @@
   }
   /** Neue Zeile: erst die Art, dann der nächste freie passende Pin; HA-Haken an (B1), Zeile in Sicht (B5). */
   async function addRow(type: string) {
-    rows.push({ name: '', pin: null, type, ha: true });
+    rows.push({ name: uniqueName(type), pin: null, type, ha: true });
     const r = rows[rows.length - 1];
     setType(r, type);
     if (r.pin === null) r.pin = freePin(type);
@@ -140,7 +201,10 @@
     await tick();
     const el = document.getElementById(`io-row-${device}-${i}`);
     el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    el?.querySelector<HTMLInputElement>('input.name')?.focus({ preventScroll: true });
+    // Vorgabename markiert: gleich überschreiben (M1)
+    const inp = el?.querySelector<HTMLInputElement>('input.name');
+    inp?.focus({ preventScroll: true });
+    inp?.select();
   }
   function removeRow(i: number) {
     const n = rows[i].name;
@@ -149,6 +213,8 @@
     open = {};
   }
   function setType(r: IoRow, t: string) {
+    // Vorgabename der alten Art folgt der neuen Art (RELAIS1 → TASTER1); eigene Namen bleiben
+    if (r.type !== t && new RegExp(`^${prefix(r.type)}\\d+$`).test(r.name)) r.name = uniqueName(t, r);
     r.type = t;
     const p = pinOf(r.pin);
     if (!p || !fits(p, t)) r.pin = freePin(t);
@@ -213,23 +279,37 @@
     }
     return out;
   }
-  async function save(): Promise<boolean> {
-    const bad = rows.find((r) => r.pin === null);
-    if (bad) {
-      toast(T.pinMissing(bad.name || '?'), true);
-      return false;
+  /** Speichern; liefert true oder das erste Problem (Text + Sprung zum Feld). */
+  async function save(): Promise<SaveResult> {
+    const lp = localProblem();
+    if (lp) return lp;
+    if (!dirty) return firstError(true) ?? true;
+    let r: { issues: IoIssue[]; addedLibs?: string[]; removedLibs?: string[] };
+    try {
+      r = await put(`api/devices/${enc(device)}/io`, { io: cleaned() });
+    } catch (e) {
+      // Struktur-Prüfung des Servers: „io-Zeile N (NAME): …“ → Zeile N, Namensfeld
+      const msg = (e as Error).message;
+      const n = Number(msg.match(/\d+/)?.[0] ?? 0) - 1;
+      return prob(n, 'name', msg);
     }
-    const r = await tryDo(() => put<{ issues: IoIssue[]; addedLibs?: string[]; removedLibs?: string[] }>(`api/devices/${enc(device)}/io`, { io: cleaned() }));
-    if (!r) return false;
     const errs = r.issues.filter((i) => i.level === 'error').length;
     toast(errs ? T.savedIssues(errs) : r.addedLibs?.length ? T.savedLibs(r.addedLibs) : r.removedLibs?.length ? T.savedLibsRemoved(r.removedLibs) : T.saved, !!errs);
     await onchanged();
     await load();
-    return !errs;
+    return firstError(true) ?? true;
   }
-  // „Installieren“ speichert eine geänderte Pin-Tabelle vor dem Bau mit (A15)
+  /** Knopf „Speichern“: Problem als Meldung und gleich zum Feld */
+  async function saveClick() {
+    const r = await save();
+    if (r === true) return;
+    if (!(r as Problem).saved) toast(r.text, true);
+    r.go();
+  }
+  const hasErr = $derived((data?.issues ?? []).some((x) => x.level === 'error'));
+  // „Installieren“ speichert eine geänderte Pin-Tabelle vor dem Bau mit (A15) und hält bei Prüffehlern an (M1)
   $effect(() => {
-    if (!dirty) return;
+    if (!dirty && !hasErr) return;
     const key = `io:${device}`;
     pendingSaves.set(key, save);
     return () => pendingSaves.delete(key);
@@ -253,7 +333,7 @@
     const p = pinOf(g);
     const type = p && ['relay', 'input', 'analog', 'pwm'].find((x) => fits(p, x));
     if (!p || !type) return toast(`${p?.label ?? `GPIO${g}`}: ${p?.error ?? t('cannot be used here')}`, true);
-    rows.push({ name: '', pin: g, type, ha: true });
+    rows.push({ name: uniqueName(type), pin: g, type, ha: true });
     open[rows.length - 1] = true;
   }
   const codeHint = (r: IoRow) =>
@@ -287,7 +367,7 @@
 {#if !data}
   <p class="muted small"><span class="spin"></span></p>
 {:else}
-  <p class="muted small">{T.intro} <code>io.NAME.on()</code>, <code>io.NAME.isOn()</code> … {T.introRaw} <code>digitalRead(NAME)</code>.</p>
+  <p class="muted small" id="io-top-{device}">{T.intro} <code>io.NAME.on()</code>, <code>io.NAME.isOn()</code> … {T.introRaw} <code>digitalRead(NAME)</code>.</p>
   {#if !data.board}<div class="notice err small">{T.noBoard}</div>{/if}
   {#if data.board && !data.blocks && data.withLib && rows.length}<div class="notice info small">{T.noLib}</div>{/if}
   {#if !data.ha && rows.some((r) => r.ha)}<div class="notice small">{T.noHa}</div>{/if}
@@ -307,9 +387,9 @@
       <!-- svelte-ignore a11y_no_static_element_interactions (Hover hebt nur den Pin im Bild hervor) -->
       <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && rowUses(r, sel)} onfocusin={() => (sel = r.pin)} onmouseenter={() => (sel = r.pin)}>
         <div class="line">
-          <input class="mono name" bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => (r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))} />
+          <input class="mono name" class:ferr={fieldErr?.row === i && fieldErr.field === 'name'} bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => ((r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_')), fieldErr?.row === i && (fieldErr = null))} />
           <div class="pin" class:two={I2C.includes(r.type)}>
-            <select value={r.pin ?? ''} aria-label={I2C.includes(r.type) ? T.f.sda : T.colPin} title={I2C.includes(r.type) ? T.f.sda : undefined} onchange={(e) => (r.pin = Number((e.target as HTMLSelectElement).value))}>
+            <select class:ferr={fieldErr?.row === i && fieldErr.field === 'pin'} value={r.pin ?? ''} aria-label={I2C.includes(r.type) ? T.f.sda : T.colPin} title={I2C.includes(r.type) ? T.f.sda : undefined} onchange={(e) => ((r.pin = Number((e.target as HTMLSelectElement).value)), fieldErr?.row === i && (fieldErr = null))}>
               <option value="" disabled>{I2C.includes(r.type) ? T.f.sdaChoose : T.pinChoose}</option>
               {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, r.type)}>{I2C.includes(r.type) ? 'SDA ' : ''}{pinText(bp, i)}</option>{/each}
             </select>
@@ -578,7 +658,7 @@
     </select>
     <span class="grow"></span>
     <button class="flat small" disabled={!dirty} onclick={load}>{T.discard}</button>
-    <button class="small" disabled={!dirty} onclick={save}>{T.save}</button>
+    <button class="small" disabled={!dirty} onclick={saveClick}>{T.save}</button>
   </div>
   <p class="muted small">{T.bootNote}</p>
   {#if data.board}<p class="muted small">{T.source}: {data.board.title} – <span title={data.board.source}>{data.board.source.split(/[:;,(]/)[0].trim()}</span></p>{/if}
@@ -598,6 +678,11 @@
   }
   .iorow.bad {
     border-color: var(--err);
+  }
+  .ferr {
+    border-color: var(--err) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--err) 35%, transparent);
+    background: color-mix(in srgb, var(--err) 10%, var(--card));
   }
   .iorow.sel {
     box-shadow: 0 0 0 2px var(--primary);

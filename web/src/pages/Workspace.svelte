@@ -18,7 +18,7 @@
   import DevicePanel, { type Detail, type Fw, type Tab } from '../components/DevicePanel.svelte';
   import InstallDialog from '../components/InstallDialog.svelte';
   import MoreMenu from '../components/MoreMenu.svelte';
-  import { savePending } from '../lib/pending';
+  import { savePending, ioFocus, type SaveResult } from '../lib/pending';
   import { t } from '../lib/i18n.svelte';
 
   // Aufruf: #/device/<gerät> (Projekt des Geräts) oder #/editor/<projekt> (erstes Gerät des Projekts)
@@ -323,6 +323,25 @@
     }
   }
   let panelTab = $state<Tab | undefined>();
+  /** Vor „Installieren“: offene Änderungen speichern, dann Pin-Tabelle prüfen (Fehler stoppen den Bau ohnehin) – M1 */
+  async function beforeInstall(): Promise<SaveResult> {
+    if (anyDirty) await saveAll();
+    const r = await savePending();
+    if (r !== true || !dev) return r;
+    const name = dev.name;
+    const d = await get<{ items: { name: string }[]; issues: { row: number; level: string; text: string }[] }>(`api/devices/${enc(name)}/io`).catch(() => null);
+    const e = d?.issues.find((i) => i.level === 'error');
+    if (!d || !e) return true;
+    return {
+      text: e.row >= 0 ? `${d.items[e.row]?.name ?? '?'}: ${e.text}` : e.text,
+      go: () => {
+        ioFocus.req = { device: name, row: e.row, field: 'pin' };
+        panelOpen = true;
+        if (narrow) pane = 'device';
+        panelTab = 'io';
+      },
+    };
+  }
   let installOpen = $state(false);
   // Knöpfe der Übersichtskarte: #/device/x?do=install bzw. ?do=log (einmal, sobald das Gerät geladen ist)
   let didQuery = false;
@@ -547,7 +566,7 @@
 {/if}
 
 {#if installOpen && dev}
-  <InstallDialog {dev} {fws} beforeBuild={async () => { if (anyDirty) await saveAll(); return savePending(); }} onjob={(j) => ((shownJob = j), (logOpen = true))} onchanged={loadDevice} onclose={() => (installOpen = false)} />
+  <InstallDialog {dev} {fws} beforeBuild={beforeInstall} onjob={(j) => ((shownJob = j), (logOpen = true))} onchanged={loadDevice} onclose={() => (installOpen = false)} />
 {/if}
 
 {#if modPreview}
