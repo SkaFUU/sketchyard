@@ -54,7 +54,7 @@ Jeder Wert wird mit Typkennung, Version, Länge und CRC-32 gespeichert. Passt er
 if (cfg.from() == sy::PItem::From::Reset) node.log(SyLevel::Warn, "cfg zurückgesetzt");
 ```
 
-`From::New` = noch nie gespeichert, `From::Flash` = gelesen, `From::Reset` = passte nicht. Ein anderer Typ (z. B. `int` → `float`, Zahl → Text, andere Struktur) wird erkannt; eine umbenannte Struktur gilt als anderer Typ. Wer die Felder einer Struktur ändert und den Namen behält, erhöht ihre Version (drittes Argument): Der alte Datensatz wird dann absichtlich verworfen.
+`From::New` = noch nie gespeichert, `From::Flash` = gelesen, `From::Reset` = passte nicht. Ein anderer Typ (z. B. `int` → `float`, Zahl → Text, andere Struktur) wird erkannt; eine umbenannte Struktur gilt als anderer Typ. Wer die Felder einer Struktur ändert und den Namen behält, erhöht ihre Version (drittes Argument): Der alte Datensatz wird dann absichtlich verworfen. Nach einem Wechsel des Board-Pakets oder Compilers können Strukturen und `enum` einmal auf den Startwert zurückfallen (die Typ-Kennung hängt am Compiler); Zahlen, `bool` und Text bleiben.
 
 ## Speicher
 

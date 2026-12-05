@@ -35,7 +35,7 @@
 <main class="doc">
 <h1>Erste Schritte</h1>
 <p>Am Ende dieser Seite hast du einen ESP32, ESP8266 oder Pico W mit einem <strong>DS18B20-Temperaturfühler</strong>, der in Home Assistant erscheint und seine Updates über WLAN bekommt. Das dauert etwa 30 Minuten, das meiste davon ist Warten auf den ersten Download.</p>
-<p><strong>Du brauchst:</strong> Home Assistant OS oder Supervised (für Apps), ein Board (z. B. ESP32-C3 SuperMini, ESP32 DevKit, NodeMCU, D1 mini oder Pico W), einen DS18B20 (die wasserdichte Kabelversion passt), einen Widerstand 4,7 kΩ, ein USB-Datenkabel und einen Rechner mit Chrome, Edge oder aktuellem Firefox.</p>
+<p><strong>Du brauchst:</strong> Home Assistant OS oder Supervised (für Apps), ein Board (z. B. ESP32-C3 SuperMini, ESP32 DevKit, NodeMCU, D1 mini oder Pico W), einen DS18B20 (die wasserdichte Kabelversion passt), einen Widerstand 4,7 kΩ, ein USB-Datenkabel und einen Rechner mit Chrome, Edge oder aktuellem Firefox. Ohne Home Assistant OS: <a href="docker.html">Installation mit Docker</a>, danach hier bei Schritt 3 weiter.</p>
 <h2 id="broker">1. MQTT-Broker</h2>
 <p>Sketchyard und deine Geräte sprechen über MQTT mit Home Assistant. Nutzt du schon MQTT, weiter mit Schritt 2.</p>
 <ol class="steps"><li><em>Einstellungen → Apps → App Store</em>: <strong>Mosquitto broker</strong> installieren und starten.</li><li><em>Einstellungen → Geräte &amp; Dienste</em>: Home Assistant bietet die <strong>MQTT</strong>-Integration an – bestätigen.</li><li><em>Einstellungen → Personen → Benutzer</em>: einen Benutzer für deine Geräte anlegen, z. B. <code>geraete</code>, mit <em>Kann sich nur aus dem lokalen Netzwerk anmelden</em>. Mosquitto nimmt Home-Assistant-Benutzer als Broker-Anmeldung. Passwort notieren.</li></ol>

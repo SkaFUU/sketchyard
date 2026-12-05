@@ -54,7 +54,7 @@ Every value is stored with type tag, version, length and CRC-32. If it does not 
 if (cfg.from() == sy::PItem::From::Reset) node.log(SyLevel::Warn, "cfg reset");
 ```
 
-`From::New` = never saved, `From::Flash` = read, `From::Reset` = did not fit. A different type (e.g. `int` → `float`, number → text, another structure) is detected; a renamed structure counts as a different type. If you change the fields of a structure and keep its name, increase its version (third argument): the old record is then ignored on purpose.
+`From::New` = never saved, `From::Flash` = read, `From::Reset` = did not fit. A different type (e.g. `int` → `float`, number → text, another structure) is detected; a renamed structure counts as a different type. If you change the fields of a structure and keep its name, increase its version (third argument): the old record is then ignored on purpose. After a change of the board package or compiler, structures and `enum` may fall back to the start value once (their type tag depends on the compiler); numbers, `bool` and text stay.
 
 ## Storage
 

@@ -51,7 +51,7 @@ inline uint32_t fwTag() {
   return (t ? t : 1) << 16;
 }
 
-struct Persist {
+struct BootState {
   uint32_t magic;  // MAGIC | Prüfsumme der Stelle (16 Bit)
   uint32_t boots;  // Starts ohne „stabil“ dazwischen
   uint32_t mark;   // Adresse eines String-Literals: zuletzt erreichte Stelle
@@ -59,10 +59,10 @@ struct Persist {
 };
 
 #if defined(ESP32)
-RTC_NOINIT_ATTR static Persist rtcPersist;
+RTC_NOINIT_ATTR static BootState rtcPersist;
 #endif
 
-inline void persistRead(Persist& p) {
+inline void persistRead(BootState& p) {
 #if defined(ARDUINO_ARCH_RP2040)
   p.magic = watchdog_hw->scratch[0];
   p.boots = watchdog_hw->scratch[1];
@@ -75,14 +75,14 @@ inline void persistRead(Persist& p) {
 #endif
 }
 
-inline void persistWrite(const Persist& p) {
+inline void persistWrite(const BootState& p) {
 #if defined(ARDUINO_ARCH_RP2040)
   watchdog_hw->scratch[0] = p.magic;
   watchdog_hw->scratch[1] = p.boots;
   watchdog_hw->scratch[2] = p.mark;
   watchdog_hw->scratch[3] = p.flags;
 #elif defined(ESP8266)
-  ESP.rtcUserMemoryWrite(64, reinterpret_cast<uint32_t*>(const_cast<Persist*>(&p)), sizeof(p));
+  ESP.rtcUserMemoryWrite(64, reinterpret_cast<uint32_t*>(const_cast<BootState*>(&p)), sizeof(p));
 #elif defined(ESP32)
   rtcPersist = p;
 #endif

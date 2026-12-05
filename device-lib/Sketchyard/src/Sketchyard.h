@@ -410,7 +410,7 @@ private:
 
   void restartAs(uint32_t flag) {
     sy::ioSaveAll();
-    sy::Persist p;
+    sy::BootState p;
     sy::persistRead(p);
     p.flags |= flag;
     sy::persistWrite(p);
@@ -420,7 +420,7 @@ private:
 
   // ---------- Start: Bootzähler, Safe-Mode ----------
   void bootLogic() {
-    sy::Persist p;
+    sy::BootState p;
     sy::persistRead(p);
     sy::Reset r = sy::resetReason();
     strncpy(resetText_, sy::resetText(r), sizeof(resetText_) - 1);
@@ -462,7 +462,7 @@ private:
   void becameStable() {
     stable_ = true;
     if (safe_) return;
-    sy::Persist p;
+    sy::BootState p;
     sy::persistRead(p);
     p.boots = 0;
     sy::persistWrite(p);
@@ -704,7 +704,7 @@ private:
 #endif
     ArduinoOTA.onProgress([](unsigned int, unsigned int) { sy::wdtFeed(); });  // Upload blockiert loop()
     ArduinoOTA.onEnd([]() {
-      sy::Persist p;
+      sy::BootState p;
       sy::persistRead(p);
       p.flags |= sy::F_OTA_DONE;
       sy::persistWrite(p);
@@ -860,7 +860,7 @@ private:
       if (ready_ && userMsg_) userMsg_(topic, payload);
       return;
     }
-    sy::Persist p;
+    sy::BootState p;
     if (!strcmp(payload, "restart")) {
       log(SyLevel::Warn, "Restart on command");
       flushLogs();
