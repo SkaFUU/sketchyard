@@ -712,6 +712,7 @@
     flex: 1;
   }
   .chipbtn {
+    flex: none;
     background: var(--hover);
     color: var(--text2);
   }
