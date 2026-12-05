@@ -12,6 +12,9 @@ import { listOwn, specLabel } from './libraries.js';
 import { getState, installedOf, listDevices, listProjects, loadSecrets, parseDeviceYaml, projectDir, redactSecrets, Secret, setSecret, yamlTags, type DeviceDef } from './store.js';
 import { checkName, ensureDir, exists, NAME_RE, UserError, writeFileAtomic } from './util.js';
 import { tr } from './i18n.js';
+import { hit, needle, placeholderName, secretNames, secretPairs, sensitivePaths, type Needle } from './secretscan.js';
+
+export { base64Cores, placeholderName } from './secretscan.js';
 
 /*
  * M7 Projekt-Paket: ein Projekt mit seinen Geräten weitergeben (andere Instanz, anderer Rechner).
@@ -34,12 +37,6 @@ export interface PackageOptions {
   firmware?: boolean;
 }
 
-interface Needle {
-  name: string; // Secret-Name (oder Platzhalter) – nie der Wert
-  bufs: Buffer[]; // direkt im Inhalt gesucht (Text, Bytes, base64-Kerne)
-  hex: string[]; // klein, gesucht im normalisierten Inhalt (ohne 0x, \x, Trenner)
-}
-
 // Windows unterscheidet bei Dateinamen nicht zwischen Groß und Klein – Vergleiche deshalb immer klein
 const lc = (s: string) => s.toLowerCase();
 const isProtected = (e?: { def?: DeviceDef; yaml?: string }) => !!e?.def?.protected || /^protected:\s*true\s*$/m.test(e?.yaml ?? '');
@@ -49,80 +46,12 @@ const safeError = (msg: string) => redactSecrets(msg.split('\n')[0]).slice(0, 20
 async function readTree(abs: string, zipDir: string, out: Map<string, Buffer>) {
   if (!(await exists(abs))) return;
   for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
-    if (SKIP_DIRS.has(e.name) || SKIP_FILE.test(e.name)) continue;
+    if (SKIP_DIRS.has(e.name.toLowerCase()) || SKIP_FILE.test(e.name)) continue;
     const f = path.join(abs, e.name);
     const z = `${zipDir}/${e.name}`;
     if (e.isDirectory()) await readTree(f, z, out);
     else if (e.isFile()) out.set(z, await fsp.readFile(f));
   }
-}
-
-/** Secret-Name aus Gerätename + Feld (Name muss mit Buchstabe oder _ beginnen). */
-export const placeholderName = (dev: string, field: string) => `${/^[A-Za-z_]/.test(dev) ? '' : 'd_'}${dev.replace(/[^\w]/g, '_')}_${field}`;
-
-/**
- * base64-Kerne einer Bytefolge in allen 3 Ausrichtungen: nur die Zeichen, die allein von ihr
- * abhängen – findet sie auch mitten in längeren base64-Texten (z. B. „Basic “ + base64(user:token)).
- */
-export function base64Cores(b: Buffer): string[] {
-  const out = new Set<string>();
-  for (let k = 0; k < 3; k++) {
-    const enc = Buffer.concat([Buffer.alloc(k), b]).toString('base64');
-    const core = enc.slice(Math.ceil((8 * k) / 6), Math.floor((8 * (k + b.length)) / 6));
-    if (core.length < 6) continue;
-    out.add(core);
-    out.add(core.replace(/\+/g, '-').replace(/\//g, '_')); // base64url
-  }
-  return [...out];
-}
-
-/**
- * Suchmuster je Wert: Text; 32-Hex-Schlüssel zusätzlich klein/groß und als 16 Bytes; ab 5 Bytes
- * außerdem hex (auch als 0x-Liste, C-Array, mit : oder Leerzeichen getrennt) und base64.
- */
-function needle(name: string, value: string): Needle {
-  const raw = [Buffer.from(value, 'utf8')];
-  const bufs = [raw[0]];
-  if (/^[0-9a-fA-F]{32}$/.test(value)) {
-    raw.push(Buffer.from(value, 'hex'));
-    bufs.push(Buffer.from(value.toLowerCase()), Buffer.from(value.toUpperCase()), raw[1]);
-  }
-  const hex: string[] = [];
-  for (const r of raw) {
-    if (r.length < 5) continue; // kürzer: zu viele Zufallstreffer
-    hex.push(r.toString('hex'));
-    for (const c of base64Cores(r)) bufs.push(Buffer.from(c));
-  }
-  return { name, bufs, hex };
-}
-/** Inhalt für die hex-Suche: klein, ohne 0x/\x und ohne Trenner (Leerzeichen , : ; - \). */
-const normHex = (data: Buffer) => data.toString('latin1').toLowerCase().replace(/0x|\\x/g, '').replace(/[\s,:;\\-]/g, '');
-function hit(data: Buffer, needles: Needle[]) {
-  const direct = needles.find((n) => n.bufs.some((b) => data.includes(b)));
-  if (direct || !needles.some((n) => n.hex.length)) return direct;
-  const t = normHex(data);
-  return needles.find((n) => n.hex.some((h) => t.includes(h)));
-}
-
-/** Pfade in der Gerätedatei, an denen Zugangsdaten stehen (wörtlich → Platzhalter). */
-function sensitivePaths(def: DeviceDef): { path: (string | number)[]; field: string }[] {
-  const out: { path: (string | number)[]; field: string }[] = [
-    { path: ['ota', 'password'], field: 'ota_password' },
-    { path: ['sketchyard', 'network', 'ssid'], field: 'wifi_ssid' },
-    { path: ['sketchyard', 'network', 'password'], field: 'wifi_password' },
-    { path: ['sketchyard', 'network', 'hotspot', 'password'], field: 'hotspot_password' },
-    { path: ['sketchyard', 'lora', 'key'], field: 'lora_key' },
-  ];
-  for (const [i, d] of (def.sketchyard?.lora_gateway?.devices ?? []).entries())
-    out.push({ path: ['sketchyard', 'lora_gateway', 'devices', i, 'key'], field: `lora_gw_${String(d?.name ?? i).replace(/[^\w]/g, '_')}_key` });
-  return out;
-}
-
-function secretNames(v: unknown, out = new Set<string>()): Set<string> {
-  if (v instanceof Secret) out.add(v.name);
-  else if (Array.isArray(v)) for (const x of v) secretNames(x, out);
-  else if (v && typeof v === 'object') for (const x of Object.values(v)) secretNames(x, out);
-  return out;
 }
 
 /** Gerätedatei ohne Zugangsdaten: bekannte Secret-Werte → !secret Name, übrige wörtliche Zugangsdaten → Platzhalter. */
@@ -158,10 +87,7 @@ interface Collected {
 async function collect(project: string, o: PackageOptions): Promise<Collected> {
   const dir = projectDir(project);
   if (!(await exists(dir))) throw new UserError(tr('Project “{name}” does not exist', { name: project }));
-  const secretsRaw = await loadSecrets();
-  const secrets: [string, string][] = Object.entries(secretsRaw)
-    .filter(([, v]) => typeof v === 'string' || typeof v === 'number')
-    .map(([k, v]) => [k, String(v)]);
+  const secrets = await secretPairs();
   const files = new Map<string, Buffer>();
   const notes: string[] = [];
   await readTree(dir, 'project', files);
@@ -294,6 +220,8 @@ function openPackage(buf: Buffer) {
     if (n.includes('..') || n.startsWith('/') || /^[A-Za-z]:/.test(n) || n.includes('\\')) throw new UserError(tr('Invalid path in the package: {p}', { p: n }));
     const segs = n.replace(/\/$/, '').split('/');
     if (!segs.every(winSafe)) throw new UserError(tr('Invalid path in the package: {p}', { p: n }));
+    // Pakete enthalten nie einen Verlauf – ein .git darin könnte den Verlauf hier verändern
+    if (segs.some((s) => /^(\.git|git~\d+)$/i.test(s))) throw new UserError(tr('Invalid path in the package: {p}', { p: n }));
     if (e.isDirectory) continue;
     if (seen.has(lc(n))) throw new UserError(tr('The package contains “{p}” twice (differing only in upper/lower case)', { p: n }));
     seen.add(lc(n));

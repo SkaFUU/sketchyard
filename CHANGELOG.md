@@ -37,6 +37,17 @@
   replacing a project deletes local-only files only after confirmation and never touches a project
   with protected devices, existing secrets are never changed, paths invalid on Windows and oversized
   packages are rejected before anything is written; an empty device selection exports no devices
+- **History:** every project gets a local history (Git in the project folder via isomorphic-git, no
+  remote, no push). An entry is made after every successful flash (OTA, USB, browser) – always the
+  state the firmware was built from – and by hand with *Remember state*. The editor's *History* shows
+  the entries with a marker for the device each state is on, the changed files with a diff, and
+  *Back to this state* (the current state is remembered first). Fixed ignore list (build folders,
+  secrets/credentials files, `.env`, key files, generated `sketchyard_config.h` …); before every
+  entry all files and the note are searched for secret values like in the project package – a hit
+  writes nothing. A project with its own `.git` is only read. The backup now contains the history;
+  restoring from a backup without history keeps the local one. Packages and the file functions can
+  never reach `.git`
+- Update all: the job title says “Update 1 device” for a single device
 
 ## Unreleased (0.10.0) – easier to use, persist variables
 

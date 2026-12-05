@@ -24,7 +24,7 @@ built (Home Assistant image) or with `npm install`; each package keeps its licen
 | [mqtt](https://github.com/mqttjs/MQTT.js) 5 | MQTT (Home Assistant, devices) | MIT |
 | [multicast-dns](https://github.com/mafintosh/multicast-dns) 7 | Finding devices in the network (mDNS) | MIT |
 | [yaml](https://github.com/eemeli/yaml) 2 | Device files, secrets.yaml | ISC |
-| [isomorphic-git](https://isomorphic-git.org) 1 | Libraries from Git | MIT |
+| [isomorphic-git](https://isomorphic-git.org) 1 | Libraries from Git, project history | MIT |
 | [adm-zip](https://github.com/cthackers/adm-zip) 0.6 | Library ZIPs, backups | MIT |
 
 Together with their own dependencies these are 158 packages (checked 2026-12-04): MIT 135, ISC 8,

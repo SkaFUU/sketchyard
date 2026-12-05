@@ -13,6 +13,7 @@ import { ensureCoreDefs, prepareToolset } from './packages.js';
 import { installedOf, loadDevice, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, UserError } from './util.js';
 import { tr } from './i18n.js';
+import { historyAfterFlash } from './history.js';
 
 /**
  * Prüfungen vor dem Flash. Lehrgeld 2026-11-30: Build mit „no FS“ lief, danach ging kein OTA
@@ -180,6 +181,7 @@ export function startUsbFlash(device: string, port: string, fwId: string | undef
     }
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
     ctx.log(tr('Flash successful'));
+    await historyAfterFlash(device, fw, ctx.log);
     return { firmware: fw.id };
   });
 }
@@ -221,6 +223,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     });
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
     ctx.log(tr('Flash successful'));
+    await historyAfterFlash(device, fw, ctx.log);
     return { firmware: fw.id };
   });
 }

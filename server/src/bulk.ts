@@ -122,7 +122,7 @@ export function startUpdateAll(names: string[], firstAlone = true, first?: strin
   }
   // Geräte im Sammel-Update sind für Einzel-Flashes gesperrt, bis es fertig ist
   setBulkDevices(names);
-  return jobs.start('update-all', tr('Update {n} devices', { n: names.length }), { lock: ['update-all'] }, (ctx) => runUpdateAll(ctx, names, firstAlone).finally(() => setBulkDevices()));
+  return jobs.start('update-all', names.length === 1 ? tr('Update 1 device') : tr('Update {n} devices', { n: names.length }), { lock: ['update-all'] }, (ctx) => runUpdateAll(ctx, names, firstAlone).finally(() => setBulkDevices()));
 }
 
 async function runUpdateAll(ctx: Ctx, names: string[], firstAlone: boolean) {

@@ -620,6 +620,7 @@ const de: Record<string, string> = {
   "Summary:": "Zusammenfassung:",
   "Cancelled – the remaining devices were not flashed.": "Abgebrochen – die übrigen Geräte wurden nicht geflasht.",
   "{n} of {total} devices failed": "{n} von {total} Geräten fehlgeschlagen",
+  "Update 1 device": "1 Gerät aktualisieren",
   "First device “{name}” is not among the selected devices": "Erstgerät „{name}“ ist nicht unter den gewählten Geräten",
   "Package too large: more than {n} files": "Paket zu groß: mehr als {n} Dateien",
   "The package contains “{p}” twice (differing only in upper/lower case)": "Das Paket enthält „{p}“ doppelt (nur Groß/Klein verschieden)",
@@ -627,5 +628,20 @@ const de: Record<string, string> = {
   "Project “{name}” has protected devices here ({list}) – it is never replaced by a package; import it under another name": "Projekt „{name}“ hat hier geschützte Geräte ({list}) – es wird nie durch ein Paket ersetzt; unter anderem Namen übernehmen",
   "Replacing deletes {n} files that exist only here ({list}) – confirm this or import under another name": "Ersetzen löscht {n} Dateien, die es nur hier gibt ({list}) – bestätigen oder unter anderem Namen übernehmen",
   "Secret “{name}” already exists here – a package never changes it (Settings → Secrets)": "Secret „{name}“ gibt es hier schon – ein Paket ändert es nie (Einstellungen → Secrets)",
+  // M7.4 Verlauf
+  "with history": "mit Verlauf",
+  "History:": "Verlauf:",
+  "This project has its own Git repository – Sketchyard only reads its history": "Dieses Projekt hat ein eigenes Git-Repository – Sketchyard liest seinen Verlauf nur",
+  "“{file}” contains the value of the secret “{name}” – nothing was saved in the history. Replace it with !secret or remove it.": "„{file}“ enthält den Wert des Secrets „{name}“ – im Verlauf wurde nichts gespeichert. Durch !secret ersetzen oder entfernen.",
+  "The note contains the value of the secret “{name}” – nothing was saved in the history.": "Die Notiz enthält den Wert des Secrets „{name}“ – im Verlauf wurde nichts gespeichert.",
+  "The Git repository of this project cannot be read ({err})": "Das Git-Repository dieses Projekts ist nicht lesbar ({err})",
+  "Unknown history entry": "Unbekannter Verlaufseintrag",
+  "State saved": "Stand gemerkt",
+  "History: the project has its own Git repository – no entry.": "Verlauf: Das Projekt hat ein eigenes Git-Repository – kein Eintrag.",
+  "Flashed to {device}{v}": "Geflasht auf {device}{v}",
+  "History: state {id} is now on {device}.": "Verlauf: Stand {id} ist jetzt auf {device}.",
+  "Before going back": "Vor dem Zurückholen",
+  "Back to the state of {date}": "Zurück auf den Stand vom {date}",
+  "The .git folder belongs to the history and cannot be changed here": "Der Ordner .git gehört zum Verlauf und kann hier nicht geändert werden",
 };
 export default de;

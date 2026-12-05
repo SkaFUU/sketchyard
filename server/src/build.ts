@@ -14,6 +14,7 @@ import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } f
 import { getState, installedOf, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 import { tr } from './i18n.js';
+import { snapshotForBuild } from './history.js';
 
 export interface Diagnostic {
   file: string;
@@ -39,6 +40,10 @@ export interface FirmwareMeta {
   files: string[];
   sha256: string;
   md5: string;
+  /** M7.4: Git-Tree der Projektquellen, aus denen gebaut wurde (nur eigener Verlauf) */
+  tree?: string;
+  /** M7.4: Verlaufseintrag, der nach dem Flashen dazu angelegt/gefunden wurde */
+  commit?: string;
 }
 
 export const fqbnFull = (d: DeviceDef) => {
@@ -209,6 +214,9 @@ export function startBuild(device: string, trial?: { core: string; title: string
     await ensureCoreDefs(def.board.core, ctx);
     await prepareToolset(def, ctx);
     const { sketch, buildPath, libs } = await stage(def, ctx);
+    // Verlauf: Stand der Quellen festhalten (Eintrag erst nach dem Flashen); Fehler stoppen den Bau nie
+    const snap = await snapshotForBuild(def.project).catch((e: Error) => ({ tree: undefined, note: `${tr('History:')} ${e.message.split('\n')[0]}` }));
+    if (snap.note) ctx.log(snap.note);
     if (libs.length) ctx.log(tr('Libraries: {list}', { list: libs.map((l) => l.label).join(', ') }));
     const diags: Diagnostic[] = [];
     let flashBytes: number | undefined;
@@ -276,14 +284,14 @@ export function startBuild(device: string, trial?: { core: string; title: string
       await trial.accept();
       ctx.log(tr('Trial build OK – the device now uses {core} (before: {old}).', { core: trial.core, old: saved.board.core }));
     }
-    const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes });
+    const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes }, snap.tree);
     ctx.log((meta.version ? tr('Firmware {id} saved (version {v}): {files}', { id: meta.id, v: meta.version, files: meta.files.join(', ') }) : tr('Firmware {id} saved: {files}', { id: meta.id, files: meta.files.join(', ') })));
     await updateState(device, (s) => (s.lastBuild = { id: meta.id, at: Date.now(), ok: true, version: meta.version }));
     return { diags, firmware: meta };
   });
 }
 
-async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashBytes?: number; flashMax?: number; ramBytes?: number }): Promise<FirmwareMeta> {
+async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashBytes?: number; flashMax?: number; ramBytes?: number }, tree?: string): Promise<FirmwareMeta> {
   const id = stamp();
   const dir = path.join(firmwareDir(def.name), id);
   await ensureDir(dir);
@@ -324,6 +332,7 @@ async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashByte
     files,
     sha256: await hashFile(main),
     md5: await hashFile(main, 'md5'),
+    ...(tree ? { tree } : {}),
   };
   await writeJson(path.join(dir, 'meta.json'), meta);
   await pruneFirmware(def.name);

@@ -1,0 +1,374 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: AGPL-3.0-only
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import git from 'isomorphic-git';
+import { listFirmware, firmwareDir, type FirmwareMeta } from './build.js';
+import { hit, projectNeedles } from './secretscan.js';
+import { getState, installedOf, listDevices, projectDir } from './store.js';
+import { exists, UserError, writeFileAtomic, writeJson } from './util.js';
+import { tr } from './i18n.js';
+
+/*
+ * M7.4 Verlauf: pro Projekt ein lokales Git-Repo (isomorphic-git, kein System-Git).
+ * Feste Regeln (nicht abschaltbar):
+ * - Nur lokal: kein Remote, kein Push, kein Fetch.
+ * - Feste Ignore-Liste (Build-Ordner, Secrets-Dateien, erzeugte Dateien) – eine .gitignore im
+ *   Projekt ändert daran nichts.
+ * - Vor jedem Eintrag werden alle Dateien (und die Notiz) nach Secret-Werten durchsucht wie beim
+ *   Projekt-Paket. Ein Treffer → kein Eintrag, es wird auch kein einziges Objekt geschrieben.
+ * - Ein .git, das nicht von Sketchyard angelegt wurde (Kennung sketchyard.managed), wird nur
+ *   gelesen: kein Eintrag, kein Zurückholen.
+ * Einträge: „Stand merken“ von Hand, beim Flashen automatisch der Stand, aus dem die Firmware gebaut
+ * wurde (beim Bauen werden nur die Objekte geschrieben, der Eintrag folgt erst nach dem Flashen).
+ */
+
+export type HistoryMode = 'own' | 'foreign' | 'none';
+
+const AUTHOR = { name: 'Sketchyard', email: 'sketchyard@localhost' };
+const MAX_FILE = 10 * 1024 * 1024;
+const MAX_LOG = 200;
+
+/** Ordner, die nie in den Verlauf kommen (Vergleich klein). */
+const IGNORE_DIRS = new Set(['.git', 'build', 'builds', 'node_modules', '.vscode', '.idea', '.pio', '.sketchyard-beispiel', '__pycache__']);
+/** Dateien, die nie in den Verlauf kommen: Secrets/Zugangsdaten, Schlüssel, erzeugte Dateien, Reste. */
+const IGNORE_FILE = [
+  /(^|[_.-])(secrets?|credentials?)([_.-]|$)/i, // secrets.h, arduino_secrets.h, wifi_credentials.h …
+  /^\.env(\..*)?$/i,
+  /\.(pem|key|p12|pfx|jks|keystore)$/i,
+  /^(sketchyard_config\.h|sketchyard_io\.h|sketch\.yaml|sketch\.json)$/i, // erzeugt beim Bauen (enthält Werte)
+  /\.(tmp|part|bak|swp)$|\.tmp-\d+|~$/i,
+  /^(desktop\.ini|thumbs\.db|\.ds_store)$/i,
+];
+
+/** true = Pfad (relativ, mit /) kommt nie in den Verlauf. */
+export function historyIgnored(rel: string): boolean {
+  const parts = rel.split('/');
+  const name = parts[parts.length - 1];
+  return parts.some((p) => IGNORE_DIRS.has(p.toLowerCase())) || IGNORE_FILE.some((r) => r.test(name));
+}
+
+// ---------- Hilfen ----------
+
+/** Aufgaben je Projekt nacheinander (Bauen, Flashen und Knöpfe können gleichzeitig kommen). */
+const queues = new Map<string, Promise<unknown>>();
+function serial<T>(project: string, fn: () => Promise<T>): Promise<T> {
+  const key = project.toLowerCase();
+  const run = (queues.get(key) ?? Promise.resolve()).then(fn, fn);
+  queues.set(key, run.catch(() => undefined));
+  return run;
+}
+
+export async function historyMode(project: string): Promise<HistoryMode> {
+  const dir = projectDir(project);
+  const st = await fsp.lstat(path.join(dir, '.git')).catch(() => null);
+  if (!st) return 'none';
+  if (!st.isDirectory()) return 'foreign'; // .git als Datei (Worktree, Submodul): fremd
+  const v = await git.getConfig({ fs, dir, path: 'sketchyard.managed' }).catch(() => undefined);
+  return v === true || v === 'true' ? 'own' : 'foreign';
+}
+
+async function ensureOwn(project: string): Promise<string> {
+  const dir = projectDir(project);
+  if (!(await exists(dir))) throw new UserError(tr('Project “{name}” does not exist', { name: project }));
+  const mode = await historyMode(project);
+  if (mode === 'foreign') throw new UserError(tr('This project has its own Git repository – Sketchyard only reads its history'));
+  if (mode === 'none') {
+    await git.init({ fs, dir, defaultBranch: 'main' });
+    await git.setConfig({ fs, dir, path: 'sketchyard.managed', value: 'true' });
+  }
+  return dir;
+}
+
+/** Dateien des Arbeitsstands ohne die festen Ausnahmen; zu große werden übersprungen. */
+async function workFiles(root: string) {
+  const files = new Map<string, Buffer>();
+  const skipped: string[] = [];
+  const walk = async (abs: string, rel: string) => {
+    for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (historyIgnored(r)) continue;
+      const f = path.join(abs, e.name);
+      if (e.isDirectory()) await walk(f, r);
+      else if (e.isFile()) {
+        if ((await fsp.stat(f)).size > MAX_FILE) skipped.push(r);
+        else files.set(r, await fsp.readFile(f));
+      }
+    }
+  };
+  await walk(root, '');
+  return { files, skipped };
+}
+
+type Entry = { mode: string; path: string; oid: string; type: 'blob' | 'tree' };
+type Node = Map<string, Node | string>;
+
+/** Git-Tree-Kennung ohne Schreiben (gleiche Bytes wie git/isomorphic-git). */
+function hashTree(entries: Entry[]): string {
+  const key = (e: Entry) => Buffer.from(e.type === 'tree' ? `${e.path}/` : e.path);
+  const sorted = [...entries].sort((a, b) => Buffer.compare(key(a), key(b)));
+  const body = Buffer.concat(sorted.flatMap((e) => [Buffer.from(`${e.mode.replace(/^0/, '')} ${e.path}\0`), Buffer.from(e.oid, 'hex')]));
+  return crypto.createHash('sha1').update(`tree ${body.length}\0`).update(body).digest('hex');
+}
+
+/** Tree aus Dateien; write=false rechnet nur (für „geändert?“), write=true legt die Objekte ab. */
+export async function buildTree(dir: string, files: Map<string, Buffer>, write: boolean): Promise<string> {
+  const root: Node = new Map();
+  for (const [rel, data] of files) {
+    const parts = rel.split('/');
+    let n = root;
+    for (const p of parts.slice(0, -1)) {
+      let c = n.get(p);
+      if (typeof c !== 'object') n.set(p, (c = new Map()));
+      n = c;
+    }
+    n.set(parts[parts.length - 1], write ? await git.writeBlob({ fs, dir, blob: data }) : (await git.hashBlob({ object: data })).oid);
+  }
+  const emit = async (n: Node): Promise<string> => {
+    const entries: Entry[] = [];
+    for (const [name, v] of n) entries.push(typeof v === 'string' ? { mode: '100644', path: name, oid: v, type: 'blob' } : { mode: '040000', path: name, oid: await emit(v), type: 'tree' });
+    return write ? git.writeTree({ fs, dir, tree: entries }) : hashTree(entries);
+  };
+  return emit(root);
+}
+
+/** Secret-Prüfung vor jedem Schreiben: Treffer → Fehler mit Datei + Secret-Name (nie dem Wert). */
+async function checkSecrets(project: string, files: Map<string, Buffer>, message?: string) {
+  const needles = await projectNeedles(project);
+  if (!needles.length) return;
+  for (const [f, data] of files) {
+    const h = hit(data, needles);
+    if (h) throw new UserError(tr('“{file}” contains the value of the secret “{name}” – nothing was saved in the history. Replace it with !secret or remove it.', { file: f, name: h.name }));
+  }
+  if (message) {
+    const h = hit(Buffer.from(message), needles);
+    if (h) throw new UserError(tr('The note contains the value of the secret “{name}” – nothing was saved in the history.', { name: h.name }));
+  }
+}
+
+async function headOf(dir: string) {
+  const oid = await git.resolveRef({ fs, dir, ref: 'HEAD' }).catch(() => undefined);
+  if (!oid) return undefined;
+  const c = await git.readCommit({ fs, dir, oid });
+  return { oid, tree: c.commit.tree };
+}
+
+async function commitTree(dir: string, tree: string, message: string) {
+  const head = await headOf(dir);
+  return git.commit({ fs, dir, message, tree, parent: head ? [head.oid] : [], author: { ...AUTHOR, timestamp: Math.floor(Date.now() / 1000) } });
+}
+
+async function flatten(dir: string, oid: string, prefix = '', out = new Map<string, string>()) {
+  const { tree } = await git.readTree({ fs, dir, oid });
+  for (const e of tree) {
+    const p = `${prefix}${e.path}`;
+    if (e.type === 'tree') await flatten(dir, e.oid, `${p}/`, out);
+    else if (e.type === 'blob') out.set(p, e.oid);
+  }
+  return out;
+}
+
+const cleanMessage = (m: string) => m.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trim().slice(0, 500);
+
+// ---------- Ansicht ----------
+
+export interface HistoryEntry {
+  oid: string;
+  message: string;
+  at: number;
+  /** Geräte, auf denen dieser Stand läuft (nur eigener Verlauf) */
+  devices: string[];
+}
+
+export async function historyInfo(project: string) {
+  const dir = projectDir(project);
+  if (!(await exists(dir))) throw new UserError(tr('Project “{name}” does not exist', { name: project }));
+  const mode = await historyMode(project);
+  if (mode === 'none') return { mode, entries: [] as HistoryEntry[], dirty: true, skipped: [] as string[] };
+  let log: Awaited<ReturnType<typeof git.log>> = [];
+  try {
+    log = await git.log({ fs, dir, depth: MAX_LOG });
+  } catch (e) {
+    // leeres Repo (noch kein Eintrag) ist kein Fehler; ein fremdes, unlesbares schon
+    if (mode === 'foreign') return { mode, entries: [], dirty: undefined, skipped: [], error: tr('The Git repository of this project cannot be read ({err})', { err: (e as Error).message.split('\n')[0].slice(0, 120) }) };
+  }
+  // Geräte-Marken: installierte Firmware → Tree, aus dem sie gebaut wurde → neuester Eintrag mit diesem Tree
+  const marks = new Map<string, string[]>();
+  if (mode === 'own') {
+    const st = await getState();
+    const p = project.toLowerCase();
+    for (const e of await listDevices()) {
+      if (!e.def || String(e.def.project).toLowerCase() !== p) continue;
+      const id = installedOf(st[e.def.name])?.id;
+      const tree = id ? (await listFirmware(e.def.name)).find((f) => f.id === id)?.tree : undefined;
+      const c = tree ? log.find((l) => l.commit.tree === tree) : undefined;
+      if (c) marks.set(c.oid, [...(marks.get(c.oid) ?? []), e.def.name]);
+    }
+  }
+  const entries: HistoryEntry[] = log.map((l) => ({ oid: l.oid, message: l.commit.message.trim(), at: l.commit.committer.timestamp * 1000, devices: marks.get(l.oid) ?? [] }));
+  let dirty: boolean | undefined;
+  let skipped: string[] = [];
+  if (mode === 'own') {
+    const w = await workFiles(dir);
+    skipped = w.skipped;
+    dirty = (await buildTree(dir, w.files, false)) !== log[0]?.commit.tree;
+  }
+  return { mode, entries, dirty, skipped };
+}
+
+async function commitOid(dir: string, oid: string) {
+  if (!/^[0-9a-f]{40}$/.test(oid)) throw new UserError(tr('Unknown history entry'));
+  try {
+    return (await git.readCommit({ fs, dir, oid })).commit;
+  } catch {
+    throw new UserError(tr('Unknown history entry'));
+  }
+}
+
+/** Geänderte Dateien eines Eintrags gegenüber seinem Vorgänger. */
+export async function historyChanges(project: string, oid: string) {
+  const dir = projectDir(project);
+  const c = await commitOid(dir, oid);
+  const now = await flatten(dir, c.tree);
+  const before = c.parent[0] ? await flatten(dir, (await git.readCommit({ fs, dir, oid: c.parent[0] })).commit.tree) : new Map<string, string>();
+  const files: { path: string; status: 'added' | 'modified' | 'deleted' }[] = [];
+  for (const [p, o] of now) if (!before.has(p)) files.push({ path: p, status: 'added' });
+  else if (before.get(p) !== o) files.push({ path: p, status: 'modified' });
+  for (const p of before.keys()) if (!now.has(p)) files.push({ path: p, status: 'deleted' });
+  return { files: files.sort((a, b) => a.path.localeCompare(b.path)) };
+}
+
+const asText = (b?: Uint8Array) => {
+  if (!b) return { text: '' };
+  const buf = Buffer.from(b);
+  if (buf.length > 1024 * 1024 || buf.includes(0)) return { text: '', binary: true, size: buf.length };
+  return { text: buf.toString('utf8') };
+};
+
+/** Inhalt einer Datei vor und nach einem Eintrag (für die Unterschied-Ansicht). */
+export async function historyFile(project: string, oid: string, file: string) {
+  const dir = projectDir(project);
+  const c = await commitOid(dir, oid);
+  const read = async (o: string | undefined) => (o ? (await git.readBlob({ fs, dir, oid: o, filepath: file }).catch(() => undefined))?.blob : undefined);
+  const before = asText(await read(c.parent[0]));
+  const after = asText(await read(oid));
+  return { path: file, before: before.text, after: after.text, binary: !!(before.binary || after.binary) };
+}
+
+// ---------- Schreiben (nur eigener Verlauf) ----------
+
+/** „Stand merken“: aktuellen Stand als Eintrag ablegen (unverändert → kein neuer Eintrag). */
+export function saveState(project: string, note?: string) {
+  return serial(project, async () => {
+    const dir = await ensureOwn(project);
+    const message = cleanMessage(note ?? '') || tr('State saved');
+    const { files, skipped } = await workFiles(dir);
+    await checkSecrets(project, files, note);
+    const head = await headOf(dir);
+    const tree = await buildTree(dir, files, true);
+    if (head && head.tree === tree) return { oid: head.oid, created: false, skipped };
+    return { oid: await commitTree(dir, tree, message), created: true, skipped };
+  });
+}
+
+/**
+ * Beim Bauen: Stand der Quellen als Git-Objekte ablegen (noch kein Eintrag) und die Tree-Kennung
+ * zurückgeben – sie kommt in die Firmware-Daten. Fremdes .git oder Secret-Treffer → undefined + Hinweis.
+ */
+export function snapshotForBuild(project: string): Promise<{ tree?: string; note?: string }> {
+  return serial(project, async () => {
+    if ((await historyMode(project)) === 'foreign') return { note: tr('History: the project has its own Git repository – no entry.') };
+    const dir = await ensureOwn(project);
+    const { files } = await workFiles(dir);
+    try {
+      await checkSecrets(project, files);
+    } catch (e) {
+      return { note: `${tr('History:')} ${(e as Error).message}` };
+    }
+    return { tree: await buildTree(dir, files, true) };
+  });
+}
+
+/** Nach erfolgreichem Flash: Stand der Firmware als Eintrag „Geflasht auf …“, falls er noch fehlt. */
+export function recordFlash(device: string, fw: FirmwareMeta): Promise<string | undefined> {
+  const tree = fw.tree;
+  if (!tree) return Promise.resolve(undefined);
+  return serial(fw.project, async () => {
+    if ((await historyMode(fw.project)) !== 'own') return undefined;
+    const dir = projectDir(fw.project);
+    // Objekte müssen noch da sein (Projekt-Ordner ersetzt?)
+    if (!(await git.readTree({ fs, dir, oid: tree }).then(() => true, () => false))) return undefined;
+    const log = await git.log({ fs, dir, depth: 50 }).catch(() => []);
+    let oid = log.find((l) => l.commit.tree === tree)?.oid;
+    if (!oid) oid = await commitTree(dir, tree, tr('Flashed to {device}{v}', { device, v: fw.version ? ` (${fw.version})` : '' }));
+    if (fw.commit !== oid) await writeJson(path.join(firmwareDir(device), fw.id, 'meta.json'), { ...fw, commit: oid });
+    return oid;
+  });
+}
+
+/** Für die Flash-Wege (OTA, USB, Browser): nie ein Fehler für den Flash, nur eine Logzeile. */
+export async function historyAfterFlash(device: string, fw: { id: string }, log: (s: string) => void) {
+  try {
+    const meta = (await listFirmware(device)).find((f) => f.id === fw.id);
+    const oid = meta ? await recordFlash(device, meta) : undefined;
+    if (oid) log(tr('History: state {id} is now on {device}.', { id: oid.slice(0, 7), device }));
+  } catch (e) {
+    log(`${tr('History:')} ${(e as Error).message.split('\n')[0]}`);
+  }
+}
+
+/** Zurück auf einen Stand: vorher den aktuellen merken, dann Dateien wie im Eintrag (ausgenommene bleiben). */
+export function restoreState(project: string, oid: string) {
+  return serial(project, async () => {
+    if ((await historyMode(project)) !== 'own') throw new UserError(tr('This project has its own Git repository – Sketchyard only reads its history'));
+    const dir = projectDir(project);
+    const target = await commitOid(dir, oid);
+    // 1) aktuellen Stand sichern (Secret-Treffer → Abbruch, nichts wird geändert)
+    const { files } = await workFiles(dir);
+    await checkSecrets(project, files);
+    const head = await headOf(dir);
+    const cur = await buildTree(dir, files, true);
+    if (!head || head.tree !== cur) await commitTree(dir, cur, tr('Before going back'));
+    if (cur === target.tree) return { changed: 0 };
+    // 2) Dateien angleichen
+    const want = await flatten(dir, target.tree);
+    let changed = 0;
+    for (const rel of files.keys()) {
+      if (want.has(rel) || historyIgnored(rel)) continue;
+      await fsp.rm(path.join(dir, ...rel.split('/')), { force: true });
+      changed++;
+    }
+    for (const [rel, blobOid] of want) {
+      if (historyIgnored(rel)) continue; // nie Secrets-Dateien o. Ä. überschreiben
+      const data = Buffer.from((await git.readBlob({ fs, dir, oid: blobOid })).blob);
+      const cur = files.get(rel);
+      if (cur && cur.equals(data)) continue;
+      const abs = path.join(dir, ...rel.split('/'));
+      const st = await fsp.lstat(abs).catch(() => null);
+      if (st?.isDirectory()) await fsp.rm(abs, { recursive: true, force: true });
+      await writeFileAtomic(abs, data);
+      changed++;
+    }
+    await pruneEmpty(dir, '');
+    const d = new Date(target.committer.timestamp * 1000);
+    const two = (n: number) => String(n).padStart(2, '0');
+    const date = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+    await commitTree(dir, target.tree, tr('Back to the state of {date}', { date }));
+    return { changed };
+  });
+}
+
+/** Leere Ordner entfernen, die festen Ausnahmen (.git, build …) bleiben unberührt. */
+async function pruneEmpty(abs: string, rel: string): Promise<boolean> {
+  let empty = true;
+  for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory() && !historyIgnored(r)) {
+      if (await pruneEmpty(path.join(abs, e.name), r)) await fsp.rmdir(path.join(abs, e.name)).catch(() => undefined);
+      else empty = false;
+    } else empty = false;
+  }
+  return empty && rel !== '';
+}

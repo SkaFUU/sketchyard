@@ -27,12 +27,26 @@ const FORMAT = 'sketchyard-backup';
 const SKIP_DIRS = new Set(['.git', 'build', 'node_modules', '.vscode', '.pio']);
 const SKIP_FILE = /\.(tmp|part)$|\.tmp-\d+/;
 
-async function addTree(zip: AdmZip, abs: string, zipDir: string) {
+/** Ordner ohne Ausnahmen (für .git). */
+async function addAll(zip: AdmZip, abs: string, zipDir: string) {
+  for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
+    const f = path.join(abs, e.name);
+    if (e.isDirectory()) await addAll(zip, f, `${zipDir}/${e.name}`);
+    else if (e.isFile()) zip.addFile(`${zipDir}/${e.name}`, await fsp.readFile(f));
+  }
+}
+
+/** keepGit: das .git direkt in diesem Ordner kommt vollständig mit (Verlauf eines Projekts). */
+async function addTree(zip: AdmZip, abs: string, zipDir: string, keepGit = false) {
   if (!(await exists(abs))) return;
   for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
-    if (SKIP_DIRS.has(e.name) || SKIP_FILE.test(e.name)) continue;
     const f = path.join(abs, e.name);
     const z = `${zipDir}/${e.name}`;
+    if (keepGit && e.name === '.git' && e.isDirectory()) {
+      await addAll(zip, f, z);
+      continue;
+    }
+    if (SKIP_DIRS.has(e.name) || SKIP_FILE.test(e.name)) continue;
     if (e.isDirectory()) await addTree(zip, f, z);
     else if (e.isFile()) zip.addFile(z, await fsp.readFile(f));
   }
@@ -42,7 +56,9 @@ export async function createBackup(o: BackupOptions): Promise<{ buffer: Buffer; 
   // Firmware enthält die eingebauten Werte (WLAN-/OTA-Passwort) → „ohne Secrets“ heißt auch ohne Firmware
   if (!o.secrets) o = { ...o, firmware: 'none' };
   const zip = new AdmZip();
-  await addTree(zip, P.projects, 'projects');
+  // M7.4: Projekte mit ihrem Verlauf (.git)
+  for (const p of (await exists(P.projects)) ? await fsp.readdir(P.projects, { withFileTypes: true }) : [])
+    if (p.isDirectory()) await addTree(zip, path.join(P.projects, p.name), `projects/${p.name}`, true);
   await addTree(zip, P.devices, 'devices');
   await addTree(zip, path.join(P.libraries, 'git'), 'libraries/git');
   await addTree(zip, path.join(P.libraries, 'local'), 'libraries/local');
@@ -137,8 +153,13 @@ async function compareTree(files: Map<string, Buffer>, abs: string): Promise<Bac
 
 async function analyse(zip: AdmZip): Promise<BackupItem[]> {
   const items: BackupItem[] = [];
-  for (const [name, files] of groups(zip, 'projects', 1))
-    if (NAME_RE.test(name)) items.push({ key: `project:${name}`, kind: 'project', name, status: await compareTree(files, path.join(P.projects, name)), detail: tr('{n} files', { n: files.size }) });
+  for (const [name, all] of groups(zip, 'projects', 1)) {
+    if (!NAME_RE.test(name)) continue;
+    // Vergleich und Anzahl nur über den Code; der Verlauf (.git) kommt beim Übernehmen mit
+    const files = new Map([...all].filter(([k]) => !k.startsWith('.git/')));
+    const hist = files.size !== all.size;
+    items.push({ key: `project:${name}`, kind: 'project', name, status: await compareTree(files, path.join(P.projects, name)), detail: tr('{n} files', { n: files.size }) + (hist ? ` · ${tr('with history')}` : '') });
+  }
   for (const e of zip.getEntries()) {
     const m = /^devices\/([^/]+)\.yaml$/.exec(e.entryName);
     if (!m || !NAME_RE.test(m[1])) continue;
@@ -224,9 +245,16 @@ export async function applyBackup(upload: string, choices: Record<string, Choice
     if (c === 'skip' || (c === 'import' && i.status !== 'new')) continue;
     const replace = c === 'replace';
     switch (i.kind) {
-      case 'project':
-        await writeTree(projects.get(i.name)!, path.join(P.projects, i.name), replace);
+      case 'project': {
+        const files = projects.get(i.name)!;
+        const abs = path.join(P.projects, i.name);
+        // Sicherung ohne Verlauf (ältere Version): beim Ersetzen bleibt der Verlauf hier erhalten
+        if (replace && ![...files.keys()].some((k) => k.startsWith('.git/')) && (await exists(abs))) {
+          for (const e of await fsp.readdir(abs)) if (e !== '.git') await fsp.rm(path.join(abs, e), { recursive: true, force: true });
+          await writeTree(files, abs, false);
+        } else await writeTree(files, abs, replace);
         break;
+      }
       case 'device': {
         await writeFileAtomic(path.join(P.devices, `${i.name}.yaml`), zip.getEntry(`devices/${i.name}.yaml`)!.getData());
         // Zustand mitnehmen: „zuletzt geflasht“ ist die Grundlage für „Update bereit“ und HA

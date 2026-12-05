@@ -34,6 +34,7 @@ import { setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyPackage, createPackage, packagePreview, stagePackage, type PackageChoices } from './package.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
+import { historyChanges, historyFile, historyInfo, restoreState, saveState } from './history.js';
 import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
 import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
 import { authOn, initAuth, registerAuth } from './auth.js';
@@ -917,6 +918,12 @@ app.delete<{ Params: { p: string }; Querystring: { path: string } }>('/api/proje
   await store.deleteProjectFile(req.params.p, req.query.path);
   return { ok: true };
 });
+// Verlauf (lokales Git je Projekt)
+app.get<{ Params: { p: string } }>('/api/projects/:p/history', async (req) => historyInfo(req.params.p));
+app.post<{ Params: { p: string }; Body: { note?: string } }>('/api/projects/:p/history', async (req) => saveState(req.params.p, req.body?.note));
+app.get<{ Params: { p: string; oid: string } }>('/api/projects/:p/history/:oid', async (req) => historyChanges(req.params.p, req.params.oid));
+app.get<{ Params: { p: string; oid: string }; Querystring: { path: string } }>('/api/projects/:p/history/:oid/file', async (req) => historyFile(req.params.p, req.params.oid, req.query.path ?? ''));
+app.post<{ Params: { p: string; oid: string } }>('/api/projects/:p/history/:oid/restore', async (req) => restoreState(req.params.p, req.params.oid));
 
 // ---------- Boards / Cores ----------
 

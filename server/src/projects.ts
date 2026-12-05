@@ -3,7 +3,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { copyExample, getExample, type ExampleMeta } from './examples.js';
-import { projectDir, readProjectFile } from './store.js';
+import { projectDir, projectPath, readProjectFile } from './store.js';
 import { ensureDir, exists, safeJoin, UserError, writeFileAtomic } from './util.js';
 import { tr } from './i18n.js';
 
@@ -252,8 +252,8 @@ export async function applyModule(project: string, name: string, expectBefore: s
 export async function renamePath(project: string, from: string, to: string) {
   const root = projectDir(project);
   if (from === `${project}.ino`) throw new UserError(tr('The main file always has the project’s name'));
-  const a = safeJoin(root, from);
-  const b = safeJoin(root, to);
+  const a = projectPath(project, from);
+  const b = projectPath(project, to);
   if (!to || to.endsWith('/')) throw new UserError(tr('New name missing'));
   if (!(await exists(a))) throw new UserError(tr('“{name}” does not exist', { name: from }));
   if (await exists(b)) throw new UserError(tr('“{name}” already exists', { name: to }));
@@ -263,5 +263,5 @@ export async function renamePath(project: string, from: string, to: string) {
 
 export async function makeDir(project: string, rel: string) {
   if (!rel.trim()) throw new UserError(tr('Folder name missing'));
-  await ensureDir(safeJoin(projectDir(project), rel));
+  await ensureDir(projectPath(project, rel));
 }
