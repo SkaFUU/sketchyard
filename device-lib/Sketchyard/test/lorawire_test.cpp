@@ -131,6 +131,13 @@ int main() {
     CHECK(nb[2] == L::PUB_NUM && L::parsePub(nb + 2, nb[1], ret, topic, pay, plen, &num) && num == 0x1234 && !ret &&
           strcmp(topic, "\x01ha/tor/c/press") == 0 && plen == 5);
     CHECK(!L::parsePub((const uint8_t*)"\x02\x01", 2, ret, topic, pay, plen, &num));  // Nummer ohne Topic
+    {
+      // Nummer abgeschnitten: nur 2 Byte im Puffer, nichts dahinter lesen (ASan/valgrind sieht es)
+      uint8_t* cut = new uint8_t[2]{L::PUB_NUM, 0x34};
+      num = 7;
+      CHECK(!L::parsePub(cut, 2, ret, topic, pay, plen, &num) && num == 7);
+      delete[] cut;
+    }
   }
 
   // Topics kürzen und wieder herstellen

@@ -261,8 +261,8 @@ inline bool parsePub(const uint8_t* d, size_t l, bool& retain, const char*& topi
   if (l < 2) return false;
   retain = d[0] & PUB_RETAIN;
   size_t h = d[0] & PUB_NUM ? 3 : 1;
+  if (l < h + 1) return false;  // erst Länge prüfen, dann die Nummer lesen
   if (num) *num = h == 3 ? (uint16_t)(d[1] | (d[2] << 8)) : 0;
-  if (l < h + 1) return false;
   const uint8_t* z = (const uint8_t*)memchr(d + h, 0, l - h);
   if (!z) return false;
   topic = (const char*)(d + h);
