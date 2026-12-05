@@ -3,6 +3,7 @@
 // Anmeldung ohne Home Assistant (Docker): Einrichtung, Anmelden, 401, pkgindex lokal, Passwort ändern, Sperre.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -196,8 +197,24 @@ test('SKETCHYARD_PASSWORD: übernimmt Passwort, alte Sitzungen ungültig, Änder
     // gleicher Neustart mit gleichem Env → Sitzung bleibt
     await initAuth();
     assert.equal((await app.inject({ url: '/api/info', headers: { cookie: c }, ...remote })).statusCode, 200);
-    assert.doesNotMatch(fs.readFileSync(path.join(data, 'auth.json'), 'utf8'), /env-passwort/);
+    const raw = fs.readFileSync(path.join(data, 'auth.json'), 'utf8');
+    assert.doesNotMatch(raw, /env-passwort/);
+    // A17-M1: kein ungesalzener Hash des Env-Passworts neben dem scrypt-Hash
+    assert.equal('fromEnv' in JSON.parse(raw), false);
+    const fast = crypto.createHash('sha256').update('env-passwort').digest();
+    for (const enc of ['base64url', 'base64', 'hex'] as const) assert.doesNotMatch(raw, new RegExp(fast.toString(enc).replace(/[+/=]/g, '.').slice(0, 20)));
   } finally {
     delete process.env.SKETCHYARD_PASSWORD;
   }
+});
+
+test('A17-M1: Altbestand fromEnv wird beim Start ohne Env gelöscht, Anmeldung bleibt', async () => {
+  const file = path.join(data, 'auth.json');
+  const cur = JSON.parse(fs.readFileSync(file, 'utf8'));
+  cur.fromEnv = crypto.createHash('sha256').update('env-passwort').digest('base64url');
+  fs.writeFileSync(file, JSON.stringify(cur));
+  const c = cookieFrom(await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'env-passwort' }, ...remote }));
+  await initAuth();
+  assert.equal('fromEnv' in JSON.parse(fs.readFileSync(file, 'utf8')), false);
+  assert.equal((await app.inject({ url: '/api/info', headers: { cookie: c }, ...remote })).statusCode, 200);
 });
