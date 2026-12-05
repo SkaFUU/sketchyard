@@ -967,7 +967,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
       min-width: 28px;
     }
   }
-  @media (max-width: 380px) {
+  @media (max-width: 420px) {
     .small-tabs button { padding: 9px 2px; font-size: 11.5px; }
     .small-tabs button.info { padding: 6px 3px; min-width: 24px; }
   }
