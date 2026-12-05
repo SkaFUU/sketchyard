@@ -694,8 +694,10 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                 <label class="field" title={t('Watchdog time in seconds')}>Watchdog s<input type="number" min="2" max="8" bind:value={bf.wdt} /></label>
                 <label class="field">{t('Failed starts')}<input type="number" min="1" bind:value={bf.boots} /></label>
               </div>
-              {#if bf.lora}<p class="muted small">{t('With LoRa there is no OTA window and no flashing over the network (only USB). After {n} failed starts in a row: safe mode – own code does not run and the radio stays silent; it ends with power off/on or new firmware via USB. 60 s stable resets the counter. Safe mode works even with this block off.', { n: bf.boots })}</p>{:else}<p class="muted small">{t('After start, {s} s network + OTA only – so flashing works even if your own code hangs. After {n} failed starts in a row: safe mode (own code does not run, OTA and status do). 60 s stable resets the counter.', { s: bf.window, n: bf.boots })}{dev.fqbn?.startsWith('esp32') ? ' ' + t('ESP32: if new firmware crashes before that, the previous one starts.') : ''}</p>{/if}
+              {#if !bf.lora}<p class="muted small">{t('After start, {s} s network + OTA only – so flashing works even if your own code hangs. After {n} failed starts in a row: safe mode (own code does not run, OTA and status do). 60 s stable resets the counter.', { s: bf.window, n: bf.boots })}{dev.fqbn?.startsWith('esp32') ? ' ' + t('ESP32: if new firmware crashes before that, the previous one starts.') : ''}</p>{/if}
             {/if}
+            <!-- LoRa: Safe-Mode läuft auch ohne ota (dann mit der Standard-Anzahl 3) -->
+            {#if bf.lora}<p class="muted small">{t('With LoRa there is no OTA window and no flashing over the network (only USB). After {n} failed starts in a row: safe mode – own code does not run and the radio stays silent; it ends with power off/on or new firmware via USB. 60 s stable resets the counter. Safe mode works even with this block off.', { n: bf.ota ? bf.boots : 3 })}</p>{/if}
           </section>
 
           <section>
