@@ -78,8 +78,27 @@ async function ensureOwn(project: string): Promise<string> {
   if (mode === 'none') {
     await git.init({ fs, dir, defaultBranch: 'main' });
     await git.setConfig({ fs, dir, path: 'sketchyard.managed', value: 'true' });
-  }
+  } else await healHead(dir);
   return dir;
+}
+
+/**
+ * Eigener Verlauf mit fehlendem/ungültigem HEAD (z. B. aus einer kaputten Sicherung): HEAD neu auf
+ * einen vorhandenen Branch (main bevorzugt) bzw. auf ein leeres main setzen, damit „Stand merken“
+ * wieder geht. true = repariert.
+ */
+export async function healHead(dir: string): Promise<boolean> {
+  const f = path.join(dir, '.git', 'HEAD');
+  const cur = (await fsp.readFile(f, 'utf8').catch(() => '')).trim();
+  const branches = await git.listBranches({ fs, dir }).catch(() => [] as string[]);
+  // gültig: Commit-Kennung, die es gibt – oder ein Branch, den es gibt (ohne Branches: leeres main ok)
+  if (/^[0-9a-f]{40}$/.test(cur) && (await git.readCommit({ fs, dir, oid: cur }).then(() => true, () => false))) return false;
+  const m = /^ref: refs\/heads\/([\w./-]+)$/.exec(cur);
+  if (m && !m[1].split('/').some((s) => s === '' || s.startsWith('.')) && (branches.includes(m[1]) || (!branches.length && m[1] === 'main'))) return false;
+  await fsp.mkdir(path.join(dir, '.git', 'objects'), { recursive: true });
+  await fsp.mkdir(path.join(dir, '.git', 'refs', 'heads'), { recursive: true });
+  await writeFileAtomic(f, `ref: refs/heads/${branches.includes('main') || !branches.length ? 'main' : branches[0]}\n`);
+  return true;
 }
 
 /** Dateien des Arbeitsstands ohne die festen Ausnahmen; zu große werden übersprungen. */
@@ -151,7 +170,9 @@ async function checkSecrets(project: string, files: Map<string, Buffer>, message
 async function headOf(dir: string) {
   const oid = await git.resolveRef({ fs, dir, ref: 'HEAD' }).catch(() => undefined);
   if (!oid) return undefined;
-  const c = await git.readCommit({ fs, dir, oid });
+  const c = await git.readCommit({ fs, dir, oid }).catch(() => {
+    throw new UserError(tr('The history of this project is damaged (the latest entry is missing). Remove the .git folder in the project folder to start a new history.'));
+  });
   return { oid, tree: c.commit.tree };
 }
 
@@ -220,6 +241,8 @@ export async function historyInfo(project: string) {
   if (!(await exists(dir))) throw new UserError(tr('Project “{name}” does not exist', { name: project }));
   const mode = await historyMode(project);
   if (mode === 'none') return { mode, entries: [] as HistoryEntry[], dirty: true, skipped: [] as string[] };
+  // eigener Verlauf mit kaputtem HEAD (z. B. aus einer Sicherung) → selbst reparieren, Hinweis zeigen
+  const repaired = mode === 'own' && (await serial(project, () => healHead(dir)));
   let log: Awaited<ReturnType<typeof git.log>> = [];
   try {
     log = await git.log({ fs, dir, depth: MAX_LOG });
@@ -248,7 +271,7 @@ export async function historyInfo(project: string) {
     skipped = w.skipped;
     dirty = (await buildTree(dir, w.files, false)) !== log[0]?.commit.tree;
   }
-  return { mode, entries, dirty, skipped };
+  return { mode, entries, dirty, skipped, ...(repaired ? { notice: tr('The history of this project was damaged and has been repaired.') } : {}) };
 }
 
 async function commitOid(dir: string, oid: string) {
@@ -331,6 +354,7 @@ export function recordFlash(device: string, fw: FirmwareMeta): Promise<string | 
   return serial(fw.project, async () => {
     if ((await historyMode(fw.project)) !== 'own') return undefined;
     const dir = projectDir(fw.project);
+    await healHead(dir);
     // Objekte müssen noch da sein (Projekt-Ordner ersetzt?)
     if (!(await git.readTree({ fs, dir, oid: tree }).then(() => true, () => false))) return undefined;
     const log = await git.log({ fs, dir, depth: 50 }).catch(() => []);
@@ -357,6 +381,7 @@ export function restoreState(project: string, oid: string) {
   return serial(project, async () => {
     if ((await historyMode(project)) !== 'own') throw new UserError(tr('This project has its own Git repository – Sketchyard only reads its history'));
     const dir = projectDir(project);
+    await healHead(dir);
     const target = await commitOid(dir, oid);
     // 0) alle Zielnamen prüfen, bevor irgendetwas geändert wird
     const want = await flatten(dir, target.tree);

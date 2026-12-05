@@ -35,20 +35,50 @@ const SKIP_FILE = /\.(tmp|part)$|\.tmp-\d+/;
  * Nie: config, hooks/, info/, logs/, modules/, worktrees/ … – die config schreibt Sketchyard selbst.
  */
 const GIT_KEEP = /^(HEAD|packed-refs|objects\/[0-9a-f]{2}\/[0-9a-f]{38}|objects\/pack\/pack-[0-9a-f]{40}\.(pack|idx)|refs\/[\w./-]+)$/;
-const HEAD_OK = /^(ref: refs\/heads\/[\w./-]+|[0-9a-f]{40})\s*$/;
-const PACKED_OK = /^(#[^\n]*|[0-9a-f]{40} refs\/[\w./-]+|\^[0-9a-f]{40})$/;
+/** Ref-Name ohne „..“, leere Teile oder Teile mit Punkt am Anfang. */
+const refOk = (r: string) => /^refs\/[\w./-]+$/.test(r) && !r.split('/').some((s) => s === '' || s.startsWith('.'));
+const PACKED_LINE = /^([0-9a-f]{40}) (\S+)$/;
 /** Inhalt einer übernommenen .git-Datei passt zu ihrer Art (HEAD, Ref, packed-refs)? */
 function gitDataOk(rel: string, b: Buffer) {
   if (rel.startsWith('objects/')) return true;
-  const t = b.toString('utf8');
-  if (rel === 'HEAD') return HEAD_OK.test(t);
-  if (rel === 'packed-refs') return t.split(/\r?\n/).every((l) => l === '' || PACKED_OK.test(l));
-  return /^([0-9a-f]{40}|ref: refs\/[\w./-]+)\s*$/.test(t); // refs/…
+  const t = b.toString('utf8').trim();
+  if (rel === 'HEAD') return /^[0-9a-f]{40}$/.test(t) || (t.startsWith('ref: refs/heads/') && refOk(t.slice(5)));
+  if (rel === 'packed-refs') return t.split(/\r?\n/).every((l) => l === '' || l.startsWith('#') || /^\^[0-9a-f]{40}$/.test(l) || (PACKED_LINE.test(l) && refOk(PACKED_LINE.exec(l)![2])));
+  return refOk(rel) && (/^[0-9a-f]{40}$/.test(t) || (t.startsWith('ref: ') && refOk(t.slice(5)))); // refs/…
 }
 /** Eigene, minimale config; „von Sketchyard verwaltet“ nur, wenn es die Sicherung auch war. */
 const gitConfig = (managed: boolean) =>
   Buffer.from('[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n\tsymlinks = false\n\tignorecase = true\n' + (managed ? '[sketchyard]\n\tmanaged = true\n' : ''));
-const wasManaged = (cfg?: Buffer) => !!cfg && /\[\s*sketchyard\s*\][^[]*?\bmanaged\s*=\s*true\b/i.test(cfg.toString('utf8'));
+/** sketchyard.managed = true in der config der Sicherung? Zeilenweise, Kommentare zählen nicht. */
+function wasManaged(cfg?: Buffer) {
+  let sec = '';
+  for (let line of cfg?.toString('utf8').split(/\r?\n/) ?? []) {
+    line = line.replace(/(^|\s)[#;].*$/, '').trim();
+    const h = /^\[\s*([^\]\s"]+)\s*\]\s*(.*)$/.exec(line);
+    if (h) [sec, line] = [h[1].toLowerCase(), h[2]];
+    if (sec === 'sketchyard' && /^managed\s*=\s*true$/i.test(line)) return true;
+  }
+  return false;
+}
+
+/**
+ * Verlauf eines Projekts aus der Sicherung: undefined = keiner dabei; null = unbrauchbar (kein gültiger
+ * HEAD, keine Objekte) → wird nicht übernommen; sonst die erlaubten Dateien samt eigener config.
+ */
+function historyFrom(all: Map<string, Buffer>): Map<string, Buffer> | null | undefined {
+  if (![...all.keys()].some((k) => k.startsWith('.git/'))) return undefined;
+  const keep = new Map<string, Buffer>();
+  for (const [k, v] of all) if (k.startsWith('.git/') && GIT_KEEP.test(k.slice(5)) && gitDataOk(k.slice(5), v)) keep.set(k, v);
+  const head = keep.get('.git/HEAD')?.toString('utf8').trim();
+  if (!head || ![...keep.keys()].some((k) => k.startsWith('.git/objects/'))) return null;
+  if (head.startsWith('ref: ')) {
+    const ref = head.slice(5);
+    const packed = keep.get('.git/packed-refs')?.toString('utf8') ?? '';
+    if (!keep.has(`.git/${ref}`) && !packed.split(/\r?\n/).some((l) => l.endsWith(` ${ref}`))) return null;
+  }
+  keep.set('.git/config', gitConfig(wasManaged(all.get('.git/config'))));
+  return keep;
+}
 
 /** Ordner ohne Ausnahmen (für .git). */
 async function addAll(zip: AdmZip, abs: string, zipDir: string) {
@@ -183,8 +213,9 @@ async function analyse(zip: AdmZip): Promise<BackupItem[]> {
     if (!NAME_RE.test(name)) continue;
     // Vergleich und Anzahl nur über den Code; der Verlauf (.git) kommt beim Übernehmen mit
     const files = new Map([...all].filter(([k]) => !k.startsWith('.git/')));
-    const hist = files.size !== all.size;
-    items.push({ key: `project:${name}`, kind: 'project', name, status: await compareTree(files, path.join(P.projects, name)), detail: tr('{n} files', { n: files.size }) + (hist ? ` · ${tr('with history')}` : '') });
+    const hist = historyFrom(all);
+    const histTxt = hist === undefined ? '' : ` · ${hist ? tr('with history') : tr('History not usable (no valid HEAD) – not taken over')}`;
+    items.push({ key: `project:${name}`, kind: 'project', name, status: await compareTree(files, path.join(P.projects, name)), detail: tr('{n} files', { n: files.size }) + histTxt });
   }
   for (const e of zip.getEntries()) {
     const m = /^devices\/([^/]+)\.yaml$/.exec(e.entryName);
@@ -272,13 +303,10 @@ export async function applyBackup(upload: string, choices: Record<string, Choice
     const replace = c === 'replace';
     switch (i.kind) {
       case 'project': {
-        const files = new Map<string, Buffer>();
-        for (const [k, v] of projects.get(i.name)!) {
-          if (!k.startsWith('.git/')) files.set(k, v);
-          else if (GIT_KEEP.test(k.slice(5)) && gitDataOk(k.slice(5), v)) files.set(k, v);
-        }
-        const theirGit = projects.get(i.name)!;
-        if ([...theirGit.keys()].some((k) => k.startsWith('.git/'))) files.set('.git/config', gitConfig(wasManaged(theirGit.get('.git/config'))));
+        const all = projects.get(i.name)!;
+        const files = new Map([...all].filter(([k]) => !k.startsWith('.git/')));
+        // unbrauchbarer Verlauf → wie eine Sicherung ohne Verlauf (hier vorhandener bleibt, sonst neu beim ersten Eintrag)
+        for (const [k, v] of historyFrom(all) ?? []) files.set(k, v);
         const abs = path.join(P.projects, i.name);
         // Sicherung ohne Verlauf (ältere Version): beim Ersetzen bleibt der Verlauf hier erhalten
         if (replace && ![...files.keys()].some((k) => k.startsWith('.git/')) && (await exists(abs))) {

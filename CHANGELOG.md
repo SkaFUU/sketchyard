@@ -49,7 +49,8 @@
   never reach `.git`. *Back to this state* first checks every file name of the entry (invalid on
   Windows, `:`, trailing dot/space, reserved names, upper/lower-case duplicates, anything like `.git`)
   and changes nothing if one is invalid. From the history in a backup only objects, refs and `HEAD`
-  are taken over – never hooks, the Git config (Sketchyard writes its own) or `objects/info`; `.git.`, `.GIT`, `GIT~1` in a backup are rejected. Entries are shown in the language
+  are taken over – never hooks, the Git config (Sketchyard writes its own) or `objects/info`; a history
+  without a valid `HEAD` is not taken over (shown in the preview), a damaged `HEAD` here repairs itself; `.git.`, `.GIT`, `GIT~1` in a backup are rejected. Entries are shown in the language
   of the interface
 - Update all: the job title says “Update 1 device” for a single device
 

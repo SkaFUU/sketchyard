@@ -326,6 +326,58 @@ test('M7.4b: Sicherung übernimmt nie .git/hooks oder Programm-Einträge der con
   }
 });
 
+test('M7.4b M3: unbrauchbarer Verlauf in der Sicherung wird nicht übernommen; kaputter HEAD heilt sich selbst', async () => {
+  const { buffer } = await backup.createBackup({ secrets: false, firmware: 'none' });
+  const src = new AdmZip(buffer);
+  const gitOf = (to: string, change: (rel: string, b: Buffer) => Buffer | null, extra: [string, string][] = []) => {
+    const z = new AdmZip(buffer);
+    for (const e of src.getEntries()) {
+      if (e.isDirectory || !e.entryName.startsWith('projects/Garten/')) continue;
+      const rel = e.entryName.slice('projects/Garten/'.length);
+      const b = rel.startsWith('.git/') ? change(rel.slice(5), e.getData()) : e.getData();
+      if (b) z.addFile(`projects/${to}/${rel}`, b);
+    }
+    for (const [rel, text] of extra) z.addFile(`projects/${to}/${rel}`, Buffer.from(text));
+    return z.toBuffer();
+  };
+  const cases: [string, Buffer][] = [
+    ['KaputtHead', gitOf('KaputtHead', (rel, b) => (rel === 'HEAD' ? Buffer.from('ref: ../../x\n') : b))],
+    ['KaputtRef', gitOf('KaputtRef', (rel, b) => (rel === 'HEAD' ? Buffer.from('ref: refs/heads/gibtsnicht\n') : b))],
+    ['NurConfig', gitOf('NurConfig', () => null, [['.git/config', '[sketchyard]\n\tmanaged = true\n'], ['.git/hooks/pre-commit', '#!/bin/sh\n']])],
+  ];
+  for (const [name, buf] of cases) {
+    const s = await backup.stageBackup(buf);
+    const item = s.items.find((i) => i.key === `project:${name}`)!;
+    assert.match(item.detail ?? '', /Verlauf unbrauchbar/, name);
+    await backup.applyBackup(s.upload, { [`project:${name}`]: 'import' });
+    assert.ok(!fs.existsSync(path.join(data, 'projects', name, '.git')), `${name}: kein .git übernommen`);
+    assert.equal(await h.historyMode(name), 'none');
+    assert.ok((await h.saveState(name)).created, `${name}: neuer Verlauf geht`);
+  }
+  // Kommentar zählt nicht als „verwaltet“: Repo bleibt fremd
+  const kom = gitOf('Kommentar', (rel, b) => (rel === 'config' ? Buffer.from('[core]\n# [sketchyard] managed = true\n; managed = true\n') : b));
+  const sk = await backup.stageBackup(kom);
+  await backup.applyBackup(sk.upload, { 'project:Kommentar': 'import' });
+  assert.equal(await h.historyMode('Kommentar'), 'foreign');
+  // Selbstheilung: eigener Verlauf mit ungültigem / fehlendem HEAD → Hinweis, „Stand merken“ geht wieder
+  for (const bad of ['ref: ../../x\n', 'ref: refs/heads/weg\n', 'f'.repeat(40) + '\n', null]) {
+    const entries = (await h.historyInfo('Garten')).entries.length;
+    const head = path.join(G, '.git', 'HEAD');
+    if (bad === null) fs.rmSync(head);
+    else fs.writeFileSync(head, bad);
+    const info = await h.historyInfo('Garten');
+    assert.match(info.notice ?? '', /beschädigt und wurde repariert/, String(bad));
+    assert.equal(info.entries.length, entries, String(bad));
+    assert.equal((await h.historyInfo('Garten')).notice, undefined, 'nur einmal');
+    w('projects/Garten/src/heil.h', `// ${Math.random()}\n`);
+    fs.writeFileSync(head, bad ?? 'ref: ../../y\n'); // auch ohne vorheriges Öffnen des Verlaufs
+    assert.ok((await h.saveState('Garten', 'nach Reparatur')).created, String(bad));
+    assert.equal((await h.historyInfo('Garten')).entries.length, entries + 1);
+    fs.rmSync(path.join(G, 'src', 'heil.h'));
+    await h.saveState('Garten');
+  }
+});
+
 test('Projekt-Paket: enthält nie ein .git, ein .git im Paket wird abgelehnt', async () => {
   // (das Paket verweigert Dateien mit Secret-Werten ohnehin – hier geht es nur ums .git)
   for (const f of ['arduino_secrets.h', 'sketchyard_config.h']) fs.rmSync(path.join(G, f));

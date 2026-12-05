@@ -12,7 +12,7 @@
   let { project, beforeChange, onrestored, onclose }: { project: string; beforeChange: () => Promise<boolean>; onrestored: () => void; onclose: () => void } = $props();
 
   type Entry = { oid: string; message: string; at: number; devices: string[] };
-  type Info = { mode: 'own' | 'foreign' | 'none'; entries: Entry[]; dirty?: boolean; skipped: string[]; error?: string };
+  type Info = { mode: 'own' | 'foreign' | 'none'; entries: Entry[]; dirty?: boolean; skipped: string[]; error?: string; notice?: string };
   type Change = { path: string; status: 'added' | 'modified' | 'deleted' };
   let info = $state<Info | null>(null);
   let sel = $state<string | null>(null);
@@ -120,6 +120,7 @@
       <div class="notice small">{t('This project has its own Git repository – Sketchyard only reads its history')}</div>
     {/if}
     {#if info?.error}<div class="notice err small">{info.error}</div>{/if}
+    {#if info?.notice}<div class="notice small">{info.notice}</div>{/if}
     {#if own && info?.dirty && info.entries.length}<div class="muted small">{t('The files have changed since the last entry.')}</div>{/if}
     {#if info?.skipped.length}<div class="muted small">{t('Too large for the history (over 10 MB), not included: {list}', { list: info.skipped.join(', ') })}</div>{/if}
     <div class="body">

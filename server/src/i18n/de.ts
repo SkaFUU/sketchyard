@@ -644,5 +644,8 @@ const de: Record<string, string> = {
   "The entry contains the invalid file name “{p}” – nothing was changed": "Der Eintrag enthält den ungültigen Dateinamen „{p}“ – es wurde nichts geändert",
   "The entry contains “{a}” and “{b}”, which differ only in upper/lower case – nothing was changed": "Der Eintrag enthält „{a}“ und „{b}“, die sich nur in Groß/Klein unterscheiden – es wurde nichts geändert",
   "The entry contains the file “{a}” and also “{b}” – nothing was changed": "Der Eintrag enthält die Datei „{a}“ und zugleich „{b}“ – es wurde nichts geändert",
+  "The history of this project is damaged (the latest entry is missing). Remove the .git folder in the project folder to start a new history.": "Der Verlauf dieses Projekts ist beschädigt (der neueste Eintrag fehlt). Den Ordner .git im Projektordner entfernen, dann beginnt ein neuer Verlauf.",
+  "The history of this project was damaged and has been repaired.": "Der Verlauf dieses Projekts war beschädigt und wurde repariert.",
+  "History not usable (no valid HEAD) – not taken over": "Verlauf unbrauchbar (kein gültiger HEAD) – wird nicht übernommen",
 };
 export default de;
