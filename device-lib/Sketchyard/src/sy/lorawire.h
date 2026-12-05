@@ -19,6 +19,11 @@ constexpr uint8_t VERSION = 1;
 constexpr size_t HDR = 13, TAG = 8, MAX_FRAME = 255, MAX_PLAIN = MAX_FRAME - HDR - TAG;  // 234
 enum Dir : uint8_t { Up = 0, Down = 1 };
 enum Rec : uint8_t { PUB = 1, FRAG = 2, SUB = 3, HELLO = 4, DIAG = 5 };
+/** PUB-Flags: retain; Befehlsnummer (2 Byte LE) folgt dem Flag-Byte – nur Downlinks, das Gerät führt
+ *  dieselbe Nummer für ein Topic nur einmal aus (Wiederholung nach unsicherem Senden). */
+enum PubFlag : uint8_t { PUB_RETAIN = 1, PUB_NUM = 2 };
+/** Länge der PUB-Daten (Topic t, Payload p Zeichen). */
+inline size_t pubLen(size_t t, size_t p, uint16_t num) { return 1 + (num ? 2 : 0) + t + 1 + p; }
 constexpr uint8_t TOPIC_DEV = 0x01, TOPIC_DISC = 0x02;  // Kürzel am Topic-Anfang
 
 /** Geräte-Kennung im Rahmen: FNV-1a 32 über den Gerätenamen. */
@@ -209,13 +214,17 @@ public:
     n_ += l;
     return true;
   }
-  /** PUB-Satz (Topic schon gekürzt); false = passt nicht (dann fragmentieren). */
-  bool pub(const char* topic, const char* payload, bool retain) {
-    size_t t = strlen(topic), p = strlen(payload), l = 1 + t + 1 + p;
+  /** PUB-Satz (Topic schon gekürzt); num ≠ 0 = Befehlsnummer (Downlink). false = passt nicht (dann fragmentieren). */
+  bool pub(const char* topic, const char* payload, bool retain, uint16_t num = 0) {
+    size_t t = strlen(topic), p = strlen(payload), l = pubLen(t, p, num);
     if (l > 255 || n_ + 2 + l > cap_) return false;
     b_[n_++] = PUB;
     b_[n_++] = (uint8_t)l;
-    b_[n_++] = retain ? 1 : 0;
+    b_[n_++] = (uint8_t)((retain ? PUB_RETAIN : 0) | (num ? PUB_NUM : 0));
+    if (num) {
+      b_[n_++] = (uint8_t)num;
+      b_[n_++] = (uint8_t)(num >> 8);
+    }
     memcpy(b_ + n_, topic, t + 1);
     n_ += t + 1;
     memcpy(b_ + n_, payload, p);
@@ -246,13 +255,17 @@ private:
   size_t n_, i_ = 0;
 };
 
-/** PUB-Daten zerlegen: retain, Topic (nullterminiert in den Daten), Payload (Zeiger + Länge). */
-inline bool parsePub(const uint8_t* d, uint8_t l, bool& retain, const char*& topic, const uint8_t*& payload, size_t& plen) {
+/** PUB-Daten zerlegen: retain, Topic (nullterminiert in den Daten), Payload (Zeiger + Länge), num = Befehlsnummer
+ *  (0 = keine). l als size_t: zusammengesetzte Fragmente sind länger als ein Satz. */
+inline bool parsePub(const uint8_t* d, size_t l, bool& retain, const char*& topic, const uint8_t*& payload, size_t& plen, uint16_t* num = nullptr) {
   if (l < 2) return false;
-  retain = d[0] & 1;
-  const uint8_t* z = (const uint8_t*)memchr(d + 1, 0, l - 1);
+  retain = d[0] & PUB_RETAIN;
+  size_t h = d[0] & PUB_NUM ? 3 : 1;
+  if (num) *num = h == 3 ? (uint16_t)(d[1] | (d[2] << 8)) : 0;
+  if (l < h + 1) return false;
+  const uint8_t* z = (const uint8_t*)memchr(d + h, 0, l - h);
   if (!z) return false;
-  topic = (const char*)(d + 1);
+  topic = (const char*)(d + h);
   payload = z + 1;
   plen = (size_t)(d + l - payload);
   return true;

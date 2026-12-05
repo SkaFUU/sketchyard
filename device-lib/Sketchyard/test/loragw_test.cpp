@@ -524,6 +524,44 @@ int main() {
     w = io.find("sketchyard/gateway/lora/tracker");
     CHECK(w && w->payload.find("\"waiting\":0") != std::string::npos);
   }
+  {  // Nachtrag: sketchyard/time nur lesen, "t" (availability) im eigenen Bereich
+    uint32_t rj = gw3.rejected(0);
+    io.pubs.clear();
+    dev2.publish("sketchyard/time", (const uint8_t*)"1", 1, true, now);
+    std::string avty = "{\"avty\":[{\"t\":\"sketchyard/boje/dev/avail\"}],\"dev\":{\"ids\":[\"sketchyard_tracker\"]}}";
+    dev2.publish("homeassistant/binary_sensor/sketchyard_tracker/av/config", (const uint8_t*)avty.data(), avty.size(), true, now);
+    while (size_t m = up(dev2, f)) CHECK(gw3.receive(f, m, -80, 7.0f, now) == Gw::RX_OK);
+    CHECK(gw3.rejected(0) == rj + 2);
+    CHECK(io.find("sketchyard/time") == nullptr && io.find("homeassistant/binary_sensor/sketchyard_tracker/av/config") == nullptr);
+  }
+  {  // Nachtrag: Tx-Timeout → Wiederholung → Button (Ereignis) genau einmal ausgeführt
+    uint32_t dup0 = dev2.duplicates();
+    CHECK(gw3.message("sketchyard/tracker/ha/tor/c/press", "PRESS"));
+    int presses = 0;
+    for (int round = 0; round < 2; round++) {
+      dev2.publish("sketchyard/tracker/ha/speed/state", round ? (const uint8_t*)"5" : (const uint8_t*)"4", 1, false, now);
+      n = up(dev2, f);
+      CHECK(gw3.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+      CHECK(gw3.stageReply() > 0);
+      size_t m = gw3.sealReply(dn);
+      got.clear();
+      CHECK(dev2.receive(dn, m, onMsg, nullptr) == Core::RX_OK);  // Rahmen kam an (auch beim ersten Mal)
+      for (auto& g : got) presses += g.topic == "sketchyard/tracker/ha/tor/c/press";
+      gw3.replyDone(round == 1);  // erstes Mal: Funkchip meldet nicht „fertig“ → Gateway wiederholt
+      CHECK(gw3.pending(0) == (round ? 0u : 1u));
+    }
+    CHECK(presses == 1 && dev2.duplicates() == dup0 + 1);
+    // neuer Druck = neue Nummer → wird wieder ausgeführt
+    CHECK(gw3.message("sketchyard/tracker/ha/tor/c/press", "PRESS"));
+    dev2.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"6", 1, false, now);
+    n = up(dev2, f);
+    CHECK(gw3.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+    CHECK(gw3.stageReply() > 0);
+    size_t m = gw3.sealReply(dn);
+    gw3.replyDone(true);
+    got.clear();
+    CHECK(dev2.receive(dn, m, onMsg, nullptr) == Core::RX_OK && got.size() == 1 && got[0].payload == "PRESS");
+  }
   {  // Diagnose-Entität „Befehl wartet“
     io.pubs.clear();
     gw3.connected();

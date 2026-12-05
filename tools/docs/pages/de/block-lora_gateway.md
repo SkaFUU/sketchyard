@@ -39,7 +39,7 @@ Wird der Flash des Gateways gelöscht oder das Gateway getauscht, kennt es die Z
 
 ## Befehle aus Home Assistant
 
-Ein Funkgerät hört nur kurz nach jedem eigenen Paket zu (1,5 s). Ein Befehl aus Home Assistant wartet deshalb im Gateway, bis das Gerät das nächste Mal sendet – sendet es nur jede Minute, dauert es bis zu einer Minute. Mehrere Befehle für dieselbe Entität: Der neueste gilt. Geht eine Antwort nicht hinaus (Fenster schon zu, Sendefehler), bleibt der Befehl im Gateway und geht beim nächsten Paket des Geräts – die Diagnose *LoRa Befehl wartet* zeigt, wie viele noch warten.
+Ein Funkgerät hört nur kurz nach jedem eigenen Paket zu (1,5 s). Ein Befehl aus Home Assistant wartet deshalb im Gateway, bis das Gerät das nächste Mal sendet – sendet es nur jede Minute, dauert es bis zu einer Minute. Mehrere Befehle für dieselbe Entität: Der neueste gilt. Geht eine Antwort nicht hinaus (Fenster schon zu, Sendefehler), bleibt der Befehl im Gateway und geht beim nächsten Paket des Geräts – die Diagnose *LoRa Befehl wartet* zeigt, wie viele noch warten. Ist unklar, ob eine Antwort hinausging, geht sie noch einmal – jeder Befehl trägt eine Nummer, das Gerät führt dieselbe Nummer nur einmal aus. Ein Tastendruck (z. B. Tor-Impuls) löst deshalb nie doppelt aus.
 
 Ab Spreading-Factor 9 passen große Antworten nicht mehr ins Empfangsfenster des Geräts; das Gateway lässt sie dann aus. Für Geräte mit Befehlen ist SF7 oder SF8 die bessere Wahl.
 

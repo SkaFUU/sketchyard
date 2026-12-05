@@ -57,7 +57,7 @@ One frame carries one or more records, each `type (1) ‖ length (1) ‖ data (l
 
 | type | name | data | direction |
 |---|---|---|---|
-| 0x01 | PUB | flags (1: bit0 retain) ‖ topic ‖ 0x00 ‖ payload | both |
+| 0x01 | PUB | flags (1: bit0 retain, bit1 command number) ‖ [command number (2, LE)] ‖ topic ‖ 0x00 ‖ payload | both |
 | 0x02 | FRAG | msg id (1) ‖ index (1) ‖ count (1) ‖ part of the data of a PUB record (229 bytes, last part shorter) | both |
 | 0x03 | SUB | topic | device → gateway |
 | 0x04 | HELLO | library version ‖ 0x00 ‖ firmware version | device → gateway |
@@ -74,7 +74,10 @@ Topics are shortened: a leading byte 0x01 stands for `sketchyard/<device>/`, 0x0
 
 After each uplink the device listens for 1.5 s (receive window). The gateway answers in that window with
 pending commands (PUB records for topics the device subscribed to) – at most one frame per uplink. If nothing is
-pending, it does not send. Availability: the gateway publishes `online` on the device's `avail` topic when it
+pending, it does not send. Every command carries a command number (new for each new command, random start after
+a gateway restart). If the gateway cannot be sure a frame went out (late, send error, no "done" from the radio), it
+sends the commands again with the same numbers; the device executes a number only once per topic (remembered in
+RAM for the last 8 topics) – a button press is not repeated, the newest value of a switch still wins. Availability: the gateway publishes `online` on the device's `avail` topic when it
 hears the device and `offline` after 30 minutes without an uplink.
 
 ## Device (block `lora`, library 0.9.0)

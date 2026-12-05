@@ -123,6 +123,14 @@ int main() {
     L::Reader rb(bad, sizeof bad);
     CHECK(!rb.next(t, d, l));
     CHECK(!L::parsePub((const uint8_t*)"\x00" "abc", 4, ret, topic, pay, plen));  // ohne Topic-Ende
+    // Befehlsnummer (Downlink)
+    uint8_t nb[64];
+    L::Writer wn(nb, sizeof nb);
+    CHECK(wn.pub("\x01ha/tor/c/press", "PRESS", false, 0x1234) && wn.len() == 2 + L::pubLen(15, 5, 1));
+    uint16_t num = 0;
+    CHECK(nb[2] == L::PUB_NUM && L::parsePub(nb + 2, nb[1], ret, topic, pay, plen, &num) && num == 0x1234 && !ret &&
+          strcmp(topic, "\x01ha/tor/c/press") == 0 && plen == 5);
+    CHECK(!L::parsePub((const uint8_t*)"\x02\x01", 2, ret, topic, pay, plen, &num));  // Nummer ohne Topic
   }
 
   // Topics kürzen und wieder herstellen

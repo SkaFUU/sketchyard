@@ -39,7 +39,7 @@ If the gateway's flash is erased or the gateway is replaced, it no longer knows 
 
 ## Commands from Home Assistant
 
-A radio device only listens briefly after each of its own packets (1.5 s). A command from Home Assistant therefore waits in the gateway until the device sends next – if it only sends once a minute, that takes up to a minute. Several commands for the same entity: the newest wins. If a reply does not go out (window already closed, send error), the command stays in the gateway and goes with the next packet of the device – the diagnostic *LoRa commands waiting* shows how many are still waiting.
+A radio device only listens briefly after each of its own packets (1.5 s). A command from Home Assistant therefore waits in the gateway until the device sends next – if it only sends once a minute, that takes up to a minute. Several commands for the same entity: the newest wins. If a reply does not go out (window already closed, send error), the command stays in the gateway and goes with the next packet of the device – the diagnostic *LoRa commands waiting* shows how many are still waiting. If it is unclear whether a reply went out, it is sent again – every command carries a number and the device executes the same number only once. A button press (e.g. a gate pulse) therefore never fires twice.
 
 From spreading factor 9 large replies no longer fit into the device's receive window; the gateway then skips them. For devices with commands SF7 or SF8 is the better choice.
 

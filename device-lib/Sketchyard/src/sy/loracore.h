@@ -225,8 +225,11 @@ public:
     return RX_OK;
   }
   uint32_t rejected() const { return rejected_; }
+  /** Befehle, die als Wiederholung erkannt und nicht noch einmal ausgeführt wurden. */
+  uint32_t duplicates() const { return dupes_; }
 
   static constexpr uint32_t RESERVE = 64;
+  static constexpr size_t SEEN = 8;  // Topics mit gemerkter Befehlsnummer
   static constexpr size_t TOPIC_MAX = 128, MAX_MSG = 32 * (MAX_PLAIN - 5);
 
 private:
@@ -238,7 +241,29 @@ private:
   size_t n_ = 0, openAt_ = 0, left_ = 0, fragOff_ = 0, staged_ = 0;
   bool open_ = false;
   uint8_t msgId_ = 0;
-  uint32_t firstAt_ = 0, drops_ = 0, sent_ = 0, rejected_ = 0;
+  uint32_t firstAt_ = 0, drops_ = 0, sent_ = 0, rejected_ = 0, dupes_ = 0;
+  struct Seen {
+    uint32_t h;
+    uint16_t num;
+  };
+  Seen seen_[SEEN] = {};  // letzte Befehlsnummer je Topic (nur RAM: ein Neustart darf sie vergessen)
+  uint8_t seenNext_ = 0;
+
+  /** Befehlsnummer zum ersten Mal für dieses Topic? Merkt sie sich (älteste Zeile wird ersetzt). */
+  bool firstTime(const char* topic, uint16_t num) {
+    uint32_t h = 2166136261u;  // FNV-1a
+    for (const char* c = topic; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+    h |= 1;  // 0 = freie Zeile
+    for (auto& s : seen_)
+      if (s.h == h) {
+        if (s.num == num) return false;
+        s.num = num;
+        return true;
+      }
+    seen_[seenNext_] = {h, num};
+    seenNext_ = (uint8_t)((seenNext_ + 1) % SEEN);
+    return true;
+  }
   uint8_t plain_[MAX_PLAIN];
   uint8_t rx_[MAX_PLAIN];
   uint32_t epoch_ = 0, up_ = 0, upReserved_ = 0;
@@ -293,14 +318,18 @@ private:
     if (open_ && openAt_ > at) openAt_ -= len;
   }
   void deliver(const uint8_t* d, size_t l, MsgFn fn, void* ctx) {
-    // wie parsePub, aber Fragmente können länger als 255 Bytes sein
-    if (l < 2) return;
-    const uint8_t* z = (const uint8_t*)memchr(d + 1, 0, l - 1);
-    if (!z) return;
-    const uint8_t* pay = z + 1;
-    size_t plen = (size_t)(d + l - pay);
+    bool retain;
+    const char* st;
+    const uint8_t* pay;
+    size_t plen;
+    uint16_t num;
+    if (!parsePub(d, l, retain, st, pay, plen, &num)) return;
+    if (num && !firstTime(st, num)) {  // Wiederholung (Gateway war beim Senden unsicher): nicht noch einmal ausführen
+      dupes_++;
+      return;
+    }
     char t[TOPIC_MAX + 64];
-    expand((const char*)(d + 1), dev_, prefix_, t, sizeof t);
+    expand(st, dev_, prefix_, t, sizeof t);
     if (plen >= sizeof msg_) return;
     memcpy(msg_, pay, plen);
     msg_[plen] = 0;

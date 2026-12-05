@@ -95,6 +95,7 @@ public:
       else
         snprintf(d.haId, sizeof d.haId, "sketchyard_%s", devs[i].name);
       snprintf(d.avail, sizeof d.avail, "sketchyard/%s/dev/avail", d.name);
+      d.cmdNum = (uint16_t)io->random32();  // nach einem Neustart des Gateways nicht wieder bei denselben Nummern
     }
     reply_ = -1;
   }
@@ -213,7 +214,7 @@ public:
     Dev& d = d_[reply_];
     Writer w(out_, MAX_PLAIN);
     for (auto& e : d.pend)
-      if (e.used) w.pub(e.t, e.p, e.retain);  // passt einer nicht mehr, bleibt er für den nächsten Uplink
+      if (e.used) w.pub(e.t, e.p, e.retain, e.num);  // passt einer nicht mehr, bleibt er für den nächsten Uplink
     staged_ = w.len();
     if (!staged_) reply_ = -1;  // nur direkt nach dem Uplink
     return staged_ ? HDR + staged_ + TAG : 0;
@@ -227,7 +228,7 @@ public:
     size_t used = 0;
     for (auto& e : d.pend)  // dieselbe Reihenfolge wie stageReply
       if (e.used) {
-        size_t l = 2 + 1 + strlen(e.t) + 1 + strlen(e.p);
+        size_t l = 2 + pubLen(strlen(e.t), strlen(e.p), e.num);
         if (used + l > staged_) continue;
         used += l;
         e.sent = true;
@@ -328,6 +329,7 @@ private:
   struct Pend {
     char t[PT];
     char p[PP];
+    uint16_t num;  // Befehlsnummer: bleibt beim Wiederholen, das Gerät führt sie nur einmal aus
     bool retain, used, sent;  // sent = im versiegelten Rahmen, Senden noch nicht bestätigt
   };
   struct Dev {
@@ -338,6 +340,7 @@ private:
     char haId[HAID] = "";
     char avail[96] = "";
     UpGuard guard;
+    uint16_t cmdNum = 0;     // zuletzt vergebene Befehlsnummer (Start zufällig, nur RAM)
     uint32_t downEpoch = 0;  // eigene Epoche für Downlinks an dieses Gerät (0 = noch keine)
     Reassembly<RCAP> frags;
     char subs[SUBS];
@@ -437,7 +440,7 @@ private:
     return q;
   }
   /** Discovery-JSON prüfen: alle "identifiers"/"ids" = haId des Geräts (mindestens einmal), keine
-   *  "connections" (HA würde Geräte darüber zusammenlegen), "~" und alle Topics (…_t, …_topic, topic) im
+   *  "connections" (HA würde Geräte darüber zusammenlegen), "~" und alle Topics (…_t, …_topic, topic, t) im
    *  eigenen Bereich, keine Escapes in Schlüsseln. */
   bool discOk(const Dev& d, const char* js) const {
     char own[80];
@@ -484,7 +487,7 @@ private:
         continue;
       }
       bool tilde = keyIs(s, sl, "~");
-      if (tilde || keyIs(s, sl, "topic") || keyEnds(s, sl, "_t") || keyEnds(s, sl, "_topic")) {
+      if (tilde || keyIs(s, sl, "topic") || keyIs(s, sl, "t") || keyEnds(s, sl, "_t") || keyEnds(s, sl, "_topic")) {
         if (*q != '"') return false;
         if (!(q[1] == '~' && !tilde) && strncmp(q + 1, own, (size_t)ol)) return false;
       }
@@ -544,7 +547,7 @@ private:
     char t[PT];
     shorten(topic, d.name, prefix_, t, sizeof t);
     size_t tl = strlen(t), pl = strlen(payload);
-    if (tl + 1 >= PT || pl >= PP || 2 + 1 + tl + 1 + pl > MAX_PLAIN) {
+    if (tl + 1 >= PT || pl >= PP || 2 + pubLen(tl, pl, 1) > MAX_PLAIN) {
       dropped_++;
       return;
     }
@@ -563,6 +566,8 @@ private:
     }
     memcpy(slot->t, t, tl + 1);
     memcpy(slot->p, payload, pl + 1);
+    if (!++d.cmdNum) d.cmdNum = 1;  // jeder neue Befehl eine neue Nummer (0 = keine)
+    slot->num = d.cmdNum;
     slot->retain = false, slot->used = true;
     slot->sent = false;  // neuerer Wert: geht auch dann, wenn der ältere gerade unterwegs ist
     d.statsDue = true;
