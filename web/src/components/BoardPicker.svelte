@@ -8,7 +8,8 @@
   import type { BoardValue } from '../lib/types';
   import BoardImage, { type BoardData } from './BoardImage.svelte';
 
-  let { value = $bindable() }: { value: BoardValue } = $props();
+  // simple: Neuling-Weg – Paket/Version und Board-Optionen zugeklappt unter „Erweitert“
+  let { value = $bindable(), simple = false }: { value: BoardValue; simple?: boolean } = $props();
 
   interface CoreGroup {
     id: string;
@@ -39,13 +40,8 @@
     get<{ cores: CoreGroup[] }>('api/cores')
       .then((r) => {
         groups = r.cores;
-        // Vorschlag ohne Version (z. B. aus der Gerätesuche): neueste Version vorwählen
-        // (eine schon geladene Version bevorzugen – sonst wäre erst ein großer Download nötig)
-        if (groupId && !version) {
-          const vs = groups.find((g) => g.id === groupId)?.versions ?? [];
-          version = (vs.find((v) => v.ready) ?? vs[0])?.version ?? '';
-          if (groupId === 'rp2040:rp2040' && vs.some((v) => v.version === W5500_CORE)) version = W5500_CORE;
-        }
+        // Vorschlag ohne Version (z. B. aus der Gerätesuche): erprobte bzw. geladene Version vorwählen
+        if (groupId && !version) version = preferredVersion(groupId);
       })
       .catch((e) => (err = (e as Error).message));
     return onJobFinished((j) => {
@@ -78,14 +74,30 @@
   const job = $derived(live.jobs.find((j) => j.id === loadJob));
   const pct = $derived(job?.progress?.total ? (100 * job.progress.done) / job.progress.total : 0);
 
+  /**
+   * Mit diesen Versionen bauen die Beispiele im Test (tools/test/examples-build.ts) – Vorwahl vor „geladen“ vor „neueste“.
+   * arduino-pico 5.6.1: 6.3.2 macht den W5500 taub, neuere ungetestet.
+   */
+  const TESTED: Record<string, string> = { 'esp32:esp32': '3.3.12', 'esp8266:esp8266': '3.1.2', 'rp2040:rp2040': '5.6.1', 'arduino:avr': '1.8.6' };
+  function preferredVersion(id: string) {
+    const vs = groups.find((g) => g.id === id)?.versions ?? [];
+    return (vs.find((v) => v.version === TESTED[id]) ?? vs.find((v) => v.ready) ?? vs[0])?.version ?? '';
+  }
+  const tested = $derived(TESTED[groupId] === version);
   function pickGroup(id: string) {
     groupId = id;
-    const vs = groups.find((g) => g.id === id)?.versions ?? [];
-    // arduino-pico: 5.6.1 vorwählen (in Sketchyard erprobt; 6.3.2 macht den W5500 taub, neuere ungetestet)
-    version = (id === 'rp2040:rp2040' && vs.some((v) => v.version === W5500_CORE) ? W5500_CORE : vs[0]?.version) ?? '';
+    version = preferredVersion(id);
     boardId = '';
     options = {};
   }
+  /** Häufige Boards je Paket – oben in der Liste (die Paketlisten haben Hunderte Einträge) */
+  const POPULAR: Record<string, string[]> = {
+    'esp32:esp32': ['esp32', 'esp32s3', 'esp32c3', 'esp32c6', 'heltec_wireless_tracker', 'lilygo_t_display_s3', 'XIAO_ESP32C3', 'XIAO_ESP32S3'],
+    'esp8266:esp8266': ['nodemcuv2', 'd1_mini', 'generic'],
+    'rp2040:rp2040': ['rpipico', 'rpipicow', 'rpipico2', 'rpipico2w', 'wiznet_5500_evb_pico', 'wiznet_5500_evb_pico2'],
+    'arduino:avr': ['uno', 'nano', 'mega'],
+  };
+  const popular = $derived((POPULAR[groupId] ?? []).map((id) => shownBoards.find((b) => b.id === id)).filter((b): b is Board => !!b));
 
   async function loadBoards() {
     boards = null;
@@ -182,6 +194,8 @@
       <button class="small chip" class:on={groupId === c.id} onclick={() => pickGroup(c.id)}>{c.label}</button>
     {/each}
   </div>
+  <details class="adv" open={!simple || (!!groupId && rank(groupId) === COMMON.length)}>
+  <summary class="small">{t('Board package and version')}{simple ? ` (${t('advanced')})` : ''}{groupId ? ` – ${group?.name ?? groupId} ${version}` : ''}{tested ? ` · ${t('tested')}` : ''}</summary>
   <div class="cols">
     <div>
       <label class="field">{t('Board package (core) – all')}
@@ -197,14 +211,16 @@
       <label class="field">{t('Version (fixed for this device)')}
         <select bind:value={version} disabled={!group}>
           {#each group?.versions ?? [] as v (v.version)}
-            <option value={v.version}>{v.version} · {t('{n} boards', { n: v.boards })} · {v.ready ? t('loaded') : fmtBytes(v.size)}</option>
+            <option value={v.version}>{v.version} · {t('{n} boards', { n: v.boards })} · {v.ready ? t('loaded') : fmtBytes(v.size)}{TESTED[groupId] === v.version ? ` · ${t('tested')}` : ''}</option>
           {/each}
         </select>
       </label>
-      {#if knownBad}<div class="notice small" style="margin-top:8px">⚠ {t('Known to be problematic: {v}', { v: knownBad })}</div>{/if}
       {#if isPico && version && version !== W5500_CORE}<div class="muted small" style="margin-top:6px">{t('Tested is {v} – use it for boards with W5500 (WIZnet).', { v: W5500_CORE })}</div>{/if}
+      {#if TESTED[groupId] && version && !tested}<div class="muted small" style="margin-top:6px">{t('Tested with Sketchyard is {v}.', { v: TESTED[groupId] })}</div>{/if}
     </div>
   </div>
+  </details>
+  {#if knownBad}<div class="notice small">⚠ {t('Known to be problematic: {v}', { v: knownBad })}</div>{/if}
 
   {#if core && notReady}
     <div class="notice info small">
@@ -227,31 +243,48 @@
           <input placeholder={t('search …')} bind:value={boardFilter} />
         </label>
         <select size="8" class="list" bind:value={boardId}>
-          {#each shownBoards as b (b.id)}
-            <option value={b.id}>{b.name}</option>
-          {/each}
+          {#if popular.length}
+            <optgroup label={t('Common')}>
+              {#each popular as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+            </optgroup>
+            <optgroup label={t('All ({n})', { n: shownBoards.length })}>
+              {#each shownBoards.filter((b) => !popular.includes(b)) as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+            </optgroup>
+          {:else}
+            {#each shownBoards as b (b.id)}
+              <option value={b.id}>{b.name}</option>
+            {/each}
+          {/if}
         </select>
       </div>
       <div class="opts">
         {#if board}
-          <div class="muted small">FQBN: <code>{groupId}:{boardId}</code></div>
-          {#each board.menus as m (m.id)}
-            <label class="field">{m.label}
-              <!-- keine bind:value – sonst übernimmt Svelte die erste Option, bevor die sichere Vorgabe greift -->
-              <select value={value.options[m.id]} onchange={(e) => (options[m.id] = (e.target as HTMLSelectElement).value)}>
-                {#each m.options as o (o.id)}
-                  <option value={o.id}>{o.label}</option>
+          <strong>{board.name}</strong>
+          {#if board.menus.length}
+            <details class="adv" open={!simple}>
+              <summary class="small">{t('Board options ({n})', { n: board.menus.length })}{simple ? ` (${t('advanced')})` : ''} – {t('the defaults fit')}</summary>
+              <div class="stack">
+                <div class="muted small">FQBN: <code>{groupId}:{boardId}</code></div>
+                {#each board.menus as m (m.id)}
+                  <label class="field">{m.label}
+                    <!-- keine bind:value – sonst übernimmt Svelte die erste Option, bevor die sichere Vorgabe greift -->
+                    <select value={value.options[m.id]} onchange={(e) => (options[m.id] = (e.target as HTMLSelectElement).value)}>
+                      {#each m.options as o (o.id)}
+                        <option value={o.id}>{o.label}</option>
+                      {/each}
+                    </select>
+                  </label>
                 {/each}
-              </select>
-            </label>
-          {/each}
+              </div>
+            </details>
+          {/if}
         {:else}
           <div class="muted">{t('Choose a board')}</div>
         {/if}
       </div>
     </div>
     {#if pinout}
-      <details class="pimg" open>
+      <details class="pimg" open={!simple}>
         <summary class="small">{pinout.layouts.length ? t('Board picture') : t('Pins of the chip')}</summary>
         <div class="pwrap">
           <BoardImage board={pinout} pinoutHref="#/pinout?core={enc(core)}&fqbn={enc(`${groupId}:${boardId}`)}" onsuggest={(b) => boards?.some((x) => x.id === b) && (boardId = b)} />
@@ -306,8 +339,16 @@
   .pwrap :global(.bimg .svg svg) {
     max-height: 300px;
   }
-  .pimg summary {
+  .pimg summary,
+  .adv summary {
     cursor: pointer;
+  }
+  .adv > summary {
+    color: var(--text2);
+    padding: 2px 0;
+  }
+  .adv[open] > summary {
+    margin-bottom: 8px;
   }
   @media (max-width: 800px) {
     .cols {

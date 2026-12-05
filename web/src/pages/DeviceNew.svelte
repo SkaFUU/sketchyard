@@ -18,6 +18,8 @@
   const g = groupFor(q.port ?? '', q.board ?? '');
   const boardId = q.board && q.board !== 'arduino' ? q.board : '';
 
+  // Drei Schritte: 1 Name · 2 Board · 3 Netzwerk – alles Weitere steht unter „Erweitert“
+  let step = $state(1);
   let name = $state(q.name ?? '');
   let projects = $state<{ name: string; devices: string[] }[]>([]);
   let project = $state(q.project ?? (fromScan ? '' : '__new'));
@@ -31,6 +33,14 @@
   let prot = $state(false);
   let board = $state<BoardValue>({ core: g ? `${g}@` : '', fqbn: g && boardId ? `${g}:${boardId}` : '', options: {} });
   let saving = $state(false);
+  // WLAN: gespeichertes (wifi_ssid aus secrets.yaml) oder gleich ein neues – landet in secrets.yaml, nie in der Gerätedatei
+  let secretNames = $state<string[]>([]);
+  let wifiMode = $state<'saved' | 'new' | 'later'>('new');
+  let wifiSsid = $state('');
+  let wifiPw = $state('');
+  let showWifiPw = $state(false);
+  let broker = $state(false);
+  let ha = $state(true);
 
   // Hardware-Profil: Board + fest verbaute Hardware (Funk, Display, GPS, Akku, LED, Taster) – füllt nur vor
   interface Profile {
@@ -55,21 +65,46 @@
   }
 
   onMount(async () => {
-    projects = await get('api/projects');
-    profiles = await get<Profile[]>('api/profiles').catch(() => []);
+    const [pr, pf, sn, st] = await Promise.all([
+      get<{ name: string; devices: string[] }[]>('api/projects'),
+      get<Profile[]>('api/profiles').catch(() => [] as Profile[]),
+      get<string[]>('api/secrets/names').catch(() => [] as string[]),
+      get<{ deviceMqtt?: { host?: string } }>('api/settings').catch(() => ({}) as { deviceMqtt?: { host?: string } }),
+    ]);
+    projects = pr;
+    profiles = pf;
+    secretNames = sn;
+    if (sn.includes('wifi_ssid')) wifiMode = 'saved';
+    broker = !!st.deviceMqtt?.host;
   });
 
   const nameOk = $derived(/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(name));
+  const nameTaken = $derived(projects.some((p) => p.devices.includes(name)));
+  /** Gerätebibliothek (Bausteine) – nur RP2040/RP2350, ESP32, ESP8266 und nicht mit leerer Vorlage */
+  const withLib = $derived(/^(rp2040:rp2040|esp32:esp32|esp8266:esp8266):/.test(board.fqbn) && !(project === '__new' && template === 'empty'));
+  /** WLAN-Boards wie im Server (defaultBlocks) – die übrigen RP2040 nehmen Ethernet (W5500) */
+  const wifiBoard = $derived(/^esp(8266|32):/.test(board.fqbn) || /^rp2040:rp2040:rpipico2?w$/.test(board.fqbn));
+  const step1Ok = $derived(nameOk && !nameTaken && !!project);
+  const step2Ok = $derived((kind === 'board' || !!profile) && !!board.core && !!board.fqbn && (project !== '__new' || template !== 'example' || !!example));
+  const wifiOk = $derived(!withLib || !wifiBoard || wifiMode !== 'new' || !!wifiSsid.trim());
   /** Was zum Anlegen noch fehlt – steht sichtbar neben „Anlegen“ */
   const missing = $derived(
     [
-      !nameOk ? t('Name') : '',
+      !nameOk ? t('Name') : nameTaken ? t('Name already taken') : '',
       !project ? t('Project') : '',
       kind === 'profile' && !profile ? t('Hardware profile') : !board.core ? t('Board package') : !board.fqbn ? 'Board' : '',
       project === '__new' && template === 'example' && !example ? t('Example') : '',
+      !wifiOk ? t('WiFi name') : '',
     ].filter(Boolean),
   );
-  const ready = $derived(nameOk && !!board.fqbn && !!board.core && !!project && (project !== '__new' || template !== 'example' || !!example) && (kind === 'board' || !!profile));
+  const ready = $derived(step1Ok && step2Ok && wifiOk);
+
+  function next(e?: Event) {
+    e?.preventDefault();
+    if (step === 1 && step1Ok) step = 2;
+    else if (step === 2 && step2Ok) step = 3;
+    else if (step === 3 && ready) void create();
+  }
 
   async function create() {
     saving = true;
@@ -88,12 +123,18 @@
           protected: prot,
           profile: profile && !profileOff ? profile.id : undefined,
           ota: { host, port: port ? Number(port) : null, method, password: pw || undefined },
+          // Neuling-Weg: OTA-Passwort erzeugen, HA nur abschalten, wenn ausdrücklich gewählt
+          otaAuto: true,
+          ha: withLib ? (ha ? undefined : false) : undefined,
+          wifi: withLib && wifiBoard && wifiMode === 'new' && wifiSsid.trim() ? { ssid: wifiSsid.trim(), password: wifiPw || undefined } : undefined,
         }),
       t('Device “{name}” created', { name }),
     );
+    wifiPw = '';
     saving = false;
-    if (r) go(`/device/${enc(name)}`);
+    if (r) go(`/device/${enc(name)}?setup=1`);
   }
+  const STEPS = $derived([t('Name'), 'Board', t('Network')]);
 </script>
 
 <h1>{t('New device')}</h1>
@@ -102,110 +143,172 @@
     {t('Taken from the device search:')} <strong>{q.name}</strong> ({q.host || q.ip}{q.port ? `:${q.port}` : ''}{q.board ? `, Board ${q.board}` : ''}). {t('Only the definition is created – nothing is flashed. Still choose project, core version and board options.')}
   </div>
 {/if}
-<div class="card stack form">
-  <div class="grid">
-    <label class="field">{t('Name (letters, digits, - and _)')}
-      <input bind:value={name} placeholder={t('e.g. heating-basement')} />
+<ol class="steps form" aria-label={t('Steps')}>
+  {#each STEPS as s, i (s)}
+    <li class:now={step === i + 1} class:done={step > i + 1}>
+      <button class="flat small" disabled={i + 1 > step && !(i === 1 ? step1Ok : step1Ok && step2Ok)} onclick={() => (step = i + 1)}><span class="num">{i + 1}</span> {s}</button>
+    </li>
+  {/each}
+</ol>
+<form class="card stack form" onsubmit={next}>
+  {#if step === 1}
+    <label class="field">{t('What is the device called?')}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input bind:value={name} placeholder={t('e.g. heating-basement')} autofocus autocomplete="off" spellcheck="false" />
     </label>
-    <label class="field">{t('Project (code)')}
-      <select bind:value={project}>
-        {#if fromScan}<option value="" disabled>{t('– choose –')}</option>{/if}
-        <option value="__new">{name ? t('New project “{name}”', { name }) : t('New project (named like the device)')}</option>
-        {#each projects as p (p.name)}<option value={p.name}>{p.name}{p.devices.length ? ` (${t('used by {list}', { list: p.devices.join(', ') })})` : ''}</option>{/each}
-      </select>
-    </label>
-  </div>
-  {#if name && !nameOk}<div class="notice small">{t('Name: only letters, digits, - and _')}</div>{/if}
-  {#if project === '__new'}
-    <div class="tpl">
-      <label class:on={template === 'modules'}>
-        <input type="radio" bind:group={template} value="modules" />
-        <span><strong>{t('With template (recommended)')}</strong><br /><span class="muted small">{t('Slim .ino, modules under src/ (network + OTA, example blinker), config.h – structured like embedded practice.')}</span></span>
-      </label>
-      <label class:on={template === 'empty'}>
-        <input type="radio" bind:group={template} value="empty" />
-        <span><strong>{t('Empty')}</strong><br /><span class="muted small">{t('Just one .ino with setup() and loop().')}</span></span>
-      </label>
-      <label class:on={template === 'example'}>
-        <input type="radio" bind:group={template} value="example" />
-        <span><strong>{t('From example')}</strong><br /><span class="muted small">{t('Ready-to-run project: relay, button, shutter, S0 meter, step sequence … – freely changeable afterwards.')}</span></span>
-      </label>
-    </div>
-    {#if template === 'empty'}<div class="notice small">{t('Without OTA in the code, the device can only be updated via USB after the first flash.')}</div>{/if}
-    {#if template === 'example'}<p class="muted small">{t('You pick the example below, after the board – then you only see fitting ones.')}</p>{/if}
-  {/if}
-  {#if fromScan && project === ''}<p class="muted small">{@html t('Device code not in Sketchyard yet? First import it under <a href="#/projects">Projects</a>, then choose it here.')}</p>{/if}
-
-  <h2>Board</h2>
-  {#if profiles.length}
-    <div class="tpl">
-      <label class:on={kind === 'board'}>
-        <input type="radio" bind:group={kind} value="board" />
-        <span><strong>Board</strong><br /><span class="muted small">{t('Any board – you fill the pin table yourself.')}</span></span>
-      </label>
-      <label class:on={kind === 'profile'}>
-        <input type="radio" bind:group={kind} value="profile" />
-        <span><strong>{t('Hardware profile')}</strong><br /><span class="muted small">{t('Board with built-in hardware (radio, display, GPS, battery …): the pin table is prefilled, the pins of the built-in hardware are locked – everything stays changeable.')}</span></span>
-      </label>
-    </div>
-    {#if kind === 'profile'}
-      <div class="tpl">
-        {#each profiles as p (p.id)}
-          <label class:on={profileId === p.id}>
-            <input type="radio" name="profile" checked={profileId === p.id} onchange={() => pickProfile(p.id)} />
-            <span><strong>{p.title}</strong><br /><span class="muted small">{p.hardware.join(' · ')}</span></span>
-          </label>
-        {/each}
+    <p class="muted small">{t('Letters, digits, - and _. The name is shown in Home Assistant and is the network name of the device.')}</p>
+    {#if name && !nameOk}<div class="notice small">{t('Name: only letters, digits, - and _')}</div>{/if}
+    {#if nameTaken}<div class="notice small">{t('A device with this name already exists.')}</div>{/if}
+    <details class="adv" open={fromScan || project !== '__new' || template !== 'modules'}>
+      <summary class="small">{t('Advanced: project, template, protection')}</summary>
+      <div class="stack">
+        <label class="field">{t('Project (code)')}
+          <select bind:value={project}>
+            {#if fromScan}<option value="" disabled>{t('– choose –')}</option>{/if}
+            <option value="__new">{name ? t('New project “{name}”', { name }) : t('New project (named like the device)')}</option>
+            {#each projects as p (p.name)}<option value={p.name}>{p.name}{p.devices.length ? ` (${t('used by {list}', { list: p.devices.join(', ') })})` : ''}</option>{/each}
+          </select>
+        </label>
+        {#if project === '__new'}
+          <div class="tpl">
+            <label class:on={template === 'modules'}>
+              <input type="radio" bind:group={template} value="modules" />
+              <span><strong>{t('With template (recommended)')}</strong><br /><span class="muted small">{t('Slim .ino, modules under src/ (network + OTA, example blinker), config.h – structured like embedded practice.')}</span></span>
+            </label>
+            <label class:on={template === 'empty'}>
+              <input type="radio" bind:group={template} value="empty" />
+              <span><strong>{t('Empty')}</strong><br /><span class="muted small">{t('Just one .ino with setup() and loop().')}</span></span>
+            </label>
+            <label class:on={template === 'example'}>
+              <input type="radio" bind:group={template} value="example" />
+              <span><strong>{t('From example')}</strong><br /><span class="muted small">{t('Ready-to-run project: relay, button, shutter, S0 meter, step sequence … – freely changeable afterwards.')}</span></span>
+            </label>
+          </div>
+          {#if template === 'empty'}<div class="notice small">{t('Without OTA in the code, the device can only be updated via USB after the first flash.')}</div>{/if}
+          {#if template === 'example'}<p class="muted small">{t('You pick the example in the next step, after the board – then you only see fitting ones.')}</p>{/if}
+        {/if}
+        {#if fromScan && project === ''}<p class="muted small">{@html t('Device code not in Sketchyard yet? First import it under <a href="#/projects">Projects</a>, then choose it here.')}</p>{/if}
+        <label class="switch">
+          <input type="checkbox" bind:checked={prot} />
+          <span><strong>{t('Protected')}</strong> – {t('device moves or heats something (shutters, roof, heating): flashing only after typing the name, no “Install” from Home Assistant.')}</span>
+        </label>
       </div>
-      {#if profile}
-        <p class="muted small">
-          {t('Prefilled in the pin table:')} {profile.io.map((r) => `${r.name} (GPIO${r.pin})`).join(', ')}{project === '__new' && template === 'empty' ? ` – ${t('only with template or example (device library)')}` : ''}.
-          {t('Locked (built in):')} {Object.entries(profile.fixed).map(([g, why]) => `GPIO${g} ${why}`).join(', ')}.
-          {profile.levels === 'config' ? t('Switching levels (Vext …) confirmed from a running configuration on real boards; board picture from the manufacturer documents.') : t('Switching levels and board picture from the manufacturer documents, not checked on a real board.')}
-        </p>
+    </details>
+  {:else if step === 2}
+    {#if profiles.length}
+      <div class="tpl">
+        <label class:on={kind === 'board'}>
+          <input type="radio" bind:group={kind} value="board" />
+          <span><strong>Board</strong><br /><span class="muted small">{t('Any board – you fill the pin table yourself.')}</span></span>
+        </label>
+        <label class:on={kind === 'profile'}>
+          <input type="radio" bind:group={kind} value="profile" />
+          <span><strong>{t('Hardware profile')}</strong><br /><span class="muted small">{t('Board with built-in hardware (radio, display, GPS, battery …): the pin table is prefilled, the pins of the built-in hardware are locked – everything stays changeable.')}</span></span>
+        </label>
+      </div>
+      {#if kind === 'profile'}
+        <div class="tpl">
+          {#each profiles as p (p.id)}
+            <label class:on={profileId === p.id}>
+              <input type="radio" name="profile" checked={profileId === p.id} onchange={() => pickProfile(p.id)} />
+              <span><strong>{p.title}</strong><br /><span class="muted small">{p.hardware.join(' · ')}</span></span>
+            </label>
+          {/each}
+        </div>
+        {#if profile}
+          <p class="muted small">
+            {t('Prefilled in the pin table:')} {profile.io.map((r) => `${r.name} (GPIO${r.pin})`).join(', ')}{project === '__new' && template === 'empty' ? ` – ${t('only with template or example (device library)')}` : ''}.
+            {t('Locked (built in):')} {Object.entries(profile.fixed).map(([g, why]) => `GPIO${g} ${why}`).join(', ')}.
+            {profile.levels === 'config' ? t('Switching levels (Vext …) confirmed from a running configuration on real boards; board picture from the manufacturer documents.') : t('Switching levels and board picture from the manufacturer documents, not checked on a real board.')}
+          </p>
+        {/if}
+        {#if profileOff}<div class="notice small">{t('The board no longer matches the profile – the device is created without the profile.')}</div>{/if}
       {/if}
-      {#if profileOff}<div class="notice small">{t('The board no longer matches the profile – the device is created without the profile.')}</div>{/if}
     {/if}
+    {#if kind === 'board' || profile}
+      {#key profileId + kind}<BoardPicker bind:value={board} simple={!fromScan} />{/key}
+    {/if}
+    {#if project === '__new' && template === 'example'}
+      <h2>{t('Example')}</h2>
+      {#if board.fqbn}<ExamplePicker bind:selected={example} fqbn={board.fqbn} />{:else}<p class="muted small">{t('Choose the board above first – then the fitting examples appear.')}</p>{/if}
+    {/if}
+  {:else}
+    {#if withLib && wifiBoard}
+      <h2>{t('WiFi')}</h2>
+      <div class="tpl">
+        {#if secretNames.includes('wifi_ssid')}
+          <label class:on={wifiMode === 'saved'}>
+            <input type="radio" bind:group={wifiMode} value="saved" />
+            <span><strong>{t('Saved WiFi')}</strong><br /><span class="muted small">{@html t('as for the other devices (<code>wifi_ssid</code> in secrets.yaml)')}</span></span>
+          </label>
+        {/if}
+        <label class:on={wifiMode === 'new'}>
+          <input type="radio" bind:group={wifiMode} value="new" />
+          <span><strong>{secretNames.includes('wifi_ssid') ? t('Other WiFi') : t('Enter WiFi')}</strong><br /><span class="muted small">{t('Name and password are stored in secrets.yaml, the device only refers to them.')}</span></span>
+        </label>
+        <label class:on={wifiMode === 'later'}>
+          <input type="radio" bind:group={wifiMode} value="later" />
+          <span><strong>{t('Later')}</strong><br /><span class="muted small">{t('e.g. via the USB cable right after the first install (“Set up WiFi”).')}</span></span>
+        </label>
+      </div>
+      {#if wifiMode === 'new'}
+        <div class="grid">
+          <label class="field">{t('WiFi name')}<input bind:value={wifiSsid} maxlength="32" autocomplete="off" spellcheck="false" /></label>
+          <label class="field">{t('Password')}
+            <span class="row">
+              {#if showWifiPw}<input class="grow" bind:value={wifiPw} maxlength="63" autocomplete="off" />{:else}<input class="grow" type="password" bind:value={wifiPw} maxlength="63" autocomplete="new-password" />{/if}
+              <button type="button" class="flat small" onclick={() => (showWifiPw = !showWifiPw)}>{showWifiPw ? t('hide') : t('show')}</button>
+            </span>
+          </label>
+        </div>
+      {/if}
+    {:else if withLib}
+      <p class="muted small">{t('This board connects via network cable (Ethernet, W5500) – no WiFi needed.')}</p>
+    {:else}
+      <p class="muted small">{t('Without the device library (empty template or board without blocks) the network is in your own code.')}</p>
+    {/if}
+    {#if withLib}
+      <label class="switch">
+        <input type="checkbox" bind:checked={ha} />
+        <span><strong>{t('Show in Home Assistant')}</strong> – {broker ? t('values and switches of the pin table appear in HA via MQTT.') : t('needs the MQTT broker in the settings – can be entered later.')}</span>
+      </label>
+      <p class="muted small">{t('Already on: update over the network (OTA, with its own password), status and logs in the app.')}</p>
+    {/if}
+    <details class="adv" open={fromScan}>
+      <summary class="small">{t('Advanced: address and OTA password')}</summary>
+      <div class="stack">
+        <div class="grid">
+          <label class="field">{t('Address (IP or name.local)')}
+            <input bind:value={host} placeholder={t('empty = found automatically')} />
+          </label>
+          <label class="field">{t('Port (empty = board default)')}
+            <input bind:value={port} inputmode="numeric" />
+          </label>
+          <label class="field">{t('OTA password')} {#if q.auth === 'yes'}<span class="warn-text">{t('– the device requires one')}</span>{/if}
+            <span class="row">
+              {#if showPw}<input class="grow" bind:value={pw} autocomplete="off" />{:else}<input class="grow" type="password" bind:value={pw} autocomplete="new-password" />{/if}
+              <button type="button" class="flat small" onclick={() => (showPw = !showPw)}>{showPw ? t('hide') : t('show')}</button>
+            </span>
+          </label>
+        </div>
+        <p class="muted small">{@html t('Empty = Sketchyard creates one. The password goes into <code>secrets.yaml</code>, the device definition only refers to it with <code>!secret</code>.')}{method === 'http' ? ' ' + t('OTA method: ArduinoOTA by JAndrassy (HTTP).') : ''}</p>
+      </div>
+    </details>
   {/if}
-  {#if kind === 'board' || profile}
-    {#key profileId + kind}<BoardPicker bind:value={board} />{/key}
-  {/if}
-
-  {#if project === '__new' && template === 'example'}
-    <h2>{t('Example')}</h2>
-    {#if board.fqbn}<ExamplePicker bind:selected={example} fqbn={board.fqbn} />{:else}<p class="muted small">{t('Choose the board above first – then the fitting examples appear.')}</p>{/if}
-  {/if}
-
-  <h2>OTA <span class="muted small">{t('(flashing over the network – can also be entered later)')}</span></h2>
-  <div class="grid">
-    <label class="field">{t('Address (IP or name.local)')}
-      <input bind:value={host} placeholder={t('e.g. 192.168.1.50 or device.local')} />
-    </label>
-    <label class="field">{t('Port (empty = board default)')}
-      <input bind:value={port} inputmode="numeric" />
-    </label>
-    <label class="field">{t('Password')} {#if q.auth === 'yes'}<span class="warn-text">{t('– the device requires one')}</span>{/if}
-      <span class="row">
-        {#if showPw}<input class="grow" bind:value={pw} autocomplete="off" />{:else}<input class="grow" type="password" bind:value={pw} autocomplete="new-password" />{/if}
-        <button class="flat small" onclick={() => (showPw = !showPw)}>{showPw ? t('hide') : t('show')}</button>
-      </span>
-    </label>
-  </div>
-  <p class="muted small">{@html t('The password goes into <code>secrets.yaml</code>, the device definition only refers to it with <code>!secret</code>.')}{method === 'http' ? ' ' + t('OTA method: ArduinoOTA by JAndrassy (HTTP).') : ''}</p>
-  <label class="switch">
-    <input type="checkbox" bind:checked={prot} />
-    <span><strong>{t('Protected')}</strong> – {t('device moves or heats something (shutters, roof, heating): flashing only after typing the name, no “Install” from Home Assistant.')}</span>
-  </label>
 
   <div class="row">
     <span class="muted small grow" style="overflow-wrap:anywhere">
-      {#if missing.length}<span class="warn-text">{t('Still missing to create: {list}', { list: missing.join(', ') })}</span>
-      {:else if board.fqbn}{t('Built with')} <code>{board.fqbn}{Object.keys(board.options).length ? ':' + Object.entries(board.options).map(([k, v]) => `${k}=${v}`).join(',') : ''}</code>, Core {board.core}.{/if}
+      {#if step === 3 && missing.length}<span class="warn-text">{t('Still missing to create: {list}', { list: missing.join(', ') })}</span>
+      {:else if step >= 2 && board.fqbn}{t('Built with')} <code>{board.fqbn}</code>, Core {board.core}.{/if}
     </span>
-    <a class="btn flat" href="#/">{t('Cancel')}</a>
-    <button disabled={!ready || saving} onclick={create} title={missing.length ? t('Missing: {list}', { list: missing.join(', ') }) : ''}>{t('Create')}</button>
+    {#if step > 1}<button type="button" class="flat" onclick={() => step--}>{t('Back')}</button>{:else}<a class="btn flat" href="#/">{t('Cancel')}</a>{/if}
+    {#if step < 3}
+      <button type="submit" disabled={step === 1 ? !step1Ok : !step2Ok}>{t('Next')}</button>
+    {:else}
+      <button type="submit" disabled={!ready || saving} title={missing.length ? t('Missing: {list}', { list: missing.join(', ') }) : ''}>{t('Create')}</button>
+    {/if}
   </div>
-</div>
+</form>
 
 <style>
   .form {
@@ -214,6 +317,39 @@
   .notice.form {
     margin-bottom: 12px;
   }
+  .steps {
+    display: flex;
+    gap: 6px;
+    list-style: none;
+    padding: 0;
+    margin: 0 0 12px;
+    flex-wrap: wrap;
+  }
+  .steps button {
+    color: var(--text2);
+  }
+  .steps li.now button {
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .steps li.done button {
+    color: var(--text);
+  }
+  .num {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    font-size: 12px;
+    margin-right: 4px;
+  }
+  .steps li.done .num {
+    background: var(--ok, #2e7d32);
+    border-color: var(--ok, #2e7d32);
+    color: #fff;
+  }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -221,7 +357,7 @@
   }
   .tpl {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 10px;
   }
   .tpl label {
@@ -237,20 +373,29 @@
     border-color: var(--primary);
     background: color-mix(in srgb, var(--primary) 6%, transparent);
   }
+  .tpl input[type='radio'] {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  .adv > summary {
+    cursor: pointer;
+    color: var(--text2);
+    padding: 4px 0;
+  }
+  .adv[open] > summary {
+    margin-bottom: 8px;
+  }
   .switch {
     display: flex;
     gap: 10px;
     align-items: flex-start;
+    cursor: pointer;
   }
   .switch input {
     margin-top: 3px;
-    width: 16px;
-    height: 16px;
-    accent-color: var(--warn);
-  }
-  @media (max-width: 700px) {
-    .tpl {
-      grid-template-columns: 1fr;
-    }
+    width: 18px;
+    height: 18px;
+    flex: none;
   }
 </style>

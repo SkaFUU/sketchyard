@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,7 @@ import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js'
 import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
+import { setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
 import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
@@ -225,7 +227,16 @@ async function deviceSummary(e: store.DeviceEntry) {
     runningVersion: runningVersion(name),
     blocks: d?.sketchyard ? { status: !!d.sketchyard.status, logs: !!d.sketchyard.logs, ota: !!d.sketchyard.ota, network: !!d.sketchyard.network, version: d.sketchyard.version } : undefined,
     running: jobs.jobs.filter((j) => j.device === name && (j.state === 'running' || j.state === 'queued')).map((j) => ({ id: j.id, kind: j.kind })),
+    // Übersicht: Klarname des Boards statt ID, veraltete Geräte-Bibliothek
+    boardName: d ? await boardNameOf(d.board.core, d.board.fqbn.split(':')[2]) : undefined,
+    libOutdated: !!d?.sketchyard && hasBlocks(d) && (d.sketchyard.version ?? (await bundledVersion())) !== (await bundledVersion()),
   };
+}
+
+/** Klarname eines Boards aus boards.txt (nur wenn der Core schon geladen ist – sonst undefined). */
+async function boardNameOf(core: string, id: string | undefined) {
+  if (!id || !(await pk.hasCoreDefs(core).catch(() => false))) return undefined;
+  return (await pk.listBoards(core).catch(() => [])).find((b) => b.id === id)?.name;
 }
 
 app.get('/api/devices', async () => Promise.all((await store.listDevices()).map(deviceSummary)));
@@ -260,6 +271,7 @@ app.get<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
       : null,
     blocksSupported: d ? blocksSupported(d.board.fqbn) : false,
     libBundled: await bundledVersion(),
+    setup: d ? await setupState(d) : undefined,
     defines: Object.entries(d?.defines ?? {}).map(([key, v]) =>
       v instanceof store.Secret ? { key, type: 'secret', secret: v.name } : { key, type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'bool' : 'text', value: v === null || v === undefined ? '' : v },
     ),
@@ -303,7 +315,28 @@ async function applyOta(doc: { setIn(p: unknown[], v: unknown): void; deleteIn(p
 
 app.get('/api/profiles', async () => listProfiles());
 
-app.post<{ Body: { name: string; project: string; core: string; fqbn: string; options?: Record<string, string>; host?: string; newProject?: boolean; template?: ProjectTemplate; example?: string; ota?: OtaBody; protected?: boolean; profile?: string } }>(
+app.post<{
+  Body: {
+    name: string;
+    project: string;
+    core: string;
+    fqbn: string;
+    options?: Record<string, string>;
+    host?: string;
+    newProject?: boolean;
+    template?: ProjectTemplate;
+    example?: string;
+    ota?: OtaBody;
+    protected?: boolean;
+    profile?: string;
+    /** Baustein ha gleich an (Standard: an, wenn der Broker für Geräte eingetragen ist) */
+    ha?: boolean;
+    /** OTA-Passwort automatisch erzeugen und als Secret <gerät>_ota ablegen (wenn keins angegeben) */
+    otaAuto?: boolean;
+    /** neues WLAN gleich als Secrets ablegen (sonst wifi_ssid/wifi_password aus secrets.yaml) */
+    wifi?: { ssid: string; password?: string };
+  };
+}>(
   '/api/devices',
   async (req) => {
     const b = req.body;
@@ -352,11 +385,20 @@ app.post<{ Body: { name: string; project: string; core: string; fqbn: string; op
     if (newProject) await createProjectFrom(b.project, tpl, withLib, example);
     // Bausteine, die das Beispiel braucht (z. B. ha), gleich mit einschalten
     const extra = Object.fromEntries((example?.blocks ?? []).filter((k) => k === 'ha' || k === 'time').map((k) => [k, true]));
-    if ((b.newProject || fromProject) && withLib) def.sketchyard = { ...(await defaultBlocks(def)), ...extra };
+    if ((b.newProject || fromProject) && withLib) {
+      def.sketchyard = { ...(await defaultBlocks(def)), ...extra };
+      // Neuling-Weg: HA gleich an, sobald der Broker für Geräte steht (die HA-Haken der Pins wirken sonst nicht)
+      if (b.ha ?? !!(await store.getSettings()).deviceMqtt?.host) def.sketchyard.ha = true;
+      else if (b.ha === false && !extra.ha) delete def.sketchyard.ha;
+      if (b.wifi?.ssid?.trim() && def.sketchyard.network?.type === 'wifi') def.sketchyard.network = { ...def.sketchyard.network, ...(await wifiSecrets(b.name, b.wifi)) };
+    }
     // Profil mit Baustein ha: Akku und GPS gleich als HA-Entitäten
     if (prof && def.sketchyard?.ha) for (const r of def.io ?? []) if ((r.type === 'battery' || r.type === 'gnss') && prof.io.some((p) => p.name === r.name)) r.ha = true;
     await store.createDevice(def, ` Device ${b.name}\n Passwords as  !secret name  (secrets.yaml), e.g.  password: !secret ota_password`);
-    if (b.ota) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, b.ota!));
+    // Ohne angegebenes Passwort: eines erzeugen (niemand muss es kennen – die App setzt es beim Bauen ein)
+    const ota: OtaBody = { ...(b.ota ?? {}) };
+    if (b.otaAuto && otaPossible(def) && !ota.password && !ota.passwordSecret) ota.password = crypto.randomBytes(12).toString('base64url');
+    if (b.ota || ota.password) await store.patchDevice(b.name, (doc) => applyOta(doc, b.name, ota));
     void publishAll();
     return { ok: true };
   },

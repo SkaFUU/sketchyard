@@ -1,0 +1,58 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Neuling-Weg: was beim Einrichten eines Geräts noch fehlt (Checkliste) und WLAN aus dem Anlege-Assistenten.
+import * as store from './store.js';
+import { hasBlocks } from './blocks.js';
+
+export type SetupState = {
+  blocks: boolean;
+  /** ok | missing (Secret fehlt) | none (kein WLAN-Name) | ethernet | lora | off (kein Baustein network) */
+  network: 'ok' | 'missing' | 'none' | 'ethernet' | 'lora' | 'off';
+  ha: boolean;
+  broker: boolean;
+  io: number;
+  ioHa: number;
+  otaPassword: 'ok' | 'missing' | 'plain' | 'none';
+};
+
+/** Was beim Einrichten noch fehlt – für die Checkliste oben im Gerät. Werte von Secrets nie, nur ob es sie gibt. */
+export async function setupState(d: store.DeviceDef): Promise<SetupState> {
+  const secrets = await store.loadSecrets();
+  const b = d.sketchyard;
+  const sec = (v: unknown) => (v instanceof store.Secret ? (v.name in secrets && String(secrets[v.name] ?? '') !== '' ? 'ok' : 'missing') : v ? 'plain' : 'none');
+  const broker = !!(await store.getSettings()).deviceMqtt?.host;
+  let network: SetupState['network'];
+  if (!b?.network) network = b?.lora ? 'lora' : 'off';
+  else if (b.network.type === 'ethernet') network = 'ethernet';
+  else {
+    const s = sec(b.network.ssid);
+    network = s === 'ok' || s === 'plain' ? 'ok' : s === 'missing' ? 'missing' : 'none';
+  }
+  return {
+    blocks: !!b && hasBlocks(d),
+    network,
+    ha: !!b?.ha,
+    broker,
+    io: (d.io ?? []).length,
+    ioHa: (d.io ?? []).filter((r) => r.ha).length,
+    otaPassword: sec(d.ota?.password),
+  };
+}
+
+/**
+ * WLAN aus dem Anlege-Assistenten als Secrets ablegen. Gleicher Name wie in wifi_ssid (oder noch keins) →
+ * wifi_ssid/wifi_password weiterverwenden (Passwort nur überschreiben, wenn eins eingegeben wurde);
+ * sonst eigene Secrets <gerät>_wifi_ssid/_password.
+ */
+export async function wifiSecrets(name: string, w: { ssid: string; password?: string }) {
+  const secrets = await store.loadSecrets();
+  const ssid = w.ssid.trim();
+  const key = name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase();
+  const shared = !('wifi_ssid' in secrets) || String(secrets.wifi_ssid) === ssid;
+  const sKey = shared ? 'wifi_ssid' : `${key}_wifi_ssid`;
+  const pKey = shared ? 'wifi_password' : `${key}_wifi_password`;
+  if (!(sKey in secrets) || String(secrets[sKey]) !== ssid) await store.setSecret(sKey, ssid, shared ? 'WLAN-Name' : `WLAN-Name ${name}`);
+  if (w.password) await store.setSecret(pKey, w.password, shared ? 'WLAN-Passwort' : `WLAN-Passwort ${name}`);
+  const hasPw = !!w.password || pKey in secrets;
+  return { ssid: new store.Secret(sKey), ...(hasPw ? { password: new store.Secret(pKey) } : {}) };
+}

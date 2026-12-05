@@ -33,6 +33,10 @@ export interface DeviceSummary {
   runtime?: Runtime;
   runningVersion?: string;
   blocks?: { status: boolean; logs: boolean; ota: boolean; network: boolean; version?: string };
+  /** Klarname des Boards (nur wenn der Core geladen ist) */
+  boardName?: string;
+  /** Bibliotheks-Version im Gerät älter als die mitgelieferte */
+  libOutdated?: boolean;
 }
 
 export interface DevReport {

@@ -12,7 +12,18 @@
     blocksRaw: BlocksRaw | null;
     blocksSupported: boolean;
     libBundled: string;
+    setup?: Setup;
   };
+  /** Stand der Einrichtung (Checkliste) – vom Server, ohne Secret-Werte */
+  export interface Setup {
+    blocks: boolean;
+    network: 'ok' | 'missing' | 'none' | 'ethernet' | 'lora' | 'off';
+    ha: boolean;
+    broker: boolean;
+    io: number;
+    ioHa: number;
+    otaPassword: 'ok' | 'missing' | 'plain' | 'none';
+  }
   export interface Fw {
     id: string;
     version?: string;
