@@ -39,7 +39,7 @@ In EU868 a device may only send part of the time per sub-band – in the default
 
 Values that come up within 2 s go in one packet. After each packet the device listens 1.5 s for commands from the gateway (switches, numbers from HA).
 
-**So a switch in HA only takes effect with the device's next packet** – if it sends every minute, it takes up to a minute. Until then HA shows the old state; the new one appears as soon as the device confirms it. If you switch several times in between, only the last command arrives. For a faster response, let the device send more often (e.g. a value every 15 s).
+**So a switch in HA only takes effect with the device's next packet** – if it sends every minute, it takes up to a minute. Until then HA shows the old state; the new one appears as soon as the device confirms it. If the same switch is switched several times in between, only its last command arrives; commands to different switches all arrive. For a faster response, let the device send more often (e.g. a value every 15 s). With `setOptimistic(true)` HA shows the new state at once, even before the device confirms it.
 
 ## Security
 
