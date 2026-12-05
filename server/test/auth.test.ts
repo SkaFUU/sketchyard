@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Fastify from 'fastify';
+import fastifyStatic from '@fastify/static';
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-auth-'));
 process.env.SKETCHYARD_DATA = data;
@@ -25,14 +26,28 @@ await initAuth();
 console.log = orig;
 const code = /setup code: ([0-9A-F]{10})/.exec(log)?.[1] ?? '';
 
+// Aufbau wie main.ts: Auth-Hook, Daten-Routen, statische Oberfläche mit 404-Handler
+const web = path.join(data, 'web');
+fs.mkdirSync(web);
+fs.writeFileSync(path.join(web, 'index.html'), '<html>UI</html>');
+const SECRET = 'GEHEIM-MARKER';
 const app = Fastify();
 app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
-  reply.status(err instanceof UserError ? (err.statusCode ?? 400) : (err.statusCode ?? 500)).send({ error: err.message });
+  reply.status(err.statusCode ?? (err instanceof UserError ? 400 : 500)).send({ error: err.message });
 });
 registerAuth(app);
-app.get('/api/info', async () => ({ ok: 1 }));
-app.get('/pkgindex/x.json', async () => ({ ok: 1 }));
-app.get('/index.html', async () => 'html');
+app.get('/api/info', async () => ({ ok: 1, s: SECRET }));
+app.get('/api/secrets', async () => ({ text: SECRET }));
+app.get<{ Params: { id: string } }>('/api/devices/:id', async () => ({ s: SECRET }));
+app.post('/api/devices', async () => ({ s: SECRET }));
+app.get('/api/events', async () => SECRET);
+app.get('/pkgindex/:file', async () => ({ ok: 1 }));
+await app.register(fastifyStatic, { root: web, prefix: '/' });
+app.setNotFoundHandler((req, reply) => {
+  if (req.url.startsWith('/api/') || req.url.startsWith('/pkgindex/')) return reply.status(404).send({ error: 'Not found' });
+  return reply.sendFile('index.html');
+});
+await app.ready();
 after(() => app.close());
 
 const cookieFrom = (r: { headers: Record<string, unknown> }) => String(r.headers['set-cookie'] ?? '').split(';')[0];
@@ -51,11 +66,55 @@ test('ohne Passwort: Einrichtungscode im Log, Daten gesperrt, Oberfläche offen'
   assert.equal(i.statusCode, 401);
   assert.equal(i.json().auth, true);
   assert.equal((await app.inject({ url: '/index.html', ...remote })).statusCode, 200);
+  assert.equal((await app.inject({ url: '/', ...remote })).statusCode, 200);
 });
 
 test('pkgindex: von localhost offen, von außen gesperrt', async () => {
   assert.equal((await app.inject({ url: '/pkgindex/x.json', remoteAddress: '127.0.0.1' })).statusCode, 200);
   assert.equal((await app.inject({ url: '/pkgindex/x.json', ...remote })).statusCode, 401);
+  assert.equal((await app.inject({ url: '/pkgindex/x.json', remoteAddress: '127.0.0.1' })).body.includes(SECRET), false);
+});
+
+test('Umgehung (A17 M1): kodierte/verbogene Pfade liefern nie Daten', async () => {
+  // Treffer auf eine Daten-Route (Router dekodiert) → 401
+  for (const [method, url] of [
+    ['GET', '/%61pi/secrets'],
+    ['GET', '/%61%70%69/secrets'],
+    ['GET', '/api/%73ecrets'],
+    ['GET', '/%61pi/info'],
+    ['GET', '/%61pi/events'],
+    ['POST', '/%61pi/devices'],
+    ['HEAD', '/api/secrets'],
+    ['HEAD', '/%61pi/secrets'],
+    ['GET', '/api/secrets?x=/api/auth'],
+  ] as const) {
+    const r = await app.inject({ method, url, ...remote });
+    assert.equal(r.statusCode, 401, `${method} ${url} → ${r.statusCode}`);
+    assert.equal(r.body.includes(SECRET), false, `${method} ${url} leakt`);
+  }
+  // Kein Treffer → nur Oberfläche oder 404, nie Daten
+  for (const [method, url] of [
+    ['GET', '/%41PI/secrets'],
+    ['GET', '/API/secrets'],
+    ['GET', '/Api/Secrets'],
+    ['GET', '//api/secrets'],
+    ['GET', '/./api/secrets'],
+    ['GET', '/api/../api/secrets'],
+    ['GET', '/api/auth/../secrets'],
+    ['GET', '/api%2Fsecrets'],
+    ['GET', '/api/secrets/'],
+    ['GET', '/api/secrets;x=1'],
+    ['GET', '/api/auth;/../secrets'],
+    ['OPTIONS', '/api/secrets'],
+    ['GET', '/api/devices/%2e%2e'],
+    ['GET', '/api/devices/x%2Fy'],
+    ['GET', '/pkgindex/%2e%2e%2fsecrets'],
+  ] as const) {
+    const r = await app.inject({ method, url, ...remote });
+    assert.ok([401, 403, 404, 200].includes(r.statusCode), `${method} ${url} → ${r.statusCode}`);
+    assert.equal(r.body.includes(SECRET), false, `${method} ${url} leakt`);
+    if (r.statusCode === 200) assert.match(r.body, /<html>UI<\/html>/, `${method} ${url}: 200 nur mit Oberfläche`);
+  }
 });
 
 let cookie = '';

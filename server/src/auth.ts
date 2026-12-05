@@ -133,13 +133,21 @@ function checkNew(pw: unknown): string {
   return p;
 }
 
+/** Ohne Anmeldung erreichbar – Routen-Muster (nach dem Routing, also nach dem Dekodieren des Pfads). */
+const OPEN_ROUTES = new Set(['/api/auth', '/api/auth/setup', '/api/auth/login', '/api/auth/logout']);
+/** Statische Oberfläche (@fastify/static mit prefix '/'): nur Dateien aus web/dist, keine Daten */
+const UI_ROUTES = new Set(['/', '/*']);
+const PKGINDEX_ROUTE = '/pkgindex/:file';
+
 export function registerAuth(app: FastifyInstance) {
+  // Grundsatz: gesperrt. Geprüft wird die vom Router gefundene Route, nie der rohe Pfad –
+  // sonst führt z. B. /%61pi/… am Text-Vergleich vorbei zu /api/… (Abnahme A17 M1).
+  // Ohne Treffer (404-Handler) gibt es nur die Oberfläche oder „nicht gefunden“, keine Daten.
   app.addHook('onRequest', async (req, reply) => {
-    const url = req.url.split('?')[0];
-    const api = url.startsWith('/api/');
-    if (!api && !url.startsWith('/pkgindex/')) return; // Oberfläche: nur Dateien, keine Daten
-    if (url === '/api/auth' || url.startsWith('/api/auth/')) return;
-    if (url.startsWith('/pkgindex/') && isLocal(req)) return; // arduino-cli im selben Container
+    const route = req.routeOptions.url;
+    if (route === undefined) return;
+    if (OPEN_ROUTES.has(route) || UI_ROUTES.has(route)) return;
+    if (route === PKGINDEX_ROUTE && isLocal(req)) return; // arduino-cli im selben Container
     if (loggedIn(req)) return;
     reply.code(401).send({ error: tr('Please sign in'), auth: true });
   });
