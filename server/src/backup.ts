@@ -7,7 +7,7 @@ import AdmZip from 'adm-zip';
 import YAML from 'yaml';
 import { APP_VERSION, P } from './config.js';
 import { getSettings, getState, installedOf, loadSecrets, saveSettings, setSecret, updateState, yamlTags, type DeviceState, type Settings } from './store.js';
-import { ensureDir, exists, NAME_RE, UserError, writeFileAtomic } from './util.js';
+import { ensureDir, exists, gitLike, NAME_RE, UserError, writeFileAtomic } from './util.js';
 import { tr } from './i18n.js';
 
 /*
@@ -24,8 +24,29 @@ export interface BackupOptions {
 }
 
 const FORMAT = 'sketchyard-backup';
-const SKIP_DIRS = new Set(['.git', 'build', 'node_modules', '.vscode', '.pio']);
+const SKIP_DIR_NAMES = new Set(['build', 'node_modules', '.vscode', '.pio']);
+/** Groß/Klein und Punkt/Leerzeichen am Ende egal (Windows: „Build.“ = build), alles wie .git zählt als .git. */
+const skipDir = (n: string) => gitLike(n) || SKIP_DIR_NAMES.has(n.toLowerCase().replace(/[. ]+$/, ''));
 const SKIP_FILE = /\.(tmp|part)$|\.tmp-\d+/;
+
+/**
+ * Aus dem Verlauf einer Sicherung kommen nur die Daten mit (HEAD, config, Objekte, Refs, Logs) –
+ * nie hooks/ oder anderes, das beim Aufruf von Git Code ausführen könnte.
+ */
+const GIT_KEEP = /^(HEAD|config|description|packed-refs|(objects|refs|logs)\/.+)$/;
+/** In der config alles weg, was Programme startet oder fremde Dateien einbindet. */
+function cleanGitConfig(b: Buffer) {
+  const out: string[] = [];
+  let skip = false;
+  for (const line of b.toString('utf8').split(/\r?\n/)) {
+    const sec = /^\s*\[\s*([^\]\s"]+)/.exec(line);
+    if (sec) skip = /^include(if)?$/i.test(sec[1]);
+    if (skip) continue;
+    if (/^\s*(hookspath|fsmonitor|sshcommand|askpass|editor|pager|gitproxy|textconv|command|clean|smudge|process)\s*=/i.test(line)) continue;
+    out.push(line);
+  }
+  return Buffer.from(out.join('\n'));
+}
 
 /** Ordner ohne Ausnahmen (für .git). */
 async function addAll(zip: AdmZip, abs: string, zipDir: string) {
@@ -46,7 +67,7 @@ async function addTree(zip: AdmZip, abs: string, zipDir: string, keepGit = false
       await addAll(zip, f, z);
       continue;
     }
-    if (SKIP_DIRS.has(e.name) || SKIP_FILE.test(e.name)) continue;
+    if ((e.isDirectory() && skipDir(e.name)) || SKIP_FILE.test(e.name)) continue;
     if (e.isDirectory()) await addTree(zip, f, z);
     else if (e.isFile()) zip.addFile(z, await fsp.readFile(f));
   }
@@ -109,6 +130,9 @@ function openZip(buf: Buffer) {
   for (const e of zip.getEntries()) {
     const n = e.entryName;
     if (n.includes('..') || n.startsWith('/') || /^[A-Za-z]:/.test(n) || n.includes('\\')) throw new UserError(tr('Invalid path in the backup: {p}', { p: n }));
+    // .git nur genau so und nur direkt im Projektordner; „.git.“, „.GIT“, „git~1“ usw. nie
+    const segs = n.split('/');
+    if (segs.some((s, i) => gitLike(s) && !(s === '.git' && i === 2 && segs[0] === 'projects'))) throw new UserError(tr('Invalid path in the backup: {p}', { p: n }));
   }
   return { zip, manifest: man as Record<string, unknown> };
 }
@@ -120,7 +144,7 @@ async function dirHashes(abs: string, rel = ''): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (!(await exists(abs))) return out;
   for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
-    if (SKIP_DIRS.has(e.name) || SKIP_FILE.test(e.name)) continue;
+    if ((e.isDirectory() && skipDir(e.name)) || SKIP_FILE.test(e.name)) continue;
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) for (const [k, v] of await dirHashes(path.join(abs, e.name), r)) out.set(k, v);
     else if (e.isFile()) out.set(r, hash(await fsp.readFile(path.join(abs, e.name))));
@@ -246,7 +270,11 @@ export async function applyBackup(upload: string, choices: Record<string, Choice
     const replace = c === 'replace';
     switch (i.kind) {
       case 'project': {
-        const files = projects.get(i.name)!;
+        const files = new Map<string, Buffer>();
+        for (const [k, v] of projects.get(i.name)!) {
+          if (!k.startsWith('.git/')) files.set(k, v);
+          else if (GIT_KEEP.test(k.slice(5))) files.set(k, k === '.git/config' ? cleanGitConfig(v) : v);
+        }
         const abs = path.join(P.projects, i.name);
         // Sicherung ohne Verlauf (ältere Version): beim Ersetzen bleibt der Verlauf hier erhalten
         if (replace && ![...files.keys()].some((k) => k.startsWith('.git/')) && (await exists(abs))) {

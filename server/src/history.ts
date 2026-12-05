@@ -8,7 +8,7 @@ import git from 'isomorphic-git';
 import { listFirmware, firmwareDir, type FirmwareMeta } from './build.js';
 import { hit, projectNeedles } from './secretscan.js';
 import { getState, installedOf, listDevices, projectDir } from './store.js';
-import { exists, UserError, writeFileAtomic, writeJson } from './util.js';
+import { exists, gitLike, UserError, winSafe, writeFileAtomic, writeJson } from './util.js';
 import { tr } from './i18n.js';
 
 /*
@@ -47,7 +47,7 @@ const IGNORE_FILE = [
 export function historyIgnored(rel: string): boolean {
   const parts = rel.split('/');
   const name = parts[parts.length - 1];
-  return parts.some((p) => IGNORE_DIRS.has(p.toLowerCase())) || IGNORE_FILE.some((r) => r.test(name));
+  return parts.some((p) => IGNORE_DIRS.has(p.toLowerCase().replace(/[. ]+$/, '')) || /^git~\d+$/i.test(p)) || IGNORE_FILE.some((r) => r.test(name));
 }
 
 // ---------- Hilfen ----------
@@ -160,14 +160,47 @@ async function commitTree(dir: string, tree: string, message: string) {
   return git.commit({ fs, dir, message, tree, parent: head ? [head.oid] : [], author: { ...AUTHOR, timestamp: Math.floor(Date.now() / 1000) } });
 }
 
-async function flatten(dir: string, oid: string, prefix = '', out = new Map<string, string>()) {
+async function flattenRaw(dir: string, oid: string, prefix = '', out = new Map<string, string>()) {
   const { tree } = await git.readTree({ fs, dir, oid });
   for (const e of tree) {
     const p = `${prefix}${e.path}`;
-    if (e.type === 'tree') await flatten(dir, e.oid, `${p}/`, out);
+    if (e.type === 'tree') await flattenRaw(dir, e.oid, `${p}/`, out);
     else if (e.type === 'blob') out.set(p, e.oid);
   }
   return out;
+}
+/** Dateien eines Trees; unlesbare/ungültige Einträge (z. B. präpariertes .git) → Hinweis statt 500. */
+async function flatten(dir: string, oid: string) {
+  try {
+    return await flattenRaw(dir, oid);
+  } catch (e) {
+    throw new UserError(tr('The history entry cannot be read ({err})', { err: (e as Error).message.split('\n')[0].slice(0, 120) }));
+  }
+}
+
+/**
+ * Vor dem Zurückholen: jeder Zielpfad muss hier gültig sein (Windows-Namen, kein ':' / ADS,
+ * kein Punkt/Leerzeichen am Ende, nichts wie .git) und darf nicht nur durch Groß/Klein doppelt sein.
+ * Ein Fehler → nichts wird verändert.
+ */
+function checkTargets(paths: Iterable<string>) {
+  const seen = new Map<string, string>();
+  for (const p of paths) {
+    const segs = p.split('/');
+    const bad = segs.find((s) => !winSafe(s) || gitLike(s));
+    if (bad !== undefined) throw new UserError(tr('The entry contains the invalid file name “{p}” – nothing was changed', { p }));
+    const k = p.toLowerCase();
+    if (seen.has(k)) throw new UserError(tr('The entry contains “{a}” and “{b}”, which differ only in upper/lower case – nothing was changed', { a: seen.get(k)!, b: p }));
+    seen.set(k, p);
+  }
+  // Datei und Ordner gleichen Namens („a“ und „a/b“) gehen nicht
+  for (const [k, p] of seen) {
+    const segs = k.split('/');
+    for (let i = 1; i < segs.length; i++) {
+      const pre = seen.get(segs.slice(0, i).join('/'));
+      if (pre) throw new UserError(tr('The entry contains the file “{a}” and also “{b}” – nothing was changed', { a: pre, b: p }));
+    }
+  }
 }
 
 const cleanMessage = (m: string) => m.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trim().slice(0, 500);
@@ -263,7 +296,7 @@ export async function historyFile(project: string, oid: string, file: string) {
 export function saveState(project: string, note?: string) {
   return serial(project, async () => {
     const dir = await ensureOwn(project);
-    const message = cleanMessage(note ?? '') || tr('State saved');
+    const message = cleanMessage(note ?? '') || 'State saved';
     const { files, skipped } = await workFiles(dir);
     await checkSecrets(project, files, note);
     const head = await headOf(dir);
@@ -302,7 +335,7 @@ export function recordFlash(device: string, fw: FirmwareMeta): Promise<string | 
     if (!(await git.readTree({ fs, dir, oid: tree }).then(() => true, () => false))) return undefined;
     const log = await git.log({ fs, dir, depth: 50 }).catch(() => []);
     let oid = log.find((l) => l.commit.tree === tree)?.oid;
-    if (!oid) oid = await commitTree(dir, tree, tr('Flashed to {device}{v}', { device, v: fw.version ? ` (${fw.version})` : '' }));
+    if (!oid) oid = await commitTree(dir, tree, `Flashed to ${device}${fw.version ? ` (${fw.version})` : ''}`);
     if (fw.commit !== oid) await writeJson(path.join(firmwareDir(device), fw.id, 'meta.json'), { ...fw, commit: oid });
     return oid;
   });
@@ -325,15 +358,17 @@ export function restoreState(project: string, oid: string) {
     if ((await historyMode(project)) !== 'own') throw new UserError(tr('This project has its own Git repository – Sketchyard only reads its history'));
     const dir = projectDir(project);
     const target = await commitOid(dir, oid);
+    // 0) alle Zielnamen prüfen, bevor irgendetwas geändert wird
+    const want = await flatten(dir, target.tree);
+    checkTargets(want.keys());
     // 1) aktuellen Stand sichern (Secret-Treffer → Abbruch, nichts wird geändert)
     const { files } = await workFiles(dir);
     await checkSecrets(project, files);
     const head = await headOf(dir);
     const cur = await buildTree(dir, files, true);
-    if (!head || head.tree !== cur) await commitTree(dir, cur, tr('Before going back'));
+    if (!head || head.tree !== cur) await commitTree(dir, cur, 'Before going back');
     if (cur === target.tree) return { changed: 0 };
     // 2) Dateien angleichen
-    const want = await flatten(dir, target.tree);
     let changed = 0;
     for (const rel of files.keys()) {
       if (want.has(rel) || historyIgnored(rel)) continue;
@@ -355,7 +390,7 @@ export function restoreState(project: string, oid: string) {
     const d = new Date(target.committer.timestamp * 1000);
     const two = (n: number) => String(n).padStart(2, '0');
     const date = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-    await commitTree(dir, target.tree, tr('Back to the state of {date}', { date }));
+    await commitTree(dir, target.tree, `Back to the state of ${date}`);
     return { changed };
   });
 }

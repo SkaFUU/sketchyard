@@ -636,12 +636,13 @@ const de: Record<string, string> = {
   "The note contains the value of the secret “{name}” – nothing was saved in the history.": "Die Notiz enthält den Wert des Secrets „{name}“ – im Verlauf wurde nichts gespeichert.",
   "The Git repository of this project cannot be read ({err})": "Das Git-Repository dieses Projekts ist nicht lesbar ({err})",
   "Unknown history entry": "Unbekannter Verlaufseintrag",
-  "State saved": "Stand gemerkt",
   "History: the project has its own Git repository – no entry.": "Verlauf: Das Projekt hat ein eigenes Git-Repository – kein Eintrag.",
-  "Flashed to {device}{v}": "Geflasht auf {device}{v}",
   "History: state {id} is now on {device}.": "Verlauf: Stand {id} ist jetzt auf {device}.",
-  "Before going back": "Vor dem Zurückholen",
-  "Back to the state of {date}": "Zurück auf den Stand vom {date}",
   "The .git folder belongs to the history and cannot be changed here": "Der Ordner .git gehört zum Verlauf und kann hier nicht geändert werden",
+  // M7.4b
+  "The history entry cannot be read ({err})": "Der Verlaufseintrag ist nicht lesbar ({err})",
+  "The entry contains the invalid file name “{p}” – nothing was changed": "Der Eintrag enthält den ungültigen Dateinamen „{p}“ – es wurde nichts geändert",
+  "The entry contains “{a}” and “{b}”, which differ only in upper/lower case – nothing was changed": "Der Eintrag enthält „{a}“ und „{b}“, die sich nur in Groß/Klein unterscheiden – es wurde nichts geändert",
+  "The entry contains the file “{a}” and also “{b}” – nothing was changed": "Der Eintrag enthält die Datei „{a}“ und zugleich „{b}“ – es wurde nichts geändert",
 };
 export default de;

@@ -8,6 +8,17 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { tr } from './i18n.js';
 
+// Unter Windows ungültig: < > : " | ? * und Steuerzeichen, Punkt/Leerzeichen am Ende, reservierte Gerätenamen
+const WIN_BAD = /[<>:"|?*\x00-\x1f]/;
+const WIN_RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
+/** Ein Pfadteil, der auf allen Systemen (auch Windows) gültig ist. */
+export const winSafe = (seg: string) => seg !== '' && seg !== '.' && seg !== '..' && !WIN_BAD.test(seg) && !/[. ]$/.test(seg) && !WIN_RESERVED.test(seg.trim());
+/** .git, „.git.“, „.git “, .GIT, GIT~1 … – alles, was Windows als .git öffnen könnte. */
+export const gitLike = (seg: string) => {
+  const x = seg.trim().toLowerCase().replace(/[. ]+$/, '');
+  return x === '.git' || /^git~\d+$/.test(x);
+};
+
 export async function ensureDir(d: string): Promise<string> {
   await fsp.mkdir(d, { recursive: true });
   return d;

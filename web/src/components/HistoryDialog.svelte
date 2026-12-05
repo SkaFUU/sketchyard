@@ -22,6 +22,17 @@
   let busy = $state(false);
   let diffEl = $state<HTMLDivElement>();
   let diffEd: monaco.editor.IStandaloneDiffEditor | undefined;
+  const sideBySide = innerWidth > 1000;
+
+  // Der Server legt Einträge mit festen englischen Texten ab; angezeigt wird in der Sprache der Oberfläche
+  function msgOf(m: string) {
+    if (m === 'State saved' || m === 'Before going back') return t(m);
+    let x = /^Flashed to (.+?)(?: \((.+)\))?$/.exec(m);
+    if (x) return x[2] ? t('Flashed to {device} ({v})', { device: x[1], v: x[2] }) : t('Flashed to {device}', { device: x[1] });
+    x = /^Back to the state of (.+)$/.exec(m);
+    if (x) return t('Back to the state of {date}', { date: x[1] });
+    return m;
+  }
 
   const base = $derived(`api/projects/${enc(project)}/history`);
   const own = $derived(info?.mode === 'own' || info?.mode === 'none');
@@ -52,7 +63,8 @@
   }
   function showDiff(before: string, after: string, p: string) {
     if (!diffEl) return;
-    if (!diffEd) diffEd = monaco.editor.createDiffEditor(diffEl, { ...baseOptions, readOnly: true, renderSideBySide: innerWidth > 1000, theme: themeName() });
+    // Monaco nicht selbst umschalten lassen, sonst passt die Beschriftung (links/rechts) nicht mehr
+    if (!diffEd) diffEd = monaco.editor.createDiffEditor(diffEl, { ...baseOptions, readOnly: true, renderSideBySide: sideBySide, useInlineViewWhenSpaceIsLimited: false, theme: themeName() });
     const old = diffEd.getModel();
     const lang = p ? langFor(p) : 'plaintext';
     diffEd.setModel({ original: monaco.editor.createModel(before, lang), modified: monaco.editor.createModel(after, lang) });
@@ -117,7 +129,7 @@
         {/if}
         {#each info?.entries ?? [] as e (e.oid)}
           <div class="entry" class:on={sel === e.oid} role="button" tabindex="0" onclick={() => pick(e.oid)} onkeydown={(k) => k.key === 'Enter' && pick(e.oid)}>
-            <div class="msg">{e.message}</div>
+            <div class="msg">{msgOf(e.message)}</div>
             <div class="muted small">{fmt(e.at)} · <span class="mono">{e.oid.slice(0, 7)}</span></div>
             {#if e.devices.length}<div>{#each e.devices as d (d)}<span class="badge info" title={t('This state is installed on {device}', { device: d })}>▶ {d}</span> {/each}</div>{/if}
             {#if own && sel === e.oid && e.oid !== info?.entries[0]?.oid}
@@ -136,7 +148,7 @@
         {:else if sel}<div class="muted small">{t('No files changed in this entry.')}</div>{/if}
         {#if binary}<div class="muted small">{t('Binary file or too large – no comparison.')}</div>{/if}
         <div class="diff" bind:this={diffEl}></div>
-        {#if file}<div class="muted small">{t('Left: before this entry · right: this entry')}</div>{/if}
+        {#if file}<div class="muted small">{sideBySide ? t('Left: before this entry · right: this entry') : t('Red lines: before this entry · green lines: this entry')}</div>{/if}
       </div>
     </div>
   </div>

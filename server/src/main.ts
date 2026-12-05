@@ -59,7 +59,9 @@ if (IN_HA && process.env.SKETCHYARD_DIRECT_ACCESS !== '1') {
 }
 // Fehlerformat {error} – vor allen Routen setzen, Fastify bindet den Handler beim Anlegen der Route
 app.setErrorHandler((err: Error & { status?: number; statusCode?: number }, _req, reply) => {
-  const code = err.statusCode ?? (err instanceof UserError ? 400 : 500);
+  // isomorphic-git: ungültiger Pfad im Verlauf → Fehler der Anfrage, kein Serverfehler
+  const badPath = (err as { code?: string }).code === 'UnsafeFilepathError';
+  const code = err.statusCode ?? (err instanceof UserError || badPath ? 400 : 500);
   if (code >= 500) app.log.error(err);
   reply.status(code).send({ error: store.redactSecrets(err.message) });
 });

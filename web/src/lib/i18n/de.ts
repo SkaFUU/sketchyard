@@ -1160,5 +1160,11 @@ const de: Record<string, string> = {
   "Save all open files first?": "Zuerst alle offenen Dateien speichern?",
   "Earlier states of the project, what changed, back to a state": "Frühere Stände des Projekts, was sich geändert hat, zurück auf einen Stand",
   "History": "Verlauf",
+  // M7.4b
+  "Before going back": "Vor dem Zurückholen",
+  "Flashed to {device} ({v})": "Geflasht auf {device} ({v})",
+  "Flashed to {device}": "Geflasht auf {device}",
+  "Back to the state of {date}": "Zurück auf den Stand vom {date}",
+  "Red lines: before this entry · green lines: this entry": "Rote Zeilen: vor diesem Eintrag · grüne Zeilen: dieser Eintrag",
 };
 export default de;

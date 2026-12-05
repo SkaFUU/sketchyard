@@ -131,7 +131,7 @@ test('Bauen merkt den Stand der Quellen, nach dem Flashen entsteht der Eintrag m
   assert.match(log.join('\n'), /^Verlauf: Stand [0-9a-f]{7} ist jetzt auf pumpe\.$/);
   const info = await h.historyInfo('Garten');
   assert.equal(info.entries.length, 2);
-  assert.equal(info.entries[0].message, 'Geflasht auf pumpe (1.0)');
+  assert.equal(info.entries[0].message, 'Flashed to pumpe (1.0)');
   assert.deepEqual(info.entries[0].devices, ['pumpe']);
   assert.deepEqual(info.entries[1].devices, []);
   assert.equal(info.dirty, true, 'v3 ist noch nicht im Verlauf');
@@ -153,13 +153,86 @@ test('Zurück auf einen Stand: aktueller Stand wird vorher gemerkt, ausgenommene
   assert.ok(!fs.existsSync(path.join(G, 'src', 'neu.h')), 'Datei, die es im Stand nicht gab, ist weg');
   assert.ok(fs.existsSync(path.join(G, 'arduino_secrets.h')) && fs.existsSync(path.join(G, 'build', 'out.bin')) && fs.existsSync(path.join(G, 'sketchyard_config.h')));
   const info = await h.historyInfo('Garten');
-  assert.deepEqual(info.entries.slice(0, 2).map((e) => e.message.replace(/\d{4}-\d\d-\d\d \d\d:\d\d/, 'DATUM')), ['Zurück auf den Stand vom DATUM', 'Vor dem Zurückholen']);
+  assert.deepEqual(info.entries.slice(0, 2).map((e) => e.message.replace(/\d{4}-\d\d-\d\d \d\d:\d\d/, 'DATUM')), ['Back to the state of DATUM', 'Before going back']);
   assert.equal(info.dirty, false);
   // der Stand vor dem Zurückholen ist erhalten (v3 + neu.h)
   const pre = await h.historyFile('Garten', info.entries[1].oid, 'src/neu.h');
   assert.equal(pre.after, '// neu\n');
   await assert.rejects(h.restoreState('Garten', 'f'.repeat(40)), /Unbekannter Verlaufseintrag/);
   await assert.rejects(h.historyChanges('Garten', '../x'), /Unbekannter Verlaufseintrag/);
+});
+
+/** Präparierter Eintrag: Dateien direkt als Git-Objekte (so wie ein von Hand gebautes .git). */
+async function craftCommit(files: [string, string][]) {
+  type Node = Map<string, string | Node>;
+  const root: Node = new Map();
+  for (const [p, text] of files) {
+    const segs = p.split('/');
+    let n = root;
+    for (const s of segs.slice(0, -1)) {
+      if (!n.has(s)) n.set(s, new Map());
+      n = n.get(s) as Node;
+    }
+    n.set(segs.at(-1)!, await git.writeBlob({ fs, dir: G, blob: Buffer.from(text) }));
+  }
+  // Tree-Objekt roh schreiben – git.writeTree würde Namen wie „.git.“ schon ablehnen
+  const write = async (n: Node): Promise<string> => {
+    const ents: [string, string, string][] = [];
+    for (const [name, v] of n) ents.push(typeof v === 'string' ? ['100644', name, v] : ['40000', name, await write(v)]);
+    ents.sort((a, b) => ((a[0] === '40000' ? a[1] + '/' : a[1]) < (b[0] === '40000' ? b[1] + '/' : b[1]) ? -1 : 1));
+    const object = Buffer.concat(ents.map(([m, name, oid]) => Buffer.concat([Buffer.from(`${m} ${name}\0`), Buffer.from(oid, 'hex')])));
+    return git.writeObject({ fs, dir: G, type: 'tree', format: 'content', object });
+  };
+  const head = await git.resolveRef({ fs, dir: G, ref: 'HEAD' });
+  // ohne Branch-Update: der Eintrag liegt nur als Objekt vor (wie ein eingeschleuster Commit)
+  return git.commit({ fs, dir: G, message: 'präpariert', tree: await write(root), parent: [head], noUpdateBranch: true, author: { name: 't', email: 't@example.invalid' } });
+}
+
+test('M7.4b: Zurückholen prüft vorher alle Zielnamen – bei einem ungültigen wird nichts verändert (400)', async () => {
+  w('projects/Garten/src/offen.h', '// ungemerkte Änderung\n');
+  const work = () => Object.fromEntries(Object.entries(snapshot(G)).filter(([k]) => !k.startsWith('.git/')));
+  const cases: [string[], RegExp][] = [
+    [['verl.ino:evil'], /ungültigen Dateinamen „verl\.ino:evil“/],
+    [['con'], /ungültigen Dateinamen „con“/],
+    [['src/CON.txt'], /ungültigen Dateinamen/],
+    [['nul.h'], /ungültigen Dateinamen/],
+    [['com1'], /ungültigen Dateinamen/],
+    [['a.ino.'], /ungültigen Dateinamen/],
+    [['b.ino '], /ungültigen Dateinamen/],
+    [['x<y.h'], /ungültigen Dateinamen/],
+    [['Garten.ino', 'garten.INO'], /nur in Groß\/Klein/],
+    [['Lib/a.h', 'lib/A.H'], /nur in Groß\/Klein/],
+    [['X', 'x/y.h'], /Datei „X“ und zugleich „x\/y\.h“/],
+  ];
+  for (const [names, re] of cases) {
+    const oid = await craftCommit([['Garten.ino', 'void setup(){}\n'], ...names.map((n) => [n, '// böse\n'] as [string, string])]);
+    const before = work();
+    const entries = (await h.historyInfo('Garten')).entries.length;
+    const objs = objects(G);
+    const err = await h.restoreState('Garten', oid).then(() => null, (e: Error & { status?: number }) => e);
+    assert.ok(err, names.join(','));
+    assert.match(err.message, re, names.join(','));
+    assert.match(err.message, /nichts geändert/);
+    assert.equal(err.status, 400, 'Fehler der Anfrage, kein 500');
+    assert.deepEqual(work(), before, `Arbeitsdateien unverändert (${names.join(',')})`);
+    assert.equal((await h.historyInfo('Garten')).entries.length, entries, 'kein „Before going back“-Eintrag');
+    assert.equal(objects(G), objs, 'kein Objekt geschrieben');
+  }
+  // .git-ähnliche Ordner im Eintrag: nie schreiben (isomorphic-git lehnt schon das Lesen ab → 400)
+  let tried = 0;
+  for (const bad of ['.git./hooks/post-checkout', '.GIT/config', 'src/.git/x', 'git~1/x']) {
+    const oid = await craftCommit([['Garten.ino', '//\n'], [bad, '#!/bin/sh\n']]).catch(() => null);
+    if (!oid) continue; // schon das Anlegen verweigert
+    tried++;
+    const before = work();
+    const err = await h.restoreState('Garten', oid).then(() => null, (e: Error & { status?: number }) => e);
+    assert.ok(err, bad);
+    assert.equal(err.status, 400, bad);
+    assert.deepEqual(work(), before, bad);
+  }
+  assert.ok(tried >= 3, `nur ${tried} .git-Fälle geprüft`);
+  assert.ok(!fs.existsSync(path.join(G, '.git', 'hooks', 'post-checkout')));
+  fs.rmSync(path.join(G, 'src', 'offen.h'));
 });
 
 test('Fremdes .git wird nur gelesen: kein Eintrag, kein Zurückholen, nichts verändert', async () => {
@@ -218,6 +291,28 @@ test('Sicherung nimmt das .git mit; Ersetzen mit einer Sicherung ohne Verlauf l�
   assert.equal(await h.historyMode('Garten'), 'own');
   assert.equal(await git.resolveRef({ fs, dir: G, ref: 'HEAD' }), headBefore);
   assert.equal((await h.historyInfo('Garten')).dirty, true);
+});
+
+test('M7.4b: Sicherung übernimmt nie .git/hooks oder Programm-Einträge der config; „.git.“ & Co. werden abgelehnt', async () => {
+  const { buffer } = await backup.createBackup({ secrets: false, firmware: 'none' });
+  const z = new AdmZip(buffer);
+  z.addFile('projects/Garten/.git/hooks/post-checkout', Buffer.from('#!/bin/sh\necho boese\n'));
+  z.addFile('projects/Garten/.git/info/attributes', Buffer.from('* filter=x\n'));
+  const cfg = z.getEntry('projects/Garten/.git/config')!.getData().toString('utf8');
+  z.updateFile('projects/Garten/.git/config', Buffer.from(cfg + '\n[core]\n\thooksPath = /tmp/h\n\tfsmonitor = evil.sh\n[include]\n\tpath = /tmp/x\n[filter "x"]\n\tclean = evil.sh\n'));
+  const s = await backup.stageBackup(z.toBuffer());
+  await backup.applyBackup(s.upload, { 'project:Garten': 'replace' });
+  assert.ok(!fs.existsSync(path.join(G, '.git', 'hooks', 'post-checkout')));
+  assert.ok(!fs.existsSync(path.join(G, '.git', 'info', 'attributes')));
+  const after = fs.readFileSync(path.join(G, '.git', 'config'), 'utf8');
+  assert.ok(!/hookspath|fsmonitor|\/tmp\/x|clean\s*=/i.test(after), after);
+  assert.equal(await h.historyMode('Garten'), 'own', 'Kennung bleibt');
+  assert.ok((await h.historyInfo('Garten')).entries.length > 0, 'Verlauf lesbar');
+  for (const bad of ['projects/Garten/.git./hooks/x', 'projects/Garten/.GIT/config', 'projects/Garten/src/.git/x', 'projects/Garten/GIT~1/x', 'devices/.git/x', 'projects/.git/x']) {
+    const b = new AdmZip(buffer);
+    b.addFile(bad, Buffer.from('x'));
+    await assert.rejects(backup.stageBackup(b.toBuffer()), /Ungültiger Pfad|ungültig/i, bad);
+  }
 });
 
 test('Projekt-Paket: enthält nie ein .git, ein .git im Paket wird abgelehnt', async () => {

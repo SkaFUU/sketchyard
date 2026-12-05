@@ -10,7 +10,7 @@ import { bundledVersion, hasBlocks, LORA_LIB } from './blocks.js';
 import { listFirmware, startBuild } from './build.js';
 import { listOwn, specLabel } from './libraries.js';
 import { getState, installedOf, listDevices, listProjects, loadSecrets, parseDeviceYaml, projectDir, redactSecrets, Secret, setSecret, yamlTags, type DeviceDef } from './store.js';
-import { checkName, ensureDir, exists, NAME_RE, UserError, writeFileAtomic } from './util.js';
+import { checkName, ensureDir, exists, NAME_RE, UserError, winSafe, writeFileAtomic } from './util.js';
 import { tr } from './i18n.js';
 import { hit, needle, placeholderName, secretNames, secretPairs, sensitivePaths, type Needle } from './secretscan.js';
 
@@ -198,10 +198,6 @@ interface Staged {
 }
 const staged = new Map<string, Staged>();
 
-// Unter Windows ungültig: < > : " | ? * und Steuerzeichen, Punkt/Leerzeichen am Ende, reservierte Gerätenamen
-const WIN_BAD = /[<>:"|?*\x00-\x1f]/;
-const WIN_RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
-const winSafe = (seg: string) => seg !== '' && seg !== '.' && seg !== '..' && !WIN_BAD.test(seg) && !/[. ]$/.test(seg) && !WIN_RESERVED.test(seg.trim());
 
 function openPackage(buf: Buffer) {
   let zip: AdmZip;

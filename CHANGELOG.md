@@ -46,7 +46,11 @@
   entry all files and the note are searched for secret values like in the project package – a hit
   writes nothing. A project with its own `.git` is only read. The backup now contains the history;
   restoring from a backup without history keeps the local one. Packages and the file functions can
-  never reach `.git`
+  never reach `.git`. *Back to this state* first checks every file name of the entry (invalid on
+  Windows, `:`, trailing dot/space, reserved names, upper/lower-case duplicates, anything like `.git`)
+  and changes nothing if one is invalid. A backup never brings back `.git/hooks` or config entries that
+  start programs; `.git.`, `.GIT`, `GIT~1` in a backup are rejected. Entries are shown in the language
+  of the interface
 - Update all: the job title says “Update 1 device” for a single device
 
 ## Unreleased (0.10.0) – easier to use, persist variables
