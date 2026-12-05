@@ -40,7 +40,7 @@ The app follows your Home Assistant language; *Settings → Language* changes it
 5. *OTA*: address `temp-garden.local`, password = the value of `ota_password`. You can also enter this later.
 6. **Create**.
 
-The device opens in the workspace: files on the left, code in the middle, the **device panel** on the right. The blocks *network*, *ota*, *status* and *logs* are already on.
+The device opens in the workspace: the **device panel** with the checklist on the left, then the files, the code on the right. The blocks *network*, *ota*, *status* and *logs* are already on.
 
 ## 5. Switch on Home Assistant {#ha}
 

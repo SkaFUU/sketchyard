@@ -40,7 +40,7 @@ Die App folgt der Sprache von Home Assistant; *Einstellungen → Sprache* änder
 5. *OTA*: Adresse `temp-garten.local`, Passwort = der Wert von `ota_password`. Geht auch später.
 6. **Anlegen**.
 
-Das Gerät öffnet sich im Arbeitsplatz: links die Dateien, in der Mitte der Code, rechts das **Geräte-Panel**. Die Bausteine *network*, *ota*, *status* und *logs* sind schon an.
+Das Gerät öffnet sich im Arbeitsplatz: links das **Geräte-Panel** mit der Checkliste, daneben die Dateien, rechts der Code. Die Bausteine *network*, *ota*, *status* und *logs* sind schon an.
 
 ## 5. Home Assistant einschalten {#ha}
 
