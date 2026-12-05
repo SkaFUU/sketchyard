@@ -33,7 +33,7 @@ Das erste Argument ist der Name im Flash. Jede Variable braucht einen eigenen Sc
 
 - Beim Start liest `node.begin()` alle Werte.
 - Änderungen werden **gebündelt, höchstens einmal je Intervall** gesichert: Geräte-Panel → Reiter **Bausteine** → *Persist-Variablen*, Standard **60 s** (10 s bis 24 h). Für eine Variable: `runMinutes.setInterval(600);`
-- **Immer** vor einem geplanten Neustart (Knopf, Befehl), dem Safe-Mode-Befehl und einem OTA-Update.
+- **Immer** vor einem geplanten Neustart (Knopf, Befehl), dem Safe-Mode-Befehl und einem OTA-Update. Für Neustarts `node.restart()` verwenden; `ESP.restart()`/`rp2040.reboot()` sichert nicht.
 - Ändert sich nichts, wird nichts geschrieben.
 
 Ein Stromausfall oder Absturz verliert höchstens die Änderungen des letzten Intervalls.

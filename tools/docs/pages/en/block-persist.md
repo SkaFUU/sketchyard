@@ -33,7 +33,7 @@ The first argument is the name in flash. Every variable needs its own key; keep 
 
 - At start, `node.begin()` reads all values.
 - Changes are saved **together, at most once per interval**: device panel → tab **Blocks** → *Persist variables*, default **60 s** (10 s to 24 h). For one variable: `runMinutes.setInterval(600);`
-- **Always** before a planned restart (button, command), the safe-mode command and an OTA update.
+- **Always** before a planned restart (button, command), the safe-mode command and an OTA update. For restarts use `node.restart()`; `ESP.restart()`/`rp2040.reboot()` does not save.
 - If nothing changes, nothing is written.
 
 A power cut or crash loses at most the changes of the last interval.
