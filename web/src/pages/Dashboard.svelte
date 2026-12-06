@@ -181,6 +181,10 @@
               <dt title={t('Reason of the last start, reported by the device')}>{t('Start')}</dt>
               <dd class:warn-text={/watchdog|absturz|unterspannung|crash|brownout/i.test(r.report.reset)}>{resetText(r.report.reset)}{#if r.report.at}&nbsp;<span class="muted small">({t('last at: {at}', { at: r.report.at })})</span>{/if}</dd>
             {/if}
+            {#if r?.report?.wake}
+              <dt title={t('Block sleep: why the device woke up last, wake-ups since power-on')}>{t('Sleep')}</dt>
+              <dd>{r.report.wake === 'timer' ? t('woke by timer') : r.report.wake === 'pin' ? t('woke by pin') : t('power-on/reset')}{#if r.report.wakes}&nbsp;<span class="muted small">({t('{n}× since power-on', { n: r.report.wakes })})</span>{/if}{#if r.report.stay_awake}&nbsp;<span class="badge warn">{t('stays awake')}</span>{/if}</dd>
+            {/if}
             <dt>{t('Address')}</dt>
             <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else}<span class="muted">{t('not set')}</span>{/if}</dd>
             {#if d.knownBad}<dt>Core</dt><dd><span class="badge warn" title={d.knownBad}>⚠ {t('core problem')}</span></dd>{/if}

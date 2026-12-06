@@ -26,6 +26,11 @@ export interface DevReport {
   rssi?: number;
   heap?: number;
   stable?: boolean;
+  /** Baustein sleep: Weckgrund (start/timer/pin), Aufwachen seit dem Start, nächste Schlafdauer, „Wach bleiben“ */
+  wake?: string;
+  wakes?: number;
+  sleep_s?: number;
+  stay_awake?: boolean;
 }
 export interface Runtime {
   /** Gerät hat sich per MQTT gemeldet (avail online/offline) */

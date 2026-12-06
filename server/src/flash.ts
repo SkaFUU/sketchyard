@@ -5,6 +5,7 @@ import path from 'node:path';
 import { firmwareDir, fqbnFull, listFirmware, stage, type FirmwareMeta } from './build.js';
 import { cli } from './cli.js';
 import { P } from './config.js';
+import { devEvents } from './devstate.js';
 import { resolveHost } from './discovery.js';
 import { espota } from './espota.js';
 import { HTTP_OTA_PORT, httpOta } from './httpota.js';
@@ -205,27 +206,67 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     const problems = preFlashChecks(def, fw);
     if (problems.length) throw new UserError(problems.join('\n'));
     const port = ota.port ?? defaultOtaPort(def);
-    const ip = await resolveHost(ota.host);
-    if (!ip) throw new UserError(tr('{host} cannot be resolved', { host: ota.host }));
-    const data = await fsp.readFile(path.join(firmwareDir(device), fw.id, 'firmware.bin'));
-    ctx.log(`Firmware ${fw.id}${fw.version ? ` (Version ${fw.version})` : ''} → ${ota.host}${ip !== ota.host ? ` (${ip})` : ''}:${port}`);
-    const opts = {
-      host: ip,
-      port,
-      password: ota.password !== undefined && ota.password !== null ? String(ota.password) : undefined,
-      data,
-      log: (s: string) => ctx.log(s),
-      onProgress: (s: number, t: number) => ctx.progress(s, t, tr('Transferring')),
-    };
-    await (otaMethod(def) === 'http' ? httpOta(opts) : espota(opts)).catch(async (e) => {
-      await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
-      throw e;
-    });
+    const sleep = def.sketchyard?.sleep;
+    // Baustein sleep: Gerät erst wach halten (Merker über MQTT), der Merker wird danach immer gelöscht
+    const stay = sleep ? await import('./mqtt.js') : undefined;
+    try {
+      if (stay && sleep) await waitAwake(device, sleep, stay.setStayAwake, ctx.log);
+      const ip = await resolveHost(ota.host);
+      if (!ip) throw new UserError(tr('{host} cannot be resolved', { host: ota.host }));
+      const data = await fsp.readFile(path.join(firmwareDir(device), fw.id, 'firmware.bin'));
+      ctx.log(`Firmware ${fw.id}${fw.version ? ` (Version ${fw.version})` : ''} → ${ota.host}${ip !== ota.host ? ` (${ip})` : ''}:${port}`);
+      const opts = {
+        host: ip,
+        port,
+        password: ota.password !== undefined && ota.password !== null ? String(ota.password) : undefined,
+        data,
+        log: (s: string) => ctx.log(s),
+        onProgress: (s: number, t: number) => ctx.progress(s, t, tr('Transferring')),
+      };
+      await (otaMethod(def) === 'http' ? httpOta(opts) : espota(opts)).catch(async (e) => {
+        await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
+        throw e;
+      });
+    } finally {
+      if (stay) await stay.setStayAwake(device, false).catch((e) => ctx.log(tr('Could not clear "stay awake": {err}', { err: (e as Error).message })));
+    }
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
     ctx.log(tr('Flash successful'));
     await historyAfterFlash(device, fw, ctx.log);
     return { firmware: fw.id };
   });
+}
+
+type SleepCfg = NonNullable<NonNullable<DeviceDef['sketchyard']>['sleep']>;
+
+/**
+ * Schlafendes Gerät für das OTA wach halten: Merker „1“ setzen (retained) und auf die Bestätigung
+ * „awake“ warten. Wartezeit = Schlafdauer + Wachzeit + 60 s Reserve; nur Weck-Pin → 15 min.
+ */
+export async function waitAwake(device: string, sleep: SleepCfg, setStayAwake: (name: string, on: boolean) => Promise<void>, log: (s: string) => void, timeoutMs?: number) {
+  const cfg = typeof sleep === 'object' ? sleep : {};
+  const secs = cfg.seconds ?? 300;
+  const waitS = (secs > 0 ? secs : 900) + (cfg.awake_s ?? 30) + 60;
+  const ms = timeoutMs ?? waitS * 1000;
+  let onAwake: ((n: string) => void) | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  const awake = new Promise<void>((res, rej) => {
+    onAwake = (n: string) => { if (n === device) res(); };
+    devEvents.on('awake', onAwake);
+    timer = setTimeout(() => rej(new UserError(tr('Device did not wake up within {min} min – check power/battery and the wake settings', { min: Math.ceil(ms / 60000) }))), ms);
+  });
+  awake.catch(() => undefined);
+  try {
+    await setStayAwake(device, true);
+    log(secs > 0
+      ? tr('Device sleeps – waiting until it wakes up (at most {min} min) …', { min: Math.ceil(ms / 60000) })
+      : tr('Device sleeps until the wake button – press the wake button now (waiting at most {min} min) …', { min: Math.ceil(ms / 60000) }));
+    await awake;
+    log(tr('Device is awake and stays awake for the update'));
+  } finally {
+    if (onAwake) devEvents.off('awake', onAwake);
+    clearTimeout(timer);
+  }
 }
 
 export function defaultOtaPort(def: DeviceDef): number {

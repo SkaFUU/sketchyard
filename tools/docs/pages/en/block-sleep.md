@@ -1,0 +1,104 @@
+# Block sleep
+
+Deep sleep for battery devices: wake up, connect, report, take commands from Home Assistant, sleep again. In between the chip draws only microamps.
+
+Device panel → tab **Blocks** → *Deep sleep*. Needs the block *network* and the device library 0.13.0 or newer. Only ESP32 boards (all variants) and the ESP8266 – not the Pico (RP2040/RP2350): its deep sleep loses WiFi and keeps no memory. Not together with LoRa in this version.
+
+## Settings
+
+| Setting | Meaning | Default |
+|---|---|---|
+| *Sleep time* (`seconds`) | seconds between two wake-ups; 10–86400 (ESP8266: at most 10800 = 3 h); 0 = only wake pin / RST button | 300 |
+| *Awake at most* (`awake_s`) | hard limit per wake-up; after that the device sleeps even if not everything is sent | 30 |
+| *Wake pin* (`wake_pin`) | ESP32 only: GPIO that wakes the device early (button, reed contact) | – |
+| `wake_level` | `low` or `high` – the level that wakes | `low` |
+
+```yaml
+sketchyard:
+  network: { type: wifi, ssid: !secret wifi_ssid, password: !secret wifi_password }
+  ha: true
+  sleep:
+    seconds: 600
+    wake_pin: 3
+```
+
+## In code
+
+```ino
+#include "sketchyard_config.h"
+#include <Sketchyard.h>
+
+Sketchyard node;
+HaSensor battery("battery");
+
+void setup() {
+  node.begin();
+  battery.setName("Battery");
+  battery.setUnit("V");
+  battery.setPrecision(2);
+}
+
+void loop() {
+  node.loop();
+  static bool done = false;
+  if (!done) {
+    battery.setValue(analogReadMilliVolts(0) * 2 / 1000.0);  // voltage divider 1:1
+    node.sleepWhenDone();  // sleep as soon as everything is sent
+    done = true;
+  }
+}
+```
+
+The example *Battery sensor* (*+ Device → From example*) is ready to use.
+
+| Call | Meaning |
+|---|---|
+| `node.sleepWhenDone()` | done for this wake-up: sleep as soon as values, logs and HA commands are through. `node.sleepWhenDone(60)` sleeps 60 s this time. Call it again on every wake-up. |
+| `node.wakeReason()` | `SyWake::Start` (power-on, reset, flashing), `SyWake::Timer`, `SyWake::Pin` |
+| `node.wakeCount()` | wake-ups since power-on |
+| `node.stayAwake()` | *Stay awake* is set – the device does not sleep |
+
+Without `sleepWhenDone()` the device sleeps after *Awake at most* anyway. The build log notes that.
+
+Each wake-up is a fresh start: `setup()` runs again and normal variables are reset. Values that must survive go into [persist variables](block-persist.html) (flash) – but write them rarely, not on every wake-up.
+
+## What the device does on each wake-up
+
+1. Outputs from the pin table go to their idle level right away (ESP32: they were held at that level during sleep).
+2. WiFi and broker, then the retained commands from Home Assistant are fetched (switch, number, select). **Last change wins:** if your code changed a value locally (e.g. a button on the device), the device overwrites the old command.
+3. Your code reports; `sleepWhenDone()` → sleep.
+
+The Home Assistant discovery is only sent on the first start (and after new firmware); it stays retained at the broker. After a Home Assistant restart HA reads it from there, even while the device sleeps.
+
+After power-on or flashing the device stays awake longer (up to 300 s) if it does not reach the network – time to set up WiFi via hotspot or Improv.
+
+## Updates over the network
+
+The app keeps the device awake for the update: it sets *Stay awake* and waits until the device wakes up and confirms (at most sleep time + awake time + 1 min; with sleep time 0 up to 15 min – press the wake button). After the update – or if it fails or is aborted – the app clears the flag again.
+
+*Stay awake* is also a switch in Home Assistant (*Stay awake*), e.g. to look at the live log. It ends by itself after **15 minutes** at the latest, even if nobody clears it.
+
+## In Home Assistant
+
+- **Sensors** get `expire_after` = 2 × sleep time + 60 s. If the device misses two wake-ups, HA shows them as *unavailable*. With sleep time 0 there is no fixed interval and therefore no `expire_after`.
+- **Switches, numbers, selects** have no `expire_after` in Home Assistant. For a dead device HA keeps showing the last state – look at the sensors or *Last seen* in this app.
+- **Online** stays *online* while the device sleeps (no last will – otherwise it would flicker offline on every sleep).
+- **Buttons** (`HaButton`) only arrive while the device is awake; a press during sleep is lost. Use a `HaSwitch` for commands that must arrive. The build log warns about this.
+
+## ESP8266
+
+The ESP8266 can only wake by reset. For the timer, **connect GPIO16 (D0) to RST** – the app then refuses GPIO16 in the pin table.
+
+- On some boards (e.g. some NodeMCU/D1 mini clones) **USB flashing does not work while the bridge is in place**. Remove it for flashing, put it back afterwards.
+- A button between RST and GND wakes the device at any time. The ESP8266 cannot tell this apart from the timer – both count as `SyWake::Timer`.
+- At most 3 hours of sleep (chip limit).
+
+## ESP32
+
+- Wake pins: ESP32 GPIO 0, 2, 4, 12–15, 25–27, 32–39; ESP32-S2/S3 GPIO 0–21; ESP32-C3 GPIO 0–5; ESP32-C6 GPIO 0–7. The app checks the pin.
+- The wake pin needs a **defined level**: a pull-up (wake on low) or pull-down (wake on high). On the ESP32-C3 the internal pull resistors are off in deep sleep – use an **external** resistor (e.g. 100 kΩ).
+- Outputs keep their level during sleep (pin hold), so a relay does not click.
+
+## Battery life
+
+The power drawn during sleep depends mainly on the board: USB-serial chip, voltage regulator and power LED often draw more than the chip itself (milliamps instead of microamps). For long battery life use a bare module or a board made for battery operation.

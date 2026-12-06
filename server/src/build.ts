@@ -156,7 +156,13 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   if (hasBlocks(def)) {
     const id = await ensureLibrary(String(def.sketchyard!.version ?? (await bundledVersion())));
     libDef = { ...def, libraries: [...(def.libraries ?? []), { local: id }] };
-    ctx?.log(tr('Blocks: {list} (library {id})', { list: ['network', 'lora', 'lora_gateway', 'ota', 'status', 'logs', 'ha'].filter((k) => def.sketchyard![k as 'ota']).join(', '), id }));
+    ctx?.log(tr('Blocks: {list} (library {id})', { list: ['network', 'lora', 'lora_gateway', 'ota', 'status', 'logs', 'ha', 'sleep'].filter((k) => def.sketchyard![k as 'ota']).join(', '), id }));
+    // Baustein sleep: Taster in HA kommen nur an, solange das Gerät wach ist (nicht retained)
+    if (def.sketchyard!.sleep) {
+      const code = (await projectSources(def.project)).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      if (/\bHaButton\b/.test(code)) ctx?.log(tr('Warning: block sleep – HaButton presses in Home Assistant only arrive while the device is awake (they are not kept for the next wake). Use a HaSwitch for commands that must arrive.'));
+      if (!/\bsleepWhenDone\s*\(/.test(code)) ctx?.log(tr('Note: block sleep – the sketch does not call node.sleepWhenDone(); the device then sleeps after the awake time ({s} s).', { s: typeof def.sketchyard!.sleep === 'object' ? (def.sketchyard!.sleep.awake_s ?? 30) : 30 }));
+    }
     // Bausteine lora/lora_gateway: Funk-Bibliothek in fester Version (eine eingetragene gleichen Namens bleibt)
     if ((def.sketchyard!.lora || def.sketchyard!.lora_gateway) &&!(def.libraries ?? []).some((l) => typeof l === 'string' && l.startsWith('RadioLib@'))) libDef = { ...libDef, libraries: [...(libDef.libraries ?? []), LORA_LIB] };
   } else if (io.needsLib) {

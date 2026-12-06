@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baustein sleep – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/block-sleep.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-sleep.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-sleep.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/block-sleep.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="docker.html">Installation mit Docker</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" aria-current="page" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Baustein sleep</h1>
+<p>Tiefschlaf für Akku-Geräte: aufwachen, verbinden, melden, Befehle aus Home Assistant holen, wieder schlafen. Dazwischen braucht der Chip nur Mikroampere.</p>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>Tiefschlaf</em>. Braucht den Baustein <em>network</em> und die Geräte-Bibliothek 0.13.0 oder neuer. Nur ESP32-Boards (alle Varianten) und der ESP8266 – nicht der Pico (RP2040/RP2350): Sein Tiefschlaf verliert das WLAN und behält keinen Speicher. In dieser Version nicht zusammen mit LoRa.</p>
+<h2 id="einstellungen">Einstellungen</h2>
+<div class="tablewrap"><table><tr><th>Einstellung</th><th>Bedeutung</th><th>Standard</th></tr><tr><td><em>Schlafdauer</em> (<code>seconds</code>)</td><td>Sekunden zwischen zwei Aufwachen; 10–86400 (ESP8266: höchstens 10800 = 3 h); 0 = nur Weck-Pin / RST-Taster</td><td>300</td></tr><tr><td><em>Höchstens wach</em> (<code>awake_s</code>)</td><td>harte Grenze je Aufwachen; danach schläft das Gerät, auch wenn noch nicht alles gesendet ist</td><td>30</td></tr><tr><td><em>Weck-Pin</em> (<code>wake_pin</code>)</td><td>nur ESP32: GPIO, der das Gerät früher weckt (Taster, Reed-Kontakt)</td><td>–</td></tr><tr><td><code>wake_level</code></td><td><code>low</code> oder <code>high</code> – der Pegel, der weckt</td><td><code>low</code></td></tr></table></div>
+<pre><code class="lang-yaml">sketchyard:
+  network: { type: wifi, ssid: !secret wifi_ssid, password: !secret wifi_password }
+  ha: true
+  sleep:
+    seconds: 600
+    wake_pin: 3</code></pre>
+<h2 id="im-code">Im Code</h2>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+HaSensor battery("battery");
+
+void setup() {
+  node.begin();
+  battery.setName("Akku");
+  battery.setUnit("V");
+  battery.setPrecision(2);
+}
+
+void loop() {
+  node.loop();
+  static bool done = false;
+  if (!done) {
+    battery.setValue(analogReadMilliVolts(0) * 2 / 1000.0);  // Spannungsteiler 1:1
+    node.sleepWhenDone();  // schlafen, sobald alles gesendet ist
+    done = true;
+  }
+}</code></pre>
+<p>Das Beispiel <em>Akku-Sensor</em> (<em>+ Gerät → Aus Beispiel</em>) ist fertig zum Ausprobieren.</p>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr><tr><td><code>node.sleepWhenDone()</code></td><td>fertig für dieses Aufwachen: schlafen, sobald Werte, Logs und HA-Befehle durch sind. <code>node.sleepWhenDone(60)</code> schläft diesmal 60 s. Bei jedem Aufwachen neu aufrufen.</td></tr><tr><td><code>node.wakeReason()</code></td><td><code>SyWake::Start</code> (Einschalten, Reset, Flashen), <code>SyWake::Timer</code>, <code>SyWake::Pin</code></td></tr><tr><td><code>node.wakeCount()</code></td><td>Aufwachen seit dem Einschalten</td></tr><tr><td><code>node.stayAwake()</code></td><td><em>Wach bleiben</em> ist gesetzt – das Gerät schläft nicht</td></tr></table></div>
+<p>Ohne <code>sleepWhenDone()</code> schläft das Gerät trotzdem nach <em>Höchstens wach</em>. Das Build-Log weist darauf hin.</p>
+<p>Jedes Aufwachen ist ein neuer Start: <code>setup()</code> läuft wieder, normale Variablen sind zurückgesetzt. Werte, die bleiben müssen, gehören in <a href="block-persist.html">Persist-Variablen</a> (Flash) – die aber selten schreiben, nicht bei jedem Aufwachen.</p>
+<h2 id="was-das-geraet-bei-jedem-aufwachen-tut">Was das Gerät bei jedem Aufwachen tut</h2>
+<ol class="steps"><li>Ausgänge aus der Pin-Tabelle gehen sofort auf ihren Ruhepegel (ESP32: Sie wurden im Schlaf auf diesem Pegel gehalten).</li><li>WLAN und Broker, dann holt es die retained Befehle aus Home Assistant (Schalter, Zahl, Auswahl). <strong>Letzte Änderung gewinnt:</strong> Hat dein Code einen Wert vor Ort geändert (z. B. Taster am Gerät), überschreibt das Gerät den alten Befehl.</li><li>Dein Code meldet; <code>sleepWhenDone()</code> → Schlaf.</li></ol>
+<p>Die Home-Assistant-Discovery sendet das Gerät nur beim ersten Start (und nach neuer Firmware); sie bleibt retained am Broker. Nach einem Neustart von Home Assistant liest HA sie von dort, auch während das Gerät schläft.</p>
+<p>Nach dem Einschalten oder Flashen bleibt das Gerät länger wach (bis 300 s), wenn es das Netzwerk nicht erreicht – Zeit, um das WLAN per Hotspot oder Improv einzurichten.</p>
+<h2 id="updates-uebers-netzwerk">Updates übers Netzwerk</h2>
+<p>Die App hält das Gerät für das Update wach: Sie setzt <em>Wach bleiben</em> und wartet, bis das Gerät aufwacht und bestätigt (höchstens Schlafdauer + Wachzeit + 1 min; bei Schlafdauer 0 bis zu 15 min – Weck-Taster drücken). Nach dem Update – auch wenn es fehlschlägt oder abgebrochen wird – löscht die App den Merker wieder.</p>
+<p><em>Wach bleiben</em> gibt es auch als Schalter in Home Assistant (<em>Wach bleiben</em>, unter Konfiguration), z. B. um das Live-Log anzusehen. Es endet spätestens nach <strong>15 Minuten</strong> von selbst, auch wenn niemand es löscht.</p>
+<h2 id="in-home-assistant">In Home Assistant</h2>
+<ul><li><strong>Sensoren</strong> bekommen <code>expire_after</code> = 2 × Schlafdauer + 60 s. Verpasst das Gerät zwei Aufwachen, zeigt HA sie als <em>nicht verfügbar</em>. Bei Schlafdauer 0 gibt es kein festes Intervall und deshalb kein <code>expire_after</code>.</li><li><strong>Schalter, Zahlen, Auswahlen</strong> haben in Home Assistant kein <code>expire_after</code>. Bei einem toten Gerät zeigt HA weiter den letzten Zustand – auf die Sensoren oder <em>Zuletzt gesehen</em> in dieser App schauen.</li><li><strong>Online</strong> bleibt <em>online</em>, während das Gerät schläft (kein Last Will – sonst würde es bei jedem Schlaf auf offline springen).</li><li><strong>Knöpfe</strong> (<code>HaButton</code>) kommen nur an, solange das Gerät wach ist; ein Druck während des Schlafs geht verloren. Für Befehle, die ankommen müssen, einen <code>HaSwitch</code> verwenden. Das Build-Log warnt davor.</li></ul>
+<h2 id="esp8266">ESP8266</h2>
+<p>Der ESP8266 kann nur per Reset aufwachen. Für den Timer <strong>GPIO16 (D0) mit RST verbinden</strong> – die App lehnt GPIO16 dann in der Pin-Tabelle ab.</p>
+<ul><li>Bei manchen Boards (z. B. manche NodeMCU/D1-mini-Nachbauten) <strong>klappt das Flashen über USB nicht, solange die Brücke steckt</strong>. Zum Flashen abziehen, danach wieder stecken.</li><li>Ein Taster zwischen RST und GND weckt das Gerät jederzeit. Der ESP8266 kann das nicht vom Timer unterscheiden – beides zählt als <code>SyWake::Timer</code>.</li><li>Höchstens 3 Stunden Schlaf (Grenze des Chips).</li></ul>
+<h2 id="esp32">ESP32</h2>
+<ul><li>Weck-Pins: ESP32 GPIO 0, 2, 4, 12–15, 25–27, 32–39; ESP32-S2/S3 GPIO 0–21; ESP32-C3 GPIO 0–5; ESP32-C6 GPIO 0–7. Die App prüft den Pin.</li><li>Der Weck-Pin braucht einen <strong>festen Pegel</strong>: Pull-up (weckt bei low) oder Pull-down (weckt bei high). Beim ESP32-C3 sind die internen Pull-Widerstände im Tiefschlaf aus – einen <strong>externen</strong> Widerstand verwenden (z. B. 100 kΩ).</li><li>Ausgänge halten im Schlaf ihren Pegel (Pin-Hold), ein Relais klackt also nicht.</li></ul>
+<h2 id="akku-laufzeit">Akku-Laufzeit</h2>
+<p>Der Strom im Schlaf hängt vor allem vom Board ab: USB-Seriell-Chip, Spannungsregler und Power-LED brauchen oft mehr als der Chip selbst (Milliampere statt Mikroampere). Für lange Akku-Laufzeit ein nacktes Modul oder ein Board für Akku-Betrieb verwenden.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

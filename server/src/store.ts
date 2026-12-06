@@ -82,6 +82,10 @@ export interface Blocks {
    *  (wie in der App) + Schlüssel als !secret (ohne key: der aus dem Baustein lora des Geräts in der App).
    *  Funkwerte wie bei lora – müssen bei Gateway und Geräten gleich sein. */
   lora_gateway?: Omit<NonNullable<Blocks['lora']>, 'key'> & { devices?: { name?: string; key?: unknown }[] };
+  /** Tiefschlaf zwischen den Meldungen (ESP32/ESP8266, mit network): seconds = Schlafdauer (0 = nur Weck-Pin
+   *  bzw. ESP8266 nur Taster an RST), awake_s = höchstens so lange wach je Aufwachen, wake_pin/wake_level:
+   *  Weck-Pin (ESP32: RTC-GPIO, C3: GPIO 0–5; ESP8266: keiner – Brücke GPIO16 → RST). */
+  sleep?: boolean | { seconds?: number; awake_s?: number; wake_pin?: number; wake_level?: 'low' | 'high' };
 }
 
 export interface DeviceEntry {
@@ -129,6 +133,8 @@ export function validateDevice(d: DeviceDef) {
     if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60'].includes(b.network.chip)) throw new UserError(tr('sketchyard.network.chip: w5500, w5100s or enc28j60'));
     if (b.version !== undefined && !/^\d+\.\d+\.\d+$/.test(String(b.version))) throw new UserError(tr('sketchyard.version: e.g. 0.3.0'));
     if (b.lora !== undefined && b.lora !== null && (typeof b.lora !== 'object' || Array.isArray(b.lora))) throw new UserError(tr('sketchyard.lora must be a mapping (at least key: !secret …)'));
+    if (b.sleep !== undefined && b.sleep !== null && typeof b.sleep !== 'boolean' && (typeof b.sleep !== 'object' || Array.isArray(b.sleep)))
+      throw new UserError(tr('sketchyard.sleep: true or a mapping (seconds, awake_s, wake_pin, wake_level)'));
     const g = b.lora_gateway;
     if (g !== undefined && g !== null) {
       if (typeof g !== 'object' || Array.isArray(g) || !Array.isArray(g.devices)) throw new UserError(tr('sketchyard.lora_gateway must be a mapping with devices: (list of name + key: !secret …)'));

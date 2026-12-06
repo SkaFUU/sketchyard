@@ -65,6 +65,11 @@ export interface DevReport {
   wifi_stored?: boolean;
   /** verbunden mit dem am Gerät eingegebenen WLAN */
   wifi_from_store?: boolean;
+  /** Baustein sleep: Weckgrund (start/timer/pin), Aufwachen seit dem Start, nächste Schlafdauer (s), „Wach bleiben“ aktiv */
+  wake?: string;
+  wakes?: number;
+  sleep_s?: number;
+  stay_awake?: boolean;
 }
 export interface Runtime {
   online?: boolean;

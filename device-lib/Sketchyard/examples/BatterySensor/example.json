@@ -1,0 +1,15 @@
+{
+  "title": "Battery sensor",
+  "category": "Sensors",
+  "description": "Battery device with deep sleep: wakes every 5 minutes, reports the battery voltage and the wake reason to Home Assistant and sleeps again. Between wake-ups the chip draws only microamps.",
+  "hardware": ["voltage divider 1:1 (e.g. 2 × 100 kΩ) from the battery + to BAT_PIN, middle to the pin, bottom to GND", "ESP8266: connect GPIO16 (D0) to RST for the timer wake-up (remove it for USB flashing on some boards)"],
+  "de": {
+    "title": "Akku-Sensor",
+    "category": "Sensoren",
+    "description": "Akku-Gerät mit Tiefschlaf: wacht alle 5 Minuten auf, meldet Akku-Spannung und Weckgrund an Home Assistant und schläft wieder. Zwischen dem Aufwachen braucht der Chip nur Mikroampere.",
+    "hardware": ["Spannungsteiler 1:1 (z. B. 2 × 100 kΩ) vom Akku-Plus an BAT_PIN, Mitte an den Pin, unten an GND", "ESP8266: GPIO16 (D0) mit RST verbinden für das Wecken per Timer (bei manchen Boards zum Flashen über USB abziehen)"]
+  },
+  "boards": ["esp32", "esp8266"],
+  "blocks": ["ha", "sleep"],
+  "order": 66
+}

@@ -49,6 +49,7 @@
     persist?: { interval_s?: number };
     lora?: { key?: string | { name?: string }; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
     lora_gateway?: { frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; devices?: { name?: string; key?: string | { name?: string } }[] };
+    sleep?: boolean | { seconds?: number; awake_s?: number; wake_pin?: number; wake_level?: 'low' | 'high' };
   }
 </script>
 
@@ -286,6 +287,11 @@
     loraDbm: string;
     gw: boolean;
     gwDevs: { name: string; key: string }[];
+    sleep: boolean;
+    sleepS: string;
+    awakeS: string;
+    wakePin: string;
+    wakeHigh: boolean;
   }
   let bf = $state<BlockForm>(emptyBlocks());
   // Baustein time: Zeitzonen und Standort-Vorschlag aus HA (einmal laden, wenn der Abschnitt aufgeht)
@@ -296,7 +302,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [] };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [], sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -307,6 +313,7 @@
       const h = typeof b.ha === 'object' ? b.ha : {};
       const tm = typeof b.time === 'object' ? b.time : {};
       const lo: NonNullable<BlocksRaw['lora']> = b.lora ?? b.lora_gateway ?? {};
+      const sl = typeof b.sleep === 'object' && b.sleep ? b.sleep : {};
       const s = (v: unknown) => (v === undefined || v === null ? '' : String(v));
       const sec = (k: unknown) => (k && typeof k === 'object' ? ((k as { name?: string }).name ?? '') : s(k));  // Secret kommt als { name }
       Object.assign(f, {
@@ -352,6 +359,11 @@
         haDevice: h.device_id ?? '',
         haPrefix: h.prefix ?? '',
         persistS: b.persist?.interval_s ?? 60,
+        sleep: !!b.sleep,
+        sleepS: String(sl.seconds ?? 300),
+        awakeS: String(sl.awake_s ?? 30),
+        wakePin: s(sl.wake_pin),
+        wakeHigh: sl.wake_level === 'high',
       });
     }
     bf = f;
@@ -394,6 +406,7 @@
                   frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm,
                 }
               : null,
+            sleep: f.sleep ? { seconds: f.sleepS, awake_s: f.awakeS, wake_pin: isEsp8266 ? null : f.wakePin, wake_level: f.wakeHigh ? 'high' : 'low' } : null,
           };
     if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? t('Blocks saved') : t('Blocks deselected'))) {
       blocksBase = '';
@@ -408,6 +421,9 @@
     }
     await saveBlocks(on);
   }
+  // Baustein sleep: nur ESP32/ESP8266; ESP8266 wacht per Brücke GPIO16→RST bzw. RST-Taster (kein Weck-Pin)
+  const isEsp8266 = $derived(!!dev.fqbn?.startsWith('esp8266:'));
+  const sleepOk = $derived(!!dev.fqbn && /^(esp32|esp8266):/.test(dev.fqbn));
   const libOutdated = $derived(!!dev.blocksRaw && (dev.blocksRaw.version ?? dev.libBundled) !== dev.libBundled);
 
   // ---------- Bibliotheken ----------
@@ -729,8 +745,8 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
 
           {#if dev.fqbn?.startsWith('esp32:esp32:')}
             <section>
-              <label class="switch"><input type="checkbox" bind:checked={bf.lora} onchange={() => bf.lora && Object.assign(bf, { net: false, status: false, logs: false, time: false, ha: true, gw: false })} /><span>{@html t('<strong>LoRa</strong> – radio instead of network (SX1262, EU868): the HA entities go encrypted to a Sketchyard gateway')}</span></label>
-              <label class="switch"><input type="checkbox" bind:checked={bf.gw} onchange={() => bf.gw && Object.assign(bf, { net: true, ha: true, lora: false })} /><span>{@html t('<strong>LoRa gateway</strong> – brings the LoRa devices to the broker; each one appears in Home Assistant as its own device (via this gateway)')}</span></label>
+              <label class="switch"><input type="checkbox" bind:checked={bf.lora} onchange={() => bf.lora && Object.assign(bf, { net: false, status: false, logs: false, time: false, ha: true, gw: false, sleep: false })} /><span>{@html t('<strong>LoRa</strong> – radio instead of network (SX1262, EU868): the HA entities go encrypted to a Sketchyard gateway')}</span></label>
+              <label class="switch"><input type="checkbox" bind:checked={bf.gw} onchange={() => bf.gw && Object.assign(bf, { net: true, ha: true, lora: false, sleep: false })} /><span>{@html t('<strong>LoRa gateway</strong> – brings the LoRa devices to the broker; each one appears in Home Assistant as its own device (via this gateway)')}</span></label>
               {#if bf.gw}
                 {#each bf.gwDevs as d, i (i)}
                   <div class="gwdev">
@@ -837,6 +853,30 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
               <p class="muted small">{@html t('Until the clock is set (<code>node.timeValid()</code>), your own switching times should not trigger – the example “Timer switch” shows how. Without network the time stays invalid.')}</p>
             {/if}
           </section>
+
+          {#if sleepOk}
+            <section>
+              <label class="switch"><input type="checkbox" bind:checked={bf.sleep} disabled={!bf.net || bf.lora || bf.gw} /><span>{@html t('<strong>Deep sleep</strong> – for battery devices: wake up, report, sleep again (<code>node.sleepWhenDone()</code>)')}</span></label>
+              {#if bf.sleep}
+                <div class="two">
+                  <label class="field">{t('Sleep time (s)')} <span class="muted small">{isEsp8266 ? t('(10–10800, 0 = only RST button)') : t('(10–86400, 0 = only wake pin)')}</span><input inputmode="numeric" bind:value={bf.sleepS} placeholder="300" /></label>
+                  <label class="field">{t('Awake at most (s)')}<input inputmode="numeric" bind:value={bf.awakeS} placeholder="30" /></label>
+                </div>
+                {#if !isEsp8266}
+                  <div class="two">
+                    <label class="field">{t('Wake pin (GPIO, optional)')}<input inputmode="numeric" bind:value={bf.wakePin} placeholder={t('no wake pin')} /></label>
+                    {#if bf.wakePin.trim() !== ''}<label class="switch"><input type="checkbox" bind:checked={bf.wakeHigh} /><span>{t('Wakes on HIGH (otherwise LOW)')}</span></label>{/if}
+                  </div>
+                {/if}
+                <p class="muted small">
+                  {isEsp8266
+                    ? t('ESP8266: connect GPIO16 (D0) to RST, otherwise the timer cannot wake it. On some boards USB flashing does not work while the bridge is in place – remove it for flashing. A button between RST and GND wakes it at any time.')
+                    : t('The wake pin needs a defined level (pull resistor); on the C3 an external one.')}
+                  {t('Updates over the network: the app keeps the device awake until the update is done (at most 15 min). HA buttons only arrive while the device is awake – use switches for commands that must arrive.')}
+                </p>
+              {/if}
+            </section>
+          {/if}
 
           <section>
             <strong>{t('Persist variables')}</strong>

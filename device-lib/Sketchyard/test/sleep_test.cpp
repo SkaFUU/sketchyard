@@ -1,0 +1,242 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: MIT
+// Host-Test Baustein sleep: Entscheidungen (sy/sleepcore.h) und HA im Schlaf-Betrieb (sy/ha.h über
+// sy/mqtt.h mit einem Fake-Broker): retained Befehle nach „letzte Änderung gewinnt“, Topic löschen,
+// retain/expire_after in der Discovery, Discovery auslassen, HA-Neustart.
+//   g++ -std=gnu++17 -Wall -Wextra -Ifakeha -I../src sleep_test.cpp -o /tmp/sleep_test && /tmp/sleep_test
+#include <stdio.h>
+#include <string>
+#include <vector>
+#include "sy/sleepcore.h"
+#include "sy/ha.h"
+
+static int fails = 0, checks = 0;
+#define CHECK(c)                                            \
+  do {                                                      \
+    checks++;                                               \
+    if (!(c)) {                                             \
+      fails++;                                              \
+      printf("FEHLER %s:%d: %s\n", __FILE__, __LINE__, #c); \
+    }                                                       \
+  } while (0)
+
+using sy::SleepGo;
+using sy::SleepIn;
+using sy::Wake;
+
+// ---------- Fake-Broker ----------
+struct Pub {
+  std::string topic, payload;
+  bool retain;
+};
+static FakeClient net;
+static sy::Mqtt mq;
+
+/** Alle PUBLISH, die das Gerät seit dem letzten Aufruf gesendet hat. */
+static std::vector<Pub> sent() {
+  std::vector<Pub> r;
+  size_t i = 0;
+  while (i < net.txLen) {
+    uint8_t type = net.tx[i++];
+    size_t len = 0, mul = 1;
+    for (int k = 0; k < 4; k++) {
+      uint8_t b = net.tx[i++];
+      len += (b & 0x7f) * mul;
+      mul *= 128;
+      if (!(b & 0x80)) break;
+    }
+    if ((type & 0xF0) == 0x30) {
+      size_t tl = (net.tx[i] << 8) | net.tx[i + 1];
+      Pub p;
+      p.topic.assign(reinterpret_cast<const char*>(net.tx + i + 2), tl);
+      p.payload.assign(reinterpret_cast<const char*>(net.tx + i + 2 + tl), len - 2 - tl);
+      p.retain = type & 1;
+      r.push_back(p);
+    }
+    i += len;
+  }
+  net.txLen = 0;
+  return r;
+}
+static const Pub* find(const std::vector<Pub>& v, const std::string& topic) {
+  for (auto& p : v)
+    if (p.topic == topic) return &p;
+  return nullptr;
+}
+static int countPrefix(const std::vector<Pub>& v, const std::string& pre) {
+  int n = 0;
+  for (auto& p : v)
+    if (!p.topic.compare(0, pre.size(), pre)) n++;
+  return n;
+}
+static void onMsg(const char* t, const char* p, void*) { sy::Ha::get().message(t, p); }
+static void pump(uint32_t ms = 10) {
+  for (uint32_t k = 0; k < ms; k += 5) {
+    fakeNow += 5;
+    mq.loop();
+    sy::Ha::get().loop();
+  }
+}
+/** Aufwachen: neue Verbindung (Broker liefert retained Nachrichten zu den Abos). */
+static void connect() {
+  const uint8_t ack[] = {0x20, 2, 0, 0};
+  net.feed(ack, 4);
+  CHECK(mq.connect("b", 1883, "sy-t", nullptr, nullptr, nullptr, nullptr));
+  sy::Ha::get().connected();
+}
+
+// ---------- Entitäten ----------
+static HaSwitch relay("relay");
+static HaSensor temp("temp");
+static HaSensor batt("batt");
+static int relayCalls = 0;
+static bool relayLast = false;
+
+static const char* CMD = "sketchyard/t/ha/relay/c/st";
+
+/** Blick auf das interne Merkbit „lokal geändert seit dem Abgleich“. */
+struct Peek : HaSwitch {
+  static bool local(HaEntity& e) { return (e.*(&Peek::has))(F_LOCAL); }
+};
+
+int main() {
+  // ===== Entscheidungen =====
+  CHECK(sy::cmdApply(false, false) && sy::cmdApply(false, true));  // live gewinnt immer
+  CHECK(sy::cmdApply(true, false));                                // retained, nichts lokal → übernehmen
+  CHECK(!sy::cmdApply(true, true));                                // retained, lokal geändert → verwerfen
+
+  SleepIn in;
+  in.capMs = 30000;
+  in.stayCapMs = 900000;
+  CHECK(sy::sleepDecide(in) == SleepGo::No);  // Sketch noch nicht fertig
+  in.userDone = in.netUp = in.synced = true;
+  CHECK(sy::sleepDecide(in) == SleepGo::Yes);
+  in.sendBusy = true;
+  CHECK(sy::sleepDecide(in) == SleepGo::No);
+  in.sendBusy = false;
+  in.synced = false;
+  CHECK(sy::sleepDecide(in) == SleepGo::No);
+  in.synced = true;
+  in.netUp = false;
+  CHECK(sy::sleepDecide(in) == SleepGo::No);
+  in.awakeMs = 30000;
+  CHECK(sy::sleepDecide(in) == SleepGo::Forced);  // kein Broker: Grenze → trotzdem schlafen
+  in.userDone = false;
+  CHECK(sy::sleepDecide(in) == SleepGo::Forced);  // ohne sleepWhenDone ebenso
+  // „Wach bleiben“: hat Vorrang vor der Wachzeit-Grenze, endet hart nach stayCapMs
+  in.stay = true;
+  in.stayMs = 899999;
+  CHECK(sy::sleepDecide(in) == SleepGo::No);
+  in.stayMs = 900000;
+  CHECK(sy::sleepDecide(in) == SleepGo::StayExpired);
+  in.otaBusy = true;
+  CHECK(sy::sleepDecide(in) == SleepGo::No);  // OTA läuft: nie mittendrin
+
+  CHECK(sy::autoExpire(0) == 0);
+  CHECK(sy::autoExpire(300) == 660);
+  CHECK(sy::autoExpire(60000) == 65535);
+
+  const uint32_t fw = 0xABCD0000u;
+  CHECK(sy::needDiscovery(Wake::Start, fw, fw));     // jeder Start sendet
+  CHECK(!sy::needDiscovery(Wake::Timer, fw, fw));    // Aufwachen: liegt retained am Broker
+  CHECK(!sy::needDiscovery(Wake::Pin, fw, fw));
+  CHECK(sy::needDiscovery(Wake::Timer, 0, fw));      // nie vollständig gesendet
+  CHECK(sy::needDiscovery(Wake::Timer, 0x1234u, fw));  // andere Firmware
+  CHECK(!strcmp(sy::wakeText(Wake::Timer), "timer") && !strcmp(sy::wakeText(Wake::Pin), "pin") && !strcmp(sy::wakeText(Wake::Start), "start"));
+
+  // ===== HA im Schlaf-Betrieb =====
+  mq.setClient(net);
+  mq.onMessage(&onMsg, nullptr);
+  sy::Ha& ha = sy::Ha::get();
+  ha.begin(mq, "t", "sketchyard/t/dev/avail", "T", "1.0");
+  ha.setSleepMode(sy::autoExpire(300));
+  relay.setName("Relay");
+  relay.setCurrentState(false);
+  relay.onCommand([](bool on, HaSwitch*) {
+    relayCalls++;
+    relayLast = on;
+  });
+  temp.setName("Temp");
+  temp.setUnit("°C");
+  batt.setName("Battery");
+  batt.setExpireAfter(100);  // eigenes expire_after gewinnt
+
+  // --- Start: Discovery mit retain (Befehle) und expire_after (Sensoren) ---
+  connect();
+  CHECK(ha.busy());
+  pump(3000);  // Wiederherstellen/Abgleich laufen ohne Marke nach 2,5 s ab
+  CHECK(!ha.busy());
+  CHECK(ha.configsSent());
+  auto v = sent();
+  const Pub* c = find(v, "homeassistant/switch/sketchyard_t/relay/config");
+  CHECK(c && c->retain && c->payload.find("\"retain\":true") != std::string::npos);
+  c = find(v, "homeassistant/sensor/sketchyard_t/temp/config");
+  CHECK(c && c->payload.find("\"expire_after\":660") != std::string::npos);
+  CHECK(c && c->payload.find("\"retain\"") == std::string::npos);  // Sensoren haben keinen Befehl
+  c = find(v, "homeassistant/sensor/sketchyard_t/batt/config");
+  CHECK(c && c->payload.find("\"expire_after\":100") != std::string::npos);
+  mq.disconnect();
+  ha.disconnected();
+
+  // --- Aufwachen 1: Befehl kam im Schlaf (retained), nichts lokal geändert → übernehmen, Topic löschen ---
+  ha.setSkipDiscovery(true);
+  connect();
+  net.publish(CMD, "ON", true);
+  pump();
+  CHECK(relayCalls == 1 && relayLast && relay.getCurrentState());
+  CHECK(!Peek::local(relay));  // Änderung durch den Befehl selbst ist keine lokale Änderung
+  v = sent();
+  c = find(v, CMD);
+  CHECK(c && c->retain && c->payload.empty());  // retained Befehl gelöscht
+  CHECK(countPrefix(v, "homeassistant/") == 0);  // Discovery ausgelassen (liegt am Broker)
+  CHECK(!ha.configsSent());                       // ausgelassen ≠ gesendet (Tag bleibt)
+  net.publish(CMD, "", false);                    // Echo des Löschens
+  pump();
+  CHECK(relayCalls == 1);
+  ha.synced();
+  pump();
+  mq.disconnect();
+  ha.disconnected();
+
+  // --- Aufwachen 2: Sketch schaltet vor dem Abgleich selbst, retained Befehl ist älter → verwerfen ---
+  relayCalls = 0;
+  connect();
+  relay.setState(false);  // lokale Änderung (z. B. Schutzabschaltung nach dem Aufwachen)
+  net.publish(CMD, "ON", true);
+  pump();
+  CHECK(relayCalls == 0 && !relay.getCurrentState());
+  v = sent();
+  c = find(v, CMD);
+  CHECK(c && c->retain && c->payload.empty());  // trotzdem gelöscht (sonst käme er jedes Mal wieder)
+  ha.synced();
+  // nach dem Abgleich: live Befehl gilt, auch wenn der Sketch inzwischen wieder geschaltet hat
+  relay.setState(false);
+  net.publish(CMD, "ON", false);
+  pump();
+  CHECK(relayCalls == 1 && relayLast && relay.getCurrentState());
+  v = sent();
+  c = find(v, CMD);
+  CHECK(c && c->payload.empty());  // live Befehle lagen ebenfalls retained → löschen
+
+  // --- HA-Neustart während das Gerät wach ist: Discovery trotz Auslassen neu ---
+  net.publish("homeassistant/status", "online", false);
+  pump(100);
+  v = sent();
+  CHECK(find(v, "homeassistant/switch/sketchyard_t/relay/config") != nullptr);
+  CHECK(ha.configsSent());
+  mq.disconnect();
+  ha.disconnected();
+
+  // --- Aufwachen 3: Abgleich-Marke kommt → retained Befehle sind da; lokale Änderung danach gewinnt nicht mehr ---
+  relayCalls = 0;
+  connect();
+  CHECK(ha.syncWaiting());
+  ha.synced();
+  CHECK(!ha.syncWaiting());
+  net.publish(CMD, "OFF", true);  // (spät zugestellt, nach dem Abgleich) – nichts lokal → übernehmen
+  pump();
+  CHECK(relayCalls == 1 && !relayLast);
+
+  printf("%d Prüfungen, %d Fehler\n", checks, fails);
+  return fails ? 1 : 0;
+}

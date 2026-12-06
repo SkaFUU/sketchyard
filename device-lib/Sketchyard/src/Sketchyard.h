@@ -21,6 +21,7 @@
 //            node.time(), node.timeValid(), node.sun() – siehe sy/time.h
 //   lora     SY_LORA: Verbindung über Funk (SX1262) statt Netzwerk – siehe sy/lora.h
 //   lora_gateway  SY_LORA_GW: Funkgeräte über dieses Gerät an Broker/HA – siehe sy/loragw_radio.h
+//   sleep    SY_SLEEP: Tiefschlaf zwischen den Meldungen, node.sleepWhenDone() – siehe sy/sleep.h
 // Nur in der Hauptdatei (.ino) einbinden; Module nutzen  extern Sketchyard node;  und SY_MARK.
 
 #if !defined(SKETCHYARD) && __has_include("sketchyard_config.h")
@@ -117,6 +118,42 @@
 #error "Sketchyard lora_gateway: needs the block network"
 #endif
 #endif
+#ifndef SY_SLEEP
+#define SY_SLEEP 0
+#endif
+#if SY_SLEEP
+// Baustein sleep: Tiefschlaf zwischen den Meldungen (sy/sleep.h)
+#ifndef SY_SLEEP_S
+#define SY_SLEEP_S 300  // Schlafdauer (0 = nur Weck-Pin bzw. ESP8266: Taster an RST)
+#endif
+#ifndef SY_SLEEP_AWAKE_S
+#define SY_SLEEP_AWAKE_S 30  // höchstens so lange wach je Aufwachen (kein WLAN/Broker → trotzdem schlafen)
+#endif
+#ifndef SY_SLEEP_START_S
+#define SY_SLEEP_START_S 300  // nach dem Einschalten/Flashen: so lange wach ohne Netz (Hotspot/Improv einrichten)
+#endif
+#ifndef SY_SLEEP_STAY_MAX_S
+#define SY_SLEEP_STAY_MAX_S 900  // „Wach bleiben“ (OTA, Schalter in HA) endet spätestens nach 15 min
+#endif
+#ifndef SY_SLEEP_WAKE_PIN
+#define SY_SLEEP_WAKE_PIN -1  // Weck-Pin (-1 = keiner)
+#endif
+#ifndef SY_SLEEP_WAKE_LEVEL
+#define SY_SLEEP_WAKE_LEVEL 0  // Pegel, der weckt (0 = LOW, Taster gegen GND)
+#endif
+#if defined(ARDUINO_ARCH_RP2040)
+#error "Sketchyard sleep: RP2040/RP2350 are not supported (no deep sleep with network wake-up) - use an ESP32 or ESP8266"
+#endif
+#if SY_LORA || SY_LORA_GW
+#error "Sketchyard sleep: not together with lora or lora_gateway in this version"
+#endif
+#if defined(ESP8266) && SY_SLEEP_WAKE_PIN >= 0
+#error "Sketchyard sleep: the ESP8266 has no wake pin - a button on RST wakes it (and GPIO16 must be wired to RST for the timer)"
+#endif
+#if SY_SLEEP_S == 0 && SY_SLEEP_WAKE_PIN < 0 && !defined(ESP8266)
+#error "Sketchyard sleep: sleep time 0 needs a wake pin (otherwise the device never wakes)"
+#endif
+#endif
 // SY_MQTT: Nachrichten-Verbindung (MQTT über das Netzwerk oder LoRa) für status/logs/ha
 #define SY_MQTT (SY_STATUS || SY_LOGS || SY_HA || SY_LORA)
 
@@ -150,6 +187,9 @@
 #endif
 #include "SketchyardPLC.h"  // plc::TON, TOF, TP, R_TRIG, F_TRIG, SR, RS
 #include "SketchyardIO.h"   // Pin-Tabelle: io.NAME (Ruhepegel in begin(), Zyklus in loop())
+#if SY_SLEEP
+#include "sy/sleep.h"
+#endif
 #include <stdarg.h>
 
 /** Stelle im eigenen Code merken – nach einem Watchdog-Reset zeigt der Reset-Grund sie an.
@@ -157,6 +197,9 @@
 #define SY_MARK(s) node.mark(s)
 
 enum class SyLevel : uint8_t { Debug = 0, Info = 1, Warn = 2, Error = 3 };
+#if SY_SLEEP
+using SyWake = sy::Wake;  // node.wakeReason() == SyWake::Pin
+#endif
 
 class Sketchyard {
 public:
@@ -165,8 +208,16 @@ public:
     sy::ioBeginAll();  // Pin-Tabelle: Ausgänge sofort in den Ruhepegel (auch im OTA-Fenster/Safe-Mode)
     t0_ = millis();
     bootLogic();
+#if SY_SLEEP
+    sleepBegin();
+#endif
     Serial.begin(115200);  // eigenes Serial.begin danach mit anderer Rate ist erlaubt
     snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
+#if SY_SLEEP
+    if (wake_ != sy::Wake::Start)  // Aufwachen: kurz (sonst steht alle paar Minuten eine Start-Zeile im Log)
+      log(SyLevel::Debug, "%s %s, wake: %s #%lu", SKETCHYARD_DEVICE, FW_VERSION, sy::wakeText(wake_), (unsigned long)wakes_);
+    else
+#endif
     log(SyLevel::Info, "%s %s, Start: %s%s%s%s", SKETCHYARD_DEVICE, FW_VERSION, resetText_, lastMark_[0] ? " (last: " : "", lastMark_, lastMark_[0] ? ")" : "");
 #if SY_LORA
     if (safe_) log(SyLevel::Error, "Safe mode: %lu failed starts – own code does not run, radio silent (USB flashing works)", (unsigned long)boots_ - 1);
@@ -200,6 +251,10 @@ public:
 #if SY_MQTT
     snprintf(avail_, sizeof(avail_), "%s/avail", topic_);
     snprintf(cmdTopic_, sizeof(cmdTopic_), "%s/cmd", topic_);
+#if SY_SLEEP
+    snprintf(awakeTopic_, sizeof(awakeTopic_), "%s/awake", topic_);
+    snprintf(syncTopic_, sizeof(syncTopic_), "%s/sync", topic_);
+#endif
 #if SY_LORA
     if (const char* e = mqtt_.begin(SKETCHYARD_ID, SY_HA_PREFIX))
       log(SyLevel::Error, "LoRa: %s", e);
@@ -245,9 +300,22 @@ public:
 #if SY_LORA_GW
     lgwBegin();
 #endif
+#if SY_SLEEP
+    // Befehle retained, Sensoren mit expire_after; Discovery nur beim Start oder nach neuer Firmware
+    sy::Ha::get().setSleepMode(sy::autoExpire(SY_SLEEP_S));
+    sy::Ha::get().setSkipDiscovery(!sy::needDiscovery(wake_, srtc_.discTag, sy::fwTag()));
+    self_ = this;
+    haStay_.setName(SY_T("Stay awake", "Wach bleiben"));
+    haStay_.setEntityCategory(HaEntity::Config);
+    haStay_.setIcon("mdi:sleep-off");
+    haStay_.setRestore(false);  // Zustand kommt vom Merker dev/awake, nicht vom Wiederherstellen
+    haStay_.setCurrentState(false);
+    haStay_.onCommand([](bool on, HaSwitch*) { self_->publish("awake", on ? "1" : "", true); });
 #endif
-    // OTA-Fenster: erst nur Netzwerk + OTA, damit man auch bei hängendem eigenem Code flashen kann
-    while (SY_OTA && millis() - t0_ < SY_OTA_WINDOW_S * 1000UL) {
+#endif
+    // OTA-Fenster: erst nur Netzwerk + OTA, damit man auch bei hängendem eigenem Code flashen kann.
+    // sleep: nur beim Start (Einschalten, Reset, Flashen), nicht bei jedem Aufwachen
+    while (SY_OTA && otaWindow() && millis() - t0_ < SY_OTA_WINDOW_S * 1000UL) {
       mark("sy:ota-fenster");
       service();
       sy::ioLoopAll();  // Laufzeitgrenze und Verriegelung gelten schon im OTA-Fenster
@@ -263,6 +331,9 @@ public:
     haActive_ = true;  // ab dem ersten node.loop(): Namen usw. aus setup() sind dann gesetzt
 #endif
     ready_ = true;  // eigene Callbacks (onMessage, onConnected) erst ab jetzt
+#if SY_SLEEP
+    awakeT0_ = millis();  // Wachzeit-Grenze ab hier (nach einem OTA-Fenster)
+#endif
     mark("setup");
   }
 
@@ -274,11 +345,30 @@ public:
       if (d > loopMax_) loopMax_ = d;
     }
     service();
+#if SY_SLEEP
+    sleepCheck();  // kehrt nicht zurück, wenn das Gerät jetzt schläft
+#endif
     mark("sy:io");
     sy::ioLoopAll();  // Eingänge lesen (Prozessabbild für diesen Zyklus), Zeiten der Ausgänge
     mark("loop");
     lastLoop_ = millis();
   }
+
+#if SY_SLEEP
+  /** Fertig für dieses Aufwachen: schlafen, sobald alles gesendet und abgeglichen ist (Werte, Logs,
+   *  Befehle aus HA). s = Schlafdauer in Sekunden (0 = SY_SLEEP_S). Jedes Mal neu aufrufen. Ohne
+   *  Aufruf schläft das Gerät nach SY_SLEEP_AWAKE_S trotzdem. „Wach bleiben“ (OTA, HA) hat Vorrang. */
+  void sleepWhenDone(uint32_t s = 0) {
+    sleepWanted_ = true;
+    sleepFor_ = s ? s : SY_SLEEP_S;
+  }
+  /** Warum das Gerät läuft: SyWake::Start (Einschalten/Reset/Flashen), ::Timer, ::Pin. */
+  sy::Wake wakeReason() const { return wake_; }
+  /** Aufwachen seit dem letzten Start. */
+  uint32_t wakeCount() const { return wakes_; }
+  /** „Wach bleiben“ ist gesetzt (OTA vom Server oder Schalter in HA) – das Gerät schläft nicht. */
+  bool stayAwake() const { return stay_; }
+#endif
 
   /** Meldung (printf-Format) an Serial und – mit Baustein logs – an die App. */
   void log(SyLevel lvl, const char* fmt, ...) __attribute__((format(printf, 3, 4))) {
@@ -412,6 +502,153 @@ private:
   const char* subs_[SY_MAX_SUBS];
   uint8_t nSubs_ = 0;
   bool connPending_ = false;
+  sy::Reset reset_ = sy::Reset::PowerOn;
+
+  /** OTA-Fenster nach dem Start? (sleep: nicht beim Aufwachen) */
+  bool otaWindow() const {
+#if SY_SLEEP
+    return wake_ == sy::Wake::Start;
+#else
+    return true;
+#endif
+  }
+
+  // ---------- Baustein sleep ----------
+#if SY_SLEEP
+  sy::Wake wake_ = sy::Wake::Start;
+  uint32_t wakes_ = 0, sleepFor_ = SY_SLEEP_S, awakeT0_ = 0, stayAt_ = 0;
+  sy::SleepRtc srtc_{};
+  bool sleepWanted_ = false, stay_ = false, netSeen_ = false;
+#if SY_MQTT
+  bool synced_ = false, syncPending_ = false, stayAck_ = false;
+  uint32_t syncNonce_ = 0, syncUntil_ = 0;
+  char awakeTopic_[72] = "", syncTopic_[72] = "";
+#else
+  const bool synced_ = true;
+#endif
+#if SY_HA
+  HaSwitch haStay_{"sy_stay_awake"};
+#endif
+  static inline Sketchyard* self_ = nullptr;
+
+  void sleepBegin() {
+    wake_ = sy::wakeCause(reset_);
+    sy::sleepRead(srtc_);
+    if (srtc_.magic != sy::SLEEP_MAGIC || wake_ == sy::Wake::Start) srtc_ = {sy::SLEEP_MAGIC, 0, 0, 0};
+    else srtc_.wakes++;
+    wakes_ = srtc_.wakes;
+    sy::sleepWrite(srtc_);
+    sy::sleepHoldRelease();  // Ausgänge waren im Schlaf festgehalten; ioBeginAll hat den Pegel gesetzt
+  }
+
+#if SY_MQTT
+  /** Marke an sich selbst: kommt sie zurück, sind alle retained Nachrichten dieser Verbindung da. */
+  void syncSend() {
+    syncNonce_ = (millis() ^ (wakes_ << 12) ^ sy::fwTag()) | 1;
+    char b[12];
+    snprintf(b, sizeof(b), "%lu", (unsigned long)syncNonce_);
+    syncPending_ = true;
+    synced_ = false;
+    syncUntil_ = millis() + 2500;
+    mqtt_.publish(syncTopic_, b);
+  }
+  void syncDone() {
+    syncPending_ = false;
+    synced_ = true;
+    netSeen_ = true;
+#if SY_HA
+    sy::Ha::get().synced();
+    haStay_.setState(stay_);  // erst nach dem Abgleich (sonst gälte es als lokale Änderung vor dem Befehl)
+#endif
+  }
+  void stayFrom(bool on) {
+    if (on == stay_) return;
+    stay_ = on;
+    stayAt_ = millis();
+    if (on)
+      log(SyLevel::Info, "Stay awake (at most %d min)", SY_SLEEP_STAY_MAX_S / 60);
+    else
+      log(SyLevel::Info, "Stay awake ended");
+#if SY_HA
+    if (synced_) haStay_.setState(on);
+#endif
+  }
+#endif
+
+  void sleepCheck() {
+#if SY_MQTT
+    if (syncPending_ && (int32_t)(millis() - syncUntil_) >= 0) syncDone();  // Marke kam nicht
+    if (stayAck_ && mqtt_.connected()) {
+      stayAck_ = false;
+      mqtt_.publish(syncTopic_, "awake");  // „Wach bleiben“ ist angekommen – die App wartet darauf vor dem OTA
+    }
+#endif
+    sy::SleepIn in;
+    in.awakeMs = millis() - awakeT0_;
+    // Start ohne Netz: länger wach (Hotspot/Improv); sonst die kurze Grenze je Aufwachen
+    in.capMs = (wake_ == sy::Wake::Start && !netSeen_ ? SY_SLEEP_START_S : SY_SLEEP_AWAKE_S) * 1000UL;
+    in.userDone = sleepWanted_;
+#if SY_MQTT
+    in.netUp = mqtt_.connected();
+    in.synced = synced_;
+#if SY_HA
+    in.sendBusy = sy::Ha::get().busy();
+#endif
+#if SY_LOGS
+    in.sendBusy = in.sendBusy || logCount_;
+#endif
+#else
+    in.netUp = true;
+    in.synced = true;
+#endif
+    in.stay = stay_;
+    in.stayMs = millis() - stayAt_;
+    in.stayCapMs = SY_SLEEP_STAY_MAX_S * 1000UL;
+    switch (sy::sleepDecide(in)) {
+      case sy::SleepGo::StayExpired:
+        log(SyLevel::Warn, "Stay awake: limit of %d min reached - flag cleared", SY_SLEEP_STAY_MAX_S / 60);
+        publish("awake", "", true);
+#if SY_MQTT
+        stayFrom(false);
+#endif
+        awakeT0_ = millis();  // normale Regel ab jetzt (Wachzeit-Grenze neu)
+        break;
+      case sy::SleepGo::Forced:
+        log(SyLevel::Warn, "Sleep: awake for %lu s - sleeping although not everything is done%s", (unsigned long)(in.capMs / 1000), in.netUp ? "" : " (no broker)");
+        goSleep();
+        break;
+      case sy::SleepGo::Yes: goSleep(); break;
+      default: break;
+    }
+  }
+
+  [[noreturn]] void goSleep() {
+    uint32_t s = sleepWanted_ ? sleepFor_ : SY_SLEEP_S;
+    log(SyLevel::Debug, "Sleep %lu s", (unsigned long)s);
+    mark("sy:sleep");
+#if SY_HA
+    if (sy::Ha::get().configsSent()) srtc_.discTag = sy::fwTag();  // beim Aufwachen keine Discovery
+#endif
+    sy::sleepWrite(srtc_);
+    // geänderte Persist-Variablen in den Flash (RAM ist nach dem Schlaf weg); Zählerstände liegen im
+    // RTC-Speicher und überstehen den Schlaf – nicht bei jedem Aufwachen in den Flash (Verschleiß)
+    sy::persistSaveAll();
+    if (netSeen_ && !safe_) {
+      // Abgleich mit dem Broker geklappt → kein Fehlstart, Firmware gut (ESP32: sonst spränge der
+      // Bootloader nach einem Update beim Aufwachen auf die alte zurück – 60 s „stabil“ erreicht hier keiner)
+      sy::BootState p;
+      sy::persistRead(p);
+      p.boots = 0;
+      sy::persistWrite(p);
+      sy::markAppValid();
+    }
+#if SY_MQTT
+    flushLogs();
+    mqtt_.disconnect();
+#endif
+    sy::deepSleep(s, SY_SLEEP_WAKE_PIN, SY_SLEEP_WAKE_LEVEL);
+  }
+#endif
 
   void restartAs(uint32_t flag) {
     sy::ioSaveAll();
@@ -428,7 +665,9 @@ private:
     sy::BootState p;
     sy::persistRead(p);
     sy::Reset r = sy::resetReason();
+    reset_ = r;
     strncpy(resetText_, sy::resetText(r), sizeof(resetText_) - 1);
+    if (r == sy::Reset::DeepSleep) p.mark = 0;  // Aufwachen: die letzte Stelle war das Schlafengehen
     if ((p.magic & 0xFFFF0000u) != sy::MAGIC || r == sy::Reset::PowerOn) p = {sy::MAGIC, 0, 0, sy::fwTag()};
     // Merker einer anderen Firmware (neu geflasht per USB oder OTA): Safe-Mode-Befehl und
     // Fehlstarts gelten nicht für die neue Firmware
@@ -763,7 +1002,12 @@ private:
       mqttTry_ = millis();
       mark("sy:mqtt-verbinden");
       sy::wdtFeed();
+#if SY_SLEEP
+      // kein Last Will: jeder Schlaf trennte sonst „offline“ – tote Geräte zeigt expire_after der Sensoren
+      const char* will = nullptr;
+#else
       const char* will = avail_;
+#endif
       char cid[48];
       snprintf(cid, sizeof(cid), "sy-%s", SKETCHYARD_ID);
 #ifdef SY_MQTT_USER
@@ -789,8 +1033,14 @@ private:
       }
       mqttWait_ = 2000;
       mqttWarned_ = false;
-      mqtt_.publish(will, "online", true);
+      mqtt_.publish(avail_, "online", true);
       mqtt_.subscribe(cmdTopic_);
+#if SY_SLEEP
+      mqtt_.subscribe(awakeTopic_);
+      mqtt_.subscribe(syncTopic_);
+      synced_ = false;
+      syncPending_ = false;
+#endif
 #if SY_TIME
       mqtt_.subscribe("sketchyard/time");  // Ersatz für NTP: die App sendet die Zeit jede Minute
 #endif
@@ -800,6 +1050,9 @@ private:
 #endif
       connPending_ = true;
       lastState_ = 0;
+#if SY_SLEEP && !SY_HA
+      syncSend();  // ohne HA: Abos stehen, Marke gleich senden
+#endif
     }
     mqtt_.loop();
 #if SY_HA
@@ -808,6 +1061,9 @@ private:
         mark("sy:ha-discovery");
         sy::Ha::get().connected();
         haUp_ = true;
+#if SY_SLEEP
+        syncSend();  // nach den HA-Abos: kommt die Marke zurück, sind die retained Befehle da
+#endif
       }
       sy::Ha::get().loop();
     }
@@ -842,6 +1098,10 @@ private:
     n += snprintf(js + n, sizeof(js) - n, ",\"wifi_stored\":%s,\"wifi_from_store\":%s", net_.hasStored() ? "true" : "false", net_.fromStore() ? "true" : "false");
 #endif
 #endif
+#if SY_SLEEP
+    n += snprintf(js + n, sizeof(js) - n, ",\"wake\":\"%s\",\"wakes\":%lu,\"sleep_s\":%lu,\"stay_awake\":%s", sy::wakeText(wake_), (unsigned long)wakes_,
+                  (unsigned long)(sleepWanted_ ? sleepFor_ : SY_SLEEP_S), stay_ ? "true" : "false");
+#endif
     float tc;
     if (sy::chipTemp(tc)) n += snprintf(js + n, sizeof(js) - n, ",\"temp\":%.1f", tc);
     snprintf(js + n, sizeof(js) - n, "}");
@@ -850,6 +1110,18 @@ private:
 
   static void onMsgStatic(const char* topic, const char* payload, void* ctx) { static_cast<Sketchyard*>(ctx)->onMsg(topic, payload); }
   void onMsg(const char* topic, const char* payload) {
+#if SY_SLEEP
+    if (!strcmp(topic, syncTopic_)) {
+      if (syncPending_ && strtoul(payload, nullptr, 10) == syncNonce_) syncDone();
+      return;
+    }
+    if (!strcmp(topic, awakeTopic_)) {
+      bool on = !strcmp(payload, "1");
+      stayFrom(on);
+      if (on) stayAck_ = true;  // Bestätigung für die App (OTA wartet darauf), gesendet in sleepCheck()
+      return;
+    }
+#endif
 #if SY_HA
     if (haActive_ && sy::Ha::get().message(topic, payload)) return;
 #endif
@@ -895,7 +1167,15 @@ private:
       publishState();
 #if SY_HA
     } else if (!strcmp(payload, "discovery")) {
-      if (haUp_) sy::Ha::get().connected();  // HA-Discovery und Zustände neu senden (z. B. Gateway neu)
+      if (haUp_) {
+#if SY_SLEEP
+        sy::Ha::get().setSkipDiscovery(false);  // ausdrücklich verlangt → auch beim Aufwachen senden
+#endif
+        sy::Ha::get().connected();  // HA-Discovery und Zustände neu senden (z. B. Gateway neu)
+#if SY_SLEEP
+        syncSend();
+#endif
+      }
 #endif
 #if SY_WIFI_STORE
     } else if (!strcmp(payload, "wifi_forget")) {
