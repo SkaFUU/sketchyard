@@ -64,14 +64,22 @@ inline Wake wakeCause(Reset r) {
 #endif
 }
 
-/** Nach dem Aufwachen: festgehaltene Ausgänge freigeben (ioBeginAll hat den Pegel schon gesetzt). */
-inline void sleepHoldRelease() {
+/** Nach dem Aufwachen: festgehaltene Ausgänge (und beim C3/C6 den Weck-Pin) freigeben
+ *  (ioBeginAll hat den Pegel schon gesetzt). */
+inline void sleepHoldRelease(int wakePin = -1) {
 #if defined(ESP32)
   for (IoItem* i = IoItem::first(); i; i = i->next())
     if (i->isOutput()) gpio_hold_dis((gpio_num_t)i->pin());
+#if !SOC_PM_SUPPORT_EXT0_WAKEUP && SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+  if (wakePin >= 0) gpio_hold_dis((gpio_num_t)wakePin);
+#else
+  (void)wakePin;
+#endif
 #if !SOC_GPIO_SUPPORT_HOLD_SINGLE_IO_IN_DSLP
   gpio_deep_sleep_hold_dis();
 #endif
+#else
+  (void)wakePin;
 #endif
 }
 
@@ -100,6 +108,11 @@ inline void sleepHoldRelease() {
     }
 #endif
 #elif SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+    // C3/C6: Pull gegen den Weck-Pegel setzen und im Schlaf festhalten – ein offener Pin würde
+    // zufällig wecken (externer Widerstand ist trotzdem besser); nach dem Aufwachen: sleepHoldRelease
+    gpio_set_direction((gpio_num_t)pin, GPIO_MODE_INPUT);
+    gpio_set_pull_mode((gpio_num_t)pin, level ? GPIO_PULLDOWN_ONLY : GPIO_PULLUP_ONLY);
+    gpio_hold_en((gpio_num_t)pin);
     esp_deep_sleep_enable_gpio_wakeup(1ULL << pin, level ? ESP_GPIO_WAKEUP_GPIO_HIGH : ESP_GPIO_WAKEUP_GPIO_LOW);
 #endif
   }

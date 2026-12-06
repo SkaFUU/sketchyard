@@ -538,7 +538,7 @@ private:
     else srtc_.wakes++;
     wakes_ = srtc_.wakes;
     sy::sleepWrite(srtc_);
-    sy::sleepHoldRelease();  // Ausgänge waren im Schlaf festgehalten; ioBeginAll hat den Pegel gesetzt
+    sy::sleepHoldRelease(SY_SLEEP_WAKE_PIN);  // Ausgänge (C3/C6: Weck-Pin) waren im Schlaf festgehalten; ioBeginAll hat den Pegel gesetzt
   }
 
 #if SY_MQTT
