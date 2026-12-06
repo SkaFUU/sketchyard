@@ -1,0 +1,264 @@
+de 0: „io“ muss eine Liste sein (Pin-Tabelle)
+de 1: „io“ muss eine Liste sein (Pin-Tabelle)
+de 2: io Zeile 1: Eintrag fehlt
+de 3: io Zeile 1 (x): Name: Großbuchstaben, Ziffern und _, beginnt mit Buchstaben (wie in der Symboltabelle), max. 32 Zeichen
+de 4: io Zeile 1 (HIGH): „HIGH“ gibt es in Arduino schon – anderen Namen wählen
+de 5: io Zeile 1 (PUMPE): „PUMPE“ ist schon ein Parameter (defines) des Geräts
+de 6: io Zeile 2 (A): Name doppelt
+de 7: io Zeile 1 (A): „pin“ muss die GPIO-Nummer sein
+de 8: io Zeile 1 (A): „pin“ muss die GPIO-Nummer sein
+de 9: io Zeile 1 (A): „type“ ist eins von input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306
+de 10: io Zeile 1 (A): „pull“ ist eins von up, down, none
+de 11: io Zeile 1 (A): „active“ ist eins von low, high
+de 12: io Zeile 1 (A): „start“ ist eins von off, on, restore
+de 13: io Zeile 1 (A): „ha_as“ ist eins von number, light
+de 14: io Zeile 1 (A): „debounce_ms“ 0–1000
+de 15: io Zeile 1 (A): „debounce_ms“ 0–1000
+de 16: io Zeile 1 (A): „debounce_ms“ 0–1000
+de 17: io Zeile 1 (A): „long_ms“ 100–10000
+de 18: io Zeile 1 (A): „long_ms“ 100–10000
+de 19: io Zeile 1 (A): „long_ms“ 100–10000
+de 20: io Zeile 1 (A): „multi_ms“ 50–2000
+de 21: io Zeile 1 (A): „multi_ms“ 50–2000
+de 22: io Zeile 1 (A): „multi_ms“ 50–2000
+de 23: io Zeile 1 (A): „pause_ms“ 0–60000
+de 24: io Zeile 1 (A): „pause_ms“ 0–60000
+de 25: io Zeile 1 (A): „pause_ms“ 0–60000
+de 26: io Zeile 1 (A): „max_on_s“ 0–86400
+de 27: io Zeile 1 (A): „max_on_s“ 0–86400
+de 28: io Zeile 1 (A): „max_on_s“ 0–86400
+de 29: io Zeile 1 (A): „freq“ 1–100000
+de 30: io Zeile 1 (A): „freq“ 1–100000
+de 31: io Zeile 1 (A): „freq“ 1–100000
+de 32: io Zeile 1 (A): „filter“ 0–0.99
+de 33: io Zeile 1 (A): „filter“ 0–0.99
+de 34: io Zeile 1 (A): „filter“ 0–0.99
+de 35: io Zeile 1 (A): „interval_ms“ 10–3600000
+de 36: io Zeile 1 (A): „interval_ms“ 10–3600000
+de 37: io Zeile 1 (A): „interval_ms“ 10–3600000
+de 38: io Zeile 1 (A): „precision“ 0–6
+de 39: io Zeile 1 (A): „precision“ 0–6
+de 40: io Zeile 1 (A): „precision“ 0–6
+de 41: io Zeile 1 (A): „per_unit“ 0.0001–1000000000
+de 42: io Zeile 1 (A): „per_unit“ 0.0001–1000000000
+de 43: io Zeile 1 (A): „per_unit“ 0.0001–1000000000
+de 44: io Zeile 1 (A): „lockout_ms“ 0–10000
+de 45: io Zeile 1 (A): „lockout_ms“ 0–10000
+de 46: io Zeile 1 (A): „lockout_ms“ 0–10000
+de 47: io Zeile 1 (A): „save_min“ 0–1440
+de 48: io Zeile 1 (A): „save_min“ 0–1440
+de 49: io Zeile 1 (A): „save_min“ 0–1440
+de 50: io Zeile 1 (A): „offset“ -20–20
+de 51: io Zeile 1 (A): „offset“ -20–20
+de 52: io Zeile 1 (A): „offset“ -20–20
+de 53: io Zeile 1 (A): „index“ 0–15
+de 54: io Zeile 1 (A): „index“ 0–15
+de 55: io Zeile 1 (A): „index“ 0–15
+de 56: io Zeile 1 (A): „settle_ms“ 0–10000
+de 57: io Zeile 1 (A): „settle_ms“ 0–10000
+de 58: io Zeile 1 (A): „settle_ms“ 0–10000
+de 59: io Zeile 1 (A): „factor“ 0.1–100
+de 60: io Zeile 1 (A): „factor“ 0.1–100
+de 61: io Zeile 1 (A): „factor“ 0.1–100
+de 62: io Zeile 1 (A): „baud“ 1200–921600
+de 63: io Zeile 1 (A): „baud“ 1200–921600
+de 64: io Zeile 1 (A): „baud“ 1200–921600
+de 65: io Zeile 1 (A): „rotation“ 0–3
+de 66: io Zeile 1 (A): „rotation“ 0–3
+de 67: io Zeile 1 (A): „rotation“ 0–3
+de 68: io Zeile 1 (A): „text_size“ 1–4
+de 69: io Zeile 1 (A): „text_size“ 1–4
+de 70: io Zeile 1 (A): „text_size“ 1–4
+de 71: io Zeile 1 (A): „width“ 8–320
+de 72: io Zeile 1 (A): „width“ 8–320
+de 73: io Zeile 1 (A): „width“ 8–320
+de 74: io Zeile 1 (A): „height“ 8–320
+de 75: io Zeile 1 (A): „height“ 8–320
+de 76: io Zeile 1 (A): „height“ 8–320
+de 77: io Zeile 1 (A): „index“ ist eine ganze Zahl
+de 78: io Zeile 1 (A): „rom“ = 16 Hex-Zeichen (z. B. 28FF641E8316034A)
+de 79: io Zeile 1 (A): I2C braucht „pin2“ (SCL)
+de 80: io Zeile 1 (A): SDA und SCL am selben Pin
+de 81: io Zeile 1 (A): „address“ ist 0x76 oder 0x77
+de 82: io Zeile 1 (A): „address“ ist 0x3c oder 0x3d
+de 83: io Zeile 1 (A): „keep“ ist true oder false
+de 84: io Zeile 1 (A): „scale“ = [roh_min, roh_max, wert_min, wert_max]
+de 85: io Zeile 1 (A): „ha“ ist true oder false
+de 86: io Zeile 1 (A): „override“ ist true oder false
+de 87: io Zeile 1 (A): „invert“ ist true oder false
+de 88: io Zeile 1 (A): „rotation“ 0–3
+de 89: io Zeile 1 (A): „text_size“ 1–4
+de 90: io Zeile 1 (A): „width“ ist eine ganze Zahl
+de 91: io Zeile 1 (A): „height“ ist eine ganze Zahl
+de 92: io Zeile 1 (A): „baud“ 1200–921600
+de 93: io Zeile 1 (A): „settle_ms“ ist eine ganze Zahl
+de 94: io Zeile 1 (A): „panel“ ist eins von mini160x80_plugin, mini160x80, greentab, redtab, blacktab, greentab128
+de 95: io Zeile 1 (A): „pin2“ muss die GPIO-Nummer sein
+de 96: io Zeile 1 (A): „pin2“ muss die GPIO-Nummer sein
+de 97: io Zeile 1 (A): „pins“ = weitere Pins, z. B. {dc: 40, rst: 39}
+de 98: io Zeile 1 (A): „pins.foo“ gibt es bei dieser Art nicht
+de 99: io Zeile 1 (A): „pins.dc“ gibt es bei dieser Art nicht
+de 100: io Zeile 1 (A): „pins.dc“ muss die GPIO-Nummer sein
+de 101: io Zeile 1 (A): „power“ = Name einer anderen Zeile
+de 102: io Zeile 1 (A): „label“ Text ohne " und \, max. 64 Zeichen
+de 103: io Zeile 1 (A): „unit“ Text ohne " und \, max. 64 Zeichen
+de 104: io Zeile 1 (A): „device_class“ Text ohne " und \, max. 64 Zeichen
+de 105: io Zeile 1 (A): „icon“ Text ohne " und \, max. 64 Zeichen
+de 106: io A: HA-Schlüssel „a_t“ gibt es schon (A_T) – anderen Namen wählen
+de 107: io A: „power“ nur bei gnss, st7735, ssd1306
+de 108: io A: „power“ muss eine Zeile der Art power nennen – „P“ ist keine
+de 109: io A: „power“ muss eine Zeile der Art power nennen – „B“ ist keine
+de 110: io A: „button“ muss eine Zeile der Art button nennen – „P“ ist keine
+de 111: io A: Verriegelung mit „Y“ – den gibt es nicht
+de 112: io A: Verriegelung mit sich selbst
+de 113: io A: Verriegelung nur zwischen Ausgängen/Relais
+de 114: io X: Y ist schon mit Z verriegelt
+de 115: io Y: mit X und Z verriegelt – nur Paare
+de 116: io X/Y: verriegelt, aber beide „Start an“
+de 117: ok
+de 118: io Zeile 1 (IN_FULL): „label“ Text ohne " und \, max. 64 Zeichen
+de name A: ok
+de name RELAIS_PUMPE: ok
+de name relais: Name: Großbuchstaben, Ziffern und _, beginnt mit Buchstaben (wie in der Symboltabelle), max. 32 Zeichen
+de name 1A: Name: Großbuchstaben, Ziffern und _, beginnt mit Buchstaben (wie in der Symboltabelle), max. 32 Zeichen
+de name A0: „A0“ gibt es in Arduino schon – anderen Namen wählen
+de name D5: „D5“ gibt es in Arduino schon – anderen Namen wählen
+de name B101: „B101“ gibt es in Arduino schon – anderen Namen wählen
+de name T1: „T1“ gibt es in Arduino schon – anderen Namen wählen
+de name SY_X: „SY_X“ gibt es in Arduino schon – anderen Namen wählen
+de name GPIO_NUM_4: „GPIO_NUM_4“ gibt es in Arduino schon – anderen Namen wählen
+de name NULL: „NULL“ gibt es in Arduino schon – anderen Namen wählen
+de name XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX: Name: Großbuchstaben, Ziffern und _, beginnt mit Buchstaben (wie in der Symboltabelle), max. 32 Zeichen
+de name XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX: ok
+en 0: “io” must be a list (pin table)
+en 1: “io” must be a list (pin table)
+en 2: io row 1: entry missing
+en 3: io row 1 (x): Name: capital letters, digits and _, starts with a letter (like in the symbol table), max. 32 characters
+en 4: io row 1 (HIGH): “HIGH” already exists in Arduino – choose another name
+en 5: io row 1 (PUMPE): “PUMPE” is already a parameter (defines) of the device
+en 6: io row 2 (A): name twice
+en 7: io row 1 (A): “pin” must be the GPIO number
+en 8: io row 1 (A): “pin” must be the GPIO number
+en 9: io row 1 (A): “type” is one of input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306
+en 10: io row 1 (A): “pull” is one of up, down, none
+en 11: io row 1 (A): “active” is one of low, high
+en 12: io row 1 (A): “start” is one of off, on, restore
+en 13: io row 1 (A): “ha_as” is one of number, light
+en 14: io row 1 (A): “debounce_ms” 0–1000
+en 15: io row 1 (A): “debounce_ms” 0–1000
+en 16: io row 1 (A): “debounce_ms” 0–1000
+en 17: io row 1 (A): “long_ms” 100–10000
+en 18: io row 1 (A): “long_ms” 100–10000
+en 19: io row 1 (A): “long_ms” 100–10000
+en 20: io row 1 (A): “multi_ms” 50–2000
+en 21: io row 1 (A): “multi_ms” 50–2000
+en 22: io row 1 (A): “multi_ms” 50–2000
+en 23: io row 1 (A): “pause_ms” 0–60000
+en 24: io row 1 (A): “pause_ms” 0–60000
+en 25: io row 1 (A): “pause_ms” 0–60000
+en 26: io row 1 (A): “max_on_s” 0–86400
+en 27: io row 1 (A): “max_on_s” 0–86400
+en 28: io row 1 (A): “max_on_s” 0–86400
+en 29: io row 1 (A): “freq” 1–100000
+en 30: io row 1 (A): “freq” 1–100000
+en 31: io row 1 (A): “freq” 1–100000
+en 32: io row 1 (A): “filter” 0–0.99
+en 33: io row 1 (A): “filter” 0–0.99
+en 34: io row 1 (A): “filter” 0–0.99
+en 35: io row 1 (A): “interval_ms” 10–3600000
+en 36: io row 1 (A): “interval_ms” 10–3600000
+en 37: io row 1 (A): “interval_ms” 10–3600000
+en 38: io row 1 (A): “precision” 0–6
+en 39: io row 1 (A): “precision” 0–6
+en 40: io row 1 (A): “precision” 0–6
+en 41: io row 1 (A): “per_unit” 0.0001–1000000000
+en 42: io row 1 (A): “per_unit” 0.0001–1000000000
+en 43: io row 1 (A): “per_unit” 0.0001–1000000000
+en 44: io row 1 (A): “lockout_ms” 0–10000
+en 45: io row 1 (A): “lockout_ms” 0–10000
+en 46: io row 1 (A): “lockout_ms” 0–10000
+en 47: io row 1 (A): “save_min” 0–1440
+en 48: io row 1 (A): “save_min” 0–1440
+en 49: io row 1 (A): “save_min” 0–1440
+en 50: io row 1 (A): “offset” -20–20
+en 51: io row 1 (A): “offset” -20–20
+en 52: io row 1 (A): “offset” -20–20
+en 53: io row 1 (A): “index” 0–15
+en 54: io row 1 (A): “index” 0–15
+en 55: io row 1 (A): “index” 0–15
+en 56: io row 1 (A): “settle_ms” 0–10000
+en 57: io row 1 (A): “settle_ms” 0–10000
+en 58: io row 1 (A): “settle_ms” 0–10000
+en 59: io row 1 (A): “factor” 0.1–100
+en 60: io row 1 (A): “factor” 0.1–100
+en 61: io row 1 (A): “factor” 0.1–100
+en 62: io row 1 (A): “baud” 1200–921600
+en 63: io row 1 (A): “baud” 1200–921600
+en 64: io row 1 (A): “baud” 1200–921600
+en 65: io row 1 (A): “rotation” 0–3
+en 66: io row 1 (A): “rotation” 0–3
+en 67: io row 1 (A): “rotation” 0–3
+en 68: io row 1 (A): “text_size” 1–4
+en 69: io row 1 (A): “text_size” 1–4
+en 70: io row 1 (A): “text_size” 1–4
+en 71: io row 1 (A): “width” 8–320
+en 72: io row 1 (A): “width” 8–320
+en 73: io row 1 (A): “width” 8–320
+en 74: io row 1 (A): “height” 8–320
+en 75: io row 1 (A): “height” 8–320
+en 76: io row 1 (A): “height” 8–320
+en 77: io row 1 (A): “index” is a whole number
+en 78: io row 1 (A): “rom” = 16 hex characters (e.g. 28FF641E8316034A)
+en 79: io row 1 (A): I2C needs “pin2” (SCL)
+en 80: io row 1 (A): SDA and SCL on the same pin
+en 81: io row 1 (A): “address” is 0x76 or 0x77
+en 82: io row 1 (A): “address” is 0x3c or 0x3d
+en 83: io row 1 (A): “keep” is true or false
+en 84: io row 1 (A): “scale” = [raw_min, raw_max, value_min, value_max]
+en 85: io row 1 (A): “ha” is true or false
+en 86: io row 1 (A): “override” is true or false
+en 87: io row 1 (A): “invert” is true or false
+en 88: io row 1 (A): “rotation” 0–3
+en 89: io row 1 (A): “text_size” 1–4
+en 90: io row 1 (A): “width” is a whole number
+en 91: io row 1 (A): “height” is a whole number
+en 92: io row 1 (A): “baud” 1200–921600
+en 93: io row 1 (A): “settle_ms” is a whole number
+en 94: io row 1 (A): “panel” is one of mini160x80_plugin, mini160x80, greentab, redtab, blacktab, greentab128
+en 95: io row 1 (A): “pin2” must be the GPIO number
+en 96: io row 1 (A): “pin2” must be the GPIO number
+en 97: io row 1 (A): “pins” = additional pins, e.g. {dc: 40, rst: 39}
+en 98: io row 1 (A): “pins.foo” does not exist for this type
+en 99: io row 1 (A): “pins.dc” does not exist for this type
+en 100: io row 1 (A): “pins.dc” must be the GPIO number
+en 101: io row 1 (A): “power” = name of another row
+en 102: io row 1 (A): “label” text without " and \, max. 64 characters
+en 103: io row 1 (A): “unit” text without " and \, max. 64 characters
+en 104: io row 1 (A): “device_class” text without " and \, max. 64 characters
+en 105: io row 1 (A): “icon” text without " and \, max. 64 characters
+en 106: io A: HA key “a_t” already exists (A_T) – choose another name
+en 107: io A: “power” only for gnss, st7735, ssd1306
+en 108: io A: “power” must name a row of type power – “P” is none
+en 109: io A: “power” must name a row of type power – “B” is none
+en 110: io A: “button” must name a row of type button – “P” is none
+en 111: io A: interlock with “Y” – it does not exist
+en 112: io A: interlock with itself
+en 113: io A: interlock only between outputs/relays
+en 114: io X: Y is already interlocked with Z
+en 115: io Y: interlocked with X and Z – pairs only
+en 116: io X/Y: interlocked, but both “start on”
+en 117: ok
+en 118: io row 1 (IN_FULL): “label” text without " and \, max. 64 characters
+en name A: ok
+en name RELAIS_PUMPE: ok
+en name relais: Name: capital letters, digits and _, starts with a letter (like in the symbol table), max. 32 characters
+en name 1A: Name: capital letters, digits and _, starts with a letter (like in the symbol table), max. 32 characters
+en name A0: “A0” already exists in Arduino – choose another name
+en name D5: “D5” already exists in Arduino – choose another name
+en name B101: “B101” already exists in Arduino – choose another name
+en name T1: “T1” already exists in Arduino – choose another name
+en name SY_X: “SY_X” already exists in Arduino – choose another name
+en name GPIO_NUM_4: “GPIO_NUM_4” already exists in Arduino – choose another name
+en name NULL: “NULL” already exists in Arduino – choose another name
+en name XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX: Name: capital letters, digits and _, starts with a letter (like in the symbol table), max. 32 characters
+en name XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX: ok
