@@ -65,7 +65,10 @@ app.put<{ Params: { p: string }; Querystring: { path: string }; Body: { content:
   written.push({ project: req.params.p, path: req.query.path, content: req.body.content });
   return { ok: true };
 });
+let buildPosts = 0;
 app.post<{ Params: { id: string } }>('/api/devices/:id/build', async (req) => {
+  buildPosts++;
+  await new Promise((r) => setTimeout(r, 30)); // Anlegen dauert – zweiter Aufruf kommt dazwischen
   const gate = new Promise<void>((r) => (releaseBuild = r));
   const job = jobs.start('build', `build ${req.params.id}`, { device: req.params.id }, async () => {
     await gate;
@@ -214,6 +217,18 @@ test('Bauen: nur ein Build gleichzeitig, fehlende Bibliothek → Hinweis', async
   assert.equal(j.diagnostics[0].file, 'sketch/kueche.ino');
   assert.ok(j.hint);
   assert.equal(r.text.includes(data), false);
+});
+
+test('Bauen: zwei gleichzeitige Aufrufe → nur einer startet', async () => {
+  releaseBuild = undefined;
+  const before = buildPosts;
+  const both = Promise.all([call(token, 'build', { device: 'kueche' }), call(token, 'build', { device: 'kueche' })]);
+  for (let i = 0; i < 50 && !releaseBuild; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(releaseBuild, 'Build gestartet');
+  releaseBuild!();
+  const res = await both;
+  assert.equal(buildPosts - before, 1, 'nur ein Build-Auftrag');
+  assert.equal(res.filter((r) => r.isError).length, 1);
 });
 
 test('Flashen nur als Anfrage: geschützt nie, Freigabe in der Oberfläche, Ablauf nach 10 min', async () => {

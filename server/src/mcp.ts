@@ -83,6 +83,8 @@ let saveTimer: NodeJS.Timeout | null = null;
 const requests: FlashRequest[] = [];
 const fails = new Map<string, { n: number; until: number }>();
 let mcpBuild: string | undefined;
+/** Platzhalter in mcpBuild, solange der Build-Auftrag gerade angelegt wird */
+const STARTING = '\0starting';
 let deps: McpDeps | undefined;
 let mainApp: FastifyInstance | undefined;
 
@@ -478,8 +480,17 @@ async function buildServer(): Promise<McpServerT> {
       ({ device }) =>
         run('build', device, async () => {
           const cur = mcpBuild ? jobs.get(mcpBuild) : undefined;
-          if (cur && (cur.state === 'queued' || cur.state === 'running')) throw new UserError(tr('A build via the AI interface is already running ({device}) - wait for it (build_status)', { device: cur.device ?? '' }));
-          const { job: id } = await api<{ job: string }>('POST', `/api/devices/${enc(device)}/build`);
+          const busy = mcpBuild === STARTING || (cur && (cur.state === 'queued' || cur.state === 'running'));
+          if (busy) throw new UserError(tr('A build via the AI interface is already running ({device}) - wait for it (build_status)', { device: cur?.device ?? '' }));
+          // Platz synchron belegen: zwei gleichzeitige Aufrufe dürfen nicht beide durch die Prüfung kommen
+          mcpBuild = STARTING;
+          let id: string;
+          try {
+            id = (await api<{ job: string }>('POST', `/api/devices/${enc(device)}/build`)).job;
+          } catch (e) {
+            mcpBuild = undefined;
+            throw e;
+          }
           mcpBuild = id;
           const job = jobs.get(id)!;
           await Promise.race([jobs.wait(job), new Promise((r) => setTimeout(r, BUILD_WAIT_MS).unref())]);
