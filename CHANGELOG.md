@@ -4,7 +4,8 @@
 
 - **USB flashing of ESP boards really verifies now:** after writing, the flash content is compared
   with the firmware file (MD5); only then does Sketchyard report “written and verified”. If they
-  differ, a clear error asks to flash again
+  differ, a clear error asks to flash again. Chips flashed without the esptool stub (e.g. in secure
+  download mode) cannot be checked this way; Sketchyard then says “written (not verified)”
 
 ## 0.11.0 – everyday features
 

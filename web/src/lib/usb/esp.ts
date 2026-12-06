@@ -87,6 +87,7 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
     const total = fileArray.reduce((s, f) => s + f.data.length, 0);
     const done = fileArray.map(() => 0);
     cb.status(t('Writing …'));
+    const verified = loader.IS_STUB;
     try {
       await loader.writeFlash({
         fileArray,
@@ -99,14 +100,16 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
           done[i] = (written / size) * fileArray[i].data.length;
           cb.progress(Math.round(done.reduce((s, x) => s + x, 0)), total);
         },
-        // esptool-js prüft nach jeder Datei die MD5 im Flash (Chip rechnet) gegen diese hier
-        calculateMD5Hash: (image) => md5Hex(image),
+        // esptool-js prüft nach jeder Datei die MD5 im Flash (Chip rechnet) gegen diese hier.
+        // Nur mit Stub: ohne Stub (ROM, z. B. Secure Download Mode) liefert esptool-js 0.7.1 die
+        // Chip-MD5 falsch umgewandelt (ASCII doppelt in Hex) – dann lieber ehrlich „nicht geprüft“.
+        calculateMD5Hash: verified ? (image) => md5Hex(image) : undefined,
       });
     } catch (e) {
       if (/MD5/.test((e as Error).message)) throw new Error(t('Verification failed: the flash does not match the firmware file. Please flash again – until then the device may not start.'));
       throw e;
     }
-    cb.log(t('Written and verified, restarting …'));
+    cb.log(verified ? t('Written and verified, restarting …') : t('Written (not verified), restarting …'));
     await restart(loader, name, port);
   } finally {
     await transport.disconnect().catch(() => undefined);
