@@ -32,6 +32,7 @@ import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js'
 import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
 import { modulesForWeb } from './modules.js';
+import { addGitModule, ownModules, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -409,6 +410,21 @@ async function applyOta(doc: { setIn(p: unknown[], v: unknown): void; deleteIn(p
 app.get('/api/profiles', async () => listProfiles());
 // Arten der Pin-Tabelle aus den Modul-Manifesten (Auswahl, Pin-Markierung, Palette)
 app.get('/api/modules', async () => modulesForWeb());
+// Eigene Module (A23): DATA/modules und Git (URL + Commit)
+app.get('/api/modules/own', async () => ownModules());
+app.post('/api/modules/own/rescan', async () => scanOwnModules());
+app.post<{ Body: { url: string; commit: string; trust?: boolean } }>('/api/modules/own/git', async (req) => {
+  if (req.body?.trust !== true) throw new UserError(tr('Confirm first: own modules run their code on your device when it is built'));
+  parseModuleGit(req.body.url, req.body.commit);
+  const job = jobs.start('library', `Module ${req.body.url}@${String(req.body.commit).slice(0, 12)}`, {}, (ctx) => addGitModule(req.body.url, req.body.commit, ctx));
+  const done = await jobs.wait(job);
+  if (done.state === 'failed') throw new UserError(done.error ?? 'Fehlgeschlagen');
+  return ownModules();
+});
+app.delete<{ Querystring: { folder: string } }>('/api/modules/own', async (req) => {
+  await removeOwnModule(String(req.query.folder ?? ''));
+  return ownModules();
+});
 
 app.post<{
   Body: {
@@ -1093,6 +1109,8 @@ if (fs.existsSync(webDist)) {
 
 for (const d of [P.projects, P.devices, P.libraries, P.firmware, P.builds, P.indexes]) await ensureDir(d);
 jobs.persistTo(path.join(DATA, 'jobs.json'));
+// Eigene Module vor dem ersten Zugriff auf Geräte einlesen (abgelehnte stoppen den Start nie)
+await scanOwnModules().catch((e: Error) => console.error(`Own modules: ${e.message}`));
 await app.listen({ port: PORT, host: HOST });
 console.log(`Sketchyard ${APP_VERSION} running on http://localhost:${PORT}  (data: ${DATA})`);
 // KI-Schnittstelle: Flashen nur nach Klick, immer mit Quelle „mcp“ (geschützte Geräte nie)

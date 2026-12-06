@@ -7,7 +7,7 @@ import { boardChip, ensureCoreDefs } from './packages.js';
 import { projectDir, type DeviceDef } from './store.js';
 import { boardPins, checkIo, ioHeader, ioLibs, rowPins, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
 import { exists, UserError } from './util.js';
-import { MODULES } from './modules.js';
+import { MODULES, onModulesChanged } from './modules.js';
 import { getProfile } from './profiles.js';
 import { tr } from './i18n.js';
 import type { Ctx } from './jobs.js';
@@ -48,9 +48,13 @@ export function missingIoLibs(def: DeviceDef, items: IoItem[] = def.io ?? []): s
 }
 
 /** Haupt-Header der Sensor-Bibliotheken (Manifeste libs[].header) – bindet der eigene Code einen ein, bleibt sie stehen. */
-export const LIB_HEADER: Record<string, string> = Object.fromEntries(
-  MODULES.flatMap((m) => (m.libs ?? []).filter((l) => l.header).map((l) => [l.lib.slice(0, l.lib.lastIndexOf('@')), l.header!])),
-);
+export const LIB_HEADER: Record<string, string> = {};
+const refreshHeaders = () => {
+  for (const k of Object.keys(LIB_HEADER)) delete LIB_HEADER[k];
+  for (const m of MODULES) for (const l of m.libs ?? []) if (l.header) LIB_HEADER[l.lib.slice(0, l.lib.lastIndexOf('@'))] = l.header;
+};
+refreshHeaders();
+onModulesChanged(refreshHeaders);
 
 /**
  * Sensor-Bibliotheken, die nach dem Ändern der Tabelle niemand mehr braucht: nur genau die von der

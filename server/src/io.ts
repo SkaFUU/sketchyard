@@ -21,17 +21,19 @@ import avr2560 from './pins/avr2560.json' with { type: 'json' };
 import { UserError } from './util.js';
 import { deviceLang, tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
-import { MODULES, moduleOf, hasFeature, parseAddr, TOKEN_RE, type ModuleDef, type EntitySpec } from './modules.js';
+import { MODULES, moduleOf, hasFeature, parseAddr, onModulesChanged, ownUnavailable, TOKEN_RE, type ModuleDef, type EntitySpec } from './modules.js';
 
 // ---------- Datenmodell ----------
 
 // Arten und ihr Wissen kommen aus den Modul-Manifesten (src/modules/*.json, docs/modul-manifest.md).
 export type IoType = string;
 const ids = (f: (m: ModuleDef) => unknown) => MODULES.filter(f).map((m) => m.id);
-export const IO_TYPES: readonly IoType[] = MODULES.map((m) => m.id);
-export const SENSOR_TYPES: IoType[] = ids((m) => m.check === 'sensor');
-export const I2C_TYPES: IoType[] = ids((m) => m.i2c);
-export const DISPLAY_TYPES: IoType[] = ids((m) => m.refs?.includes('button'));
+// Abgeleitete Listen: an Ort und Stelle befüllt (refreshTypes), damit eigene Module (A23) nach dem
+// Einlesen überall gelten, ohne dass sich die exportierten Objekte ändern.
+export const IO_TYPES: readonly IoType[] = [];
+export const SENSOR_TYPES: IoType[] = [];
+export const I2C_TYPES: IoType[] = [];
+export const DISPLAY_TYPES: IoType[] = [];
 const isSensor = (t: IoType) => SENSOR_TYPES.includes(t);
 const isI2c = (t: IoType) => I2C_TYPES.includes(t);
 /** Zeilen mit mehreren HA-Entitäten (Sensoren, Akku, GPS) */
@@ -39,21 +41,42 @@ const isMulti = (t: IoType) => !!moduleOf(t)?.ha?.entities;
 const mod = (t: IoType) => moduleOf(t)!;
 
 /** Messwerte je Sensor: t = Temperatur, h = Feuchte, p = Luftdruck */
-export const SENSOR_VALUES: Record<IoType, string[]> = Object.fromEntries(MODULES.filter((m) => m.check === 'sensor').map((m) => [m.id, (m.ha?.entities ?? []).flatMap((e) => (e.v ? [e.v] : []))]));
+export const SENSOR_VALUES: Record<IoType, string[]> = {};
 /** I2C-Adressen (erste = Standard) */
-export const I2C_ADDR: Record<IoType, number[]> = Object.fromEntries(MODULES.filter((m) => m.i2c).map((m) => [m.id, m.i2c!.addresses.map(parseAddr)]));
+export const I2C_ADDR: Record<IoType, number[]> = {};
 /** ST7735-Panels (Bibliothek: INITR_…) – Versatz, Farbreihenfolge, Invertierung je Bauform */
-export const ST7735_PANELS: readonly string[] = [...new Set(MODULES.flatMap((m) => Object.keys(m.maps?.panel ?? {})))];
+export const ST7735_PANELS: readonly string[] = [];
 /** Zusatz-Pins je Art (pins.*) */
-export const EXTRA_PINS: Record<IoType, string[]> = Object.fromEntries(
-  MODULES.map((m) => [m.id, m.pins.filter((p) => p.key.startsWith('pins.')).map((p) => p.key.slice(5))] as const).filter(([, k]) => k.length),
-);
+export const EXTRA_PINS: Record<IoType, string[]> = {};
 
 /**
  * Registry-Bibliotheken je Modul, feste Versionen (geprüft: Lizenz MIT/BSD/Apache-2.0, siehe
  * THIRD_PARTY.md). Profile installieren keine Abhängigkeiten – deshalb alle aufgeführt.
  */
-export const SENSOR_LIBS: Record<IoType, string[]> = Object.fromEntries(MODULES.filter((m) => m.libs?.length).map((m) => [m.id, m.libs!.map((l) => l.lib)]));
+export const SENSOR_LIBS: Record<IoType, string[]> = {};
+export const OUTPUT_TYPES: IoType[] = [];
+export const INPUT_TYPES: IoType[] = [];
+
+const fill = <T>(a: readonly T[], v: T[]) => (a as T[]).splice(0, a.length, ...v);
+const refill = <T>(o: Record<string, T>, e: [string, T][]) => {
+  for (const k of Object.keys(o)) delete o[k];
+  for (const [k, v] of e) o[k] = v;
+};
+function refreshTypes() {
+  fill(IO_TYPES, MODULES.map((m) => m.id));
+  fill(SENSOR_TYPES, ids((m) => m.check === 'sensor'));
+  fill(I2C_TYPES, ids((m) => m.i2c));
+  fill(DISPLAY_TYPES, ids((m) => m.refs?.includes('button')));
+  refill(SENSOR_VALUES, MODULES.filter((m) => m.check === 'sensor').map((m) => [m.id, (m.ha?.entities ?? []).flatMap((e) => (e.v ? [e.v] : []))]));
+  refill(I2C_ADDR, MODULES.filter((m) => m.i2c).map((m) => [m.id, m.i2c!.addresses.map(parseAddr)]));
+  fill(ST7735_PANELS, [...new Set(MODULES.flatMap((m) => Object.keys(m.maps?.panel ?? {})))]);
+  refill(EXTRA_PINS, MODULES.map((m) => [m.id, m.pins.filter((p) => p.key.startsWith('pins.')).map((p) => p.key.slice(5))] as [string, string[]]).filter(([, k]) => k.length));
+  refill(SENSOR_LIBS, MODULES.filter((m) => m.libs?.length).map((m) => [m.id, m.libs!.map((l) => l.lib)]));
+  fill(OUTPUT_TYPES, ids((m) => m.check === 'basic' && m.pins[0].need === 'out'));
+  fill(INPUT_TYPES, ids((m) => m.check === 'basic' && m.pins[0].need === 'in'));
+}
+refreshTypes();
+onModulesChanged(refreshTypes);
 
 /** Bibliotheken (name@version), die die Sensoren der Tabelle brauchen – ohne Doppelte. */
 export function ioLibs(items: IoItem[]): string[] {
@@ -137,8 +160,6 @@ export interface IoItem {
   [param: string]: unknown;
 }
 
-export const OUTPUT_TYPES: IoType[] = ids((m) => m.check === 'basic' && m.pins[0].need === 'out');
-export const INPUT_TYPES: IoType[] = ids((m) => m.check === 'basic' && m.pins[0].need === 'in');
 const isOut = (t: IoType) => hasFeature(t, 'switch');
 
 /** Namen, die es im Arduino-Umfeld schon als Makro/Konstante gibt (Kollision beim Kompilieren). */
@@ -168,6 +189,8 @@ export function validateIo(list: unknown, defines: string[] = []) {
     if (names.has(it.name)) throw new UserError(`${where}: ${tr('name twice')}`);
     names.add(it.name);
     if (!Number.isInteger(it.pin) || it.pin < 0 || it.pin > 99) throw new UserError(`${where}: ${tr('“pin” must be the GPIO number')}`);
+    const off = ownUnavailable.get(String(it.type));
+    if (off) throw new UserError(`${where}: ${tr('own module “{id}” is not available: {why} (Settings → Modules)', { id: String(it.type), why: off })}`);
     if (!IO_TYPES.includes(it.type)) throw new UserError(`${where}: ${tr('“{key}” is one of {list}', { key: 'type', list: IO_TYPES.join(', ') })}`);
     const oneOf = (k: keyof IoItem, vals: string[]) => {
       if (it[k] !== undefined && !vals.includes(String(it[k]))) throw new UserError(`${where}: ${tr('“{key}” is one of {list}', { key: k, list: vals.join(', ') })}`);

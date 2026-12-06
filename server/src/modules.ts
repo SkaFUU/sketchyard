@@ -97,6 +97,12 @@ export interface ModuleDef {
   params?: Record<string, ParamSpec>;
   /** Aufrufe für Palette und Code-Hinweis neuer Module: code = Endung nach io.NAME, action = Anweisung (mit ;) */
   calls?: { code: string; text: Text; action?: boolean }[];
+  /** Eigenes Modul (Manifest 1b, DATA/modules): Format, Version, Lizenz – eingebaute haben das nicht */
+  format?: number;
+  version?: string;
+  license?: string;
+  /** Vom Loader gesetzt, nicht im Manifest: Ordner des eigenen Moduls (wird beim Bauen dir:-Bibliothek) */
+  own?: { dir: string; source: string };
 }
 
 const GROUPS = ['basic', 'sensor', 'hardware'];
@@ -231,14 +237,32 @@ export function loadModules(list: unknown[]): ModuleDef[] {
         if (p.help !== undefined && !isText(p.help)) fail(`params.${k}: help {en, de}`);
       }
     }
+    if (m.format !== undefined && m.format !== 1) fail('format: 1');
+    if (m.version !== undefined && (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version))) fail('version: x.y.z');
+    if (m.license !== undefined && (typeof m.license !== 'string' || !/^[A-Za-z0-9.+\-() ]{1,64}$/.test(m.license))) fail('license: SPDX name, e.g. MIT');
     for (const c of m.calls ?? []) if (typeof c?.code !== 'string' || !isText(c.text) || (c.action !== undefined && typeof c.action !== 'boolean') || !/^\.[A-Za-z_][A-Za-z0-9_]*\(/.test(c.code)) fail('calls: {code ".name(…)", text {en, de}, action?: true}');
     out.push(m);
   }
   return out;
 }
 
-export const MODULES: readonly ModuleDef[] = loadModules(MANIFESTS);
+const BUILTIN: readonly ModuleDef[] = loadModules(MANIFESTS);
+export const BUILTIN_IDS: ReadonlySet<string> = new Set(BUILTIN.map((m) => m.id));
+/** Eingebaute + gültige eigene Module (A23). Wird bei setOwnModules() an Ort und Stelle neu befüllt. */
+export const MODULES: readonly ModuleDef[] = [...BUILTIN];
 const BY_ID = new Map(MODULES.map((m) => [m.id, m]));
+const listeners: (() => void)[] = [];
+/** Eigene Module, die abgelehnt wurden (id → Grund) – Zeilen damit bekommen eine klare Meldung. */
+export const ownUnavailable = new Map<string, string>();
+/** Abgeleitete Listen (io.ts, iotable.ts) neu berechnen, wenn sich die eigenen Module ändern. */
+export const onModulesChanged = (f: () => void) => listeners.push(f);
+/** Eigene Module setzen (schon geprüft, siehe ownmodules.ts). Eingebaute bleiben vorne, in ihrer Reihenfolge. */
+export function setOwnModules(own: ModuleDef[]) {
+  (MODULES as ModuleDef[]).splice(0, MODULES.length, ...BUILTIN, ...own);
+  BY_ID.clear();
+  for (const m of MODULES) BY_ID.set(m.id, m);
+  for (const f of listeners) f();
+}
 export const moduleOf = (type: string): ModuleDef | undefined => BY_ID.get(type);
 export const hasFeature = (type: string, f: NonNullable<ModuleDef['features']>[number]) => !!BY_ID.get(type)?.features?.includes(f);
 export const parseAddr = (a: string) => parseInt(a, 16);
@@ -258,5 +282,6 @@ export function modulesForWeb() {
     ...(m.refs ? { refs: m.refs } : {}),
     ...(m.params ? { params: m.params } : {}),
     ...(m.calls ? { calls: m.calls } : {}),
+    ...(m.own ? { own: true } : {}),
   }));
 }

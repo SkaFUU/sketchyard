@@ -10,6 +10,7 @@ import { blockDefines, bundledVersion, ensureLibrary, eu868Band, hasBlocks, LORA
 import { ioForBuild, missingIoLibs, projectSources } from './iotable.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
+import { moduleHash, ownModuleDirs } from './ownmodules.js';
 import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
 import { getState, installedOf, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
@@ -234,10 +235,14 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
     ctx?.log(tr('Pin table: sensor libraries added (only for this build, they are entered when the table is saved): {list}', { list: ioMiss.join(', ') }));
   }
   const libs = await resolveLibs(libDef, ctx);
+  // Eigene Module der Pin-Tabelle (A23): Ordner als dir:-Bibliothek, Inhalt fließt in die Firmware-Kennung
+  const own = ownModuleDirs((def.io ?? []).map((i) => i.type));
+  for (const o of own) libs.push({ line: `dir: ${o.dir.split(path.sep).join('/')}`, label: `module: ${o.id}` });
+  const ownHashes = await Promise.all(own.map((o) => moduleHash(o.dir)));
   // Kennung der Firmware: Reset-fester RAM (Zähler, Safe-Mode-Merker) gilt nur für dieselbe Firmware –
   // nach einem Update kommen Zähler aus dem Flash, ein Safe-Mode-Befehl ist vergessen.
   // Fester Hash über alles, was die Firmware bestimmt – gleiche Quellen = gleiche Kennung, kein Neubau.
-  if (libs.some((l) => /^local: Sketchyard@/.test(l.label))) extra.SY_FW_ID = await firmwareId(sketch, [def.board.core, fqbnFull(def), io.header, JSON.stringify(defines), JSON.stringify(extra), ...libs.map((l) => l.line)]);
+  if (libs.some((l) => /^local: Sketchyard@/.test(l.label))) extra.SY_FW_ID = await firmwareId(sketch, [def.board.core, fqbnFull(def), io.header, JSON.stringify(defines), JSON.stringify(extra), ...libs.map((l) => l.line), ...ownHashes]);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
   await writeIfChanged(path.join(sketch, 'sketchyard_io.h'), io.header || '// No pin table\n#pragma once\n');
   await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }, !!io.header));
