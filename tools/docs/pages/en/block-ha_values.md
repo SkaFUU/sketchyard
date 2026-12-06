@@ -44,7 +44,7 @@ The device keeps up to **64 bytes** per value. For longer texts set `#define SY_
 - **Fast sensors** are sent at most every 5 s per value – always the latest value, nothing gets lost.
 - **Home Assistant gone** for more than a minute: all values become `unavailable`. After the reconnect the current values come at once.
 - After a restart of the device or of the app, the current values are there again right away (the broker keeps them).
-- **Sleep** (block *sleep*): a value that arrives while the device sleeps is there at the next wake-up.
+- **Sleep** (block *sleep*): a value that arrives while the device sleeps is there at the next wake-up. After deep sleep `age()` counts from the reception after waking up (the memory is empty then).
 
 ## Access to Home Assistant
 

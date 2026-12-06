@@ -44,7 +44,7 @@ Das Gerät hält je Wert bis zu **64 Byte**. Für längere Texte im Sketch vor `
 - **Schnelle Sensoren** werden je Wert höchstens alle 5 s gesendet – immer der neueste Wert, nichts geht verloren.
 - **Home Assistant weg** für mehr als eine Minute: alle Werte werden `unavailable`. Nach dem Wiederverbinden kommen die aktuellen Werte sofort.
 - Nach einem Neustart des Geräts oder der App sind die aktuellen Werte gleich wieder da (der Broker hält sie).
-- **Schlaf** (Baustein *sleep*): Ein Wert, der während des Schlafs ankommt, ist beim nächsten Aufwachen da.
+- **Schlaf** (Baustein *sleep*): Ein Wert, der während des Schlafs ankommt, ist beim nächsten Aufwachen da. `age()` zählt nach dem Tiefschlaf ab dem Empfang nach dem Aufwachen (der Speicher ist dann leer).
 
 ## Zugang zu Home Assistant
 
