@@ -108,8 +108,9 @@ inline void sleepHoldRelease(int wakePin = -1) {
     }
 #endif
 #elif SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
-    // C3/C6: Pull gegen den Weck-Pegel setzen und im Schlaf festhalten – ein offener Pin würde
-    // zufällig wecken (externer Widerstand ist trotzdem besser); nach dem Aufwachen: sleepHoldRelease
+    // C3/C6: Pull gegen den Weck-Pegel setzen und im Schlaf festhalten (nach dem Aufwachen:
+    // sleepHoldRelease). Wirkung im C3-Tiefschlaf NICHT nachgewiesen – im A20-Test wirkte ein
+    // interner Pull dort nicht. Nötig ist ein externer Widerstand (Doku + Hinweis in der App).
     gpio_set_direction((gpio_num_t)pin, GPIO_MODE_INPUT);
     gpio_set_pull_mode((gpio_num_t)pin, level ? GPIO_PULLDOWN_ONLY : GPIO_PULLUP_ONLY);
     gpio_hold_en((gpio_num_t)pin);

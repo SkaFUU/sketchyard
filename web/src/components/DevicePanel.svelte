@@ -424,6 +424,8 @@
   // Baustein sleep: nur ESP32/ESP8266; ESP8266 wacht per Brücke GPIO16→RST bzw. RST-Taster (kein Weck-Pin)
   const isEsp8266 = $derived(!!dev.fqbn?.startsWith('esp8266:'));
   const sleepOk = $derived(!!dev.fqbn && /^(esp32|esp8266):/.test(dev.fqbn));
+  // C3/C6: interner Pull wirkte im Tiefschlaf nicht (A20-Test am C3) → Hinweis immer sichtbar, keine Sperre
+  const isC3C6 = $derived(!!dev.fqbn && /^esp32:[^:]+:[^:]*c[36]/i.test(dev.fqbn));
   const libOutdated = $derived(!!dev.blocksRaw && (dev.blocksRaw.version ?? dev.libBundled) !== dev.libBundled);
 
   // ---------- Bibliotheken ----------
@@ -867,11 +869,12 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                     <label class="field">{t('Wake pin (GPIO, optional)')}<input inputmode="numeric" bind:value={bf.wakePin} placeholder={t('no wake pin')} /></label>
                     {#if bf.wakePin.trim() !== ''}<label class="switch"><input type="checkbox" bind:checked={bf.wakeHigh} /><span>{t('Wakes on HIGH (otherwise LOW)')}</span></label>{/if}
                   </div>
+                  {#if isC3C6}<p class="warn-text small">{t('External resistor needed (e.g. 10 kΩ to the idle level).')}</p>{/if}
                 {/if}
                 <p class="muted small">
                   {isEsp8266
                     ? t('ESP8266: connect GPIO16 (D0) to RST, otherwise the timer cannot wake it. On some boards USB flashing does not work while the bridge is in place – remove it for flashing. A button between RST and GND wakes it at any time.')
-                    : t('The wake pin needs a defined level (pull resistor); on the C3 an external one.')}
+                    : t('The wake pin needs a defined level: an external pull resistor – do not rely on the internal one in deep sleep.')}
                   {t('Updates over the network: the app keeps the device awake until the update is done (at most 15 min). HA buttons only arrive while the device is awake – use switches for commands that must arrive.')}
                 </p>
               {/if}
