@@ -56,7 +56,8 @@ void loop() {
     // frost protection …
   }
 }</code></pre>
-<p><code>valid()</code> is false as long as no value has arrived or Home Assistant reports <code>unavailable</code>/<code>unknown</code>. Further calls: <code>toFloat()</code>, <code>isOn()</code> (for <code>on</code>/<code>off</code>, <code>home</code> …), <code>age()</code> (milliseconds since the last value), <code>onChange(…)</code>.</p>
+<p><code>valid()</code> is false as long as no value has arrived or Home Assistant reports <code>unavailable</code>/<code>unknown</code>. Further calls: <code>toFloat()</code>, <code>isOn()</code> (for <code>on</code>/<code>off</code>, <code>home</code> …), <code>age()</code> (milliseconds since the last value), <code>onChange(…)</code>, the text itself with <code>c_str()</code>, <code>is("heat")</code>, <code>toInt()</code>.</p>
+<p>The device keeps up to <strong>64 bytes</strong> per value. For longer texts set <code>#define SY_HA_VALUE_LEN 255</code> in the sketch before <code>#include &lt;Sketchyard.h&gt;</code>. A longer text is never cut: <code>tooLong()</code> is true and <code>valid()</code> false.</p>
 <h2 id="what-the-device-gets">What the device gets</h2>
 <ul><li>The value as <strong>text</strong>, as Home Assistant shows it (<code>21.5</code>, <code>on</code>, <code>home</code>). Lists and objects as JSON. A value longer than 255 bytes arrives as <code>unknown</code> – the device panel shows a warning.</li><li><strong>Fast sensors</strong> are sent at most every 5 s per value – always the latest value, nothing gets lost.</li><li><strong>Home Assistant gone</strong> for more than a minute: all values become <code>unavailable</code>. After the reconnect the current values come at once.</li><li>After a restart of the device or of the app, the current values are there again right away (the broker keeps them).</li></ul>
 <h2 id="access-to-home-assistant">Access to Home Assistant</h2>

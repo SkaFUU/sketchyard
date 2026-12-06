@@ -34,7 +34,9 @@ void loop() {
 }
 ```
 
-`valid()` ist falsch, solange kein Wert da ist oder Home Assistant `unavailable`/`unknown` meldet. Weitere Aufrufe: `toFloat()`, `isOn()` (für `on`/`off`, `home` …), `age()` (Millisekunden seit dem letzten Wert), `onChange(…)`.
+`valid()` ist falsch, solange kein Wert da ist oder Home Assistant `unavailable`/`unknown` meldet. Weitere Aufrufe: `toFloat()`, `isOn()` (für `on`/`off`, `home` …), `age()` (Millisekunden seit dem letzten Wert), `onChange(…)`, der Text selbst mit `c_str()`, `is("heat")`, `toInt()`.
+
+Das Gerät hält je Wert bis zu **64 Byte**. Für längere Texte im Sketch vor `#include <Sketchyard.h>` `#define SY_HA_VALUE_LEN 255` setzen. Ein längerer Text wird nie abgeschnitten: `tooLong()` ist wahr und `valid()` falsch.
 
 ## Was das Gerät bekommt
 

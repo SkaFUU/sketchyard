@@ -56,7 +56,8 @@ void loop() {
     // Frostschutz …
   }
 }</code></pre>
-<p><code>valid()</code> ist falsch, solange kein Wert da ist oder Home Assistant <code>unavailable</code>/<code>unknown</code> meldet. Weitere Aufrufe: <code>toFloat()</code>, <code>isOn()</code> (für <code>on</code>/<code>off</code>, <code>home</code> …), <code>age()</code> (Millisekunden seit dem letzten Wert), <code>onChange(…)</code>.</p>
+<p><code>valid()</code> ist falsch, solange kein Wert da ist oder Home Assistant <code>unavailable</code>/<code>unknown</code> meldet. Weitere Aufrufe: <code>toFloat()</code>, <code>isOn()</code> (für <code>on</code>/<code>off</code>, <code>home</code> …), <code>age()</code> (Millisekunden seit dem letzten Wert), <code>onChange(…)</code>, der Text selbst mit <code>c_str()</code>, <code>is("heat")</code>, <code>toInt()</code>.</p>
+<p>Das Gerät hält je Wert bis zu <strong>64 Byte</strong>. Für längere Texte im Sketch vor <code>#include &lt;Sketchyard.h&gt;</code> <code>#define SY_HA_VALUE_LEN 255</code> setzen. Ein längerer Text wird nie abgeschnitten: <code>tooLong()</code> ist wahr und <code>valid()</code> falsch.</p>
 <h2 id="was-das-geraet-bekommt">Was das Gerät bekommt</h2>
 <ul><li>Den Wert als <strong>Text</strong>, so wie Home Assistant ihn zeigt (<code>21.5</code>, <code>on</code>, <code>home</code>). Listen und Objekte als JSON. Ein Wert über 255 Byte kommt als <code>unknown</code> an – das Geräte-Panel warnt dann.</li><li><strong>Schnelle Sensoren</strong> werden je Wert höchstens alle 5 s gesendet – immer der neueste Wert, nichts geht verloren.</li><li><strong>Home Assistant weg</strong> für mehr als eine Minute: alle Werte werden <code>unavailable</code>. Nach dem Wiederverbinden kommen die aktuellen Werte sofort.</li><li>Nach einem Neustart des Geräts oder der App sind die aktuellen Werte gleich wieder da (der Broker hält sie).</li></ul>
 <h2 id="zugang-zu-home-assistant">Zugang zu Home Assistant</h2>

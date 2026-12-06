@@ -34,7 +34,9 @@ void loop() {
 }
 ```
 
-`valid()` is false as long as no value has arrived or Home Assistant reports `unavailable`/`unknown`. Further calls: `toFloat()`, `isOn()` (for `on`/`off`, `home` …), `age()` (milliseconds since the last value), `onChange(…)`.
+`valid()` is false as long as no value has arrived or Home Assistant reports `unavailable`/`unknown`. Further calls: `toFloat()`, `isOn()` (for `on`/`off`, `home` …), `age()` (milliseconds since the last value), `onChange(…)`, the text itself with `c_str()`, `is("heat")`, `toInt()`.
+
+The device keeps up to **64 bytes** per value. For longer texts set `#define SY_HA_VALUE_LEN 255` in the sketch before `#include <Sketchyard.h>`. A longer text is never cut: `tooLong()` is true and `valid()` false.
 
 ## What the device gets
 
