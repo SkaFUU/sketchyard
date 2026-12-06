@@ -128,6 +128,138 @@ static void testSrRs() {
   CHECK(!sr(false, false) && !rs(false, false));
 }
 
+static void testCtu() {
+  plc::CTU c;
+  CHECK(!c(false, false, 3) && c.CV == 0);
+  CHECK(!c(true, false, 3) && c.CV == 1);
+  CHECK(!c(true, false, 3) && c.CV == 1);  // nur Flanke zählt
+  c(false, false, 3);
+  c(true, false, 3);
+  c(false, false, 3);
+  CHECK(c(true, false, 3) && c.CV == 3);  // Q bei CV >= PV
+  c(false);
+  CHECK(c(true) && c.CV == 4);  // Kurzform, zählt weiter
+  CHECK(!c(true, true) && c.CV == 0);  // R
+  CHECK(!c(false, true) && c.CV == 0);
+  CHECK(c.CV == 0 && !c(true, true));  // R dominant über CU
+  // Grenze
+  plc::CTU g;
+  g.CV = plc::CV_MAX;
+  g(true, false, 1);
+  CHECK(g.CV == plc::CV_MAX);
+  // PV = 0 → sofort Q
+  plc::CTU z;
+  CHECK(z(false, false, 0));
+}
+
+static void testCtd() {
+  plc::CTD d;
+  CHECK(!d(false, true, 2) && d.CV == 2);  // laden
+  CHECK(!d(true, false, 2) && d.CV == 1);
+  d(false);
+  CHECK(d(true) && d.CV == 0);
+  d(false);
+  CHECK(d(true) && d.CV == -1);  // zählt weiter ins Negative (wie IEC-Typ DINT)
+  CHECK(!d(true, true, 5) && d.CV == 5);
+  plc::CTD g;
+  g.CV = plc::CV_MIN;
+  g(true, false, 0);
+  CHECK(g.CV == plc::CV_MIN);
+}
+
+static void testCtud() {
+  plc::CTUD c;
+  CHECK(!c(false, false, false, false, 2) && c.QD && c.CV == 0);
+  c(true, false, false, false, 2);
+  CHECK(c.CV == 1 && !c.QU && !c.QD);
+  c(false, false);
+  CHECK(c(true, false) && c.CV == 2 && c.QU);
+  c(false, false);
+  CHECK(!c(false, true) && c.CV == 1);
+  c(false, false);
+  CHECK(!c(true, true) && c.CV == 1);  // gleichzeitig → hebt sich auf
+  CHECK(c(true, true, false, true, 7) && c.CV == 7 && !c.QD);  // LD (Flanken schon verbraucht)
+  c(false, false, false, false, 7);
+  CHECK(c(false, false, false, false, 7) && c.CV == 7);
+  CHECK(!c(true, false, true, true, 7) && c.CV == 0 && c.QD);  // R dominant über LD
+}
+
+static void testHyst() {
+  plc::HYST h;  // Lüfter: ein ab 30, aus ab 25
+  CHECK(!h(20, 30, 25));
+  CHECK(!h(29.9f, 30, 25));
+  CHECK(h(30, 30, 25));
+  CHECK(h(27, 30, 25));   // bleibt
+  CHECK(!h(25, 30, 25));
+  CHECK(!h(28));          // Kurzform, bleibt aus
+  plc::HYST w;  // Heizung: ein bis 19, aus ab 21
+  CHECK(!w(20, 19, 21));
+  CHECK(w(19, 19, 21));
+  CHECK(w(20.5f, 19, 21));
+  CHECK(!w(21, 19, 21));
+  CHECK(!w(20, 19, 21));
+}
+
+static void testDebounce(uint32_t t0) {
+  fakeNow = t0;
+  plc::DEBOUNCE d;
+  CHECK(!d(true, 50));
+  fakeNow += 49;
+  CHECK(!d(true, 50));
+  fakeNow += 1;
+  CHECK(d(true, 50));
+  // kurzer Einbruch wird ignoriert
+  CHECK(d(false, 50));
+  fakeNow += 30;
+  CHECK(d(false, 50));
+  CHECK(d(true, 50));
+  fakeNow += 30;
+  CHECK(d(false, 50));  // Zeit beginnt neu
+  fakeNow += 49;
+  CHECK(d(false, 50));
+  fakeNow += 1;
+  CHECK(!d(false, 50));
+  // PT = 0 → folgt sofort
+  plc::DEBOUNCE z;
+  CHECK(z(true, 0));
+  CHECK(!z(false, 0));
+}
+
+static void testBlink(uint32_t t0) {
+  fakeNow = t0;
+  plc::BLINK b;
+  CHECK(!b(false, 100, 300));
+  CHECK(b(true, 100, 300));
+  fakeNow += 99;
+  CHECK(b(true, 100, 300));
+  fakeNow += 1;
+  CHECK(!b(true, 100, 300));
+  fakeNow += 299;
+  CHECK(!b(true));
+  fakeNow += 1;
+  CHECK(b(true));
+  // ohne Drift: Aufruf 30 ms zu spät, nächster Wechsel trotzdem im Raster
+  fakeNow += 130;
+  CHECK(!b(true));
+  fakeNow += 269;
+  CHECK(!b(true));
+  fakeNow += 1;
+  CHECK(b(true));
+  CHECK(!b(false));  // sofort aus
+  CHECK(b(true));    // beginnt wieder mit an
+  // lange Lücke: kein Aufholen im Schnellgang
+  fakeNow += 100000;
+  bool q1 = b(true);
+  bool q2 = b(true);
+  CHECK(q1 == q2);
+  plc::BLINK d;
+  CHECK(d(true, 100, 0));  // Pause 0 → dauernd an
+  fakeNow += 1000;
+  CHECK(d(true, 100, 0));
+  plc::BLINK n;
+  CHECK(!n(true, 0, 100));  // Puls 0 → aus
+}
+
 int main() {
   // Jeder Zeittest einmal normal und einmal kurz vor dem millis()-Überlauf
   const uint32_t starts[] = {1000u, 0xFFFFFF00u};
@@ -135,10 +267,16 @@ int main() {
     testTon(s);
     testTof(s);
     testTp(s);
+    testDebounce(s);
+    testBlink(s);
   }
   testTonLongHold();
   testTrig();
   testSrRs();
+  testCtu();
+  testCtd();
+  testCtud();
+  testHyst();
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

@@ -200,6 +200,14 @@ overflow after 49 days is handled.
 | `plc::TP` pulse | `p(in, ms)` | rising edge → `Q` exactly `ms` long (not retriggerable) |
 | `plc::R_TRIG` / `F_TRIG` | `r(clk)` | true for one call on the rising / falling edge |
 | `plc::SR` / `plc::RS` | `sr(s1, r)` / `rs(s, r1)` | latch, set dominant / reset dominant |
+| `plc::CTU` / `plc::CTD` | `c(cu, r, pv)` / `c(cd, ld, pv)` | count rising edges up / down; `Q = CV >= PV` / `CV <= 0` |
+| `plc::CTUD` | `c(cu, cd, r, ld, pv)` | up/down counter, `QU`, `QD` |
+| `plc::HYST` | `h(x, on, off)` | on at `x >= on`, off at `x <= off` (`on < off`: the other way round) |
+| `plc::DEBOUNCE` | `d(in, ms)` | `Q` follows `in` after `ms` stable (both directions) |
+| `plc::BLINK` | `b(en, pulse, pause)` | blinks while `en`, starts with on |
+
+Keep a counter across restart/OTA/power loss (ESP32/ESP8266/RP2040): `SyKeep k(counter.CV, "name");`
+– same rule as the pulse counter (RAM on change, flash every 10 min and before OTA/restart).
 
 ```cpp
 plc::TON entprellt;

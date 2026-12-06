@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **More PLC helpers** in `SketchyardPLC.h`: counters `plc::CTU`, `plc::CTD`, `plc::CTUD` (IEC style),
+  `plc::HYST` (on/off thresholds), `plc::DEBOUNCE` and `plc::BLINK` (pulse/pause) – non-blocking,
+  `millis()` overflow safe, on every board including AVR. `SyKeep` keeps a counter value across
+  restart, OTA update and power loss (ESP32/ESP8266/RP2040, same rule as the pulse counter). New
+  example *PLC helpers*
+
 ## 0.11.1 – fix
 
 - **USB flashing of ESP boards really verifies now:** after writing, the flash content is compared

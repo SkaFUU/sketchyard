@@ -751,6 +751,66 @@ protected:
 #endif
 };
 
+/**
+ * Hält eine Ganzzahl (z. B. plc::CTU::CV) über Neustart, Absturz, OTA und Stromausfall – gleiche Regel wie
+ * SyPulse::setKeep: im Reset-festen RAM bei jeder Änderung, im Flash höchstens alle saveMin Minuten (nur wenn
+ * geändert) und vor OTA-Update und Neustart. Der Wert wird in node.begin()/io.begin() zurückgeholt.
+ *   plc::CTU stueck;  SyKeep stueckKeep(stueck.CV, "stueck");
+ * Nur ESP32/ESP8266/RP2040 (auf anderen Boards ohne Wirkung). Schlüssel: eindeutiger Name, höchstens 8 Werte
+ * zusammen mit den Impulszählern.
+ */
+class SyKeep : public sy::IoItem {
+public:
+  SyKeep(int32_t& value, const char* key, uint16_t saveMin = 10) : IoItem(0xFF), v_(value), saveMs_(saveMin * 60000UL) {
+#if SY_KEEP
+    tag_ = sy::keepHash(key);
+#else
+    (void)key;
+#endif
+  }
+  /** Woher der Wert beim Start kam: 0 neu, 1 RAM (Neustart), 2 Flash. */
+  uint8_t restoredFrom() const { return from_; }
+
+  void begin() override {
+#if SY_KEEP
+    uint32_t v;
+    if (sy::keepRamGet(tag_, v)) from_ = 1;
+    else if (sy::keepFlashGet(tag_, v)) from_ = 2;
+    if (from_) v_ = (int32_t)v;
+    ramVal_ = flashVal_ = (uint32_t)v_;
+    if (from_ == 1) flashVal_ = sy::keepFlashGet(tag_, v) ? v : ~(uint32_t)v_;  // Flash evtl. älter
+    flashDue_ = flashVal_ != (uint32_t)v_;
+    flashAt_ = millis();
+#endif
+  }
+  void update(uint32_t now) override {
+    keepNow(flashDue_ || (saveMs_ && now - flashAt_ >= saveMs_));
+    flashDue_ = false;
+  }
+  void save() override { keepNow(true); }
+
+private:
+  int32_t& v_;
+  uint32_t tag_ = 0, saveMs_, ramVal_ = 0, flashVal_ = 0, flashAt_ = 0;
+  uint8_t from_ = 0;
+  bool flashDue_ = false;
+  void keepNow(bool flash) {
+#if SY_KEEP
+    uint32_t c = (uint32_t)v_;
+    if (c != ramVal_) {
+      sy::keepRamSet(tag_, c);
+      ramVal_ = c;
+    }
+    if (flash) {
+      flashAt_ = millis();
+      if (c != flashVal_ && sy::keepFlashSet(tag_, c)) flashVal_ = c;
+    }
+#else
+    (void)flash;
+#endif
+  }
+};
+
 /** Steuerung der ganzen Tabelle – mit Bausteinen macht das node.begin()/node.loop() selbst. */
 struct SyIoControl {
   /** Ruhepegel setzen, Eingänge einrichten (in setup() ganz am Anfang). */

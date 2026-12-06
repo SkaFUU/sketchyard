@@ -273,6 +273,20 @@ static void testPulse() {
   CHECK(s0.count() == 12345679u);
 }
 
+// SyKeep ohne Reset-festen Speicher (Fake = kein ESP/RP2040): ohne Wirkung, Wert bleibt, Zähler läuft
+static void testKeepCounter() {
+  fresh();
+  plc::CTU c;
+  c.CV = 7;
+  SyKeep k(c.CV, "stueck", 1);
+  sy::ioBeginAll();
+  CHECK(k.restoredFrom() == 0 && c.CV == 7);
+  c(true, false, 10);
+  tick(70000, 1000);
+  sy::ioSaveAll();
+  CHECK(c.CV == 8);
+}
+
 // Sensor-Basis: Ablauf (Start → läuft → Werte), Fehlergrenze, schnellere Wiederholung, Korrektur
 class FakeSensor : public SySensor {
 public:
@@ -339,6 +353,7 @@ int main() {
   testPwm();
   testAnalog();
   testPulse();
+  testKeepCounter();
   testSensor();
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;

@@ -1,0 +1,22 @@
+{
+  "title": "PLC helpers: counter, hysteresis, debounce, blinker",
+  "category": "PLC style",
+  "description": "Tank with pump (on/off thresholds with plc::HYST), float switch debounced against sloshing (plc::DEBOUNCE), piece counter with batch size from HA (plc::CTU, count kept across restart and power loss) and a warning lamp (plc::BLINK).",
+  "hardware": ["level sensor 0–3.3 V at LEVEL", "float switch at FLOAT and piece sensor/push button at PART, each to GND", "pump PUMP and lamp LAMP via relays (active LOW)"],
+  "de": {
+    "title": "SPS-Helfer: Zähler, Hysterese, Entprellen, Blinker",
+    "category": "SPS-Stil",
+    "description": "Behälter mit Pumpe (Ein-/Ausschaltschwelle mit plc::HYST), Schwimmerschalter gegen Schwappen entprellt (plc::DEBOUNCE), Stückzähler mit Losgröße aus HA (plc::CTU, Stand über Neustart und Stromausfall) und Warnlampe (plc::BLINK).",
+    "hardware": ["Füllstandssensor 0–3,3 V an LEVEL", "Schwimmerschalter an FLOAT und Stück-Sensor/Taster an PART, jeweils gegen GND", "Pumpe PUMP und Lampe LAMP über Relais (aktiv LOW)"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 72,
+  "io": [
+    { "name": "LEVEL", "type": "analog", "pin": { "esp32": 32, "esp32c3": 1, "esp8266": 17, "rp2040": 26 }, "filter": 0.8, "interval_ms": 500, "unit": "%", "precision": 0, "ha": true, "label": "Level" },
+    { "name": "FLOAT", "type": "input", "pin": { "esp32": 26, "esp32c3": 6, "esp8266": 12, "rp2040": 6 }, "label": "Float switch" },
+    { "name": "PART", "type": "input", "pin": { "esp32": 25, "esp32c3": 3, "esp8266": 14, "rp2040": 3 }, "label": "Piece sensor" },
+    { "name": "PUMP", "type": "output", "pin": { "esp32": 18, "esp32c3": 5, "esp8266": 5, "rp2040": 15 }, "ha": true, "label": "Pump" },
+    { "name": "LAMP", "type": "output", "pin": { "esp32": 19, "esp32c3": 7, "esp8266": 4, "rp2040": 14 }, "label": "Warning lamp" }
+  ]
+}

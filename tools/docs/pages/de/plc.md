@@ -13,6 +13,16 @@ Jeden Baustein **einmal pro `loop()`-Durchlauf** aufrufen. Zeiten in Millisekund
 | `plc::F_TRIG` | fallende Flanke: `Q` einen Aufruf lang true, wenn `CLK` von true auf false wechselt |
 | `plc::SR` | Speicher, Setzen dominant: `Q1 = S1 oder (Q1 und nicht R)` |
 | `plc::RS` | Speicher, Rücksetzen dominant: `Q1 = nicht R1 und (S oder Q1)` |
+| `plc::CTU` | Vorwärtszähler: jede steigende Flanke an `CU` → `CV + 1`; `R` → `CV = 0`; `Q = CV >= PV` |
+| `plc::CTD` | Rückwärtszähler: jede steigende Flanke an `CD` → `CV - 1`; `LD` → `CV = PV`; `Q = CV <= 0` |
+| `plc::CTUD` | Auf-/Abwärtszähler: `CU`/`CD` wie oben, `R` (dominant) und `LD`; `QU = CV >= PV`, `QD = CV <= 0` |
+| `plc::HYST` | Zweipunktschalter: `Q` ein bei `X >= ON`, aus bei `X <= OFF`; mit `ON < OFF` umgekehrt (Heizung) |
+| `plc::DEBOUNCE` | `Q` übernimmt `IN` erst, wenn `IN` den neuen Wert `PT` lang gehalten hat (in beide Richtungen) |
+| `plc::BLINK` | solange `EN`: `Q` `PULSE` ms true, `PAUSE` ms false, beginnend mit true; ohne Drift |
+
+Zähler zählen `CV` als `int32_t` und bleiben an dessen Grenzen stehen. Aufruf: `c(cu, r, pv)` oder kurz `c(cu)` mit dem gespeicherten `PV`; `HYST`: `h(x, ein, aus)`; `DEBOUNCE`: `d(in, ms)`; `BLINK`: `b(en, puls, pause)`.
+
+**Zählerstand über Neustart, OTA und Stromausfall halten** (ESP32, ESP8266, RP2040): `SyKeep keep(zaehler.CV, "name");` – Reset-fester RAM bei jeder Änderung, Flash höchstens alle 10 min (drittes Argument, Minuten) bei Änderung und immer vor OTA und Neustart; dieselbe Regel wie beim Impulszähler. Bis zu 8 gehaltene Werte je Gerät. `keep.restoredFrom()`: 0 neu, 1 RAM, 2 Flash. Der Name ist der Schlüssel im Flash – nie ändern.
 
 ## Beispiel: Pumpe mit Trockenlaufschutz
 
@@ -46,4 +56,4 @@ void loop() {
 }
 ```
 
-Mit der [Pin-Tabelle](components.html) bringen Eingänge die Flanken schon mit (`io.X.rose()`, `io.X.fell()`) und Ausgänge Verriegelung und Laufzeitbegrenzung – oft braucht es keinen eigenen Baustein. Das Beispiel *Schrittkette* (*+ Gerät → Aus Beispiel*) zeigt eine Bewässerung als Schrittkette.
+Mit der [Pin-Tabelle](components.html) bringen Eingänge die Flanken schon mit (`io.X.rose()`, `io.X.fell()`) und Ausgänge Verriegelung und Laufzeitbegrenzung – oft braucht es keinen eigenen Baustein. Das Beispiel *Schrittkette* (*+ Gerät → Aus Beispiel*) zeigt eine Bewässerung als Schrittkette, das Beispiel *SPS-Helfer* einen Behälter mit Zähler, Hysterese, Entprellen und Blinker.
