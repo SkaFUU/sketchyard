@@ -41,16 +41,15 @@
 {/if}
 
 <style>
+  /* Im Seitenfluss oben im Inhalt (verdeckt keine Knöpfe), bleibt beim Scrollen sichtbar */
   .mcpreq {
-    position: fixed;
-    top: 12px;
-    left: 50%;
-    transform: translateX(-50%);
+    position: sticky;
+    top: 0;
     z-index: 60;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: min(640px, calc(100vw - 24px));
+    margin-bottom: 12px;
   }
   .req {
     display: flex;

@@ -86,6 +86,7 @@
   </aside>
 
   <main class:full>
+    <McpRequests />
     {#if route.path === '/'}
       <Dashboard />
     {:else if route.path === '/new'}
@@ -113,7 +114,6 @@
 </div>
 
 <Dialog />
-<McpRequests />
 
 <div class="toasts">
   {#each toasts as t (t.id)}
