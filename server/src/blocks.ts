@@ -9,6 +9,7 @@ import { getSettings, listDevices, loadSecrets, Secret, type Blocks, type Device
 import { compareVersions, ensureDir, exists, UserError } from './util.js';
 import { deviceLang, tr } from './i18n.js';
 import { posixTz } from './tz.js';
+import { boardChip } from './packages.js';
 
 /*
  * Bausteine der Geräte-Bibliothek „Sketchyard“ (device-lib/Sketchyard, mit der App ausgeliefert).
@@ -228,6 +229,69 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
     }
   }
   if (b.lora_gateway) Object.assign(out, await loraGatewayDefines(def));
+  if (b.sleep) Object.assign(out, await sleepDefines(def, await boardChip(def).catch(() => undefined)));
+  return out;
+}
+
+/** Ab dieser Version kann die Geräte-Bibliothek den Baustein sleep. */
+export const SLEEP_MIN_LIB = '0.13.0';
+
+/**
+ * Pins, die ein ESP32-Chip aus dem Tiefschlaf wecken können (RTC-/LP-GPIO). undefined = Chip unbekannt
+ * (dann prüft erst das Gerät).
+ */
+export function sleepWakePins(chip: string): number[] | undefined {
+  const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  if (chip === 'esp32') return [0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33, 34, 35, 36, 37, 38, 39];
+  if (chip === 'esp32s2' || chip === 'esp32s3') return range(0, 21);
+  if (chip === 'esp32c3' || chip === 'esp32c2') return range(0, 5);
+  if (chip === 'esp32c6') return range(0, 7);
+  return undefined;
+}
+
+/**
+ * Baustein sleep prüfen und die SY_SLEEP_*-Werte liefern (Speichern und Bauen gleich). chip: build.chip
+ * des Boards, wenn bekannt (sonst ohne Pin-Prüfung – die Bibliothek prüft den Rest beim Bauen).
+ */
+export async function sleepDefines(def: DeviceDef, chip?: string): Promise<Record<string, unknown>> {
+  const b = def.sketchyard!;
+  const s = typeof b.sleep === 'object' && b.sleep ? b.sleep : {};
+  const bad = (msg: string) => new UserError(`${tr('Block sleep')}: ${msg}`);
+  const fqbn = def.board.fqbn;
+  if (/^rp2040:/.test(fqbn)) throw bad(tr('not for RP2040/RP2350 (Pico) – their deep sleep loses WiFi and has no RTC memory; use an ESP32 or ESP8266'));
+  if (!/^(esp32|esp8266):/.test(fqbn)) throw bad(tr('only ESP32 and ESP8266 boards'));
+  const ver = String(b.version ?? (await bundledVersion()));
+  if (compareVersions(ver, SLEEP_MIN_LIB) < 0) throw bad(tr('needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: SLEEP_MIN_LIB, cur: ver }));
+  if (b.lora || b.lora_gateway) throw bad(tr('not together with LoRa in this version'));
+  if (!b.network) throw bad(tr('needs the block network (the device reports and fetches commands on each wake)'));
+  const esp8266 = /^esp8266:/.test(fqbn);
+  const int = (v: unknown, dflt: number, lo: number, hi: number, msg: string) => {
+    const x = v === undefined || v === null || v === '' ? dflt : Number(v);
+    if (!Number.isInteger(x) || x < lo || x > hi) throw bad(msg);
+    return x;
+  };
+  const sec = s.seconds === 0 ? 0 : int(s.seconds, 300, 10, esp8266 ? 10800 : 86400, esp8266 ? tr('sleep time 10 to 10800 seconds (ESP8266: at most 3 h), or 0') : tr('sleep time 10 to 86400 seconds, or 0 (wake pin only)'));
+  const awake = int(s.awake_s, 30, 5, 600, tr('awake time per wake 5 to 600 seconds'));
+  const out: Record<string, unknown> = { SY_SLEEP: 1, SY_SLEEP_S: sec, SY_SLEEP_AWAKE_S: awake };
+  const hasPin = s.wake_pin !== undefined && s.wake_pin !== null && String(s.wake_pin) !== '';
+  if (s.wake_level !== undefined && !['low', 'high'].includes(s.wake_level)) throw bad(tr('wake_level: low or high'));
+  if (esp8266) {
+    if (hasPin) throw bad(tr('the ESP8266 has no wake pin – a button between RST and GND wakes it'));
+    if (sec > 0) {
+      // Brücke GPIO16 (D0) → RST weckt: GPIO16 darf nicht in der Pin-Tabelle stehen
+      const used = (def.io ?? []).find((i) => i.pin === 16 || i.pin2 === 16);
+      if (used) throw bad(tr('GPIO16 (D0) is the wake bridge to RST – move “{name}” to another pin', { name: used.name }));
+    }
+  } else {
+    if (hasPin) {
+      const pin = Number(s.wake_pin);
+      if (!Number.isInteger(pin) || pin < 0) throw bad(tr('wake_pin: GPIO number'));
+      const ok = chip ? sleepWakePins(chip) : undefined;
+      if (ok && !ok.includes(pin)) throw bad(tr('GPIO {pin} cannot wake this chip from deep sleep – possible: {list}', { pin, list: ok.join(', ') }));
+      out.SY_SLEEP_WAKE_PIN = pin;
+      out.SY_SLEEP_WAKE_LEVEL = s.wake_level === 'high' ? 1 : 0;
+    } else if (sec === 0) throw bad(tr('with sleep time 0 a wake pin is needed (otherwise the device never wakes)'));
+  }
   return out;
 }
 

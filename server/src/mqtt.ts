@@ -12,6 +12,7 @@ import { boardChip } from './packages.js';
 import { jobs, type Job } from './jobs.js';
 import { deviceLang, tr } from './i18n.js';
 import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, updateState, type DeviceDef } from './store.js';
+import { UserError } from './util.js';
 
 export { objectId };
 
@@ -314,15 +315,28 @@ export async function sendDeviceCommand(name: string, cmd: 'restart' | 'normal' 
   await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(name)}/dev/cmd`, cmd, { qos: 1 }, (e) => (e ? rej(e) : res())));
 }
 
+/**
+ * Baustein sleep: Merker „Wach bleiben“ am Broker setzen (retained "1") oder löschen (retained leer).
+ * Das Gerät liest ihn beim nächsten Aufwachen (oder sofort, wenn es wach ist) und bestätigt mit
+ * dev/sync "awake" (devEvents 'awake'). Das Gerät beendet „Wach bleiben“ selbst nach höchstens 15 min.
+ */
+export async function setStayAwake(name: string, on: boolean) {
+  if (!client?.connected) throw new UserError(tr('MQTT not connected'));
+  await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(name)}/dev/awake`, on ? '1' : '', { retain: true, qos: 1 }, (e) => (e ? rej(e) : res())));
+}
+
 const nameById = async (id: string) => (await listDevices()).find((d) => d.def && objectId(d.def.name) === id)?.def;
 
 async function onMessage(topic: string, payload: string) {
   // Meldungen der Geräte (auch im passiven Betrieb, für die Anzeige)
-  const dm = /^sketchyard\/([a-z0-9_]+)\/dev\/(avail|state|log)$/.exec(topic);
+  const dm = /^sketchyard\/([a-z0-9_]+)\/dev\/(avail|state|log|sync)$/.exec(topic);
   if (dm) {
     const dev = await nameById(dm[1]);
     if (!dev) return;
-    if (dm[2] === 'avail') setAvail(dev.name, payload === 'online');
+    if (dm[2] === 'sync') {
+      // Baustein sleep: das Gerät bestätigt „Wach bleiben“ (die Abgleich-Marken selbst sind nur Zahlen)
+      if (payload === 'awake') devEvents.emit('awake', dev.name);
+    } else if (dm[2] === 'avail') setAvail(dev.name, payload === 'online');
     else if (dm[2] === 'state') {
       try {
         if (payload) {
@@ -396,7 +410,7 @@ export async function startMqtt() {
     mqttState.error = undefined;
     statusSent = false;
     retainedStatus = undefined;
-    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${prefix}/status`]);
+    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${BASE}/+/dev/sync`, `${prefix}/status`]);
     // gehaltene Instanz-Meldung abwarten, dann entscheiden, ob diese Instanz meldet
     await new Promise((r) => setTimeout(r, 1500));
     if (client !== cl) return;

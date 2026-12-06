@@ -20,6 +20,12 @@
 #ifndef SY_NET_RESTART_S
 #define SY_NET_RESTART_S 60
 #endif
+#if SY_SLEEP
+// Tiefschlaf: Ohne Netz beendet die Wachzeit-Grenze das Aufwachen (Gerät schläft). Ein Neustart würde
+// sonst das Startfenster (SY_SLEEP_START_S) immer neu beginnen – das Gerät käme nie zum Schlafen.
+#undef SY_NET_RESTART_S
+#define SY_NET_RESTART_S 0
+#endif
 #ifndef SY_IMPROV
 #define SY_IMPROV 0
 #endif
@@ -151,7 +157,7 @@ public:
 #if SY_HOTSPOT
     // Mit Hotspot kein schneller Neustart (der würde ihn abschalten): erst nach 30 min ohne WLAN,
     // und nie, während jemand am Hotspot hängt
-    if (millis() - since_ > 1800000UL && !apClients() && !restartAt_) {
+    if (!SY_SLEEP && millis() - since_ > 1800000UL && !apClients() && !restartAt_) {
       restartAt_ = millis() | 1;  // Neustart ohne Netz (Sketchyard: zählt nicht, Zähler bleibt)
       noNet_ = true;
     }

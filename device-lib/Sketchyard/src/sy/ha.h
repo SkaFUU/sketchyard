@@ -27,6 +27,8 @@
 #include "mqtt.h"
 #endif
 
+#include "sleepcore.h"  // cmdApply: „letzte Änderung gewinnt“ (Baustein sleep)
+
 #ifndef SY_HA_PREFIX
 #define SY_HA_PREFIX "homeassistant"
 #endif
@@ -297,9 +299,43 @@ public:
       restoring_ = true;
     }
     up_ = true;
-    allPending();
+    if (sleep_) {
+      // Abgleich: der Sketchyard-Kern sendet nach den Abos eine Marke an sich selbst; kommt sie zurück,
+      // sind alle retained Befehle/Zustände dieser Verbindung da (sonst nach 2,5 s wie bisher)
+      syncWait_ = true;
+      syncUntil_ = millis() + 2500;
+    }
+    allPending(!sleep_ || !skipDisc_);
   }
   void disconnected() { up_ = false; }
+
+  // ---- Baustein sleep (Gerät schläft zwischen den Meldungen) ----
+  /** Schlaf-Betrieb: Befehls-Entitäten mit "retain":true, Wiederherstellen als Standard, Befehle nach
+   *  „letzte Änderung gewinnt“, Sensoren mit expire_after (Standard für alle ohne eigenes). */
+  void setSleepMode(uint16_t expireDefault) {
+    sleep_ = true;
+    expire_ = expireDefault;
+  }
+  bool sleepMode() const { return sleep_; }
+  uint16_t defaultExpire() const { return expire_; }
+  /** Discovery beim nächsten connected() auslassen (liegt retained am Broker). HA-Neustart
+   *  (status online) und der App-Befehl „discovery“ senden sie trotzdem. */
+  void setSkipDiscovery(bool on) { skipDisc_ = on; }
+  /** Marke zurück: retained Befehle/Zustände dieser Verbindung sind abgearbeitet. */
+  void synced();
+  bool syncWaiting() const { return syncWait_; }
+  /** Noch etwas zu tun (Discovery, Zustände, Wiederherstellen, Abgleich)? */
+  bool busy() const { return !up_ || cursor_ || restoring_ || syncWait_; }
+  /** Alle Discovery-Nachrichten dieser Verbindung gesendet (und keine ausgelassen). */
+  bool configsSent() const;
+  bool inCommand() const { return inCmd_; }
+  /** Zustand, den die Bibliothek selbst spiegelt (z. B. Wach bleiben): zählt nicht als lokale Änderung. */
+  template <class F> void asDevice(F f) {
+    bool o = inCmd_;
+    inCmd_ = true;
+    f();
+    inCmd_ = o;
+  }
 
   /** Nachricht vom Broker; true = gehörte zu ha. */
   bool message(const char* topic, const char* payload);
@@ -324,11 +360,14 @@ private:
   const char* prefix_ = SY_HA_PREFIX;
   HaDevice dev_;
   bool up_ = false, restoring_ = false, restored_ = false;
-  uint32_t restoreUntil_ = 0;
+  bool sleep_ = false, skipDisc_ = false, syncWait_ = false, inCmd_ = false, cfgSkipped_ = false;
+  uint16_t expire_ = 0;
+  uint32_t restoreUntil_ = 0, syncUntil_ = 0;
   HaEntity* cursor_ = nullptr;  // nächste Entität, deren Discovery/Zustand noch fehlt
 
-  void allPending();
+  void allPending(bool cfg = true);
   void endRestore();
+  void dispatch(HaEntity* e, const char* what, const char* payload, bool restore);
 };
 
 }  // namespace sy
@@ -397,6 +436,8 @@ protected:
     F_HASVAL = 2048,   // Wert vorhanden (Startwert, gesetzt oder wiederhergestellt) → wird gemeldet
     F_OPT = 4096,      // optimistic
     F_SET = 8192,      // echter Wert per setState/setValue (gewinnt gegen Wiederherstellen)
+    F_LOCAL = 16384,   // Sketch hat den Wert seit dem letzten Abgleich selbst geändert (sleep)
+    F_NOREST = 32768,  // setRestore(false) ausdrücklich (sleep: sonst Wiederherstellen als Standard)
   };
   bool has(uint16_t f) const { return flags_ & f; }
   void flag(uint16_t f, bool on) { flags_ = on ? (flags_ | f) : (flags_ & ~f); }
@@ -410,6 +451,10 @@ protected:
   virtual bool hasState() const { return true; }  // button, scene … senden keinen Zustand
   virtual bool hasAvailability() const { return true; }
   virtual bool hasUniqueId() const { return true; }
+  /** Befehle mit Zustand (switch, number …): mit Baustein sleep hält der Broker sie retained. */
+  virtual bool retainsCommand() const { return false; }
+  /** Wert nach Neustart/Aufwachen vom Broker holen? (setRestore; mit sleep Standard ja) */
+  bool restoreWanted() const { return has(F_RESTORE) || (sy::Ha::get().sleepMode() && retainsCommand() && !has(F_NOREST)); }
 
   bool pub(const char* what, const char* payload) {
     if (!sy::Ha::get().ready()) {
@@ -428,6 +473,7 @@ protected:
   /** Gesetzt → senden (verbunden) oder vormerken. */
   bool changed() {
     flag(F_HASVAL | F_TOUCHED | F_SET, true);
+    if (!sy::Ha::get().inCommand()) flag(F_LOCAL, true);  // vom Sketch, nicht aus einem HA-Befehl
     if (!sy::Ha::get().ready()) {
       flag(F_STATE, true);
       return false;
@@ -517,7 +563,8 @@ protected:
     o.kv("unit_of_measurement", unit_);
     o.kv("state_class", stateClass_);
     if (prec_ >= 0) o.ki("suggested_display_precision", prec_);
-    if (expire_) o.ki("expire_after", expire_);
+    uint16_t ex = expire_ ? expire_ : sy::Ha::get().defaultExpire();  // sleep: aus dem Schlaf-Intervall
+    if (ex) o.ki("expire_after", ex);
     if (forceUpd_) o.kb("force_update", true);
   }
   void states() override {
@@ -546,7 +593,8 @@ protected:
   uint16_t expire_ = 0;
   void config(sy::HaOut& o) override {
     o.kt("state_topic", 's', "st");
-    if (expire_) o.ki("expire_after", expire_);
+    uint16_t ex = expire_ ? expire_ : sy::Ha::get().defaultExpire();  // sleep: aus dem Schlaf-Intervall
+    if (ex) o.ki("expire_after", ex);
   }
   void states() override {
     if (has(F_HASVAL)) pubBool("st", st_);
@@ -562,14 +610,18 @@ public:
   /** Nach einem Neustart den zuletzt gemeldeten Wert vom Broker holen und den Befehls-Callback
    *  damit aufrufen. setCurrentState(x) davor ist nur der Startwert (falls nichts gespeichert ist);
    *  ein echter Wert per setState(x) gewinnt dagegen immer. */
-  void setRestore(bool on) { flag(F_RESTORE, on); }
+  void setRestore(bool on) {
+    flag(F_RESTORE, on);
+    flag(F_NOREST, !on);
+  }
 
 protected:
+  bool retainsCommand() const override { return true; }
   void common(sy::HaOut& o) {
     if (has(F_OPT)) o.kb("optimistic", true);
   }
   /** Wiederherstellen erlaubt? (nur einmal, nicht gegen einen echten Wert des Sketches) */
-  bool restoreOk(bool restore) const { return !restore || (has(F_RESTORE) && !has(F_SET)); }
+  bool restoreOk(bool restore) const { return !restore || (restoreWanted() && !has(F_SET)); }
 };
 
 /** Schalter. Callback: void f(bool state, HaSwitch* sender) */
@@ -1528,6 +1580,7 @@ inline bool Ha::publishConfig(HaEntity* e, bool remove) {
         o.kv("availability_topic", avail_);
     }
     if (e->has(HaEntity::F_ATTR)) o.kt("json_attributes_topic", 's', "attr");
+    if (sleep_ && e->retainsCommand()) o.kb("retain", true);  // Befehl wartet am Broker, bis das Gerät wach ist
     e->config(o);
     d->write(o, &dev_);
     o.key("origin");
@@ -1543,13 +1596,21 @@ inline bool Ha::publishConfig(HaEntity* e, bool remove) {
   return true;
 }
 
-inline void Ha::allPending() {
+inline void Ha::allPending(bool cfg) {
   for (HaEntity* e = haFirst(); e; e = e->next_) {
-    e->flag(HaEntity::F_CFG, true);
+    if (cfg) e->flag(HaEntity::F_CFG, true);
     e->flag(HaEntity::F_STATE, e->hasState());
     e->flag(HaEntity::F_AVAIL_SENT | HaEntity::F_ATTR_SENT, false);
   }
+  cfgSkipped_ = !cfg;
   cursor_ = haFirst();
+}
+
+inline bool Ha::configsSent() const {
+  if (!up_ || cfgSkipped_ || cursor_) return false;
+  for (HaEntity* e = haFirst(); e; e = e->next_)
+    if (e->has(HaEntity::F_CFG)) return false;
+  return true;
 }
 
 inline void Ha::endRestore() {
@@ -1560,8 +1621,24 @@ inline void Ha::endRestore() {
   m_->unsubscribe(t);
   // Nichts gespeichert (erster Start, Broker leer) → Startwert melden statt leer lassen
   for (HaEntity* e = haFirst(); e; e = e->next_)
-    if (e->has(HaEntity::F_RESTORE) && !e->has(HaEntity::F_HASVAL)) e->flag(HaEntity::F_HASVAL, true);
+    if (e->restoreWanted() && !e->has(HaEntity::F_HASVAL)) e->flag(HaEntity::F_HASVAL, true);
   cursor_ = haFirst();  // Zustände jetzt senden
+}
+
+inline void Ha::synced() {
+  if (!syncWait_) return;
+  syncWait_ = false;
+  // F_LOCAL bleibt für das ganze Aufwachen stehen: Die Marke garantiert keine Reihenfolge über
+  // Topics hinweg (aedes liefert retained Befehle auch NACH dem Echo der Marke). Live-Befehle an
+  // ein bestehendes Abo kommen ohne retain-Flag und gelten immer; nur ein retained (im Schlaf
+  // gespeicherter) Befehl verliert gegen eine lokale Änderung in diesem Aufwachen.
+  if (restoring_) endRestore();
+}
+
+inline void Ha::dispatch(HaEntity* e, const char* what, const char* payload, bool restore) {
+  inCmd_ = true;  // Änderungen im Callback zählen nicht als lokale Änderung
+  e->command(what, payload, restore);
+  inCmd_ = false;
 }
 
 inline bool Ha::message(const char* topic, const char* payload) {
@@ -1580,7 +1657,14 @@ inline bool Ha::message(const char* topic, const char* payload) {
   for (HaEntity* e = haFirst(); e; e = e->next_)
     if (strlen(e->key_) == kl && !strncmp(e->key_, k, kl)) {
       if (restore && (!strcmp(s + 3, "attr") || !strcmp(s + 3, "avail"))) break;
-      e->command(s + 3, payload, restore);
+      if (!restore && sleep_ && e->retainsCommand()) {
+        // retained Befehl (Baustein sleep): „letzte Änderung gewinnt“, danach Topic löschen
+        if (!*payload) break;  // eigenes Löschen (Echo) bzw. nichts gespeichert
+        if (cmdApply(m_->lastRetained(), e->has(HaEntity::F_LOCAL))) dispatch(e, s + 3, payload, false);
+        m_->publish(topic, "", true);
+        break;
+      }
+      dispatch(e, s + 3, payload, restore);
       break;
     }
   return true;
@@ -1588,7 +1672,8 @@ inline bool Ha::message(const char* topic, const char* payload) {
 
 inline void Ha::loop() {
   if (!up_ || !m_ || !m_->connected()) return;
-  if (restoring_ && (int32_t)(millis() - restoreUntil_) >= 0) endRestore();
+  if (syncWait_ && (int32_t)(millis() - syncUntil_) >= 0) synced();  // Marke kam nicht: wie bisher nach 2,5 s
+  if (restoring_ && !syncWait_ && (int32_t)(millis() - restoreUntil_) >= 0) endRestore();
   uint32_t t0 = millis();
   // Schrittweise: höchstens ~15 ms pro Durchlauf, damit loop() des Anwenders flüssig bleibt
   while (cursor_ && millis() - t0 < 15) {

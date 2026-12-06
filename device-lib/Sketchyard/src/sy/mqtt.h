@@ -72,6 +72,8 @@ public:
   }
   /** Antwortcode des Brokers beim letzten Fehlversuch (5 = nicht berechtigt). */
   uint8_t lastRc() const { return lastRc_; }
+  /** Im Nachrichten-Callback: die Nachricht lag retained am Broker (kam beim Abonnieren). */
+  bool lastRetained() const { return lastRetained_; }
 
   bool publish(const char* topic, const char* payload, bool retain = false) {
     if (!connected()) return false;
@@ -151,7 +153,7 @@ private:
   static constexpr uint8_t KEEPALIVE = 30;
   static constexpr size_t BUF = 384;
   Client* c_ = nullptr;
-  bool up_ = false;
+  bool up_ = false, lastRetained_ = false;
   uint8_t pid_ = 0;
   uint8_t lastRc_ = 0;
   uint32_t lastIn_ = 0, lastOut_ = 0, lastPing_ = 0;
@@ -216,7 +218,9 @@ private:
       memmove(buf_, buf_ + 2, tl);
       buf_[tl] = 0;
       const char* payload = buf_ + off;
+      lastRetained_ = type & 1;
       if (handler_) handler_(buf_, payload, ctx_);
+      lastRetained_ = false;
     } else {
       for (size_t k = 0; k < len; k++)
         if (readByte() < 0) return;  // CONNACK/SUBACK/PINGRESP: Inhalt egal

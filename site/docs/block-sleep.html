@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block sleep – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/block-sleep.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-sleep.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-sleep.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/block-sleep.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="docker.html">Installation with Docker</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" aria-current="page" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Block sleep</h1>
+<p>Deep sleep for battery devices: wake up, connect, report, take commands from Home Assistant, sleep again. In between the chip draws only microamps.</p>
+<p>Device panel → tab <strong>Blocks</strong> → <em>Deep sleep</em>. Needs the block <em>network</em> and the device library 0.13.0 or newer. Only ESP32 boards (all variants) and the ESP8266 – not the Pico (RP2040/RP2350): its deep sleep loses WiFi and keeps no memory. Not together with LoRa in this version.</p>
+<h2 id="settings">Settings</h2>
+<div class="tablewrap"><table><tr><th>Setting</th><th>Meaning</th><th>Default</th></tr><tr><td><em>Sleep time</em> (<code>seconds</code>)</td><td>seconds between two wake-ups; 10–86400 (ESP8266: at most 10800 = 3 h); 0 = only wake pin / RST button</td><td>300</td></tr><tr><td><em>Awake at most</em> (<code>awake_s</code>)</td><td>hard limit per wake-up; after that the device sleeps even if not everything is sent</td><td>30</td></tr><tr><td><em>Wake pin</em> (<code>wake_pin</code>)</td><td>ESP32 only: GPIO that wakes the device early (button, reed contact)</td><td>–</td></tr><tr><td><code>wake_level</code></td><td><code>low</code> or <code>high</code> – the level that wakes</td><td><code>low</code></td></tr></table></div>
+<pre><code class="lang-yaml">sketchyard:
+  network: { type: wifi, ssid: !secret wifi_ssid, password: !secret wifi_password }
+  ha: true
+  sleep:
+    seconds: 600
+    wake_pin: 3</code></pre>
+<h2 id="in-code">In code</h2>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+HaSensor battery("battery");
+
+void setup() {
+  node.begin();
+  battery.setName("Battery");
+  battery.setUnit("V");
+  battery.setPrecision(2);
+}
+
+void loop() {
+  node.loop();
+  static bool done = false;
+  if (!done) {
+    battery.setValue(analogReadMilliVolts(0) * 2 / 1000.0);  // voltage divider 1:1
+    node.sleepWhenDone();  // sleep as soon as everything is sent
+    done = true;
+  }
+}</code></pre>
+<p>The example <em>Battery sensor</em> (<em>+ Device → From example</em>) is ready to use.</p>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr><tr><td><code>node.sleepWhenDone()</code></td><td>done for this wake-up: sleep as soon as values, logs and HA commands are through. <code>node.sleepWhenDone(60)</code> sleeps 60 s this time. Call it again on every wake-up. Longer than <em>Sleep time</em>: Home Assistant shows the sensors as unavailable in between (<code>expire_after</code> follows <em>Sleep time</em>) – set <em>Sleep time</em> to the longest value instead; the build log warns.</td></tr><tr><td><code>node.wakeReason()</code></td><td><code>SyWake::Start</code> (power-on, reset, flashing), <code>SyWake::Timer</code>, <code>SyWake::Pin</code> – ESP8266: the RST button during sleep also reports <code>Timer</code></td></tr><tr><td><code>node.wakeCount()</code></td><td>wake-ups since power-on</td></tr><tr><td><code>node.stayAwake()</code></td><td><em>Stay awake</em> is set – the device does not sleep</td></tr></table></div>
+<p>Without <code>sleepWhenDone()</code> the device sleeps after <em>Awake at most</em> anyway. The build log notes that.</p>
+<p>Each wake-up is a fresh start: <code>setup()</code> runs again and normal variables are reset. Values that must survive go into <a href="block-persist.html">persist variables</a> (flash) – but write them rarely, not on every wake-up.</p>
+<h2 id="what-the-device-does-on-each-wake-up">What the device does on each wake-up</h2>
+<ol class="steps"><li>Outputs from the pin table go to their idle level right away (ESP32: they were held at that level during sleep).</li><li>WiFi and broker, then the retained commands from Home Assistant are fetched (switch, number, select). <strong>Last change wins:</strong> if your code changed a value locally (e.g. a button on the device), the device overwrites the old command.</li><li>Your code reports; <code>sleepWhenDone()</code> → sleep.</li></ol>
+<p>The Home Assistant discovery is only sent on the first start (and after new firmware); it stays retained at the broker. After a Home Assistant restart HA reads it from there, even while the device sleeps.</p>
+<p>After power-on or flashing the device stays awake longer (up to 300 s) if it does not reach the network – time to set up WiFi via hotspot or Improv. After that it sleeps anyway; the restart without network of the block <em>network</em> is off with deep sleep (otherwise the waiting time would start over and over and drain the battery).</p>
+<h2 id="updates-over-the-network">Updates over the network</h2>
+<p>The app keeps the device awake for the update: if the firmware <strong>on the device</strong> uses deep sleep (not the current settings – so switching a device to deep sleep works over the network too), it sets <em>Stay awake</em> and waits until the device wakes up and confirms (at most sleep time + awake time + 1 min; with sleep time 0 up to 15 min – press the wake button). After the update – or if it fails or is aborted – the app clears the flag again.</p>
+<p><em>Stay awake</em> is also a switch in Home Assistant (<em>Stay awake</em>), e.g. to look at the live log. It ends by itself after <strong>15 minutes</strong> at the latest, even if nobody clears it.</p>
+<h2 id="in-home-assistant">In Home Assistant</h2>
+<ul><li><strong>Sensors</strong> get <code>expire_after</code> = 2 × sleep time + 60 s. If the device misses two wake-ups, HA shows them as <em>unavailable</em>. With sleep time 0 there is no fixed interval and therefore no <code>expire_after</code>.</li><li><strong>Switches, numbers, selects</strong> have no <code>expire_after</code> in Home Assistant. For a dead device HA keeps showing the last state – look at the sensors or <em>Last seen</em> in this app.</li><li><strong>Online</strong> stays <em>online</em> while the device sleeps (no last will – otherwise it would flicker offline on every sleep). This is deliberate, with a consequence: switches, numbers and selects stay <em>available</em> even when the device is dead (battery empty), and this app also shows it as online. Whether it is alive is shown by the sensors (<code>expire_after</code>) and <em>Last seen</em>.</li><li><strong>Buttons</strong> (<code>HaButton</code>) only arrive while the device is awake; a press during sleep is lost. Use a <code>HaSwitch</code> for commands that must arrive. The build log warns about this.</li></ul>
+<h2 id="esp8266">ESP8266</h2>
+<p>The ESP8266 can only wake by reset. For the timer, <strong>connect GPIO16 (D0) to RST</strong> – the app then refuses GPIO16 in the pin table.</p>
+<ul><li>On some boards (e.g. some NodeMCU/D1 mini clones) <strong>USB flashing does not work while the bridge is in place</strong>. Remove it for flashing, put it back afterwards.</li><li>A button between RST and GND wakes the device at any time. The ESP8266 cannot tell this apart from the timer – both count as <code>SyWake::Timer</code>.</li><li>At most 3 hours of sleep (chip limit).</li></ul>
+<h2 id="esp32">ESP32</h2>
+<ul><li>Wake pins: ESP32 GPIO 0, 2, 4, 12–15, 25–27, 32–39; ESP32-S2/S3 GPIO 0–21; ESP32-C3 GPIO 0–5; ESP32-C6 GPIO 0–7. The app checks the pin.</li><li>The wake pin needs a <strong>defined level</strong>: a pull-up (wake on low) or pull-down (wake on high). Do not rely on the internal pull resistors in deep sleep – use an <strong>external</strong> resistor (e.g. 10 kΩ to the idle level), plus a button or contact to the other level.</li><li>Tested on the ESP32-C3 (wake by pin and by timer). ESP32 and ESP32-S2/S3 use the same path but are not tested yet.</li><li>Outputs keep their level during sleep (pin hold), so a relay does not click.</li></ul>
+<h2 id="battery-life">Battery life</h2>
+<p>The power drawn during sleep depends mainly on the board: USB-serial chip, voltage regulator and power LED often draw more than the chip itself (milliamps instead of microamps). For long battery life use a bare module or a board made for battery operation.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

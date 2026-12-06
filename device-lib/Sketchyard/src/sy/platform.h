@@ -139,6 +139,7 @@ inline Reset resetReason() {
     case REASON_EXCEPTION_RST: return Reset::Crash;
     case REASON_SOFT_RESTART: return Reset::Software;
     case REASON_EXT_SYS_RST: return Reset::Pin;
+    case REASON_DEEP_SLEEP_AWAKE: return Reset::DeepSleep;
     default: return Reset::Other;
   }
 #elif defined(ESP32)
@@ -152,6 +153,7 @@ inline Reset resetReason() {
     case ESP_RST_EXT: return Reset::Pin;
     case ESP_RST_BROWNOUT: return Reset::Brownout;
     case ESP_RST_USB: return Reset::Usb;
+    case ESP_RST_DEEPSLEEP: return Reset::DeepSleep;
     default: return Reset::Other;
   }
 #endif
@@ -167,6 +169,7 @@ inline const char* resetText(Reset r) {
     case Reset::Pin: return "reset button";
     case Reset::Brownout: return "brownout";
     case Reset::Usb: return "USB (flash/monitor)";
+    case Reset::DeepSleep: return "deep sleep wake";
     default: return "other";
   }
 }

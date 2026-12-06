@@ -2,6 +2,18 @@
 
 ## 0.12.0 – PLC helpers
 
+- **Deep sleep for battery devices (0.13.0, block *sleep*):** device → Blocks → *Deep sleep*. The
+  device wakes on a timer (ESP32: also on a wake pin), connects, reports, takes the retained commands
+  from Home Assistant and sleeps again – `node.sleepWhenDone()` in the sketch, a hard limit
+  *awake at most* as fallback. Last change wins between a retained HA command and a value changed on
+  the device. HA sensors get `expire_after`, the discovery stays retained at the broker. ESP32 (all
+  variants) and ESP8266 (GPIO16–RST bridge); not on the Pico and not together with LoRa. Needs the
+  device library 0.13.0
+- **Updates over the network for sleeping devices:** the app sets *Stay awake*, waits until the
+  device wakes up and confirms, flashes, and clears the flag again – also when the update fails or
+  is aborted. On the device *Stay awake* ends after 15 min at the latest. Also a switch in HA
+- Dashboard shows the wake reason, the wake-ups since power-on and “stays awake”. New example
+  *Battery sensor*, new documentation page *Block sleep*
 - **More PLC helpers** in `SketchyardPLC.h`: counters `plc::CTU`, `plc::CTD`, `plc::CTUD` (IEC style),
   `plc::HYST` (on/off thresholds), `plc::DEBOUNCE` and `plc::BLINK` (pulse/pause) – non-blocking,
   `millis()` overflow safe, on every board including AVR. `SyKeep` keeps a counter value across

@@ -15,13 +15,15 @@ enum Flag : uint32_t {
   F_MASK = 0xFFFF,     // obere 16 Bit von flags: Kennung der Firmware, die sie geschrieben hat
 };
 
-enum class Reset : uint8_t { PowerOn, Watchdog, Crash, Software, Pin, Brownout, Usb, Other };
+enum class Reset : uint8_t { PowerOn, Watchdog, Crash, Software, Pin, Brownout, Usb, Other, DeepSleep };
 
 /**
  * Zählt dieser Reset-Grund als Start (möglicher Fehlstart)? Monitor öffnen (USB) und Reset-Taste nur
  * dort nicht, wo der Chip den Grund sicher meldet (ESP32-Familie); sonst zählen sie wie bisher.
+ * Aufwachen aus dem Tiefschlaf (Baustein sleep) ist nie ein Fehlstart – ESP32 und ESP8266 melden es sicher.
  */
 inline bool resetCounts(Reset r, bool reliablePinUsb) {
+  if (r == Reset::DeepSleep) return false;
   return !(reliablePinUsb && (r == Reset::Usb || r == Reset::Pin));
 }
 

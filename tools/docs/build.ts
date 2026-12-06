@@ -46,7 +46,7 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
   },
   {
     group: { en: 'Blocks', de: 'Bausteine' },
-    pages: (['network', 'ota', 'status', 'logs', 'ha', 'time', 'persist', 'lora', 'lora_gateway'] as const).map((b) => ({ id: `block-${b}`, title: { en: b, de: b } })),
+    pages: (['network', 'ota', 'status', 'logs', 'ha', 'time', 'persist', 'sleep', 'lora', 'lora_gateway'] as const).map((b) => ({ id: `block-${b}`, title: { en: b, de: b } })),
   },
   {
     group: { en: 'Boards', de: 'Boards' },
@@ -62,7 +62,7 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
     ],
   },
 ];
-export const BLOCKS = ['network', 'ota', 'status', 'logs', 'ha', 'time', 'persist', 'lora'] as const;
+export const BLOCKS = ['network', 'ota', 'status', 'logs', 'ha', 'time', 'persist', 'sleep', 'lora'] as const;
 
 const UI: Record<string, L> = {
   docs: { en: 'Documentation', de: 'Dokumentation' },

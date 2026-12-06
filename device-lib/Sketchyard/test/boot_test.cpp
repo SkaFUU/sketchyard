@@ -128,6 +128,30 @@ int main() {
     d.start(Reset::Crash);
     CHECK(!d.safe && d.boots == 2);
   }
+  {  // Baustein sleep: Aufwachen aus dem Tiefschlaf ist kein Fehlstart (beide Familien)
+    for (bool esp32 : {true, false}) {
+      Dev d;
+      d.esp32 = esp32;
+      d.start(Reset::PowerOn);
+      d.stable();  // erster Abgleich mit dem Broker vor dem ersten Schlaf
+      for (int i = 0; i < 20; i++) d.start(Reset::DeepSleep);
+      CHECK(!d.safe && d.boots == 0);
+      // ohne Netz (Abgleich nie geklappt) zählt nur der Start, das Aufwachen nicht
+      Dev n;
+      n.esp32 = esp32;
+      n.start(Reset::PowerOn);
+      for (int i = 0; i < 20; i++) n.start(Reset::DeepSleep);
+      CHECK(!n.safe && n.boots == 1);
+      // Absturz im Wachsein zählt weiter, Aufwachen dazwischen setzt nicht zurück (erst der Abgleich)
+      d.start(Reset::Crash);
+      d.start(Reset::DeepSleep);
+      d.start(Reset::Crash);
+      CHECK(d.boots == 2 && !d.safe);
+      d.stable();  // goSleep nach dem Abgleich mit dem Broker
+      CHECK(d.boots == 0);
+    }
+    CHECK(!sy::resetCounts(Reset::DeepSleep, true) && !sy::resetCounts(Reset::DeepSleep, false));
+  }
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

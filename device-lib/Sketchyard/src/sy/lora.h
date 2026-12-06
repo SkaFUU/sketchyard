@@ -80,6 +80,8 @@ public:
   bool radioOk() const { return ok_; }
   /** Epoche wurde bei diesem Start neu angelegt (neues Gerät oder Flash gelöscht). */
   bool epochIsNew() const { return newEpoch_; }
+  /** Wie sy::Mqtt: über Funk gibt es kein retained (Befehle wartet das Gateway bis zum Uplink ab). */
+  bool lastRetained() const { return false; }
   uint32_t epoch() const { return core_.epoch(); }
   int8_t powerDbm() const { return dbm_; }
   const Eu868Band* band() const { return band_; }
