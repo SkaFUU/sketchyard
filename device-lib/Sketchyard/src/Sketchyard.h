@@ -156,6 +156,20 @@
 #endif
 // SY_MQTT: Nachrichten-Verbindung (MQTT über das Netzwerk oder LoRa) für status/logs/ha
 #define SY_MQTT (SY_STATUS || SY_LOGS || SY_HA || SY_LORA)
+#ifndef SY_HA_VALUES
+#define SY_HA_VALUES 0  // Baustein ha_values: Anzahl der Werte aus HA (setzt die App)
+#endif
+#if SY_HA_VALUES
+#if defined(__AVR__)
+#error "Sketchyard ha_values: not on AVR boards (Arduino Mega/Uno) - use an ESP32, ESP8266 or Pico W"
+#endif
+#if SY_LORA
+#error "Sketchyard ha_values: not on LoRa devices (the values come via MQTT over WiFi)"
+#endif
+#if !SY_HA
+#error "Sketchyard ha_values: needs the block ha"
+#endif
+#endif
 
 #include "sy/platform.h"
 #include "sy/net.h"
@@ -184,6 +198,32 @@
 #endif
 #if SY_TIME
 #include "sy/time.h"
+#endif
+#if SY_HA_VALUES
+#include "sy/havalue.h"
+#else
+template <class T>
+struct SyFalse_ {
+  static constexpr bool v = false;
+};
+/** Ohne Baustein ha_values: eine klare Meldung statt „HaValue was not declared“ und Folgefehlern. */
+struct HaValue {
+  typedef void (*Callback)(HaValue*);
+  template <class T = void>
+  explicit HaValue(const char*) {
+    static_assert(SyFalse_<T>::v, "HaValue needs the block ha_values (device panel -> Blocks -> Values from Home Assistant)");
+  }
+  const char* name() const { return ""; }
+  const char* c_str() const { return ""; }
+  bool valid() const { return false; }
+  bool tooLong() const { return false; }
+  float toFloat() const { return 0; }
+  long toInt(long def = 0) const { return def; }
+  bool isOn() const { return false; }
+  bool is(const char*) const { return false; }
+  uint32_t age() const { return 0; }
+  void onChange(Callback) {}
+};
 #endif
 #include "SketchyardPLC.h"  // plc::TON, TOF, TP, R_TRIG, F_TRIG, SR, RS
 #include "SketchyardIO.h"   // Pin-Tabelle: io.NAME (Ruhepegel in begin(), Zyklus in loop())
@@ -251,6 +291,10 @@ public:
 #if SY_MQTT
     snprintf(avail_, sizeof(avail_), "%s/avail", topic_);
     snprintf(cmdTopic_, sizeof(cmdTopic_), "%s/cmd", topic_);
+#if SY_HA_VALUES
+    haValues_.begin(SKETCHYARD_ID);
+    if (!haValues_.subTopic()) log(SyLevel::Error, "Values from HA: device ID too long - no values");
+#endif
 #if SY_SLEEP
     snprintf(awakeTopic_, sizeof(awakeTopic_), "%s/awake", topic_);
     snprintf(syncTopic_, sizeof(syncTopic_), "%s/sync", topic_);
@@ -993,6 +1037,9 @@ private:
 #if SY_HA
   bool haActive_ = false, haUp_ = false;
 #endif
+#if SY_HA_VALUES
+  sy::HaValues haValues_;
+#endif
 
   void mqttLoop() {
     if (!mqtt_.connected()) {
@@ -1037,6 +1084,9 @@ private:
       mqttWarned_ = false;
       mqtt_.publish(avail_, "online", true);
       mqtt_.subscribe(cmdTopic_);
+#if SY_HA_VALUES
+      if (const char* t = haValues_.subTopic()) mqtt_.subscribe(t);  // retained Werte kommen gleich danach
+#endif
 #if SY_SLEEP
       mqtt_.subscribe(awakeTopic_);
       mqtt_.subscribe(syncTopic_);
@@ -1057,6 +1107,9 @@ private:
 #endif
     }
     mqtt_.loop();
+#if SY_HA_VALUES
+    if (ready_) HaValue::poll();  // onChange erst nach setup(), nie mitten im Empfang
+#endif
 #if SY_HA
     if (haActive_ && mqtt_.connected()) {
       if (!haUp_) {
@@ -1112,6 +1165,10 @@ private:
 
   static void onMsgStatic(const char* topic, const char* payload, void* ctx) { static_cast<Sketchyard*>(ctx)->onMsg(topic, payload); }
   void onMsg(const char* topic, const char* payload) {
+#if SY_HA_VALUES
+    // immer übernehmen – auch vor setup()-Ende und nach der Abgleich-Marke (aedes liefert retained spät)
+    if (haValues_.message(topic, payload, mqtt_.lastRetained())) return;
+#endif
 #if SY_SLEEP
     if (!strcmp(topic, syncTopic_)) {
       if (syncPending_ && strtoul(payload, nullptr, 10) == syncNonce_) syncDone();
