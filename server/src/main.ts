@@ -39,6 +39,7 @@ import { historyChanges, historyFile, historyInfo, restoreState, saveState } fro
 import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
 import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
 import { authOn, initAuth, registerAuth } from './auth.js';
+import * as mcp from './mcp.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Background error:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -94,6 +95,11 @@ app.get('/api/events', (_req, reply) => {
   const onStatus = () => s.send('status', Object.fromEntries(status));
   const onRt = (name: string, r: unknown) => s.send('devstate', { name, runtime: r });
   const onLog = (name: string, line: unknown) => s.send('devlog', { name, line });
+  // KI-Schnittstelle: offene Flash-Anfragen (Banner), Aktivität, Zustand
+  const onMcp = () => void mcp.mcpState().then((m) => s.send('mcp', m)).catch(() => undefined);
+  onMcp();
+  mcp.mcpEvents.on('state', onMcp);
+  s.onClose(() => mcp.mcpEvents.off('state', onMcp));
   jobs.on('update', onJob);
   discEvents.on('status', onStatus);
   devEvents.on('state', onRt);
@@ -163,6 +169,27 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   return { ok: true };
 });
 app.get('/api/mqtt', async () => mqttInfo());
+
+// ---------- KI-Schnittstelle (MCP, A25) ----------
+
+// Endpunkt für KI-Clients: eigener Schlüssel statt Sitzung. In HA hier nur über Ingress/lokal –
+// aus dem LAN über den eigenen Port mcp_port (zweiter Listener, nur /mcp).
+app.route({ method: ['GET', 'POST', 'DELETE'], url: '/mcp', handler: mcp.handleMcp });
+app.get('/api/mcp', async () => mcp.mcpState());
+app.put<{ Body: Partial<mcp.McpSwitches> }>('/api/mcp', async (req) => mcp.setSwitches(req.body ?? {}));
+app.post('/api/mcp/token', async () => ({ token: await mcp.newToken() }));
+app.delete('/api/mcp/token', async () => {
+  await mcp.deleteToken();
+  return { ok: true };
+});
+app.delete('/api/mcp/activity', async () => {
+  await mcp.clearActivity();
+  return { ok: true };
+});
+app.post<{ Params: { id: string; what: string } }>('/api/mcp/requests/:id/:what', async (req) => {
+  if (req.params.what !== 'allow' && req.params.what !== 'reject') throw new UserError(tr('Not found'));
+  return mcp.decideRequest(req.params.id, req.params.what === 'allow');
+});
 
 // ---------- Sicherung ----------
 
@@ -1040,6 +1067,11 @@ for (const d of [P.projects, P.devices, P.libraries, P.firmware, P.builds, P.ind
 jobs.persistTo(path.join(DATA, 'jobs.json'));
 await app.listen({ port: PORT, host: HOST });
 console.log(`Sketchyard ${APP_VERSION} running on http://localhost:${PORT}  (data: ${DATA})`);
+// KI-Schnittstelle: Flashen nur nach Klick, immer mit Quelle „mcp“ (geschützte Geräte nie)
+await mcp.initMcp(app, {
+  checkFlash: (device) => assertFlashAllowed(device, { source: 'mcp' }),
+  startFlash: (device, firmware) => startFlash(device, firmware, { source: 'mcp' }).id,
+});
 setBackgroundLang((await store.getSettings()).deviceLang);
 
 // Im Hintergrund: arduino-cli bereitstellen, Indizes laden, Gerätesuche starten

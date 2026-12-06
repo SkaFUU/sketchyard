@@ -57,6 +57,7 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
     pages: [
       { id: 'ha-entities', title: { en: 'Home Assistant entities', de: 'Home-Assistant-Entitäten' } },
       { id: 'plc', title: { en: 'PLC helpers', de: 'SPS-Bausteine' } },
+      { id: 'mcp', title: { en: 'AI interface (MCP)', de: 'KI-Schnittstelle (MCP)' } },
       { id: 'migrate-arduinoha', title: { en: 'Switching from ArduinoHA', de: 'Umstieg von ArduinoHA' } },
       { id: 'faq', title: { en: 'FAQ', de: 'FAQ' } },
     ],

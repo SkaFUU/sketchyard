@@ -6,6 +6,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ask, askText, confirmBox } from '../lib/dialog.svelte';
   import CodeBox from '../components/CodeBox.svelte';
+  import McpSettings from '../components/McpSettings.svelte';
   import { ATTRIBUTION, COPYRIGHT, MAKER_URL, sourceUrl } from '../lib/source';
   import { t, lang, setLang, langChosen, locale, LANGS, type Lang } from '../lib/i18n.svelte';
 
@@ -296,6 +297,8 @@
         <p class="muted small">{t('Without HTTPS use only in the home network; from outside only via a reverse proxy with HTTPS or a VPN.')}</p>
       </div>
     {/if}
+    <McpSettings {info} />
+
     <div class="card stack">
       <h2>{t('Language')}<span class="muted small">Language / Sprache</span></h2>
       <label class="field">{t('Language of the app')}

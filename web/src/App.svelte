@@ -16,6 +16,7 @@
   import Settings from './pages/Settings.svelte';
   import Pinout from './pages/Pinout.svelte';
   import Dialog from './components/Dialog.svelte';
+  import McpRequests from './components/McpRequests.svelte';
   import { t, lang } from './lib/i18n.svelte';
   import { sourceUrl } from './lib/source';
 
@@ -112,6 +113,7 @@
 </div>
 
 <Dialog />
+<McpRequests />
 
 <div class="toasts">
   {#each toasts as t (t.id)}

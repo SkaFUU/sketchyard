@@ -27,6 +27,9 @@ services:
       # the password in the browser on first start. Also the way out if it is forgotten.
       # Readable in docker inspect: remove the line again after signing in.
       # SKETCHYARD_PASSWORD: "change-me-please"
+      # Optional: AI interface (MCP) also on its own port, besides http://<server>:6062/mcp.
+      # Only in the home network or via VPN. Switch on + key: Sketchyard → Settings.
+      # SKETCHYARD_MCP_PORT: "6063"
     # Optional: flash boards plugged into this server ("On the server computer").
     # List the USB serial ports of your boards (ls /dev/serial/by-id/).
     # devices:

@@ -17,6 +17,11 @@ ingress_port: 6062
 ingress_stream: true
 panel_icon: mdi:chip
 panel_title: Sketchyard
+# AI interface (MCP): own port so AI clients in the home network can reach /mcp (ingress is
+# only for the browser). Empty = not reachable from the network. Home network or VPN only.
+options: {}
+schema:
+  mcp_port: "port?"
 services:
   - mqtt:want
 # Only used for ONE read: GET /api/config → latitude/longitude as a suggestion for the time block

@@ -25,12 +25,39 @@ export interface DevStatus {
   lastOnline?: number;
 }
 
+/** KI-Schnittstelle (MCP): Zustand, offene Flash-Anfragen, Aktivität */
+export interface McpRequest {
+  id: string;
+  device: string;
+  firmware: string;
+  firmwareVersion?: string;
+  builtAt?: string;
+  createdAt: number;
+  expiresAt: number;
+  state: string;
+}
+export interface McpState {
+  enabled: boolean;
+  write: boolean;
+  flash: boolean;
+  hasToken: boolean;
+  tokenAt?: string;
+  port?: number;
+  portError?: string;
+  listening?: number;
+  listenError?: string;
+  sdk?: string;
+  activity: { at: string; tool: string; target?: string; ok: boolean }[];
+  requests: McpRequest[];
+}
+
 export const live = $state({
   jobs: [] as JobSummary[],
   status: {} as Record<string, DevStatus>,
   /** Meldungen der Geräte selbst (Baustein status) */
   runtime: {} as Record<string, Runtime>,
   connected: false,
+  mcp: null as McpState | null,
 });
 
 type LogListener = (device: string, line: LogLine) => void;
@@ -65,6 +92,7 @@ export function connect() {
     const { name, line } = JSON.parse((e as MessageEvent).data) as { name: string; line: LogLine };
     for (const f of logListeners) f(name, line);
   });
+  es.addEventListener('mcp', (e) => (live.mcp = JSON.parse((e as MessageEvent).data)));
   es.addEventListener('job', (e) => {
     const j = JSON.parse((e as MessageEvent).data) as JobSummary;
     const i = live.jobs.findIndex((x) => x.id === j.id);
