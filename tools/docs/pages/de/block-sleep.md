@@ -96,7 +96,8 @@ Der ESP8266 kann nur per Reset aufwachen. Für den Timer **GPIO16 (D0) mit RST v
 ## ESP32
 
 - Weck-Pins: ESP32 GPIO 0, 2, 4, 12–15, 25–27, 32–39; ESP32-S2/S3 GPIO 0–21; ESP32-C3 GPIO 0–5; ESP32-C6 GPIO 0–7. Die App prüft den Pin.
-- Der Weck-Pin braucht einen **festen Pegel**: Pull-up (weckt bei low) oder Pull-down (weckt bei high). Beim ESP32-C3 sind die internen Pull-Widerstände im Tiefschlaf aus – einen **externen** Widerstand verwenden (z. B. 100 kΩ).
+- Der Weck-Pin braucht einen **festen Pegel**: Pull-up (weckt bei low) oder Pull-down (weckt bei high). Auf die internen Pull-Widerstände im Tiefschlaf ist kein Verlass – einen **externen** Widerstand verwenden (z. B. 100 kΩ), dazu Taster oder Kontakt zum anderen Pegel.
+- Geprüft am ESP32-C3 (Wecken per Pin und per Timer). ESP32 und ESP32-S2/S3 nutzen denselben Ablauf, sind aber noch ungeprüft.
 - Ausgänge halten im Schlaf ihren Pegel (Pin-Hold), ein Relais klackt also nicht.
 
 ## Akku-Laufzeit

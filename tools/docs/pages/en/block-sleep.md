@@ -96,7 +96,8 @@ The ESP8266 can only wake by reset. For the timer, **connect GPIO16 (D0) to RST*
 ## ESP32
 
 - Wake pins: ESP32 GPIO 0, 2, 4, 12–15, 25–27, 32–39; ESP32-S2/S3 GPIO 0–21; ESP32-C3 GPIO 0–5; ESP32-C6 GPIO 0–7. The app checks the pin.
-- The wake pin needs a **defined level**: a pull-up (wake on low) or pull-down (wake on high). On the ESP32-C3 the internal pull resistors are off in deep sleep – use an **external** resistor (e.g. 100 kΩ).
+- The wake pin needs a **defined level**: a pull-up (wake on low) or pull-down (wake on high). Do not rely on the internal pull resistors in deep sleep – use an **external** resistor (e.g. 100 kΩ), plus a button or contact to the other level.
+- Tested on the ESP32-C3 (wake by pin and by timer). ESP32 and ESP32-S2/S3 use the same path but are not tested yet.
 - Outputs keep their level during sleep (pin hold), so a relay does not click.
 
 ## Battery life
