@@ -630,8 +630,9 @@ private:
     if (sy::Ha::get().configsSent()) srtc_.discTag = sy::fwTag();  // beim Aufwachen keine Discovery
 #endif
     sy::sleepWrite(srtc_);
-    // geänderte Persist-Variablen in den Flash (RAM ist nach dem Schlaf weg); Zählerstände liegen im
-    // RTC-Speicher und überstehen den Schlaf – nicht bei jedem Aufwachen in den Flash (Verschleiß)
+    // geänderte Persist-Variablen in den Flash (RAM ist nach dem Schlaf weg). Zählerstände (SyKeep)
+    // liegen im RTC-Speicher; nach dem Aufwachen schreibt SyKeep den Flash einmal je Aufwachen mit
+    // Änderung (gut gegen Stromausfall, Verschleiß bei NVS/LittleFS unkritisch)
     sy::persistSaveAll();
     if (netSeen_ && !safe_) {
       // Abgleich mit dem Broker geklappt → kein Fehlstart, Firmware gut (ESP32: sonst spränge der

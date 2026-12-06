@@ -53,7 +53,7 @@ Das Beispiel *Akku-Sensor* (*+ Gerät → Aus Beispiel*) ist fertig zum Ausprobi
 
 | Aufruf | Bedeutung |
 |---|---|
-| `node.sleepWhenDone()` | fertig für dieses Aufwachen: schlafen, sobald Werte, Logs und HA-Befehle durch sind. `node.sleepWhenDone(60)` schläft diesmal 60 s. Bei jedem Aufwachen neu aufrufen. |
+| `node.sleepWhenDone()` | fertig für dieses Aufwachen: schlafen, sobald Werte, Logs und HA-Befehle durch sind. `node.sleepWhenDone(60)` schläft diesmal 60 s. Bei jedem Aufwachen neu aufrufen. Länger als die *Schlafdauer*: Home Assistant zeigt die Sensoren dazwischen als *nicht verfügbar* (`expire_after` richtet sich nach der *Schlafdauer*) – dann besser die *Schlafdauer* auf den längsten Wert stellen; das Build-Log warnt. |
 | `node.wakeReason()` | `SyWake::Start` (Einschalten, Reset, Flashen), `SyWake::Timer`, `SyWake::Pin` – ESP8266: der RST-Taster im Schlaf meldet ebenfalls `Timer` |
 | `node.wakeCount()` | Aufwachen seit dem Einschalten |
 | `node.stayAwake()` | *Wach bleiben* ist gesetzt – das Gerät schläft nicht |
@@ -74,7 +74,7 @@ Nach dem Einschalten oder Flashen bleibt das Gerät länger wach (bis 300 s), we
 
 ## Updates übers Netzwerk
 
-Die App hält das Gerät für das Update wach: Sie setzt *Wach bleiben* und wartet, bis das Gerät aufwacht und bestätigt (höchstens Schlafdauer + Wachzeit + 1 min; bei Schlafdauer 0 bis zu 15 min – Weck-Taster drücken). Nach dem Update – auch wenn es fehlschlägt oder abgebrochen wird – löscht die App den Merker wieder.
+Die App hält das Gerät für das Update wach: Schläft die Firmware **auf dem Gerät** (nicht die aktuelle Einstellung – so klappt auch das Umstellen auf Tiefschlaf übers Netzwerk), setzt sie *Wach bleiben* und wartet, bis das Gerät aufwacht und bestätigt (höchstens Schlafdauer + Wachzeit + 1 min; bei Schlafdauer 0 bis zu 15 min – Weck-Taster drücken). Nach dem Update – auch wenn es fehlschlägt oder abgebrochen wird – löscht die App den Merker wieder.
 
 *Wach bleiben* gibt es auch als Schalter in Home Assistant (*Wach bleiben*, unter Konfiguration), z. B. um das Live-Log anzusehen. Es endet spätestens nach **15 Minuten** von selbst, auch wenn niemand es löscht.
 
@@ -82,7 +82,7 @@ Die App hält das Gerät für das Update wach: Sie setzt *Wach bleiben* und wart
 
 - **Sensoren** bekommen `expire_after` = 2 × Schlafdauer + 60 s. Verpasst das Gerät zwei Aufwachen, zeigt HA sie als *nicht verfügbar*. Bei Schlafdauer 0 gibt es kein festes Intervall und deshalb kein `expire_after`.
 - **Schalter, Zahlen, Auswahlen** haben in Home Assistant kein `expire_after`. Bei einem toten Gerät zeigt HA weiter den letzten Zustand – auf die Sensoren oder *Zuletzt gesehen* in dieser App schauen.
-- **Online** bleibt *online*, während das Gerät schläft (kein Last Will – sonst würde es bei jedem Schlaf auf offline springen).
+- **Online** bleibt *online*, während das Gerät schläft (kein Last Will – sonst würde es bei jedem Schlaf auf offline springen). Das ist Absicht, mit einer Folge: Schalter, Zahlen und Auswahlen bleiben auch bei einem toten Gerät (Akku leer) *verfügbar*, und diese App zeigt es ebenfalls als online. Ob es lebt, zeigen die Sensoren (`expire_after`) und *Zuletzt gesehen*.
 - **Knöpfe** (`HaButton`) kommen nur an, solange das Gerät wach ist; ein Druck während des Schlafs geht verloren. Für Befehle, die ankommen müssen, einen `HaSwitch` verwenden. Das Build-Log warnt davor.
 
 ## ESP8266

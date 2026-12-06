@@ -13,7 +13,7 @@ fs.writeFileSync(path.join(data, 'secrets.yaml'), 'wifi_ssid: "MeinNetz"\nlora_t
 
 const store = await import('../src/store.js');
 const blocks = await import('../src/blocks.js');
-const { waitAwake } = await import('../src/flash.js');
+const { waitAwake, otaSleep } = await import('../src/flash.js');
 const { devEvents } = await import('../src/devstate.js');
 type Def = import('../src/store.js').DeviceDef;
 
@@ -71,6 +71,36 @@ test('Gerätedatei: sleep nur true oder Zuordnung', () => {
   assert.throws(() => store.validateDevice(dev(C3, [])), /sketchyard\.sleep/);
   store.validateDevice(dev(C3, true));
   store.validateDevice(dev(C3, { seconds: 600 }));
+});
+
+test('Build-Hinweise: HaButton, sleepWhenDone fehlt, sleepWhenDone(s) länger als Schlafdauer', async () => {
+  const { sleepBuildNotes } = await import('../src/build.js');
+  assert.deepEqual(sleepBuildNotes('node.sleepWhenDone();', true), []);
+  assert.match(sleepBuildNotes('HaButton b("x"); node.sleepWhenDone();', true).join(), /HaButton-Drücke/);
+  assert.match(sleepBuildNotes('// node.sleepWhenDone();', { awake_s: 45 }).join(), /ruft node\.sleepWhenDone\(\) nicht auf.*45 s/);
+  assert.match(sleepBuildNotes('node.sleepWhenDone(3600);', { seconds: 600 }).join(), /sleepWhenDone\(3600\) schläft länger als die Schlafdauer \(600 s\)/);
+  assert.match(sleepBuildNotes('node.sleepWhenDone( 900 );', true).join(), /\(300 s\)/);
+  assert.deepEqual(sleepBuildNotes('node.sleepWhenDone(600);', { seconds: 600 }), []);
+  assert.deepEqual(sleepBuildNotes('node.sleepWhenDone(60);', { seconds: 0, wake_pin: 3 }), []);
+  assert.deepEqual(sleepBuildNotes('/* node.sleepWhenDone(9999); */ node.sleepWhenDone();', true), []);
+});
+
+test('OTA: Wecken nach der installierten Firmware, nicht nach der Konfiguration', () => {
+  const fw = (id: string, sleep?: unknown) => ({ id, ...(sleep ? { sleep } : {}) }) as unknown as import('../src/build.js').FirmwareMeta;
+  const list = [fw('2', { seconds: 600 }), fw('1')];
+  // Erst-Umstellung: installiert ist die Firmware ohne sleep → nicht warten (alte Firmware kennt „awake“ nicht)
+  assert.equal(otaSleep(list, '1'), undefined);
+  // umgekehrt: installiert schläft (auch wenn die Konfiguration sleep inzwischen abgeschaltet hat) → warten
+  assert.deepEqual(otaSleep(list, '2'), { seconds: 600 });
+  assert.deepEqual(otaSleep([fw('3', true)], '3'), {});
+  // installierte Firmware unbekannt: Statusbericht entscheidet (wake nur mit Baustein sleep)
+  assert.equal(otaSleep(list, undefined), undefined);
+  assert.equal(otaSleep(list, undefined, { version: '1' }), undefined);
+  assert.deepEqual(otaSleep(list, 'weg', { wake: 'timer', sleep_s: 900 }), { seconds: 900 });
+  // Gerät meldet längeren Schlaf (sleepWhenDone(s)) → so lange warten; nur Weck-Pin bleibt 0
+  assert.deepEqual(otaSleep(list, '2', { wake: 'timer', sleep_s: 3600 }), { seconds: 3600 });
+  assert.deepEqual(otaSleep(list, '2', { wake: 'timer', sleep_s: 60 }), { seconds: 600 });
+  assert.deepEqual(otaSleep([fw('4', { seconds: 0, wake_pin: 3 })], '4', { wake: 'pin', sleep_s: 0 }), { seconds: 0, wake_pin: 3 });
 });
 
 test('OTA: Wach bleiben setzen, auf „awake“ warten, Zeitüberschreitung', async () => {

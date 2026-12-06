@@ -44,9 +44,26 @@ export interface FirmwareMeta {
   tree?: string;
   /** M7.4: Verlaufseintrag, der nach dem Flashen dazu angelegt/gefunden wurde */
   commit?: string;
+  /** Baustein sleep, mit dem gebaut wurde (OTA richtet das Wecken nach der installierten Firmware) */
+  sleep?: NonNullable<NonNullable<DeviceDef['sketchyard']>['sleep']>;
 }
 
-export const fqbnFull = (d: DeviceDef) => {
+/** Baustein sleep: Hinweise im Build-Log zum Sketch (Kommentare zählen nicht). */
+export function sleepBuildNotes(src: string, sleep: NonNullable<DeviceDef['sketchyard']>['sleep']): string[] {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const cfg = typeof sleep === 'object' && sleep ? sleep : {};
+  const out: string[] = [];
+  // Taster in HA kommen nur an, solange das Gerät wach ist (nicht retained)
+  if (/\bHaButton\b/.test(code)) out.push(tr('Warning: block sleep – HaButton presses in Home Assistant only arrive while the device is awake (they are not kept for the next wake). Use a HaSwitch for commands that must arrive.'));
+  // sleepWhenDone(s) länger als die Schlafdauer: HA-expire_after (2 × Schlafdauer + 60 s) läuft vorher ab
+  const secs = cfg.seconds ?? 300;
+  const longest = Math.max(0, ...[...code.matchAll(/\bsleepWhenDone\s*\(\s*(\d+)\s*\)/g)].map((m) => Number(m[1])));
+  if (secs > 0 && longest > secs) out.push(tr('Warning: block sleep – sleepWhenDone({s}) sleeps longer than the sleep time ({secs} s): Home Assistant shows the sensors as unavailable in between. Set the sleep time to at least {s} s.', { s: longest, secs }));
+  if (!/\bsleepWhenDone\s*\(/.test(code)) out.push(tr('Note: block sleep – the sketch does not call node.sleepWhenDone(); the device then sleeps after the awake time ({s} s).', { s: cfg.awake_s ?? 30 }));
+  return out;
+}
+
+export const fqbnFull =(d: DeviceDef) => {
   const opts = Object.entries(d.board.options ?? {}).map(([k, v]) => `${k}=${v}`);
   return opts.length ? `${d.board.fqbn}:${opts.join(',')}` : d.board.fqbn;
 };
@@ -159,9 +176,7 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
     ctx?.log(tr('Blocks: {list} (library {id})', { list: ['network', 'lora', 'lora_gateway', 'ota', 'status', 'logs', 'ha', 'sleep'].filter((k) => def.sketchyard![k as 'ota']).join(', '), id }));
     // Baustein sleep: Taster in HA kommen nur an, solange das Gerät wach ist (nicht retained)
     if (def.sketchyard!.sleep) {
-      const code = (await projectSources(def.project)).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-      if (/\bHaButton\b/.test(code)) ctx?.log(tr('Warning: block sleep – HaButton presses in Home Assistant only arrive while the device is awake (they are not kept for the next wake). Use a HaSwitch for commands that must arrive.'));
-      if (!/\bsleepWhenDone\s*\(/.test(code)) ctx?.log(tr('Note: block sleep – the sketch does not call node.sleepWhenDone(); the device then sleeps after the awake time ({s} s).', { s: typeof def.sketchyard!.sleep === 'object' ? (def.sketchyard!.sleep.awake_s ?? 30) : 30 }));
+      for (const n of sleepBuildNotes((await projectSources(def.project)).join('\n'), def.sketchyard!.sleep)) ctx?.log(n);
     }
     // Bausteine lora/lora_gateway: Funk-Bibliothek in fester Version (eine eingetragene gleichen Namens bleibt)
     if ((def.sketchyard!.lora || def.sketchyard!.lora_gateway) &&!(def.libraries ?? []).some((l) => typeof l === 'string' && l.startsWith('RadioLib@'))) libDef = { ...libDef, libraries: [...(libDef.libraries ?? []), LORA_LIB] };
@@ -339,6 +354,7 @@ async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashByte
     sha256: await hashFile(main),
     md5: await hashFile(main, 'md5'),
     ...(tree ? { tree } : {}),
+    ...(def.sketchyard?.sleep ? { sleep: def.sketchyard.sleep } : {}),
   };
   await writeJson(path.join(dir, 'meta.json'), meta);
   await pruneFirmware(def.name);

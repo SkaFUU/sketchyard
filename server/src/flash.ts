@@ -5,13 +5,13 @@ import path from 'node:path';
 import { firmwareDir, fqbnFull, listFirmware, stage, type FirmwareMeta } from './build.js';
 import { cli } from './cli.js';
 import { P } from './config.js';
-import { devEvents } from './devstate.js';
+import { devEvents, runtime, type DevReport } from './devstate.js';
 import { resolveHost } from './discovery.js';
 import { espota } from './espota.js';
 import { HTTP_OTA_PORT, httpOta } from './httpota.js';
 import { jobs, type Job } from './jobs.js';
 import { ensureCoreDefs, prepareToolset } from './packages.js';
-import { installedOf, loadDevice, resolveSecrets, updateState, type DeviceDef } from './store.js';
+import { getState, installedOf, loadDevice, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, UserError } from './util.js';
 import { tr } from './i18n.js';
 import { historyAfterFlash } from './history.js';
@@ -206,8 +206,9 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     const problems = preFlashChecks(def, fw);
     if (problems.length) throw new UserError(problems.join('\n'));
     const port = ota.port ?? defaultOtaPort(def);
-    const sleep = def.sketchyard?.sleep;
-    // Baustein sleep: Gerät erst wach halten (Merker über MQTT), der Merker wird danach immer gelöscht
+    // Baustein sleep: Gerät erst wach halten (Merker über MQTT), der Merker wird danach immer gelöscht.
+    // Entscheidend ist die Firmware AUF dem Gerät, nicht die aktuelle Konfiguration (Umstellung auf/weg von sleep).
+    const sleep = otaSleep(list, installedOf((await getState())[device])?.id, runtime.get(device)?.report);
     const stay = sleep ? await import('./mqtt.js') : undefined;
     try {
       if (stay && sleep) await waitAwake(device, sleep, stay.setStayAwake, ctx.log);
@@ -238,6 +239,21 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
 }
 
 type SleepCfg = NonNullable<NonNullable<DeviceDef['sketchyard']>['sleep']>;
+
+/**
+ * Schläft die Firmware, die gerade auf dem Gerät läuft? Maßgeblich ist die installierte Firmware
+ * (meta.sleep beim Bauen), ohne bekannte Firmware der Statusbericht (wake = Baustein sleep).
+ * Meldet das Gerät eine längere Schlafdauer (sleepWhenDone(s)), wird so lange gewartet.
+ */
+export function otaSleep(list: FirmwareMeta[], installedId: string | undefined, report?: DevReport): SleepCfg | undefined {
+  const fw = installedId ? list.find((f) => f.id === installedId) : undefined;
+  const sleep: SleepCfg | undefined = fw ? fw.sleep : report?.wake !== undefined ? { seconds: report.sleep_s ?? 300 } : undefined;
+  if (!sleep) return undefined;
+  const cfg = typeof sleep === 'object' ? { ...sleep } : {};
+  const secs = cfg.seconds ?? 300;
+  if (secs > 0 && report?.sleep_s && report.sleep_s > secs) cfg.seconds = report.sleep_s;
+  return cfg;
+}
 
 /**
  * Schlafendes Gerät für das OTA wach halten: Merker „1“ setzen (retained) und auf die Bestätigung

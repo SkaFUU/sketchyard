@@ -53,7 +53,7 @@ The example *Battery sensor* (*+ Device → From example*) is ready to use.
 
 | Call | Meaning |
 |---|---|
-| `node.sleepWhenDone()` | done for this wake-up: sleep as soon as values, logs and HA commands are through. `node.sleepWhenDone(60)` sleeps 60 s this time. Call it again on every wake-up. |
+| `node.sleepWhenDone()` | done for this wake-up: sleep as soon as values, logs and HA commands are through. `node.sleepWhenDone(60)` sleeps 60 s this time. Call it again on every wake-up. Longer than *Sleep time*: Home Assistant shows the sensors as unavailable in between (`expire_after` follows *Sleep time*) – set *Sleep time* to the longest value instead; the build log warns. |
 | `node.wakeReason()` | `SyWake::Start` (power-on, reset, flashing), `SyWake::Timer`, `SyWake::Pin` – ESP8266: the RST button during sleep also reports `Timer` |
 | `node.wakeCount()` | wake-ups since power-on |
 | `node.stayAwake()` | *Stay awake* is set – the device does not sleep |
@@ -74,7 +74,7 @@ After power-on or flashing the device stays awake longer (up to 300 s) if it doe
 
 ## Updates over the network
 
-The app keeps the device awake for the update: it sets *Stay awake* and waits until the device wakes up and confirms (at most sleep time + awake time + 1 min; with sleep time 0 up to 15 min – press the wake button). After the update – or if it fails or is aborted – the app clears the flag again.
+The app keeps the device awake for the update: if the firmware **on the device** uses deep sleep (not the current settings – so switching a device to deep sleep works over the network too), it sets *Stay awake* and waits until the device wakes up and confirms (at most sleep time + awake time + 1 min; with sleep time 0 up to 15 min – press the wake button). After the update – or if it fails or is aborted – the app clears the flag again.
 
 *Stay awake* is also a switch in Home Assistant (*Stay awake*), e.g. to look at the live log. It ends by itself after **15 minutes** at the latest, even if nobody clears it.
 
@@ -82,7 +82,7 @@ The app keeps the device awake for the update: it sets *Stay awake* and waits un
 
 - **Sensors** get `expire_after` = 2 × sleep time + 60 s. If the device misses two wake-ups, HA shows them as *unavailable*. With sleep time 0 there is no fixed interval and therefore no `expire_after`.
 - **Switches, numbers, selects** have no `expire_after` in Home Assistant. For a dead device HA keeps showing the last state – look at the sensors or *Last seen* in this app.
-- **Online** stays *online* while the device sleeps (no last will – otherwise it would flicker offline on every sleep).
+- **Online** stays *online* while the device sleeps (no last will – otherwise it would flicker offline on every sleep). This is deliberate, with a consequence: switches, numbers and selects stay *available* even when the device is dead (battery empty), and this app also shows it as online. Whether it is alive is shown by the sensors (`expire_after`) and *Last seen*.
 - **Buttons** (`HaButton`) only arrive while the device is awake; a press during sleep is lost. Use a `HaSwitch` for commands that must arrive. The build log warns about this.
 
 ## ESP8266
