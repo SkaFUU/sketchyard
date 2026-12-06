@@ -54,5 +54,5 @@ Bibliotheken installieren kann die KI nicht. Fehlt eine, steht das im Build-Erge
 
 - `secrets.yaml` kann über die Schnittstelle weder gelesen noch geschrieben werden. Secret-Werte in anderen Dateien und Logs sind ausgeblendet (`••••`).
 - `write_file` lehnt Inhalte ab, die den Wert eines deiner Secrets enthalten oder nach Schlüssel oder Token aussehen – stattdessen den Namen des Secrets verwenden (`!secret`, `SECRET_…`).
-- Nach 5 falschen Schlüsseln von einer Adresse ist sie 5 Minuten gesperrt.
+- Nach 5 falschen Schlüsseln von einer Adresse nimmt die App von dort 5 Minuten lang keine falschen Schlüssel mehr an. Der richtige Schlüssel kommt immer durch – auch hinter einem Reverse-Proxy, wo alle Anfragen von derselben Adresse kommen.
 - **Aktivität** unter Einstellungen → KI-Schnittstelle listet jeden Aufruf (Zeit, Werkzeug, Gerät oder Datei, ok) – ohne Inhalte.

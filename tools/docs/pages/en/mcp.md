@@ -54,5 +54,5 @@ The AI cannot install libraries. If one is missing, the build result says so: in
 
 - `secrets.yaml` cannot be read or written through the interface. Secret values in other files and logs are hidden (`••••`).
 - `write_file` refuses content with the value of one of your secrets or with something that looks like a key or token – use the secret name instead (`!secret`, `SECRET_…`).
-- After 5 wrong keys from one address it is locked for 5 minutes.
+- After 5 wrong keys from one address, the app accepts no more wrong keys from there for 5 minutes. The right key always gets through – also behind a reverse proxy, where all requests come from the same address.
 - **Activity** in Settings → AI interface lists each call (time, tool, device or file, ok) – without contents.

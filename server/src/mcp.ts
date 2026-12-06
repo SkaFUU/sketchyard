@@ -301,8 +301,9 @@ const PATTERNS: [RegExp, string][] = [
   [/\b(?:sk-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})/g, MASK],
   [/\bsy_[A-Za-z0-9_-]{43}\b/g, MASK],
   // password = "…" / token: '…' (Quelltext, JSON, YAML in Anführungszeichen)
-  [/(["']?[A-Za-z_]*(?:pass(?:word)?|passwd|pwd|token|secret|api_?key|apikey)[A-Za-z_]*["']?\s*(?:=|:)\s*)"([^"\n]{3,})"/gi, `$1"${MASK}"`],
-  [/(["']?[A-Za-z_]*(?:pass(?:word)?|passwd|pwd|token|secret|api_?key|apikey)[A-Za-z_]*["']?\s*(?:=|:)\s*)'([^'\n]{3,})'/gi, `$1'${MASK}'`],
+  // Schlüsselname auch mit Ziffern (token2, pass_1, wifi2Password) – Abnahme A25 N1
+  [/(["']?[A-Za-z0-9_]*(?:pass(?:word)?|passwd|pwd|token|secret|api_?key|apikey)[A-Za-z0-9_]*["']?\s*(?:=|:)\s*)"([^"\n]{3,})"/gi, `$1"${MASK}"`],
+  [/(["']?[A-Za-z0-9_]*(?:pass(?:word)?|passwd|pwd|token|secret|api_?key|apikey)[A-Za-z0-9_]*["']?\s*(?:=|:)\s*)'([^'\n]{3,})'/gi, `$1'${MASK}'`],
   // YAML ohne Anführungszeichen (password: abc) – nicht „!secret name“
   [/^(\s*-?\s*[\w-]*(?:password|passwd|token|api_?key|apikey)[\w-]*\s*:[ \t]+)(?!!secret\b|["'])([^\s#][^\n#]*)/gim, `$1${MASK}`],
 ];
@@ -546,18 +547,21 @@ async function buildServer(): Promise<McpServerT> {
 
 const ipOf = (req: FastifyRequest) => (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
 
-/** Schlüssel prüfen: 5 Fehlversuche je Adresse → 5 Minuten Pause */
+/**
+ * Schlüssel prüfen: 5 Fehlversuche je Adresse → 5 Minuten Pause für weitere FALSCHE Versuche.
+ * Der richtige Schlüssel kommt immer durch (Abnahme A25 N3): hinter Ingress/Proxy teilen sich alle
+ * Aufrufer eine Adresse, sonst könnte einer mit falschen Versuchen alle aussperren. Erraten ist bei
+ * 256 Bit Zufall ohnehin aussichtslos; die Sperre bremst nur Müll-Anfragen. X-Forwarded-For wird
+ * bewusst nicht ausgewertet (fälschbar, sobald die App direkt erreichbar ist).
+ */
 function checkToken(req: FastifyRequest): { code: number; error: string } | undefined {
   const ip = ipOf(req);
-  const f = fails.get(ip);
-  if (f && f.until > Date.now()) return { code: 429, error: tr('Too many wrong attempts - please wait {n} min', { n: Math.ceil((f.until - Date.now()) / 60000) }) };
   const m = /^Bearer\s+(\S+)\s*$/i.exec(String(req.headers.authorization ?? ''));
   const got = m ? Buffer.from(sha(m[1]), 'hex') : undefined;
   const want = Buffer.from(data.tokenHash ?? '', 'hex');
-  if (got && want.length === got.length && crypto.timingSafeEqual(got, want)) {
-    fails.delete(ip);
-    return undefined;
-  }
+  if (got && want.length === got.length && crypto.timingSafeEqual(got, want)) return undefined;
+  const f = fails.get(ip);
+  if (f && f.until > Date.now()) return { code: 429, error: tr('Too many wrong attempts - please wait {n} min', { n: Math.ceil((f.until - Date.now()) / 60000) }) };
   const n = (f?.n ?? 0) + 1; // nach einer abgelaufenen Pause ist n wieder 0
   fails.set(ip, n >= LOCK_FAILS ? { n: 0, until: Date.now() + LOCK_MS } : { n, until: 0 });
   return { code: 401, error: tr('Wrong or missing key for the AI interface') };

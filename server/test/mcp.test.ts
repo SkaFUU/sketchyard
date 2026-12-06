@@ -141,7 +141,11 @@ test('falscher/fehlender Schlüssel → 401, nach 5 Versuchen 5 min Sperre (je A
   const ip = '192.168.1.77';
   assert.equal((await rpc('tools/list', {}, { ip })).statusCode, 401);
   for (let i = 0; i < 4; i++) assert.equal((await rpc('tools/list', {}, { ip, token: 'sy_falsch' })).statusCode, 401);
-  assert.equal((await rpc('tools/list', {}, { ip, token })).statusCode, 429, 'gesperrt, auch mit richtigem Schlüssel');
+  assert.equal((await rpc('tools/list', {}, { ip, token: 'sy_falsch' })).statusCode, 429, 'gesperrt für weitere falsche Versuche');
+  assert.equal((await rpc('tools/list', {}, { ip })).statusCode, 429, 'auch ohne Schlüssel');
+  // A25 N3: hinter Ingress/Proxy teilen sich alle eine Adresse – der richtige Schlüssel kommt trotzdem durch
+  assert.equal((await rpc('tools/list', {}, { ip, token })).statusCode, 200, 'richtiger Schlüssel nie ausgesperrt');
+  assert.equal((await rpc('tools/list', {}, { ip, token: 'sy_falsch' })).statusCode, 429, 'Sperre bleibt für falsche Versuche');
   assert.equal((await rpc('tools/list', {}, { token })).statusCode, 200, 'andere Adresse nicht betroffen');
 });
 
@@ -170,6 +174,12 @@ test('Secret-Filter: Werte aus secrets.yaml und Datenpfad erscheinen nie', async
   // Muster ohne secrets.yaml: GitHub-Token, JWT, Passwort-Zuweisung
   const s = mcp.scrub('ghp_' + 'a'.repeat(36) + ' eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk\nwifi:\n  password: hunter22\n');
   assert.equal(/ghp_a|eyJhbG|hunter22/.test(s), false, s);
+  // Schlüsselnamen mit Ziffern (Abnahme A25 N1): Quelltext, JSON, YAML in Anführungszeichen
+  const d = mcp.scrub(
+    'const char* token2 = "plainvalue123";\n{"api_key_2": "plainvalue456"}\nwifi2_password: \'plainvalue789\'\n#define MQTT_PASS_1 = "plainvalue000"\nmy2secret3: "plainvalue111"\n  token_3: plainvalue222\n',
+  );
+  assert.equal(/plainvalue/.test(d), false, d);
+  assert.ok(d.includes('token2 = "••••"'), d);
 });
 
 test('Pfade: kein .., kein absoluter Pfad, nie secrets.yaml', async () => {
