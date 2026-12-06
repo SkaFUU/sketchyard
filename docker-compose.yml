@@ -30,6 +30,11 @@ services:
       # Optional: AI interface (MCP) also on its own port, besides http://<server>:6062/mcp.
       # Only in the home network or via VPN. Switch on + key: Sketchyard → Settings.
       # SKETCHYARD_MCP_PORT: "6063"
+      # Optional: values from Home Assistant for the devices (block ha_values), read only.
+      # Long-lived token: Home Assistant → your profile → Security. Readable in docker inspect –
+      # alternatively enter address + token (as a secret) in Sketchyard → Settings.
+      # SKETCHYARD_HA_URL: "http://homeassistant.local:8123"
+      # SKETCHYARD_HA_TOKEN: "<token>"
     # Optional: flash boards plugged into this server ("On the server computer").
     # List the USB serial ports of your boards (ls /dev/serial/by-id/).
     # devices:

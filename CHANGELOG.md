@@ -19,6 +19,13 @@
   `millis()` overflow safe, on every board including AVR. `SyKeep` keeps a counter value across
   restart, OTA update and power loss (ESP32/ESP8266/RP2040, same rule as the pulse counter). New
   example *PLC helpers*
+- **Values from Home Assistant on the device (block *ha_values*):** device → Blocks → *Values from
+  Home Assistant*: pick entities by search (state or one attribute), use them in the sketch with
+  `HaValue`. The app reads Home Assistant (read only) and sends the values retained over MQTT – at most
+  every 5 s per value, always the latest; after more than a minute without Home Assistant all values
+  become `unavailable`. In the Home Assistant app automatic, in Docker with address + long-lived token
+  (*Settings → Home Assistant values for devices* or `SKETCHYARD_HA_URL`/`SKETCHYARD_HA_TOKEN`). Needs
+  the device library 0.17.0, not on AVR. New documentation page *Block ha_values*
 
 ## 0.11.1 – fix
 

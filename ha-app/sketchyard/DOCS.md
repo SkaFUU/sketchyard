@@ -61,7 +61,8 @@ void loop() {
   (DS18B20, DHT22, SHT3x, BME280/BMP280) as rows, like the I/O list of a PLC. Sketchyard creates
   the objects, the libraries and the Home Assistant entities; your code uses `io.PUMP.on()`.
 - **Blocks** (device → *Blocks*): network (WiFi with a setup hotspot, or Ethernet on the Pico),
-  OTA with safe mode and watchdog, status, logs, Home Assistant, time with sun times.
+  OTA with safe mode and watchdog, status, logs, Home Assistant, values from Home Assistant (states
+  of your entities on the device), time with sun times.
 - **Examples** (*+ Device → From example*): complete, commented projects to start from.
 
 ## Home Assistant entities
@@ -84,9 +85,10 @@ appear on the same device.
 ## Permissions
 
 - **MQTT service** (`mqtt:want`): the broker login for the entities above.
-- **Home Assistant API** (`homeassistant_api`): read only, for one thing – the time block's button
+- **Home Assistant API** (`homeassistant_api`): read only, for two things – the time block's button
   *Take location from Home Assistant* reads latitude/longitude with `GET /api/config` (for sunrise
-  and sunset). The app makes no other call to Home Assistant and changes nothing there.
+  and sunset), and the block *Values from Home Assistant* reads the states of the entities you chose
+  (WebSocket `get_states` and `subscribe_entities`). The app changes nothing in Home Assistant.
 - **Host network**: needed for mDNS discovery and OTA (the device connects back to the app).
 
 ## Data and backups

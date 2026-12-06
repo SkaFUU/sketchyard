@@ -24,9 +24,10 @@ schema:
   mcp_port: "port?"
 services:
   - mqtt:want
-# Only used for ONE read: GET /api/config → latitude/longitude as a suggestion for the time block
-# (sunrise/sunset). No other Core API call, nothing is written (see server/src/ha.ts). The time zone
-# comes from the Supervisor /info without this permission.
+# Read only, two uses: GET /api/config → latitude/longitude as a suggestion for the time block
+# (sunrise/sunset, server/src/ha.ts), and the WebSocket API (get_states, subscribe_entities) for the
+# block ha_values (server/src/havalues.ts). Nothing is written. The time zone comes from the
+# Supervisor /info without this permission.
 homeassistant_api: true
 # Toolchains, build caches and extracted board definitions are re-downloaded when needed
 backup_exclude:

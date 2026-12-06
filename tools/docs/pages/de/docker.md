@@ -55,6 +55,21 @@ Ohne Broker gehen Bauen und Flashen trotzdem, nur die Entitäten in Home Assista
 - **Wo die Geräte erscheinen:** *Einstellungen → Geräte & Dienste → MQTT → Geräte*, je Gerät mit seinem Namen aus Sketchyard (Online, Firmware-Update, Bauen-Knopf, mit Baustein *status* auch Diagnose).
 - **Nur eine Instanz für dieselben Geräte:** Die Home-Assistant-App und der Docker-Container nicht gleichzeitig mit denselben Geräten betreiben. Läuft die App in Home Assistant am selben Broker, meldet der Container nichts an Home Assistant (er liest nur mit) – siehe [Umzug](#move).
 
+### Werte aus Home Assistant für die Geräte {#ha-values}
+
+Für den Baustein [ha_values](block-ha_values.html) braucht der Container Lesezugriff auf Home Assistant. In Home Assistant dein Profil → *Sicherheit* → *Langlebige Zugangstoken* öffnen und einen Token anlegen. Dann entweder:
+
+- **Einstellungen → Home-Assistant-Werte für Geräte**: Adresse (z. B. `http://homeassistant.local:8123`) und den Token als Secret, oder
+- in der `docker-compose.yml`:
+
+  ```yaml
+      environment:
+        SKETCHYARD_HA_URL: "http://homeassistant.local:8123"
+        SKETCHYARD_HA_TOKEN: "<token>"
+  ```
+
+Der Token ist in `docker inspect` lesbar – der Weg über die Einstellungen hält ihn in der `secrets.yaml`. Sketchyard liest nur Zustände und ändert nie etwas in Home Assistant. Ohne Token ist der Baustein ausgegraut.
+
 ## 5. USB-Installieren {#usb}
 
 Das erste Flashen braucht USB. Zwei Wege:
