@@ -235,6 +235,10 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.12.0</h3>
+    <ul>
+      <li>More PLC helpers in <code>SketchyardPLC.h</code>: counters <code>plc::CTU</code>, <code>plc::CTD</code>, <code>plc::CTUD</code>, hysteresis <code>plc::HYST</code>, <code>plc::DEBOUNCE</code> and <code>plc::BLINK</code> – non-blocking, on every board including AVR. <code>SyKeep</code> keeps a counter value across restart, OTA update and power loss. New example <em>PLC helpers</em>.</li>
+    </ul>
     <h3>0.11.1</h3>
     <ul>
       <li>USB flashing of ESP boards really verifies the written flash against the firmware file now; if they differ, a clear error asks to flash again. Without the esptool stub (e.g. secure download mode) it says <em>written (not verified)</em>.</li>

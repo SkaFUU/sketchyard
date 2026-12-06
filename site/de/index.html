@@ -236,9 +236,13 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.12.0</h3>
+    <ul>
+      <li>Mehr SPS-Helfer in <code>SketchyardPLC.h</code>: Zähler <code>plc::CTU</code>, <code>plc::CTD</code>, <code>plc::CTUD</code>, Hysterese <code>plc::HYST</code>, <code>plc::DEBOUNCE</code> und <code>plc::BLINK</code> – blockieren nicht, auf allen Boards inklusive AVR. <code>SyKeep</code> behält einen Zählerstand über Neustart, OTA-Update und Stromausfall. Neues Beispiel <em>SPS-Helfer</em>.</li>
+    </ul>
     <h3>0.11.1</h3>
     <ul>
-      <li>Beim Flashen per USB prüft Sketchyard bei ESP-Boards jetzt wirklich, ob der Flash mit der Firmware-Datei übereinstimmt; bei Abweichung kommt eine klare Meldung, noch einmal zu flashen. Ohne esptool-Stub (z. B. Secure Download Mode) heißt es <em>geschrieben (nicht geprüft)</em>.</li>
+      <li>Beim Flashen per USB prüft Sketchyard bei ESP-Boards jetzt wirklich, ob der Flash mit der Firmware-Datei übereinstimmt; bei Abweichung fordert eine klare Meldung zum erneuten Flashen auf. Ohne esptool-Stub (z. B. Secure Download Mode) heißt es <em>geschrieben (nicht geprüft)</em>.</li>
     </ul>
     <h3>0.11.0</h3>
     <ul>

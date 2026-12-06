@@ -1,12 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 – PLC helpers
 
 - **More PLC helpers** in `SketchyardPLC.h`: counters `plc::CTU`, `plc::CTD`, `plc::CTUD` (IEC style),
   `plc::HYST` (on/off thresholds), `plc::DEBOUNCE` and `plc::BLINK` (pulse/pause) – non-blocking,
   `millis()` overflow safe, on every board including AVR. `SyKeep` keeps a counter value across
   restart, OTA update and power loss (ESP32/ESP8266/RP2040, same rule as the pulse counter). New
   example *PLC helpers*
+- The reset-safe RAM holds 8 kept values (`SyKeep` and pulse counters together); with more, the
+  device log warns at start – the others survive a crash only with the last flash save. After a
+  reset from Home Assistant, `keep.save()` writes the new value right away. The PLC docs show how to
+  ignore an input that is already on at start (no count on boot)
+- README: the release badge also shows prereleases
 
 ## 0.11.1 – fix
 
