@@ -258,7 +258,7 @@ test('Gerätedatei: Regeln für ha_values und SY_HA_VALUES', async () => {
   assert.throws(() => hv.checkHaValues(def(many)), /16/);
   assert.equal(hv.checkHaValues(def(Object.fromEntries(Object.entries(many).slice(0, 16)))), 16);
   assert.throws(() => hv.checkHaValues(def({ a: 'sensor.a' }, { ha: false })), /ha_values/);
-  await assert.rejects(blocks.haValuesCheck(def({ a: 'sensor.a' }, { version: '0.16.0' })), /0\.17\.0/);
+  await assert.rejects(blocks.haValuesCheck(def({ a: 'sensor.a' }, { version: '0.13.0' })), /0\.14\.0/);
   // LoRa-Gerät: nie (Werte kommen über MQTT im WLAN) – Abnahme A24 N2
   assert.throws(() => hv.checkHaValues(def({ a: 'sensor.a' }, { lora: { key: 'x' } })), /nicht bei LoRa-Geräten/);
   // wantsFrom: nur gültige Geräte mit network + ha, ohne LoRa

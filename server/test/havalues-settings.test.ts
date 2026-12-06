@@ -109,7 +109,7 @@ const haPort = (ha.address() as net.AddressInfo).port;
 fs.mkdirSync(path.join(data, 'devices'), { recursive: true });
 fs.writeFileSync(
   path.join(data, 'devices', 'wetter.yaml'),
-  'name: wetter\nproject: p\nboard:\n  core: esp32:esp32@3.3.4\n  fqbn: esp32:esp32:esp32\n  options: {}\nsketchyard:\n  version: 0.17.0\n  network:\n    type: wifi\n  ha: true\n  ha_values:\n    aussen: sensor.aussen\n    hoehe:\n      entity: sun.sun\n      attribute: elevation\nota:\n  host: ""\n',
+  'name: wetter\nproject: p\nboard:\n  core: esp32:esp32@3.3.4\n  fqbn: esp32:esp32:esp32\n  options: {}\nsketchyard:\n  version: 0.14.0\n  network:\n    type: wifi\n  ha: true\n  ha_values:\n    aussen: sensor.aussen\n    hoehe:\n      entity: sun.sun\n      attribute: elevation\nota:\n  host: ""\n',
 );
 const settings = (haApi?: object) =>
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ indexUrls: [], mqtt: { url: `mqtt://127.0.0.1:${mqPort}` }, ...(haApi ? { haApi } : {}) }));

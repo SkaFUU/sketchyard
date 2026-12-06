@@ -236,7 +236,7 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
 }
 
 /** Ab dieser Version kann die Geräte-Bibliothek Werte aus HA empfangen (A24, HaValue). */
-export const HA_VALUES_MIN_LIB = '0.17.0';
+export const HA_VALUES_MIN_LIB = '0.14.0';
 
 /** Baustein ha_values prüfen (Speichern und Bauen): Regeln + Mindest-Bibliothek. Liefert die Anzahl. */
 export async function haValuesCheck(def: DeviceDef): Promise<number> {

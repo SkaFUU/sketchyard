@@ -2,7 +2,7 @@
 
 States of existing Home Assistant entities on the device – outdoor temperature, electricity price, sun position, a helper value. Nothing to set up in Home Assistant: the app reads the states and sends them to the device over MQTT.
 
-Device panel → tab **Blocks** → *Values from Home Assistant*. Needs the blocks *network* and *ha* and the device library 0.17.0 or newer. Not on AVR boards (Arduino Mega/Uno).
+Device panel → tab **Blocks** → *Values from Home Assistant*. Needs the blocks *network* and *ha* and the device library 0.14.0 or newer. Not on AVR boards (Arduino Mega/Uno).
 
 ## Choosing values
 
@@ -44,6 +44,7 @@ The device keeps up to **64 bytes** per value. For longer texts set `#define SY_
 - **Fast sensors** are sent at most every 5 s per value – always the latest value, nothing gets lost.
 - **Home Assistant gone** for more than a minute: all values become `unavailable`. After the reconnect the current values come at once.
 - After a restart of the device or of the app, the current values are there again right away (the broker keeps them).
+- **Sleep** (block *sleep*): a value that arrives while the device sleeps is there at the next wake-up.
 
 ## Access to Home Assistant
 

@@ -8,7 +8,8 @@
   every 5 s per value, always the latest; after more than a minute without Home Assistant all values
   become `unavailable`. In the Home Assistant app automatic, in Docker with address + long-lived token
   (*Settings → Home Assistant values for devices* or `SKETCHYARD_HA_URL`/`SKETCHYARD_HA_TOKEN`). Needs
-  the device library 0.14.0, not on AVR. New documentation page *Block ha_values*
+  the device library 0.14.0, not on AVR. With *sleep*: a value that arrives while the device sleeps
+  is there at the next wake-up. New documentation page *Block ha_values*
 - **AI interface (MCP):** Settings → *AI interface (MCP)*, off by default. An AI client such as
   Claude Code reads devices, project files, pin table, logs and libraries over `/mcp` with its own
   key (shown once, only a fingerprint is stored). Switches allow changing files and building, and

@@ -8,7 +8,7 @@
     attribute: string;
   }
   export const HA_VALUES_MAX = 16;
-  export const HA_VALUES_MIN_LIB = '0.17.0';
+  export const HA_VALUES_MIN_LIB = '0.14.0';
 </script>
 
 <script lang="ts">

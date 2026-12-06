@@ -2,7 +2,7 @@
 
 Zustände vorhandener Home-Assistant-Entitäten am Gerät – Außentemperatur, Strompreis, Sonnenstand, ein Helfer-Wert. In Home Assistant ist nichts einzurichten: die App liest die Zustände und schickt sie über MQTT ans Gerät.
 
-Geräte-Panel → Reiter **Bausteine** → *Werte aus Home Assistant*. Braucht die Bausteine *network* und *ha* und die Geräte-Bibliothek 0.17.0 oder neuer. Nicht auf AVR-Boards (Arduino Mega/Uno).
+Geräte-Panel → Reiter **Bausteine** → *Werte aus Home Assistant*. Braucht die Bausteine *network* und *ha* und die Geräte-Bibliothek 0.14.0 oder neuer. Nicht auf AVR-Boards (Arduino Mega/Uno).
 
 ## Werte wählen
 
@@ -44,6 +44,7 @@ Das Gerät hält je Wert bis zu **64 Byte**. Für längere Texte im Sketch vor `
 - **Schnelle Sensoren** werden je Wert höchstens alle 5 s gesendet – immer der neueste Wert, nichts geht verloren.
 - **Home Assistant weg** für mehr als eine Minute: alle Werte werden `unavailable`. Nach dem Wiederverbinden kommen die aktuellen Werte sofort.
 - Nach einem Neustart des Geräts oder der App sind die aktuellen Werte gleich wieder da (der Broker hält sie).
+- **Schlaf** (Baustein *sleep*): Ein Wert, der während des Schlafs ankommt, ist beim nächsten Aufwachen da.
 
 ## Zugang zu Home Assistant
 
