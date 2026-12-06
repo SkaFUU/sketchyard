@@ -644,6 +644,7 @@ public:
    *  dazwischen im Reset-festen RAM (Absturz, Watchdog). */
   void setKeep(const char* key, uint16_t saveMin = 10) {
 #if SY_KEEP
+    if (!tag_) sy::keepUsers()++;
     tag_ = sy::keepHash(key);
 #else
     (void)key;
@@ -764,6 +765,7 @@ public:
   SyKeep(int32_t& value, const char* key, uint16_t saveMin = 10) : IoItem(0xFF), v_(value), saveMs_(saveMin * 60000UL) {
 #if SY_KEEP
     tag_ = sy::keepHash(key);
+    sy::keepUsers()++;
 #else
     (void)key;
 #endif

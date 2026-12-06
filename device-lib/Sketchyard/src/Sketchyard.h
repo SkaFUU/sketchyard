@@ -180,6 +180,11 @@ public:
     else if (sy::keepFsState() == 2)
       log(SyLevel::Info, "File system for counter values created (area was empty)");
 #endif
+#if SY_KEEP
+    // reset-fester RAM hat KEEP_SLOTS Plätze: weitere Werte nur im Flash (nach Absturz Stand der letzten Sicherung)
+    if (sy::keepUsers() > sy::KEEP_SLOTS)
+      log(SyLevel::Warn, "Kept values (SyKeep/pulse counters): %u in use, reset-safe RAM holds %u - the others survive a crash only with the last flash save", (unsigned)sy::keepUsers(), (unsigned)sy::KEEP_SLOTS);
+#endif
     // Persist-Variablen: ungültiger Datensatz (Typ/Version geändert, beschädigt) → Startwert; doppelter Schlüssel
     for (sy::PItem* p = sy::PItem::first(); p; p = p->next())
       if (p->from() == sy::PItem::From::Reset) log(SyLevel::Warn, "Persist \"%s\": stored value does not fit (type/version changed or damaged) - start value", p->key());

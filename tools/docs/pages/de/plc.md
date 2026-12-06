@@ -22,7 +22,22 @@ Jeden Baustein **einmal pro `loop()`-Durchlauf** aufrufen. Zeiten in Millisekund
 
 Zähler zählen `CV` als `int32_t` und bleiben an dessen Grenzen stehen. Aufruf: `c(cu, r, pv)` oder kurz `c(cu)` mit dem gespeicherten `PV`; `HYST`: `h(x, ein, aus)`; `DEBOUNCE`: `d(in, ms)`; `BLINK`: `b(en, puls, pause)`.
 
-**Zählerstand über Neustart, OTA und Stromausfall halten** (ESP32, ESP8266, RP2040): `SyKeep keep(zaehler.CV, "name");` – Reset-fester RAM bei jeder Änderung, Flash höchstens alle 10 min (drittes Argument, Minuten) bei Änderung und immer vor OTA und Neustart; dieselbe Regel wie beim Impulszähler. Bis zu 8 gehaltene Werte je Gerät. `keep.restoredFrom()`: 0 neu, 1 RAM, 2 Flash. Der Name ist der Schlüssel im Flash – nie ändern.
+**Zählerstand über Neustart, OTA und Stromausfall halten** (ESP32, ESP8266, RP2040): `SyKeep keep(zaehler.CV, "name");` – Reset-fester RAM bei jeder Änderung, Flash höchstens alle 10 min (drittes Argument, Minuten) bei Änderung und immer vor OTA und Neustart; dieselbe Regel wie beim Impulszähler. Bis zu 8 gehaltene Werte je Gerät (`SyKeep` und Impulszähler mit „behalten“ zusammen); bei mehr überstehen die übrigen einen Absturz nur mit ihrer letzten Flash-Sicherung – `node.begin()` warnt im Log. `keep.restoredFrom()`: 0 neu, 1 RAM, 2 Flash. Der Name ist der Schlüssel im Flash – nie ändern. Nach einem Rücksetzen oder einer anderen wichtigen Änderung `keep.save()` aufrufen: Das schreibt sofort in den Flash – sonst bringt ein Stromausfall in den nächsten 10 min den alten Wert zurück.
+
+**Eingang beim Start schon ein:** Zähler und `R_TRIG` beginnen mit „war aus“, ein Eingang, der beim Einschalten schon ein ist, zählt also als Flanke – mit `SyKeep` ist das nach jedem Neustart ein Stück zu viel. `R_TRIG`: in `setup()` `flanke.CLK = eingang;` setzen. Zähler: erst zählen, wenn der Eingang einmal aus war:
+
+```ino
+plc::CTU pieces;
+SyKeep piecesKeep(pieces.CV, "pieces");
+
+void loop() {
+  node.loop();
+  static bool armed = false;  // ein Teil vor dem Sensor beim Start ist kein neues Stück
+  bool part = io.PART.isOn();
+  if (!part) armed = true;
+  pieces(armed && part);
+}
+```
 
 ## Beispiel: Pumpe mit Trockenlaufschutz
 

@@ -70,6 +70,11 @@ inline KeepSlot* keepRam() {
 
 #if defined(ESP32) || defined(ARDUINO_ARCH_RP2040) || defined(ESP8266)
 #define SY_KEEP 1
+/** Anzahl gehaltener Werte (SyKeep, SyPulse::setKeep) – mehr als KEEP_SLOTS: node.begin() warnt. */
+inline uint8_t& keepUsers() {
+  static uint8_t n = 0;
+  return n;
+}
 inline void keepRamRead(uint8_t i, KeepSlot& k) {
 #if defined(ESP8266)
   ESP.rtcUserMemoryRead(68 + i * 3, reinterpret_cast<uint32_t*>(&k), sizeof(k));

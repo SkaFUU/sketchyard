@@ -22,7 +22,22 @@ Call every helper **once per `loop()` pass**. Times in milliseconds; the `millis
 
 Counters count `CV` as `int32_t` and stop at its limits. Call style: `c(cu, r, pv)` or short `c(cu)` with the stored `PV`; `HYST`: `h(x, on, off)`; `DEBOUNCE`: `d(in, ms)`; `BLINK`: `b(en, pulse, pause)`.
 
-**Keep a count across restart, OTA and power loss** (ESP32, ESP8266, RP2040): `SyKeep keep(counter.CV, "name");` – reset-proof RAM on every change, flash at most every 10 min (third argument, minutes) if changed, and always before OTA and restart; the same rule as the pulse counter. Up to 8 kept values per device. `keep.restoredFrom()`: 0 new, 1 RAM, 2 flash. The name is the key in flash – never change it.
+**Keep a count across restart, OTA and power loss** (ESP32, ESP8266, RP2040): `SyKeep keep(counter.CV, "name");` – reset-proof RAM on every change, flash at most every 10 min (third argument, minutes) if changed, and always before OTA and restart; the same rule as the pulse counter. Up to 8 kept values per device (`SyKeep` and pulse counters with keep together); with more, the others survive a crash only with their last flash save – `node.begin()` warns in the log. `keep.restoredFrom()`: 0 new, 1 RAM, 2 flash. The name is the key in flash – never change it. After a reset or another important change call `keep.save()`: it writes to flash right away – otherwise a power loss within the next 10 min brings back the old value.
+
+**Input already on at start:** counters and `R_TRIG` start with "was off", so an input that is on at power-up counts as an edge – with `SyKeep` that is one piece too many after every restart. `R_TRIG`: set `edge.CLK = input;` in `setup()`. Counter: count only after the input was off once:
+
+```ino
+plc::CTU pieces;
+SyKeep piecesKeep(pieces.CV, "pieces");
+
+void loop() {
+  node.loop();
+  static bool armed = false;  // a part in front of the sensor at start is no new piece
+  bool part = io.PART.isOn();
+  if (!part) armed = true;
+  pieces(armed && part);
+}
+```
 
 ## Example: pump with dry-run protection
 

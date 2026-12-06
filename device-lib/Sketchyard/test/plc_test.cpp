@@ -150,6 +150,24 @@ static void testCtu() {
   // PV = 0 → sofort Q
   plc::CTU z;
   CHECK(z(false, false, 0));
+  // Doku-Muster „Eingang beim Start schon ein“: erst zählen, wenn der Eingang einmal aus war
+  plc::CTU a;
+  a.CV = 7;  // z. B. von SyKeep zurückgeholt
+  bool armed = false;
+  const bool seq[] = {true, true, false, true, true, false, true};
+  for (bool in : seq) {
+    if (!in) armed = true;
+    a(armed && in);
+  }
+  CHECK(a.CV == 9);  // Start-ein zählt nicht, danach 2 Flanken
+  plc::CTU b;  // ohne Muster: Start-ein zählt
+  b(true);
+  CHECK(b.CV == 1);
+  plc::R_TRIG e;  // R_TRIG: CLK in setup() vorbelegen
+  e.CLK = true;
+  CHECK(!e(true));
+  e(false);
+  CHECK(e(true));
 }
 
 static void testCtd() {

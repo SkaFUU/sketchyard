@@ -69,8 +69,12 @@ void loop() {
   bool over = overflow(io.FLOAT.isOn(), OVERFLOW_MS);
 
   // piece counter: counts each rising edge, Q = batch full (CV >= PV)
-  bool isFull = pieces(io.PART.isOn(), resetHa);
-  resetHa = false;
+  // a part already in front of the sensor at start is no new piece: count only after PART was off once
+  static bool armed = false;
+  if (!io.PART.isOn()) armed = true;
+  bool isFull = pieces(armed && io.PART.isOn(), resetHa);
+  if (resetHa) piecesKeep.save();  // write the 0 to flash right away – otherwise power loss within
+  resetHa = false;                 // the next 10 min would bring back the old count
 
   // lamp: 0.5 s on / 0.5 s off while something needs attention, faster on overflow
   io.LAMP.set(lamp(isFull || over, over ? 150 : 500, over ? 150 : 500));
