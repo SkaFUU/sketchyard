@@ -689,7 +689,7 @@ const de: Record<string, string> = {
   "Error: {msg}": "Fehler: {msg}",
   "truncated": "gekürzt",
   "File too large for the AI interface": "Datei zu groß für die KI-Schnittstelle",
-  "A build via the AI interface is already running ({device}) - wait for it (build_status)": "Über die KI-Schnittstelle läuft schon ein Build ({device}) – darauf warten (build_status)",
+  "A build via the AI interface is already running ({device}, job {job}) - wait for it (build_status)": "Über die KI-Schnittstelle läuft schon ein Build ({device}, Job {job}) – darauf warten (build_status)",
   "No firmware built yet - build first": "Noch keine Firmware gebaut – zuerst bauen",
   "There is already an open flash request for “{device}”": "Für „{device}“ gibt es schon eine offene Flash-Anfrage",
   "The user must allow the flash in the Sketchyard interface within 10 minutes. Check with flash_status.": "Der Benutzer muss das Flashen innerhalb von 10 Minuten in der Sketchyard-Oberfläche erlauben. Stand mit flash_status abfragen.",

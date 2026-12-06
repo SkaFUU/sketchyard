@@ -29,7 +29,8 @@ export const MASK = '••••';
 const LOCK_FAILS = 5;
 const LOCK_MS = 5 * 60_000;
 const REQUEST_MS = 10 * 60_000;
-const BUILD_WAIT_MS = 4 * 60_000;
+/** Unter dem üblichen Aufruf-Timeout der MCP-Clients (SDK: 60 s) bleiben – sonst bekommt die KI keine Job-Nummer */
+const BUILD_WAIT_MS = 45_000;
 const MAX_ACTIVITY = 100;
 const MAX_FILE = 512 * 1024;
 
@@ -476,12 +477,12 @@ async function buildServer(): Promise<McpServerT> {
 
     server.registerTool(
       'build',
-      { description: 'Build (compile) the firmware of a device. Returns compiler diagnostics. Waits up to 4 minutes; then use build_status.', inputSchema: { device: z.string() }, annotations: { openWorldHint: false } },
+      { description: 'Build (compile) the firmware of a device. Returns compiler diagnostics. Waits up to 45 seconds; if the build is still running, call build_status until it is finished.', inputSchema: { device: z.string() }, annotations: { openWorldHint: false } },
       ({ device }) =>
         run('build', device, async () => {
           const cur = mcpBuild ? jobs.get(mcpBuild) : undefined;
           const busy = mcpBuild === STARTING || (cur && (cur.state === 'queued' || cur.state === 'running'));
-          if (busy) throw new UserError(tr('A build via the AI interface is already running ({device}) - wait for it (build_status)', { device: cur?.device ?? '' }));
+          if (busy) throw new UserError(tr('A build via the AI interface is already running ({device}, job {job}) - wait for it (build_status)', { device: cur?.device ?? '', job: cur?.id ?? '' }));
           // Platz synchron belegen: zwei gleichzeitige Aufrufe dürfen nicht beide durch die Prüfung kommen
           mcpBuild = STARTING;
           let id: string;
@@ -498,9 +499,10 @@ async function buildServer(): Promise<McpServerT> {
         }),
     );
 
-    server.registerTool('build_status', { description: 'State and diagnostics of a build started with build.', inputSchema: { job: z.string() }, annotations: ro }, ({ job: id }) =>
+    server.registerTool('build_status', { description: 'State and diagnostics of a build started with build. Without job: the latest build started via this interface.', inputSchema: { job: z.string().optional() }, annotations: ro }, ({ job: id }) =>
       run('build_status', undefined, async () => {
-        const job = jobs.get(id);
+        const last = mcpBuild === STARTING ? undefined : mcpBuild;
+        const job = id || last ? jobs.get((id || last)!) : undefined;
         if (!job || job.kind !== 'build') throw new UserError(tr('Job not found'));
         return buildResult(job);
       }),

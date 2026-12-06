@@ -225,10 +225,18 @@ test('Bauen: zwei gleichzeitige Aufrufe → nur einer startet', async () => {
   const both = Promise.all([call(token, 'build', { device: 'kueche' }), call(token, 'build', { device: 'kueche' })]);
   for (let i = 0; i < 50 && !releaseBuild; i++) await new Promise((r) => setTimeout(r, 20));
   assert.ok(releaseBuild, 'Build gestartet');
+  // Abgelehnter Aufruf nennt die Job-Nummer; build_status geht auch ohne sie (letzter KI-Build)
+  const third = await call(token, 'build', { device: 'kueche' });
+  const id = /job ([\w-]+)\)/i.exec(third.text)?.[1];
+  assert.ok(id, third.text);
+  const running = JSON.parse((await call(token, 'build_status')).text);
+  assert.equal(running.job, id);
+  assert.equal(running.state, 'running');
   releaseBuild!();
   const res = await both;
   assert.equal(buildPosts - before, 1, 'nur ein Build-Auftrag');
   assert.equal(res.filter((r) => r.isError).length, 1);
+  assert.equal(JSON.parse((await call(token, 'build_status', { job: id })).text).ok, true);
 });
 
 test('Flashen nur als Anfrage: geschützt nie, Freigabe in der Oberfläche, Ablauf nach 10 min', async () => {
