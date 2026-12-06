@@ -73,7 +73,7 @@ Then device panel → tab **I/O** → **+ Row**:
 2. Click **Build** (above the editor). The first build takes a few minutes (the toolchain is downloaded and cached); later builds are much faster. The **Log** at the bottom shows the progress.
 3. Device panel → tab **Firmware** → **Flash via USB** → *Board is plugged into the computer with this browser* → the browser asks for the serial port → choose the board.
 
-> Board not listed? Use a USB **data** cable (many cables only charge). ESP32 boards without auto-reset: hold *BOOT*, press *RESET*, release *BOOT*. The Pico: hold *BOOTSEL* while plugging it in.
+> Board not listed? Use a USB **data** cable (many cables only charge). ESP32 boards without auto-reset: hold *BOOT*, press *RESET*, release *BOOT*. The Pico: hold *BOOTSEL* while plugging it in. No computer at hand? [Flashing from the phone](phone-flash.html).
 
 After the flash the board restarts, joins your WiFi and connects to the broker. For the first 30 seconds after every start it only runs network and OTA ([why](block-ota.html)).
 

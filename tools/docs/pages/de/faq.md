@@ -22,7 +22,7 @@ Ja, als lokale Web-App (Node.js 22 oder neuer) unter Windows oder Linux – sieh
 
 ## Welche Browser können per USB flashen?
 
-Chrome, Edge und ein aktueller Firefox (Web Serial), über HTTPS oder localhost – auch im Home-Assistant-Fenster. Safari kann es nicht: die Firmware-Datei herunterladen (Reiter **Firmware**) und mit einem anderen Werkzeug flashen.
+Chrome, Edge und ein aktueller Firefox (Web Serial), über HTTPS oder localhost – auch im Home-Assistant-Fenster. Am Android-Handy Chrome über HTTPS (WebUSB, [Flashen vom Handy](phone-flash.html)). Safari kann es nicht: die Firmware-Datei herunterladen (Reiter **Firmware**) und mit einem anderen Werkzeug flashen.
 
 ## Der Browser zeigt mein Board nicht an
 

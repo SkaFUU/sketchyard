@@ -74,7 +74,7 @@ The token is readable in `docker inspect` – the way through the settings keeps
 
 The first flash needs USB. Two ways:
 
-- **In the browser** (board on your own computer): Web Serial only works over **HTTPS or localhost**. `http://<server>:6062` is not enough – put a reverse proxy with HTTPS in front (see below) or take the second way.
+- **In the browser** (board on your own computer): Web Serial only works over **HTTPS or localhost**. `http://<server>:6062` is not enough – put a reverse proxy with HTTPS in front (see below) or take the second way. With HTTPS an Android phone works too ([Flashing from the phone](phone-flash.html)).
 - **On the server computer** (board on the server): add the USB port under `devices:` in the `docker-compose.yml` (`ls /dev/serial/by-id/` shows the boards), restart and choose **On the server computer** when flashing.
 
 Example with [Caddy](https://caddyserver.com) as reverse proxy (gets the certificate itself; for a name only in the home network use `tls internal` and trust the Caddy certificate in the browser):

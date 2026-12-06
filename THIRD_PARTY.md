@@ -4,11 +4,12 @@ The Sketchyard app is licensed under the GNU AGPL-3.0 (see [LICENSE](LICENSE)), 
 `device-lib/Sketchyard` under MIT (see [its LICENSE](device-lib/Sketchyard/LICENSE)). The web interface
 bundles these components; their license texts ship with the app under `licenses/`
 ([web/public/licenses](web/public/licenses)). All of them (Apache-2.0, MIT, Zlib, BSD) may be combined
-with AGPL-3.0 code; their notices are kept (checked 2026-12-04).
+with AGPL-3.0 code; their notices are kept (checked 2026-12-04; web-serial-polyfill added 2026-12-07).
 
 | Component | Used for | License |
 |---|---|---|
-| [esptool-js](https://github.com/espressif/esptool-js) 0.7.1 (Espressif) | Flashing ESP32/ESP8266 over USB in the browser (Web Serial) | Apache-2.0 |
+| [esptool-js](https://github.com/espressif/esptool-js) 0.7.1 (Espressif) | Flashing ESP32/ESP8266 over USB in the browser (Web Serial; on the phone via WebUSB with its CH340 driver) | Apache-2.0 |
+| [web-serial-polyfill](https://github.com/google/web-serial-polyfill) 1.0.15 (Google) | Serial port over WebUSB on the phone (USB-CDC boards: ESP32-C3/S3/C6, Pico) | Apache-2.0 |
 | [pako](https://github.com/nodeca/pako) 2.x (dependency of esptool-js) | Compression while flashing | MIT and Zlib |
 | [atob-lite](https://github.com/hughsk/atob-lite) (dependency of esptool-js) | Base64 | MIT |
 | [Monaco Editor](https://github.com/microsoft/monaco-editor) 0.58 | Code editor | MIT (its bundled third-party notices: `monaco-editor-third-party-notices.txt`) |

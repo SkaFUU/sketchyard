@@ -47,6 +47,15 @@
   when writing. Wrong keys: after 5 from one address no more wrong ones for 5 minutes, the right key
   always gets through (also behind a reverse proxy). Home Assistant app: own port `mcp_port`. New
   documentation page *AI interface*
+- **Flashing from the phone:** with Chrome for Android over HTTPS, *Flash via USB* works with the
+  board on the phone (USB OTG) – over WebUSB, chosen automatically. Tested: ESP32-C3, ESP32-S3,
+  ESP8266 with CH340, Pico 2; same way but untested: ESP32-C6, ESP32 with CH340, Pico (RP2040). Pico
+  on the phone: written through its BOOTSEL interface (PICOBOOT), only the sectors in the firmware
+  file, read back and compared before the restart – if it differs, the Pico stays in BOOTSEL mode.
+  The screen stays on while flashing; if the first connection fails because the board is just
+  re-connecting, Sketchyard tries once more (also on the computer). Not from the phone: CP210x, FTDI,
+  CH343 and AVR boards (Uno, Mega, Nano). New documentation page *Flashing from the phone*; new
+  bundled component web-serial-polyfill (Google, Apache-2.0)
 
 ## 0.13.0 – deep sleep
 

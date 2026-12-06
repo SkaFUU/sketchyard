@@ -54,8 +54,10 @@
 
   // USB (ESP/AVR): Port gleich beim Klick wählen (der Browser verlangt dafür einen Klick) – nach dem Bau
   // wird ohne weiteren Klick geschrieben. Pico (UF2) hat einen eigenen Ablauf mit Laufwerk.
-  const usbOk = usbSupport().ok;
-  const portFirst = $derived(way === 'usb' && usbOk && !/^rp2040:/.test(dev.fqbn ?? ''));
+  const sup = usbSupport();
+  const usbOk = sup.ok;
+  // Handy (WebUSB, A21): nur ESP vorab – AVR geht dort nicht, Pico hat seinen eigenen Ablauf
+  const portFirst = $derived(way === 'usb' && usbOk && !/^rp2040:/.test(dev.fqbn ?? '') && (sup.mode !== 'webusb' || /^esp(32|8266):/.test(dev.fqbn ?? '')));
   let port = $state.raw<SerialPort | null>(null);
 
   // Prüfregel verhindert den Bau: Fehler hier im Dialog, Klick führt zum Feld (M1)
@@ -72,7 +74,10 @@
     problem = null;
     if (portFirst) {
       try {
-        port = await navigator.serial.requestPort();
+        const { choosePort } = await import('../lib/usb/webusb');
+        const c = await choosePort(sup.mode);
+        if (!c.port) throw new Error(t('This is a Pico in BOOTSEL mode, but “{device}” is not a Pico. Nothing was written.', { device: dev.name }));
+        port = c.port;
       } catch (e) {
         if ((e as Error).name !== 'NotFoundError') err = (e as Error).message;
         return; // Dialog abgebrochen – nichts passiert
@@ -159,7 +164,8 @@
           <span class="go">{t('Go to the field')} →</span>
         </button>
       {/if}
-      {#if portFirst}<p class="muted small">{@html t('Plug the board into <strong>this</strong> computer via USB. After “Install” the browser asks for the port – then build and write run by themselves.')}</p>{/if}
+      {#if portFirst && sup.mode === 'webusb'}<p class="muted small">{@html t('Plug the board into <strong>this phone</strong> (USB-OTG cable). After “Install” the browser asks for the board – then build and write run by themselves. Keep the screen on.')}</p>
+      {:else if portFirst}<p class="muted small">{@html t('Plug the board into <strong>this</strong> computer via USB. After “Install” the browser asks for the port – then build and write run by themselves.')}</p>{/if}
       <div class="row"><span class="grow"></span><button class="flat" onclick={onclose}>{t('Cancel')}</button><button onclick={start}>{t('Install')}</button></div>
     {:else if step === 'build'}
       <div class="small">

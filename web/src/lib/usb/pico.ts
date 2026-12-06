@@ -3,7 +3,8 @@
 // RP2040/RP2350 (arduino-pico): 1200-Baud-Reset per Web Serial → Board startet als Laufwerk
 // (BOOTSEL, „RPI-RP2“ bzw. „RP2350“) → .uf2 dort speichern.
 // Warum nicht PICOBOOT per WebUSB: unter Windows braucht das einen eigenen Treiber (Zadig);
-// das Laufwerk funktioniert ohne Installation auf jedem Rechner.
+// das Laufwerk funktioniert ohne Installation auf jedem Rechner. Am Handy gibt es kein Laufwerk → dort
+// PICOBOOT per WebUSB (picoboot.ts, A21).
 import { sleep } from './serialio';
 import { t } from '../i18n';
 
@@ -95,7 +96,7 @@ export async function writeUf2(data: Uint8Array, family?: string, forceDialog = 
       await writeInto(saved, data);
       return t('remembered drive {name}', { name: saved.name });
     } catch (e) {
-      if (/Falsches Board/.test((e as Error).message)) throw e;
+      if (/Falsches Board|Wrong board/.test((e as Error).message)) throw e;
       /* Laufwerk weg/anders → neu wählen */
     }
   }

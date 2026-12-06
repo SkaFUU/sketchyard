@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flashing from the phone – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/phone-flash.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/phone-flash.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/phone-flash.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/phone-flash.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="docker.html">Installation with Docker</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="mcp.html">AI interface (MCP)</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="phone-flash.html" aria-current="page">Flashing from the phone</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Flashing from the phone</h1>
+<p>With <strong>Chrome for Android</strong> you can flash a board right from the phone – no computer needed. The board is connected to the phone with a USB OTG cable (or a USB-C to USB-A adapter). Chrome on Android shows no serial ports (Web Serial), so Sketchyard talks to the board over <strong>WebUSB</strong>. This happens by itself as soon as the page is open on an Android phone.</p>
+<h2 id="voraussetzungen">What you need</h2>
+<ul><li>Chrome for Android (other browsers on the phone cannot do WebUSB).</li><li>Sketchyard over <strong>HTTPS</strong>: open Home Assistant via its HTTPS address (Nabu Casa, own certificate or Tailscale <code>https://…ts.net</code>). With <a href="docker.html#usb">Docker</a>: a reverse proxy with HTTPS (e.g. Caddy) in front of Sketchyard. It does not work over <code>http://</code>.</li><li>A USB OTG cable or adapter and a USB <strong>data</strong> cable.</li><li>Keep the screen on: Sketchyard keeps it awake while flashing. Do not switch to another app until “done” appears.</li></ul>
+<h2 id="boards">Which boards</h2>
+<div class="tablewrap"><table><tr><th>Board</th><th>USB on the board</th><th>From the phone</th></tr><tr><td>ESP32-C3, ESP32-S3</td><td>USB directly on the chip</td><td>works (tested)</td></tr><tr><td>ESP8266 (NodeMCU, D1 mini)</td><td>CH340</td><td>works (tested)</td></tr><tr><td>Raspberry Pi Pico 2 / Pico 2 W</td><td>USB directly on the chip</td><td>works (tested)</td></tr><tr><td>ESP32-C6</td><td>USB directly on the chip</td><td>same way as C3/S3, untested</td></tr><tr><td>Classic ESP32</td><td>CH340</td><td>same way as ESP8266, untested</td></tr><tr><td>Raspberry Pi Pico / Pico W (RP2040)</td><td>USB directly on the chip</td><td>same way as Pico 2, untested</td></tr><tr><td>Boards with CP2102/CP210x, FTDI, CH343/CH9102</td><td>USB-serial converter</td><td>does not work – the browser has no driver for it. Flash from a computer</td></tr><tr><td>Arduino Uno, Mega, Nano (AVR)</td><td>–</td><td>not supported. Flash from a computer or download the firmware</td></tr></table></div>
+<p>Which converter the board has is usually printed on the small chip next to the USB socket.</p>
+<h2 id="ablauf">How it works</h2>
+<ol class="steps"><li>Plug the board into the phone with the OTG cable.</li><li>Device panel → tab <strong>Firmware</strong> → <strong>Flash via USB</strong> (if asked: <em>Via the browser</em>) → <strong>Start flashing</strong>.</li><li>Chrome asks for the board – pick it. Chrome remembers the permission for this board.</li><li>ESP: Sketchyard writes the firmware and checks it (MD5). If the first connection fails because the board is just re-connecting, Sketchyard tries a second time by itself.</li><li>Afterwards <em>Set up WiFi</em> (Improv) works over the same cable, as on the computer.</li></ol>
+<h2 id="pico">Pico on the phone</h2>
+<p>On the computer the Pico is written as a drive. That is not possible on the phone – there Sketchyard writes the firmware directly through the Pico's BOOTSEL interface (PICOBOOT):</p>
+<ol class="steps"><li><strong>Start flashing</strong> and pick the Pico. It restarts in BOOTSEL mode (1200 baud reset).</li><li>In BOOTSEL mode the Pico is a different device for Chrome. <strong>Only the first time</strong> the button <strong>Choose the board</strong> appears – tap it and choose <strong>RP2 Boot</strong> (Pico) or <strong>RP2350 Boot</strong> (Pico 2).</li><li>Sketchyard writes the firmware, <strong>reads it back to check it</strong> and restarts the Pico.</li></ol>
+<p>New Pico, or a program without arduino-pico on it? Hold <em>BOOTSEL</em>, plug in USB, then <strong>Start flashing</strong> and choose “RP2 Boot” / “RP2350 Boot” right away.</p>
+<p>Sketchyard erases and writes only the 4 KB sectors of the flash that occur in the firmware file; parts of them the file does not cover are filled with 0xFF. All other sectors stay untouched. If the read-back differs, Sketchyard stops with the address and does <strong>not</strong> restart the Pico – it stays in BOOTSEL mode, just flash again.</p>
+<h2 id="probleme">If it does not work</h2>
+<ul><li><em>This browser cannot flash via USB</em>: not Chrome, or not an HTTPS address (see above).</li><li>Board missing from the list: check the data cable and the OTG adapter; some phones only enable OTG in the settings.</li><li><em>This USB chip … cannot be used from the phone</em>: CP210x, FTDI or CH343 – flash from a computer.</li><li>ESP32 without auto reset: hold <em>BOOT</em>, press <em>RESET</em>, release <em>BOOT</em>, then flash.</li><li>Stopped in the middle (screen off, app switched): just flash again. An ESP starts with the old firmware or none, a Pico stays in BOOTSEL mode – both can simply be written again.</li></ul>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

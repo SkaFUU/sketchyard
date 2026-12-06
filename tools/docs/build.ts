@@ -59,6 +59,7 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
       { id: 'plc', title: { en: 'PLC helpers', de: 'SPS-Bausteine' } },
       { id: 'mcp', title: { en: 'AI interface (MCP)', de: 'KI-Schnittstelle (MCP)' } },
       { id: 'migrate-arduinoha', title: { en: 'Switching from ArduinoHA', de: 'Umstieg von ArduinoHA' } },
+      { id: 'phone-flash', title: { en: 'Flashing from the phone', de: 'Flashen vom Handy' } },
       { id: 'faq', title: { en: 'FAQ', de: 'FAQ' } },
     ],
   },

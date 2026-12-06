@@ -13,6 +13,7 @@
   let { device, fwId, onjob, ondone, presetPort = null }: { device: string; fwId?: string; onjob?: (id: string) => void; ondone?: () => void; presetPort?: SerialPort | null } = $props();
 
   const sup = usbSupport();
+  const phone = sup.mode === 'webusb'; // A21: WebUSB (Handy) – Pico ohne Laufwerk, per PICOBOOT
   let plan = $state<Plan | null>(null);
   let err = $state('');
   let status = $state('');
@@ -22,7 +23,13 @@
   let picoStep = $state(0); // 1 Schnittstelle, 2 Laufwerk erscheint, 3 Laufwerk wählen, 4 Neustart, 5 fertig
   let family: string | undefined;
   let uf2: Uint8Array | null = null;
-  const PICO_STEPS = $derived([t('Choose the port'), t('Board starts as a drive'), t('Choose drive RP2350/RPI-RP2'), t('Board restarts')]);
+  const PICO_STEPS = $derived(
+    phone
+      ? [t('Choose the board'), t('Board starts in BOOTSEL mode'), t('Write and verify'), t('Board restarts')]
+      : [t('Choose the port'), t('Board starts as a drive'), t('Choose drive RP2350/RPI-RP2'), t('Board restarts')],
+  );
+  let waitBoot = $state(false); // Handy: BOOTSEL-Pico nicht von selbst gefunden → Anwender wählt ihn
+  let releaseAwake: (() => void) | null = null;
   let jobId: string | null = null;
   let lines: string[] = [];
   let lastSend = 0;
@@ -54,10 +61,12 @@
     wifi.err = '';
     wifi.msg = '';
     let port = usedPort;
-    if (!port || plan?.kind === 'uf2') {
-      // Pico meldet sich nach dem Flashen neu an → Schnittstelle neu wählen
+    if (!port || (plan?.kind === 'uf2' && !phone)) {
+      // Pico meldet sich nach dem Flashen neu an → Schnittstelle neu wählen (Handy: schon wiedergefunden)
       try {
-        port = await navigator.serial.requestPort();
+        const { choosePort } = await import('../lib/usb/webusb');
+        port = (await choosePort(sup.mode)).port;
+        if (!port) throw new Error(t('The Pico is still in BOOTSEL mode – the firmware did not start.'));
       } catch (e) {
         if ((e as Error).name !== 'NotFoundError') wifi.err = (e as Error).message;
         return;
@@ -116,7 +125,7 @@
   // vorgewählter Port: einmal von selbst starten, sobald der Plan da ist
   let autoDone = false;
   $effect(() => {
-    if (autoDone || !plan || !presetPort || plan.kind === 'uf2' || !sup.ok) return;
+    if (autoDone || !plan || !presetPort || plan.kind === 'uf2' || !sup.ok || noPhone) return;
     autoDone = true;
     untrack(() => void start());
   });
@@ -175,14 +184,20 @@
       gone = true;
       // Reiter/Gerät gewechselt: Schreibt der Browser gerade, läuft das weiter (und meldet sich
       // selbst fertig). Wartet nur noch auf den Anwender (Pico-Laufwerk) → abbrechen.
-      if (!busy || waitDrive) {
+      if (!busy || waitDrive || waitBoot) {
         clearInterval(timer);
         leave();
       }
     };
   });
 
+  // AVR (Uno/Mega/Nano) am Handy: kein Testboard, kein Weg → ehrlich „nicht unterstützt“
+  const noPhone = $derived(phone && plan?.kind === 'avr');
+
   async function finish(ok: boolean, error?: string) {
+    releaseAwake?.();
+    releaseAwake = null;
+    waitBoot = false;
     active = false;
     result = ok ? 'ok' : 'fail';
     status = ok ? t('Done – the board starts with the new firmware.') : '';
@@ -207,12 +222,15 @@
     if (plan.warnings.length && !(await confirmBox(t('Note before flashing'), plan.warnings.join('\n\n'), t('Flash anyway'), true))) return;
     // 2. Schnittstelle wählen (Browser-Dialog) – Pico im BOOTSEL-Modus braucht keine
     let port: SerialPort | null = null;
+    let boot: USBDevice | null = null; // Handy: Pico schon im BOOTSEL gewählt
     picoStep = 0;
     if (presetPort && plan.kind !== 'uf2' && !usedPort) port = presetPort;
-    else if (!(plan.kind === 'uf2' && alreadyBootsel)) {
+    else if (!(plan.kind === 'uf2' && alreadyBootsel && !phone)) {
       if (plan.kind === 'uf2') picoStep = 1;
       try {
-        port = await navigator.serial.requestPort();
+        const { choosePort } = await import('../lib/usb/webusb');
+        ({ port, boot } = await choosePort(sup.mode));
+        if (boot && plan.kind !== 'uf2') throw new Error(t('This is a Pico in BOOTSEL mode, but “{device}” is not a Pico. Nothing was written.', { device }));
       } catch (e) {
         picoStep = 0;
         if ((e as Error).name === 'NotFoundError') return; // Dialog abgebrochen – nichts passiert
@@ -223,6 +241,10 @@
     busy = true;
     usedPort = port;
     wifi.step = 'idle';
+    if (phone) {
+      const { keepAwake } = await import('../lib/usb/webusb');
+      releaseAwake = await keepAwake(); // Bildschirm an – sonst bricht Android die USB-Verbindung ab
+    }
     try {
       // 3. Aufgabe am Server (prüft Schutz und Firmware), Dateien holen
       const s = await post<{ job: string; plan: Plan }>(`api/devices/${enc(device)}/webflash`, { firmware: plan.firmware.id, confirm });
@@ -233,7 +255,7 @@
       log(t('Files loaded: {list}', { list: s.plan.files.map((f) => `${f.file} (${fmtBytes(f.size)})`).join(', ') }));
       if (s.plan.kind === 'esp32' || s.plan.kind === 'esp8266') {
         const { flashEsp } = await import('../lib/usb/esp');
-        await flashEsp(port!, s.plan, files, cb);
+        usedPort = await flashEsp(port!, s.plan, files, cb);
         await finish(true);
       } else if (s.plan.kind === 'avr') {
         const { flashAvr } = await import('../lib/usb/avr');
@@ -244,6 +266,10 @@
         uf2 = files[s.plan.files[0].file];
         family = uf2Family(uf2);
         log(t('UF2 for {family}', { family: family ?? '?' }));
+        if (phone) {
+          await picoPhone(port, boot);
+          return;
+        }
         if (port) {
           picoStep = 2;
           cb.status(t('Board starts as a drive (1200 baud reset) …'));
@@ -254,6 +280,66 @@
         status = '';
         waitDrive = true;
       }
+    } catch (e) {
+      log(t('ERROR: {msg}', { msg: (e as Error).message }));
+      await finish(false, friendly(e as Error));
+    }
+  }
+
+  /**
+   * Handy (A21): laufender Pico → 1200-Baud-Reset → BOOTSEL-Gerät wiederfinden → PICOBOOT schreiben,
+   * zurücklesen, neu starten. Findet der Browser das BOOTSEL-Gerät nicht von selbst (beim ersten Mal
+   * fehlt die Erlaubnis dafür), wählt der Anwender es mit einem Klick (pickBoot).
+   */
+  async function picoPhone(port: SerialPort | null, boot: USBDevice | null) {
+    const { touch1200 } = await import('../lib/usb/pico');
+    const { waitBootsel } = await import('../lib/usb/webusb');
+    if (!boot && port) {
+      picoStep = 2;
+      cb.status(t('Board restarts in BOOTSEL mode (1200 baud reset) …'));
+      await touch1200(port); // ein „transfer error“ dabei heißt: Board startet schon neu = Erfolg
+      boot = (await waitBootsel()) ?? null;
+    }
+    if (!boot) {
+      status = '';
+      waitBoot = true; // Knopf „Board wählen“ – Browser verlangt dafür einen Klick
+      return;
+    }
+    await picoWrite(boot);
+  }
+
+  async function pickBoot() {
+    try {
+      const { pickUsb, usbKind } = await import('../lib/usb/webusb');
+      const dev = await pickUsb();
+      if (usbKind(dev).kind !== 'bootsel') {
+        err = t('That is not a Pico in BOOTSEL mode. Choose “RP2 Boot” or “RP2350 Boot” – or hold BOOTSEL while plugging in.');
+        return;
+      }
+      err = '';
+      waitBoot = false;
+      await picoWrite(dev);
+    } catch (e) {
+      if ((e as Error).name === 'NotFoundError') return; // abgebrochen – Knopf bleibt
+      waitBoot = false;
+      log(t('ERROR: {msg}', { msg: (e as Error).message }));
+      await finish(false, friendly(e as Error));
+    }
+  }
+
+  async function picoWrite(boot: USBDevice) {
+    try {
+      const { flashPicoboot } = await import('../lib/usb/picoboot');
+      const { waitPicoBack, wrapUsb } = await import('../lib/usb/webusb');
+      picoStep = 3;
+      await flashPicoboot(boot, uf2!, cb);
+      picoStep = 4;
+      cb.status(t('Board starts with the new firmware …'));
+      const back = await waitPicoBack();
+      log(back ? t('Board is back (serial port)') : t('Board does not show up as a serial port – normal if the firmware runs without USB serial'));
+      if (back) usedPort = await wrapUsb(back).catch(() => null);
+      picoStep = 5;
+      await finish(true);
     } catch (e) {
       log(t('ERROR: {msg}', { msg: (e as Error).message }));
       await finish(false, friendly(e as Error));
@@ -299,13 +385,21 @@
     <p class="muted small">{t('Way out: download the firmware below and flash it with the Arduino IDE, esptool or by dragging it onto the Pico drive.')}</p>
   {:else if err && !plan}
     <div class="notice err small">{err}</div>
+  {:else if plan && noPhone}
+    <div class="notice small">{t('Arduino boards with AVR (Uno, Mega, Nano) cannot be flashed from the phone. Flash from a computer – or download the firmware below.')}</div>
   {:else if plan}
     <p class="muted small">
-      {@html t('Plug the board into <strong>this</strong> computer via USB.')} Firmware {fwDate(plan.firmware.id)}{plan.firmware.version ? ` (v${plan.firmware.version})` : ''} ·
+      {@html phone ? t('Plug the board into <strong>this phone</strong> (USB-OTG cable or adapter). Keep the screen on while flashing.') : t('Plug the board into <strong>this</strong> computer via USB.')} Firmware {fwDate(plan.firmware.id)}{plan.firmware.version ? ` (v${plan.firmware.version})` : ''} ·
       {plan.kind === 'uf2' ? 'Pico' : plan.kind === 'avr' ? t('AVR bootloader ({p}, {baud} baud)', { p: plan.protocol ?? '', baud: plan.baud ?? '' }) : t('ESP: esptool in the browser')}{plan.kind === 'esp32' ? ' · ' + t('settings on the device (NVS) are kept') : ''}
     </p>
     {#if !busy && !waitDrive}
-      {#if plan.kind === 'uf2'}
+      {#if plan.kind === 'uf2' && phone}
+        <ol class="howto small">
+          <li>{@html t('<strong>Start flashing</strong> and pick the board in the browser window.')}</li>
+          <li>{@html t('The board restarts in BOOTSEL mode. Only the first time the browser asks for it again: choose <strong>RP2 Boot</strong> or <strong>RP2350 Boot</strong>.')}</li>
+          <li>{t('Sketchyard writes the firmware, reads it back to check, and restarts the board.')}</li>
+        </ol>
+      {:else if plan.kind === 'uf2'}
         <ol class="howto small">
           <li>{@html t('<strong>Start flashing</strong> and pick the board’s port in the browser window (e.g. “USB Serial Device (COM12)”).')}</li>
           <li>{@html t('The board briefly shows up as a <strong>drive</strong> (like a USB stick) – Sketchyard writes the firmware onto it. Only the first time the browser asks for the drive: choose <strong>RP2350</strong> or <strong>RPI-RP2</strong>.')}</li>
@@ -314,9 +408,10 @@
       {/if}
       <div class="row">
         <button class="small" onclick={() => start()}>{plan.protected ? '🔒 ' : ''}{plan.kind === 'uf2' ? t('Start flashing') : t('Choose port and flash')}</button>
-        {#if plan.kind === 'uf2'}<button class="flat small" onclick={() => start(true)} title={t('Board plugged in with BOOTSEL held – the drive is already there')}>{t('Board is already a drive (BOOTSEL)')}</button>{/if}
+        {#if plan.kind === 'uf2' && !phone}<button class="flat small" onclick={() => start(true)} title={t('Board plugged in with BOOTSEL held – the drive is already there')}>{t('Board is already a drive (BOOTSEL)')}</button>{/if}
       </div>
-      {#if plan.kind === 'uf2'}<p class="muted small">{t('New board or another program on it (no arduino-pico)? Hold BOOTSEL, plug in USB – it shows up as a drive – then “Board is already a drive”.')}</p>{/if}
+      {#if plan.kind === 'uf2' && phone}<p class="muted small">{t('New board or another program on it (no arduino-pico)? Hold BOOTSEL, plug in USB, then “Start flashing” and choose “RP2 Boot” / “RP2350 Boot”.')}</p>
+      {:else if plan.kind === 'uf2'}<p class="muted small">{t('New board or another program on it (no arduino-pico)? Hold BOOTSEL, plug in USB – it shows up as a drive – then “Board is already a drive”.')}</p>{/if}
     {/if}
     {#if plan.kind === 'uf2' && picoStep}
       <ol class="steps small">
@@ -333,6 +428,13 @@
         <button class="small" onclick={() => saveToDrive()}>{t('Write to the drive')}</button>
         <button class="flat small" onclick={() => saveToDrive(true)} title={t('If the remembered drive is wrong or the folder dialog does not offer the drive')}>{t('other drive / save dialog')}</button>
         <button class="flat small" onclick={() => ((waitDrive = false), (picoStep = 0), finish(false, t('cancelled')))}>{t('Cancel')}</button>
+      </div>
+    {/if}
+    {#if waitBoot}
+      <div class="notice info small">{@html t('The board is now in BOOTSEL mode, but the browser needs your permission once: tap the button and choose <strong>RP2 Boot</strong> or <strong>RP2350 Boot</strong>.')}</div>
+      <div class="row">
+        <button class="small" onclick={pickBoot}>{t('Choose the board')}</button>
+        <button class="flat small" onclick={() => ((picoStep = 0), finish(false, t('cancelled')))}>{t('Cancel')}</button>
       </div>
     {/if}
     {#if result === 'ok'}<div class="notice {err ? '' : 'info'} small">{err || t('Flash successful.')}</div>{/if}

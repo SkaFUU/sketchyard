@@ -73,7 +73,7 @@ Dann Geräte-Panel → Reiter **E/A** → **+ Zeile**:
 2. **Bauen** klicken (über dem Editor). Das erste Bauen dauert ein paar Minuten (die Toolchain wird geladen und zwischengespeichert); danach geht es viel schneller. Das **Log** unten zeigt den Fortschritt.
 3. Geräte-Panel → Reiter **Firmware** → **Per USB flashen** → *Board steckt am Rechner mit diesem Browser* → der Browser fragt nach der seriellen Schnittstelle → das Board wählen.
 
-> Board nicht in der Liste? Ein USB-**Daten**kabel nehmen (viele Kabel laden nur). ESP32-Boards ohne Auto-Reset: *BOOT* halten, *RESET* drücken, *BOOT* loslassen. Pico: beim Anstecken *BOOTSEL* halten.
+> Board nicht in der Liste? Ein USB-**Daten**kabel nehmen (viele Kabel laden nur). ESP32-Boards ohne Auto-Reset: *BOOT* halten, *RESET* drücken, *BOOT* loslassen. Pico: beim Anstecken *BOOTSEL* halten. Kein Rechner zur Hand? [Flashen vom Handy](phone-flash.html).
 
 Nach dem Flashen startet das Board neu, verbindet sich mit dem WLAN und dem Broker. In den ersten 30 Sekunden nach jedem Start laufen nur Netzwerk und OTA ([warum](block-ota.html)).
 

@@ -74,7 +74,7 @@ Der Token ist in `docker inspect` lesbar – der Weg über die Einstellungen hä
 
 Das erste Flashen braucht USB. Zwei Wege:
 
-- **Im Browser** (Board am eigenen Rechner): Web Serial geht nur über **HTTPS oder localhost**. `http://<server>:6062` reicht dafür nicht – einen Reverse-Proxy mit HTTPS davorsetzen (siehe unten) oder den zweiten Weg nehmen.
+- **Im Browser** (Board am eigenen Rechner): Web Serial geht nur über **HTTPS oder localhost**. `http://<server>:6062` reicht dafür nicht – einen Reverse-Proxy mit HTTPS davorsetzen (siehe unten) oder den zweiten Weg nehmen. Mit HTTPS geht auch das Android-Handy ([Flashen vom Handy](phone-flash.html)).
 - **Am Server-Rechner** (Board am Server): den USB-Anschluss in der `docker-compose.yml` unter `devices:` eintragen (`ls /dev/serial/by-id/` zeigt die Boards), neu starten und beim Flashen **Am Server-Rechner** wählen.
 
 Beispiel mit [Caddy](https://caddyserver.com) als Reverse-Proxy (holt das Zertifikat selbst; bei einem Namen nur im Heimnetz `tls internal` verwenden und dem Caddy-Zertifikat im Browser vertrauen):

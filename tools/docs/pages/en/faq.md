@@ -22,7 +22,7 @@ Yes, as a local web app (Node.js 22 or newer) on Windows or Linux – see the [R
 
 ## Which browsers can flash over USB?
 
-Chrome, Edge and a current Firefox (Web Serial), over HTTPS or localhost – including inside the Home Assistant window. Safari cannot: download the firmware file (tab **Firmware**) and flash it with another tool.
+Chrome, Edge and a current Firefox (Web Serial), over HTTPS or localhost – including inside the Home Assistant window. On an Android phone, Chrome over HTTPS (WebUSB, [Flashing from the phone](phone-flash.html)). Safari cannot: download the firmware file (tab **Firmware**) and flash it with another tool.
 
 ## The browser does not list my board
 

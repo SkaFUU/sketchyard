@@ -6,7 +6,7 @@
     "moduleResolution": "bundler",
     "strict": true,
     "skipLibCheck": true,
-    "types": ["vite/client", "w3c-web-serial"],
+    "types": ["vite/client", "w3c-web-serial", "w3c-web-usb"],
     "verbatimModuleSyntax": true
   },
   "include": ["src/**/*.ts", "src/**/*.svelte"]

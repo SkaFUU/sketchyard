@@ -6,6 +6,7 @@ import { ESPLoader, Transport } from 'esptool-js';
 import type { Plan, FlashCallbacks } from './types';
 import { t } from '../i18n';
 import { md5Hex } from './md5';
+import { reacquire } from './webusb';
 
 // RTC-Watchdog je Chip (wie esptool.py „Hard resetting with RTC WDT“): Am eingebauten
 // USB-Serial-JTAG (C3, S3, C6, H2) bleibt der Chip nach einem RTS-Reset sonst im Download-Modus.
@@ -44,8 +45,12 @@ async function restart(loader: ESPLoader, chip: string, port: SerialPort) {
 /** „ESP32-C3“ → „esp32c3“ (wie build.mcu in boards.txt) */
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-export async function flashEsp(port: SerialPort, plan: Plan, files: Record<string, Uint8Array>, cb: FlashCallbacks) {
-  const transport = new Transport(port, false);
+const noChip = (e: Error, plan: Plan) =>
+  new Error(
+    t('No ESP chip found ({error}). Right port chosen – is “{device}” a {mcu}? If so: hold the BOOT button, press RESET briefly, try again. Nothing was written.', { error: e.message, device: plan.device, mcu: plan.mcu.toUpperCase() }),
+  );
+
+export async function flashEsp(port: SerialPort, plan: Plan, files: Record<string, Uint8Array>, cb: FlashCallbacks): Promise<SerialPort> {
   let line = '';
   const terminal = {
     clean() {},
@@ -57,16 +62,30 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
       line += s;
     },
   };
-  const loader = new ESPLoader({ transport, baudrate: 460800, romBaudrate: 115200, terminal });
+  const make = (p: SerialPort) => {
+    const transport = new Transport(p, false);
+    return { transport, loader: new ESPLoader({ transport, baudrate: 460800, romBaudrate: 115200, terminal }) };
+  };
+  let { transport, loader } = make(port);
   try {
     cb.status(t('Connecting to the chip …'));
     let desc: string;
     try {
       desc = await loader.main();
-    } catch (e) {
-      throw new Error(
-        t('No ESP chip found ({error}). Right port chosen – is “{device}” a {mcu}? If so: hold the BOOT button, press RESET briefly, try again. Nothing was written.', { error: (e as Error).message, device: plan.device, mcu: plan.mcu.toUpperCase() }),
-      );
+    } catch (e1) {
+      // A21: ein Neuversuch. Ein Board mit eigenem USB (C3/S3) meldet sich beim Reset in den Download-Modus
+      // neu an – der erste Versuch läuft dann ins Leere, der zweite trifft den Chip (Test A18).
+      cb.log(t('First connection attempt failed ({error}) – trying once more …', { error: (e1 as Error).message }));
+      await transport.disconnect().catch(() => undefined);
+      const again = await reacquire(port).catch(() => undefined);
+      if (!again) throw noChip(e1 as Error, plan);
+      port = again;
+      ({ transport, loader } = make(port));
+      try {
+        desc = await loader.main();
+      } catch (e2) {
+        throw noChip(e2 as Error, plan);
+      }
     }
     const name = loader.chip.CHIP_NAME;
     cb.log(t('Connected: {desc}', { desc }));
@@ -95,7 +114,8 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
         flashFreq: 'keep',
         flashSize: 'keep',
         eraseAll: false,
-        compress: true,
+        // Ohne Stub (ROM) nicht komprimieren: esptool-js 0.7.1 bricht den C3 sonst (A18)
+        compress: verified,
         reportProgress: (i, written, size) => {
           done[i] = (written / size) * fileArray[i].data.length;
           cb.progress(Math.round(done.reduce((s, x) => s + x, 0)), total);
@@ -111,6 +131,7 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
     }
     cb.log(verified ? t('Written and verified, restarting …') : t('Written (not verified), restarting …'));
     await restart(loader, name, port);
+    return port; // nach einem Neuversuch ein anderes Objekt – für „WLAN einrichten“
   } finally {
     await transport.disconnect().catch(() => undefined);
   }
