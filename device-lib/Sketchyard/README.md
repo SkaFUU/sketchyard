@@ -35,6 +35,7 @@ void loop() {
 | status (`SY_STATUS`) | `sketchyard/<id>/dev/state` (retained JSON: version, uptime, IP, reset reason with location, safe mode, boots, longest loop, RSSI, heap; WLAN: `rssi_pct`, `reconnects`; chip temperature `temp` where the chip has a sensor), availability `…/dev/avail` (last will), commands on `…/dev/cmd`: `restart`, `normal`, `safe`, `state`; with the WLAN hotspot also `wifi_stored`/`wifi_from_store` and the command `wifi_forget` |
 | logs (`SY_LOGS`) | `node.log(level, fmt, …)` → Serial and `…/dev/log` (`L|seconds|text`), ring buffer until MQTT is up, max 10 lines/s |
 | ha (`SY_HA`) | Home Assistant entities from your sketch via MQTT discovery – see below |
+| ha_values (`SY_HA_VALUES`) | Values from Home Assistant on the device (`HaValue`) – see below |
 | time (`SY_TIME`) | Clock via NTP (fallback: the Sketchyard app sends the time over MQTT), time zone with daylight saving, sunrise/sunset – see below |
 | lora (`SY_LORA`, ESP32 + SX1262) | Radio instead of network: the `ha` entities go AES-CCM encrypted (`SY_LORA_KEY`, 16 bytes as 32 hex digits, one per device) with a replay counter to a Sketchyard gateway; EU868 only, duty-cycle guard per sub-band; radio settings `SY_LORA_FREQ_HZ`, `_BW_HZ`, `_SF`, `_CR`, `_SYNC`, `_TCXO_MV`, `_DBM`, pins `SY_LORA_NSS` … `_DIO1` (default Heltec Wireless Tracker). Needs [RadioLib](https://github.com/jgromes/RadioLib) 8.0.0 (MIT). Protocol: `docs/lora-protocol.md` in the Sketchyard repository |
 
@@ -115,6 +116,36 @@ void loop() {
   day/night or without coordinates.
 - With block `ha`: diagnostic entities *Zeit gültig* and *Letzte Zeit-Synchronisation*
   (`SY_TIME_HA 0` turns them off).
+
+## Values from Home Assistant (block `ha_values`)
+
+The app reads Home Assistant states (read only) and sends them retained to
+`sketchyard/<id>/in/<name>`; the device subscribes `sketchyard/<id>/in/#`.
+
+```cpp
+HaValue outside("outside");     // same name as in the block
+
+void setup() {
+  node.begin();
+  outside.onChange([](HaValue* v) { node.log(SyLevel::Info, "outside %s", v->c_str()); });
+}
+
+void loop() {
+  node.loop();
+  if (outside.valid() && outside.toFloat() < 3.0f) { /* frost protection */ }
+}
+```
+
+- `c_str()` text as HA shows it, `toFloat()` (NAN if not a number), `toInt(def)`, `isOn()` (on, true,
+  1, yes, home, open), `is("heat")` (case ignored), `age()` ms since the last value.
+- `valid()` is false until a value arrived, after the value was deleted (empty message) and for
+  `unavailable`/`unknown`.
+- Buffer `SY_HA_VALUE_LEN` bytes per value (default 64, up to 255). A longer text is never cut:
+  `tooLong()` is true, the text is empty and `valid()` false.
+- Values are taken whenever they arrive – also during the OTA window and after the sleep sync marker.
+  `onChange` runs from `node.loop()` after `setup()`, once per change (the newest value).
+- A retained value that comes again unchanged after a reconnect does not reset `age()`.
+- Needs the block `ha`; not on AVR and not with LoRa (compile error).
 
 ## Home Assistant entities (block `ha`)
 
