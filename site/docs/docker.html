@@ -69,7 +69,7 @@ docker logs sketchyard</code></pre>
 <h2 id="update">6. Update</h2>
 <pre><code class="lang-sh">docker compose pull
 docker compose up -d</code></pre>
-<p>The data in the folder <code>./data</code> stays. A fixed version instead of <code>latest</code>: <code>image: ghcr.io/skafuu/sketchyard:0.11.0</code>. Before big jumps, use <em>Settings → Backup → Export</em>.</p>
+<p>The data in the folder <code>./data</code> stays. A fixed version instead of <code>latest</code>: <code>image: ghcr.io/skafuu/sketchyard:0.11.1</code>. Before big jumps, use <em>Settings → Backup → Export</em>.</p>
 <h2 id="move">7. Moving from the Home Assistant app</h2>
 <p>In the Home Assistant app <em>Settings → Backup → Export</em>, in the Docker container <em>Settings → Backup → Import</em>. Board packages are downloaded again on the first build. Then stop the Home Assistant app – two Sketchyard instances on the same broker announce the same devices twice.</p>
 </main>

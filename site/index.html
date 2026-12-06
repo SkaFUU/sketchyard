@@ -235,6 +235,10 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.11.1</h3>
+    <ul>
+      <li>USB flashing of ESP boards really verifies the written flash against the firmware file now; if they differ, a clear error asks to flash again. Without the esptool stub (e.g. secure download mode) it says <em>written (not verified)</em>.</li>
+    </ul>
     <h3>0.11.0</h3>
     <ul>
       <li>Core updates per device with a trial build first – the device is only switched if it builds – and a way back to the old version.</li>
