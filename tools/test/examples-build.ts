@@ -6,7 +6,7 @@
  * Board ein Gerät „bsp-…“ samt Projekt aus dem Beispiel an (wie die Galerie), baut, räumt wieder auf.
  * Geflasht wird nichts.
  *
- *   npx tsx tools/test/examples-build.ts [--url http://host:port] [--voll] [--nur RelayHA,ButtonHA] [--behalten]
+ *   npx tsx tools/test/examples-build.ts [--url http://host:port] [--voll] [--nur RelayHA,ButtonHA] [--behalten] [--bytes]
  *
  * --voll: zusätzlich ESP32 (klassisch) und ESP8266 D1 mini; Standard ist ein Board je Familie.
  * Ergebnis: Tabelle + Exit-Code 1, wenn etwas nicht baut.
@@ -20,6 +20,8 @@ const BASE = (opt('--url') ?? 'http://localhost:6062').replace(/\/$/, '');
 const VOLL = args.includes('--voll');
 const NUR = opt('--nur')?.split(',');
 const BEHALTEN = args.includes('--behalten');
+/** genaue Größen in Byte statt Prozent (Vergleich vorher/nachher) */
+const BYTES = args.includes('--bytes');
 
 interface Board {
   family: string;
@@ -89,7 +91,9 @@ for (const ex of examples) {
       ok = s.state === 'done';
       const f = s.result?.firmware;
       info = ok
-        ? `${f?.flashBytes ? `Flash ${Math.round((f.flashBytes / (f.flashMax || f.flashBytes)) * 100)} %` : ''}${f?.ramBytes ? `, RAM ${Math.round(f.ramBytes / 1024)} KB` : ''}`
+        ? BYTES
+          ? `Flash ${f?.flashBytes ?? '-'} B, RAM ${f?.ramBytes ?? '-'} B`
+          : `${f?.flashBytes ? `Flash ${Math.round((f.flashBytes / (f.flashMax || f.flashBytes)) * 100)} %` : ''}${f?.ramBytes ? `, RAM ${Math.round(f.ramBytes / 1024)} KB` : ''}`
         : `${s.error ?? s.state}\n${(s.log ?? []).filter((l) => /error|Fehler/i.test(l)).slice(0, 8).map((l) => `      ${l}`).join('\n')}`;
     } catch (e) {
       info = String((e as Error).message ?? e);
