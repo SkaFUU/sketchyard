@@ -50,6 +50,7 @@
     lora?: { key?: string | { name?: string }; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
     lora_gateway?: { frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; devices?: { name?: string; key?: string | { name?: string } }[] };
     sleep?: boolean | { seconds?: number; awake_s?: number; wake_pin?: number; wake_level?: 'low' | 'high' };
+    ha_values?: Record<string, string | { entity: string; attribute?: string }>;
   }
 </script>
 
@@ -66,6 +67,7 @@
   import IoTable from './IoTable.svelte';
   import { leaveOk } from '../lib/pending';
   import SetupChecklist, { type Fix } from './SetupChecklist.svelte';
+  import HaValues, { type HaValueRow } from './HaValues.svelte';
   import { ioText } from '../lib/texts';
   import { specLabel, type BoardValue } from '../lib/types';
   import { t, locale } from '../lib/i18n.svelte';
@@ -292,6 +294,7 @@
     awakeS: string;
     wakePin: string;
     wakeHigh: boolean;
+    haValues: HaValueRow[];
   }
   let bf = $state<BlockForm>(emptyBlocks());
   // Baustein time: Zeitzonen und Standort-Vorschlag aus HA (einmal laden, wenn der Abschnitt aufgeht)
@@ -302,7 +305,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [], sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [], sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false, haValues: [] };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -364,6 +367,7 @@
         awakeS: String(sl.awake_s ?? 30),
         wakePin: s(sl.wake_pin),
         wakeHigh: sl.wake_level === 'high',
+        haValues: Object.entries(b.ha_values ?? {}).map(([k, v]) => (typeof v === 'string' ? { name: k, entity: v, attribute: '' } : { name: k, entity: v.entity ?? '', attribute: v.attribute ?? '' })),
       });
     }
     bf = f;
@@ -407,6 +411,7 @@
                 }
               : null,
             sleep: f.sleep ? { seconds: f.sleepS, awake_s: f.awakeS, wake_pin: isEsp8266 ? null : f.wakePin, wake_level: f.wakeHigh ? 'high' : 'low' } : null,
+            ha_values: f.ha && f.net && !f.lora && f.haValues.length ? Object.fromEntries(f.haValues.map((v) => [v.name.trim(), v.attribute.trim() ? { entity: v.entity.trim(), attribute: v.attribute.trim() } : v.entity.trim()])) : null,
           };
     if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? t('Blocks saved') : t('Blocks deselected'))) {
       blocksBase = '';
@@ -829,6 +834,14 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
               <p class="muted small">{t('Entities appear after the OTA window (not in safe mode) on the same HA device as status and firmware. Moving from ArduinoHA: same ID and same keys → HA keeps entities and history.')}</p>
             {/if}
           </section>
+
+          {#if bf.ha && bf.net && !bf.lora}
+            <section>
+              <strong>{t('Values from Home Assistant')}</strong>
+              <p class="muted small">{t('States of existing entities (outdoor temperature, electricity price, sun position …) arrive on the device – nothing to set up in Home Assistant.')}</p>
+              <HaValues bind:values={bf.haValues} device={dev.name} libVersion={bf.version || dev.libBundled} />
+            </section>
+          {/if}
 
           <section>
             <label class="switch"><input type="checkbox" bind:checked={bf.time} disabled={!bf.net} /><span>{@html t('<strong>Time</strong> – via NTP (otherwise from this app via MQTT), with daylight saving time and sun times: <code>node.time()</code>, <code>node.timeValid()</code>, <code>node.sun()</code>')}</span></label>

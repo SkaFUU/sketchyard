@@ -1,0 +1,24 @@
+{
+  "id": "gnss",
+  "text": "GPS",
+  "title": { "en": "GPS", "de": "GPS" },
+  "group": "hardware",
+  "class": "SyGnss",
+  "include": "SketchyardGnss.h",
+  "esp32Only": true,
+  "check": "kind",
+  "refs": ["power"],
+  "pins": [
+    { "key": "pin", "role": "RX", "need": "in" },
+    { "key": "pin2", "role": "TX", "need": "out" },
+    { "key": "pins.rst", "role": "Reset", "need": "out" }
+  ],
+  "ctor": ["{pin}", "{pin2=SyGnss::NO_PIN}", "{baud=9600}", "{@power}", "{pins.rst=SyGnss::NO_PIN}", "{active=high|is:high}", "{interval_ms=10000}"],
+  "ha": {
+    "entities": [
+      { "suffix": "", "cls": "HaDeviceTracker", "attach": "attachTracker", "icon": true },
+      { "suffix": "_alt", "name": "Altitude", "attach": "attachAlt" },
+      { "suffix": "_sats", "name": "Satellites", "attach": "attachSats" }
+    ]
+  }
+}

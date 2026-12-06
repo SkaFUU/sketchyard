@@ -16,6 +16,7 @@
   import Settings from './pages/Settings.svelte';
   import Pinout from './pages/Pinout.svelte';
   import Dialog from './components/Dialog.svelte';
+  import McpRequests from './components/McpRequests.svelte';
   import { t, lang } from './lib/i18n.svelte';
   import { sourceUrl } from './lib/source';
 
@@ -85,6 +86,7 @@
   </aside>
 
   <main class:full>
+    <McpRequests />
     {#if route.path === '/'}
       <Dashboard />
     {:else if route.path === '/new'}

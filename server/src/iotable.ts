@@ -7,6 +7,7 @@ import { boardChip, ensureCoreDefs } from './packages.js';
 import { projectDir, type DeviceDef } from './store.js';
 import { boardPins, checkIo, ioHeader, ioLibs, rowPins, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
 import { exists, UserError } from './util.js';
+import { MODULES } from './modules.js';
 import { getProfile } from './profiles.js';
 import { tr } from './i18n.js';
 import type { Ctx } from './jobs.js';
@@ -46,17 +47,10 @@ export function missingIoLibs(def: DeviceDef, items: IoItem[] = def.io ?? []): s
   return ioLibs(items).filter((l) => !have.has(l.slice(0, l.lastIndexOf('@'))));
 }
 
-/** Haupt-Header der Sensor-Bibliotheken – bindet der eigene Code einen ein, bleibt sie stehen. */
-const LIB_HEADER: Record<string, string> = {
-  OneWire: 'OneWire.h',
-  DallasTemperature: 'DallasTemperature.h',
-  'DHT sensor library': 'DHT.h',
-  'Adafruit Unified Sensor': 'Adafruit_Sensor.h',
-  'Adafruit BME280 Library': 'Adafruit_BME280.h',
-  'Adafruit BMP280 Library': 'Adafruit_BMP280.h',
-  'Adafruit SHT31 Library': 'Adafruit_SHT31.h',
-  'Adafruit BusIO': 'Adafruit_I2CDevice.h',
-};
+/** Haupt-Header der Sensor-Bibliotheken (Manifeste libs[].header) – bindet der eigene Code einen ein, bleibt sie stehen. */
+export const LIB_HEADER: Record<string, string> = Object.fromEntries(
+  MODULES.flatMap((m) => (m.libs ?? []).filter((l) => l.header).map((l) => [l.lib.slice(0, l.lib.lastIndexOf('@')), l.header!])),
+);
 
 /**
  * Sensor-Bibliotheken, die nach dem Ändern der Tabelle niemand mehr braucht: nur genau die von der

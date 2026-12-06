@@ -1,0 +1,20 @@
+{
+  "id": "battery",
+  "text": "Akku",
+  "title": { "en": "Battery", "de": "Akku" },
+  "group": "hardware",
+  "class": "SyBattery",
+  "include": "SketchyardPower.h",
+  "check": "kind",
+  "pins": [
+    { "key": "pin", "need": "adc" },
+    { "key": "pin2", "role": "Divider", "need": "out" }
+  ],
+  "ctor": ["{pin}", "{pin2=SyBattery::NO_PIN}", "{active=high|is:high}", "{factor=2|f}", "{interval_ms=60000}"],
+  "ha": {
+    "entities": [
+      { "suffix": "_v", "name": "Voltage", "attach": "attachV" },
+      { "suffix": "_pct", "name": "Charge", "attach": "attachP" }
+    ]
+  }
+}

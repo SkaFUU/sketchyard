@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baustein ha_values – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/block-ha_values.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/block-ha_values.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/block-ha_values.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/block-ha_values.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="docker.html">Installation mit Docker</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" aria-current="page" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="mcp.html">KI-Schnittstelle (MCP)</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Baustein ha_values</h1>
+<p>Zustände vorhandener Home-Assistant-Entitäten am Gerät – Außentemperatur, Strompreis, Sonnenstand, ein Helfer-Wert. In Home Assistant ist nichts einzurichten: die App liest die Zustände und schickt sie über MQTT ans Gerät.</p>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>Werte aus Home Assistant</em>. Braucht die Bausteine <em>network</em> und <em>ha</em> und die Geräte-Bibliothek 0.17.0 oder neuer. Nicht auf AVR-Boards (Arduino Mega/Uno).</p>
+<h2 id="werte-waehlen">Werte wählen</h2>
+<ol class="steps"><li>In <em>Wert aus Home Assistant hinzufügen</em> tippen – die Suche findet Entitäten nach Name oder ID und zeigt den aktuellen Zustand.</li><li>Treffer anklicken: die Zeile bekommt einen <strong>Namen im Sketch</strong> (aus der Entitäts-ID vorgeschlagen, gern ändern) und die Entität.</li><li><em>Attribut</em>: leer = der Zustand; oder ein Attribut der Entität (z. B. <code>temperature</code> einer <code>weather</code>-Entität).</li><li><strong>Speichern</strong>, dann <strong>Bauen</strong> und <strong>Flashen</strong> – die Namen lernt das Gerät mit der Firmware.</li></ol>
+<p>Höchstens 16 Werte je Gerät. Name: <code>a–z</code>, <code>0–9</code>, <code>_</code>, beginnt mit einem Buchstaben, bis 24 Zeichen.</p>
+<h2 id="im-code">Im Code</h2>
+<pre><code class="lang-cpp">#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+HaValue aussen("aussen");       // derselbe Name wie im Baustein
+
+void setup() {
+  node.begin();
+}
+
+void loop() {
+  node.loop();
+  if (aussen.valid() &amp;&amp; aussen.toFloat() &lt; 3.0) {
+    // Frostschutz …
+  }
+}</code></pre>
+<p><code>valid()</code> ist falsch, solange kein Wert da ist oder Home Assistant <code>unavailable</code>/<code>unknown</code> meldet. Weitere Aufrufe: <code>toFloat()</code>, <code>isOn()</code> (für <code>on</code>/<code>off</code>, <code>home</code> …), <code>age()</code> (Millisekunden seit dem letzten Wert), <code>onChange(…)</code>, der Text selbst mit <code>c_str()</code>, <code>is("heat")</code>, <code>toInt()</code>.</p>
+<p>Das Gerät hält je Wert bis zu <strong>64 Byte</strong>. Für längere Texte im Sketch vor <code>#include &lt;Sketchyard.h&gt;</code> <code>#define SY_HA_VALUE_LEN 255</code> setzen. Ein längerer Text wird nie abgeschnitten: <code>tooLong()</code> ist wahr und <code>valid()</code> falsch.</p>
+<h2 id="was-das-geraet-bekommt">Was das Gerät bekommt</h2>
+<ul><li>Den Wert als <strong>Text</strong>, so wie Home Assistant ihn zeigt (<code>21.5</code>, <code>on</code>, <code>home</code>). Listen und Objekte als JSON. Ein Wert über 255 Byte kommt als <code>unknown</code> an – das Geräte-Panel warnt dann.</li><li><strong>Schnelle Sensoren</strong> werden je Wert höchstens alle 5 s gesendet – immer der neueste Wert, nichts geht verloren.</li><li><strong>Home Assistant weg</strong> für mehr als eine Minute: alle Werte werden <code>unavailable</code>. Nach dem Wiederverbinden kommen die aktuellen Werte sofort.</li><li>Nach einem Neustart des Geräts oder der App sind die aktuellen Werte gleich wieder da (der Broker hält sie).</li></ul>
+<h2 id="zugang-zu-home-assistant">Zugang zu Home Assistant</h2>
+<ul><li><strong>Home-Assistant-App:</strong> automatisch.</li><li><strong>Docker:</strong> <em>Einstellungen → Home-Assistant-Werte für Geräte</em>: Adresse von Home Assistant und ein langlebiger Token als Secret – oder die Variablen <code>SKETCHYARD_HA_URL</code> und <code>SKETCHYARD_HA_TOKEN</code>, siehe <a href="docker.html#ha-values">Docker</a>. Ohne Zugang ist der Baustein ausgegraut.</li></ul>
+<p>Die App liest nur (Zustände und deren Änderungen); sie ändert nie etwas in Home Assistant.</p>
+<h2 id="achtung-am-broker-lesbar">Achtung: am Broker lesbar</h2>
+<p>Die Werte liegen gehalten (retained, Topic <code>sketchyard/&lt;gerät&gt;/in/&lt;name&gt;</code>) am MQTT-Broker und jeder Broker-Benutzer kann sie lesen. Keine heiklen Entitäten wählen – Alarmanlage, Schlösser, Anwesenheit von Personen.</p>
+<h2 id="einstellungen">Einstellungen</h2>
+<p>Der Baustein in der Gerätedatei – das Panel schreibt ihn für dich:</p>
+<pre><code class="lang-yaml">sketchyard:
+  ha_values:
+    aussen: sensor.aussentemperatur
+    wind:
+      entity: weather.home
+      attribute: wind_speed</code></pre>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

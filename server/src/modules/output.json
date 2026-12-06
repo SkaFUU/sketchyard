@@ -1,0 +1,13 @@
+{
+  "id": "output",
+  "text": "Ausgang",
+  "title": { "en": "Output", "de": "Ausgang" },
+  "group": "basic",
+  "class": "SyOutput",
+  "check": "basic",
+  "features": ["switch"],
+  "pins": [{ "key": "pin", "need": "out" }],
+  "ctor": ["{pin}", "{active=low|is:high}", "{start=off|map}"],
+  "maps": { "start": { "off": "SyStart::Off", "on": "SyStart::On", "restore": "SyStart::Restore" } },
+  "ha": { "entity": "HaSwitch" }
+}

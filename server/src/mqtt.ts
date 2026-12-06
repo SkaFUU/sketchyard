@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import mqtt, { type MqttClient } from 'mqtt';
 import { APP_VERSION } from './config.js';
 import { listFirmware, startBuild } from './build.js';
@@ -275,8 +276,28 @@ export const loraOnly = (d: DeviceDef) => !!d.sketchyard?.lora && !d.sketchyard?
 
 const active = () => !!client?.connected && !mqttState.passive;
 
+/**
+ * Ereignisse für die HA-Werte (A24, havalues-run.ts – so ohne Import-Kreis):
+ *  - 'devices': Gerätedateien evtl. geändert (bei jedem publishAll, auch ohne Verbindung)
+ *  - 'ready': diese Instanz meldet (verbunden, nicht passiv) – alle Werte neu senden
+ *  - 'retainedIn' (topics[]): gehaltene sketchyard/+/in/#-Nachrichten beim Verbinden (nicht leer)
+ */
+export const mqttEvents = new EventEmitter();
+let retainedIn: string[] = [];
+
+/**
+ * Wert fürs Gerät retained senden (QoS 0, wie mit Entwicklung 1 abgestimmt). Nur die führende Instanz
+ * und erst nach der Entscheidung aktiv/passiv beim Verbinden. false = nicht gesendet.
+ */
+export function publishIn(topic: string, payload: string): boolean {
+  if (!active() || !statusSent) return false;
+  client!.publish(topic, payload, { retain: true, qos: 0 });
+  return true;
+}
+
 /** Alles veröffentlichen: Discovery für alle Geräte, Zustände, entfernte Geräte abmelden. */
 export async function publishAll() {
+  mqttEvents.emit('devices');
   if (!active()) return;
   const devs = (await listDevices()).filter((d) => d.def);
   const now = new Set<string>();
@@ -410,7 +431,8 @@ export async function startMqtt() {
     mqttState.error = undefined;
     statusSent = false;
     retainedStatus = undefined;
-    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${BASE}/+/dev/sync`, `${prefix}/status`]);
+    retainedIn = [];
+    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${BASE}/+/dev/sync`, `${BASE}/+/in/#`, `${prefix}/status`]);
     // gehaltene Instanz-Meldung abwarten, dann entscheiden, ob diese Instanz meldet
     await new Promise((r) => setTimeout(r, 1500));
     if (client !== cl) return;
@@ -430,10 +452,20 @@ export async function startMqtt() {
       if (IN_HA || !(await peerIsHa())) await pub(`${BASE}/instance`, { id: instanceId, ha: IN_HA, version: APP_VERSION, at: new Date().toISOString() });
       await publishAll();
       startTimeBeacon(cl);
+      if (client === cl) {
+        mqttEvents.emit('ready');
+        mqttEvents.emit('retainedIn', retainedIn);
+      }
     }
+    retainedIn = [];
   });
   cl.on('message', (topic, buf, packet) => {
     const p = buf.toString();
+    // HA-Werte (A24): eigene Sendungen kommen zurück – nur gehaltene beim Verbinden zählen (Aufräumen)
+    if (/^sketchyard\/[a-z0-9_]+\/in\//.test(topic)) {
+      if (packet.retain && p !== '' && !statusSent) retainedIn.push(topic);
+      return;
+    }
     // Ping einer anderen Sitzung mit gleicher ID: antworten, damit sie sich eine neue ID nimmt
     if (topic === pingTopic) {
       if (p !== SESSION && statusSent && client === cl) cl.publish(pongTopic, SESSION, { qos: 1 });

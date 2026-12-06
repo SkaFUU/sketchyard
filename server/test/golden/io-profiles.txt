@@ -1,0 +1,340 @@
+=== profile heltec-tracker @ esp32s3/heltec_wireless_tracker
+  libs: Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit BusIO@1.17.4
+  missing(libs=[OneWire@1.0.0]): Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit BusIO@1.17.4
+  pins[0] VEXT_EIN: [{"gpio":3,"role":"","need":"out","share":"row"}]
+  pins[1] LED_STATUS: [{"gpio":18,"role":"","need":"out","share":"row"}]
+  pins[2] TASTER: [{"gpio":0,"role":"","need":"in","share":"row"}]
+  pins[3] AKKU: [{"gpio":1,"role":"","need":"adc","share":"row"},{"gpio":2,"role":"Divider","need":"out","share":"row"}]
+  pins[4] GPS: [{"gpio":33,"role":"RX","need":"in","share":"row"},{"gpio":34,"role":"TX","need":"out","share":"row"},{"gpio":35,"role":"Reset","need":"out","share":"row"}]
+  pins[5] ANZEIGE: [{"gpio":38,"role":"CS","need":"out","share":"row"},{"gpio":40,"role":"DC","need":"out","share":"row"},{"gpio":39,"role":"Reset","need":"out","share":"row"},{"gpio":41,"role":"SCLK","need":"out","share":"row"},{"gpio":42,"role":"MOSI","need":"out","share":"row"},{"gpio":21,"role":"Backlight","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    5 warn bus: SCLK GPIO41: der Code nutzt Wire – Standard-Pin Wire SDA
+    5 warn bus: MOSI GPIO42: der Code nutzt Wire – Standard-Pin Wire SCL
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPower.h>
+#include <SketchyardGnss.h>
+#include <SketchyardST7735.h>
+
+static constexpr uint8_t VEXT_EIN   =  3;  // Versorgung – Strom Display/GNSS (Vext)
+static constexpr uint8_t LED_STATUS = 18;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – USER-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
+static constexpr uint8_t GPS        = 33;  // GPS – Position
+static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
+
+struct SyIoTable : SyIoControl {
+  SyPower VEXT_EIN{3, true, SyStart::On, 500};
+  SyOutput LED_STATUS{18, true, SyStart::Off};
+  SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SyBattery AKKU{1, 2, true, 4.9f, 60000};
+  SyGnss GPS{33, 34, 115200, &VEXT_EIN, 35, true, 10000};
+  SyST7735 ANZEIGE{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN};
+  SyIoTable() {
+    LED_STATUS.setName("Led status");
+    ANZEIGE.attachButton(TASTER);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPower.h>
+#include <SketchyardGnss.h>
+#include <SketchyardST7735.h>
+
+static constexpr uint8_t VEXT_EIN   =  3;  // Versorgung – Strom Display/GNSS (Vext)
+static constexpr uint8_t LED_STATUS = 18;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – USER-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
+static constexpr uint8_t GPS        = 33;  // GPS – Position
+static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
+
+struct SyIoTable : SyIoControl {
+  SyPower VEXT_EIN{3, true, SyStart::On, 500};
+  SyOutput LED_STATUS{18, true, SyStart::Off};
+  SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SyBattery AKKU{1, 2, true, 4.9f, 60000};
+  SyGnss GPS{33, 34, 115200, &VEXT_EIN, 35, true, 10000};
+  SyST7735 ANZEIGE{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN};
+  SyIoTable() {
+    LED_STATUS.setName("Led status");
+    ANZEIGE.attachButton(TASTER);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t VEXT_EIN   =  3;  // Versorgung – Strom Display/GNSS (Vext)
+static constexpr uint8_t LED_STATUS = 18;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – USER-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
+static constexpr uint8_t GPS        = 33;  // GPS – Position
+static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
+
+  entities de AKKU: [{"key":"akku_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"akku_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
+  entities de GPS: [{"key":"gps","name":"Position","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_alt","name":"Position Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_sats","name":"Position Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    5 warn bus: SCLK GPIO41: the code uses Wire – default pin Wire SDA
+    5 warn bus: MOSI GPIO42: the code uses Wire – default pin Wire SCL
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPower.h>
+#include <SketchyardGnss.h>
+#include <SketchyardST7735.h>
+
+static constexpr uint8_t VEXT_EIN   =  3;  // Versorgung – Strom Display/GNSS (Vext)
+static constexpr uint8_t LED_STATUS = 18;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – USER-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
+static constexpr uint8_t GPS        = 33;  // GPS – Position
+static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
+
+struct SyIoTable : SyIoControl {
+  SyPower VEXT_EIN{3, true, SyStart::On, 500};
+  SyOutput LED_STATUS{18, true, SyStart::Off};
+  SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SyBattery AKKU{1, 2, true, 4.9f, 60000};
+  SyGnss GPS{33, 34, 115200, &VEXT_EIN, 35, true, 10000};
+  SyST7735 ANZEIGE{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN};
+  SyIoTable() {
+    LED_STATUS.setName("Led status");
+    ANZEIGE.attachButton(TASTER);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPower.h>
+#include <SketchyardGnss.h>
+#include <SketchyardST7735.h>
+
+static constexpr uint8_t VEXT_EIN   =  3;  // Versorgung – Strom Display/GNSS (Vext)
+static constexpr uint8_t LED_STATUS = 18;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – USER-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
+static constexpr uint8_t GPS        = 33;  // GPS – Position
+static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
+
+struct SyIoTable : SyIoControl {
+  SyPower VEXT_EIN{3, true, SyStart::On, 500};
+  SyOutput LED_STATUS{18, true, SyStart::Off};
+  SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SyBattery AKKU{1, 2, true, 4.9f, 60000};
+  SyGnss GPS{33, 34, 115200, &VEXT_EIN, 35, true, 10000};
+  SyST7735 ANZEIGE{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN};
+  SyIoTable() {
+    LED_STATUS.setName("Led status");
+    ANZEIGE.attachButton(TASTER);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t VEXT_EIN   =  3;  // Versorgung – Strom Display/GNSS (Vext)
+static constexpr uint8_t LED_STATUS = 18;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – USER-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
+static constexpr uint8_t GPS        = 33;  // GPS – Position
+static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
+
+  entities en AKKU: [{"key":"akku_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"akku_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
+  entities en GPS: [{"key":"gps","name":"Position","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_alt","name":"Position Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_sats","name":"Position Satellites","cls":"HaSensor","attach":"attachSats"}]
+=== profile heltec-lora32-v3 @ esp32s3/heltec_wifi_lora_32_V3
+  libs: Adafruit SSD1306@2.5.18 | Adafruit GFX Library@2.0.0 | Adafruit BusIO@1.17.4
+  missing(libs=[OneWire@1.0.0]): Adafruit SSD1306@2.5.18 | Adafruit GFX Library@2.0.0 | Adafruit BusIO@1.17.4
+  pins[0] VEXT_EIN: [{"gpio":36,"role":"","need":"out","share":"row"}]
+  pins[1] LED_STATUS: [{"gpio":35,"role":"","need":"out","share":"row"}]
+  pins[2] TASTER: [{"gpio":0,"role":"","need":"in","share":"row"}]
+  pins[3] ANZEIGE: [{"gpio":17,"role":"SDA","need":"i2c","share":"i2c:17/18"},{"gpio":18,"role":"SCL","need":"i2c","share":"i2c:17/18"},{"gpio":21,"role":"Reset","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    3 error network: SDA GPIO17: vom Baustein Netzwerk belegt (Ethernet CS)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 17/SCL 18)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPower.h>
+#include <SketchyardSSD1306.h>
+
+static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
+static constexpr uint8_t LED_STATUS = 35;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
+
+struct SyIoTable : SyIoControl {
+  SyPower VEXT_EIN{36, false, SyStart::On, 500};
+  SyOutput LED_STATUS{35, true, SyStart::Off};
+  SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SySSD1306 ANZEIGE{Wire, 17, 18, 0x3c, 21, 128, 64, 1, &VEXT_EIN, 0};
+  SyIoTable() {
+    LED_STATUS.setName("Led status");
+    ANZEIGE.attachButton(TASTER);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPower.h>
+#include <SketchyardSSD1306.h>
+
+static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
+static constexpr uint8_t LED_STATUS = 35;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
+
+struct SyIoTable : SyIoControl {
+  SyPower VEXT_EIN{36, false, SyStart::On, 500};
+  SyOutput LED_STATUS{35, true, SyStart::Off};
+  SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SySSD1306 ANZEIGE{Wire, 17, 18, 0x3c, 21, 128, 64, 1, &VEXT_EIN, 0};
+  SyIoTable() {
+    LED_STATUS.setName("Led status");
+    ANZEIGE.attachButton(TASTER);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
+static constexpr uint8_t LED_STATUS = 35;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
+
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    3 error network: SDA GPIO17: used by the network block (Ethernet CS)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 17/SCL 18)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPower.h>
+#include <SketchyardSSD1306.h>
+
+static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
+static constexpr uint8_t LED_STATUS = 35;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
+
+struct SyIoTable : SyIoControl {
+  SyPower VEXT_EIN{36, false, SyStart::On, 500};
+  SyOutput LED_STATUS{35, true, SyStart::Off};
+  SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SySSD1306 ANZEIGE{Wire, 17, 18, 0x3c, 21, 128, 64, 1, &VEXT_EIN, 0};
+  SyIoTable() {
+    LED_STATUS.setName("Led status");
+    ANZEIGE.attachButton(TASTER);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPower.h>
+#include <SketchyardSSD1306.h>
+
+static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
+static constexpr uint8_t LED_STATUS = 35;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
+
+struct SyIoTable : SyIoControl {
+  SyPower VEXT_EIN{36, false, SyStart::On, 500};
+  SyOutput LED_STATUS{35, true, SyStart::Off};
+  SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SySSD1306 ANZEIGE{Wire, 17, 18, 0x3c, 21, 128, 64, 1, &VEXT_EIN, 0};
+  SyIoTable() {
+    LED_STATUS.setName("Led status");
+    ANZEIGE.attachButton(TASTER);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-S3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
+static constexpr uint8_t LED_STATUS = 35;  // Ausgang
+static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
+

@@ -1,0 +1,12 @@
+{
+  "id": "button",
+  "text": "Taster",
+  "title": { "en": "Button", "de": "Taster" },
+  "group": "basic",
+  "class": "SyButton",
+  "check": "basic",
+  "pins": [{ "key": "pin", "need": "in" }],
+  "ctor": ["{pin}", "{pull=up|map}", "{@invert}", "{debounce_ms=30}", "{long_ms=500}", "{multi_ms=400}"],
+  "maps": { "pull": { "up": "SyPull::Up", "down": "SyPull::Down", "none": "SyPull::None" } },
+  "ha": { "entity": "HaButtonEvent" }
+}

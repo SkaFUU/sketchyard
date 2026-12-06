@@ -1,0 +1,12 @@
+{
+  "id": "analog",
+  "text": "Analog",
+  "title": { "en": "Analog", "de": "Analog" },
+  "group": "basic",
+  "class": "SyAnalog",
+  "check": "basic",
+  "features": ["precision"],
+  "pins": [{ "key": "pin", "need": "adc" }],
+  "ctor": ["{pin}", "{@scale}", "{filter=0|f}", "{interval_ms=200}"],
+  "ha": { "entity": "HaSensor", "unit": true, "precision": true, "stateClass": "measurement" }
+}

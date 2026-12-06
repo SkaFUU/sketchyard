@@ -1,0 +1,12 @@
+{
+  "id": "power",
+  "text": "Versorgung",
+  "title": { "en": "Power switch", "de": "Versorgung" },
+  "group": "hardware",
+  "class": "SyPower",
+  "include": "SketchyardPower.h",
+  "check": "kind",
+  "pins": [{ "key": "pin", "need": "out" }],
+  "ctor": ["{pin}", "{active=high|is:high}", "{start=on|map}", "{settle_ms=500}"],
+  "maps": { "start": { "off": "SyStart::Off", "on": "SyStart::On", "restore": "SyStart::Restore" } }
+}

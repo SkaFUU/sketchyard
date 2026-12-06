@@ -1,0 +1,7 @@
+configuration:
+  mcp_port:
+    name: Port der KI-Schnittstelle (MCP)
+    description: >-
+      Optional. Port, über den KI-Clients wie Claude Code die KI-Schnittstelle (/mcp) erreichen, z. B. 6063.
+      Leer = aus dem Netz nicht erreichbar. Nur im Heimnetz oder per VPN – die Verbindung ist nicht
+      verschlüsselt. Zusätzlich in Sketchyard → Einstellungen die Schnittstelle einschalten und einen Schlüssel erstellen.

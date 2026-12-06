@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Values from Home Assistant on the device (block *ha_values*):** device → Blocks → *Values from
+  Home Assistant*: pick entities by search (state or one attribute), use them in the sketch with
+  `HaValue`. The app reads Home Assistant (read only) and sends the values retained over MQTT – at most
+  every 5 s per value, always the latest; after more than a minute without Home Assistant all values
+  become `unavailable`. In the Home Assistant app automatic, in Docker with address + long-lived token
+  (*Settings → Home Assistant values for devices* or `SKETCHYARD_HA_URL`/`SKETCHYARD_HA_TOKEN`). Needs
+  the device library 0.14.0, not on AVR. New documentation page *Block ha_values*
+- **AI interface (MCP):** Settings → *AI interface (MCP)*, off by default. An AI client such as
+  Claude Code reads devices, project files, pin table, logs and libraries over `/mcp` with its own
+  key (shown once, only a fingerprint is stored). Switches allow changing files and building, and
+  flash *requests* – each flash must be allowed in the Sketchyard interface, protected devices never.
+  `secrets.yaml` is never readable, secret values and key-like strings are hidden (`••••`) and refused
+  when writing. Wrong keys: after 5 from one address no more wrong ones for 5 minutes, the right key
+  always gets through (also behind a reverse proxy). Home Assistant app: own port `mcp_port`. New
+  documentation page *AI interface*
+
 ## 0.13.0 – deep sleep
 
 - **Deep sleep for battery devices (block *sleep*):** device → Blocks → *Deep sleep*. The

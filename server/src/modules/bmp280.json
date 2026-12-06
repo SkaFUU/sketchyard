@@ -1,0 +1,27 @@
+{
+  "id": "bmp280",
+  "text": "BMP280",
+  "title": { "en": "BMP280", "de": "BMP280" },
+  "group": "sensor",
+  "class": "SyBMP280",
+  "include": "SketchyardBMP280.h",
+  "libs": [
+    { "lib": "Adafruit BMP280 Library@3.0.0", "header": "Adafruit_BMP280.h" },
+    { "lib": "Adafruit Unified Sensor@1.1.15", "header": "Adafruit_Sensor.h" },
+    { "lib": "Adafruit BusIO@1.17.4", "header": "Adafruit_I2CDevice.h" }
+  ],
+  "check": "sensor",
+  "features": ["precision", "offset"],
+  "pins": [
+    { "key": "pin", "role": "SDA", "need": "i2c", "share": "i2c" },
+    { "key": "pin2", "role": "SCL", "need": "i2c", "share": "i2c" }
+  ],
+  "i2c": { "addresses": ["0x76", "0x77"] },
+  "ctor": ["{@wire}", "{pin}", "{pin2}", "{@addr}", "{interval_ms=10000}"],
+  "ha": {
+    "entities": [
+      { "v": "t", "suffix": "_t", "name": "Temperature", "attach": "attachT", "icon": true },
+      { "v": "p", "suffix": "_p", "name": "Pressure", "attach": "attachP" }
+    ]
+  }
+}

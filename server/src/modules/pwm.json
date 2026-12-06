@@ -1,0 +1,12 @@
+{
+  "id": "pwm",
+  "text": "PWM",
+  "title": { "en": "PWM", "de": "PWM" },
+  "group": "basic",
+  "class": "SyPwm",
+  "check": "basic",
+  "pins": [{ "key": "pin", "need": "out", "cap": "pwm" }],
+  "ctor": ["{pin}", "{active=low|is:high}", "{freq=1000}", "{start=off|map}"],
+  "maps": { "start": { "off": "SyStart::Off", "on": "SyStart::On", "restore": "SyStart::Restore" } },
+  "ha": { "entity": "HaNumber", "variants": [{ "if": { "ha_as": "light" }, "entity": "HaLight", "extra": "HaLight::Brightness" }] }
+}

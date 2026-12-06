@@ -52,6 +52,10 @@ test('Baustein sleep: Prüfungen', async () => {
   await no(dev(E8266, { wake_pin: 4 }), /RST und GND/);
   // ESP8266: GPIO16 ist die Weck-Brücke zu RST
   await no(dev(E8266, true, {}, [{ name: 'Relais', pin: 16 }] as Def['io']), /GPIO16 \(D0\).*„Relais“/);
+  // auch pin2 und weitere Pins der Zeile (pins.*, z. B. Reset eines Displays) – Abnahme A22 N2
+  await no(dev(E8266, true, {}, [{ name: 'Zaehler', pin: 5, pin2: 16 }] as Def['io']), /GPIO16 \(D0\).*„Zaehler“/);
+  await no(dev(E8266, true, {}, [{ name: 'Anzeige', pin: 4, pins: { rst: 16, dc: 12 } }] as Def['io']), /GPIO16 \(D0\).*„Anzeige“/);
+  assert.equal((await blocks.sleepDefines(dev(E8266, true, {}, [{ name: 'Anzeige', pin: 4, pins: { rst: 15, dc: 12 } }] as Def['io']))).SY_SLEEP, 1);
   // ohne Timer (nur RST-Taster) ist GPIO16 frei
   assert.equal((await blocks.sleepDefines(dev(E8266, { seconds: 0 }, {}, [{ name: 'Relais', pin: 16 }] as Def['io']))).SY_SLEEP_S, 0);
   // unbekannter Chip: Pin nicht geprüft

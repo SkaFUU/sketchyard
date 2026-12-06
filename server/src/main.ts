@@ -23,12 +23,15 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks, loraDefines, loraGatewayDefines, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, persistInterval, sleepDefines } from './blocks.js';
+import { normSpec, wsUrl } from './havalues.js';
+import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
 import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
+import { modulesForWeb } from './modules.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -38,6 +41,7 @@ import { historyChanges, historyFile, historyInfo, restoreState, saveState } fro
 import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
 import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
 import { authOn, initAuth, registerAuth } from './auth.js';
+import * as mcp from './mcp.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Background error:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -93,6 +97,11 @@ app.get('/api/events', (_req, reply) => {
   const onStatus = () => s.send('status', Object.fromEntries(status));
   const onRt = (name: string, r: unknown) => s.send('devstate', { name, runtime: r });
   const onLog = (name: string, line: unknown) => s.send('devlog', { name, line });
+  // KI-Schnittstelle: offene Flash-Anfragen (Banner), Aktivität, Zustand
+  const onMcp = () => void mcp.mcpState().then((m) => s.send('mcp', m)).catch(() => undefined);
+  onMcp();
+  mcp.mcpEvents.on('state', onMcp);
+  s.onClose(() => mcp.mcpEvents.off('state', onMcp));
   jobs.on('update', onJob);
   discEvents.on('status', onStatus);
   devEvents.on('state', onRt);
@@ -154,7 +163,19 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   }
   if (req.body.mqttForce !== undefined) cur.mqttForce = !!req.body.mqttForce || undefined;
   if (req.body.deviceLang !== undefined) cur.deviceLang = req.body.deviceLang === 'de' ? 'de' : 'en';
+  if (req.body.haApi !== undefined) {
+    // Home Assistant außerhalb der HA-App (A24): Adresse + Long-Lived-Token als Secret-Name (nie der Token selbst)
+    const h = req.body.haApi;
+    const url = h?.url?.trim();
+    if (url) {
+      wsUrl(url); // prüft das Format
+      const sec = h?.tokenSecret?.trim();
+      if (sec && !(sec in (await store.loadSecrets()))) throw new UserError(`${tr('Home Assistant token')}: ${tr('“{name}” does not exist in secrets.yaml', { name: sec })}`);
+      cur.haApi = { url, ...(sec ? { tokenSecret: sec } : {}) };
+    } else cur.haApi = undefined;
+  }
   await store.saveSettings(cur);
+  if (req.body.haApi !== undefined) void startHaValues();
   setBackgroundLang(cur.deviceLang);
   // Entitätsnamen der App folgen der Gerätesprache → Discovery neu senden
   if (req.body.deviceLang !== undefined) void publishAll().catch(() => {});
@@ -162,6 +183,30 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   return { ok: true };
 });
 app.get('/api/mqtt', async () => mqttInfo());
+// Werte aus Home Assistant (A24): Zustand und Auswahl (nur lesend)
+app.get('/api/havalues', async () => ({ ...haValuesInfo(), ha: IN_HA, env: !!(process.env.SKETCHYARD_HA_URL && process.env.SKETCHYARD_HA_TOKEN) }));
+app.get('/api/havalues/entities', async () => haEntities());
+
+// ---------- KI-Schnittstelle (MCP, A25) ----------
+
+// Endpunkt für KI-Clients: eigener Schlüssel statt Sitzung. In HA hier nur über Ingress/lokal –
+// aus dem LAN über den eigenen Port mcp_port (zweiter Listener, nur /mcp).
+app.route({ method: ['GET', 'POST', 'DELETE'], url: '/mcp', handler: mcp.handleMcp });
+app.get('/api/mcp', async () => mcp.mcpState());
+app.put<{ Body: Partial<mcp.McpSwitches> }>('/api/mcp', async (req) => mcp.setSwitches(req.body ?? {}));
+app.post('/api/mcp/token', async () => ({ token: await mcp.newToken() }));
+app.delete('/api/mcp/token', async () => {
+  await mcp.deleteToken();
+  return { ok: true };
+});
+app.delete('/api/mcp/activity', async () => {
+  await mcp.clearActivity();
+  return { ok: true };
+});
+app.post<{ Params: { id: string; what: string } }>('/api/mcp/requests/:id/:what', async (req) => {
+  if (req.params.what !== 'allow' && req.params.what !== 'reject') throw new UserError(tr('Not found'));
+  return mcp.decideRequest(req.params.id, req.params.what === 'allow');
+});
 
 // ---------- Sicherung ----------
 
@@ -362,6 +407,8 @@ async function applyOta(doc: { setIn(p: unknown[], v: unknown): void; deleteIn(p
 }
 
 app.get('/api/profiles', async () => listProfiles());
+// Arten der Pin-Tabelle aus den Modul-Manifesten (Auswahl, Pin-Markierung, Palette)
+app.get('/api/modules', async () => modulesForWeb());
 
 app.post<{
   Body: {
@@ -506,7 +553,7 @@ function radioForm(r: RadioBody, block: string) {
 }
 app.put<{
   Params: { name: string };
-  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; persist?: { interval_s?: number | string } | null; lora?: LoraBody | null; lora_gateway?: LoraGwBody | null; sleep?: SleepBody | null };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; persist?: { interval_s?: number | string } | null; lora?: LoraBody | null; lora_gateway?: LoraGwBody | null; sleep?: SleepBody | null; ha_values?: Record<string, string | { entity: string; attribute?: string }> | null };
 }>('/api/devices/:name/blocks', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const b = req.body;
@@ -632,6 +679,17 @@ app.put<{
     }
     next.sleep = Object.keys(o).length ? o : true;
     await sleepDefines({ ...def, sketchyard: next }, await pk.boardChip(def).catch(() => undefined));
+  }
+  // Werte aus HA (A24): aus dem Formular (null/leer = aus), sonst bisheriger Wert
+  const hv = b.ha_values === undefined ? cur.ha_values : b.ha_values;
+  if (hv && Object.keys(hv).length) {
+    next.ha_values = Object.fromEntries(
+      Object.entries(hv).map(([k, v]) => {
+        const s = normSpec(String(k).trim(), v);
+        return [String(k).trim(), s.attribute ? s : s.entity];
+      }),
+    );
+    await haValuesCheck({ ...def, sketchyard: next });
   }
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();
@@ -1037,6 +1095,11 @@ for (const d of [P.projects, P.devices, P.libraries, P.firmware, P.builds, P.ind
 jobs.persistTo(path.join(DATA, 'jobs.json'));
 await app.listen({ port: PORT, host: HOST });
 console.log(`Sketchyard ${APP_VERSION} running on http://localhost:${PORT}  (data: ${DATA})`);
+// KI-Schnittstelle: Flashen nur nach Klick, immer mit Quelle „mcp“ (geschützte Geräte nie)
+await mcp.initMcp(app, {
+  checkFlash: (device) => assertFlashAllowed(device, { source: 'mcp' }),
+  startFlash: (device, firmware) => startFlash(device, firmware, { source: 'mcp' }).id,
+});
 setBackgroundLang((await store.getSettings()).deviceLang);
 
 // Im Hintergrund: arduino-cli bereitstellen, Indizes laden, Gerätesuche starten
@@ -1046,4 +1109,5 @@ jobs.start('setup', tr('Start: arduino-cli and package indexes'), { lock: ['cli'
   ctx.log(tr('{n} core versions known', { n: c.platforms.length }));
 });
 startDiscovery();
+void startHaValues();
 void startMqtt();

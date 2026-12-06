@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI interface (MCP) – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/mcp.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/mcp.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/mcp.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/mcp.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="docker.html">Installation with Docker</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="mcp.html" aria-current="page">AI interface (MCP)</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>AI interface (MCP)</h1>
+<p>Sketchyard can be used by an AI client such as Claude Code over the Model Context Protocol (MCP). The AI can read your devices and projects, and if you allow it, change files and build. Flashing is never done by the AI alone: it can only ask, and you allow or reject each flash in the Sketchyard interface.</p>
+<p>The interface is <strong>off</strong> by default.</p>
+<h2 id="switching-it-on">Switching it on</h2>
+<ol class="steps"><li>Sketchyard → <strong>Settings</strong> → <strong>AI interface (MCP)</strong> → tick <strong>AI interface on</strong>.</li><li><p>Choose what the AI may do:</p>
+<ul><li><strong>Allow changing files and building</strong> – the tools <code>write_file</code>, <code>build</code> and <code>build_status</code>.</li><li><strong>Allow flash requests</strong> – the tools <code>request_flash</code> and <code>flash_status</code>. Each request appears as a banner at the top of Sketchyard with <strong>Allow</strong> and <strong>Reject</strong> and expires after 10 minutes. Protected devices are never flashed this way.</li></ul></li><li><strong>Create key</strong> and copy it right away – it is shown only once. Sketchyard keeps only a fingerprint of it. <strong>New key</strong> makes the old one invalid at once.</li></ol>
+<p>Without a key the interface stays closed.</p>
+<h2 id="address">Address</h2>
+<p><strong>Home Assistant app:</strong> the browser reaches Sketchyard through Home Assistant (ingress); an AI client needs its own port. In Home Assistant → Settings → Apps → Sketchyard → <strong>Configuration</strong> enter a free port at <code>mcp_port</code> (e.g. <code>6063</code>) and restart the app. The address is then <code>http://&lt;home-assistant&gt;:6063/mcp</code>.</p>
+<p><strong>Docker:</strong> <code>http://&lt;server&gt;:6062/mcp</code>. Optionally also on its own port with <code>SKETCHYARD_MCP_PORT</code> in <code>docker-compose.yml</code>.</p>
+<p><strong>Only in the home network or via VPN</strong> – the connection is not encrypted (http). Do not forward the port in your router.</p>
+<p>If the port is already in use, Sketchyard keeps running and shows the error in Settings → AI interface.</p>
+<h2 id="connecting-claude-code">Connecting Claude Code</h2>
+<p>Settings → AI interface shows the command with the address, for example:</p>
+<pre><code class="lang-text">claude mcp add --transport http sketchyard http://homeassistant.local:6063/mcp --header "Authorization: Bearer &lt;key&gt;"</code></pre>
+<p>Then ask, e.g. "Show my Sketchyard devices" or "Why does the build of kitchen-sensor fail?".</p>
+<h2 id="what-the-ai-can-do">What the AI can do</h2>
+<div class="tablewrap"><table><tr><th>Tool</th><th>What it does</th><th>Switch</th></tr><tr><td><code>list_devices</code></td><td>All devices with project, board, online state and firmware state</td><td>–</td></tr><tr><td><code>get_device</code></td><td>One device: board, options, libraries, device YAML (secrets only by name)</td><td>–</td></tr><tr><td><code>list_files</code>, <code>read_file</code></td><td>Files of a project</td><td>–</td></tr><tr><td><code>get_pin_table</code></td><td>Pin table of the device with its check results</td><td>–</td></tr><tr><td><code>get_logs</code></td><td>Recent logs of a device</td><td>–</td></tr><tr><td><code>list_libraries</code></td><td>Installed Arduino libraries</td><td>–</td></tr><tr><td><code>write_file</code></td><td>Change or create a file in a project</td><td>Changing files and building</td></tr><tr><td><code>build</code>, <code>build_status</code></td><td>Build the firmware (one build at a time) and show the result</td><td>Changing files and building</td></tr><tr><td><code>request_flash</code>, <code>flash_status</code></td><td>Ask to flash the last built firmware</td><td>Flash requests</td></tr></table></div>
+<p>The AI cannot install libraries. If one is missing, the build result says so: install it in Sketchyard → Libraries.</p>
+<h2 id="secrets-and-protection">Secrets and protection</h2>
+<ul><li><code>secrets.yaml</code> cannot be read or written through the interface. Secret values in other files and logs are hidden (<code>••••</code>).</li><li><code>write_file</code> refuses content with the value of one of your secrets or with something that looks like a key or token – use the secret name instead (<code>!secret</code>, <code>SECRET_…</code>).</li><li>After 5 wrong keys from one address, the app accepts no more wrong keys from there for 5 minutes. The right key always gets through – also behind a reverse proxy, where all requests come from the same address.</li><li><strong>Activity</strong> in Settings → AI interface lists each call (time, tool, device or file, ok) – without contents.</li></ul>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,7 @@
+configuration:
+  mcp_port:
+    name: AI interface port (MCP)
+    description: >-
+      Optional. Port on which AI clients such as Claude Code reach the AI interface (/mcp), e.g. 6063.
+      Empty = not reachable from the network. Only in the home network or via VPN - the connection is
+      not encrypted. Also switch the interface on and create a key in Sketchyard → Settings.

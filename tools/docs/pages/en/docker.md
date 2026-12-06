@@ -55,6 +55,21 @@ Without a broker, building and flashing still work; only the entities in Home As
 - **Where the devices appear:** *Settings → Devices & services → MQTT → Devices*, each with its name from Sketchyard (online, firmware update, build button, with the *status* block also diagnostics).
 - **Only one instance for the same devices:** do not run the Home Assistant app and the Docker container at the same time with the same devices. If the app runs in Home Assistant on the same broker, the container reports nothing to Home Assistant (it only reads along) – see [Moving](#move).
 
+### Values from Home Assistant for the devices {#ha-values}
+
+For the block [ha_values](block-ha_values.html) the container needs read access to Home Assistant. In Home Assistant, open your profile → *Security* → *Long-lived access tokens* and create a token. Then either:
+
+- **Settings → Home Assistant values for devices**: address (e.g. `http://homeassistant.local:8123`) and the token as a secret, or
+- in the `docker-compose.yml`:
+
+  ```yaml
+      environment:
+        SKETCHYARD_HA_URL: "http://homeassistant.local:8123"
+        SKETCHYARD_HA_TOKEN: "<token>"
+  ```
+
+The token is readable in `docker inspect` – the way through the settings keeps it in `secrets.yaml`. Sketchyard only reads states, it never changes anything in Home Assistant. Without a token the block is greyed out.
+
 ## 5. Install over USB {#usb}
 
 The first flash needs USB. Two ways:

@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { DATA } from './config.js';
 import { tr } from './i18n.js';
 import { readJson, UserError, writeFileAtomic } from './util.js';
+import { isInternal } from './internal.js';
 
 /*
  * Anmeldung für den Betrieb ohne Home Assistant (Docker): dort fehlt die HA-Anmeldung (Ingress).
@@ -146,6 +147,7 @@ const OPEN_ROUTES = new Set(['/api/auth', '/api/auth/setup', '/api/auth/login', 
 /** Statische Oberfläche (@fastify/static mit prefix '/'): nur Dateien aus web/dist, keine Daten */
 const UI_ROUTES = new Set(['/', '/*']);
 const PKGINDEX_ROUTE = '/pkgindex/:file';
+const MCP_ROUTE = '/mcp';
 
 export async function registerAuth(root: FastifyInstance) {
   const app = root;
@@ -156,6 +158,10 @@ export async function registerAuth(root: FastifyInstance) {
     const route = req.routeOptions.url;
     if (route === undefined) return;
     if (OPEN_ROUTES.has(route) || UI_ROUTES.has(route)) return;
+    // KI-Schnittstelle: eigener Schlüssel (mcp.ts prüft ihn), keine Sitzung
+    if (route === MCP_ROUTE) return;
+    // interne Anfrage der KI-Schnittstelle (app.inject mit Prozess-Zufallswert)
+    if (isInternal(req)) return;
     if (route === PKGINDEX_ROUTE && isLocal(req)) return; // arduino-cli im selben Container
     if (loggedIn(req)) return;
     reply.code(401).send({ error: tr('Please sign in'), auth: true });

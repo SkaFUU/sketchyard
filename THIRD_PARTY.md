@@ -31,6 +31,18 @@ Together with their own dependencies these are 158 packages (checked 2026-12-04)
 BlueOak-1.0.0 6, BSD-3-Clause 4, Apache-2.0 2, 0BSD 1, MIT AND BSD-3-Clause 1, MIT AND Zlib 1 –
 all permissive and compatible with AGPL-3.0.
 
+The AI interface (MCP) uses a bundle built when the app is built (`tools/bundle-mcp.mjs`, file
+`server/dist/vendor/mcp.mjs`, not checked in). It contains the following packages (exact versions
+from `package-lock.json`); their license texts ship next to it in `server/dist/vendor/mcp.licenses.txt`
+(checked 2026-12-06):
+
+| Package | Used for | License |
+|---|---|---|
+| [@modelcontextprotocol/sdk](https://github.com/modelcontextprotocol/typescript-sdk) 1.32.2 | AI interface (MCP server, Streamable HTTP) | MIT |
+| [zod](https://zod.dev) 4.6.7 | Input checks of the MCP tools | MIT |
+| ajv 8.20.0, ajv-formats 3.0.1, fast-deep-equal 3.1.3, json-schema-traverse 1.0.0, content-type 1.0.5, hono 4.13.23, @hono/node-server 2.1.11 (dependencies of the SDK) | JSON schema checks, HTTP helpers | MIT |
+| zod-to-json-schema 3.25.2 (dependency of the SDK) | Tool descriptions | ISC |
+
 Programs that are called, not linked:
 
 | Program | Used for | License |

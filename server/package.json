@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../tools/bundle-mcp.mjs",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --import ./test/lang-de.ts --test --test-force-exit test/*.test.ts"
   },
@@ -24,11 +24,14 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/adm-zip": "^0.5.7",
     "@types/multicast-dns": "^7.2.4",
     "@types/node": "^24.0.0",
     "aedes": "^0.51.3",
+    "esbuild": "0.28.2",
     "tsx": "^4.23.15",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "zod": "4.6.7"
   }
 }

@@ -1,0 +1,13 @@
+{
+  "id": "pulse",
+  "text": "Impuls",
+  "title": { "en": "Pulse", "de": "Impuls" },
+  "group": "basic",
+  "class": "SyPulse",
+  "check": "basic",
+  "features": ["precision", "keep"],
+  "pins": [{ "key": "pin", "need": "in", "cap": "irq" }],
+  "ctor": ["{pin}", "{pull=up|map}", "{@invert}", "{lockout_ms=30}", "{per_unit=1|f}"],
+  "maps": { "pull": { "up": "SyPull::Up", "down": "SyPull::Down", "none": "SyPull::None" } },
+  "ha": { "entity": "HaSensor", "unit": true, "precision": true }
+}

@@ -46,7 +46,7 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
   },
   {
     group: { en: 'Blocks', de: 'Bausteine' },
-    pages: (['network', 'ota', 'status', 'logs', 'ha', 'time', 'persist', 'sleep', 'lora', 'lora_gateway'] as const).map((b) => ({ id: `block-${b}`, title: { en: b, de: b } })),
+    pages: (['network', 'ota', 'status', 'logs', 'ha', 'ha_values', 'time', 'persist', 'sleep', 'lora', 'lora_gateway'] as const).map((b) => ({ id: `block-${b}`, title: { en: b, de: b } })),
   },
   {
     group: { en: 'Boards', de: 'Boards' },
@@ -57,12 +57,13 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
     pages: [
       { id: 'ha-entities', title: { en: 'Home Assistant entities', de: 'Home-Assistant-Entitäten' } },
       { id: 'plc', title: { en: 'PLC helpers', de: 'SPS-Bausteine' } },
+      { id: 'mcp', title: { en: 'AI interface (MCP)', de: 'KI-Schnittstelle (MCP)' } },
       { id: 'migrate-arduinoha', title: { en: 'Switching from ArduinoHA', de: 'Umstieg von ArduinoHA' } },
       { id: 'faq', title: { en: 'FAQ', de: 'FAQ' } },
     ],
   },
 ];
-export const BLOCKS = ['network', 'ota', 'status', 'logs', 'ha', 'time', 'persist', 'sleep', 'lora'] as const;
+export const BLOCKS = ['network', 'ota', 'status', 'logs', 'ha', 'ha_values', 'time', 'persist', 'sleep', 'lora'] as const;
 
 const UI: Record<string, L> = {
   docs: { en: 'Documentation', de: 'Dokumentation' },

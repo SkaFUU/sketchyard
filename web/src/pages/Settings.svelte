@@ -6,6 +6,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ask, askText, confirmBox } from '../lib/dialog.svelte';
   import CodeBox from '../components/CodeBox.svelte';
+  import McpSettings from '../components/McpSettings.svelte';
   import { ATTRIBUTION, COPYRIGHT, MAKER_URL, sourceUrl } from '../lib/source';
   import { t, lang, setLang, langChosen, locale, LANGS, type Lang } from '../lib/i18n.svelte';
 
@@ -114,6 +115,21 @@
     }
   }
 
+  // ---------- Werte aus Home Assistant (A24) ----------
+  let hv = $state<{ configured: boolean; connected: boolean; error?: string; version?: string; env?: boolean } | null>(null);
+  let haUrl = $state('');
+  let haSecret = $state('');
+  let haSaved = $state('');
+  async function loadHv() {
+    hv = await get('api/havalues').catch(() => null);
+  }
+  async function saveHa() {
+    if (await tryDo(() => put('api/settings', { haApi: { url: haUrl, tokenSecret: haSecret } }), t('Saved'))) {
+      haSaved = `${haUrl}|${haSecret}`;
+      setTimeout(loadHv, 2000);
+    }
+  }
+
   // ---------- Sicherung ----------
   let bSecrets = $state(true);
   let bFirmware = $state<'none' | 'flashed' | 'all'>('flashed');
@@ -171,7 +187,11 @@
     info = await get('api/info');
     if (info?.auth) authFixed = !!(await get<{ fixed?: boolean }>('api/auth').catch(() => null))?.fixed;
     await loadSecrets();
-    const s = await get<{ mqtt?: { url: string; username?: string; passwordSecret?: string }; deviceMqtt?: { host: string; port?: number; username?: string; passwordSecret?: string }; deviceLang?: Lang }>('api/settings');
+    const s = await get<{ mqtt?: { url: string; username?: string; passwordSecret?: string }; deviceMqtt?: { host: string; port?: number; username?: string; passwordSecret?: string }; deviceLang?: Lang; haApi?: { url: string; tokenSecret?: string } }>('api/settings');
+    haUrl = s.haApi?.url ?? '';
+    haSecret = s.haApi?.tokenSecret ?? '';
+    haSaved = `${haUrl}|${haSecret}`;
+    void loadHv();
     devLang = s.deviceLang ?? 'en';
     dHost = s.deviceMqtt?.host ?? '';
     dPort = s.deviceMqtt?.port ? String(s.deviceMqtt.port) : '';
@@ -273,6 +293,35 @@
       </label>
       <div class="row"><span class="grow"></span><button disabled={dKey === dSaved} onclick={saveDeviceMqtt}>{t('Save')}</button></div>
     </div>
+
+    <div class="card stack">
+      <div class="row">
+        <h2 class="grow">{t('Home Assistant values for devices')}</h2>
+        {#if hv}
+          {#if hv.connected}<span class="badge ok">{t('connected')}{hv.version ? ` · HA ${hv.version}` : ''}</span>
+          {:else if hv.configured || hv.error}<span class="badge err">{t('not connected')}{hv.error ? ` – ${hv.error}` : ''}</span>
+          {:else}<span class="badge">{t('off')}</span>{/if}
+        {/if}
+      </div>
+      <p class="muted small">{t('Devices can read states of Home Assistant entities (block “Values from Home Assistant”). Read only: the app never changes anything in Home Assistant.')}</p>
+      {#if info?.ha}
+        <p class="small">{t('Runs as a Home Assistant app: access comes automatically.')}</p>
+      {:else if hv?.env}
+        <p class="small">{@html t('Set via <code>SKETCHYARD_HA_URL</code> and <code>SKETCHYARD_HA_TOKEN</code> (docker-compose.yml).')}</p>
+      {:else}
+        <div class="grid2">
+          <label class="field">{t('Home Assistant address')}<input bind:value={haUrl} placeholder={t('e.g. http://homeassistant.local:8123 – empty = off')} /></label>
+          <label class="field">{t('Long-lived token (secret)')}
+            <select bind:value={haSecret}>
+              <option value="">{t('– choose –')}</option>
+              {#each entries as e (e.key)}<option value={e.key}>{e.key}</option>{/each}
+            </select>
+          </label>
+        </div>
+        <p class="muted small">{t('Create the token in Home Assistant: your profile → Security → Long-lived access tokens. Store it here as a secret (e.g. ha_token) – it never appears in device files or logs.')}</p>
+        <div class="row"><span class="grow"></span><button disabled={`${haUrl}|${haSecret}` === haSaved} onclick={saveHa}>{t('Save and connect')}</button></div>
+      {/if}
+    </div>
   </div>
 
   <div class="stack">
@@ -296,6 +345,8 @@
         <p class="muted small">{t('Without HTTPS use only in the home network; from outside only via a reverse proxy with HTTPS or a VPN.')}</p>
       </div>
     {/if}
+    <McpSettings {info} />
+
     <div class="card stack">
       <h2>{t('Language')}<span class="muted small">Language / Sprache</span></h2>
       <label class="field">{t('Language of the app')}
@@ -393,6 +444,11 @@
     grid-template-columns: 2fr 1fr 1fr;
     gap: 12px;
   }
+  .grid2 {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 12px;
+  }
   .secrets td {
     vertical-align: middle;
   }
@@ -421,6 +477,7 @@
   }
   @media (max-width: 1100px) {
     .cols,
+    .grid2,
     .grid3 {
       grid-template-columns: 1fr;
     }
