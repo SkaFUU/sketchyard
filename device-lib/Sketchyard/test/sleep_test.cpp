@@ -97,6 +97,8 @@ static const char* CMD = "sketchyard/t/ha/relay/c/st";
 /** Blick auf das interne Merkbit „lokal geändert seit dem Abgleich“. */
 struct Peek : HaSwitch {
   static bool local(HaEntity& e) { return (e.*(&Peek::has))(F_LOCAL); }
+  /** Neues Aufwachen = RAM neu: am Gerät gibt es kein F_LOCAL aus dem letzten Aufwachen. */
+  static void freshWake(HaEntity& e) { (e.*(&Peek::flag))(F_LOCAL, false); }
 };
 
 int main() {
@@ -227,8 +229,9 @@ int main() {
   mq.disconnect();
   ha.disconnected();
 
-  // --- Aufwachen 3: Abgleich-Marke kommt → retained Befehle sind da; lokale Änderung danach gewinnt nicht mehr ---
+  // --- Aufwachen 3: Abgleich-Marke zuerst, retained Befehl spät – nichts lokal → übernehmen ---
   relayCalls = 0;
+  Peek::freshWake(relay);
   connect();
   CHECK(ha.syncWaiting());
   ha.synced();
@@ -236,6 +239,30 @@ int main() {
   net.publish(CMD, "OFF", true);  // (spät zugestellt, nach dem Abgleich) – nichts lokal → übernehmen
   pump();
   CHECK(relayCalls == 1 && !relayLast);
+  mq.disconnect();
+  ha.disconnected();
+
+  // --- Aufwachen 4 (A20-K1): Echo der Marke kommt VOR dem retained Befehl (aedes) – lokale Änderung gewinnt trotzdem ---
+  relayCalls = 0;
+  Peek::freshWake(relay);
+  connect();
+  relay.setState(true);  // lokale Änderung in diesem Aufwachen
+  ha.synced();           // Marke zuerst zurück
+  pump();
+  net.publish(CMD, "OFF", true);  // retained Befehl aus dem Schlaf kommt erst danach
+  pump();
+  CHECK(relayCalls == 0 && relay.getCurrentState());
+  v = sent();
+  c = find(v, CMD);
+  CHECK(c && c->retain && c->payload.empty());  // trotzdem gelöscht
+  net.publish(CMD, "OFF", false);               // live Befehl im selben Aufwachen gilt weiter
+  pump();
+  CHECK(relayCalls == 1 && !relay.getCurrentState());
+  // Spiegelwert der Bibliothek zählt nicht als lokale Änderung
+  HaSwitch mirror("mirror");
+  mirror.setCurrentState(false);
+  ha.asDevice([&] { mirror.setState(true); });
+  CHECK(!Peek::local(mirror));
 
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;

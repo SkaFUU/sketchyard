@@ -329,6 +329,13 @@ public:
   /** Alle Discovery-Nachrichten dieser Verbindung gesendet (und keine ausgelassen). */
   bool configsSent() const;
   bool inCommand() const { return inCmd_; }
+  /** Zustand, den die Bibliothek selbst spiegelt (z. B. Wach bleiben): zählt nicht als lokale Änderung. */
+  template <class F> void asDevice(F f) {
+    bool o = inCmd_;
+    inCmd_ = true;
+    f();
+    inCmd_ = o;
+  }
 
   /** Nachricht vom Broker; true = gehörte zu ha. */
   bool message(const char* topic, const char* payload);
@@ -1621,8 +1628,10 @@ inline void Ha::endRestore() {
 inline void Ha::synced() {
   if (!syncWait_) return;
   syncWait_ = false;
-  // ab jetzt kommen Befehle live; eine lokale Änderung davor ist durch den Abgleich erledigt
-  for (HaEntity* e = haFirst(); e; e = e->next_) e->flag(HaEntity::F_LOCAL, false);
+  // F_LOCAL bleibt für das ganze Aufwachen stehen: Die Marke garantiert keine Reihenfolge über
+  // Topics hinweg (aedes liefert retained Befehle auch NACH dem Echo der Marke). Live-Befehle an
+  // ein bestehendes Abo kommen ohne retain-Flag und gelten immer; nur ein retained (im Schlaf
+  // gespeicherter) Befehl verliert gegen eine lokale Änderung in diesem Aufwachen.
   if (restoring_) endRestore();
 }
 

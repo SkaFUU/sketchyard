@@ -558,7 +558,8 @@ private:
     netSeen_ = true;
 #if SY_HA
     sy::Ha::get().synced();
-    haStay_.setState(stay_);  // erst nach dem Abgleich (sonst gälte es als lokale Änderung vor dem Befehl)
+    // Spiegel des Merkers dev/awake, keine lokale Änderung (sonst verlöre ein spät gelieferter retained Befehl)
+    sy::Ha::get().asDevice([&] { haStay_.setState(stay_); });
 #endif
   }
   void stayFrom(bool on) {
@@ -570,7 +571,7 @@ private:
     else
       log(SyLevel::Info, "Stay awake ended");
 #if SY_HA
-    if (synced_) haStay_.setState(on);
+    if (synced_) sy::Ha::get().asDevice([&] { haStay_.setState(on); });
 #endif
   }
 #endif
