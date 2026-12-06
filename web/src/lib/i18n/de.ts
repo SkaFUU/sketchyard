@@ -87,6 +87,7 @@ const de: Record<string, string> = {
   "Wrong board: connected is {chip}, “{device}” is a {mcu}. Nothing was written, the board starts as before.": "Falsches Board: angeschlossen ist {chip}, „{device}“ ist ein {mcu}. Nichts geschrieben, das Board startet wie vorher.",
   "Writing …": "Schreibe …",
   "Written and verified, restarting …": "Geschrieben und geprüft, Neustart …",
+  "Verification failed: the flash does not match the firmware file. Please flash again – until then the device may not start.": "Prüfung fehlgeschlagen: Der Flash stimmt nicht mit der Firmware-Datei überein. Bitte noch einmal flashen – bis dahin startet das Gerät eventuell nicht.",
   "Verifying …": "Prüfe …",
   "Resetting the board, looking for the bootloader …": "Board zurücksetzen, Bootloader suchen …",
   "Bootloader does not answer in the STK500 protocol (0x{code})": "Bootloader antwortet nicht im STK500-Protokoll (0x{code})",

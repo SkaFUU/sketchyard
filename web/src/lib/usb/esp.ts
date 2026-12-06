@@ -5,6 +5,7 @@
 import { ESPLoader, Transport } from 'esptool-js';
 import type { Plan, FlashCallbacks } from './types';
 import { t } from '../i18n';
+import { md5Hex } from './md5';
 
 // RTC-Watchdog je Chip (wie esptool.py „Hard resetting with RTC WDT“): Am eingebauten
 // USB-Serial-JTAG (C3, S3, C6, H2) bleibt der Chip nach einem RTS-Reset sonst im Download-Modus.
@@ -86,18 +87,25 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
     const total = fileArray.reduce((s, f) => s + f.data.length, 0);
     const done = fileArray.map(() => 0);
     cb.status(t('Writing …'));
-    await loader.writeFlash({
-      fileArray,
-      flashMode: 'keep',
-      flashFreq: 'keep',
-      flashSize: 'keep',
-      eraseAll: false,
-      compress: true,
-      reportProgress: (i, written, size) => {
-        done[i] = (written / size) * fileArray[i].data.length;
-        cb.progress(Math.round(done.reduce((s, x) => s + x, 0)), total);
-      },
-    });
+    try {
+      await loader.writeFlash({
+        fileArray,
+        flashMode: 'keep',
+        flashFreq: 'keep',
+        flashSize: 'keep',
+        eraseAll: false,
+        compress: true,
+        reportProgress: (i, written, size) => {
+          done[i] = (written / size) * fileArray[i].data.length;
+          cb.progress(Math.round(done.reduce((s, x) => s + x, 0)), total);
+        },
+        // esptool-js prüft nach jeder Datei die MD5 im Flash (Chip rechnet) gegen diese hier
+        calculateMD5Hash: (image) => md5Hex(image),
+      });
+    } catch (e) {
+      if (/MD5/.test((e as Error).message)) throw new Error(t('Verification failed: the flash does not match the firmware file. Please flash again – until then the device may not start.'));
+      throw e;
+    }
     cb.log(t('Written and verified, restarting …'));
     await restart(loader, name, port);
   } finally {

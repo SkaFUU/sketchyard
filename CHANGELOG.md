@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1 – fix
+
+- **USB flashing of ESP boards really verifies now:** after writing, the flash content is compared
+  with the firmware file (MD5); only then does Sketchyard report “written and verified”. If they
+  differ, a clear error asks to flash again
+
 ## 0.11.0 – everyday features
 
 - **Core updates per device:** the device page shows the newest core version that is free for this
