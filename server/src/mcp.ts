@@ -305,7 +305,8 @@ const PATTERNS: [RegExp, string][] = [
   [/(["']?[A-Za-z0-9_]*(?:pass(?:word)?|passwd|pwd|token|secret|api_?key|apikey)[A-Za-z0-9_]*["']?\s*(?:=|:)\s*)"([^"\n]{3,})"/gi, `$1"${MASK}"`],
   [/(["']?[A-Za-z0-9_]*(?:pass(?:word)?|passwd|pwd|token|secret|api_?key|apikey)[A-Za-z0-9_]*["']?\s*(?:=|:)\s*)'([^'\n]{3,})'/gi, `$1'${MASK}'`],
   // YAML ohne Anführungszeichen (password: abc) – nicht „!secret name“
-  [/^(\s*-?\s*[\w-]*(?:password|passwd|token|api_?key|apikey)[\w-]*\s*:[ \t]+)(?!!secret\b|["'])([^\s#][^\n#]*)/gim, `$1${MASK}`],
+  // pass/pwd/secret nur am Ende des Namens (mqtt_pass, my_secret, ap_pwd2) – nicht passive_scan, compass – Abnahme A25 N4
+  [/^(\s*-?\s*(?:[\w-]*(?:password|passwd|token|api_?key|apikey)[\w-]*|(?:[\w-]*[_-])?(?:pass|pwd|secret)[_-]?\d*)\s*:[ \t]+)(?!!secret\b|["'])([^\s#][^\n#]*)/gim, `$1${MASK}`],
 ];
 
 /** Text ohne Secrets: Werte aus secrets.yaml (store), Muster oben, Datenordner als <data>. */

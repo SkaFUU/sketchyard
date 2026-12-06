@@ -180,6 +180,10 @@ test('Secret-Filter: Werte aus secrets.yaml und Datenpfad erscheinen nie', async
   );
   assert.equal(/plainvalue/.test(d), false, d);
   assert.ok(d.includes('token2 = "••••"'), d);
+  // YAML ohne Anführungszeichen mit pass/pwd/secret am Namensende (Abnahme A25 N4); !secret bleibt, passive/compass nicht
+  const y = mcp.scrub('mqtt_pass: unquoted123\nmy_secret: unquoted456\nap_pwd2: unquoted789\nwifi:\n  password: !secret wifi_pw\npassive_scan: true\ncompass: 12\n');
+  assert.equal(/unquoted/.test(y), false, y);
+  assert.ok(y.includes('password: !secret wifi_pw') && y.includes('passive_scan: true') && y.includes('compass: 12'), y);
 });
 
 test('Pfade: kein .., kein absoluter Pfad, nie secrets.yaml', async () => {
