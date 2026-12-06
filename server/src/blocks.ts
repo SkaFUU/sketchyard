@@ -10,6 +10,7 @@ import { compareVersions, ensureDir, exists, UserError } from './util.js';
 import { deviceLang, tr } from './i18n.js';
 import { posixTz } from './tz.js';
 import { boardChip } from './packages.js';
+import { checkHaValues } from './havalues.js';
 
 /*
  * Bausteine der Geräte-Bibliothek „Sketchyard“ (device-lib/Sketchyard, mit der App ausgeliefert).
@@ -230,7 +231,21 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
   }
   if (b.lora_gateway) Object.assign(out, await loraGatewayDefines(def));
   if (b.sleep) Object.assign(out, await sleepDefines(def, await boardChip(def).catch(() => undefined)));
+  if (b.ha_values && Object.keys(b.ha_values).length) out.SY_HA_VALUES = await haValuesCheck(def);
   return out;
+}
+
+/** Ab dieser Version kann die Geräte-Bibliothek Werte aus HA empfangen (A24, HaValue). */
+export const HA_VALUES_MIN_LIB = '0.17.0';
+
+/** Baustein ha_values prüfen (Speichern und Bauen): Regeln + Mindest-Bibliothek. Liefert die Anzahl. */
+export async function haValuesCheck(def: DeviceDef): Promise<number> {
+  const n = checkHaValues(def);
+  if (!n) return 0;
+  const ver = String(def.sketchyard!.version ?? (await bundledVersion()));
+  if (compareVersions(ver, HA_VALUES_MIN_LIB) < 0)
+    throw new UserError(`${tr('Block ha_values')}: ${tr('needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: HA_VALUES_MIN_LIB, cur: ver })}`);
+  return n;
 }
 
 /** Ab dieser Version kann die Geräte-Bibliothek den Baustein sleep. */

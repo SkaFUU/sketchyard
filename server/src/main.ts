@@ -23,7 +23,9 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, hasBlocks, loraDefines, loraGatewayDefines, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, persistInterval, sleepDefines } from './blocks.js';
+import { normSpec, wsUrl } from './havalues.js';
+import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
@@ -161,7 +163,19 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   }
   if (req.body.mqttForce !== undefined) cur.mqttForce = !!req.body.mqttForce || undefined;
   if (req.body.deviceLang !== undefined) cur.deviceLang = req.body.deviceLang === 'de' ? 'de' : 'en';
+  if (req.body.haApi !== undefined) {
+    // Home Assistant außerhalb der HA-App (A24): Adresse + Long-Lived-Token als Secret-Name (nie der Token selbst)
+    const h = req.body.haApi;
+    const url = h?.url?.trim();
+    if (url) {
+      wsUrl(url); // prüft das Format
+      const sec = h?.tokenSecret?.trim();
+      if (sec && !(sec in (await store.loadSecrets()))) throw new UserError(`${tr('Home Assistant token')}: ${tr('“{name}” does not exist in secrets.yaml', { name: sec })}`);
+      cur.haApi = { url, ...(sec ? { tokenSecret: sec } : {}) };
+    } else cur.haApi = undefined;
+  }
   await store.saveSettings(cur);
+  if (req.body.haApi !== undefined) void startHaValues();
   setBackgroundLang(cur.deviceLang);
   // Entitätsnamen der App folgen der Gerätesprache → Discovery neu senden
   if (req.body.deviceLang !== undefined) void publishAll().catch(() => {});
@@ -169,6 +183,9 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   return { ok: true };
 });
 app.get('/api/mqtt', async () => mqttInfo());
+// Werte aus Home Assistant (A24): Zustand und Auswahl (nur lesend)
+app.get('/api/havalues', async () => ({ ...haValuesInfo(), ha: IN_HA, env: !!(process.env.SKETCHYARD_HA_URL && process.env.SKETCHYARD_HA_TOKEN) }));
+app.get('/api/havalues/entities', async () => haEntities());
 
 // ---------- KI-Schnittstelle (MCP, A25) ----------
 
@@ -536,7 +553,7 @@ function radioForm(r: RadioBody, block: string) {
 }
 app.put<{
   Params: { name: string };
-  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; persist?: { interval_s?: number | string } | null; lora?: LoraBody | null; lora_gateway?: LoraGwBody | null; sleep?: SleepBody | null };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; persist?: { interval_s?: number | string } | null; lora?: LoraBody | null; lora_gateway?: LoraGwBody | null; sleep?: SleepBody | null; ha_values?: Record<string, string | { entity: string; attribute?: string }> | null };
 }>('/api/devices/:name/blocks', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const b = req.body;
@@ -662,6 +679,17 @@ app.put<{
     }
     next.sleep = Object.keys(o).length ? o : true;
     await sleepDefines({ ...def, sketchyard: next }, await pk.boardChip(def).catch(() => undefined));
+  }
+  // Werte aus HA (A24): aus dem Formular (null/leer = aus), sonst bisheriger Wert
+  const hv = b.ha_values === undefined ? cur.ha_values : b.ha_values;
+  if (hv && Object.keys(hv).length) {
+    next.ha_values = Object.fromEntries(
+      Object.entries(hv).map(([k, v]) => {
+        const s = normSpec(String(k).trim(), v);
+        return [String(k).trim(), s.attribute ? s : s.entity];
+      }),
+    );
+    await haValuesCheck({ ...def, sketchyard: next });
   }
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();
@@ -1081,4 +1109,5 @@ jobs.start('setup', tr('Start: arduino-cli and package indexes'), { lock: ['cli'
   ctx.log(tr('{n} core versions known', { n: c.platforms.length }));
 });
 startDiscovery();
+void startHaValues();
 void startMqtt();

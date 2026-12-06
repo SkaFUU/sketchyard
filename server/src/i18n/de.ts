@@ -694,5 +694,21 @@ const de: Record<string, string> = {
   "There is already an open flash request for “{device}”": "Für „{device}“ gibt es schon eine offene Flash-Anfrage",
   "The user must allow the flash in the Sketchyard interface within 10 minutes. Check with flash_status.": "Der Benutzer muss das Flashen innerhalb von 10 Minuten in der Sketchyard-Oberfläche erlauben. Stand mit flash_status abfragen.",
   "Wrong or missing key for the AI interface": "Falscher oder fehlender Schlüssel für die KI-Schnittstelle",
+  // A24 Werte aus Home Assistant
+  "Block ha_values": "Baustein ha_values",
+  "name “{name}”: lowercase letter first, then a–z, 0–9, _ (at most 24)": "Name „{name}“: zuerst ein Kleinbuchstabe, dann a–z, 0–9, _ (höchstens 24)",
+  "“{name}” needs an entity ID like sensor.outdoor_temperature": "„{name}“ braucht eine Entity-ID wie sensor.aussentemperatur",
+  "“{name}”: invalid attribute name": "„{name}“: ungültiger Attributname",
+  "list of name: entity": "Liste aus Name: Entität",
+  "at most {n} values per device": "höchstens {n} Werte je Gerät",
+  "needs the blocks network and ha (the values come via MQTT)": "braucht die Bausteine network und ha (die Werte kommen über MQTT)",
+  "Home Assistant address like http://homeassistant.local:8123": "Home-Assistant-Adresse wie http://homeassistant.local:8123",
+  "Home Assistant: token missing (secret name in the settings)": "Home Assistant: Token fehlt (Secret-Name in den Einstellungen)",
+  "Home Assistant is not connected": "Home Assistant ist nicht verbunden",
+  "Home Assistant does not answer": "Home Assistant antwortet nicht",
+  "Home Assistant rejected the token": "Home Assistant hat den Token abgelehnt",
+  "Connection to Home Assistant lost": "Verbindung zu Home Assistant verloren",
+  "Home Assistant not reachable": "Home Assistant nicht erreichbar",
+  "Home Assistant token": "Home-Assistant-Token",
 };
 export default de;

@@ -86,6 +86,9 @@ export interface Blocks {
    *  bzw. ESP8266 nur Taster an RST), awake_s = höchstens so lange wach je Aufwachen, wake_pin/wake_level:
    *  Weck-Pin (ESP32: RTC-GPIO, C3: GPIO 0–5; ESP8266: keiner – Brücke GPIO16 → RST). */
   sleep?: boolean | { seconds?: number; awake_s?: number; wake_pin?: number; wake_level?: 'low' | 'high' };
+  /** Werte aus Home Assistant aufs Gerät (A24): Name → Entity-ID oder { entity, attribute }. Die App
+   *  publiziert sie retained auf sketchyard/<id>/in/<name> (mit network + ha). */
+  ha_values?: Record<string, string | { entity: string; attribute?: string }>;
 }
 
 export interface DeviceEntry {
@@ -378,6 +381,8 @@ export interface Settings {
   mqttForce?: boolean;
   /** Sprache der Status-Entitäten, die die Bibliothek in HA anlegt (Build-Define SY_LANG); folgt der App-Sprache. */
   deviceLang?: 'en' | 'de';
+  /** Home Assistant außerhalb der HA-App (Docker): Adresse + Long-Lived-Token als Secret-Name (A24). */
+  haApi?: { url: string; tokenSecret?: string };
 }
 export const DEFAULT_INDEX_URLS = [
   'https://downloads.arduino.cc/packages/package_index.json',
