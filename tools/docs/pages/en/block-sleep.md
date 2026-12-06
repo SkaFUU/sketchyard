@@ -54,7 +54,7 @@ The example *Battery sensor* (*+ Device → From example*) is ready to use.
 | Call | Meaning |
 |---|---|
 | `node.sleepWhenDone()` | done for this wake-up: sleep as soon as values, logs and HA commands are through. `node.sleepWhenDone(60)` sleeps 60 s this time. Call it again on every wake-up. |
-| `node.wakeReason()` | `SyWake::Start` (power-on, reset, flashing), `SyWake::Timer`, `SyWake::Pin` |
+| `node.wakeReason()` | `SyWake::Start` (power-on, reset, flashing), `SyWake::Timer`, `SyWake::Pin` – ESP8266: the RST button during sleep also reports `Timer` |
 | `node.wakeCount()` | wake-ups since power-on |
 | `node.stayAwake()` | *Stay awake* is set – the device does not sleep |
 

@@ -54,7 +54,7 @@ Das Beispiel *Akku-Sensor* (*+ Gerät → Aus Beispiel*) ist fertig zum Ausprobi
 | Aufruf | Bedeutung |
 |---|---|
 | `node.sleepWhenDone()` | fertig für dieses Aufwachen: schlafen, sobald Werte, Logs und HA-Befehle durch sind. `node.sleepWhenDone(60)` schläft diesmal 60 s. Bei jedem Aufwachen neu aufrufen. |
-| `node.wakeReason()` | `SyWake::Start` (Einschalten, Reset, Flashen), `SyWake::Timer`, `SyWake::Pin` |
+| `node.wakeReason()` | `SyWake::Start` (Einschalten, Reset, Flashen), `SyWake::Timer`, `SyWake::Pin` – ESP8266: der RST-Taster im Schlaf meldet ebenfalls `Timer` |
 | `node.wakeCount()` | Aufwachen seit dem Einschalten |
 | `node.stayAwake()` | *Wach bleiben* ist gesetzt – das Gerät schläft nicht |
 
