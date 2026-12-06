@@ -8,6 +8,7 @@
  *  3. Einstellungen: haApi.url + Long-Lived-Token als Secret (haApi.tokenSecret in secrets.yaml)
  * Der Token wird nie protokolliert, nie an die App zurückgegeben und steht in keiner Fehlermeldung.
  */
+import path from 'node:path';
 import { HaLink, HaValueHub, wantsFrom, wsUrl, type HaAccess } from './havalues.js';
 import { mqttEvents, publishIn } from './mqtt.js';
 import { getSettings, listDevices, loadSecrets } from './store.js';
@@ -48,7 +49,10 @@ async function access(): Promise<HaAccess | null> {
 }
 
 async function loadWants() {
-  const devs = (await listDevices()).flatMap((d) => (d.def ? [d.def] : []));
+  const list = await listDevices();
+  const devs = list.flatMap((d) => (d.def ? [d.def] : []));
+  // auch fehlerhafte Gerätedateien zählen als eigene (Name = Dateiname)
+  hub.setOwnDevices(list.map((d) => d.def?.name ?? path.basename(d.file, '.yaml')));
   hub.setWanted(wantsFrom(devs));
   loaded = true;
   if (pendingRetained.length) {

@@ -117,6 +117,26 @@ const secrets = (tok?: string) => fs.writeFileSync(path.join(data, 'secrets.yaml
 settings({ url: `http://127.0.0.1:${haPort}`, tokenSecret: 'ha_token' });
 secrets(TOKEN);
 
+// ---- zweite Instanz am selben Broker (A24 M1): eigener Hub mit Gerät „fremd“, abonniert wie die App ----
+const { HaValueHub } = await import('../src/havalues.js');
+const other = mqtt.connect(`mqtt://127.0.0.1:${mqPort}`);
+await once(other, 'connect');
+const otherCleared: string[] = []; // was Instanz B leert
+const hubB = new HaValueHub({
+  publish: (t, p) => {
+    if (p === '') otherCleared.push(t);
+    other.publish(t, p, { retain: true, qos: 0 });
+    return true;
+  },
+});
+hubB.setOwnDevices(['fremd']);
+hubB.setWanted([{ topic: 'sketchyard/fremd/in/x', device: 'fremd', name: 'x', entity: 'sensor.aussen' }]);
+other.on('message', (t, b, pk) => pk.retain && hubB.retainedSeen(t, b.toString()));
+hubB.setStates({ 'sensor.aussen': { s: '42', a: {} } });
+// Altlast eines eigenen Geräts der App (Wert gibt es nicht mehr) → die App räumt sie ab
+await other.publishAsync('sketchyard/wetter/in/alt', '1', { retain: true });
+await other.subscribeAsync('sketchyard/+/in/#');
+
 const { startMqtt, stopMqtt, mqttState } = await import('../src/mqtt.js');
 const { startHaValues, haValuesInfo, haEntities } = await import('../src/havalues-run.js');
 const { tr } = await import('../src/i18n.js');
@@ -131,6 +151,8 @@ after(async () => {
   await startHaValues();
   stopMqtt();
   watcher.end(true);
+  hubB.dispose();
+  other.end(true);
   mq.close();
   ha.close();
   ha.closeAllConnections();
@@ -179,6 +201,18 @@ test('Einstellungen: Token aus secrets.yaml → Anmeldung → Werte retained am 
   client!.send({ id: subId, type: 'event', event: { c: { 'sensor.aussen': { '+': { s: '22.0' } } } } });
   await waitFor(() => seen.get('sketchyard/wetter/in/aussen')!.v === '22.0', 7000);
   assert.ok(seen.get('sketchyard/wetter/in/aussen')!.t - t0 >= 4900, 'Drossel 5 s');
+
+  // zwei Instanzen am selben Broker: jede räumt nur eigene Geräte ab (A24 M1)
+  const fresh = await mqtt.connectAsync(`mqtt://127.0.0.1:${mqPort}`);
+  const ret: Record<string, string> = {};
+  fresh.on('message', (t, b, pk) => pk.retain && (ret[t] = b.toString()));
+  await fresh.subscribeAsync('sketchyard/+/in/#');
+  await new Promise((r) => setTimeout(r, 300));
+  await fresh.endAsync(true);
+  assert.equal(ret['sketchyard/fremd/in/x'], '42', 'Wert der anderen Instanz bleibt');
+  assert.equal(ret['sketchyard/wetter/in/aussen'], '22.0', 'eigener Wert bleibt (auch für die andere Instanz)');
+  assert.ok(!('sketchyard/wetter/in/alt' in ret), 'Altlast des eigenen Geräts abgeräumt');
+  assert.deepEqual(otherCleared, [], 'andere Instanz löscht nichts von uns');
 
   // nur lesende Befehle
   const types = new Set(got.map((m) => m.type));

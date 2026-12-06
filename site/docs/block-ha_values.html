@@ -34,7 +34,7 @@
 </nav>
 <main class="doc">
 <h1>Block ha_values</h1>
-<p>States of existing Home Assistant entities on the device – outdoor temperature, electricity price, presence, a helper value. Nothing to set up in Home Assistant: the app reads the states and sends them to the device over MQTT.</p>
+<p>States of existing Home Assistant entities on the device – outdoor temperature, electricity price, sun position, a helper value. Nothing to set up in Home Assistant: the app reads the states and sends them to the device over MQTT.</p>
 <p>Device panel → tab <strong>Blocks</strong> → <em>Values from Home Assistant</em>. Needs the blocks <em>network</em> and <em>ha</em> and the device library 0.17.0 or newer. Not on AVR boards (Arduino Mega/Uno).</p>
 <h2 id="choosing-values">Choosing values</h2>
 <ol class="steps"><li>Type into <em>Add value from Home Assistant</em> – the search finds entities by name or ID and shows the current state.</li><li>Click a hit: the row gets a <strong>name in the sketch</strong> (suggested from the entity ID, change it if you like) and the entity.</li><li><em>Attribute</em>: empty = the state; or one attribute of the entity (e.g. <code>temperature</code> of a <code>weather</code> entity).</li><li><strong>Save</strong>, then <strong>Build</strong> and <strong>Flash</strong> – the device learns the names with the firmware.</li></ol>

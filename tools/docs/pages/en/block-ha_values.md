@@ -1,6 +1,6 @@
 # Block ha_values
 
-States of existing Home Assistant entities on the device – outdoor temperature, electricity price, presence, a helper value. Nothing to set up in Home Assistant: the app reads the states and sends them to the device over MQTT.
+States of existing Home Assistant entities on the device – outdoor temperature, electricity price, sun position, a helper value. Nothing to set up in Home Assistant: the app reads the states and sends them to the device over MQTT.
 
 Device panel → tab **Blocks** → *Values from Home Assistant*. Needs the blocks *network* and *ha* and the device library 0.17.0 or newer. Not on AVR boards (Arduino Mega/Uno).
 

@@ -1219,7 +1219,7 @@ const de: Record<string, string> = {
   "No calls yet.": "Noch keine Aufrufe.",
   // A24 Werte aus Home Assistant
   "Values from Home Assistant": "Werte aus Home Assistant",
-  "States of existing entities (outdoor temperature, electricity price, presence …) arrive on the device – nothing to set up in Home Assistant.": "Zustände vorhandener Entitäten (Außentemperatur, Strompreis, Anwesenheit …) kommen aufs Gerät – in Home Assistant ist nichts einzurichten.",
+  "States of existing entities (outdoor temperature, electricity price, sun position …) arrive on the device – nothing to set up in Home Assistant.": "Zustände vorhandener Entitäten (Außentemperatur, Strompreis, Sonnenstand …) kommen aufs Gerät – in Home Assistant ist nichts einzurichten.",
   "Home Assistant is not reachable right now – the values cannot be chosen or sent.": "Home Assistant ist gerade nicht erreichbar – die Werte können nicht gewählt und nicht gesendet werden.",
   "Without a Home Assistant connection this block does not work: enter the address of Home Assistant and a long-lived token in the <a href=\"#/settings\">Settings</a>.": "Ohne Verbindung zu Home Assistant geht dieser Baustein nicht: Adresse von Home Assistant und einen langlebigen Token in den <a href=\"#/settings\">Einstellungen</a> eintragen.",
   "Home Assistant not connected": "Home Assistant nicht verbunden",

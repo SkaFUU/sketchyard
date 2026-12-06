@@ -34,7 +34,7 @@
 </nav>
 <main class="doc">
 <h1>Baustein ha_values</h1>
-<p>Zustände vorhandener Home-Assistant-Entitäten am Gerät – Außentemperatur, Strompreis, Anwesenheit, ein Helfer-Wert. In Home Assistant ist nichts einzurichten: die App liest die Zustände und schickt sie über MQTT ans Gerät.</p>
+<p>Zustände vorhandener Home-Assistant-Entitäten am Gerät – Außentemperatur, Strompreis, Sonnenstand, ein Helfer-Wert. In Home Assistant ist nichts einzurichten: die App liest die Zustände und schickt sie über MQTT ans Gerät.</p>
 <p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>Werte aus Home Assistant</em>. Braucht die Bausteine <em>network</em> und <em>ha</em> und die Geräte-Bibliothek 0.17.0 oder neuer. Nicht auf AVR-Boards (Arduino Mega/Uno).</p>
 <h2 id="werte-waehlen">Werte wählen</h2>
 <ol class="steps"><li>In <em>Wert aus Home Assistant hinzufügen</em> tippen – die Suche findet Entitäten nach Name oder ID und zeigt den aktuellen Zustand.</li><li>Treffer anklicken: die Zeile bekommt einen <strong>Namen im Sketch</strong> (aus der Entitäts-ID vorgeschlagen, gern ändern) und die Entität.</li><li><em>Attribut</em>: leer = der Zustand; oder ein Attribut der Entität (z. B. <code>temperature</code> einer <code>weather</code>-Entität).</li><li><strong>Speichern</strong>, dann <strong>Bauen</strong> und <strong>Flashen</strong> – die Namen lernt das Gerät mit der Firmware.</li></ol>

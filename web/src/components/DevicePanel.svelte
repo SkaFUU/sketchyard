@@ -411,7 +411,7 @@
                 }
               : null,
             sleep: f.sleep ? { seconds: f.sleepS, awake_s: f.awakeS, wake_pin: isEsp8266 ? null : f.wakePin, wake_level: f.wakeHigh ? 'high' : 'low' } : null,
-            ha_values: f.ha && f.net && f.haValues.length ? Object.fromEntries(f.haValues.map((v) => [v.name.trim(), v.attribute.trim() ? { entity: v.entity.trim(), attribute: v.attribute.trim() } : v.entity.trim()])) : null,
+            ha_values: f.ha && f.net && !f.lora && f.haValues.length ? Object.fromEntries(f.haValues.map((v) => [v.name.trim(), v.attribute.trim() ? { entity: v.entity.trim(), attribute: v.attribute.trim() } : v.entity.trim()])) : null,
           };
     if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? t('Blocks saved') : t('Blocks deselected'))) {
       blocksBase = '';
@@ -836,7 +836,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
           {#if bf.ha && bf.net && !bf.lora}
             <section>
               <strong>{t('Values from Home Assistant')}</strong>
-              <p class="muted small">{t('States of existing entities (outdoor temperature, electricity price, presence …) arrive on the device – nothing to set up in Home Assistant.')}</p>
+              <p class="muted small">{t('States of existing entities (outdoor temperature, electricity price, sun position …) arrive on the device – nothing to set up in Home Assistant.')}</p>
               <HaValues bind:values={bf.haValues} device={dev.name} libVersion={bf.version || dev.libBundled} />
             </section>
           {/if}

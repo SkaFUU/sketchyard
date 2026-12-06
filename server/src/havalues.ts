@@ -66,6 +66,7 @@ export function checkHaValues(def: Pick<DeviceDef, 'sketchyard'>): number {
   if (names.length > HA_VALUES_MAX) throw bad(tr('at most {n} values per device', { n: HA_VALUES_MAX }));
   for (const n of names) normSpec(n, hv[n]);
   if (!b.network || !b.ha) throw bad(tr('needs the blocks network and ha (the values come via MQTT)'));
+  if (b.lora) throw bad(tr('not on LoRa devices (the values come via MQTT over WiFi)'));
   return names.length;
 }
 
@@ -74,7 +75,7 @@ export function wantsFrom(devs: Pick<DeviceDef, 'name' | 'sketchyard'>[]): Want[
   const out: Want[] = [];
   for (const d of devs) {
     const hv = d.sketchyard?.ha_values;
-    if (!hv || typeof hv !== 'object' || !d.sketchyard?.network || !d.sketchyard?.ha) continue;
+    if (!hv || typeof hv !== 'object' || !d.sketchyard?.network || !d.sketchyard?.ha || d.sketchyard?.lora) continue;
     for (const [name, spec] of Object.entries(hv).slice(0, HA_VALUES_MAX)) {
       try {
         out.push({ topic: inTopic(d.name, name), device: d.name, name, ...normSpec(name, spec) });
@@ -133,6 +134,7 @@ export class HaValueHub {
   private wants = new Map<string, Want>();
   private states = new Map<string, EntState>();
   private slots = new Map<string, Slot>();
+  private own = new Set<string>();
   private haveStates = false;
   private lostTimer: unknown;
   private lost = false;
@@ -224,9 +226,18 @@ export class HaValueHub {
     }
   }
 
-  /** Gehaltene Nachricht am Broker gesehen (Abo sketchyard/+/in/#): gehört keinem Wert mehr → löschen. */
+  /** Geräte dieser Instanz (alle Gerätedateien, auch ohne ha_values) – nur deren Topics räumt retainedSeen ab. */
+  setOwnDevices(names: string[]) {
+    this.own = new Set(names.map((n) => objectId(n)));
+  }
+
+  /**
+   * Gehaltene Nachricht am Broker gesehen (Abo sketchyard/+/in/#): gehört einem EIGENEN Gerät, aber keinem
+   * Wert mehr → löschen. Topics fremder Geräte (andere Instanz am selben Broker) bleiben unberührt (A24 M1).
+   */
   retainedSeen(topic: string, payload: string) {
-    if (payload !== '' && IN_TOPIC_RE.test(topic) && !this.wants.has(topic)) this.o.publish(topic, '');
+    if (payload === '' || !IN_TOPIC_RE.test(topic) || this.wants.has(topic)) return;
+    if (this.own.has(topic.split('/')[1])) this.o.publish(topic, '');
   }
 
   status() {

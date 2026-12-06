@@ -1,6 +1,6 @@
 # Baustein ha_values
 
-Zustände vorhandener Home-Assistant-Entitäten am Gerät – Außentemperatur, Strompreis, Anwesenheit, ein Helfer-Wert. In Home Assistant ist nichts einzurichten: die App liest die Zustände und schickt sie über MQTT ans Gerät.
+Zustände vorhandener Home-Assistant-Entitäten am Gerät – Außentemperatur, Strompreis, Sonnenstand, ein Helfer-Wert. In Home Assistant ist nichts einzurichten: die App liest die Zustände und schickt sie über MQTT ans Gerät.
 
 Geräte-Panel → Reiter **Bausteine** → *Werte aus Home Assistant*. Braucht die Bausteine *network* und *ha* und die Geräte-Bibliothek 0.17.0 oder neuer. Nicht auf AVR-Boards (Arduino Mega/Uno).
 

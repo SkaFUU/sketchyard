@@ -187,10 +187,16 @@ test('Wert entfernt oder Gerät weg: leere retained Nachricht; Altlasten am Brok
   assert.equal(sent.length, 1, 'ausstehender Wert kommt nach dem Löschen nicht mehr');
   assert.deepEqual(hub.entities(), ['sensor.a']);
   sent.length = 0;
+  hub.setOwnDevices(['d', 'Alt']);
   hub.retainedSeen('sketchyard/d/in/a', '1'); // gehört noch einem Wert → bleibt
-  hub.retainedSeen('sketchyard/alt/in/x', '5'); // Altlast → löschen
-  hub.retainedSeen('sketchyard/alt/dev/state', '{}'); // fremdes Topic → nie
-  assert.deepEqual(sent.map((s) => [s.topic, s.payload]), [['sketchyard/alt/in/x', '']]);
+  hub.retainedSeen('sketchyard/d/in/weg', '1'); // eigenes Gerät, Wert entfernt → löschen
+  hub.retainedSeen('sketchyard/alt/in/x', '5'); // eigenes Gerät ohne Wert → löschen
+  hub.retainedSeen('sketchyard/alt/dev/state', '{}'); // kein in-Topic → nie
+  hub.retainedSeen('sketchyard/fremd/in/x', '7'); // Gerät einer anderen Instanz → nie (A24 M1)
+  assert.deepEqual(sent.map((s) => [s.topic, s.payload]), [
+    ['sketchyard/d/in/weg', ''],
+    ['sketchyard/alt/in/x', ''],
+  ]);
 });
 
 test('Neuer Wert bei bestehender Verbindung: sofort, wenn die Entität bekannt ist', () => {
@@ -253,8 +259,10 @@ test('Gerätedatei: Regeln für ha_values und SY_HA_VALUES', async () => {
   assert.equal(hv.checkHaValues(def(Object.fromEntries(Object.entries(many).slice(0, 16)))), 16);
   assert.throws(() => hv.checkHaValues(def({ a: 'sensor.a' }, { ha: false })), /ha_values/);
   await assert.rejects(blocks.haValuesCheck(def({ a: 'sensor.a' }, { version: '0.16.0' })), /0\.17\.0/);
-  // wantsFrom: nur gültige Geräte mit network + ha
-  const w = hv.wantsFrom([def({ a: 'sensor.a', B: 'sensor.b' }), def({ c: 'sensor.c' }, { ha: false })]);
+  // LoRa-Gerät: nie (Werte kommen über MQTT im WLAN) – Abnahme A24 N2
+  assert.throws(() => hv.checkHaValues(def({ a: 'sensor.a' }, { lora: { key: 'x' } })), /nicht bei LoRa-Geräten/);
+  // wantsFrom: nur gültige Geräte mit network + ha, ohne LoRa
+  const w = hv.wantsFrom([def({ a: 'sensor.a', B: 'sensor.b' }), def({ c: 'sensor.c' }, { ha: false }), { ...def({ d: 'sensor.d' }, { lora: { key: 'x' } }), name: 'Funk' }]);
   assert.deepEqual(w.map((x) => x.topic), ['sketchyard/anzeige/in/a']);
 });
 

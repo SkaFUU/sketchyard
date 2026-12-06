@@ -702,6 +702,7 @@ const de: Record<string, string> = {
   "list of name: entity": "Liste aus Name: Entität",
   "at most {n} values per device": "höchstens {n} Werte je Gerät",
   "needs the blocks network and ha (the values come via MQTT)": "braucht die Bausteine network und ha (die Werte kommen über MQTT)",
+  "not on LoRa devices (the values come via MQTT over WiFi)": "nicht bei LoRa-Geräten (die Werte kommen über MQTT im WLAN)",
   "Home Assistant address like http://homeassistant.local:8123": "Home-Assistant-Adresse wie http://homeassistant.local:8123",
   "Home Assistant: token missing (secret name in the settings)": "Home Assistant: Token fehlt (Secret-Name in den Einstellungen)",
   "Home Assistant is not connected": "Home Assistant ist nicht verbunden",
