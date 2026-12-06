@@ -235,6 +235,10 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.13.0</h3>
+    <ul>
+      <li>Deep sleep for battery devices (block <em>sleep</em>, ESP32 and ESP8266): the device wakes on a timer (ESP32: also on a wake pin), reports, takes the retained commands from Home Assistant and sleeps again. Updates over the network wait until the device is awake (<em>Stay awake</em>). New example <em>Battery sensor</em> and documentation page <em>Block sleep</em>.</li>
+    </ul>
     <h3>0.12.0</h3>
     <ul>
       <li>More PLC helpers in <code>SketchyardPLC.h</code>: counters <code>plc::CTU</code>, <code>plc::CTD</code>, <code>plc::CTUD</code>, hysteresis <code>plc::HYST</code>, <code>plc::DEBOUNCE</code> and <code>plc::BLINK</code> – non-blocking, on every board including AVR. <code>SyKeep</code> keeps a counter value across restart, OTA update and power loss. New example <em>PLC helpers</em>.</li>

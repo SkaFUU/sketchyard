@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.12.0 – PLC helpers
+## 0.13.0 – deep sleep
 
-- **Deep sleep for battery devices (0.13.0, block *sleep*):** device → Blocks → *Deep sleep*. The
+- **Deep sleep for battery devices (block *sleep*):** device → Blocks → *Deep sleep*. The
   device wakes on a timer (ESP32: also on a wake pin), connects, reports, takes the retained commands
   from Home Assistant and sleeps again – `node.sleepWhenDone()` in the sketch, a hard limit
   *awake at most* as fallback. Last change wins between a retained HA command and a value changed on
@@ -14,6 +14,10 @@
   is aborted. On the device *Stay awake* ends after 15 min at the latest. Also a switch in HA
 - Dashboard shows the wake reason, the wake-ups since power-on and “stays awake”. New example
   *Battery sensor*, new documentation page *Block sleep*
+- README: the release badge links to all releases (prereleases included)
+
+## 0.12.0 – PLC helpers
+
 - **More PLC helpers** in `SketchyardPLC.h`: counters `plc::CTU`, `plc::CTD`, `plc::CTUD` (IEC style),
   `plc::HYST` (on/off thresholds), `plc::DEBOUNCE` and `plc::BLINK` (pulse/pause) – non-blocking,
   `millis()` overflow safe, on every board including AVR. `SyKeep` keeps a counter value across

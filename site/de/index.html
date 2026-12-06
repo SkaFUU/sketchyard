@@ -236,6 +236,10 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.13.0</h3>
+    <ul>
+      <li>Tiefschlaf für Batteriegeräte (Baustein <em>sleep</em>, ESP32 und ESP8266): Das Gerät wacht per Timer auf (ESP32: auch per Weck-Pin), meldet, übernimmt die gespeicherten Befehle aus Home Assistant und schläft wieder. Updates über das Netz warten, bis das Gerät wach ist (<em>Wach bleiben</em>). Neues Beispiel <em>Akku-Sensor</em> und Doku-Seite <em>Baustein sleep</em>.</li>
+    </ul>
     <h3>0.12.0</h3>
     <ul>
       <li>Mehr SPS-Helfer in <code>SketchyardPLC.h</code>: Zähler <code>plc::CTU</code>, <code>plc::CTD</code>, <code>plc::CTUD</code>, Hysterese <code>plc::HYST</code>, <code>plc::DEBOUNCE</code> und <code>plc::BLINK</code> – blockieren nicht, auf allen Boards inklusive AVR. <code>SyKeep</code> behält einen Zählerstand über Neustart, OTA-Update und Stromausfall. Neues Beispiel <em>SPS-Helfer</em>.</li>

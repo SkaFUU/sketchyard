@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SkaFUU/sketchyard/releases/latest"><img src="https://img.shields.io/github/v/release/SkaFUU/sketchyard?include_prereleases" alt="Release"></a>
+  <a href="https://github.com/SkaFUU/sketchyard/releases"><img src="https://img.shields.io/github/v/release/SkaFUU/sketchyard?include_prereleases" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/SkaFUU/sketchyard" alt="License: AGPL-3.0 (app), MIT (device library)"></a>
   <a href="https://skafuu.github.io/sketchyard/"><img src="https://img.shields.io/badge/docs-website-0f7c80" alt="Website"></a>
 </p>
