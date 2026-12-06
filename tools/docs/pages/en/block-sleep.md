@@ -70,7 +70,7 @@ Each wake-up is a fresh start: `setup()` runs again and normal variables are res
 
 The Home Assistant discovery is only sent on the first start (and after new firmware); it stays retained at the broker. After a Home Assistant restart HA reads it from there, even while the device sleeps.
 
-After power-on or flashing the device stays awake longer (up to 300 s) if it does not reach the network – time to set up WiFi via hotspot or Improv.
+After power-on or flashing the device stays awake longer (up to 300 s) if it does not reach the network – time to set up WiFi via hotspot or Improv. After that it sleeps anyway; the restart without network of the block *network* is off with deep sleep (otherwise the waiting time would start over and over and drain the battery).
 
 ## Updates over the network
 

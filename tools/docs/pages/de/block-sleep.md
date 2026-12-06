@@ -70,7 +70,7 @@ Jedes Aufwachen ist ein neuer Start: `setup()` läuft wieder, normale Variablen 
 
 Die Home-Assistant-Discovery sendet das Gerät nur beim ersten Start (und nach neuer Firmware); sie bleibt retained am Broker. Nach einem Neustart von Home Assistant liest HA sie von dort, auch während das Gerät schläft.
 
-Nach dem Einschalten oder Flashen bleibt das Gerät länger wach (bis 300 s), wenn es das Netzwerk nicht erreicht – Zeit, um das WLAN per Hotspot oder Improv einzurichten.
+Nach dem Einschalten oder Flashen bleibt das Gerät länger wach (bis 300 s), wenn es das Netzwerk nicht erreicht – Zeit, um das WLAN per Hotspot oder Improv einzurichten. Danach schläft es trotzdem; den Neustart ohne Netz des Bausteins *network* gibt es mit Tiefschlaf nicht (sonst begänne die Wartezeit immer neu und der Akku wäre bald leer).
 
 ## Updates übers Netzwerk
 
