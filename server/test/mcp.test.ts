@@ -72,7 +72,7 @@ app.post<{ Params: { id: string } }>('/api/devices/:id/build', async (req) => {
   const gate = new Promise<void>((r) => (releaseBuild = r));
   const job = jobs.start('build', `build ${req.params.id}`, { device: req.params.id }, async () => {
     await gate;
-    return { diags: [{ file: path.join(data, 'builds', 'x', 'sketch', 'kueche.ino'), line: 3, severity: 'error', message: 'fatal error: Foo.h: No such file or directory' }] };
+    return { diags: [{ file: path.join(data, 'builds', 'x', 'sketch', 'kueche.ino'), line: 3, severity: 'error', message: 'fatal error: Foo.h: No such file or directory' }], firmware: { id: 'fw2', version: '1.0.1', flashBytes: 1000, flashMax: 2000, ramBytes: 300, sha256: 'x' } };
   });
   return { job: job.id };
 });
@@ -215,6 +215,7 @@ test('Bauen: nur ein Build gleichzeitig, fehlende Bibliothek → Hinweis', async
   const j = JSON.parse(r.text);
   assert.equal(j.ok, true);
   assert.equal(j.diagnostics[0].file, 'sketch/kueche.ino');
+  assert.deepEqual(j.firmware, { id: 'fw2', version: '1.0.1', flashBytes: 1000, flashMax: 2000, ramBytes: 300 });
   assert.ok(j.hint);
   assert.equal(r.text.includes(data), false);
 });

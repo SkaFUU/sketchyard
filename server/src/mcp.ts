@@ -380,7 +380,7 @@ type Diag = { file?: string; line?: number; col?: number; severity: string; mess
 const relFile = (f?: string) => (f ? f.replace(/\\/g, '/').replace(/^.*?\/(sketch|src|libraries)\//, '$1/') : f);
 
 function buildResult(job: { id: string; state: string; error?: string; result?: unknown; log: string[] }) {
-  const res = (job.result ?? {}) as { diags?: Diag[]; firmware?: { id?: string; version?: string; size?: unknown } };
+  const res = (job.result ?? {}) as { diags?: Diag[]; firmware?: { id?: string; version?: string; flashBytes?: number; flashMax?: number; ramBytes?: number } };
   const diags = (res.diags ?? []).slice(0, 60).map((d) => ({ ...d, file: relFile(d.file) }));
   const missing = diags.some((d) => /No such file or directory|file not found/i.test(d.message) && /\.h(pp)?\b/.test(d.message));
   return {
@@ -390,7 +390,7 @@ function buildResult(job: { id: string; state: string; error?: string; result?: 
     error: job.error,
     diagnostics: diags,
     ...(missing ? { hint: tr('A library seems to be missing: please install it in the Sketchyard interface (Libraries) - the AI interface cannot install libraries.') } : {}),
-    firmware: res.firmware ? { id: res.firmware.id, version: res.firmware.version, size: res.firmware.size } : undefined,
+    firmware: res.firmware ? { id: res.firmware.id, version: res.firmware.version, flashBytes: res.firmware.flashBytes, flashMax: res.firmware.flashMax, ramBytes: res.firmware.ramBytes } : undefined,
     logTail: job.state === 'failed' && !diags.length ? job.log.slice(-15) : undefined,
   };
 }
