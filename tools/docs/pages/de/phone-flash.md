@@ -30,6 +30,8 @@ Welcher Wandler auf dem Board sitzt, steht meist auf dem kleinen Chip neben der 
 2. Geräte-Panel → Reiter **Firmware** → **Per USB flashen** (falls gefragt: *Über den Browser*) → **Flashen starten**.
 3. Chrome fragt nach dem Board – wählen. Die Erlaubnis merkt sich Chrome für dieses Board.
 4. ESP: Sketchyard schreibt die Firmware und prüft sie (MD5). Klappt die erste Verbindung nicht, weil sich das Board gerade neu anmeldet, versucht es Sketchyard selbst ein zweites Mal.
+   Dabei nimmt Sketchyard das Board nur von selbst, wenn es eindeutig dasselbe ist. Stecken mehrere gleiche Boards an, erscheint **Board wählen**.
+   Vor dem Schreiben vergleicht Sketchyard Chip und Kennung mit dem ersten Verbinden. Passt etwas nicht, bricht es ab, ohne zu schreiben.
 5. Danach geht wie am Rechner *WLAN einrichten* (Improv) über dasselbe Kabel.
 
 ## Pico am Handy {#pico}
@@ -37,7 +39,7 @@ Welcher Wandler auf dem Board sitzt, steht meist auf dem kleinen Chip neben der 
 Am Rechner wird der Pico als Laufwerk beschrieben. Am Handy geht das nicht – dort schreibt Sketchyard die Firmware direkt über die BOOTSEL-Schnittstelle des Pico (PICOBOOT):
 
 1. **Flashen starten** und den Pico wählen. Er startet im BOOTSEL-Modus neu (1200-Baud-Reset).
-2. Der Pico im BOOTSEL-Modus ist für Chrome ein anderes Gerät. **Nur beim ersten Mal** erscheint der Knopf **Board wählen** – tippen und **RP2 Boot** (Pico) oder **RP2350 Boot** (Pico 2) wählen.
+2. Der Pico im BOOTSEL-Modus ist für Chrome ein anderes Gerät. **Nur beim ersten Mal** (oder wenn mehr als ein Pico im BOOTSEL-Modus ansteckt) erscheint der Knopf **Board wählen** – tippen und **RP2 Boot** (Pico) oder **RP2350 Boot** (Pico 2) wählen.
 3. Sketchyard schreibt die Firmware, **liest sie zur Prüfung zurück** und startet den Pico neu.
 
 Neuer Pico oder ein Programm ohne arduino-pico drauf? *BOOTSEL* halten, USB einstecken, dann **Flashen starten** und gleich „RP2 Boot“ / „RP2350 Boot“ wählen.

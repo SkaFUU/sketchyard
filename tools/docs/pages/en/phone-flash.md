@@ -30,6 +30,8 @@ Which converter the board has is usually printed on the small chip next to the U
 2. Device panel → tab **Firmware** → **Flash via USB** (if asked: *Via the browser*) → **Start flashing**.
 3. Chrome asks for the board – pick it. Chrome remembers the permission for this board.
 4. ESP: Sketchyard writes the firmware and checks it (MD5). If the first connection fails because the board is just re-connecting, Sketchyard tries a second time by itself.
+   It only takes the board by itself if it is clearly the same one. If several boards of the same kind are plugged in, **Choose the board** appears.
+   Before writing, Sketchyard compares the chip and its ID with the first connection. If they differ, it stops without writing.
 5. Afterwards *Set up WiFi* (Improv) works over the same cable, as on the computer.
 
 ## Pico on the phone {#pico}
@@ -37,7 +39,7 @@ Which converter the board has is usually printed on the small chip next to the U
 On the computer the Pico is written as a drive. That is not possible on the phone – there Sketchyard writes the firmware directly through the Pico's BOOTSEL interface (PICOBOOT):
 
 1. **Start flashing** and pick the Pico. It restarts in BOOTSEL mode (1200 baud reset).
-2. In BOOTSEL mode the Pico is a different device for Chrome. **Only the first time** the button **Choose the board** appears – tap it and choose **RP2 Boot** (Pico) or **RP2350 Boot** (Pico 2).
+2. In BOOTSEL mode the Pico is a different device for Chrome. **Only the first time** (or when more than one Pico in BOOTSEL mode is plugged in) the button **Choose the board** appears – tap it and choose **RP2 Boot** (Pico) or **RP2350 Boot** (Pico 2).
 3. Sketchyard writes the firmware, **reads it back to check it** and restarts the Pico.
 
 New Pico, or a program without arduino-pico on it? Hold *BOOTSEL*, plug in USB, then **Start flashing** and choose “RP2 Boot” / “RP2350 Boot” right away.

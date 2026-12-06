@@ -29,6 +29,12 @@
       : [t('Choose the port'), t('Board starts as a drive'), t('Choose drive RP2350/RPI-RP2'), t('Board restarts')],
   );
   let waitBoot = $state(false); // Handy: BOOTSEL-Pico nicht von selbst gefunden → Anwender wählt ihn
+  // ESP nach dem Neustart nicht eindeutig wiedergefunden → Anwender wählt (A21 M1); doubt = mehrere Kandidaten
+  let waitChoose = $state<{ doubt: boolean } | null>(null);
+  let chosen: ((p: SerialPort | undefined) => void) | null = null;
+  // Wer war beim ersten Verbinden in diesem Dialog dran? Nur im Speicher, MAC nie angezeigt/geloggt
+  let espId: import('../lib/usb/esp').EspId | undefined;
+  let picoChip: import('../lib/usb/picoboot').PicoChip | undefined;
   let releaseAwake: (() => void) | null = null;
   let jobId: string | null = null;
   let lines: string[] = [];
@@ -173,6 +179,9 @@
       else if (gone) clearInterval(timer);
     }, 20_000);
     const leave = () => {
+      // N2: Bildschirmsperre freigeben – sonst holt keepAwake sie beim Zurückkehren wieder
+      releaseAwake?.();
+      releaseAwake = null;
       if (!active || !jobId) return;
       active = false;
       const body = JSON.stringify({ log: lines.splice(0), done: { ok: false, error: t('cancelled – page left') } });
@@ -184,8 +193,10 @@
       gone = true;
       // Reiter/Gerät gewechselt: Schreibt der Browser gerade, läuft das weiter (und meldet sich
       // selbst fertig). Wartet nur noch auf den Anwender (Pico-Laufwerk) → abbrechen.
-      if (!busy || waitDrive || waitBoot) {
+      if (!busy || waitDrive || waitBoot || waitChoose) {
         clearInterval(timer);
+        chosen?.(undefined); // wartender ESP-Neuversuch: ohne Board abbrechen
+        chosen = null;
         leave();
       }
     };
@@ -255,7 +266,19 @@
       log(t('Files loaded: {list}', { list: s.plan.files.map((f) => `${f.file} (${fmtBytes(f.size)})`).join(', ') }));
       if (s.plan.kind === 'esp32' || s.plan.kind === 'esp8266') {
         const { flashEsp } = await import('../lib/usb/esp');
-        usedPort = await flashEsp(port!, s.plan, files, cb);
+        usedPort = await flashEsp(port!, s.plan, files, cb, {
+          known: espId,
+          onIdentity: (id) => (espId = id),
+          choose: (doubt) =>
+            new Promise<SerialPort | undefined>((res) => {
+              status = '';
+              waitChoose = { doubt };
+              chosen = (p) => {
+                waitChoose = null;
+                res(p);
+              };
+            }),
+        });
         await finish(true);
       } else if (s.plan.kind === 'avr') {
         const { flashAvr } = await import('../lib/usb/avr');
@@ -293,12 +316,13 @@
    */
   async function picoPhone(port: SerialPort | null, boot: USBDevice | null) {
     const { touch1200 } = await import('../lib/usb/pico');
-    const { waitBootsel } = await import('../lib/usb/webusb');
+    const { waitBootsel, snapshot } = await import('../lib/usb/webusb');
     if (!boot && port) {
       picoStep = 2;
       cb.status(t('Board restarts in BOOTSEL mode (1200 baud reset) …'));
+      const before = await snapshot(null); // schon vorhandene BOOTSEL-Geräte zählen nicht
       await touch1200(port); // ein „transfer error“ dabei heißt: Board startet schon neu = Erfolg
-      boot = (await waitBootsel()) ?? null;
+      boot = (await waitBootsel(before)) ?? null; // nur genau ein neues BOOTSEL-Gerät, sonst wählt der Anwender
     }
     if (!boot) {
       status = '';
@@ -327,15 +351,38 @@
     }
   }
 
+  /** ESP-Neuversuch: Board nicht eindeutig wiedergefunden → Anwender wählt es (Klick nötig). */
+  async function chooseBoard() {
+    try {
+      const { pickAgain } = await import('../lib/usb/webusb');
+      const p = await pickAgain(sup.mode);
+      err = '';
+      const c = chosen;
+      chosen = null;
+      c?.(p);
+    } catch (e) {
+      if ((e as Error).name === 'NotFoundError') return; // abgebrochen – Knopf bleibt
+      err = (e as Error).message;
+    }
+  }
+  function cancelChoose() {
+    const c = chosen;
+    chosen = null;
+    c?.(undefined);
+  }
+
   async function picoWrite(boot: USBDevice) {
     try {
-      const { flashPicoboot } = await import('../lib/usb/picoboot');
-      const { waitPicoBack, wrapUsb } = await import('../lib/usb/webusb');
+      const { flashPicoboot, bootselChip } = await import('../lib/usb/picoboot');
+      const { waitPicoBack, wrapUsb, snapshot } = await import('../lib/usb/webusb');
       picoStep = 3;
-      await flashPicoboot(boot, uf2!, cb);
+      const before = await snapshot(null); // andere laufende Picos zählen danach nicht als „zurück“
+      const expect = picoChip;
+      picoChip ??= bootselChip(boot); // erstes Verbinden in diesem Dialog
+      await flashPicoboot(boot, uf2!, cb, { expect });
       picoStep = 4;
       cb.status(t('Board starts with the new firmware …'));
-      const back = await waitPicoBack();
+      const back = await waitPicoBack(before);
       log(back ? t('Board is back (serial port)') : t('Board does not show up as a serial port – normal if the firmware runs without USB serial'));
       if (back) usedPort = await wrapUsb(back).catch(() => null);
       picoStep = 5;
@@ -431,10 +478,22 @@
       </div>
     {/if}
     {#if waitBoot}
-      <div class="notice info small">{@html t('The board is now in BOOTSEL mode, but the browser needs your permission once: tap the button and choose <strong>RP2 Boot</strong> or <strong>RP2350 Boot</strong>.')}</div>
+      <div class="notice info small">{@html t('The board is now in BOOTSEL mode. Sketchyard takes it by itself only if it is clearly the only one (the first time the browser also needs your permission): tap the button and choose <strong>RP2 Boot</strong> or <strong>RP2350 Boot</strong> of this board.')}</div>
       <div class="row">
         <button class="small" onclick={pickBoot}>{t('Choose the board')}</button>
         <button class="flat small" onclick={() => ((picoStep = 0), finish(false, t('cancelled')))}>{t('Cancel')}</button>
+      </div>
+    {/if}
+    {#if waitChoose}
+      <div class="notice info small">
+        {@html waitChoose.doubt
+          ? t('The board restarted, but more than one plugged-in board could be the right one. Sketchyard does not guess: tap the button and choose <strong>the board for “{device}”</strong>.', { device })
+          : t('The board restarted and did not come back by itself. Tap the button and choose <strong>the board for “{device}”</strong>.', { device })}
+      </div>
+      {#if err}<div class="notice err small">{err}</div>{/if}
+      <div class="row">
+        <button class="small" onclick={chooseBoard}>{t('Choose the board')}</button>
+        <button class="flat small" onclick={cancelChoose}>{t('Cancel')}</button>
       </div>
     {/if}
     {#if result === 'ok'}<div class="notice {err ? '' : 'info'} small">{err || t('Flash successful.')}</div>{/if}

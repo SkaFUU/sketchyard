@@ -132,7 +132,7 @@ function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   return Promise.race([
     p,
-    new Promise<T>((_, rej) => (timer = setTimeout(() => rej(new Error(t('The board does not answer ({what}).', { what }))), ms))),
+    new Promise<T>((_, rej) => (timer = setTimeout(() => rej(Object.assign(new Error(t('The board does not answer ({what}).', { what })), { timeout: true })), ms))),
   ]).finally(() => clearTimeout(timer));
 }
 
@@ -184,8 +184,21 @@ export class Picoboot {
     throw new Error(t('The board refused the command {cmd} (status {code}).', { cmd: name, code }));
   }
 
-  /** Ein Befehl mit optionaler Datenphase und Quittung. */
+  /**
+   * Ein Befehl mit optionaler Datenphase und Quittung. N3: Antwortet das Board nicht rechtzeitig, bleibt
+   * der USB-Transfer sonst offen – dann Schnittstelle zurücksetzen (bricht ihn in der Boot-ROM ab);
+   * flashPicoboot gibt danach die Schnittstelle frei und schließt das Gerät (bricht ihn im Browser ab).
+   */
   async cmd(name: string, id: number, args?: Uint8Array, data?: { out?: Uint8Array; inLen?: number }, ms = this.timeoutMs): Promise<DataView | undefined> {
+    try {
+      return await this.cmdRaw(name, id, args, data, ms);
+    } catch (e) {
+      if ((e as { timeout?: boolean }).timeout) await this.reset().catch(() => undefined);
+      throw e;
+    }
+  }
+
+  private async cmdRaw(name: string, id: number, args: Uint8Array | undefined, data: { out?: Uint8Array; inLen?: number } | undefined, ms: number): Promise<DataView | undefined> {
     const len = data?.out?.length ?? data?.inLen ?? 0;
     const d = this.dev;
     let r = await within(d.transferOut(this.epOut, picoCommand(this.token++, id, len, args) as BufferSource), ms, name);
@@ -215,7 +228,11 @@ export class Picoboot {
   enterCmdXip = () => this.cmd('ENTER_CMD_XIP', PC.ENTER_CMD_XIP);
   erase = (addr: number, size: number) => this.cmd('FLASH_ERASE', PC.FLASH_ERASE, u32(addr, size), undefined, 30_000);
   write = (addr: number, data: Uint8Array) => this.cmd('WRITE', PC.WRITE, u32(addr, data.length), { out: data });
-  read = async (addr: number, size: number) => new Uint8Array((await this.cmd('READ', PC.READ, u32(addr, size), { inLen: size }))!.buffer.slice(0));
+  read = async (addr: number, size: number) => {
+    const v = (await this.cmd('READ', PC.READ, u32(addr, size), { inLen: size }))!;
+    // N1: der DataView kann in einem größeren Puffer liegen – genau seinen Ausschnitt kopieren
+    return new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
+  };
 
   /** Neustart in die Firmware. RP2040: REBOOT (pc 0 = normal, sp Ende SRAM); RP2350: REBOOT2 (normal). */
   async reboot(chip: PicoChip) {
@@ -236,9 +253,12 @@ function firstDiff(want: Uint8Array, got: Uint8Array, base: number): number | un
  * UF2 per PICOBOOT schreiben, prüfen, neu starten. Das Board muss im BOOTSEL-Modus sein.
  * Wirft bei falschem Chip/kaputter Datei, bevor etwas gelöscht wird.
  */
-export async function flashPicoboot(dev: PicoDevice, uf2: Uint8Array, cb: FlashCallbacks, opts: { timeoutMs?: number } = {}): Promise<void> {
+export async function flashPicoboot(dev: PicoDevice, uf2: Uint8Array, cb: FlashCallbacks, opts: { timeoutMs?: number; expect?: PicoChip } = {}): Promise<void> {
   const chip = bootselChip(dev);
   if (!chip) throw new Error(t('This Pico is not in BOOTSEL mode (no PICOBOOT interface).'));
+  // A21 M1: Familie wie beim ersten Verbinden in diesem Dialog – sonst ist es ein anderes Board
+  if (opts.expect && opts.expect !== chip)
+    throw new Error(t('This is not the board from the first connection ({chip} instead of {expect}). Nothing was written. For another board on purpose: close this window and open it again.', { chip: chip.toUpperCase(), expect: opts.expect.toUpperCase() }));
   const plan = uf2Sectors(uf2, chip);
   cb.log(t('UF2 for {family}: {n} sectors of 4 KB', { family: plan.family, n: plan.sectors.length }));
   const pb = new Picoboot(dev, opts.timeoutMs);

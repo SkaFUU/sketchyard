@@ -65,64 +65,106 @@ export function pickUsb(): Promise<USBDevice> {
 type Usb = Pick<USB, 'getDevices' | 'addEventListener' | 'removeEventListener'>;
 
 /**
- * Wartet, bis ein schon erlaubtes Board erscheint, auf das `match` passt (USB-connect-Event oder
- * getDevices). Nach einem Neustart meldet sich das Board neu an (Re-Enumerate) – das alte Objekt ist
- * dann tot. Ohne frühere Erlaubnis (z. B. Pico im BOOTSEL: anderes USB-Gerät) kommt nichts → undefined,
- * dann muss der Anwender das Board mit einem Klick neu wählen.
+ * Ergebnis einer Auswahl: `hit` = genau ein Gerät passt eindeutig. `doubt` = es gibt Kandidaten, aber
+ * nicht eindeutig (mehrere, oder nur eines, das schon vor dem Neustart da war) → der Anwender wählt.
  */
-export async function waitUsb(match: (d: USBDevice) => boolean, ms = 8000, usb: Usb = navigator.usb): Promise<USBDevice | undefined> {
-  const found = async () => (await usb.getDevices().catch(() => [] as USBDevice[])).find(match);
-  const now = await found();
-  if (now) return now;
+export type Pick1<T> = { hit?: T; doubt: boolean };
+
+/**
+ * A21 M1: Wartet, bis `pick` auf der Liste der schon erlaubten Geräte genau ein Gerät eindeutig findet
+ * (USB-connect-Event oder Nachsehen alle 300 ms – manche Android-Versionen schicken kein Event).
+ * Nach dem Zeitlimit: kein Treffer, `doubt` sagt, ob Kandidaten da waren. Nie „das erste passende“.
+ */
+export async function waitPick<T>(list: () => Promise<T[]>, pick: (now: T[]) => Pick1<T>, ms: number, usb?: Usb): Promise<Pick1<T>> {
+  const look = async () => pick(await list().catch(() => [] as T[]));
+  let last = await look();
+  if (last.hit) return last;
   return new Promise((res) => {
     let done = false;
-    const end = (d: USBDevice | undefined) => {
+    let busy = false;
+    const end = (r: Pick1<T>) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       clearInterval(poll);
-      usb.removeEventListener('connect', onConnect as EventListener);
-      res(d);
+      usb?.removeEventListener('connect', check);
+      res(r);
     };
-    const onConnect = (e: USBConnectionEvent) => {
-      if (match(e.device)) end(e.device);
+    const check = () => {
+      if (busy || done) return;
+      busy = true;
+      void look().then((r) => {
+        busy = false;
+        last = r;
+        if (r.hit) end(r);
+      });
     };
-    usb.addEventListener('connect', onConnect as EventListener);
-    // manche Android-Versionen schicken kein connect-Event → zusätzlich nachsehen
-    const poll = setInterval(() => void found().then((d) => d && end(d)), 500);
-    const timer = setTimeout(() => end(undefined), ms);
+    usb?.addEventListener('connect', check);
+    const poll = setInterval(check, 300);
+    const timer = setTimeout(() => end({ doubt: last.doubt }), ms);
   });
 }
 
-/** Dasselbe Board wieder (gleiche VID/PID, gleiche Seriennummer, falls es eine hat). */
-export function sameBoard(old: Pick<USBDevice, 'vendorId' | 'productId' | 'serialNumber'>) {
-  return (d: Pick<USBDevice, 'vendorId' | 'productId' | 'serialNumber'>) =>
-    d.vendorId === old.vendorId && d.productId === old.productId && (!old.serialNumber || d.serialNumber === old.serialNumber);
-}
+type Ident = Pick<USBDevice, 'vendorId' | 'productId' | 'serialNumber'>;
 
 /**
- * Nach einem fehlgeschlagenen Verbinden denselben Port neu holen.
- * WebUSB: Board meldet sich neu an → neues USBDevice, neu einpacken. Web Serial (PC): alter Port, wenn
- * er noch da ist, sonst der einzige neue mit gleicher VID/PID. undefined = nicht gefunden.
+ * Dasselbe Board nach einem Neustart eindeutig wiederfinden (Regeln der Planung zu A21 M1):
+ * 1. das alte Objekt ist noch da → genau das (`d === old`);
+ * 2. mit Seriennummer: genau ein Gerät mit gleicher VID, PID und Seriennummer;
+ * 3. ohne Seriennummer (CH340): genau EIN Gerät mit dieser VID/PID insgesamt, und es ist neu
+ *    aufgetaucht (nicht schon vor dem Neustart da – sonst wäre es ein anderes Board).
+ * Alles andere ist Zweifel → kein Treffer.
  */
-export async function reacquire(port: SerialPort, ms = 6000): Promise<SerialPort | undefined> {
+export function pickSame<T>(now: T[], old: T, before: T[], id: (d: T) => { vid?: number; pid?: number; serial?: string }): Pick1<T> {
+  if (now.includes(old)) return { hit: old, doubt: false };
+  const o = id(old);
+  const same = now.filter((d) => id(d).vid === o.vid && id(d).pid === o.pid);
+  const fresh = same.filter((d) => !before.includes(d));
+  if (o.serial) {
+    const m = fresh.filter((d) => id(d).serial === o.serial);
+    return m.length === 1 ? { hit: m[0], doubt: false } : { doubt: same.length > 0 };
+  }
+  return same.length === 1 && fresh.length === 1 ? { hit: fresh[0], doubt: false } : { doubt: same.length > 0 };
+}
+
+/** Genau ein Gerät, auf das `match` passt, und es ist neu (nicht in `before`). Sonst Zweifel/nichts. */
+export function pickOnlyNew<T>(now: T[], before: T[], match: (d: T) => boolean): Pick1<T> {
+  const all = now.filter(match);
+  const fresh = all.filter((d) => !before.includes(d));
+  return all.length === 1 && fresh.length === 1 ? { hit: fresh[0], doubt: false } : { doubt: all.length > 0 };
+}
+
+const usbId = (d: Ident) => ({ vid: d.vendorId, pid: d.productId, serial: d.serialNumber || undefined });
+const serialId = (p: SerialPort) => {
+  const i = p.getInfo();
+  return { vid: i.usbVendorId, pid: i.usbProductId };
+};
+
+/** Geräte-/Port-Liste vor einem Neustart merken (für „neu aufgetaucht“). */
+export async function snapshot(port: SerialPort | null, usb: Usb | undefined = globalThis.navigator?.usb): Promise<unknown[]> {
+  if (port && usbDeviceOf(port)) return (await usb?.getDevices().catch(() => [])) ?? [];
+  if (port && globalThis.navigator && 'serial' in navigator) return navigator.serial.getPorts().catch(() => []);
+  return (await usb?.getDevices().catch(() => [])) ?? [];
+}
+
+export type Reacquired = { port: SerialPort; doubt?: false } | { port?: undefined; doubt: boolean };
+
+/**
+ * Nach einem fehlgeschlagenen Verbinden dasselbe Board neu holen – nur, wenn es eindeutig ist.
+ * WebUSB: Board meldet sich neu an → neues USBDevice, neu einpacken. Web Serial (PC): alter Port, wenn
+ * er noch da ist, sonst der einzige neu aufgetauchte mit gleicher VID/PID (und kein zweiter davon).
+ * Kein Treffer → der Anwender wählt das Board mit „Board wählen“ (`doubt`: es gab Kandidaten).
+ */
+export async function reacquire(port: SerialPort, before: unknown[], ms = 6000, usb: Usb | undefined = globalThis.navigator?.usb): Promise<Reacquired> {
   const dev = usbDeviceOf(port);
   if (dev) {
     await new Promise((r) => setTimeout(r, 300)); // Abmelden abwarten
-    const d = await waitUsb(sameBoard(dev), ms);
-    return d ? wrapUsb(d) : undefined;
+    const r = await waitPick(async () => (await usb?.getDevices()) ?? [], (now) => pickSame(now, dev, before as USBDevice[], usbId), ms, usb);
+    return r.hit ? { port: await wrapUsb(r.hit) } : { doubt: r.doubt };
   }
-  if (!('serial' in navigator)) return undefined;
-  const info = port.getInfo();
-  const t0 = Date.now();
-  while (Date.now() - t0 < ms) {
-    const ports = await navigator.serial.getPorts().catch(() => [] as SerialPort[]);
-    if (ports.includes(port)) return port;
-    const same = ports.filter((p) => p.getInfo().usbVendorId === info.usbVendorId && p.getInfo().usbProductId === info.usbProductId);
-    if (same.length === 1) return same[0];
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  return undefined;
+  if (!globalThis.navigator || !('serial' in navigator)) return { doubt: false };
+  const r = await waitPick(() => navigator.serial.getPorts(), (now) => pickSame(now, port, before as SerialPort[], serialId), ms);
+  return r.hit ? { port: r.hit } : { doubt: r.doubt };
 }
 
 /**
@@ -136,11 +178,28 @@ export async function choosePort(mode: 'serial' | 'webusb' | undefined): Promise
   return { port: await wrapUsb(dev), boot: null };
 }
 
-/** Pico im BOOTSEL (schon erlaubt) abwarten – nach dem 1200-Baud-Reset */
-export const waitBootsel = (ms = 8000) => waitUsb((d) => usbKind(d).kind === 'bootsel', ms);
+/**
+ * Pico im BOOTSEL (schon erlaubt) abwarten – nach dem 1200-Baud-Reset. Nur wenn genau EIN BOOTSEL-Gerät
+ * da ist und es neu aufgetaucht ist; sonst undefined → der Anwender wählt (A21 M1/N4).
+ */
+export async function waitBootsel(before: unknown[], ms = 8000, usb: Usb = navigator.usb): Promise<USBDevice | undefined> {
+  return (await waitPick(() => usb.getDevices(), (now) => pickOnlyNew(now, before as USBDevice[], (d) => usbKind(d).kind === 'bootsel'), ms, usb)).hit;
+}
 
-/** Pico mit laufender Firmware (serieller USB-Port, schon erlaubt) abwarten – nach dem Schreiben */
-export const waitPicoBack = (ms = 20000) => waitUsb((d) => d.vendorId === 0x2e8a && usbKind(d).kind === 'cdc', ms);
+/**
+ * Pico mit laufender Firmware (serieller USB-Port, schon erlaubt) abwarten – nach dem Schreiben.
+ * Nur eindeutig (genau ein Pico-Port, neu aufgetaucht): Über diesen Port gehen danach WLAN-Daten.
+ */
+export async function waitPicoBack(before: unknown[], ms = 20000, usb: Usb = navigator.usb): Promise<USBDevice | undefined> {
+  return (await waitPick(() => usb.getDevices(), (now) => pickOnlyNew(now, before as USBDevice[], (d) => d.vendorId === 0x2e8a && usbKind(d).kind === 'cdc'), ms, usb)).hit;
+}
+
+/** Ein Port oder ein BOOTSEL-Gerät, vom Anwender gewählt (für „Board wählen“ nach Zweifel). */
+export async function pickAgain(mode: 'serial' | 'webusb' | undefined): Promise<SerialPort> {
+  const { port } = await choosePort(mode);
+  if (!port) throw new Error(t('That is a Pico in BOOTSEL mode, not the ESP board. Nothing was written.'));
+  return port;
+}
 
 /** Bildschirm während des Flashens anlassen. Gibt eine Funktion zum Freigeben zurück. */
 export async function keepAwake(): Promise<() => void> {

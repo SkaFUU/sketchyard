@@ -56,6 +56,11 @@
   re-connecting, Sketchyard tries once more (also on the computer). Not from the phone: CP210x, FTDI,
   CH343 and AVR boards (Uno, Mega, Nano). New documentation page *Flashing from the phone*; new
   bundled component web-serial-polyfill (Google, Apache-2.0)
+- **Flashing via USB never guesses the board:** after a restart Sketchyard continues by itself only
+  if exactly one plugged-in board clearly is the same one; otherwise it asks with *Choose the board*
+  (also on the computer and for a Pico in BOOTSEL mode). Before writing it compares the chip (ESP:
+  also its MAC) with the first connection in the same window and stops if they differ. The MAC no
+  longer appears in the flash log
 
 ## 0.13.0 – deep sleep
 

@@ -6,7 +6,7 @@ import { ESPLoader, Transport } from 'esptool-js';
 import type { Plan, FlashCallbacks } from './types';
 import { t } from '../i18n';
 import { md5Hex } from './md5';
-import { reacquire } from './webusb';
+import { reacquire, snapshot, type Reacquired } from './webusb';
 
 // RTC-Watchdog je Chip (wie esptool.py „Hard resetting with RTC WDT“): Am eingebauten
 // USB-Serial-JTAG (C3, S3, C6, H2) bleibt der Chip nach einem RTS-Reset sonst im Download-Modus.
@@ -50,23 +50,58 @@ const noChip = (e: Error, plan: Plan) =>
     t('No ESP chip found ({error}). Right port chosen – is “{device}” a {mcu}? If so: hold the BOOT button, press RESET briefly, try again. Nothing was written.', { error: e.message, device: plan.device, mcu: plan.mcu.toUpperCase() }),
   );
 
-export async function flashEsp(port: SerialPort, plan: Plan, files: Record<string, Uint8Array>, cb: FlashCallbacks): Promise<SerialPort> {
+/** Wer ist das Board? Chip-Typ und MAC – die MAC wird nur verglichen, nie angezeigt oder geloggt. */
+export type EspId = { chip: string; mac?: string };
+
+/** Gleiches Board wie beim ersten Verbinden? Fehlt jetzt die MAC (Secure Download Mode), ist das Zweifel. */
+export function sameEsp(known: EspId, now: EspId): boolean {
+  if (norm(known.chip) !== norm(now.chip)) return false;
+  if (known.mac && known.mac.toLowerCase() !== now.mac?.toLowerCase()) return false;
+  return true;
+}
+
+// MAC-Adressen nie ins Log (esptool-js schreibt bei main() „MAC: …“)
+const MAC_RE = /\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b/gi;
+export const redactMac = (s: string) => (/^\s*MAC\s*:/i.test(s) ? '' : s.replace(MAC_RE, '…'));
+
+export interface EspOpts {
+  /** Chip und MAC vom ersten Verbinden in diesem Dialog – passt das Board nicht dazu: abbrechen */
+  known?: EspId;
+  /** meldet Chip und MAC nach dem ersten erfolgreichen Verbinden (nur im Speicher halten) */
+  onIdentity?: (id: EspId) => void;
+  /** Board nach dem Neustart nicht eindeutig: Anwender wählt (Knopf „Board wählen“, braucht einen Klick) */
+  choose?: (doubt: boolean) => Promise<SerialPort | undefined>;
+  /** nur Tests: eigener Loader statt esptool-js */
+  make?: (p: SerialPort, terminal: { clean(): void; writeLine(s: string): void; write(s: string): void }) => { transport: Transport; loader: ESPLoader };
+  reacquire?: typeof reacquire;
+  snapshot?: typeof snapshot;
+}
+
+export async function flashEsp(port: SerialPort, plan: Plan, files: Record<string, Uint8Array>, cb: FlashCallbacks, opts: EspOpts = {}): Promise<SerialPort> {
   let line = '';
+  const out = (s: string) => {
+    const r = redactMac(s);
+    if (r) cb.log(r);
+  };
   const terminal = {
     clean() {},
     writeLine: (s: string) => {
-      cb.log(line + s);
+      out(line + s);
       line = '';
     },
     write: (s: string) => {
       line += s;
     },
   };
-  const make = (p: SerialPort) => {
-    const transport = new Transport(p, false);
-    return { transport, loader: new ESPLoader({ transport, baudrate: 460800, romBaudrate: 115200, terminal }) };
-  };
-  let { transport, loader } = make(port);
+  const make =
+    opts.make ??
+    ((p: SerialPort) => {
+      const transport = new Transport(p, false);
+      return { transport, loader: new ESPLoader({ transport, baudrate: 460800, romBaudrate: 115200, terminal }) };
+    });
+  // Geräte vor dem Reset merken: nach dem Neustart zählt nur ein NEU aufgetauchtes Board (A21 M1)
+  const before = await (opts.snapshot ?? snapshot)(port).catch(() => [] as unknown[]);
+  let { transport, loader } = make(port, terminal);
   try {
     cb.status(t('Connecting to the chip …'));
     let desc: string;
@@ -77,10 +112,16 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
       // neu an – der erste Versuch läuft dann ins Leere, der zweite trifft den Chip (Test A18).
       cb.log(t('First connection attempt failed ({error}) – trying once more …', { error: (e1 as Error).message }));
       await transport.disconnect().catch(() => undefined);
-      const again = await reacquire(port).catch(() => undefined);
+      const r: Reacquired = await (opts.reacquire ?? reacquire)(port, before).catch((): Reacquired => ({ doubt: false }));
+      let again = r.port;
+      if (!again && opts.choose) {
+        // Nicht eindeutig (oder nicht mehr da): nie raten – der Anwender wählt das Board
+        cb.log(r.doubt ? t('Several boards could be the right one – please choose the board.') : t('The board did not come back by itself – please choose the board.'));
+        again = await opts.choose(!!r.doubt);
+      }
       if (!again) throw noChip(e1 as Error, plan);
       port = again;
-      ({ transport, loader } = make(port));
+      ({ transport, loader } = make(port, terminal));
       try {
         desc = await loader.main();
       } catch (e2) {
@@ -88,12 +129,20 @@ export async function flashEsp(port: SerialPort, plan: Plan, files: Record<strin
       }
     }
     const name = loader.chip.CHIP_NAME;
-    cb.log(t('Connected: {desc}', { desc }));
+    cb.log(t('Connected: {desc}', { desc: redactMac(desc) }));
     // Falsches Board? (z. B. ESP32 angesteckt, Gerät ist ein ESP32-C3) → normal neu starten, nichts schreiben
     if (plan.mcu && norm(name) !== norm(plan.mcu)) {
       await restart(loader, name, port).catch(() => undefined);
       throw new Error(t('Wrong board: connected is {chip}, “{device}” is a {mcu}. Nothing was written, the board starts as before.', { chip: name, device: plan.device, mcu: plan.mcu.toUpperCase() }));
     }
+    // Dasselbe Board wie beim ersten Verbinden? (Chip + MAC; MAC nur vergleichen)
+    const mac = loader.secureDownloadMode ? undefined : await loader.chip.readMac(loader).catch(() => undefined);
+    const id: EspId = { chip: name, mac };
+    if (opts.known && !sameEsp(opts.known, id)) {
+      await restart(loader, name, port).catch(() => undefined);
+      throw new Error(t('This is not the board from the first connection (chip or MAC differ). Nothing was written, the board starts as before. Choose the right board – or, for another board on purpose, close this window and open it again.'));
+    }
+    if (!opts.known) opts.onIdentity?.(id);
 
     const fileArray: { data: Uint8Array; address: number }[] = [];
     for (const f of plan.files) {

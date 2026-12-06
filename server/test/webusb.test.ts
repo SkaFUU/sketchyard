@@ -5,7 +5,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { picoCommand, u32, uf2Sectors, flashPicoboot, bootselChip, PC, PICOBOOT_MAGIC, FLASH_START, SECTOR } from '../../web/src/lib/usb/picoboot.js';
-import { usbKind, waitUsb, sameBoard, reacquire } from '../../web/src/lib/usb/webusb.js';
+import { usbKind, waitPick, pickSame, reacquire, waitBootsel, waitPicoBack } from '../../web/src/lib/usb/webusb.js';
+import { flashEsp, sameEsp, redactMac, type EspId, type EspOpts } from '../../web/src/lib/usb/esp.js';
+import type { Plan } from '../../web/src/lib/usb/types.js';
 import { decideUsb } from '../../web/src/lib/usb/support.js';
 import { touch1200 } from '../../web/src/lib/usb/pico.js';
 import { setLangSource } from '../../web/src/lib/i18n.js';
@@ -124,7 +126,7 @@ test('Weg-Wahl: CH340, USB-JTAG, Pico, BOOTSEL; CP210x/FTDI/CH343 nicht unterst�
 });
 
 // ---------- nachgebautes Board im BOOTSEL ----------
-type Opt = { pid?: number; corruptAt?: number; stall?: number; dropXip?: boolean };
+type Opt = { pid?: number; corruptAt?: number; stall?: number; dropXip?: boolean; offsetIn?: boolean; hang?: number };
 function fakePico(o: Opt = {}) {
   const flash = new Uint8Array(0x20000).fill(0xaa); // alte Firmware
   const cmds: { id: number; args: number[] }[] = [];
@@ -132,7 +134,8 @@ function fakePico(o: Opt = {}) {
   let pendingIn: Uint8Array | null = null;
   let ackOut = false;
   let ackIn = false;
-  const state = { opened: false, claimed: -1, released: false, closed: false, resets: 0 };
+  let hung = false;
+  const state ={ opened: false, claimed: -1, released: false, closed: false, resets: 0 };
   const ok = (data?: Uint8Array) => ({ status: 'ok' as const, data: data ? new DataView(data.buffer, data.byteOffset, data.length) : new DataView(new ArrayBuffer(0)), bytesWritten: 0 });
   const dev = {
     vendorId: 0x2e8a,
@@ -180,6 +183,7 @@ function fakePico(o: Opt = {}) {
       const args = [0, 1, 2, 3].map((k) => v.getUint32(16 + 4 * k, true));
       cmds.push({ id, args });
       if (id === o.stall || (o.dropXip && (id === PC.EXIT_XIP || id === PC.ENTER_CMD_XIP))) return { status: 'stall' as const, bytesWritten: 0 };
+      if (id === o.hang) hung = true;
       const len = v.getUint32(12, true);
       if (id === PC.FLASH_ERASE) flash.fill(0xff, args[0] - FLASH_START, args[0] - FLASH_START + args[1]);
       if (id === PC.WRITE) pendingOut = { addr: args[0], len };
@@ -191,11 +195,18 @@ function fakePico(o: Opt = {}) {
     transferIn: async (ep: number) => {
       assert.equal(ep, 4);
       if (pendingIn) {
-        const d = pendingIn;
+        let d = pendingIn;
         pendingIn = null;
         ackOut = true;
+        if (o.offsetIn) {
+          // wie manche Browser: Daten als Ausschnitt eines größeren Puffers (byteOffset ≠ 0)
+          const big = new Uint8Array(d.length + 64).fill(0x5a);
+          big.set(d, 32);
+          d = big.subarray(32, 32 + d.length);
+        }
         return ok(d);
       }
+      if (hung) return new Promise(() => undefined); // Board antwortet nie
       assert.ok(ackIn, 'Quittung IN erwartet');
       ackIn = false;
       return ok();
@@ -291,40 +302,247 @@ function fakeUsb() {
   };
 }
 
-test('Wiederfinden: connect-Event mit gleichem Board, fremdes Board ignoriert, Zeitlimit', async () => {
-  const old = { vendorId: 0x303a, productId: 0x1001, serialNumber: 'A' } as USBDevice;
-  const f = fakeUsb();
-  const p = waitUsb(sameBoard(old), 2000, f.usb);
-  await new Promise((r) => setTimeout(r, 20));
-  f.connect({ vendorId: 0x303a, productId: 0x1001, serialNumber: 'B' } as USBDevice); // anderes Board
-  const neu = { vendorId: 0x303a, productId: 0x1001, serialNumber: 'A' } as USBDevice;
-  f.connect(neu);
-  assert.equal(await p, neu);
-  assert.equal(f.handlers.size, 0, 'Listener wieder entfernt');
-  const g = fakeUsb();
-  assert.equal(await waitUsb(sameBoard(old), 150, g.usb), undefined);
-  g.set([neu]);
-  assert.equal(await waitUsb(sameBoard(old), 150, g.usb), neu, 'schon da → sofort');
+// A21 M1: nur eindeutig weiter – sonst wählt der Anwender („Board wählen“)
+const usbDev = (vendorId: number, productId: number, serialNumber?: string, conf: unknown = null) =>
+  ({ vendorId, productId, serialNumber, configuration: conf, configurations: conf ? [conf] : [] }) as unknown as USBDevice;
+const uid = (d: USBDevice) => ({ vid: d.vendorId, pid: d.productId, serial: d.serialNumber || undefined });
+
+test('M1 eindeutig: altes Objekt noch da → genau das (d === dev), auch wenn ein gleiches daneben steckt', () => {
+  const dev = usbDev(0x1a86, 0x7523);
+  const twin = usbDev(0x1a86, 0x7523);
+  const r = pickSame([twin, dev], dev, [dev, twin], uid);
+  assert.equal(r.hit, dev);
 });
 
-test('Neu verbinden am PC (Web Serial): alter Port, sonst der einzige neue mit gleicher VID/PID', async () => {
-  const mk = (pid: number) => ({ getInfo: () => ({ usbVendorId: 0x303a, usbProductId: pid }) }) as unknown as SerialPort;
-  const old = mk(0x1001);
-  let ports: SerialPort[] = [old];
-  const nav = { serial: { getPorts: async () => ports } };
+test('M1 eindeutig: mit Seriennummer → genau ein neues Gerät mit gleicher VID/PID/Seriennummer', () => {
+  const dev = usbDev(0x303a, 0x1001, 'S-A');
+  const other = usbDev(0x303a, 0x1001, 'S-B'); // anderes C3 daneben
+  const neu = usbDev(0x303a, 0x1001, 'S-A');
+  assert.equal(pickSame([other, neu], dev, [dev, other], uid).hit, neu);
+  const r = pickSame([other], dev, [dev, other], uid);
+  assert.equal(r.hit, undefined, 'nur das andere Board da → kein Treffer');
+  assert.equal(r.doubt, true);
+  const two = pickSame([usbDev(0x303a, 0x1001, 'S-A'), usbDev(0x303a, 0x1001, 'S-A')], dev, [dev], uid);
+  assert.equal(two.hit, undefined, 'zwei mit gleicher Seriennummer → Zweifel');
+  assert.equal(two.doubt, true);
+});
+
+test('M1 eindeutig: CH340 ohne Seriennummer → nur wenn genau EIN Gerät dieser VID/PID da ist und es neu ist', () => {
+  const dev = usbDev(0x1a86, 0x7523);
+  const neu = usbDev(0x1a86, 0x7523);
+  assert.equal(pickSame([neu], dev, [dev], uid).hit, neu, 'einziges, neu aufgetaucht');
+  const other = usbDev(0x1a86, 0x7523); // zweites CH340-Board, steckte schon vorher
+  const both = pickSame([other, neu], dev, [dev, other], uid);
+  assert.equal(both.hit, undefined, 'zwei Kandidaten → nicht raten');
+  assert.equal(both.doubt, true);
+  // Übergang: eigenes Board noch weg, nur das andere (alte) da – darf NIE genommen werden
+  const gap = pickSame([other], dev, [dev, other], uid);
+  assert.equal(gap.hit, undefined);
+  assert.equal(gap.doubt, true);
+  // fremde VID/PID zählt nicht, nichts da → kein Zweifel (einfach weg)
+  const none = pickSame([usbDev(0x303a, 0x1001, 'X')], dev, [dev], uid);
+  assert.deepEqual(none, { doubt: false });
+});
+
+test('M1 Warten: connect-Event mit dem eigenen Board → Treffer; Listener entfernt; Zeitlimit → doubt', async () => {
+  const dev = usbDev(0x1a86, 0x7523);
+  const other = usbDev(0x1a86, 0x7523);
+  const f = fakeUsb();
+  f.set([other]);
+  const p = waitPick(() => f.usb.getDevices(), (now) => pickSame(now, dev, [dev, other], uid), 1500, f.usb);
+  await new Promise((r) => setTimeout(r, 50));
+  const neu = usbDev(0x1a86, 0x7523);
+  f.connect(neu); // jetzt zwei CH340 → trotzdem kein Treffer (das alte steckte schon)
+  const r = await p;
+  assert.equal(r.hit, undefined, 'mit zweitem gleichem Board nie automatisch');
+  assert.equal(r.doubt, true);
+  assert.equal(f.handlers.size, 0, 'Listener wieder entfernt');
+  const g = fakeUsb();
+  const q = waitPick(() => g.usb.getDevices(), (now) => pickSame(now, dev, [dev], uid), 1500, g.usb);
+  await new Promise((r) => setTimeout(r, 50));
+  g.connect(neu);
+  assert.equal((await q).hit, neu);
+  assert.deepEqual(await waitPick(() => fakeUsb().usb.getDevices(), (now) => pickSame(now, dev, [dev], uid), 150), { doubt: false });
+});
+
+function withNavigator<T>(nav: unknown, fn: () => Promise<T>): Promise<T> {
   const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true });
-  try {
-    assert.equal(await reacquire(old, 500), old);
-    const neu = mk(0x1001);
-    ports = [neu, mk(0x0002)];
-    assert.equal(await reacquire(old, 500), neu);
-    ports = [mk(0x1001), mk(0x1001)];
-    assert.equal(await reacquire(old, 400), undefined, 'zwei gleiche → nicht raten');
-  } finally {
+  return fn().finally(() => {
     if (saved) Object.defineProperty(globalThis, 'navigator', saved);
     else delete (globalThis as { navigator?: unknown }).navigator;
-  }
+  });
+}
+
+test('M1 PC (Web Serial): alter Port; sonst nur ein NEU aufgetauchter mit gleicher VID/PID, kein zweiter', async () => {
+  const mk = (pid: number) => ({ getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: pid }) }) as unknown as SerialPort;
+  const old = mk(0x7523);
+  const other = mk(0x7523); // zweites Board gleicher Bauart, schon vor dem Reset da
+  let ports: SerialPort[] = [old, other];
+  await withNavigator({ serial: { getPorts: async () => ports } }, async () => {
+    const before = [...ports];
+    assert.equal((await reacquire(old, before, 300)).port, old, 'alter Port noch da');
+    ports = [other];
+    const gap = await reacquire(old, before, 300);
+    assert.equal(gap.port, undefined, 'nur das andere alte Board → nie nehmen');
+    assert.equal((gap as { doubt: boolean }).doubt, true);
+    const neu = mk(0x7523);
+    ports = [other, neu];
+    assert.equal((await reacquire(old, before, 300)).port, undefined, 'zwei Kandidaten → Anwender wählt');
+    ports = [neu, mk(0x0002)];
+    assert.equal((await reacquire(old, [old], 300)).port, neu, 'einziger neuer gleicher VID/PID');
+    ports = [];
+    assert.deepEqual(await reacquire(old, [old], 300), { doubt: false });
+  });
+});
+
+test('M1 BOOTSEL: nur genau EIN neues BOOTSEL-Gerät wird übernommen (N4)', async () => {
+  const boot = () => usbDev(0x2e8a, 0x000f, 'E1', bootIfaces);
+  const f = fakeUsb();
+  const neu = boot();
+  f.set([neu]);
+  assert.equal(await waitBootsel([], 200, f.usb), neu);
+  const old = boot(); // schon vor dem Reset im BOOTSEL (anderer Pico)
+  f.set([old]);
+  assert.equal(await waitBootsel([old], 200, f.usb), undefined, 'nur der alte → nicht nehmen');
+  f.set([old, neu]);
+  assert.equal(await waitBootsel([old], 200, f.usb), undefined, 'zwei BOOTSEL-Geräte → Anwender wählt');
+  f.set([usbDev(0x2e8a, 0x000f, 'A', bootIfaces), usbDev(0x2e8a, 0x0003, 'B', bootIfaces)]);
+  assert.equal(await waitBootsel([], 200, f.usb), undefined, 'zwei neue → Anwender wählt');
+});
+
+test('M1 Pico zurück: nur ein neuer Pico-Port (über ihn gehen danach WLAN-Daten)', async () => {
+  const cdc = () => usbDev(0x2e8a, 0x000b, undefined, cdcIfaces);
+  const f = fakeUsb();
+  const neu = cdc();
+  f.set([neu]);
+  assert.equal(await waitPicoBack([], 200, f.usb), neu);
+  const running = cdc(); // anderer laufender Pico
+  f.set([running, neu]);
+  assert.equal(await waitPicoBack([running], 200, f.usb), undefined);
+  f.set([running]);
+  assert.equal(await waitPicoBack([running], 200, f.usb), undefined);
+});
+
+// ---------- ESP: Identität (Chip + MAC), Neuversuch, MAC nie im Log ----------
+const MAC_A = '00:00:5e:00:53:01';
+const MAC_B = '00:00:5e:00:53:02';
+const espPlan: Plan = { device: 'heizung', firmware: { id: 'x' }, kind: 'esp32', mcu: 'esp32c3', files: [{ file: 'app.bin', role: 'app', offset: 0x10000, size: 4 }], erase: [], warnings: [], protected: false };
+const espPort = () => ({ getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0x7523 }) }) as unknown as SerialPort;
+function fakeEsp(o: { mac?: string; chip?: string; failFirst?: number; sdm?: boolean } = {}) {
+  const st = { writes: 0, restarts: 0, ports: [] as SerialPort[], mains: 0 };
+  let fails = o.failFirst ?? 0;
+  const make = (p: SerialPort, term: { writeLine(s: string): void }) => {
+    st.ports.push(p);
+    const transport = { disconnect: async () => undefined, setDTR: async () => undefined, setRTS: async () => void st.restarts++ };
+    const loader = {
+      transport,
+      IS_STUB: true,
+      secureDownloadMode: !!o.sdm,
+      chip: { CHIP_NAME: o.chip ?? 'ESP32-C3', readMac: async () => o.mac ?? MAC_A },
+      main: async () => {
+        st.mains++;
+        if (fails-- > 0) throw new Error('Failed to connect');
+        term.writeLine('Chip is ESP32-C3 (QFN32) (revision v0.4)');
+        term.writeLine(`MAC: ${o.mac ?? MAC_A}`);
+        return `ESP32-C3 (QFN32) ${o.mac ?? MAC_A}`;
+      },
+      writeReg: async () => undefined,
+      writeFlash: async () => void st.writes++,
+    };
+    return { transport, loader } as unknown as ReturnType<NonNullable<EspOpts['make']>>;
+  };
+  return { st, make };
+}
+const files = { 'app.bin': Uint8Array.of(1, 2, 3, 4) };
+
+test('ESP Identität: erstes Verbinden merkt Chip+MAC, MAC erscheint nie im Log', async () => {
+  const f = fakeEsp();
+  const c = cb();
+  let id: EspId | undefined;
+  await flashEsp(espPort(), espPlan, files, c, { make: f.make, snapshot: async () => [], onIdentity: (x) => (id = x) });
+  assert.deepEqual(id, { chip: 'ESP32-C3', mac: MAC_A });
+  assert.equal(f.st.writes, 1);
+  assert.ok(!c.logs.some((l) => /00:00:5e|MAC\s*:/i.test(l)), 'keine MAC im Log: ' + c.logs.join(' | '));
+  assert.equal(redactMac('MAC: 00:00:5e:00:53:ff'), '');
+  assert.equal(redactMac('Board 00:00:5e:00:53:ff da'), 'Board … da');
+});
+
+test('ESP Identität: andere MAC oder anderer Chip als beim ersten Verbinden → Abbruch, nichts geschrieben', async () => {
+  const f = fakeEsp({ mac: MAC_B });
+  await assert.rejects(flashEsp(espPort(), espPlan, files, cb(), { make: f.make, snapshot: async () => [], known: { chip: 'ESP32-C3', mac: MAC_A } }), /nicht das Board vom ersten Verbinden/);
+  assert.equal(f.st.writes, 0);
+  assert.ok(f.st.restarts >= 1, 'Board startet wie vorher');
+  assert.equal(sameEsp({ chip: 'ESP32-C3', mac: MAC_A }, { chip: 'ESP32-C3', mac: MAC_A.toUpperCase() }), true);
+  assert.equal(sameEsp({ chip: 'ESP32-C3', mac: MAC_A }, { chip: 'ESP32-S3', mac: MAC_A }), false);
+  assert.equal(sameEsp({ chip: 'ESP32-C3', mac: MAC_A }, { chip: 'ESP32-C3' }), false, 'MAC nicht lesbar → Zweifel');
+  const sdm = fakeEsp({ sdm: true });
+  await assert.rejects(flashEsp(espPort(), espPlan, files, cb(), { make: sdm.make, snapshot: async () => [], known: { chip: 'ESP32-C3', mac: MAC_A } }), /nicht das Board/);
+  assert.equal(sdm.st.writes, 0);
+});
+
+test('ESP Neuversuch: eindeutig wiedergefunden → weiter ohne Klick', async () => {
+  const f = fakeEsp({ failFirst: 1 });
+  const again = espPort();
+  let asked = false;
+  const port = await flashEsp(espPort(), espPlan, files, cb(), {
+    make: f.make,
+    snapshot: async () => ['vorher'],
+    reacquire: async (_p, before) => (assert.deepEqual(before, ['vorher']), { port: again }),
+    choose: async () => ((asked = true), undefined),
+  });
+  assert.equal(port, again);
+  assert.equal(asked, false);
+  assert.equal(f.st.writes, 1);
+});
+
+test('ESP Neuversuch: mehrere Kandidaten → „Board wählen“ (doubt), gewähltes Board wird genommen', async () => {
+  const f = fakeEsp({ failFirst: 1 });
+  const picked = espPort();
+  const c = cb();
+  let doubt: boolean | undefined;
+  const port = await flashEsp(espPort(), espPlan, files, c, {
+    make: f.make,
+    snapshot: async () => [],
+    reacquire: async () => ({ doubt: true }),
+    choose: async (d) => ((doubt = d), picked),
+  });
+  assert.equal(doubt, true);
+  assert.equal(port, picked);
+  assert.equal(f.st.ports.at(-1), picked);
+  assert.ok(c.logs.some((l) => /Mehrere Boards kommen in Frage/.test(l)));
+});
+
+test('ESP Neuversuch: Anwender bricht „Board wählen“ ab → Fehler, nichts geschrieben', async () => {
+  const f = fakeEsp({ failFirst: 1 });
+  await assert.rejects(
+    flashEsp(espPort(), espPlan, files, cb(), { make: f.make, snapshot: async () => [], reacquire: async () => ({ doubt: false }), choose: async () => undefined }),
+    /Kein ESP-Chip gefunden/,
+  );
+  assert.equal(f.st.writes, 0);
+  assert.equal(f.st.mains, 1, 'kein zweiter Versuch ohne Board');
+});
+
+// ---------- Pico: Familie wie beim ersten Verbinden, N1, N3 ----------
+test('Pico Identität: anderer Chip als beim ersten Verbinden → Abbruch vor dem Öffnen', async () => {
+  const b = fakePico({ pid: 0x0003 });
+  await assert.rejects(flashPicoboot(b.dev, twoSectors(FAM.rp2040), cb(), { expect: 'rp2350' }), /nicht das Board vom ersten Verbinden.*RP2040 statt RP2350/);
+  assert.equal(b.state.opened, false);
+  assert.equal(b.cmds.length, 0);
+});
+
+test('N1: Rücklesen aus einem DataView mit byteOffset (Teil eines größeren Puffers)', async () => {
+  const b = fakePico({ offsetIn: true });
+  await flashPicoboot(b.dev, twoSectors(), cb());
+  assert.equal(b.cmds.at(-1)!.id, PC.REBOOT2, 'Prüfung bestanden trotz Versatz im Puffer');
+});
+
+test('N3: Board antwortet nicht → Zeitlimit, Schnittstelle zurückgesetzt, freigegeben, kein Neustart', async () => {
+  const b = fakePico({ hang: PC.WRITE });
+  await assert.rejects(flashPicoboot(b.dev, twoSectors(), cb(), { timeoutMs: 100 }), /antwortet nicht.*WRITE/);
+  assert.ok(b.state.resets >= 2, 'IF_RESET nach dem Zeitlimit');
+  assert.ok(b.state.released && b.state.closed);
+  assert.ok(!b.cmds.some((x) => x.id === PC.REBOOT2));
 });
 
 // ---------- PC oder Handy ----------
