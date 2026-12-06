@@ -1,0 +1,26 @@
+{
+  "id": "sht3x",
+  "text": "SHT3x",
+  "title": { "en": "SHT3x", "de": "SHT3x" },
+  "group": "sensor",
+  "class": "SySHT3x",
+  "include": "SketchyardSHT3x.h",
+  "libs": [
+    { "lib": "Adafruit SHT31 Library@2.2.2", "header": "Adafruit_SHT31.h" },
+    { "lib": "Adafruit BusIO@1.17.4", "header": "Adafruit_I2CDevice.h" }
+  ],
+  "check": "sensor",
+  "features": ["precision", "offset"],
+  "pins": [
+    { "key": "pin", "role": "SDA", "need": "i2c", "share": "i2c" },
+    { "key": "pin2", "role": "SCL", "need": "i2c", "share": "i2c" }
+  ],
+  "i2c": { "addresses": ["0x44", "0x45"] },
+  "ctor": ["{@wire}", "{pin}", "{pin2}", "{@addr}", "{interval_ms=10000}"],
+  "ha": {
+    "entities": [
+      { "v": "t", "suffix": "_t", "name": "Temperature", "attach": "attachT", "icon": true },
+      { "v": "h", "suffix": "_h", "name": "Humidity", "attach": "attachH" }
+    ]
+  }
+}

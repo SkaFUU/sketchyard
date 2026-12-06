@@ -21,56 +21,39 @@ import avr2560 from './pins/avr2560.json' with { type: 'json' };
 import { UserError } from './util.js';
 import { deviceLang, tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
+import { MODULES, moduleOf, hasFeature, parseAddr, TOKEN_RE, type ModuleDef, type EntitySpec } from './modules.js';
 
 // ---------- Datenmodell ----------
 
-export const IO_TYPES = ['input', 'button', 'output', 'relay', 'pwm', 'analog', 'pulse', 'ds18b20', 'dht22', 'bme280', 'bmp280', 'sht3x', 'power', 'battery', 'gnss', 'st7735', 'ssd1306'] as const;
-export type IoType = (typeof IO_TYPES)[number];
-export const SENSOR_TYPES: IoType[] = ['ds18b20', 'dht22', 'bme280', 'bmp280', 'sht3x'];
-export const I2C_TYPES: IoType[] = ['bme280', 'bmp280', 'sht3x', 'ssd1306'];
-export const DISPLAY_TYPES: IoType[] = ['st7735', 'ssd1306'];
-/** Nur ESP32-Familien (eigener UART/SPI mit frei wählbaren Pins) */
-const ESP32_ONLY: IoType[] = ['gnss', 'st7735'];
+// Arten und ihr Wissen kommen aus den Modul-Manifesten (src/modules/*.json, docs/modul-manifest.md).
+export type IoType = string;
+const ids = (f: (m: ModuleDef) => unknown) => MODULES.filter(f).map((m) => m.id);
+export const IO_TYPES: readonly IoType[] = MODULES.map((m) => m.id);
+export const SENSOR_TYPES: IoType[] = ids((m) => m.check === 'sensor');
+export const I2C_TYPES: IoType[] = ids((m) => m.i2c);
+export const DISPLAY_TYPES: IoType[] = ids((m) => m.refs?.includes('button'));
 const isSensor = (t: IoType) => SENSOR_TYPES.includes(t);
 const isI2c = (t: IoType) => I2C_TYPES.includes(t);
 /** Zeilen mit mehreren HA-Entitäten (Sensoren, Akku, GPS) */
-const isMulti = (t: IoType) => isSensor(t) || t === 'battery' || t === 'gnss';
+const isMulti = (t: IoType) => !!moduleOf(t)?.ha?.entities;
+const mod = (t: IoType) => moduleOf(t)!;
 
 /** Messwerte je Sensor: t = Temperatur, h = Feuchte, p = Luftdruck */
-export const SENSOR_VALUES: Partial<Record<IoType, ('t' | 'h' | 'p')[]>> = { ds18b20: ['t'], dht22: ['t', 'h'], bme280: ['t', 'h', 'p'], bmp280: ['t', 'p'], sht3x: ['t', 'h'] };
+export const SENSOR_VALUES: Record<IoType, string[]> = Object.fromEntries(MODULES.filter((m) => m.check === 'sensor').map((m) => [m.id, (m.ha?.entities ?? []).flatMap((e) => (e.v ? [e.v] : []))]));
 /** I2C-Adressen (erste = Standard) */
-export const I2C_ADDR: Partial<Record<IoType, number[]>> = { bme280: [0x76, 0x77], bmp280: [0x76, 0x77], sht3x: [0x44, 0x45], ssd1306: [0x3c, 0x3d] };
+export const I2C_ADDR: Record<IoType, number[]> = Object.fromEntries(MODULES.filter((m) => m.i2c).map((m) => [m.id, m.i2c!.addresses.map(parseAddr)]));
 /** ST7735-Panels (Bibliothek: INITR_…) – Versatz, Farbreihenfolge, Invertierung je Bauform */
-export const ST7735_PANELS = ['mini160x80_plugin', 'mini160x80', 'greentab', 'redtab', 'blacktab', 'greentab128'] as const;
-const PANEL_ENUM: Record<string, string> = { mini160x80_plugin: 'Mini160x80Plugin', mini160x80: 'Mini160x80', greentab: 'GreenTab', redtab: 'RedTab', blacktab: 'BlackTab', greentab128: 'GreenTab128' };
+export const ST7735_PANELS: readonly string[] = [...new Set(MODULES.flatMap((m) => Object.keys(m.maps?.panel ?? {})))];
 /** Zusatz-Pins je Art (pins.*) */
-export const EXTRA_PINS: Partial<Record<IoType, ('dc' | 'rst' | 'sclk' | 'mosi' | 'bl')[]>> = { st7735: ['dc', 'rst', 'sclk', 'mosi', 'bl'], ssd1306: ['rst'], gnss: ['rst'] };
+export const EXTRA_PINS: Record<IoType, string[]> = Object.fromEntries(
+  MODULES.map((m) => [m.id, m.pins.filter((p) => p.key.startsWith('pins.')).map((p) => p.key.slice(5))] as const).filter(([, k]) => k.length),
+);
 
 /**
- * Registry-Bibliotheken je Sensor, feste Versionen (geprüft: Lizenz MIT/BSD/Apache-2.0, siehe
+ * Registry-Bibliotheken je Modul, feste Versionen (geprüft: Lizenz MIT/BSD/Apache-2.0, siehe
  * THIRD_PARTY.md). Profile installieren keine Abhängigkeiten – deshalb alle aufgeführt.
  */
-export const SENSOR_LIBS: Partial<Record<IoType, string[]>> = {
-  ds18b20: ['OneWire@2.3.8', 'DallasTemperature@4.0.6'],
-  dht22: ['DHT sensor library@1.4.7', 'Adafruit Unified Sensor@1.1.15'],
-  bme280: ['Adafruit BME280 Library@2.3.0', 'Adafruit Unified Sensor@1.1.15', 'Adafruit BusIO@1.17.4'],
-  bmp280: ['Adafruit BMP280 Library@3.0.0', 'Adafruit Unified Sensor@1.1.15', 'Adafruit BusIO@1.17.4'],
-  sht3x: ['Adafruit SHT31 Library@2.2.2', 'Adafruit BusIO@1.17.4'],
-  st7735: ['Adafruit ST7735 and ST7789 Library@1.12.0', 'Adafruit GFX Library@2.0.0', 'Adafruit BusIO@1.17.4'],
-  ssd1306: ['Adafruit SSD1306@2.5.18', 'Adafruit GFX Library@2.0.0', 'Adafruit BusIO@1.17.4'],
-};
-const SENSOR_HEADER: Partial<Record<IoType, string>> = {
-  ds18b20: 'SketchyardDS18B20.h',
-  dht22: 'SketchyardDHT.h',
-  bme280: 'SketchyardBME280.h',
-  bmp280: 'SketchyardBMP280.h',
-  sht3x: 'SketchyardSHT3x.h',
-  power: 'SketchyardPower.h',
-  battery: 'SketchyardPower.h',
-  gnss: 'SketchyardGnss.h',
-  st7735: 'SketchyardST7735.h',
-  ssd1306: 'SketchyardSSD1306.h',
-};
+export const SENSOR_LIBS: Record<IoType, string[]> = Object.fromEntries(MODULES.filter((m) => m.libs?.length).map((m) => [m.id, m.libs!.map((l) => l.lib)]));
 
 /** Bibliotheken (name@version), die die Sensoren der Tabelle brauchen – ohne Doppelte. */
 export function ioLibs(items: IoItem[]): string[] {
@@ -136,9 +119,9 @@ export interface IoItem {
   /** GPS/Display: Name der Versorgungs-Zeile (power), die eingeschaltet wird */
   power?: string;
   /** Zusatz-Pins: Display DC/Reset/Takt/Daten/Licht, GPS-Reset */
-  pins?: { dc?: number; rst?: number; sclk?: number; mosi?: number; bl?: number };
+  pins?: Record<string, number>;
   /** Display */
-  panel?: (typeof ST7735_PANELS)[number];
+  panel?: string;
   rotation?: number;
   text_size?: number;
   width?: number;
@@ -150,11 +133,13 @@ export interface IoItem {
   ha_as?: 'number' | 'light';
   device_class?: string;
   icon?: string;
+  /** Eigene Felder neuer Module (params im Manifest) */
+  [param: string]: unknown;
 }
 
-export const OUTPUT_TYPES: IoType[] = ['output', 'relay', 'pwm'];
-export const INPUT_TYPES: IoType[] = ['input', 'button', 'pulse'];
-const isOut = (t: IoType) => t === 'output' || t === 'relay';
+export const OUTPUT_TYPES: IoType[] = ids((m) => m.check === 'basic' && m.pins[0].need === 'out');
+export const INPUT_TYPES: IoType[] = ids((m) => m.check === 'basic' && m.pins[0].need === 'in');
+const isOut = (t: IoType) => hasFeature(t, 'switch');
 
 /** Namen, die es im Arduino-Umfeld schon als Makro/Konstante gibt (Kollision beim Kompilieren). */
 const RESERVED = new Set(
@@ -232,7 +217,7 @@ export function validateIo(list: unknown, defines: string[] = []) {
     for (const k of ['rotation', 'text_size', 'width', 'height', 'baud', 'settle_ms'] as const)
       if (it[k] !== undefined && !Number.isInteger(it[k])) throw new UserError(`${where}: ${tr('“{key}” is a whole number', { key: k })}`);
     oneOf('panel', [...ST7735_PANELS]);
-    if ((it.type === 'battery' || it.type === 'gnss') && it.pin2 !== undefined && (!Number.isInteger(it.pin2) || it.pin2 < 0 || it.pin2 > 99)) throw new UserError(`${where}: ${tr('“pin2” must be the GPIO number')}`);
+    if (!isI2c(it.type) && mod(it.type).pins.some((p) => p.key === 'pin2') && it.pin2 !== undefined &&(!Number.isInteger(it.pin2) || it.pin2 < 0 || it.pin2 > 99)) throw new UserError(`${where}: ${tr('“pin2” must be the GPIO number')}`);
     if (it.pins !== undefined) {
       if (!it.pins || typeof it.pins !== 'object' || Array.isArray(it.pins)) throw new UserError(`${where}: ${tr('“pins” = additional pins, e.g. {dc: 40, rst: 39}')}`);
       const allowed = EXTRA_PINS[it.type] ?? [];
@@ -245,6 +230,19 @@ export function validateIo(list: unknown, defines: string[] = []) {
     for (const k of ['label', 'unit', 'device_class', 'icon'] as const) {
       const v = it[k];
       if (v !== undefined && (typeof v !== 'string' || v.length > 64 || /["\\\n]/.test(v))) throw new UserError(`${where}: ${tr('“{key}” text without " and \\, max. 64 characters', { key: k })}`);
+    }
+    // eigene Felder neuer Module (params im Manifest)
+    for (const [k, p] of Object.entries(mod(it.type).params ?? {})) {
+      const v = it[k];
+      if (v === undefined) continue;
+      if (p.type === 'bool' && typeof v !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: k })}`);
+      if (p.type === 'enum' && !p.values!.includes(String(v))) throw new UserError(`${where}: ${tr('“{key}” is one of {list}', { key: k, list: p.values!.join(', ') })}`);
+      if (p.type === 'text' && (typeof v !== 'string' || v.length > 64 || /["\\\n]/.test(v))) throw new UserError(`${where}: ${tr('“{key}” text without " and \\, max. 64 characters', { key: k })}`);
+      if (p.type === 'int' || p.type === 'number') {
+        const min = p.min ?? -1e9, max = p.max ?? 1e9;
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new UserError(`${where}: ${tr('“{key}” {min}–{max}', { key: k, min, max })}`);
+        if (p.type === 'int' && !Number.isInteger(v)) throw new UserError(`${where}: ${tr('“{key}” is a whole number', { key: k })}`);
+      }
     }
   }
   const items = list as IoItem[];
@@ -266,7 +264,7 @@ export function validateIo(list: unknown, defines: string[] = []) {
       const p = items.find((x) => x.name === n);
       if (!p || p.type !== type) throw new UserError(`io ${it.name}: ${tr('“{key}” must name a row of type {type} – “{name}” is none', { key: k, type, name: n })}`);
     };
-    ref('power', 'power', ['gnss', ...DISPLAY_TYPES]);
+    ref('power', 'power', ids((m) => m.refs?.includes('power')));
     ref('button', 'button', DISPLAY_TYPES);
   }
   // Verriegelung: Partner muss ein Ausgang sein und darf nicht schon mit einem dritten verriegelt sein
@@ -489,29 +487,11 @@ export interface IoContext {
   profileRows?: { pin: number; type: IoType }[];
 }
 
-const TYPE_TEXT: Record<IoType, string> = {
-  input: 'Eingang',
-  button: 'Taster',
-  output: 'Ausgang',
-  relay: 'Relais',
-  pwm: 'PWM',
-  analog: 'Analog',
-  pulse: 'Impuls',
-  ds18b20: 'DS18B20',
-  dht22: 'DHT22',
-  bme280: 'BME280',
-  bmp280: 'BMP280',
-  sht3x: 'SHT3x',
-  power: 'Versorgung',
-  battery: 'Akku',
-  gnss: 'GPS',
-  st7735: 'TFT ST7735',
-  ssd1306: 'OLED SSD1306',
-};
-export const ioTypeText = (t: IoType) => TYPE_TEXT[t];
+/** Deutscher Kurztext der Art (Kommentar in sketchyard_io.h, wie bisher) */
+export const ioTypeText = (t: IoType) => moduleOf(t)?.text ?? t;
 
-const NEW_KINDS: IoType[] = ['power', 'battery', 'gnss', 'st7735', 'ssd1306'];
-const PIN_ROLE: Record<string, string> = { dc: 'DC', rst: 'Reset', sclk: 'SCLK', mosi: 'MOSI', bl: 'Backlight' };
+/** Wert eines Pins der Zeile: pin, pin2 oder pins.<name> */
+const pinValue = (it: IoItem, key: string): number | undefined => (key === 'pin' ? it.pin : key === 'pin2' ? it.pin2 : it.pins?.[key.slice(5)]);
 
 /**
  * Alle Pins einer Zeile mit Aufgabe (role, für Meldungen), Fähigkeit (need) und Bus-Kennung (share:
@@ -519,23 +499,11 @@ const PIN_ROLE: Record<string, string> = { dc: 'DC', rst: 'Reset', sclk: 'SCLK',
  */
 export function rowPins(it: IoItem): { gpio: number; role: string; need: 'in' | 'out' | 'adc' | 'i2c'; share: string }[] {
   const out: ReturnType<typeof rowPins> = [];
-  const add = (gpio: number | undefined, role: string, need: 'in' | 'out' | 'adc' | 'i2c', share = 'row') => {
-    if (gpio !== undefined && gpio !== null) out.push({ gpio, role, need, share });
-  };
-  if (isI2c(it.type)) {
-    const k = `i2c:${it.pin}/${it.pin2}`;
-    add(it.pin, 'SDA', 'i2c', k);
-    add(it.pin2, 'SCL', 'i2c', k);
-  } else if (it.type === 'ds18b20') add(it.pin, '', 'i2c', 'ow');
-  else if (it.type === 'battery') {
-    add(it.pin, '', 'adc');
-    add(it.pin2, 'Divider', 'out');
-  } else if (it.type === 'gnss') {
-    add(it.pin, 'RX', 'in');
-    add(it.pin2, 'TX', 'out');
-  } else if (it.type === 'st7735') add(it.pin, 'CS', 'out');
-  else add(it.pin, '', it.type === 'analog' ? 'adc' : OUTPUT_TYPES.includes(it.type) || it.type === 'power' ? 'out' : 'in');
-  for (const k of EXTRA_PINS[it.type] ?? []) add(it.pins?.[k], PIN_ROLE[k], 'out');
+  for (const p of moduleOf(it.type)?.pins ?? []) {
+    const gpio = pinValue(it, p.key);
+    if (gpio === undefined || gpio === null) continue;
+    out.push({ gpio, role: p.role ?? '', need: p.need, share: p.share === 'i2c' ? `i2c:${it.pin}/${it.pin2}` : (p.share ?? 'row') });
+  }
   return out;
 }
 
@@ -601,19 +569,21 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     return p;
   };
   items.forEach((it, i) => {
-    const t = it.type;
-    if (isSensor(t)) {
-      checkSensorPins(i, it);
-      if (it.ha && !ctx.ha) add(i, 'warn', 'noha', tr('HA checkbox: switch on the block “ha” for it (otherwise no entity)'));
-      return;
-    }
-    if (NEW_KINDS.includes(t)) {
-      checkKindPins(i, it);
-      if (it.ha && !ctx.ha && (t === 'battery' || t === 'gnss')) add(i, 'warn', 'noha', tr('HA checkbox: switch on the block “ha” for it (otherwise no entity)'));
-      return;
-    }
+    const m = mod(it.type);
+    // Arten, die (noch) nur auf ESP32 gehen: keine Pin-Prüfung, nur diese Meldung
+    if (m.esp32Only && !b.family.startsWith('esp32')) add(i, 'error', 'esp32only', tr('{type} works only on ESP32 boards so far', { type: m.text }));
+    else if (m.check === 'sensor') checkSensorPins(i, it, m);
+    else if (m.check === 'kind') checkKindPins(i, it, m);
+    else if (!checkBasicPin(i, it, m)) return;
+    if (it.ha && !ctx.ha && m.ha) add(i, 'warn', 'noha', tr('HA checkbox: switch on the block “ha” for it (otherwise no entity)'));
+    if (m.pins[0].cap === 'pwm') pwmFreqs.add(it.freq ?? 1000);
+  });
+
+  /** Ein Pin (Eingang, Ausgang, PWM, Analog, Impuls): Fähigkeit nach need/cap. false = Pin unbrauchbar. */
+  function checkBasicPin(i: number, it: IoItem, m: ModuleDef): boolean {
     const p = pinOk(i, it.pin);
-    if (!p) return;
+    if (!p) return false;
+    const spec = m.pins[0];
     const need = (cap: string, code: string, text: string) => {
       if (!p.caps.includes(cap)) {
         add(i, 'error', code, `${p.label}: ${text}${p.note ? ` (${p.note})` : ''}`);
@@ -621,31 +591,32 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
       }
       return true;
     };
-    if (t === 'analog') {
-      if (!p.adc) add(i, 'error', 'noadc', `${p.label} ${tr('is not an analog pin –')} ${b.pins.filter((x) => x.adc && !x.error).map((x) => x.label).join(', ')}`);
-      else if (p.adc2) add(i, ctx.wifi ? 'error' : 'warn', 'adc2', `${p.label}: ${b.adc2Warn ?? tr('ADC2 – not usable with WiFi')}`);
-    } else if (OUTPUT_TYPES.includes(t)) {
-      need(t === 'pwm' ? 'pwm' : 'out', 'noout', t === 'pwm' ? tr('cannot do PWM') : tr('cannot be an output'));
+    if (spec.need === 'adc') {
+      if (!p.adc) add(i, 'error', 'noadc', `${p.label} ${tr('is not an analog pin –')} ${b!.pins.filter((x) => x.adc && !x.error).map((x) => x.label).join(', ')}`);
+      else if (p.adc2) add(i, ctx.wifi ? 'error' : 'warn', 'adc2', `${p.label}: ${b!.adc2Warn ?? tr('ADC2 – not usable with WiFi')}`);
+    } else if (spec.need === 'out') {
+      need(spec.cap === 'pwm' ? 'pwm' : 'out', 'noout', spec.cap === 'pwm' ? tr('cannot do PWM') : tr('cannot be an output'));
     } else {
       if (need('in', 'noin', tr('cannot be an input'))) {
         const pull = it.pull ?? 'up';
         if (pull === 'up') need('pu', 'nopu', tr('has no internal pull-up – use an external resistor and choose “Pull resistor: none (external resistor)”'));
         if (pull === 'down') {
-          if (need('pd', 'nopd', tr('has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”')) && b.pdWarn) add(i, 'warn', 'pd-erratum', `${p.label}: ${b.pdWarn}`);
+          if (need('pd', 'nopd', tr('has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”')) && b!.pdWarn) add(i, 'warn', 'pd-erratum', `${p.label}: ${b!.pdWarn}`);
         }
-        if (t === 'pulse') need('irq', 'noirq', tr('cannot do interrupts – use another pin for pulses'));
+        if (spec.cap === 'irq') need('irq', 'noirq', tr('cannot do interrupts – use another pin for pulses'));
       }
     }
-    if (it.ha && !ctx.ha) add(i, 'warn', 'noha', tr('HA checkbox: switch on the block “ha” for it (otherwise no entity)'));
-    if (t === 'pwm') pwmFreqs.add(it.freq ?? 1000);
-  });
+    return true;
+  }
 
   /** Sensor-Pins: Daten-Pin (DS18B20/DHT22) oder SDA+SCL; brauchen Ein- und Ausgang (Open-Drain). */
-  function checkSensorPins(i: number, it: IoItem) {
+  function checkSensorPins(i: number, it: IoItem, m: ModuleDef) {
     const i2c = isI2c(it.type);
-    const pins: [number, string][] = i2c ? [[it.pin, 'SDA '], [it.pin2!, 'SCL ']] : [[it.pin, '']];
-    for (const [g, role] of pins) {
-      const p = pinOk(i, g, role);
+    for (const spec of m.pins) {
+      const g = pinValue(it, spec.key);
+      if (g === undefined && spec.key.startsWith('pins.')) continue;
+      const role = spec.role ? `${spec.role} ` : '';
+      const p = pinOk(i, g!, role);
       if (!p) continue;
       if (!p.caps.includes('in') || !p.caps.includes('out')) add(i, 'error', 'nobidir', `${role}${p.label}: ${i2c ? tr('cannot send and receive – I2C needs an input/output') : tr('cannot send and receive – the sensor needs an input/output')}${p.note ? ` (${p.note})` : ''}`);
       else if (!p.caps.includes('pu')) add(i, 'error', 'nopu', `${role}${p.label}: ${i2c ? tr('does not work for I2C (no pull-up, no open drain)') : tr('does not work for this sensor (no pull-up, no open drain)')}`);
@@ -653,15 +624,9 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
   }
 
   /** Versorgung, Akku, GPS, Displays: alle Pins der Zeile mit ihrer Aufgabe prüfen. */
-  function checkKindPins(i: number, it: IoItem) {
-    if (ESP32_ONLY.includes(it.type) && !b!.family.startsWith('esp32')) {
-      add(i, 'error', 'esp32only', tr('{type} works only on ESP32 boards so far', { type: TYPE_TEXT[it.type] }));
-      return;
-    }
-    if (it.type === 'st7735') {
-      const miss = (['dc', 'sclk', 'mosi'] as const).filter((k) => it.pins?.[k] === undefined).map((k) => PIN_ROLE[k]);
-      if (miss.length) add(i, 'error', 'pinmissing', tr('pins missing: {list}', { list: miss.join(', ') }));
-    }
+  function checkKindPins(i: number, it: IoItem, m: ModuleDef) {
+    const miss = m.pins.filter((s) => s.required && pinValue(it, s.key) === undefined).map((s) => s.role ?? s.key);
+    if (miss.length) add(i, 'error', 'pinmissing', tr('pins missing: {list}', { list: miss.join(', ') }));
     for (const rp of rowPins(it)) {
       const role = rp.role ? `${tr(rp.role)} ` : '';
       const p = pinOk(i, rp.gpio, role);
@@ -767,132 +732,75 @@ const CPP_KW = new Set(
 );
 export const haVar = (key: string) => (CPP_KW.has(key) ? key + '_' : key);
 
-const CLASS: Record<IoType, string> = {
-  input: 'SyInput',
-  button: 'SyButton',
-  output: 'SyOutput',
-  relay: 'SyRelay',
-  pwm: 'SyPwm',
-  analog: 'SyAnalog',
-  pulse: 'SyPulse',
-  ds18b20: 'SyDS18B20',
-  dht22: 'SyDHT22',
-  bme280: 'SyBME280',
-  bmp280: 'SyBMP280',
-  sht3x: 'SySHT3x',
-  power: 'SyPower',
-  battery: 'SyBattery',
-  gnss: 'SyGnss',
-  st7735: 'SyST7735',
-  ssd1306: 'SySSD1306',
-};
-/** HA-Entitäten der Sensoren: Schlüssel-Endung, Namenszusatz, attach-Funktion */
-const SENSOR_HA: Record<'t' | 'h' | 'p', { suffix: string; name: string; attach: string }> = {
-  t: { suffix: '_t', name: 'Temperature', attach: 'attachT' },
-  h: { suffix: '_h', name: 'Humidity', attach: 'attachH' },
-  p: { suffix: '_p', name: 'Pressure', attach: 'attachP' },
-};
-/** HA-Schlüssel und Namen der Sensor-Entitäten einer Zeile (ein Wert: ohne Endung). */
-export function sensorEntities(it: IoItem): { v: 't' | 'h' | 'p'; key: string; name: string; attach: string }[] {
-  const vals = SENSOR_VALUES[it.type] ?? [];
-  const base = it.label ?? defaultLabel(it.name);
-  return vals.map((v) => ({
-    v,
-    key: vals.length > 1 ? haKey(it.name) + SENSOR_HA[v].suffix : haKey(it.name),
-    // Namenszusatz in der Gerätesprache (wie die Status-Entitäten der Bibliothek)
-    name: vals.length > 1 ? `${base} ${tr(SENSOR_HA[v].name, undefined, deviceLang())}` : base,
-    attach: SENSOR_HA[v].attach,
-  }));
-}
-/** HA-Entitäten einer Zeile mit mehreren Werten (Sensoren, Akku, GPS): Schlüssel, Name, Klasse, attach. */
+/** Namenszusatz einer Entität in der Gerätesprache (wie die Status-Entitäten der Bibliothek) */
+const entityName = (n: NonNullable<EntitySpec['name']>) => (typeof n === 'string' ? tr(n, undefined, deviceLang()) : deviceLang() === 'de' ? n.de : n.en);
+
+/**
+ * HA-Entitäten einer Zeile mit mehreren Werten (Sensoren, Akku, GPS): Schlüssel, Name, Klasse, attach.
+ * Nur eine Entität im Manifest: Schlüssel ohne Endung, Name ohne Zusatz.
+ */
 export function rowEntities(it: IoItem): { key: string; name: string; cls: string; attach: string; v?: string }[] {
-  if (isSensor(it.type)) return sensorEntities(it).map((e) => ({ ...e, cls: 'HaSensor' }));
+  const es = moduleOf(it.type)?.ha?.entities;
+  if (!es) return [];
   const base = it.label ?? defaultLabel(it.name);
   const k = haKey(it.name);
-  const sub = (s: string) => `${base} ${tr(s, undefined, deviceLang())}`;
-  if (it.type === 'battery')
-    return [
-      { key: `${k}_v`, name: sub('Voltage'), cls: 'HaSensor', attach: 'attachV' },
-      { key: `${k}_pct`, name: sub('Charge'), cls: 'HaSensor', attach: 'attachP' },
-    ];
-  if (it.type === 'gnss')
-    return [
-      { key: k, name: base, cls: 'HaDeviceTracker', attach: 'attachTracker' },
-      { key: `${k}_alt`, name: sub('Altitude'), cls: 'HaSensor', attach: 'attachAlt' },
-      { key: `${k}_sats`, name: sub('Satellites'), cls: 'HaSensor', attach: 'attachSats' },
-    ];
-  return [];
+  const one = es.length === 1;
+  return es.map((e) => {
+    const key = one ? k : k + e.suffix;
+    const name = one || !e.name ? base : `${base} ${entityName(e.name)}`;
+    const cls = e.cls ?? 'HaSensor';
+    // Reihenfolge der Felder wie bisher (Sensoren mit Messwert-Kennung v)
+    return e.v !== undefined ? { v: e.v, key, name, attach: e.attach, cls } : { key, name, cls, attach: e.attach };
+  });
 }
-const PULL: Record<string, string> = { up: 'SyPull::Up', down: 'SyPull::Down', none: 'SyPull::None' };
-const START: Record<string, string> = { off: 'SyStart::Off', on: 'SyStart::On', restore: 'SyStart::Restore' };
 
-function haEntity(it: IoItem): string | null {
+/** HA-Klasse (und Zusatz-Argument) einer Zeile mit einer Entität; null = keine Entität. */
+function haEntity(it: IoItem): { cls: string; extra?: string } | null {
   if (!it.ha) return null;
-  switch (it.type) {
-    case 'power':
-    case 'st7735':
-    case 'ssd1306':
-      return null;
-    case 'input':
-      return 'HaBinarySensor';
-    case 'button':
-      return 'HaButtonEvent';
-    case 'output':
-    case 'relay':
-      return 'HaSwitch';
-    case 'pwm':
-      return it.ha_as === 'light' ? 'HaLight' : 'HaNumber';
-    default:
-      return 'HaSensor';
-  }
+  const h = moduleOf(it.type)?.ha;
+  if (!h) return null;
+  if (h.entities) return { cls: '' };
+  const v = h.variants?.find((x) => Object.entries(x.if).every(([k, val]) => it[k] === val));
+  return v ? { cls: v.entity, ...(v.extra ? { extra: v.extra } : {}) } : { cls: h.entity! };
 }
 
-/** Zeiger auf die Versorgungs-Zeile (Mitglied derselben Tabelle) oder nullptr. */
-const pwr = (it: IoItem) => (it.power ? `&${it.power}` : 'nullptr');
-
-/** Konstruktor-Argumente je Art (Standardwerte wie in SketchyardIO.h). */
+/** Konstruktor-Argumente aus dem Manifest (Standardwerte wie in SketchyardIO.h), siehe docs/modul-manifest.md. */
 function ctorArgs(it: IoItem, wire?: string): string {
-  const pull = PULL[it.pull ?? 'up'];
-  const inv = String(it.invert ?? (it.pull ?? 'up') !== 'down');
-  const high = String(it.active === 'high');
-  switch (it.type) {
-    case 'input':
-      return `${it.pin}, ${pull}, ${inv}, ${it.debounce_ms ?? 30}`;
-    case 'button':
-      return `${it.pin}, ${pull}, ${inv}, ${it.debounce_ms ?? 30}, ${it.long_ms ?? 500}, ${it.multi_ms ?? 400}`;
-    case 'output':
-    case 'relay':
-      return `${it.pin}, ${high}, ${START[it.start ?? 'off']}`;
-    case 'pwm':
-      return `${it.pin}, ${high}, ${it.freq ?? 1000}, ${START[it.start ?? 'off']}`;
-    case 'analog': {
-      const s = it.scale;
-      return s ? `${it.pin}, ${num(s[0])}, ${num(s[1])}, ${num(s[2])}, ${num(s[3])}, ${num(it.filter ?? 0)}, ${it.interval_ms ?? 200}` : `${it.pin}, 0, SyAnalog::RAW_MAX, 0, SyAnalog::RAW_MAX, ${num(it.filter ?? 0)}, ${it.interval_ms ?? 200}`;
+  const m = mod(it.type);
+  const field = (key: string): unknown => (key.startsWith('pins.') ? it.pins?.[key.slice(5)] : it[key]);
+  const helper = (h: string): string => {
+    switch (h) {
+      case 'invert':
+        return String(it.invert ?? (it.pull ?? 'up') !== 'down');
+      case 'power':
+        // Zeiger auf die Versorgungs-Zeile (Mitglied derselben Tabelle) oder nullptr
+        return it.power ? `&${it.power}` : 'nullptr';
+      case 'rom':
+        return it.rom ? `sy_rom_${it.name}` : 'nullptr';
+      case 'wire':
+        return wire ?? 'Wire';
+      case 'addr':
+        return `0x${(it.address ?? I2C_ADDR[it.type][0]).toString(16)}`;
+      case 'scale': {
+        const s = it.scale;
+        return s ? s.map(num).join(', ') : `0, ${m.class}::RAW_MAX, 0, ${m.class}::RAW_MAX`;
+      }
     }
-    case 'pulse':
-      return `${it.pin}, ${pull}, ${inv}, ${it.lockout_ms ?? 30}, ${num(it.per_unit ?? 1)}`;
-    case 'ds18b20':
-      return `${it.pin}, ${it.index ?? 0}, ${it.rom ? `sy_rom_${it.name}` : 'nullptr'}, ${it.interval_ms ?? 10000}`;
-    case 'dht22':
-      return `${it.pin}, ${it.interval_ms ?? 10000}`;
-    case 'power':
-      return `${it.pin}, ${String((it.active ?? 'high') === 'high')}, ${START[it.start ?? 'on']}, ${it.settle_ms ?? 500}`;
-    case 'battery':
-      return `${it.pin}, ${it.pin2 ?? 'SyBattery::NO_PIN'}, ${String((it.active ?? 'high') === 'high')}, ${num(it.factor ?? 2)}, ${it.interval_ms ?? 60000}`;
-    case 'gnss':
-      return `${it.pin}, ${it.pin2 ?? 'SyGnss::NO_PIN'}, ${it.baud ?? 9600}, ${pwr(it)}, ${it.pins?.rst ?? 'SyGnss::NO_PIN'}, ${String((it.active ?? 'high') === 'high')}, ${it.interval_ms ?? 10000}`;
-    case 'st7735': {
-      const p = it.pins ?? {};
-      const np = 'SyST7735::NO_PIN';
-      return `${it.pin}, ${p.dc ?? np}, ${p.rst ?? np}, ${p.sclk ?? np}, ${p.mosi ?? np}, ${p.bl ?? np}, SyST7735::${PANEL_ENUM[it.panel ?? 'mini160x80_plugin']}, ${it.rotation ?? 1}, ${it.text_size ?? 2}, ${pwr(it)}`;
-    }
-    case 'ssd1306':
-      return `${wire ?? 'Wire'}, ${it.pin}, ${it.pin2}, 0x${(it.address ?? 0x3c).toString(16)}, ${it.pins?.rst ?? 'SySSD1306::NO_PIN'}, ${it.width ?? 128}, ${it.height ?? 64}, ${it.text_size ?? 1}, ${pwr(it)}, ${it.rotation ?? 0}`;
-    default: {
-      const addr = it.address ?? I2C_ADDR[it.type]![0];
-      return `${wire ?? 'Wire'}, ${it.pin}, ${it.pin2}, 0x${addr.toString(16)}, ${it.interval_ms ?? 10000}`;
-    }
-  }
+    return '';
+  };
+  return m.ctor
+    .map((arg) =>
+      arg.replace(TOKEN_RE, (_t, key: string, dflt: string | undefined, filter: string | undefined) => {
+        if (key.startsWith('@')) return helper(key.slice(1));
+        const raw = field(key);
+        const v = raw ?? (dflt === undefined ? undefined : filter === 'f' && /^-?[\d.]+$/.test(dflt) ? Number(dflt) : dflt);
+        if (filter === 'f') return num(v as number);
+        if (filter === 'map') return m.maps![key][String(v)];
+        if (filter?.startsWith('is:')) return String(v === filter.slice(3));
+        return String(v);
+      }),
+    )
+    .join(', ');
 }
 
 /**
@@ -911,22 +819,22 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
   if (opts.withLib) {
     L.push('#include <SketchyardIO.h>');
     // Sensoren: nur die gebrauchten Köpfe (jeder zieht seine Bibliothek nach)
-    for (const h of new Set(items.map((i) => SENSOR_HEADER[i.type]).filter(Boolean))) L.push(`#include <${h}>`);
+    for (const h of new Set(items.map((i) => moduleOf(i.type)?.include).filter(Boolean))) L.push(`#include <${h}>`);
   } else L.push('#include <Arduino.h>');
   L.push('');
   const w = Math.max(...items.map((i) => i.name.length));
   for (const it of items)
-    L.push(`static constexpr uint8_t ${it.name.padEnd(w)} = ${String(it.pin).padStart(2)};  // ${TYPE_TEXT[it.type]}${isI2c(it.type) ? ` SDA (SCL ${it.pin2})` : ''}${it.label && it.label !== TYPE_TEXT[it.type] ? ` – ${it.label}` : ''}`);
+    L.push(`static constexpr uint8_t ${it.name.padEnd(w)} = ${String(it.pin).padStart(2)};  // ${ioTypeText(it.type)}${isI2c(it.type) ? ` SDA (SCL ${it.pin2})` : ''}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
   if (!opts.withLib) return L.join('\n') + '\n';
 
-  const roms = items.filter((i) => i.type === 'ds18b20' && i.rom);
+  const roms = items.filter((i) => hasFeature(i.type, 'rom') && i.rom);
   if (roms.length) {
     L.push('');
     for (const it of roms) L.push(`static const uint8_t sy_rom_${it.name}[8] = {${it.rom!.match(/../g)!.map((x) => `0x${x.toUpperCase()}`).join(', ')}};`);
   }
   const wires = i2cBuses(items, opts.family ?? '').rowWire;
   L.push('', 'struct SyIoTable : SyIoControl {');
-  items.forEach((it, i) => L.push(`  ${CLASS[it.type]} ${it.name}{${ctorArgs(it, wires.get(i))}};`));
+  items.forEach((it, i) => L.push(`  ${mod(it.type).class} ${it.name}{${ctorArgs(it, wires.get(i))}};`));
   const ha = opts.ha ? items.filter((i) => haEntity(i)) : [];
   if (ha.length) {
     L.push('#if SY_HA', '  struct {');
@@ -935,8 +843,8 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
         for (const e of rowEntities(it)) L.push(`    ${e.cls} ${haVar(e.key)}{${cStr(e.key)}};`);
         continue;
       }
-      const cls = haEntity(it)!;
-      L.push(`    ${cls} ${haVar(haKey(it.name))}{${cStr(haKey(it.name))}${cls === 'HaLight' ? ', HaLight::Brightness' : ''}};`);
+      const { cls, extra } = haEntity(it)!;
+      L.push(`    ${cls} ${haVar(haKey(it.name))}{${cStr(haKey(it.name))}${extra ? `, ${extra}` : ''}};`);
     }
     L.push('  } ha;', '#endif');
   }
@@ -951,30 +859,32 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
       done.add(it.name).add(p.name);
     }
     if (isOut(it.type) && it.max_on_s) L.push(`    ${it.name}.setMaxOn(${Math.round(it.max_on_s * 1000)}UL);`);
-    if ((it.type === 'analog' || it.type === 'pulse' || isSensor(it.type)) && it.precision !== undefined) L.push(`    ${it.name}.setPrecision(${it.precision});`);
-    if (isSensor(it.type) && it.offset) L.push(`    ${it.name}.setOffset(${num(it.offset)});`);
-    if (it.type === 'pulse' && it.keep !== false) L.push(`    ${it.name}.setKeep(${cStr(haKey(it.name))}, ${Math.round(it.save_min ?? 10)});`);
+    if (hasFeature(it.type, 'precision') && it.precision !== undefined) L.push(`    ${it.name}.setPrecision(${it.precision});`);
+    if (hasFeature(it.type, 'offset') && it.offset) L.push(`    ${it.name}.setOffset(${num(it.offset)});`);
+    if (hasFeature(it.type, 'keep') && it.keep !== false) L.push(`    ${it.name}.setKeep(${cStr(haKey(it.name))}, ${Math.round(it.save_min ?? 10)});`);
     if (DISPLAY_TYPES.includes(it.type) && it.button) L.push(`    ${it.name}.attachButton(${it.button});`);
   }
   if (ha.length) {
     L.push('#if SY_HA');
     for (const it of ha) {
       if (isMulti(it.type)) {
-        for (const s of rowEntities(it)) {
+        const specs = mod(it.type).ha!.entities!;
+        for (const [j, s] of rowEntities(it).entries()) {
           const v = `ha.${haVar(s.key)}`;
           L.push(`    ${v}.setName(${cStr(s.name)});`);
-          if (it.icon && (s.v === 't' || s.cls === 'HaDeviceTracker')) L.push(`    ${v}.setIcon(${cStr(it.icon)});`);
+          if (it.icon && specs[j].icon) L.push(`    ${v}.setIcon(${cStr(it.icon)});`);
           L.push(`    ${it.name}.${s.attach}(${v});`);
         }
         continue;
       }
+      const h = mod(it.type).ha!;
       const e = `ha.${haVar(haKey(it.name))}`;
       L.push(`    ${e}.setName(${cStr(it.label ?? defaultLabel(it.name))});`);
       if (it.icon) L.push(`    ${e}.setIcon(${cStr(it.icon)});`);
       if (it.device_class) L.push(`    ${e}.setDeviceClass(${cStr(it.device_class)});`);
-      if ((it.type === 'analog' || it.type === 'pulse') && it.unit) L.push(`    ${e}.setUnit(${cStr(it.unit)});`);
-      if ((it.type === 'analog' || it.type === 'pulse') && it.precision !== undefined) L.push(`    ${e}.setPrecision(${it.precision});`);
-      if (it.type === 'analog') L.push(`    ${e}.setStateClass("measurement");`);
+      if (h.unit && it.unit) L.push(`    ${e}.setUnit(${cStr(it.unit)});`);
+      if (h.precision && it.precision !== undefined) L.push(`    ${e}.setPrecision(${it.precision});`);
+      if (h.stateClass) L.push(`    ${e}.setStateClass(${cStr(h.stateClass)});`);
       L.push(`    ${it.name}.attach(${e});`);
     }
     L.push('#endif');

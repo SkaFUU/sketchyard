@@ -6,6 +6,7 @@
   import BoardImage, { type BoardData } from '../components/BoardImage.svelte';
   import { pinFunctions, type LayoutPin } from '../lib/pinsvg';
   import { pinMarks } from '../lib/iomarks';
+  import { loadModules } from '../lib/modules.svelte';
 
   let { query }: { query: Record<string, string> } = $props();
 
@@ -21,8 +22,9 @@
 
   const url = $derived(query.device ? `api/pinout?device=${enc(query.device)}` : `api/pinout?core=${enc(query.core ?? '')}&fqbn=${enc(query.fqbn ?? '')}`);
   $effect(() => {
-    get<Resp>(url)
-      .then((r) => (data = r))
+    // Modul-Manifeste mit laden: Pin-Regeln der Markierung (iomarks)
+    Promise.all([get<Resp>(url), loadModules()])
+      .then(([r]) => (data = r))
       .catch((e) => (err = (e as Error).message));
   });
 

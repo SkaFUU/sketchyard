@@ -1,0 +1,22 @@
+{
+  "id": "dht22",
+  "text": "DHT22",
+  "title": { "en": "DHT22", "de": "DHT22" },
+  "group": "sensor",
+  "class": "SyDHT22",
+  "include": "SketchyardDHT.h",
+  "libs": [
+    { "lib": "DHT sensor library@1.4.7", "header": "DHT.h" },
+    { "lib": "Adafruit Unified Sensor@1.1.15", "header": "Adafruit_Sensor.h" }
+  ],
+  "check": "sensor",
+  "features": ["precision", "offset"],
+  "pins": [{ "key": "pin", "need": "in" }],
+  "ctor": ["{pin}", "{interval_ms=10000}"],
+  "ha": {
+    "entities": [
+      { "v": "t", "suffix": "_t", "name": "Temperature", "attach": "attachT", "icon": true },
+      { "v": "h", "suffix": "_h", "name": "Humidity", "attach": "attachH" }
+    ]
+  }
+}

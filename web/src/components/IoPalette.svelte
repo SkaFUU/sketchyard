@@ -4,6 +4,7 @@
   // Palette: Pins/Komponenten der Pin-Tabelle als Liste. Klick fügt den Aufruf an der Cursorstelle
   // ein, Ziehen legt ihn an der Drop-Stelle ab. Angelegt wird nur in der Tabelle (Gerät-Panel).
   import { get, enc } from '../lib/api';
+  import { loadModules, modOf, isI2c, txt } from '../lib/modules.svelte';
   import { ioActions as ACTIONS, ioCalls as CALLS, ioText, paletteText as T } from '../lib/texts';
 
   interface Row {
@@ -20,14 +21,20 @@
   $effect(() => {
     void rev;
     if (!device) return;
-    get<{ items: Row[] }>(`api/devices/${enc(device)}/io`)
-      .then((d) => (rows = d.items))
+    Promise.all([get<{ items: Row[] }>(`api/devices/${enc(device)}/io`), loadModules()])
+      .then(([d]) => (rows = d.items))
       .catch(() => (rows = []));
   });
 
-  // Aufrufe je Art: ioCalls in lib/texts.ts (auch Quelle der Doku-Seiten)
+  // Aufrufe je Art: ioCalls in lib/texts.ts (auch Quelle der Doku-Seiten); neue Module: calls im Manifest
   const I2C = ['bme280', 'bmp280', 'sht3x'];
-  const calls = (r: Row) => (CALLS[r.type] ?? []).map(([c, k]) => ({ code: `io.${r.name}${c}${ACTIONS.has(k) ? ';' : ''}`, text: T.calls[k] ?? '' }));
+  const calls = (r: Row) =>
+    CALLS[r.type]
+      ? CALLS[r.type].map(([c, k]) => ({ code: `io.${r.name}${c}${ACTIONS.has(k) ? ';' : ''}`, text: T.calls[k] ?? '' }))
+      : (modOf(r.type)?.calls ?? []).map((c) => ({ code: `io.${r.name}${c.code}${c.action ? ';' : ''}`, text: txt(c.text) }));
+  const typeText = (ty: string) => ioText.types[ty] ?? (txt(modOf(ty)?.title) || ty);
+  /** Konstante = SDA-Pin bei I2C-Zeilen (eingebaute Sensoren wie bisher, neue Module nach Manifest) */
+  const sda = (ty: string) => I2C.includes(ty) || (!(ty in ioText.types) && isI2c(ty));
   const main = (r: Row) => calls(r)[0]?.code ?? `io.${r.name}`;
   const drag = (e: DragEvent, code: string) => {
     e.dataTransfer?.setData('text/plain', code);
@@ -50,10 +57,10 @@
       <div class="it">
         <div class="head">
           <button class="caret" aria-expanded={!!open[r.name]} aria-label={r.name} onclick={() => (open[r.name] = !open[r.name])}>{open[r.name] ? '▾' : '▸'}</button>
-          <button class="name mono" draggable="true" ondragstart={(e) => drag(e, main(r))} onclick={() => oninsert(main(r))} title={`${main(r)} – ${ioText.types[r.type] ?? r.type}, GPIO${r.pin}${r.pin2 !== undefined ? `/${r.pin2}` : ''}${r.label ? ` · ${r.label}` : ''}`}>
+          <button class="name mono" draggable="true" ondragstart={(e) => drag(e, main(r))} onclick={() => oninsert(main(r))} title={`${main(r)} – ${typeText(r.type)}, GPIO${r.pin}${r.pin2 !== undefined ? `/${r.pin2}` : ''}${r.label ? ` · ${r.label}` : ''}`}>
             {r.name}
           </button>
-          <span class="muted small meta">{ioText.types[r.type] ?? r.type} · {r.pin}{r.pin2 !== undefined ? `/${r.pin2}` : ''}</span>
+          <span class="muted small meta">{typeText(r.type)} · {r.pin}{r.pin2 !== undefined ? `/${r.pin2}` : ''}</span>
         </div>
         {#if open[r.name]}
           <div class="calls">
@@ -62,8 +69,8 @@
                 <code>{c.code.slice(`io.${r.name}`.length)}</code><span class="muted">{c.text}</span>
               </button>
             {/each}
-            <button class="call" draggable="true" ondragstart={(e) => drag(e, r.name)} onclick={() => oninsert(r.name)} title={I2C.includes(r.type) ? T.constantSda : T.constant}>
-              <code>{r.name}</code><span class="muted">{I2C.includes(r.type) ? T.constantSda : T.constant}</span>
+            <button class="call" draggable="true" ondragstart={(e) => drag(e, r.name)} onclick={() => oninsert(r.name)} title={sda(r.type) ? T.constantSda : T.constant}>
+              <code>{r.name}</code><span class="muted">{sda(r.type) ? T.constantSda : T.constant}</span>
             </button>
           </div>
         {/if}

@@ -2,15 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Pin-Regeln der Pin-Tabelle, gemeinsam für E/A-Reiter und Pinout-Seite:
 // welcher Pin welche Art kann, und wie belegte Pins im Board-Bild gefärbt werden.
+// Arten, Pins und Fähigkeiten kommen aus den Modul-Manifesten (modules.svelte.ts, vorher loadModules()).
 import { pinState, type PinFacts, type PinMark } from './pinsvg';
+import { modOf, isI2c, extraPins, pinSpec } from './modules.svelte';
 
-export const SENSORS = ['ds18b20', 'dht22', 'bme280', 'bmp280', 'sht3x'];
-export const I2C = ['bme280', 'bmp280', 'sht3x', 'ssd1306'];
-export const OUT = ['output', 'relay'];
-/** Versorgung, Akku, GPS, Displays */
-export const HW = ['power', 'battery', 'gnss', 'st7735', 'ssd1306'];
-/** Zusatz-Pins je Art (pins.*) */
-export const EXTRA_PINS: Record<string, string[]> = { st7735: ['dc', 'rst', 'sclk', 'mosi', 'bl'], ssd1306: ['rst'], gnss: ['rst'] };
+/** Pin-Art ohne Zeile (Zusatz-Pins, Zweit-Pin): nur nach Bedarf in/out/adc */
+const NEED_KINDS = ['in', 'out', 'adc'];
+/** Aufschrift des Zweit-Pins im Bild, wo sie vom Manifest abweicht (Akku: Teiler-Schalter) */
+const PIN2_LABEL: Record<string, string> = { battery: 'Ctrl' };
 
 export interface MarkRow {
   name: string;
@@ -25,25 +24,42 @@ export interface MarkIssue {
   level: 'error' | 'warn';
 }
 
-/** Kann der Pin diese Art? (sonst in der Auswahl gesperrt) */
+/**
+ * Kann der Pin diese Art? (sonst in der Auswahl gesperrt). type = Art der Zeile (Haupt-Pin) oder
+ * in/out/adc für Zweit- und Zusatz-Pins. Sensoren und Bus-Pins (need i2c) brauchen Ein-/Ausgang mit Pull-up.
+ */
 export function fits(p: PinFacts, type: string): boolean {
   if (p.error) return false;
-  if (SENSORS.includes(type) || I2C.includes(type)) return p.caps.includes('in') && p.caps.includes('out') && p.caps.includes('pu');
-  if (type === 'analog' || type === 'battery') return !!p.adc;
-  if (type === 'pwm') return p.caps.includes('pwm');
-  if (OUT.includes(type) || type === 'power' || type === 'st7735' || type === 'out') return p.caps.includes('out');
-  if (type === 'pulse') return p.caps.includes('in') && p.caps.includes('irq');
-  return p.caps.includes('in');
+  const has = (...c: string[]) => c.every((x) => p.caps.includes(x));
+  if (type === 'adc') return !!p.adc;
+  if (type === 'out') return has('out');
+  if (type === 'in') return has('in');
+  const m = modOf(type);
+  const p0 = m?.pins[0];
+  if (!m || !p0) return has('in');
+  if (m.check === 'sensor' || p0.need === 'i2c') return has('in', 'out', 'pu');
+  if (p0.need === 'adc') return !!p.adc;
+  if (p0.cap === 'pwm') return has('pwm');
+  if (p0.need === 'out') return has('out');
+  if (p0.cap === 'irq') return has('in', 'irq');
+  return has('in');
 }
+
+/** Art für fits() eines Zweit-/Zusatz-Pins: Bus-Pin wie die Zeile, sonst nach need */
+const kindOf = (type: string, key: string) => {
+  const s = pinSpec(type, key);
+  if (!s || s.share === 'i2c') return s ? type : 'out';
+  return NEED_KINDS.includes(s.need) ? s.need : type;
+};
 
 /** Alle Pins einer Zeile: [GPIO, Aufgabe, Art für fits()] */
 export function rowPinList(r: MarkRow): [number, string, string][] {
   const out: [number, string, string][] = [];
-  if (r.pin !== null && r.pin !== undefined) out.push([r.pin, I2C.includes(r.type) ? 'SDA' : r.type === 'gnss' ? 'RX' : r.type === 'st7735' ? 'CS' : '', r.type]);
-  if (r.pin2 !== undefined && r.pin2 !== null) out.push([r.pin2, I2C.includes(r.type) ? 'SCL' : r.type === 'gnss' ? 'TX' : r.type === 'battery' ? 'Ctrl' : '', I2C.includes(r.type) ? r.type : 'out']);
-  for (const k of EXTRA_PINS[r.type] ?? []) {
+  if (r.pin !== null && r.pin !== undefined) out.push([r.pin, pinSpec(r.type, 'pin')?.role ?? '', r.type]);
+  if (r.pin2 !== undefined && r.pin2 !== null) out.push([r.pin2, PIN2_LABEL[r.type] ?? pinSpec(r.type, 'pin2')?.role ?? '', kindOf(r.type, 'pin2')]);
+  for (const k of extraPins(r.type)) {
     const g = r.pins?.[k];
-    if (g !== undefined && g !== null) out.push([g, k.toUpperCase(), 'out']);
+    if (g !== undefined && g !== null) out.push([g, k.toUpperCase(), kindOf(r.type, `pins.${k}`)]);
   }
   return out;
 }
@@ -67,7 +83,7 @@ export function pinMarks(rows: MarkRow[], pins: PinFacts[], issues: MarkIssue[],
     const iss = issues.filter((x) => x.row === i);
     // HA-Haken ohne Baustein ha: Hinweis auch vor dem Speichern (wie die Server-Prüfung „noha“)
     const level: PinMark['level'] = iss.some((x) => x.level === 'error') ? 'error' : iss.length || (r.ha && !haBlock) ? 'warn' : 'ok';
-    const i2c = I2C.includes(r.type) && rows.some((x, k) => k !== i && I2C.includes(x.type) && x.pin === r.pin && x.pin2 === r.pin2);
+    const i2c = isI2c(r.type) && rows.some((x, k) => k !== i && isI2c(x.type) && x.pin === r.pin && x.pin2 === r.pin2);
     const ow = r.type === 'ds18b20' && rows.some((x, k) => k !== i && x.type === 'ds18b20' && x.pin === r.pin);
     const mine = rowPinList(r);
     for (const [g, role, kind] of mine) {
@@ -79,7 +95,7 @@ export function pinMarks(rows: MarkRow[], pins: PinFacts[], issues: MarkIssue[],
       if (!busShare && rows.some((x, k) => k !== i && rowUses(x, g))) lv = 'error';
       if (mine.filter(([x]) => x === g).length > 1) lv = 'error';
       const nm = r.name || '?';
-      put(g, I2C.includes(r.type) && (role === 'SDA' || role === 'SCL') ? `${i2c ? 'I2C' : nm} ${role}` : ow ? '1-Wire' : role ? `${nm} ${role}` : nm, lv);
+      put(g, isI2c(r.type) && (role === 'SDA' || role === 'SCL') ? `${i2c ? 'I2C' : nm} ${role}` : ow ? '1-Wire' : role ? `${nm} ${role}` : nm, lv);
     }
   });
   return m;

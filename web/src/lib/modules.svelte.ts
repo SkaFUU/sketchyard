@@ -1,0 +1,70 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Bausteine der Pin-Tabelle aus den Modul-Manifesten des Servers (GET /api/modules, A22):
+// Arten je Gruppe, Pins, I2C-Adressen, HA ja/nein, Verweise; für neue Module auch Titel, Hilfe,
+// Felder (params) und Aufrufe. Texte und Formulare der eingebauten Arten bleiben in texts.ts/IoTable.
+import { get } from './api';
+import { lang } from './i18n.svelte';
+
+export type Txt = { en: string; de: string };
+export interface ModPin {
+  key: string;
+  role?: string;
+  need: 'in' | 'out' | 'adc' | 'i2c';
+  share?: 'i2c' | 'ow';
+  cap?: 'pwm' | 'irq';
+  required?: boolean;
+}
+export interface ModParam {
+  type: 'int' | 'number' | 'enum' | 'bool' | 'text';
+  min?: number;
+  max?: number;
+  values?: string[];
+  title?: Txt;
+  help?: Txt;
+}
+export interface WebModule {
+  id: string;
+  title: Txt;
+  help?: Txt;
+  group: 'basic' | 'sensor' | 'hardware';
+  check: 'basic' | 'sensor' | 'kind';
+  ha: boolean;
+  switch?: boolean;
+  pins: ModPin[];
+  addresses?: number[];
+  refs?: ('power' | 'button')[];
+  params?: Record<string, ModParam>;
+  calls?: { code: string; text: Txt; action?: boolean }[];
+}
+
+let list = $state<WebModule[]>([]);
+let loading: Promise<void> | null = null;
+
+/** Einmal laden (weitere Aufrufe warten auf dasselbe Ergebnis); bei Fehler beim nächsten Aufruf neu. */
+export function loadModules(): Promise<void> {
+  loading ??= get<WebModule[]>('api/modules').then(
+    (l) => void (list = l),
+    () => void (loading = null),
+  );
+  return loading;
+}
+
+export const modules = {
+  get list() {
+    return list;
+  },
+};
+export const modOf = (id: string) => list.find((m) => m.id === id);
+/** Arten einer Gruppe in Manifest-Reihenfolge */
+export const groupIds = (g: WebModule['group']) => list.filter((m) => m.group === g).map((m) => m.id);
+/** Art am I2C-Bus (SDA = pin, SCL = pin2) */
+export const isI2c = (id: string) => !!modOf(id)?.pins.some((p) => p.share === 'i2c');
+export const i2cAddr = (id: string) => modOf(id)?.addresses ?? [];
+/** Zusatz-Pins (pins.*) als Namen ohne „pins.“ */
+export const extraPins = (id: string) => (modOf(id)?.pins ?? []).filter((p) => p.key.startsWith('pins.')).map((p) => p.key.slice(5));
+export const pinSpec = (id: string, key: string) => modOf(id)?.pins.find((p) => p.key === key);
+export const hasHa = (id: string) => !!modOf(id)?.ha;
+export const refsOf = (id: string) => modOf(id)?.refs ?? [];
+/** Text in der Sprache der Oberfläche */
+export const txt = (v: Txt | undefined) => (v ? (lang() === 'de' ? v.de : v.en) : '');

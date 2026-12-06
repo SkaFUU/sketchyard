@@ -1,0 +1,19 @@
+{
+  "id": "ds18b20",
+  "text": "DS18B20",
+  "title": { "en": "DS18B20", "de": "DS18B20" },
+  "group": "sensor",
+  "class": "SyDS18B20",
+  "include": "SketchyardDS18B20.h",
+  "libs": [
+    { "lib": "OneWire@2.3.8", "header": "OneWire.h" },
+    { "lib": "DallasTemperature@4.0.6", "header": "DallasTemperature.h" }
+  ],
+  "check": "sensor",
+  "features": ["precision", "offset", "rom"],
+  "pins": [{ "key": "pin", "need": "i2c", "share": "ow" }],
+  "ctor": ["{pin}", "{index=0}", "{@rom}", "{interval_ms=10000}"],
+  "ha": {
+    "entities": [{ "v": "t", "suffix": "_t", "name": "Temperature", "attach": "attachT", "icon": true }]
+  }
+}

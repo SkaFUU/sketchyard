@@ -29,6 +29,7 @@ import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
 import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
+import { modulesForWeb } from './modules.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -362,6 +363,8 @@ async function applyOta(doc: { setIn(p: unknown[], v: unknown): void; deleteIn(p
 }
 
 app.get('/api/profiles', async () => listProfiles());
+// Arten der Pin-Tabelle aus den Modul-Manifesten (Auswahl, Pin-Markierung, Palette)
+app.get('/api/modules', async () => modulesForWeb());
 
 app.post<{
   Body: {

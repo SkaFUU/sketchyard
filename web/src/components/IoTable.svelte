@@ -87,21 +87,27 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ioText as T } from '../lib/texts';
   import BoardImage from './BoardImage.svelte';
-  import { fits, pinMarks, rowUses, HW, EXTRA_PINS, I2C } from '../lib/iomarks';
+  import { fits, pinMarks, rowUses } from '../lib/iomarks';
+  import { loadModules, modOf, modules, groupIds, isI2c, i2cAddr, extraPins, hasHa, refsOf, pinSpec, txt } from '../lib/modules.svelte';
   import { t } from '../lib/i18n.svelte';
   import { pendingSaves, unsaved, ioFocus, type SaveProblem, type SaveResult } from '../lib/pending';
 
   let { device, onchanged }: { device: string; onchanged: () => Promise<void> | void } = $props();
 
-  const TYPES = ['input', 'button', 'output', 'relay', 'pwm', 'analog', 'pulse'];
+  // Arten, Gruppen, Pins, I2C-Adressen, HA ja/nein aus den Modul-Manifesten (modules.svelte.ts);
+  // Formulare und Texte der eingebauten Arten bleiben hier bzw. in texts.ts
   const SENSORS = ['ds18b20', 'dht22', 'bme280', 'bmp280', 'sht3x'];
-  const I2C_ADDR: Record<string, number[]> = { bme280: [0x76, 0x77], bmp280: [0x76, 0x77], sht3x: [0x44, 0x45], ssd1306: [0x3c, 0x3d] };
   const DISPLAYS = ['st7735', 'ssd1306'];
   const PANELS = ['mini160x80_plugin', 'mini160x80', 'greentab', 'redtab', 'blacktab', 'greentab128'];
-  /** Arten ohne HA-Entität */
-  const NO_HA = ['power', 'st7735', 'ssd1306'];
   const OUT = ['output', 'relay'];
   const QUICK = ['relay', 'button', 'ds18b20'];
+  /** Arten mit eigenem Formular und Texten; alle anderen bekommen das allgemeine Formular aus dem Manifest */
+  const KNOWN = new Set(Object.keys(T.types));
+  const typeTitle = (ty: string) => T.types[ty] ?? (txt(modOf(ty)?.title) || ty);
+  const typeHelp = (ty: string) => T.typeHelp[ty] ?? txt(modOf(ty)?.help);
+  /** Zeile als Feld-Sammlung (eigene Felder neuer Module) */
+  const bag = (r: IoRow) => r as unknown as Record<string, unknown>;
+  const groups = $derived({ basic: groupIds('basic'), sensor: groupIds('sensor'), hardware: groupIds('hardware') });
   let data = $state<IoData | null>(null);
   let rows = $state<IoRow[]>([]);
   let base = $state('[]');
@@ -109,7 +115,8 @@
   const dirty = $derived(JSON.stringify(rows) !== base);
 
   async function load() {
-    const d = await tryDo(() => get<IoData>(`api/devices/${enc(device)}/io`));
+    // Modul-Manifeste mit laden: Auswahl, Pin-Regeln und Felder hängen daran
+    const d = await tryDo(async () => (await Promise.all([get<IoData>(`api/devices/${enc(device)}/io`), loadModules()]))[0]);
     if (!d) return;
     data = d;
     rows = d.items.map((r) => ({ ...r }));
@@ -222,21 +229,23 @@
       delete r.interlock;
       delete r.max_on_s;
     }
-    if (I2C.includes(t)) {
+    if (isI2c(t)) {
       // vorhandenen I2C-Bus der Tabelle mitbenutzen
-      const bus = rows.find((x) => x !== r && I2C.includes(x.type) && x.pin2 !== undefined);
+      const bus = rows.find((x) => x !== r && isI2c(x.type) && x.pin2 !== undefined);
       if (bus) {
         r.pin = bus.pin;
         r.pin2 = bus.pin2;
       } else if (r.pin2 === undefined) r.pin2 = freePin(t, r.pin) ?? undefined;
       // freie Adresse am selben Bus vorschlagen
-      const taken = rows.filter((x) => x !== r && I2C.includes(x.type) && x.pin === r.pin && x.pin2 === r.pin2).map((x) => x.address ?? I2C_ADDR[x.type][0]);
-      const cur = r.address !== undefined && I2C_ADDR[t].includes(r.address) ? r.address : I2C_ADDR[t][0];
-      const free = taken.includes(cur) ? I2C_ADDR[t].find((a) => !taken.includes(a)) : cur;
-      if (free === undefined || free === I2C_ADDR[t][0]) delete r.address;
+      const adr = i2cAddr(t);
+      const taken = rows.filter((x) => x !== r && isI2c(x.type) && x.pin === r.pin && x.pin2 === r.pin2).map((x) => x.address ?? i2cAddr(x.type)[0]);
+      const cur = r.address !== undefined && adr.includes(r.address) ? r.address : adr[0];
+      const free = taken.includes(cur) ? adr.find((a) => !taken.includes(a)) : cur;
+      if (free === undefined || free === adr[0]) delete r.address;
       else r.address = free;
     } else {
-      if (t !== 'battery' && t !== 'gnss') delete r.pin2;
+      // Zweit-Pin nur, wo das Manifest einen hat (Akku: Teiler, GPS: TX)
+      if (!pinSpec(t, 'pin2')) delete r.pin2;
       delete r.address;
     }
     if (t !== 'ds18b20') {
@@ -244,20 +253,25 @@
       delete r.rom;
     }
     // Felder der neuen Arten nur, wo sie gelten
-    const extra = EXTRA_PINS[t] ?? [];
+    const extra = extraPins(t);
     if (r.pins) for (const k of Object.keys(r.pins)) if (!extra.includes(k)) delete r.pins[k];
     if (!extra.length) delete r.pins;
-    if (!DISPLAYS.includes(t)) for (const k of ['panel', 'rotation', 'text_size', 'width', 'height', 'button'] as const) delete r[k];
-    if (t !== 'gnss' && !DISPLAYS.includes(t)) delete r.power;
+    if (!DISPLAYS.includes(t)) for (const k of ['panel', 'rotation', 'text_size', 'width', 'height'] as const) delete r[k];
+    const refs = refsOf(t);
+    if (!refs.includes('power')) delete r.power;
+    if (!refs.includes('button')) delete r.button;
     if (t !== 'battery') delete r.factor;
     if (t !== 'gnss') delete r.baud;
     if (t !== 'power') delete r.settle_ms;
-    if (NO_HA.includes(t)) delete r.ha;
+    if (!hasHa(t)) delete r.ha;
+    // eigene Felder (params) anderer Module entfernen
+    const own = modOf(t)?.params ?? {};
+    for (const m of modules.list) for (const k of Object.keys(m.params ?? {})) if (!(k in own)) delete bag(r)[k];
     // Display/GPS: vorhandene Versorgung und (Display) Taster gleich eintragen
     const pw = rows.find((x) => x.type === 'power' && x.name);
-    if ((t === 'gnss' || DISPLAYS.includes(t)) && pw && !r.power) r.power = pw.name;
+    if (refs.includes('power') && pw && !r.power) r.power = pw.name;
     const bt = rows.find((x) => x.type === 'button' && x.name);
-    if (DISPLAYS.includes(t) && bt && !r.button) r.button = bt.name;
+    if (refs.includes('button') && bt && !r.button) r.button = bt.name;
   }
   /** Zusatz-Pin setzen/entfernen */
   function setExtra(r: IoRow, k: string, v: string) {
@@ -343,8 +357,21 @@
     rows.push({ name: uniqueName(type), pin: g, type, ha: true });
     open[rows.length - 1] = true;
   }
+  /** Code-Hinweis eines neuen Moduls aus seinen Aufrufen (Manifest calls) */
+  const callsHint = (r: IoRow) => {
+    const c = modOf(r.type)?.calls ?? [];
+    return c.length ? `io.${r.name}${c.map((x) => x.code).join('  ')}` : `io.${r.name}`;
+  };
+  // eigene Felder (params) neuer Module
+  const param = (r: IoRow, k: string) => bag(r)[k];
+  const setParam = (r: IoRow, k: string, v: unknown) => {
+    if (v === undefined || v === '') delete bag(r)[k];
+    else bag(r)[k] = v;
+  };
   const codeHint = (r: IoRow) =>
-    r.type === 'power'
+    !KNOWN.has(r.type)
+      ? callsHint(r)
+      : r.type === 'power'
       ? `io.${r.name}.on()  .off()  .ready()`
       : r.type === 'battery'
       ? `io.${r.name}.volts()  .percent()`
@@ -395,28 +422,28 @@
       <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && rowUses(r, sel)} onfocusin={() => (sel = r.pin)} onmouseenter={() => (sel = r.pin)}>
         <div class="line">
           <input class="mono name" class:ferr={fieldErr?.row === i && fieldErr.field === 'name'} bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => ((r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_')), fieldErr?.row === i && (fieldErr = null))} />
-          <div class="pin" class:two={I2C.includes(r.type)}>
-            <select class:ferr={fieldErr?.row === i && fieldErr.field === 'pin'} value={r.pin ?? ''} aria-label={I2C.includes(r.type) ? T.f.sda : T.colPin} title={I2C.includes(r.type) ? T.f.sda : undefined} onchange={(e) => ((r.pin = Number((e.target as HTMLSelectElement).value)), fieldErr?.row === i && (fieldErr = null))}>
-              <option value="" disabled>{I2C.includes(r.type) ? T.f.sdaChoose : T.pinChoose}</option>
-              {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, r.type)}>{I2C.includes(r.type) ? 'SDA ' : ''}{pinText(bp, i)}</option>{/each}
+          <div class="pin" class:two={isI2c(r.type)}>
+            <select class:ferr={fieldErr?.row === i && fieldErr.field === 'pin'} value={r.pin ?? ''} aria-label={isI2c(r.type) ? T.f.sda : T.colPin} title={isI2c(r.type) ? T.f.sda : undefined} onchange={(e) => ((r.pin = Number((e.target as HTMLSelectElement).value)), fieldErr?.row === i && (fieldErr = null))}>
+              <option value="" disabled>{isI2c(r.type) ? T.f.sdaChoose : T.pinChoose}</option>
+              {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, r.type)}>{isI2c(r.type) ? 'SDA ' : ''}{pinText(bp, i)}</option>{/each}
             </select>
-            {#if I2C.includes(r.type)}
+            {#if isI2c(r.type)}
               <select value={r.pin2 ?? ''} aria-label={T.f.scl} title={T.f.scl} onchange={(e) => (r.pin2 = Number((e.target as HTMLSelectElement).value))}>
                 <option value="" disabled>{T.f.sclChoose}</option>
                 {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, r.type)}>SCL {pinText(bp, i)}</option>{/each}
               </select>
             {/if}
           </div>
-          <select class="type" value={r.type} aria-label={T.colType} title={T.typeHelp[r.type]} onchange={(e) => setType(r, (e.target as HTMLSelectElement).value)}>
-            {#each TYPES as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+          <select class="type" value={r.type} aria-label={T.colType} title={typeHelp(r.type)} onchange={(e) => setType(r, (e.target as HTMLSelectElement).value)}>
+            {#each groups.basic as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
             <optgroup label={T.sensorGroup}>
-              {#each SENSORS as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+              {#each groups.sensor as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
             </optgroup>
             <optgroup label={T.hwGroup}>
-              {#each HW as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+              {#each groups.hardware as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
             </optgroup>
           </select>
-          {#if NO_HA.includes(r.type)}<span class="ha"></span>{:else}<label class="ha" title={T.colHa}><input type="checkbox" bind:checked={r.ha} />{T.colHa}</label>{/if}
+          {#if !hasHa(r.type)}<span class="ha"></span>{:else}<label class="ha" title={T.colHa}><input type="checkbox" bind:checked={r.ha} />{T.colHa}</label>{/if}
           <button class="flat small tog" aria-expanded={!!open[i]} title={T.options} onclick={() => (open[i] = !open[i])}>{open[i] ? '▾' : '▸'} {T.options}</button>
           <button class="x" title={T.remove} onclick={() => removeRow(i)}>×</button>
         </div>
@@ -427,7 +454,7 @@
         {/if}
         {#if open[i]}
           <div class="opts">
-            <p class="muted small">{T.typeHelp[r.type]}{p?.note ? ` · ${p.note}` : ''}</p>
+            <p class="muted small">{typeHelp(r.type)}{p?.note ? ` · ${p.note}` : ''}</p>
             <label class="field">{T.f.label}<input bind:value={r.label} placeholder={T.f.labelPh} /></label>
             {#if r.type === 'input' || r.type === 'button' || r.type === 'pulse'}
               <label class="field">{T.f.pull}
@@ -525,11 +552,11 @@
                 </select>
               </label>
             {/snippet}
-            {#snippet pinSel(label: string, value: number | undefined, optional: boolean, set: (v: string) => void)}
+            {#snippet pinSel(label: string, value: number | undefined, optional: boolean, set: (v: string) => void, kind = 'out')}
               <label class="field">{label}
                 <select value={value ?? ''} onchange={(e) => set((e.target as HTMLSelectElement).value)}>
                   <option value="" disabled={!optional}>{optional ? T.f.noneRow : T.pinChoose}</option>
-                  {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, 'out')}>{pinText(bp, i)}</option>{/each}
+                  {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, kind)}>{pinText(bp, i)}</option>{/each}
                 </select>
               </label>
             {/snippet}
@@ -574,7 +601,7 @@
             {#if DISPLAYS.includes(r.type)}
               <div class="grid">
                 {#if r.type === 'st7735'}
-                  {#each EXTRA_PINS.st7735 as k (k)}{@render pinSel(T.f.extra[k], r.pins?.[k], k === 'rst' || k === 'bl', (v) => setExtra(r, k, v))}{/each}
+                  {#each extraPins('st7735') as k (k)}{@render pinSel(T.f.extra[k], r.pins?.[k], k === 'rst' || k === 'bl', (v) => setExtra(r, k, v))}{/each}
                   <label class="field">{T.f.panel}
                     <select value={r.panel ?? 'mini160x80_plugin'} onchange={(e) => (r.panel = (e.target as HTMLSelectElement).value)}>
                       {#each PANELS as pn (pn)}<option value={pn}>{pn}</option>{/each}
@@ -583,7 +610,7 @@
                 {:else}
                   <label class="field">{T.f.address}
                     <select value={r.address ?? 0x3c} onchange={(e) => (r.address = Number((e.target as HTMLSelectElement).value))}>
-                      {#each I2C_ADDR.ssd1306 as a (a)}<option value={a}>0x{a.toString(16)}</option>{/each}
+                      {#each i2cAddr('ssd1306') as a (a)}<option value={a}>0x{a.toString(16)}</option>{/each}
                     </select>
                   </label>
                   {@render pinSel(T.f.extra.rst, r.pins?.rst, true, (v) => setExtra(r, 'rst', v))}
@@ -607,10 +634,10 @@
             {#if SENSORS.includes(r.type)}
               <p class="muted small">{T.sensorWiring[r.type]}</p>
               <div class="grid">
-                {#if I2C.includes(r.type)}
+                {#if isI2c(r.type)}
                   <label class="field">{T.f.address}
-                    <select value={r.address ?? I2C_ADDR[r.type][0]} onchange={(e) => (r.address = Number((e.target as HTMLSelectElement).value))}>
-                      {#each I2C_ADDR[r.type] as a (a)}<option value={a}>0x{a.toString(16)}</option>{/each}
+                    <select value={r.address ?? i2cAddr(r.type)[0]} onchange={(e) => (r.address = Number((e.target as HTMLSelectElement).value))}>
+                      {#each i2cAddr(r.type) as a (a)}<option value={a}>0x{a.toString(16)}</option>{/each}
                     </select>
                   </label>
                 {/if}
@@ -621,6 +648,44 @@
                 <label class="field">{T.f.offset}<input inputmode="decimal" value={r.offset ?? ''} placeholder="0" oninput={(e) => (r.offset = numIn(e))} /></label>
                 <label class="field">{T.f.interval}<input inputmode="numeric" value={r.interval_ms ?? ''} placeholder="10000" oninput={(e) => (r.interval_ms = numIn(e))} /></label>
                 <label class="field">{T.f.precision}<input inputmode="numeric" value={r.precision ?? ''} placeholder="1" oninput={(e) => (r.precision = numIn(e))} /></label>
+              </div>
+            {/if}
+            {#if !KNOWN.has(r.type) && modOf(r.type)}
+              <!-- Neues Modul (A23 ff.): Felder aus dem Manifest – Adresse, Zusatz-Pins, eigene Felder, Verweise -->
+              {@const m = modOf(r.type)!}
+              <div class="grid">
+                {#if m.addresses}
+                  <label class="field">{T.f.address}
+                    <select value={r.address ?? m.addresses[0]} onchange={(e) => (r.address = Number((e.target as HTMLSelectElement).value))}>
+                      {#each m.addresses as a (a)}<option value={a}>0x{a.toString(16)}</option>{/each}
+                    </select>
+                  </label>
+                {/if}
+                {#if pinSpec(r.type, 'pin2') && !isI2c(r.type)}
+                  {@const s2 = pinSpec(r.type, 'pin2')!}
+                  {@render pinSel(s2.role ?? 'Pin 2', r.pin2, true, (v) => (v === '' ? delete r.pin2 : (r.pin2 = Number(v))), s2.need === 'i2c' ? r.type : s2.need)}
+                {/if}
+                {#each m.pins.filter((ps) => ps.key.startsWith('pins.')) as ps (ps.key)}
+                  {@render pinSel(ps.role ?? ps.key.slice(5).toUpperCase(), r.pins?.[ps.key.slice(5)], !ps.required, (v) => setExtra(r, ps.key.slice(5), v), ps.need === 'i2c' ? r.type : ps.need)}
+                {/each}
+                {#each Object.entries(m.params ?? {}) as [k, ps] (k)}
+                  {#if ps.type === 'bool'}
+                    <label class="switch small" title={txt(ps.help)}><input type="checkbox" checked={!!param(r, k)} onchange={(e) => setParam(r, k, (e.target as HTMLInputElement).checked || undefined)} />{txt(ps.title) || k}</label>
+                  {:else if ps.type === 'enum'}
+                    <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}
+                      <select value={param(r, k) ?? ''} onchange={(e) => setParam(r, k, (e.target as HTMLSelectElement).value)}>
+                        <option value="">–</option>
+                        {#each ps.values ?? [] as v (v)}<option value={v}>{v}</option>{/each}
+                      </select>
+                    </label>
+                  {:else if ps.type === 'text'}
+                    <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}<input value={param(r, k) ?? ''} oninput={(e) => setParam(r, k, (e.target as HTMLInputElement).value)} /></label>
+                  {:else}
+                    <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}<input inputmode={ps.type === 'int' ? 'numeric' : 'decimal'} value={param(r, k) ?? ''} oninput={(e) => setParam(r, k, numIn(e))} /></label>
+                  {/if}
+                {/each}
+                {#if refsOf(r.type).includes('power')}{@render rowSel(T.f.powerRow, r.power, 'power', (v) => (r.power = v))}{/if}
+                {#if refsOf(r.type).includes('button')}{@render rowSel(T.f.buttonRow, r.button, 'button', (v) => (r.button = v))}{/if}
               </div>
             {/if}
             {#if r.type === 'analog' || r.type === 'pulse'}
@@ -655,12 +720,12 @@
       }}
     >
       <option value="">{T.add}</option>
-      {#each TYPES as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+      {#each groups.basic as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
       <optgroup label={T.sensorGroup}>
-        {#each SENSORS as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+        {#each groups.sensor as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
       </optgroup>
       <optgroup label={T.hwGroup}>
-        {#each HW as t (t)}<option value={t}>{T.types[t]}</option>{/each}
+        {#each groups.hardware as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
       </optgroup>
     </select>
     <span class="grow"></span>

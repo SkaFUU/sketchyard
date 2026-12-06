@@ -1,0 +1,22 @@
+{
+  "id": "ssd1306",
+  "text": "OLED SSD1306",
+  "title": { "en": "OLED SSD1306", "de": "OLED SSD1306" },
+  "group": "hardware",
+  "class": "SySSD1306",
+  "include": "SketchyardSSD1306.h",
+  "libs": [
+    { "lib": "Adafruit SSD1306@2.5.18" },
+    { "lib": "Adafruit GFX Library@2.0.0" },
+    { "lib": "Adafruit BusIO@1.17.4", "header": "Adafruit_I2CDevice.h" }
+  ],
+  "check": "kind",
+  "refs": ["power", "button"],
+  "pins": [
+    { "key": "pin", "role": "SDA", "need": "i2c", "share": "i2c" },
+    { "key": "pin2", "role": "SCL", "need": "i2c", "share": "i2c" },
+    { "key": "pins.rst", "role": "Reset", "need": "out" }
+  ],
+  "i2c": { "addresses": ["0x3c", "0x3d"] },
+  "ctor": ["{@wire}", "{pin}", "{pin2}", "{@addr}", "{pins.rst=SySSD1306::NO_PIN}", "{width=128}", "{height=64}", "{text_size=1}", "{@power}", "{rotation=0}"]
+}

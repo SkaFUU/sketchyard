@@ -1,0 +1,12 @@
+{
+  "id": "input",
+  "text": "Eingang",
+  "title": { "en": "Input", "de": "Eingang" },
+  "group": "basic",
+  "class": "SyInput",
+  "check": "basic",
+  "pins": [{ "key": "pin", "need": "in" }],
+  "ctor": ["{pin}", "{pull=up|map}", "{@invert}", "{debounce_ms=30}"],
+  "maps": { "pull": { "up": "SyPull::Up", "down": "SyPull::Down", "none": "SyPull::None" } },
+  "ha": { "entity": "HaBinarySensor" }
+}

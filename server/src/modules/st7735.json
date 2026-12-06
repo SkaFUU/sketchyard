@@ -1,0 +1,46 @@
+{
+  "id": "st7735",
+  "text": "TFT ST7735",
+  "title": { "en": "TFT ST7735", "de": "TFT ST7735" },
+  "group": "hardware",
+  "class": "SyST7735",
+  "include": "SketchyardST7735.h",
+  "libs": [
+    { "lib": "Adafruit ST7735 and ST7789 Library@1.12.0" },
+    { "lib": "Adafruit GFX Library@2.0.0" },
+    { "lib": "Adafruit BusIO@1.17.4", "header": "Adafruit_I2CDevice.h" }
+  ],
+  "esp32Only": true,
+  "check": "kind",
+  "refs": ["power", "button"],
+  "pins": [
+    { "key": "pin", "role": "CS", "need": "out" },
+    { "key": "pins.dc", "role": "DC", "need": "out", "required": true },
+    { "key": "pins.rst", "role": "Reset", "need": "out" },
+    { "key": "pins.sclk", "role": "SCLK", "need": "out", "required": true },
+    { "key": "pins.mosi", "role": "MOSI", "need": "out", "required": true },
+    { "key": "pins.bl", "role": "Backlight", "need": "out" }
+  ],
+  "ctor": [
+    "{pin}",
+    "{pins.dc=SyST7735::NO_PIN}",
+    "{pins.rst=SyST7735::NO_PIN}",
+    "{pins.sclk=SyST7735::NO_PIN}",
+    "{pins.mosi=SyST7735::NO_PIN}",
+    "{pins.bl=SyST7735::NO_PIN}",
+    "SyST7735::{panel=mini160x80_plugin|map}",
+    "{rotation=1}",
+    "{text_size=2}",
+    "{@power}"
+  ],
+  "maps": {
+    "panel": {
+      "mini160x80_plugin": "Mini160x80Plugin",
+      "mini160x80": "Mini160x80",
+      "greentab": "GreenTab",
+      "redtab": "RedTab",
+      "blacktab": "BlackTab",
+      "greentab128": "GreenTab128"
+    }
+  }
+}
