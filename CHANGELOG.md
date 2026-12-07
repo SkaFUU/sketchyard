@@ -28,6 +28,9 @@
   (A0 up to 3.2 V)
 - **Analog in mV (ESP32):** option *Read in mV* reads factory-calibrated millivolts instead of the raw
   value – more exact. Needs the device library 0.16.0; with an older one the row reads the raw value
+- **BME280/BMP280:** when the sensor does not start, the device log says which chip really answers at the
+  address (BME280, BMP280 or something else) – helps with the common mix-up of the two boards. Needs the
+  device library 0.16.0
 - **Own modules:** *Settings → Own modules* adds own types to the pin table – from a folder in the data
   folder (`modules/<id>`) or from Git, fixed to a full commit hash (no branch, no tag; you confirm that you
   trust the module). A module needs `format`, `version` and `license` in `module.json`, a `LICENSE` and its
