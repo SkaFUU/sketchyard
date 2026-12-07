@@ -5,6 +5,10 @@
 - **Hardware profile Heltec WiFi LoRa 32 (V3): battery measurement** as a pin table row (GPIO1, divider
   switched by GPIO37, VBAT = reading × 4.9 – measured on a real board), with battery voltage and charge
   level in Home Assistant; GPIO1 and GPIO37 are no longer locked
+- **LoRa gateway: back to the previous firmware if the new one does not work (ESP32).** After an OTA
+  update the gateway confirms the new firmware only when WiFi, MQTT broker and radio chip run at the
+  same time; otherwise after 5 minutes (`SY_LORA_GW_VERIFY_S`) it logs the reason and starts the previous
+  firmware again. Until confirmed it accepts no further OTA. Needs the device library 0.16.0
 - **Security: only the own page may change things.** Every changing request (save, build, flash, delete,
   file and module ZIP uploads) must come from the Sketchyard page itself; a request that another website in the
   same browser sends (cross-site, also another port on the same computer) is refused with 403 – also without

@@ -257,4 +257,23 @@ inline void markAppValid() {
 #endif
 }
 
+/** ESP32: laufende Firmware ist nach OTA noch zu prüfen (Bootloader mit App-Rollback). */
+inline bool appPending() {
+#if defined(ESP32)
+  esp_ota_img_states_t st;
+  const esp_partition_t* run = esp_ota_get_running_partition();
+  return run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+#else
+  return false;
+#endif
+}
+
+/** ESP32: neue Firmware verwerfen und mit der vorherigen neu starten. Kehrt nur zurück, wenn es keine
+ *  vorherige gültige Firmware gibt (dann läuft die neue weiter). */
+inline void rollbackNow() {
+#if defined(ESP32)
+  esp_ota_mark_app_invalid_rollback_and_reboot();
+#endif
+}
+
 }  // namespace sy

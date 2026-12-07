@@ -117,6 +117,9 @@
 #if defined(SY_NETWORK) && SY_NETWORK == 0
 #error "Sketchyard lora_gateway: needs the block network"
 #endif
+#ifndef SY_LORA_GW_VERIFY_S
+#define SY_LORA_GW_VERIFY_S 300  // ESP32: neue Firmware nach OTA muss so lange WLAN + MQTT + Funk schaffen, sonst Rückfall
+#endif
 #endif
 #ifndef SY_SLEEP
 #define SY_SLEEP 0
@@ -192,6 +195,13 @@
 #endif
 #if SY_LORA_GW
 #include "sy/loragw_radio.h"
+#endif
+// LoRa-Gateway (ESP32): neue Firmware nach OTA erst gültig mit WLAN + MQTT + Funk, bis dahin kein OTA (sy/otaverify.h)
+#if SY_LORA_GW && defined(ESP32)
+#define SY_GW_VERIFY 1
+#include "sy/otaverify.h"
+#else
+#define SY_GW_VERIFY 0
 #endif
 #if SY_HA
 #include "sy/ha.h"
@@ -386,6 +396,10 @@ public:
 #endif
 #endif
 #endif
+#if SY_GW_VERIFY
+    ov_.begin(sy::appPending(), millis(), SY_LORA_GW_VERIFY_S * 1000UL);
+    if (ov_.pending()) log(SyLevel::Info, "New firmware: checking WiFi, MQTT and LoRa radio (max. %u s), OTA after that", (unsigned)SY_LORA_GW_VERIFY_S);
+#endif
     // OTA-Fenster: erst nur Netzwerk + OTA, damit man auch bei hängendem eigenem Code flashen kann.
     // sleep: nur beim Start (Einschalten, Reset, Flashen), nicht bei jedem Aufwachen
     while (SY_OTA && otaWindow() && millis() - t0_ < SY_OTA_WINDOW_S * 1000UL) {
@@ -553,7 +567,7 @@ public:
     // ESP32: gewollter Neustart mit Netz (z. B. Befehl über MQTT) → diese Firmware funktioniert; sonst
     // spränge der Bootloader in den ersten 60 s nach einem Update auf die vorherige zurück.
     // Ohne Netz (Portal, lange kein WLAN) bleibt der Rücksprung möglich.
-    if (net_.connected()) sy::markAppValid();
+    if (net_.connected()) appValid();
     restartAs(sy::F_CLEAN);
   }
 
@@ -580,6 +594,48 @@ private:
   uint8_t nSubs_ = 0;
   bool connPending_ = false;
   sy::Reset reset_ = sy::Reset::PowerOn;
+#if SY_GW_VERIFY
+  sy::OtaVerify ov_;
+#endif
+
+  /** Firmware als gut markieren – im LoRa-Gateway nicht, solange die Prüfung nach OTA läuft (ein Neustart
+   *  in dieser Zeit führt dann zur vorherigen Firmware zurück). */
+  void appValid() {
+#if SY_GW_VERIFY
+    if (ov_.pending()) return;
+#endif
+    sy::markAppValid();
+  }
+  /** OTA erlaubt? LoRa-Gateway: erst nach der Prüfung (sonst würde die Rückfall-Firmware überschrieben). */
+  bool otaAllowed() const {
+#if SY_GW_VERIFY
+    return !ov_.pending();
+#else
+    return true;
+#endif
+  }
+#if SY_GW_VERIFY
+  void verifyStep() {
+    switch (ov_.step(millis(), net_.connected(), mqtt_.connected(), lgw_.radioOk() && !safe_)) {
+      case sy::OtaVerify::VALID:
+        sy::markAppValid();
+        log(SyLevel::Info, "New firmware confirmed (WiFi, MQTT and LoRa radio ok)");
+        break;
+      case sy::OtaVerify::ROLLBACK:
+        log(SyLevel::Error, "New firmware not confirmed within %u s (%s) - back to the previous firmware", (unsigned)SY_LORA_GW_VERIFY_S,
+            safe_ ? "safe mode" : ov_.missing());
+        flushLogs();
+#if SY_MQTT
+        mqtt_.drain(200);
+#endif
+        sy::ioSaveAll();
+        sy::rollbackNow();
+        log(SyLevel::Error, "No previous firmware to go back to - the new one keeps running");
+        break;
+      default: break;
+    }
+  }
+#endif
 
   /** OTA-Fenster nach dem Start? (sleep: nicht beim Aufwachen) */
   bool otaWindow() const {
@@ -741,7 +797,7 @@ private:
       sy::persistRead(p);
       p.boots = 0;
       sy::persistWrite(p);
-      sy::markAppValid();
+      appValid();
     }
 #if SY_MQTT
     flushLogs();
@@ -830,7 +886,7 @@ private:
     sy::persistRead(p);
     p.boots = 0;
     sy::persistWrite(p);
-    sy::markAppValid();
+    appValid();
     log(SyLevel::Info, "stable for %d s", SY_STABLE_S);
   }
 
@@ -888,8 +944,8 @@ private:
 #endif
     if (net_.connected()) {
 #if SY_OTA_NET
-      if (!otaUp_) startOta();
-      ArduinoOTA.handle();
+      if (!otaUp_ && otaAllowed()) startOta();
+      if (otaUp_) ArduinoOTA.handle();
 #endif
 #if SY_MQTT && !SY_LORA
       mqttLoop();
@@ -908,6 +964,9 @@ private:
       lgw_.loop();
       lgwDiag();
     }
+#endif
+#if SY_GW_VERIFY
+    verifyStep();  // nach OTA: gültig mit WLAN + MQTT + Funk, sonst nach SY_LORA_GW_VERIFY_S zurück
 #endif
     // stabil = SY_STABLE_S ohne Absturz; mit Netzwerk erst, wenn das Netz steht (sonst kein Rücksprung
     // möglich), ohne Netzwerk-Baustein (z. B. nur LoRa) allein nach der Laufzeit
@@ -1296,7 +1355,7 @@ private:
       sy::persistRead(p);
       p.flags = sy::fwTag() | sy::F_FORCE_NORMAL;
       sy::persistWrite(p);
-      sy::markAppValid();  // Befehl kam übers Netz → Firmware gut (kein Rücksprung)
+      appValid();  // Befehl kam übers Netz → Firmware gut (kein Rücksprung; Gateway: erst nach der Prüfung)
       delay(100);
       sy::restart();
     } else if (!strcmp(payload, "safe")) {
@@ -1306,7 +1365,7 @@ private:
       sy::persistRead(p);
       p.flags = sy::fwTag() | sy::F_FORCE_SAFE;
       sy::persistWrite(p);
-      sy::markAppValid();
+      appValid();
       delay(100);
       sy::restart();
     } else if (!strcmp(payload, "state")) {
