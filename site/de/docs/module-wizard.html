@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eigenes Modul in 10 Minuten – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/module-wizard.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/module-wizard.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/module-wizard.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/module-wizard.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="docker.html">Installation mit Docker</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="own-modules.html">Eigene Module</a><a href="module-wizard.html" aria-current="page">Eigenes Modul in 10 Minuten</a><a href="modbus-tcp.html">Modbus TCP (lesen)</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="mcp.html">KI-Schnittstelle (MCP)</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="phone-flash.html">Flashen vom Handy</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Eigenes Modul in 10 Minuten</h1>
+<p>Der Assistent <em>Neues Modul</em> legt das Gerüst eines <a href="own-modules.html">eigenen Moduls</a> für einen I2C-Sensor an: <code>module.json</code>, Header mit Klasse, <code>library.properties</code>, <code>LICENSE</code> und <code>README.md</code>. Das Gerüst ist sofort gültig und baut – du füllst nur noch den Teil aus, der den Sensor liest.</p>
+<h2 id="1-anlegen">1. Anlegen</h2>
+<p><em>Einstellungen → Eigene Module → Neues Modul …</em></p>
+<ul><li><strong>id:</strong> Name der Art in der Pin-Tabelle, <code>a-z 0-9 _</code>, 2–16 Zeichen, beginnt mit einem Buchstaben. Sie darf keiner eingebauten Art, keinem mitgelieferten und keinem schon vorhandenen eigenen Modul gehören.</li><li><strong>Titel</strong> auf Englisch und Deutsch, je höchstens 32 Zeichen.</li><li><strong>I2C-Adressen:</strong> 1–8 Adressen von <code>0x08</code> bis <code>0x77</code> (7 Bit), mit Komma getrennt. Die erste ist die Vorgabe in der Pin-Tabelle.</li><li><strong>Messen alle ms:</strong> 100 bis 3 600 000, Vorgabe 10 000.</li><li><strong>C++-Klasse:</strong> leer lassen ergibt <code>Sy</code> + id (z. B. <code>SyBmp180</code>). Der Name darf nicht mit <em>Sketchyard</em> beginnen.</li><li><strong>Werte:</strong> 1–4 Messwerte. Je Wert ein Kürzel (<code>a-z</code>, 1–4 Zeichen, z. B. <code>t</code>, <code>p</code>), der Name auf Englisch und Deutsch, die Einheit, die Home-Assistant-Geräteklasse (z. B. <code>temperature</code>, darf leer sein) und die Kommastellen. Jeder Wert wird eine Entität in Home Assistant und ein Aufruf im Code (<code>.t()</code>).</li><li><strong>Lizenz:</strong> MIT, BSD-2-Clause oder BSD-3-Clause.</li><li><strong>Autor:</strong> dein Name oder Spitzname. Pflicht – er steht in <code>LICENSE</code> und <code>library.properties</code>. Sketchyard setzt dort nichts Eigenes ein.</li></ul>
+<p>Das Modul liegt danach im Ordner <code>modules/&lt;id&gt;</code> des Datenordners und steht gleich in der Pin-Tabelle. Es hat die Pins SDA und SCL und teilt den I2C-Bus mit anderen I2C-Arten.</p>
+<h2 id="2-den-leseteil-fuellen">2. Den Leseteil füllen</h2>
+<p>Die Klasse steht in <code>src/&lt;Klasse&gt;.h</code>. Zwei Stellen sind mit <code>TODO</code> markiert:</p>
+<ul><li><code>setup()</code> – einmal nach dem Start (und nach Fehlern) aufgerufen, z. B. um den Sensor in einen Messmodus zu schalten. Braucht der Sensor nichts, bleibt <code>return true;</code>.</li><li><code>readValues(float v[])</code> – liest den Sensor und schreibt die Werte in <code>v[0]</code>, <code>v[1]</code> … in der Reihenfolge aus dem Assistenten. Gib <code>true</code> zurück, wenn alle Werte gültig sind.</li></ul>
+<p>Hilfen in der Klasse: <code>writeReg8</code>, <code>readReg8</code>, <code>readReg16</code> (big-endian) und <code>readRegs</code>. Ein Beispiel steht als Kommentar im Code:</p>
+<pre><code class="lang-cpp">uint16_t raw;
+if (!readReg16(0x00, raw)) return false;
+v[0] = raw * 0.01f;
+return true;</code></pre>
+<p><strong>Solange <code>readValues()</code> nicht gefüllt ist, gibt sie <code>false</code> zurück.</strong> Die Werte bleiben <code>NAN</code> und Home Assistant zeigt die Entitäten als <em>nicht verfügbar</em> – nie eine 0. Genauso nach drei Fehlmessungen in Folge. Ein ungültiger Wert ist immer <code>false</code> oder <code>NAN</code>, nie 0. Kein <code>delay()</code> über 10 ms: das Gerät läuft weiter, während der Sensor misst.</p>
+<p>Nach jeder Änderung die <code>version</code> in <code>module.json</code> und <code>library.properties</code> erhöhen, dann <em>Neu einlesen</em> und das Gerät bauen. Die <code>README.md</code> im Modul hat eine Prüfliste für vor dem Weitergeben.</p>
+<h2 id="3-wo-der-ordner-modules-liegt">3. Wo der Ordner <code>modules</code> liegt</h2>
+<ul><li><strong>Lokal (Windows, Linux):</strong> im Sketchyard-Datenordner – unter Windows <code>%LOCALAPPDATA%\Sketchyard\modules</code>, unter Linux <code>~/.local/share/sketchyard/modules</code>. Ist <code>SKETCHYARD_DATA</code> gesetzt, dort. Du bearbeitest die Dateien direkt und klickst <em>Neu einlesen</em>.</li><li><strong>Home-Assistant-App:</strong> im Datenordner <code>/data/modules</code> der App. Dieser Ordner ist privat für die App – er liegt nicht auf der Samba-Freigabe und ist im File Editor nicht sichtbar. Nimm den Weg über ZIP (unten).</li><li><strong>Docker:</strong> im Volume des Datenordners. Mit dem Beispiel aus <a href="docker.html">Docker</a> (<code>./data:/data</code>) liegt er auf dem Host unter <code>./data/modules</code>. Dort bearbeiten, dann <em>Neu einlesen</em> – oder den Weg über ZIP nehmen.</li></ul>
+<h2 id="4-der-weg-ueber-zip">4. Der Weg über ZIP</h2>
+<ol class="steps"><li>In <em>Einstellungen → Eigene Module</em> beim Modul auf <strong>ZIP</strong> klicken: du bekommst <code>&lt;id&gt;-&lt;version&gt;.zip</code>.</li><li>Auspacken, auf dem PC bearbeiten (z. B. in VS Code oder der Arduino IDE), wieder als ZIP packen. Ein gemeinsamer oberster Ordner im ZIP ist erlaubt.</li><li><strong>Modul hochladen (.zip)</strong> wählen. Sketchyard prüft das ZIP genau wie einen Modul-Ordner (siehe <a href="own-modules.html">Wenn ein Modul abgelehnt wird</a>) und zusätzlich: höchstens 2 MB, keine Pfade mit <code>..</code> oder Laufwerk, keine Verknüpfungen, kein Passwort. Ein abgelehntes ZIP ändert nichts.</li><li>Gibt es das Modul schon, fragt Sketchyard, ob es ersetzt werden soll. Ohne <em>Ersetzen</em> bleibt das alte Modul. Eine id, die einem mitgelieferten, eingebauten oder Git-Modul gehört, wird nie ersetzt.</li></ol>
+<p>Mit demselben ZIP gibst du das Modul auch an andere weiter.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

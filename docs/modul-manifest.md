@@ -200,5 +200,25 @@ the module).
 `bundled`, cannot be removed, and a local or Git module with the same id is refused. First one: `modbus_tcp`
 (read only; host test `device-lib/modules/modbus_tcp/test/`, build check `tools/test/modbus-build.ts`, test slave
 `tools/test/modbus-slave.ts`).
+**Assistant "New module" (A23 step 2):** `server/src/modulewizard.ts` checks the input (`checkWizard()`) and writes
+an I2C sensor frame (`wizardFiles()`): `module.json` (pins SDA/SCL with `share: i2c`, `i2c.addresses`, ctor
+`["{@wire}","{pin}","{pin2}","{@addr}","{interval_ms=N}"]`, one HA entity and one call per value, plus `.ok()`),
+`src/<Class>.h` (derives from `sy::IoItem`, starts the shared bus with `sy::i2cBegin`, entities stay
+*unavailable* until the first valid `readValues()`; after 3 failures NAN + unavailable), `library.properties`,
+`LICENSE` (MIT/BSD-2/BSD-3 with the author from the form – required, no default) and `README.md` in the language of
+the request (German text in `server/src/i18n/wizard-readme-de.ts`). `createOwnModule()` in `ownmodules.ts` refuses
+ids of built-in, bundled and existing own modules, an existing folder and classes/includes of other own modules,
+writes to a `.tmp` folder, runs the same checks as a scanned module and only then renames it.
+API: `POST /api/modules/own/new`.
 
+**ZIP:** `GET /api/modules/own/zip?folder=…` packs any listed module (also bundled/Git) with the top folder
+`<id>/`. `POST /api/modules/own/zip[?overwrite=1]` (multipart, max. 2 MB, `MAX_ZIP_BYTES`) unpacks with an own
+parser before anything is written: no `\`, absolute paths, drive letters, `..`, names failing the folder name
+rule, links (Unix mode), encrypted entries, more than 300 files or more than 1 MB (declared and actually inflated,
+size and CRC compared); `__MACOSX/` and `.DS_Store` are skipped, one common top folder is stripped. Then the
+same checks as a local folder. An id owned by a built-in, bundled or Git module, or by an accepted local module
+in another folder, is refused; an existing local module returns `{exists}` and is only replaced with
+`overwrite=1` (old folder kept until the new one is in place). User documentation: page *Own module in 10
+minutes* (`tools/docs/pages/*/module-wizard.md`). Tests: `server/test/modulewizard.test.ts`; build check
+`tools/test/wizard-build.ts`.
 Tests: `server/test/ownmodules.test.ts` with a small Git server on 127.0.0.1 (`server/test/git-server-helper.ts`).

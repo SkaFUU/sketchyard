@@ -17,6 +17,8 @@ checks the form of a module, not what its code does.
   when the repository changes later. Tick *I trust this module* first. A newer version is a new fetch with
   the new hash. Public repositories only: an address with user name, password or token is refused. Fetching
   stops after 50 MB or 2 minutes.
+- **Assistant:** *New module …* creates an I2C sensor module from a form; any module can be downloaded as ZIP
+  and uploaded again – see [Own module in 10 minutes](module-wizard.html).
 - **Bundled:** some types come as a module with Sketchyard, for example [Modbus TCP](modbus-tcp.html). They are
   listed with the source *bundled*, use the same format and cannot be removed. An own module with the same id
   is refused.

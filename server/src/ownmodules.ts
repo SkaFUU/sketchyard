@@ -19,6 +19,8 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import AdmZip from 'adm-zip';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/node';
 import { DATA } from './config.js';
@@ -28,6 +30,7 @@ import { listDevices } from './store.js';
 import { ensureDir, exists, singleflight, UserError } from './util.js';
 import { curLang, tr, withLang } from './i18n.js';
 import type { Ctx } from './jobs.js';
+import { checkWizard, wizardFiles } from './modulewizard.js';
 
 export const MODULES_DIR = () => path.join(DATA, 'modules');
 const GIT_DIR = () => path.join(MODULES_DIR(), 'git');
@@ -411,4 +414,193 @@ export async function removeOwnModule(folder: string): Promise<void> {
   if (!path.resolve(dir).startsWith(path.resolve(MODULES_DIR()) + path.sep)) throw new UserError(tr('Module not found'));
   await fsp.rm(dir, { recursive: true, force: true });
   await scanOwnModules();
+}
+
+// ---------- Assistent „Neues Modul“ und ZIP ----------
+
+/** Wer hat die id schon? Eingebaut, mitgeliefert oder ein anderes eigenes Modul → klare Meldung. */
+function idTaken(id: string): string | undefined {
+  if (BUILTIN_IDS.has(id)) return tr('id “{id}”: must not replace a built-in module', { id });
+  const b = state.find((x) => x.id === id && x.source === 'bundled');
+  if (b) return tr('id “{id}” belongs to a module that comes with Sketchyard', { id });
+  const o = state.find((x) => x.id === id);
+  if (o) return tr('an own module with this id already exists ({folder})', { folder: o.folder });
+  return undefined;
+}
+
+const stamp = () => `${Date.now()}-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
+
+/** Geprüften Ordner wie ein von Hand abgelegtes Modul behandeln: Loader-Prüfung mit allen anderen Modulen */
+async function checkAgainstOthers(dir: string, folderId?: string): Promise<ModuleDef> {
+  let m: ModuleDef;
+  try {
+    m = await readModule(dir, folderId);
+  } catch (e) {
+    if (e instanceof Reject) throw new UserError(e.message);
+    throw e;
+  }
+  try {
+    loadModules([...MODULES.filter((x) => x.id !== m.id), m]);
+  } catch (e) {
+    throw new UserError((e as Error).message.replace(/^module manifest [^:]+: /, ''));
+  }
+  return m;
+}
+
+/**
+ * Assistent „Neues Modul“: Ordner DATA/modules/<id> mit Manifest, Klasse (readValues() noch leer),
+ * library.properties, LICENSE, README anlegen und sofort einlesen. Eine belegte id oder ein
+ * vorhandener Ordner wird nie überschrieben.
+ */
+export async function createOwnModule(input: unknown): Promise<{ module: OwnModule; dir: string }> {
+  const w = checkWizard(input);
+
+  await scanOwnModules(); // auch von Hand abgelegte, noch nicht eingelesene Ordner kennen
+  const taken = idTaken(w.id);
+  if (taken) throw new UserError(taken);
+  const dst = path.join(MODULES_DIR(), w.id);
+  if (await exists(dst)) throw new UserError(tr('The folder modules/{id} already exists', { id: w.id }));
+  for (const m of MODULES.filter((x) => x.own)) {
+    if (m.class === w.class) throw new UserError(tr('Class {name}: already used by the module {id}', { name: w.class, id: m.id }));
+    if (m.include?.toLowerCase() === `${w.class}.h`.toLowerCase()) throw new UserError(tr('{file}: already used by the module {id}', { file: `${w.class}.h`, id: m.id }));
+  }
+  const tmp = path.join(MODULES_DIR(), `${w.id}-${stamp()}.tmp`);
+  try {
+    for (const [rel, body] of Object.entries(wizardFiles(w, curLang()))) {
+      const f = path.join(tmp, ...rel.split('/'));
+      await ensureDir(path.dirname(f));
+      await fsp.writeFile(f, body);
+    }
+    await checkAgainstOthers(tmp);
+    await fsp.rename(tmp, dst);
+  } finally {
+    await fsp.rm(tmp, { recursive: true, force: true });
+  }
+  const list = await scanOwnModules();
+  return { module: list.find((x) => x.folder === w.id)!, dir: dst };
+
+}
+
+/** Modul-Ordner als ZIP (Ordner <id>/ darin) – zum Bearbeiten am PC und Weitergeben. */
+export async function ownModuleZip(folder: string): Promise<{ buffer: Buffer; filename: string }> {
+  const m = state.find((x) => x.folder === folder);
+  if (!m) throw new UserError(tr('Module not found'));
+  const dir = m.source === 'bundled' ? path.join(BUNDLED_MODULES_DIR, folder.slice('bundled/'.length)) : path.join(MODULES_DIR(), ...folder.split('/'));
+  let files: string[];
+  try {
+    files = await checkTree(dir);
+  } catch (e) {
+    if (e instanceof Reject) throw new UserError(tr('Module {id}: {why}', { id: m.id, why: e.message }));
+    throw e;
+  }
+  const top = /^[a-z][a-z0-9_]{1,15}$/.test(m.id) ? m.id : 'module';
+  const zip = new AdmZip();
+  for (const f of files.sort()) zip.addFile(`${top}/${f}`, await fsp.readFile(path.join(dir, ...f.split('/'))));
+  const ver = m.version && /^\d+\.\d+\.\d+$/.test(m.version) ? `-${m.version}` : '';
+  return { buffer: zip.toBuffer(), filename: `${top}${ver}.zip` };
+}
+
+/** Größte ZIP-Datei beim Hochladen (gepackt). Ausgepackt gelten die Grenzen des Modul-Ordners. */
+export const MAX_ZIP_BYTES = 2 * 1024 * 1024;
+
+/** Einträge einer ZIP prüfen und auspacken – ohne adm-zip extract: Namen, Links, Anzahl, Größe vor dem Schreiben. */
+function zipFiles(buf: Buffer): { rel: string; data: Buffer }[] {
+  let zip: AdmZip;
+  try {
+    zip = new AdmZip(buf);
+  } catch {
+    throw new UserError(tr('This is not a ZIP file'));
+  }
+  const bad = (name: string) => new UserError(tr('file name not allowed: {name} (only A-Z a-z 0-9 _ . -)', { name }));
+  const out: { parts: string[]; e: AdmZip.IZipEntry }[] = [];
+  let declared = 0;
+  for (const e of zip.getEntries()) {
+    const name = e.entryName;
+    if (name.startsWith('__MACOSX/')) continue; // Beigabe von macOS
+    if (name.includes('\\') || name.startsWith('/') || /^[A-Za-z]:/.test(name)) throw bad(name);
+    const parts = name.replace(/\/$/, '').split('/');
+    if (parts.some((p) => !okName(p))) throw bad(name);
+    if (((e.attr >>> 16) & 0o170000) === 0o120000) throw new UserError(tr('links are not allowed: {name}', { name }));
+    if (e.isDirectory) continue;
+    if (parts[parts.length - 1] === '.DS_Store') continue;
+    if (e.header.flags & 1) throw new UserError(tr('ZIP with password is not supported'));
+    out.push({ parts, e });
+    if (out.length > MAX_FILES) throw new UserError(tr('more than {n} files', { n: MAX_FILES }));
+    declared += e.header.size;
+    if (declared > MAX_BYTES) throw new UserError(tr('larger than 1 MB'));
+  }
+  // Ein gemeinsamer oberster Ordner (z. B. my_sensor/…) ist erlaubt und fällt weg
+  const tops = new Set(out.map((f) => f.parts[0]));
+  const strip = tops.size === 1 && out.every((f) => f.parts.length > 1) ? 1 : 0;
+  let total = 0;
+  return out.map(({ parts, e }) => {
+    const raw = e.getCompressedData();
+    let data: Buffer;
+    try {
+      if (e.header.method === 0) data = raw;
+      else if (e.header.method === 8) data = zlib.inflateRawSync(raw, { maxOutputLength: MAX_BYTES + 1 });
+      else throw new UserError(tr('ZIP: compression method not supported ({name})', { name: e.entryName }));
+    } catch (err) {
+      if (err instanceof UserError) throw err;
+      throw new UserError(tr('ZIP is damaged ({name})', { name: e.entryName }));
+    }
+    total += data.length;
+    if (total > MAX_BYTES) throw new UserError(tr('larger than 1 MB'));
+    if (data.length !== e.header.size || zlib.crc32(data) !== e.header.crc >>> 0) throw new UserError(tr('ZIP is damaged ({name})', { name: e.entryName }));
+    return { rel: parts.slice(strip).join('/'), data };
+  });
+}
+
+export type ZipImport = { exists: { id: string; folder: string } } | { module: OwnModule };
+
+/**
+ * Bearbeitetes Modul als ZIP zurückholen (HA-App/Docker: kein Zugriff auf den Datenordner).
+ * Gleiche Prüfung wie ein von Hand abgelegter Ordner. Gibt es das lokale Modul schon, kommt
+ * { exists } zurück – erst mit overwrite = true wird es ersetzt. Eingebaute, mitgelieferte und
+ * Git-Module werden nie ersetzt.
+ */
+export async function importOwnModuleZip(buf: Buffer, overwrite = false): Promise<ZipImport> {
+  const files = zipFiles(buf);
+  if (!files.some((f) => f.rel === 'module.json')) throw new UserError(tr('ZIP: module.json missing (at the top or in one folder)'));
+
+  await ensureDir(MODULES_DIR());
+  await scanOwnModules();
+  const tmp = path.join(MODULES_DIR(), `upload-${stamp()}.tmp`);
+  let old: string | undefined;
+  try {
+    for (const f of files) {
+      const p = path.join(tmp, ...f.rel.split('/'));
+      await ensureDir(path.dirname(p));
+      await fsp.writeFile(p, f.data);
+    }
+    const m = await checkAgainstOthers(tmp);
+    const why = (msg: string) => new UserError(tr('Module {id}: {why}', { id: m.id, why: msg }));
+    const dst = path.join(MODULES_DIR(), m.id);
+    const local = state.find((x) => x.source === 'local' && x.folder === m.id);
+    const taken = state.find((x) => x.id === m.id && x !== local && (x.source !== 'local' || x.status === 'ok'));
+    if (taken)
+      throw why(
+        taken.source === 'bundled'
+          ? tr('id “{id}” belongs to a module that comes with Sketchyard', { id: m.id })
+          : tr('an own module with this id already exists ({folder})', { folder: taken.folder }),
+      );
+    if (local || (await exists(dst))) {
+      if (!overwrite) return { exists: { id: m.id, folder: m.id } };
+      old = path.join(MODULES_DIR(), `${m.id}-old-${stamp()}.tmp`);
+      await fsp.rename(dst, old);
+    }
+    try {
+      await fsp.rename(tmp, dst);
+    } catch (e) {
+      if (old) await fsp.rename(old, dst).catch(() => undefined);
+      old = undefined;
+      throw e;
+    }
+    const list = await scanOwnModules();
+    return { module: list.find((x) => x.folder === m.id)! };
+  } finally {
+    await fsp.rm(tmp, { recursive: true, force: true });
+    if (old) await fsp.rm(old, { recursive: true, force: true });
+  }
+
 }

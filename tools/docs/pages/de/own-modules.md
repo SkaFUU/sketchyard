@@ -17,7 +17,8 @@ vertraust. Sketchyard prüft die Form eines Moduls, nicht was sein Code tut.
   Commit, auch wenn sich das Repository später ändert. Vorher *Ich vertraue diesem Modul* anhaken. Eine
   neuere Version ist ein neues Holen mit dem neuen Hash. Nur öffentliche Repositories: eine Adresse mit
   Benutzername, Passwort oder Token wird abgelehnt. Das Holen bricht nach 50 MB oder 2 Minuten ab.
-
+- **Assistent:** *Neues Modul …* legt ein I2C-Sensormodul aus einem Formular an, ZIP herunterladen und
+  wieder hochladen geht für jedes Modul – siehe [Eigenes Modul in 10 Minuten](module-wizard.html).
 - **Mitgeliefert:** Manche Arten kommen als Modul mit Sketchyard, zum Beispiel [Modbus TCP](modbus-tcp.html).
   Sie stehen mit der Herkunft *mitgeliefert* in der Liste, nutzen dasselbe Format und lassen sich nicht
   entfernen. Ein eigenes Modul mit derselben id wird abgelehnt.

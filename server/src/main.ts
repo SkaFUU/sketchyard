@@ -32,7 +32,7 @@ import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js'
 import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
 import { modulesForWeb } from './modules.js';
-import { addGitModule, ownModules, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
+import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, ownModules, ownModuleZip, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -424,6 +424,25 @@ app.post<{ Body: { url: string; commit: string; trust?: boolean } }>('/api/modul
 app.delete<{ Querystring: { folder: string } }>('/api/modules/own', async (req) => {
   await removeOwnModule(String(req.query.folder ?? ''));
   return ownModules();
+});
+// Assistent „Neues Modul“ (I2C) und ZIP hin/zurück (HA-App/Docker: kein Zugriff auf den Datenordner)
+app.post('/api/modules/own/new', async (req) => {
+  const r = await createOwnModule(req.body);
+  return { ...r, list: ownModules() };
+});
+app.get<{ Querystring: { folder: string } }>('/api/modules/own/zip', async (req, reply) => {
+  const { buffer, filename } = await ownModuleZip(String(req.query.folder ?? ''));
+  reply.header('content-disposition', `attachment; filename="${filename}"`);
+  reply.type('application/zip');
+  return reply.send(buffer);
+});
+app.post<{ Querystring: { overwrite?: string } }>('/api/modules/own/zip', async (req) => {
+  const file = await req.file({ limits: { fileSize: MAX_ZIP_BYTES } });
+  if (!file) throw new UserError(tr('No file'));
+  const buf = await file.toBuffer().catch(() => null);
+  if (!buf || file.file.truncated) throw new UserError(tr('ZIP larger than {n} MB', { n: MAX_ZIP_BYTES / 1048576 }));
+  const r = await importOwnModuleZip(buf, req.query.overwrite === '1');
+  return { ...r, list: ownModules() };
 });
 
 app.post<{

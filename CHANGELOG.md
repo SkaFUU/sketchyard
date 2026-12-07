@@ -9,7 +9,13 @@
   are larger than 1 MB are refused with the reason; the others load anyway. Own types are marked *(own
   module)* in the type selection. Removing is refused while a device uses the module. New documentation
   page *Own modules*
-- **Modbus TCP (read):** new type *Modbus TCP* in the pin table, bundled as a module (same format as own
+- **Assistant "New module":** *Settings → Own modules → New module …* creates an own module for an I2C
+  sensor from a form – id, titles, I2C addresses, interval, 1–4 values (unit, HA device class, decimals),
+  license (MIT/BSD) and author (required, goes into `LICENSE`). The module builds right away; until its
+  `readValues()` is filled in, the HA entities are *unavailable* (never 0). Each module can be downloaded as
+  ZIP and an edited ZIP uploaded again (same checks as a folder, at most 2 MB; replacing an existing module
+  only after asking) – the way to edit modules in the Home Assistant app and Docker. New documentation page
+  *Own module in 10 minutes*- **Modbus TCP (read):** new type *Modbus TCP* in the pin table, bundled as a module (same format as own
   modules, cannot be removed). One row reads one value from a device in the network – holding/input
   register (u16, s16, u32, s32, f32, word order abcd/cdab, factor) or coil/discrete input – without a pin.
   Rows to the same device share one connection and are read one after the other; a request waits at most
