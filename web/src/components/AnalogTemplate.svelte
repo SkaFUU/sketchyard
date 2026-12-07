@@ -59,7 +59,7 @@
   const n = (x: number, d = 2) => x.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   function checkText(c: Check): string {
     if (c.code === 'overlimit') return t('{v} V at the pin – more than the pin takes ({max} V). Use a (bigger) divider.', { v: n(c.v!), max: n(spec.limit, 1) });
-    if (c.code === 'clipped') return t('{v} V at the pin – above full scale ({max} V): the top of the range is cut off.', { v: n(c.v!), max: n(spec.use, 2) });
+    if (c.code === 'clipped') return t('{v} V at the pin – above the measuring range ({max} V): the top of the range is cut off.', { v: n(c.v!), max: n(spec.use, 2) });
     if (c.code === 'small') return t('Only {v} V at the pin at most – the range uses little of the analog input.', { v: n(c.v!) });
     if (c.code === 'lowr') return t('R1 + R2 below 1 kΩ – loads the source; take bigger resistors (10k–100k).');
     return t('R1 + R2 above 1 MΩ – the analog input reads less exactly; better 10k–100k.');
@@ -107,7 +107,7 @@
         <label class="field">{t('Divider OUT → pin')}
           <select bind:value={acsDiv}>
             <option value="none">{t('none (OUT directly at the pin)')}</option>
-            <option value="auto">{sug ? t('suggested for this board: {r1} / {r2}', { r1: `${ohm(sug.r1)}Ω`, r2: `${ohm(sug.r2)}Ω` }) : t('suggested for this board: none needed')}</option>
+            <option value="auto">{sug ? t('suggested for this board: {r1} / {r2}', { r1: `${ohm(sug.r1)} Ω`, r2: `${ohm(sug.r2)} Ω` }) : t('suggested for this board: none needed')}</option>
             <option value="own">{t('own R1 / R2')}</option>
           </select>
         </label>

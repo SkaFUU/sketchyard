@@ -1367,7 +1367,7 @@ const de: Record<string, string> = {
   "Counted in: the divider on the board (220k + 100k) lies parallel to R2.": "Mitgerechnet: der Teiler auf dem Board (220k + 100k) liegt parallel zu R2.",
   "Enter the input voltage": "Eingangsspannung eintragen",
   "{v} V at the pin – more than the pin takes ({max} V). Use a (bigger) divider.": "{v} V am Pin – mehr als der Pin verträgt ({max} V). Einen (stärkeren) Teiler nehmen.",
-  "{v} V at the pin – above full scale ({max} V): the top of the range is cut off.": "{v} V am Pin – über dem Vollausschlag ({max} V): das obere Ende des Bereichs fehlt.",
+  "{v} V at the pin – above the measuring range ({max} V): the top of the range is cut off.": "{v} V am Pin – über dem Messbereich ({max} V): das obere Ende des Bereichs fehlt.",
   "Only {v} V at the pin at most – the range uses little of the analog input.": "Höchstens {v} V am Pin – der Bereich nutzt den Analog-Eingang nur wenig.",
   "R1 + R2 below 1 kΩ – loads the source; take bigger resistors (10k–100k).": "R1 + R2 unter 1 kΩ – belastet die Quelle; größere Widerstände nehmen (10k–100k).",
   "R1 + R2 above 1 MΩ – the analog input reads less exactly; better 10k–100k.": "R1 + R2 über 1 MΩ – der Analog-Eingang misst ungenauer; besser 10k–100k.",
