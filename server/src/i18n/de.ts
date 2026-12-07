@@ -120,7 +120,7 @@ const de: Record<string, string> = {
   "RGB LED on the ESP32-S3-DevKitC-1 v1.0 (LED_BUILTIN)": "RGB-LED am ESP32-S3-DevKitC-1 v1.0 (LED_BUILTIN)",
   "octal PSRAM/flash on some modules": "bei manchen Modulen oktaler PSRAM/Flash",
   // Heltec WiFi LoRa 32 V3 / Wireless Tracker
-  "on board: battery voltage (VBAT_Read, divider – switched by GPIO37)": "am Board: Akkuspannung (VBAT_Read, Teiler – geschaltet über GPIO37)",
+  "on board: battery voltage (VBAT_Read, VBAT = reading × 4.9, divider switched by GPIO37)": "am Board: Akkuspannung (VBAT_Read, VBAT = Messwert × 4,9, Teiler geschaltet über GPIO37)",
   "USB D− on the header (this board flashes over the CP2102 on GPIO43/44)": "USB D− an der Stiftleiste (dieses Board flasht über den CP2102 an GPIO43/44)",
   "USB D+ on the header (this board flashes over the CP2102 on GPIO43/44)": "USB D+ an der Stiftleiste (dieses Board flasht über den CP2102 an GPIO43/44)",
   "on board: OLED reset": "am Board: OLED-Reset",
@@ -169,8 +169,6 @@ const de: Record<string, string> = {
   "Battery divider on (ADC_Ctrl)": "Akku-Teiler ein (ADC_Ctrl)",
   "Battery (raw, VBAT = reading × 4.9)": "Akku (roh, VBAT = Messwert × 4,9)",
   "battery voltage (Vbat_Read)": "Akkuspannung (Vbat_Read)",
-  "battery voltage (VBAT_Read)": "Akkuspannung (VBAT_Read)",
-  "battery measurement switch (ADC_Ctrl)": "Schalter Akku-Messung (ADC_Ctrl)",
   "LoRa NSS": "LoRa NSS",
   "LoRa SCK": "LoRa SCK",
   "LoRa MOSI": "LoRa MOSI",

@@ -36,10 +36,13 @@ test('Hardware-Profile: Heltec Tracker und WiFi LoRa 32 V3, Zeilen gültig, Boar
     assert.match(p.source, /running configuration on (a )?real/, p.id);
     assert.equal(boardPins(p.chip, p.fqbn.split(':')[2])!.layouts[0].checked, 'docs', p.id);
   }
-  // Tracker: Akku als Zeile (Messpin GPIO1, Teiler GPIO2 HIGH, × 4,9); V3: Akku bleibt gesperrt (Pegel unbestätigt)
+  // Akku als Zeile: Tracker Messpin GPIO1, Teiler GPIO2 HIGH, × 4,9; V3 (am echten Board gemessen 2026-12-07) GPIO1, Teiler GPIO37 HIGH, × 4,9
   const tr = getProfile('heltec-tracker')!;
   assert.deepEqual(tr.io.filter((r) => r.type === 'battery').map((r) => `${r.pin}/${r.pin2}:${r.active}:${r.factor}`), ['1/2:high:4.9']);
-  assert.ok(getProfile('heltec-lora32-v3')!.fixed[1] && getProfile('heltec-lora32-v3')!.fixed[37]);
+  const v3 = getProfile('heltec-lora32-v3')!;
+  assert.deepEqual(v3.io.filter((r) => r.type === 'battery').map((r) => `${r.pin}/${r.pin2}:${r.active}:${r.factor}`), ['1/37:high:4.9']);
+  assert.ok(!v3.fixed[1] && !v3.fixed[37]);
+  assert.match(v3.source, /GPIO37 \(ADC_Ctrl\) HIGH = divider on/);
   // Display und GPS hängen an der Versorgung, das Display blättert mit dem Taster
   for (const p of listProfiles()) {
     const d = p.io.find((r) => r.type === 'st7735' || r.type === 'ssd1306')!;

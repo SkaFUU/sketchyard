@@ -4844,7 +4844,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     17 error noadc: GPIO35 ist kein Analog-Pin – GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO19, GPIO20
     18 warn strap: Reset GPIO0: Strapping-Pin (BOOT-Taste): LOW beim Start → Bootloader statt Firmware
     19 warn strap: CS GPIO3: Strapping-Pin (JTAG-Quelle): beim Start offen lassen
-    19 warn pinwarn: DC GPIO1: am Board: Akkuspannung (VBAT_Read, Teiler – geschaltet über GPIO37)
+    19 warn pinwarn: DC GPIO1: am Board: Akkuspannung (VBAT_Read, VBAT = Messwert × 4,9, Teiler geschaltet über GPIO37)
     20 warn pinwarn: SDA GPIO21: am Board: OLED-Reset
     20 error nopin: SCL GPIO22 gibt es beim ESP32-S3 nicht
     21 warn pinwarn: GPIO36: am Board: Vext-Schalter (LOW = Strom für OLED und Ve-Pins ein)
@@ -4884,7 +4884,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     18 warn strap: Reset GPIO0: Strapping-Pin (BOOT-Taste): LOW beim Start → Bootloader statt Firmware
     18 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
     19 warn strap: CS GPIO3: Strapping-Pin (JTAG-Quelle): beim Start offen lassen
-    19 warn pinwarn: DC GPIO1: am Board: Akkuspannung (VBAT_Read, Teiler – geschaltet über GPIO37)
+    19 warn pinwarn: DC GPIO1: am Board: Akkuspannung (VBAT_Read, VBAT = Messwert × 4,9, Teiler geschaltet über GPIO37)
     19 error network: Reset GPIO10: vom Baustein Netzwerk belegt (Ethernet SPI MOSI)
     19 warn bus: Reset GPIO10: der Code nutzt SPI – Standard-Pin SPI MOSI
     19 error network: SCLK GPIO11: vom Baustein Netzwerk belegt (Ethernet SPI MISO)
@@ -5223,7 +5223,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     17 error noadc: GPIO35 is not an analog pin – GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO19, GPIO20
     18 warn strap: Reset GPIO0: Strapping-Pin (BOOT-Taste): LOW beim Start → Bootloader statt Firmware
     19 warn strap: CS GPIO3: Strapping-Pin (JTAG-Quelle): beim Start offen lassen
-    19 warn pinwarn: DC GPIO1: am Board: Akkuspannung (VBAT_Read, Teiler – geschaltet über GPIO37)
+    19 warn pinwarn: DC GPIO1: am Board: Akkuspannung (VBAT_Read, VBAT = Messwert × 4,9, Teiler geschaltet über GPIO37)
     20 warn pinwarn: SDA GPIO21: am Board: OLED-Reset
     20 error nopin: SCL GPIO22 does not exist on the ESP32-S3
     21 warn pinwarn: GPIO36: am Board: Vext-Schalter (LOW = Strom für OLED und Ve-Pins ein)
@@ -5263,7 +5263,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     18 warn strap: Reset GPIO0: Strapping-Pin (BOOT-Taste): LOW beim Start → Bootloader statt Firmware
     18 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
     19 warn strap: CS GPIO3: Strapping-Pin (JTAG-Quelle): beim Start offen lassen
-    19 warn pinwarn: DC GPIO1: am Board: Akkuspannung (VBAT_Read, Teiler – geschaltet über GPIO37)
+    19 warn pinwarn: DC GPIO1: am Board: Akkuspannung (VBAT_Read, VBAT = Messwert × 4,9, Teiler geschaltet über GPIO37)
     19 error network: Reset GPIO10: used by the network block (Ethernet SPI MOSI)
     19 warn bus: Reset GPIO10: the code uses SPI – default pin SPI MOSI
     19 error network: SCLK GPIO11: used by the network block (Ethernet SPI MISO)

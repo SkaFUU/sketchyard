@@ -189,11 +189,12 @@ static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
   pins[0] VEXT_EIN: [{"gpio":36,"role":"","need":"out","share":"row"}]
   pins[1] LED_STATUS: [{"gpio":35,"role":"","need":"out","share":"row"}]
   pins[2] TASTER: [{"gpio":0,"role":"","need":"in","share":"row"}]
-  pins[3] ANZEIGE: [{"gpio":17,"role":"SDA","need":"i2c","share":"i2c:17/18"},{"gpio":18,"role":"SCL","need":"i2c","share":"i2c:17/18"},{"gpio":21,"role":"Reset","need":"out","share":"row"}]
+  pins[3] AKKU: [{"gpio":1,"role":"","need":"adc","share":"row"},{"gpio":37,"role":"Divider","need":"out","share":"row"}]
+  pins[4] ANZEIGE: [{"gpio":17,"role":"SDA","need":"i2c","share":"i2c:17/18"},{"gpio":18,"role":"SCL","need":"i2c","share":"i2c:17/18"},{"gpio":21,"role":"Reset","need":"out","share":"row"}]
   issues de {"ha":true,"wifi":true}:
     (keine)
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
-    3 error network: SDA GPIO17: vom Baustein Netzwerk belegt (Ethernet CS)
+    4 error network: SDA GPIO17: vom Baustein Netzwerk belegt (Ethernet CS)
     -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 17/SCL 18)
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
@@ -208,12 +209,14 @@ static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
 static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
 static constexpr uint8_t LED_STATUS = 35;  // Ausgang
 static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
 static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
 
 struct SyIoTable : SyIoControl {
   SyPower VEXT_EIN{36, false, SyStart::On, 500};
   SyOutput LED_STATUS{35, true, SyStart::Off};
   SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SyBattery AKKU{1, 37, true, 4.9f, 60000};
   SySSD1306 ANZEIGE{Wire, 17, 18, 0x3c, 21, 128, 64, 1, &VEXT_EIN, 0};
   SyIoTable() {
     LED_STATUS.setName("Led status");
@@ -236,12 +239,14 @@ inline SyIoTable io;
 static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
 static constexpr uint8_t LED_STATUS = 35;  // Ausgang
 static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
 static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
 
 struct SyIoTable : SyIoControl {
   SyPower VEXT_EIN{36, false, SyStart::On, 500};
   SyOutput LED_STATUS{35, true, SyStart::Off};
   SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SyBattery AKKU{1, 37, true, 4.9f, 60000};
   SySSD1306 ANZEIGE{Wire, 17, 18, 0x3c, 21, 128, 64, 1, &VEXT_EIN, 0};
   SyIoTable() {
     LED_STATUS.setName("Led status");
@@ -262,12 +267,14 @@ inline SyIoTable io;
 static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
 static constexpr uint8_t LED_STATUS = 35;  // Ausgang
 static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
 static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
 
+  entities de AKKU: [{"key":"akku_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"akku_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
   issues en {"ha":true,"wifi":true}:
     (keine)
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
-    3 error network: SDA GPIO17: used by the network block (Ethernet CS)
+    4 error network: SDA GPIO17: used by the network block (Ethernet CS)
     -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 17/SCL 18)
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
@@ -282,12 +289,14 @@ static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Disp
 static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
 static constexpr uint8_t LED_STATUS = 35;  // Ausgang
 static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
 static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
 
 struct SyIoTable : SyIoControl {
   SyPower VEXT_EIN{36, false, SyStart::On, 500};
   SyOutput LED_STATUS{35, true, SyStart::Off};
   SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SyBattery AKKU{1, 37, true, 4.9f, 60000};
   SySSD1306 ANZEIGE{Wire, 17, 18, 0x3c, 21, 128, 64, 1, &VEXT_EIN, 0};
   SyIoTable() {
     LED_STATUS.setName("Led status");
@@ -310,12 +319,14 @@ inline SyIoTable io;
 static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
 static constexpr uint8_t LED_STATUS = 35;  // Ausgang
 static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
 static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
 
 struct SyIoTable : SyIoControl {
   SyPower VEXT_EIN{36, false, SyStart::On, 500};
   SyOutput LED_STATUS{35, true, SyStart::Off};
   SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
+  SyBattery AKKU{1, 37, true, 4.9f, 60000};
   SySSD1306 ANZEIGE{Wire, 17, 18, 0x3c, 21, 128, 64, 1, &VEXT_EIN, 0};
   SyIoTable() {
     LED_STATUS.setName("Led status");
@@ -336,5 +347,7 @@ inline SyIoTable io;
 static constexpr uint8_t VEXT_EIN   = 36;  // Versorgung – Strom OLED (Vext)
 static constexpr uint8_t LED_STATUS = 35;  // Ausgang
 static constexpr uint8_t TASTER     =  0;  // Taster – PRG-Taste
+static constexpr uint8_t AKKU       =  1;  // Akku
 static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
 
+  entities en AKKU: [{"key":"akku_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"akku_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]

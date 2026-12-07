@@ -23,18 +23,17 @@
     "title": "Heltec WiFi LoRa 32 (V3)",
     "fqbn": "esp32:esp32:heltec_wifi_lora_32_V3",
     "chip": "esp32s3",
-    "source": "Heltec WiFi LoRa 32 V3 pin map; Vext level confirmed from a running configuration on a real board (2026-12-03): GPIO36 LOW = on; OLED SSD1306 128×64 at I2C 0x3C (SDA 17, SCL 18, reset 21) from the same configuration. Battery switch (ADC_Ctrl) not confirmed yet – stays locked",
+    "source": "Heltec WiFi LoRa 32 V3 pin map; Vext level confirmed from a running configuration on a real board (2026-12-03): GPIO36 LOW = on; OLED SSD1306 128×64 at I2C 0x3C (SDA 17, SCL 18, reset 21) from the same configuration. Battery switch measured on a real board (2026-12-07): GPIO37 (ADC_Ctrl) HIGH = divider on (GPIO1 ~0.8 V), LOW = off (0 V); VBAT = reading × 4.9 as on the Wireless Tracker",
     "levels": "config",
     "hardware": ["LoRa SX1262", "OLED SSD1306 0.96\" (I2C)", "battery measurement", "Vext power switch", "LED", "PRG button"],
     "io": [
       { "name": "VEXT_EIN", "pin": 36, "type": "power", "active": "low", "start": "on", "label": "Power OLED (Vext)" },
       { "name": "LED_STATUS", "pin": 35, "type": "output", "active": "high" },
       { "name": "TASTER", "pin": 0, "type": "button", "label": "PRG button" },
+      { "name": "AKKU", "pin": 1, "type": "battery", "pin2": 37, "active": "high", "factor": 4.9, "label": "Battery" },
       { "name": "ANZEIGE", "pin": 17, "type": "ssd1306", "pin2": 18, "address": 60, "pins": { "rst": 21 }, "width": 128, "height": 64, "text_size": 1, "power": "VEXT_EIN", "button": "TASTER", "label": "Display" }
     ],
     "fixed": {
-      "1": "battery voltage (VBAT_Read)",
-      "37": "battery measurement switch (ADC_Ctrl)",
       "8": "LoRa NSS", "9": "LoRa SCK", "10": "LoRa MOSI", "11": "LoRa MISO", "12": "LoRa reset", "13": "LoRa BUSY", "14": "LoRa DIO1"
     }
   }

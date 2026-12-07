@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Hardware profile Heltec WiFi LoRa 32 (V3): battery measurement** as a pin table row (GPIO1, divider
+  switched by GPIO37, VBAT = reading × 4.9 – measured on a real board), with battery voltage and charge
+  level in Home Assistant; GPIO1 and GPIO37 are no longer locked
 - **Security: only the own page may change things.** Every changing request (save, build, flash, delete,
   file and module ZIP uploads) must come from the Sketchyard page itself; a request that another website in the
   same browser sends (cross-site, also another port on the same computer) is refused with 403 – also without
