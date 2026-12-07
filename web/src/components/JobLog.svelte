@@ -5,6 +5,7 @@
   import { onDestroy } from 'svelte';
   import type { JobSummary } from '../lib/live.svelte';
   import { fmtTime } from '../lib/api';
+  import { openJobStream } from '../lib/jobstream';
 
   let { jobId, project, height = '320px' }: { jobId: string; project?: string; height?: string } = $props();
 
@@ -12,23 +13,22 @@
   let job = $state<JobSummary | null>(null);
   let box: HTMLDivElement | undefined = $state();
   let follow = $state(true);
-  let es: EventSource | null = null;
+  let stop: (() => void) | null = null;
 
   $effect(() => {
     const id = jobId;
-    es?.close();
     lines = [];
     job = null;
-    es = new EventSource(`api/jobs/${id}/stream`);
-    es.addEventListener('backlog', (e) => (lines = JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('log', (e) => lines.push(JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('job', (e) => {
-      job = JSON.parse((e as MessageEvent).data);
-      if (job && (job.state === 'done' || job.state === 'failed')) setTimeout(() => es?.close(), 500);
+    // je Aufgabe eine eigene Verbindung; „fertig“ schließt nur diese (nicht die der nächsten Aufgabe)
+    const close = openJobStream(id, {
+      backlog: (l) => (lines = l),
+      log: (l) => lines.push(l),
+      job: (j) => (job = j),
     });
-    return () => es?.close();
+    stop = close;
+    return close;
   });
-  onDestroy(() => es?.close());
+  onDestroy(() => stop?.());
 
   $effect(() => {
     void lines.length;
