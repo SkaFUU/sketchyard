@@ -62,7 +62,7 @@ The same entities as over WiFi, plus as diagnostics:
 | *LoRa airtime used* | airtime used in the last hour in % of the budget – at 100 % the device waits |
 | *LoRa rejected downlinks* | dropped commands (wrong key, replay) |
 | *LoRa repeated packets* | packets sent again because the confirmation was missing (0.15.0) |
-| *LoRa lost packets* | packets given up – no confirmation after 3 sends, or no airtime for a repeat (0.15.0) |
+| *LoRa lost packets* | packets given up – no confirmation after 3 sends, or no airtime for a repeat; with deep sleep also values not sent before sleeping (0.15.0) |
 
 Last seen, RSSI, SNR and packet loss are reported by the gateway, from 0.15.0 also *LoRa repeated packets* (answers sent again) and *LoRa commands lost* (dropped after 5 sends without confirmation).
 

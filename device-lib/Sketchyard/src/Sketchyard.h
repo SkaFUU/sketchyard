@@ -741,11 +741,17 @@ private:
     flushLogs();
 #if !SY_LORA
     mqtt_.drain(200);  // letzte Werte/Logzeilen sicher beim Broker, bevor der Funk aus ist (höchstens 200 ms)
+#else
+    // laufenden Stop-and-wait zu Ende bringen (Wiederholungen nur in den ersten SY_LORA_SLEEP_FINISH_MS)
+    for (uint32_t t0 = millis(); mqtt_.finishStep(millis() - t0 < SY_LORA_SLEEP_FINISH_MS);) {
+      sy::wdtFeed();
+      delay(1);
+    }
 #endif
     mqtt_.disconnect();
 #endif
 #if SY_LORA
-    // Stand für das stille Aufwachen (unbestätigter Rahmen gilt als verloren), Funkchip schlafen legen
+    // Stand für das stille Aufwachen (noch unbestätigter Rahmen und wartende Werte gelten als verloren), Funkchip schlafen legen
     mqtt_.toSleep(syLoraRtc_);
 #if SY_HA
     bool full = false;

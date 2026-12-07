@@ -66,12 +66,14 @@ public:
   uint32_t epoch() const { return epoch_; }
 
   /**
-   * Vor dem Tiefschlaf sichern. Ein noch unbestätigter Rahmen gilt als verloren (nach dem Schlaf wären
-   * seine Werte alt; der nächste Wachzyklus sendet frische). Die Warteschlange zählt nicht dazu.
+   * Vor dem Tiefschlaf sichern (der Aufrufer hat einen laufenden Stop-and-wait vorher zu Ende gebracht).
+   * Ein dann noch unbestätigter Rahmen gilt als verloren (nach dem Schlaf wären seine Werte alt; der nächste
+   * Wachzyklus sendet frische). Werte, die noch auf Sendezeit warten, ebenfalls: zählt einmal als verloren.
    */
   void sleepSnap(CoreSnap& s) {
     if (unconfirmed_) giveUp();
-    staged_ = 0;
+    if ((stagedData_ && staged_) || n_) lost_++;
+    staged_ = 0, n_ = 0, fragOff_ = 0, firstAt_ = 0, poll_ = false;
     memset(&s, 0, sizeof s);
     s.epoch = epoch_, s.up = up_, s.upReserved = upReserved_;
     s.down = replay_.last(), s.downSeen = replay_.seen() ? 1 : 0;
@@ -226,6 +228,7 @@ public:
     if (!n_) firstAt_ = 0;
     if (!any && !poll_) return 0;  // nur ACK, aber keine Abfrage gewünscht
     poll_ = false;
+    stagedData_ = any;
     staged_ = w.len();
     return HDR + staged_ + TAG;
   }
@@ -347,7 +350,7 @@ private:
   uint32_t id_ = 0;
   uint8_t q_[CAP];
   size_t n_ = 0, openAt_ = 0, left_ = 0, fragOff_ = 0, staged_ = 0;
-  bool open_ = false;
+  bool open_ = false, stagedData_ = false;
   uint8_t msgId_ = 0;
   uint32_t firstAt_ = 0, drops_ = 0, sent_ = 0, rejected_ = 0, dupes_ = 0;
   struct Seen {

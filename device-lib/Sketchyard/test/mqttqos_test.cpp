@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 // Host-Test WLAN eingehend QoS 1 (A26, sy/mqtt.h): Abo mit QoS 1, PUBACK nach dem Callback (auch für
-// zu große Nachrichten), keiner bei QoS 0 oder getrennter Verbindung; "qos":1 nur bei Befehls-Entitäten.
+// zu große Nachrichten), keiner bei QoS 0 oder getrennter Verbindung; "qos":1 nur bei Befehls-Entitäten;
+// drain() vor dem Tiefschlaf (Ping-Rundlauf, höchstens 200 ms, Befehle dabei normal).
 //   g++ -std=gnu++17 -Wall -Wextra -Ifakeha -I../src mqttqos_test.cpp -o /tmp/mq && /tmp/mq
 #include <stdio.h>
 #include <string>
@@ -111,7 +112,7 @@ int main() {
   mq.disconnect();
   net.rxPos = net.rxLen = 0;
 
-  // --- drain() vor dem Tiefschlaf: PINGREQ, wartet auf PINGRESP, Eingehendes verworfen ohne PUBACK ---
+  // --- drain() vor dem Tiefschlaf: PINGREQ, wartet auf PINGRESP; Befehle dabei normal (Callback + PUBACK) ---
   connect();
   got.clear();
   net.publishQ("sketchyard/t/ha/relay/c/st", "ON", true, 21);
@@ -119,9 +120,10 @@ int main() {
   net.feed(pong, 2);
   uint32_t t0 = fakeNow;
   CHECK(mq.drain(200));
-  CHECK(got.empty() && fakeNow - t0 < 200);
+  CHECK(got.size() == 1 && got[0] == "sketchyard/t/ha/relay/c/st=ON" && retainedSeen && fakeNow - t0 < 200);
   s = tx();
-  CHECK(s == std::string("\xC0\x00", 2));  // nur der Ping, kein PUBACK
+  CHECK(s == std::string("\xC0\x00", 2) + puback(21));  // Ping, dann PUBACK des Befehls
+  got.clear();
   // keine Antwort: nach höchstens 200 ms weiter
   t0 = fakeNow;
   CHECK(!mq.drain(200));

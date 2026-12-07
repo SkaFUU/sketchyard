@@ -145,8 +145,8 @@ public:
 
   /** Vor dem Tiefschlaf: höchstens maxMs warten, bis der Broker alles bisher Gesendete hat (PINGREQ →
    *  PINGRESP; TCP liefert in Reihenfolge). Sonst schneidet das Abschalten des Funks die letzten Pakete ab
-   *  (A20: letzte Logzeile fehlte etwa 1 von 8 Mal). Eingehendes wird dabei verworfen und nicht bestätigt –
-   *  retained Befehle bleiben am Broker für das nächste Aufwachen. true = Antwort kam. */
+   *  (A20: letzte Logzeile fehlte etwa 1 von 8 Mal). Befehle, die dabei ankommen, werden normal ausgeführt und
+   *  bestätigt (Callback + PUBACK). true = Antwort kam. */
   bool drain(uint32_t maxMs) {
     if (!connected()) return false;
     const uint8_t ping[] = {0xC0, 0};
@@ -154,12 +154,10 @@ public:
     lastOut_ = millis();
     uint32_t t0 = millis();
     pong_ = false;
-    mute_ = true;
     while (!pong_ && millis() - t0 < maxMs && c_->connected()) {
       if (c_->available() >= 2) readPacket();
       else delay(1);
     }
-    mute_ = false;
     return pong_;
   }
 
@@ -176,7 +174,7 @@ private:
   static constexpr uint8_t KEEPALIVE = 30;
   static constexpr size_t BUF = 384;
   Client* c_ = nullptr;
-  bool up_ = false, lastRetained_ = false, pong_ = false, mute_ = false;
+  bool up_ = false, lastRetained_ = false, pong_ = false;
   uint8_t pid_ = 0;
   uint8_t lastRc_ = 0;
   uint32_t lastIn_ = 0, lastOut_ = 0, lastPing_ = 0;
@@ -244,7 +242,6 @@ private:
         else if (qos && k == 3 + tl) pid[1] = (uint8_t)b;
       }
       size_t off = 2 + tl + (qos ? 2 : 0);
-      if (mute_) return;  // drain(): nichts mehr ausführen, nichts bestätigen
       if (fits && len >= 2 && off <= len) {
         buf_[len] = 0;
         // Topic nullterminieren: Payload verschieben

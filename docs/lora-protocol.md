@@ -131,8 +131,12 @@ all the time.
 - If nothing was sent in a wake cycle, the device sends a poll frame (ACK only) so the gateway can deliver
   waiting commands – the gateway keeps commands until the device confirms, so HA buttons pressed during sleep
   arrive too.
-- A frame still unconfirmed when the device goes to sleep counts as lost (its values would be old after the
-  sleep; the next wake cycle sends fresh ones). Values still waiting for airtime are lost as well.
+- Before sleeping the device finishes a running stop-and-wait (like the WiFi drain): a running send and its RX
+  window always complete; a due repeat is only started within `SY_LORA_SLEEP_FINISH_MS` (default 3000 ms) and
+  within the airtime budget. No new frames start in that time; commands in the window are delivered normally.
+- Only a frame still unconfirmed after that counts as lost (its values would be old after the sleep; the next
+  wake cycle sends fresh ones). Values still waiting for airtime are dropped and count once in *LoRa lost
+  packets*; a pure poll frame does not count.
 - Availability: the gateway reports `offline` after 30 min without an uplink. The app warns when sleep time plus
   awake time reaches that, and when only the wake pin wakes the device.
 

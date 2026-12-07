@@ -83,7 +83,7 @@ The app keeps the device awake for the update: if the firmware **on the device**
 - **Sensors** get `expire_after` = 2 × sleep time + 60 s. If the device misses two wake-ups, HA shows them as *unavailable*. With sleep time 0 there is no fixed interval and therefore no `expire_after`.
 - **Switches, numbers, selects** have no `expire_after` in Home Assistant. For a dead device HA keeps showing the last state – look at the sensors or *Last seen* in this app.
 - **Online** stays *online* while the device sleeps (no last will – otherwise it would flicker offline on every sleep). This is deliberate, with a consequence: switches, numbers and selects stay *available* even when the device is dead (battery empty), and this app also shows it as online. Whether it is alive is shown by the sensors (`expire_after`) and *Last seen*.
-- **Buttons** (`HaButton`) only arrive while the device is awake; a press during sleep is lost. Use a `HaSwitch` for commands that must arrive. The build log warns about this. Over LoRa buttons arrive (the gateway keeps them).
+- **Buttons** (`HaButton`) only arrive while the device is awake; a press during sleep is lost. Over WiFi a command only reaches a sleeping or offline device if it is retained (switch, number, select). Use a `HaSwitch` for commands that must arrive. The build log warns about this. Over LoRa buttons arrive (the gateway keeps them).
 
 ## With LoRa
 
@@ -92,7 +92,7 @@ From device library 0.15.0 a LoRa device (block *lora*) can sleep too – not a 
 - The radio state (counters, last command values) stays in the RTC memory during sleep. On waking the device sends right away – no restart message, no new discovery, no flash write.
 - **Commands:** over LoRa there is no retained command at a broker. The gateway keeps commands from Home Assistant – also button presses – until the device confirms them. They arrive in the receive window after the device's next packet; if the device has nothing to send in a wake cycle, it asks the gateway briefly anyway. Switch, number and select values survive the sleep in the RTC memory.
 - The gateway reports the device *offline* after 30 minutes without a packet. Choose *Sleep time* + *Awake at most* below 30 minutes; the build log warns otherwise. With sleep time 0 (only wake pin) the device is offline in Home Assistant between wake-ups.
-- A packet still unconfirmed when the device goes to sleep is lost (it counts in *LoRa lost packets*); the next wake cycle sends fresh values.
+- Before sleeping the device finishes a running send and waits for its confirmation; repeats only start within the first 3 s (`SY_LORA_SLEEP_FINISH_MS`) and within the airtime budget. Only a packet still unconfirmed after that is lost, and values still waiting for airtime are dropped – both count in *LoRa lost packets*. The next wake cycle sends fresh values.
 - The build log shows the airtime per packet; from SF10 it warns how many values per hour fit.
 
 ## ESP8266

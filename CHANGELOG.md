@@ -11,15 +11,18 @@
 - **Deep sleep with LoRa:** the blocks *sleep* and *lora* now work together (ESP32, not on a LoRa gateway).
   The radio state stays in RTC memory: on waking the device sends at once, without restart message, discovery
   or flash write. The gateway keeps commands – also button presses – until the device wakes and confirms;
-  switch/number/select values survive the sleep. The build log warns when sleep time + awake time reaches the
+  switch/number/select values survive the sleep. Before sleeping the device finishes a running send and waits for its
+  confirmation (repeats only start within the first 3 s); values still waiting for airtime count in *LoRa lost
+  packets*. The build log warns when sleep time + awake time reaches the
   gateway's 30 min offline time. Needs the device library 0.15.0
 - **LoRa airtime in the build log:** airtime per value and per confirmation for the chosen settings; from SF10
   a warning how many values (device) or confirmations (gateway) per hour fit
 - **WiFi commands with QoS 1:** devices subscribe to commands with QoS 1 and confirm them only after handling;
   command entities get `"qos":1` in the discovery, so Home Assistant → broker is confirmed too. The session
-  stays clean: a command sent while the device is offline only arrives if it is retained
+  stays clean: a command sent while the device is offline or asleep only arrives if it is retained (switch, number,
+  select – not button presses)
 - **Deep sleep:** before sleeping the device waits (at most 200 ms) until the broker has everything – the last
-  log line is no longer lost now and then
+  log line is no longer lost now and then. Commands arriving in that time are handled and confirmed normally
 ## 0.14.0 – values from Home Assistant, AI interface
 
 - **Values from Home Assistant on the device (block *ha_values*):** device → Blocks → *Values from

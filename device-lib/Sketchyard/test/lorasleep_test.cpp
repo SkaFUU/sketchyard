@@ -3,6 +3,7 @@
 // Host-Test LoRa + Tiefschlaf (A26): Stand im RTC-Speicher (sy/lorasleep.h, Core::sleepSnap/resume) gegen
 // das Gateway. Nach dem Aufwachen: Zähler läuft weiter ohne Flash-Schreiben, kein HELLO nötig, Gateway zählt
 // keine Lücke; Stand nur einmal und nur nach Tiefschlaf gültig (sonst Zähler doppelt = Nonce doppelt).
+// Vor dem Schlaf: Wiederholung zu Ende = nichts verloren; wartende Werte zählen einmal als verloren.
 //   g++ -std=gnu++17 -Wall -Wextra -I../src lorasleep_test.cpp -o /tmp/lorasleep_test && /tmp/lorasleep_test
 #include <stdio.h>
 #include <string.h>
@@ -165,6 +166,51 @@ int main() {
     pub(c2, "z");
     CHECK(trip(c2, gw) == Gw::RX_OK && c2.gwAck());
     cur = &c2;
+  }
+
+  // ---------- Wiederholung vor dem Schlaf (goSleep bringt den Stop-and-wait zu Ende): nichts verloren ----------
+  {
+    pub(*cur, "r");
+    CHECK(trip(*cur, gw, false) == Gw::RX_OK && cur->retryDue());
+    uint32_t l0 = cur->lost(), r0 = cur->repeated();
+    cur->retried();
+    memcpy(f, cur->retryFrame(), cur->retryLen());
+    gw.receive(f, cur->retryLen(), -80, 7.0f, 1000);  // Gateway kennt den Zähler: bestätigt noch einmal
+    CHECK(gw.stageReply());
+    size_t l = gw.sealReply(dn);
+    gw.replyDone(true);
+    CHECK(cur->receive(dn, l, onMsg, nullptr) == Core::RX_OK);
+    cur->windowClosed();
+    CHECK(!cur->unconfirmed() && !cur->retryDue() && cur->repeated() == r0 + 1);
+    rtc.clear();
+    cur->sleepSnap(rtc.core);
+    rtc.seal(TAG);
+    CHECK(cur->lost() == l0 && rtc.core.lost == l0);
+  }
+
+  // ---------- Werte warten noch auf Sendezeit: einmal „verloren“; reine Abfrage zählt nicht ----------
+  {
+    uint32_t l0 = cur->lost();
+    pub(*cur, "a");
+    pub(*cur, "b");
+    CHECK(cur->stage());  // vorbereitet, aber nicht gesendet (Budget)
+    pub(*cur, "c");       // und noch etwas in der Warteschlange
+    rtc.clear();
+    cur->sleepSnap(rtc.core);
+    CHECK(cur->lost() == l0 + 1 && rtc.core.lost == l0 + 1 && !cur->pending());
+    cur->poll();
+    CHECK(cur->stage());  // nur Abfrage
+    rtc.clear();
+    cur->sleepSnap(rtc.core);
+    CHECK(cur->lost() == l0 + 1 && !cur->pending());
+    rtc.seal(TAG);
+    static Core c4;
+    fresh(c4);
+    CHECK(L::sleepTake(rtc, true, TAG, w) && c4.resume(w.core, EP, flashUp, flashDown, saveUp, saveDown, nullptr));
+    CHECK(c4.lost() == l0 + 1 && !c4.pending());
+    pub(c4, "d");
+    CHECK(trip(c4, gw) == Gw::RX_OK && c4.gwAck());
+    cur = &c4;
   }
 
   // ---------- nicht übernehmen: Neustart statt Tiefschlaf, andere Firmware, verändert, Flash passt nicht ----------

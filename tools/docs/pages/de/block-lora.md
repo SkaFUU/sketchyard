@@ -62,7 +62,7 @@ Dieselben Entitäten wie über WLAN, dazu als Diagnose:
 | *LoRa Sendezeit verbraucht* | verbrauchte Sendezeit der letzten Stunde in % des Budgets – bei 100 % wartet das Gerät |
 | *LoRa verworfene Befehle* | verworfene Befehle (falscher Schlüssel, Wiederholung) |
 | *LoRa wiederholte Pakete* | Pakete, die wegen fehlender Bestätigung noch einmal gesendet wurden (0.15.0) |
-| *LoRa verlorene Pakete* | aufgegebene Pakete – nach 3 Sendungen keine Bestätigung oder keine Sendezeit für die Wiederholung (0.15.0) |
+| *LoRa verlorene Pakete* | aufgegebene Pakete – nach 3 Sendungen keine Bestätigung oder keine Sendezeit für die Wiederholung; mit Tiefschlaf auch Werte, die vor dem Schlafen nicht mehr gesendet wurden (0.15.0) |
 
 Zuletzt gesehen, RSSI, SNR und Paketverlust meldet das Gateway, ab 0.15.0 auch *LoRa wiederholte Pakete* (erneut gesendete Antworten) und *LoRa Befehle verloren* (nach 5 Sendungen ohne Bestätigung verworfen).
 

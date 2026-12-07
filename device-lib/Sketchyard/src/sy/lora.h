@@ -22,6 +22,9 @@
 #ifndef SY_LORA_BATCH_MS
 #define SY_LORA_BATCH_MS 2000  // so lange auf weitere Nachrichten warten (ein Rahmen statt vieler)
 #endif
+#ifndef SY_LORA_SLEEP_FINISH_MS
+#define SY_LORA_SLEEP_FINISH_MS 3000  // vor dem Tiefschlaf: Wiederholungen nur in diesem Zeitrahmen beginnen
+#endif
 #ifndef SY_LORA_QUEUE
 #define SY_LORA_QUEUE 4096
 #endif
@@ -146,15 +149,7 @@ public:
           if (up_) core_.diag(rssi_, snr_, duty_.usedPermilleOfBudget(now), now);
         }
         if (core_.retryDue()) {  // Bestätigung fehlt: dieselben Bytes noch einmal (zählt voll ins Budget)
-          size_t rl = core_.retryLen();
-          uint32_t air = airMs(rl);
-          if (!duty_.allowed(air, now)) {
-            core_.retryBlocked();  // nicht verschieben: Rahmen gilt als verloren
-            break;
-          }
-          core_.retried();
-          memcpy(frame_, core_.retryFrame(), rl);
-          transmit(rl, air, now);
+          sendRetry(now);
           break;
         }
         if (!core_.due(now, SY_LORA_BATCH_MS)) break;
@@ -210,6 +205,22 @@ public:
   }
   /** Nichts in Arbeit: nichts wartet, kein Senden, kein Empfangsfenster, keine Wiederholung (Schlaf erlaubt). */
   bool idle() const { return !ok_ || (st_ == Idle && !core_.pending() && !core_.retryDue()); }
+  /**
+   * Vor dem Tiefschlaf (wie drain() bei WLAN): einen laufenden Stop-and-wait zu Ende bringen. Ein laufendes
+   * Senden/Empfangsfenster läuft immer fertig; eine fällige Wiederholung nur, solange mayRetry (Zeitrahmen
+   * des Aufrufers) und das Sendezeit-Budget es erlauben. Keine neuen Rahmen, kein DIAG; Befehle im Fenster
+   * werden normal verteilt. true = noch in Arbeit (weiter aufrufen), false = fertig.
+   */
+  bool finishStep(bool mayRetry) {
+    if (!ok_) return false;
+    if (st_ == Idle) {
+      if (!core_.retryDue() || !mayRetry) return false;
+      sendRetry(millis());
+      return true;
+    }
+    loop();
+    return true;
+  }
   /** Abfrage-Rahmen (nur ACK): Gateway bestätigt und bringt wartende Befehle. */
   void poll() {
     if (connected()) core_.poll();
@@ -264,6 +275,17 @@ private:
   uint8_t frame_[lora::MAX_FRAME], rx_[lora::MAX_FRAME];
   char err_[48];
   uint32_t airMs(size_t len) { return loraAirMs(radio_, len); }
+  void sendRetry(uint32_t now) {
+    size_t rl = core_.retryLen();
+    uint32_t air = airMs(rl);
+    if (!duty_.allowed(air, now)) {
+      core_.retryBlocked();  // nicht verschieben: Rahmen gilt als verloren
+      return;
+    }
+    core_.retried();
+    memcpy(frame_, core_.retryFrame(), rl);
+    transmit(rl, air, now);
+  }
   void transmit(size_t n, uint32_t air, uint32_t now) {
     loraIrq = false;
     duty_.add(air, now);  // vor dem Senden verbuchen (auch wenn es scheitert)

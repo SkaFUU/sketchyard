@@ -83,7 +83,7 @@ Die App hält das Gerät für das Update wach: Schläft die Firmware **auf dem G
 - **Sensoren** bekommen `expire_after` = 2 × Schlafdauer + 60 s. Verpasst das Gerät zwei Aufwachen, zeigt HA sie als *nicht verfügbar*. Bei Schlafdauer 0 gibt es kein festes Intervall und deshalb kein `expire_after`.
 - **Schalter, Zahlen, Auswahlen** haben in Home Assistant kein `expire_after`. Bei einem toten Gerät zeigt HA weiter den letzten Zustand – auf die Sensoren oder *Zuletzt gesehen* in dieser App schauen.
 - **Online** bleibt *online*, während das Gerät schläft (kein Last Will – sonst würde es bei jedem Schlaf auf offline springen). Das ist Absicht, mit einer Folge: Schalter, Zahlen und Auswahlen bleiben auch bei einem toten Gerät (Akku leer) *verfügbar*, und diese App zeigt es ebenfalls als online. Ob es lebt, zeigen die Sensoren (`expire_after`) und *Zuletzt gesehen*.
-- **Knöpfe** (`HaButton`) kommen nur an, solange das Gerät wach ist; ein Druck während des Schlafs geht verloren. Für Befehle, die ankommen müssen, einen `HaSwitch` verwenden. Das Build-Log warnt davor. Über LoRa kommen Knöpfe an (das Gateway hält sie).
+- **Knöpfe** (`HaButton`) kommen nur an, solange das Gerät wach ist; ein Druck während des Schlafs geht verloren. Über WLAN erreicht ein Befehl ein schlafendes oder getrenntes Gerät nur, wenn er retained ist (Schalter, Zahl, Auswahl). Für Befehle, die ankommen müssen, einen `HaSwitch` verwenden. Das Build-Log warnt davor. Über LoRa kommen Knöpfe an (das Gateway hält sie).
 
 ## Mit LoRa
 
@@ -92,7 +92,7 @@ Ab Geräte-Bibliothek 0.15.0 kann auch ein LoRa-Gerät (Baustein *lora*) schlafe
 - Der Funk-Stand (Zähler, letzte Befehlswerte) bleibt während des Schlafs im RTC-Speicher. Nach dem Aufwachen sendet das Gerät sofort – keine Neustart-Meldung, keine neue Discovery, kein Schreiben in den Flash.
 - **Befehle:** Über LoRa gibt es keinen retained Befehl beim Broker. Das Gateway hält Befehle aus Home Assistant – auch Knopfdrücke –, bis das Gerät sie bestätigt. Sie kommen im Empfangsfenster nach dem nächsten Paket des Geräts an; hat das Gerät in einem Wachzyklus nichts zu senden, fragt es trotzdem kurz beim Gateway nach. Werte von Schaltern, Zahlen und Auswahlen übersteht der Schlaf im RTC-Speicher.
 - Das Gateway meldet das Gerät nach 30 Minuten ohne Paket *offline*. *Schlafzeit* + *Höchstens wach* unter 30 Minuten wählen; sonst warnt das Build-Log. Mit Schlafzeit 0 (nur Weckpin) ist das Gerät zwischen den Aufwachvorgängen in Home Assistant offline.
-- Ein Paket, das beim Schlafengehen noch unbestätigt ist, geht verloren (zählt in *LoRa verlorene Pakete*); der nächste Wachzyklus sendet frische Werte.
+- Vor dem Schlafen bringt das Gerät ein laufendes Senden zu Ende und wartet auf die Bestätigung; Wiederholungen beginnen nur in den ersten 3 s (`SY_LORA_SLEEP_FINISH_MS`) und im Sendezeit-Budget. Nur ein Paket, das danach noch unbestätigt ist, geht verloren, und Werte, die noch auf Sendezeit warten, entfallen – beides zählt in *LoRa verlorene Pakete*. Der nächste Wachzyklus sendet frische Werte.
 - Das Build-Log zeigt die Sendezeit je Paket; ab SF10 warnt es, wie viele Werte pro Stunde passen.
 
 ## ESP8266
