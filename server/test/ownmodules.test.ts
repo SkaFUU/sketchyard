@@ -201,7 +201,7 @@ test('mitgeliefertes Modul modbus_tcp: gilt, nicht entfernbar, gleiche id lokal 
   const list = await own.scanOwnModules();
   const b = list.find((m) => m.source === 'bundled' && m.id === 'modbus_tcp')!;
   assert.deepEqual([b.status, b.folder], ['ok', 'bundled/modbus_tcp']);
-  assert.match(list.find((m) => m.folder === 'modbus_tcp')!.reason!, /id „modbus_tcp“ doppelt/);
+  assert.match(list.find((m) => m.folder === 'modbus_tcp')!.reason!, /id „modbus_tcp“ gehört einem Modul, das mit Sketchyard kommt/);
   assert.ok(io.IO_TYPES.includes('modbus_tcp'));
   assert.equal(mods.modulesForWeb().find((m) => m.id === 'modbus_tcp')!.own, 'bundled');
   await assert.rejects(own.removeOwnModule('bundled/modbus_tcp'), /mit Sketchyard kommt, lässt sich nicht entfernen/);

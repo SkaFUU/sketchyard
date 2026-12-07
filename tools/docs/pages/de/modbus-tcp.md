@@ -62,11 +62,13 @@ if (io.PUMPE.isOn()) { /* … */ }
 
 - Alle Zeilen mit derselben Adresse und demselben Port teilen sich **eine** Verbindung und werden
   nacheinander gelesen – nie zwei Anfragen gleichzeitig an ein Gerät.
-- Eine Anfrage wartet höchstens 1 Sekunde auf die Antwort. Das Gerät blockiert dabei nicht: `loop()`, Tasten
-  und Home Assistant laufen weiter.
+- Eine Anfrage wartet höchstens 1 Sekunde auf die Antwort. Das Warten auf die Antwort blockiert nicht: `loop()`,
+  Tasten und Home Assistant laufen weiter.
+- Der **Verbindungsaufbau** kann kurz blockieren (bis 0,5 s, je Durchlauf höchstens ein Aufbau). Ist ein Gerät
+  nicht erreichbar, folgt danach eine Pause bis zum nächsten Versuch – es blockiert also nicht jede Runde.
 - Antwortet ein Gerät nicht oder falsch, wird die Verbindung getrennt und nach einer Pause neu aufgebaut:
   1 s, 2 s, 4 s … höchstens 30 s. Eine Modbus-Ausnahme (z. B. falsches Register) trennt die Verbindung nicht.
-- Ein **Hostname** wird beim Verbindungsaufbau aufgelöst; das kann kurz blockieren. Eine feste IP-Adresse
+- Ein **Hostname** wird beim Verbindungsaufbau aufgelöst; das kann länger blockieren (auf dem ESP32 ohne eigene Zeitgrenze). Eine feste IP-Adresse
   (DHCP-Reservierung im Router) ist besser.
 
 ## Wenn kein Wert kommt

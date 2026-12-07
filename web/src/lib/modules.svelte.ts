@@ -21,6 +21,8 @@ export interface ModParam {
   min?: number;
   max?: number;
   values?: string[];
+  /** Standardwert aus dem Konstruktor (Platzhalter im Feld) */
+  default?: number;
   title?: Txt;
   help?: Txt;
 }
@@ -80,7 +82,7 @@ export const extraPins = (id: string) => (modOf(id)?.pins ?? []).filter((p) => p
 export const pinSpec = (id: string, key: string) => modOf(id)?.pins.find((p) => p.key === key);
 /** Zeile ohne Pin (Art holt ihre Werte übers Netz) */
 export const isPinless = (id: string) => modOf(id)?.check === 'net';
-export const hasHa =(id: string) => !!modOf(id)?.ha;
+export const hasHa = (id: string) => !!modOf(id)?.ha;
 export const refsOf = (id: string) => modOf(id)?.refs ?? [];
 /** Text in der Sprache der Oberfläche */
 export const txt = (v: Txt | undefined) => (v ? (lang() === 'de' ? v.de : v.en) : '');

@@ -185,7 +185,9 @@ export function scanOwnModules(): Promise<readonly OwnModule[]> {
     const rejected = new Map<string, Reason>();
     const checkOne = async (f: (typeof found)[number]) => {
       const m = await readModule(f.dir, f.folderId);
-      if (ok.some((x) => x.id === m.id)) no(tr('id “{id}” twice ({folder})', { id: m.id, folder: f.folder }));
+      const same = ok.find((x) => x.id === m.id);
+      if (same?.own?.source.startsWith('bundled/')) no(tr('id “{id}” belongs to a module that comes with Sketchyard', { id: m.id }));
+      if (same) no(tr('id “{id}” twice ({folder})', { id: m.id, folder: f.folder }));
       try {
         loadModules([...builtin, ...ok, m]);
       } catch (e) {

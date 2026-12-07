@@ -695,7 +695,7 @@
                   {:else if ps.type === 'text' || ps.type === 'host'}
                     <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}{ps.required ? ' *' : ''}<input class:mono={ps.type === 'host'} value={param(r, k) ?? ''} required={ps.required} placeholder={ps.type === 'host' ? '192.168.1.50' : ''} spellcheck="false" oninput={(e) => setParam(r, k, (e.target as HTMLInputElement).value.trim())} /></label>
                   {:else}
-                    <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}{ps.required ? ' *' : ''}<input inputmode={ps.type === 'int' ? 'numeric' : 'decimal'} value={param(r, k) ?? ''} oninput={(e) => setParam(r, k, numIn(e))} /></label>
+                    <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}{ps.required ? ' *' : ''}<input inputmode={ps.type === 'int' ? 'numeric' : 'decimal'} value={param(r, k) ?? ''} placeholder={ps.default !== undefined ? String(ps.default) : ''} oninput={(e) => setParam(r, k, numIn(e))} /></label>
                   {/if}
                 {/each}
                 <!-- Grundfelder, die das Modul nutzt (Abfrage-Abstand, Einheit, Nachkommastellen) -->

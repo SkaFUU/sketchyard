@@ -47,7 +47,7 @@
       n: 4,
       label: t('Inputs/outputs'),
       ok: s.io > 0 ? (s.ha && !s.ioHa ? null : true) : null,
-      text: s.io ? (s.ha ? t('{n} pins, {m} in HA', { n: s.io, m: s.ioHa }) : t('{n} pins', { n: s.io })) : t('none yet'),
+      text: s.io ? (s.ha ? t('{n} rows, {m} in HA', { n: s.io, m: s.ioHa }) : t('{n} rows', { n: s.io })) : t('none yet'),
       go: () => ontab('io'),
       act: s.io ? undefined : t('add'),
     });

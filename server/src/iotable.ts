@@ -93,6 +93,9 @@ export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & 
     board,
     ethernetCs: n?.type === 'ethernet' ? (n.cs ?? 17) : undefined,
     wifi: n?.type === 'wifi' || (!n && /^esp/.test(def.board.fqbn)),
+    // Netz aus dem Baustein network (nicht die ESP-Vermutung oben: die gilt für ADC2, wenn der Sketch selbst WLAN nutzt)
+    net: !!n && !def.sketchyard?.lora,
+    lora: !!def.sketchyard?.lora,
     ha: !!def.sketchyard?.ha,
     buses: usedBuses(await projectSources(def.project)),
   };

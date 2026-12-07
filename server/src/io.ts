@@ -510,6 +510,10 @@ export interface IoContext {
   /** Baustein network = Ethernet (W5500 o. ä. am SPI) mit CS-Pin */
   ethernetCs?: number;
   wifi?: boolean;
+  /** Netzwerk vom Baustein network (WLAN oder Ethernet), nicht LoRa. undefined = wie früher aus wifi/ethernetCs */
+  net?: boolean;
+  /** LoRa-Gerät (Baustein lora): hat kein Netzwerk */
+  lora?: boolean;
   ha?: boolean;
   buses?: Set<string>;
   /** Hardware-Profil: fest verbaute Hardware je GPIO (gesperrt, je Zeile übersteuerbar) */
@@ -605,7 +609,8 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     if (m.esp32Only && !b.family.startsWith('esp32')) add(i, 'error', 'esp32only', tr('{type} works only on ESP32 boards so far', { type: m.text }));
     else if (m.families && !m.families.includes(b.family)) add(i, 'error', 'family', tr('{type} does not work on this board ({board}) – possible: {list}', { type: m.text, board: b.title, list: m.families.join(', ') }));
     else if (m.check === 'net') {
-      if (!ctx.wifi && ctx.ethernetCs === undefined) add(i, 'error', 'nonet', tr('{type} needs a network connection – choose WiFi or Ethernet in the tab Blocks', { type: m.text }));
+      if (ctx.lora) add(i, 'error', 'nonet', tr('{type} needs WiFi or Ethernet – a LoRa device has no network', { type: m.text }));
+      else if (!(ctx.net ?? (ctx.wifi || ctx.ethernetCs !== undefined))) add(i, 'error', 'nonet', tr('{type} needs a network connection – choose WiFi or Ethernet in the tab Blocks', { type: m.text }));
     } else if (m.check === 'sensor') checkSensorPins(i, it, m);
     else if (m.check === 'kind') checkKindPins(i, it, m);
     else if (!checkBasicPin(i, it, m)) return;

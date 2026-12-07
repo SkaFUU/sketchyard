@@ -307,13 +307,25 @@ export function modulesForWeb() {
     pins: m.pins.map((p) => ({ key: p.key, ...(p.role ? { role: p.role } : {}), need: p.need, ...(p.share ? { share: p.share } : {}), ...(p.cap ? { cap: p.cap } : {}), ...(p.required ? { required: true } : {}) })),
     ...(m.i2c ? { addresses: m.i2c.addresses.map(parseAddr) } : {}),
     ...(m.refs ? { refs: m.refs } : {}),
-    ...(m.params ? { params: m.params } : {}),
+    ...(m.params ? { params: paramsForWeb(m) } : {}),
     ...(m.calls ? { calls: m.calls } : {}),
     ...(m.families ? { families: m.families } : {}),
     ...(coreFields(m).length ? { core: coreFields(m) } : {}),
     // own: true = eigenes Modul (lokal/Git), 'bundled' = mit der App geliefert (device-lib/modules)
     ...(m.own ? { own: m.own.source.startsWith('bundled/') ? 'bundled' : true } : {}),
   }));
+}
+
+/** params mit dem Standardwert aus dem Konstruktor ({port=502} → default 502) – die Web-Form zeigt ihn als Platzhalter. */
+function paramsForWeb(m: ModuleDef): Record<string, unknown> {
+  const defs = new Map<string, string>();
+  for (const a of m.ctor) for (const t of a.matchAll(TOKEN_RE)) if (t[2] !== undefined && t[2] !== '') defs.set(t[1], t[2]);
+  return Object.fromEntries(
+    Object.entries(m.params ?? {}).map(([k, ps]) => {
+      const d = defs.get(k);
+      return [k, d !== undefined && (ps.type === 'int' || ps.type === 'number') && Number.isFinite(Number(d)) ? { ...ps, default: Number(d) } : ps];
+    }),
+  );
 }
 
 /** Grundfelder, die ein neues Modul nutzt (Konstruktor, HA) – die Web-Form zeigt sie an. Nur für eigene/mitgelieferte. */

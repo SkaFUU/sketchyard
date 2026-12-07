@@ -61,6 +61,11 @@ test('checkIo: Familien, Netz-Pflicht, keine Pin-Prüfung', () => {
   assert.deepEqual(codes([row()], { board: esp32 }), ['0:error:nonet']);
   assert.deepEqual(codes([row()], { board: pico2, ethernetCs: 17 }), ['0:error:family']);
   assert.match(io.checkIo([row()], { board: esp32 })[0].text, /braucht eine Netzwerkverbindung/);
+  // M1: Bausteine ohne network (ESP-Vermutung wifi gilt nur für ADC2) und LoRa-Gerät → Fehler in der Pin-Tabelle
+  assert.deepEqual(codes([row()], { board: esp32, wifi: true, net: false }), ['0:error:nonet']);
+  assert.deepEqual(codes([row()], { board: esp32, wifi: true, net: true }), []);
+  assert.deepEqual(codes([row()], { board: esp32, wifi: false, net: false, lora: true }), ['0:error:nonet']);
+  assert.match(io.checkIo([row()], { board: esp32, net: false, lora: true })[0].text, /ein LoRa-Gerät hat kein Netzwerk/);
   // zwei Zeilen am selben Gerät, ohne Pins → keine Doppelbelegung
   assert.deepEqual(codes([row(), row({ name: 'LEISTUNG', params: { host: '192.168.1.50', reg: 2 } })], { board: esp32, wifi: true }), []);
 });

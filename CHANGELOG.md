@@ -15,11 +15,12 @@
   `readValues()` is filled in, the HA entities are *unavailable* (never 0). Each module can be downloaded as
   ZIP and an edited ZIP uploaded again (same checks as a folder, at most 2 MB; replacing an existing module
   only after asking) – the way to edit modules in the Home Assistant app and Docker. New documentation page
-  *Own module in 10 minutes*- **Modbus TCP (read):** new type *Modbus TCP* in the pin table, bundled as a module (same format as own
+  *Own module in 10 minutes*
+- **Modbus TCP (read):** new type *Modbus TCP* in the pin table, bundled as a module (same format as own
   modules, cannot be removed). One row reads one value from a device in the network – holding/input
   register (u16, s16, u32, s32, f32, word order abcd/cdab, factor) or coil/discrete input – without a pin.
   Rows to the same device share one connection and are read one after the other; a request waits at most
-  1 s, the device never blocks; after errors it reconnects with a pause of 1 s up to 30 s. After three
+  1 s for the answer without blocking; only opening a connection can block briefly (at most 0.5 s, one per cycle), and after errors it reconnects only after a pause of 1 s up to 30 s. After three
   errors in a row the HA entity is *unavailable* (never 0). ESP32, ESP32-C3/-S3, ESP8266, Pico W and
   WIZnet W5500-EVB-Pico; needs the block *network*. Writing comes later. New documentation page
   *Modbus TCP (read)*

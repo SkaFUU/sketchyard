@@ -61,11 +61,13 @@ if (io.PUMP.isOn()) { /* … */ }
 
 - All rows with the same address and port share **one** connection and are read one after the other – never
   two requests to one device at the same time.
-- A request waits at most 1 second for the answer. The device does not block meanwhile: `loop()`, buttons and
+- A request waits at most 1 second for the answer. Waiting for the answer does not block: `loop()`, buttons and
   Home Assistant keep running.
+- **Opening the connection** can block briefly (up to 0.5 s, at most one per cycle). If a device cannot be
+  reached, a pause follows before the next attempt – so it does not block every round.
 - If a device does not answer or answers wrongly, the connection is closed and opened again after a pause:
   1 s, 2 s, 4 s … at most 30 s. A Modbus exception (e.g. wrong register) does not close the connection.
-- A **host name** is resolved when connecting; that can block briefly. A fixed IP address (DHCP reservation in
+- A **host name** is resolved when connecting; that can block longer (on the ESP32 without its own time limit). A fixed IP address (DHCP reservation in
   the router) is better.
 
 ## When no value comes

@@ -5,12 +5,14 @@
 //
 // Eine Verbindung je Host:Port, geteilt von allen Zeilen dorthin (statische Liste). Immer nur eine
 // offene Anfrage je Verbindung: Zeilen am selben Gerät fragen nacheinander, nie gebündelt.
-// Nie länger blockieren als SY_MODBUS_TIMEOUT_MS (1 s): Verbindungsaufbau mit Zeitgrenze, höchstens ein
-// blockierender Aufbau je IO-Zyklus (alle Verbindungen zusammen), Antwort wird ohne Warten abgeholt.
+// Blockieren nur beim Verbindungsaufbau: höchstens SY_MODBUS_CONNECT_MS (500 ms) und höchstens ein
+// Aufbau je IO-Zyklus (alle Verbindungen zusammen); die Antwort wird ohne Warten abgeholt (Zeitgrenze
+// SY_MODBUS_TIMEOUT_MS, 1 s). Nach einem Fehler erst nach der Pause wieder ein Aufbau.
 // Fehler: Zeitüberschreitung, getrennte Verbindung, falsche Transaktions-Nr. → Verbindung zu, Pause
 // 1 s, 2 s, 4 s … höchstens 30 s, dann neuer Aufbau. Modbus-Ausnahme (Funktion | 0x80) → nur diese
 // Anfrage gilt als Fehler, die Verbindung bleibt.
-// Hostname statt IP: wird beim Aufbau aufgelöst (DNS kann blockieren) – IP-Adresse empfohlen.
+// Hostname statt IP: wird beim Aufbau aufgelöst (DNS kann länger blockieren, auf dem ESP32 ohne eigene
+// Zeitgrenze) – IP-Adresse empfohlen.
 #include <Arduino.h>
 #ifndef SY_MODBUS_HOST_TEST
 #if defined(ESP8266)
@@ -23,6 +25,9 @@
 
 #ifndef SY_MODBUS_TIMEOUT_MS
 #define SY_MODBUS_TIMEOUT_MS 1000
+#endif
+#ifndef SY_MODBUS_CONNECT_MS
+#define SY_MODBUS_CONNECT_MS 500
 #endif
 
 namespace sy {
@@ -166,18 +171,19 @@ private:
 #elif defined(ESP32)
         if (!WiFi.hostByName(host_, ip_)) return false;
 #else
-        if (!WiFi.hostByName(host_, ip_, SY_MODBUS_TIMEOUT_MS)) return false;
+        if (!WiFi.hostByName(host_, ip_, SY_MODBUS_CONNECT_MS)) return false;
 #endif
       }
       resolved_ = true;
     }
     client_.stop();
-    client_.setTimeout(SY_MODBUS_TIMEOUT_MS);
+    client_.setTimeout(SY_MODBUS_CONNECT_MS);  // ESP8266/Pico: Zeitgrenze des Aufbaus
 #if defined(ESP32) && !defined(SY_MODBUS_HOST_TEST)
-    if (!client_.connect(ip_, port_, SY_MODBUS_TIMEOUT_MS)) return false;
+    if (!client_.connect(ip_, port_, SY_MODBUS_CONNECT_MS)) return false;
 #else
     if (!client_.connect(ip_, port_)) return false;
 #endif
+    client_.setTimeout(SY_MODBUS_TIMEOUT_MS);
     client_.setNoDelay(true);
     return true;
   }
