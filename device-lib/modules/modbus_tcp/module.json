@@ -1,0 +1,67 @@
+{
+  "id": "modbus_tcp",
+  "format": 1,
+  "version": "1.0.0",
+  "license": "MIT",
+  "text": "Modbus TCP",
+  "title": { "en": "Modbus TCP (read)", "de": "Modbus TCP (lesen)" },
+  "help": {
+    "en": "Reads one value per row from a device in the network (inverter, meter, heat pump, PLC). Read only – writing comes later.",
+    "de": "Liest je Zeile einen Wert aus einem Gerät im Netz (Wechselrichter, Zähler, Wärmepumpe, SPS). Nur lesen – Schreiben kommt später."
+  },
+  "group": "sensor",
+  "class": "SyModbusTcp",
+  "include": "SketchyardModbusTcp.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040"],
+  "check": "net",
+  "pins": [],
+  "params": {
+    "host": {
+      "type": "host",
+      "required": true,
+      "title": { "en": "Device address", "de": "Geräte-Adresse" },
+      "help": { "en": "IPv4 address (recommended, e.g. 192.168.1.50) or host name", "de": "IPv4-Adresse (empfohlen, z. B. 192.168.1.50) oder Hostname" }
+    },
+    "port": { "type": "int", "min": 1, "max": 65535, "title": { "en": "Port", "de": "Port" } },
+    "unit_id": { "type": "int", "min": 0, "max": 255, "title": { "en": "Unit ID", "de": "Unit-ID" }, "help": { "en": "Slave address, often 1 (gateways: the device behind it)", "de": "Slave-Adresse, oft 1 (Gateways: das Gerät dahinter)" } },
+    "table": {
+      "type": "enum",
+      "values": ["holding", "input", "coil", "discrete"],
+      "title": { "en": "Table", "de": "Tabelle" },
+      "help": { "en": "holding = holding register (FC3), input = input register (FC4), coil (FC1), discrete = discrete input (FC2)", "de": "holding = Halteregister (FC3), input = Eingangsregister (FC4), coil (FC1), discrete = Digitaleingang (FC2)" }
+    },
+    "reg": { "type": "int", "min": 0, "max": 65535, "title": { "en": "Register", "de": "Register" }, "help": { "en": "Address as sent (starts at 0; 40001 in a manual is often 0)", "de": "Adresse wie gesendet (beginnt bei 0; 40001 im Handbuch ist oft 0)" } },
+    "datatype": {
+      "type": "enum",
+      "values": ["u16", "s16", "u32", "s32", "f32"],
+      "title": { "en": "Data type", "de": "Datentyp" },
+      "help": { "en": "u16/s16 = one register, u32/s32/f32 = two registers (not for coil/discrete)", "de": "u16/s16 = ein Register, u32/s32/f32 = zwei Register (nicht bei coil/discrete)" }
+    },
+    "word_order": {
+      "type": "enum",
+      "values": ["abcd", "cdab"],
+      "title": { "en": "Word order", "de": "Wortfolge" },
+      "help": { "en": "Only for two registers: abcd = high word first, cdab = low word first", "de": "Nur bei zwei Registern: abcd = hohes Wort zuerst, cdab = niedriges zuerst" }
+    },
+    "gain": { "type": "number", "min": -1000000, "max": 1000000, "title": { "en": "Factor", "de": "Faktor" }, "help": { "en": "Value = raw value × factor (e.g. 0.1)", "de": "Wert = Rohwert × Faktor (z. B. 0,1)" } }
+  },
+  "maps": {
+    "table": { "holding": "SyModbusTable::Holding", "input": "SyModbusTable::Input", "coil": "SyModbusTable::Coil", "discrete": "SyModbusTable::Discrete" },
+    "datatype": { "u16": "SyModbusType::U16", "s16": "SyModbusType::S16", "u32": "SyModbusType::U32", "s32": "SyModbusType::S32", "f32": "SyModbusType::F32" }
+  },
+  "ctor": ["{host=|str}", "{port=502}", "{unit_id=1}", "{table=holding|map}", "{reg=0}", "{datatype=u16|map}", "{word_order=abcd|is:cdab}", "{gain=1|f}", "{interval_ms=1000}"],
+  "ha": {
+    "entity": "HaSensor",
+    "unit": true,
+    "precision": true,
+    "variants": [
+      { "if": { "table": "coil" }, "entity": "HaBinarySensor" },
+      { "if": { "table": "discrete" }, "entity": "HaBinarySensor" }
+    ]
+  },
+  "calls": [
+    { "code": ".value()", "text": { "en": "last value (NAN without a valid value)", "de": "letzter Wert (NAN ohne gültigen Wert)" } },
+    { "code": ".ok()", "text": { "en": "true while the device answers", "de": "true, solange das Gerät antwortet" } },
+    { "code": ".isOn()", "text": { "en": "coil/discrete input is on", "de": "Coil/Digitaleingang ist an" } }
+  ]
+}

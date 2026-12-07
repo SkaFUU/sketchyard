@@ -17,6 +17,9 @@ checks the form of a module, not what its code does.
   when the repository changes later. Tick *I trust this module* first. A newer version is a new fetch with
   the new hash. Public repositories only: an address with user name, password or token is refused. Fetching
   stops after 50 MB or 2 minutes.
+- **Bundled:** some types come as a module with Sketchyard, for example [Modbus TCP](modbus-tcp.html). They are
+  listed with the source *bundled*, use the same format and cannot be removed. An own module with the same id
+  is refused.
 
 ## What a module folder contains
 
@@ -60,7 +63,7 @@ in the source code).
 A refused module stays in the list with the reason; the other modules load anyway. A device that uses a
 refused module cannot be saved or built until the module is fixed. Reasons are for example:
 
-- the id is one of a built-in type, or two modules have the same id,
+- the id is one of a built-in type or of a bundled module, or two modules have the same id,
 - `LICENSE`, `library.properties` or the header from `include` is missing,
 - a file has the same name as a file of the Sketchyard device library, or the class already exists there,
 - a header has the name of one of the Arduino core or a bundled library (`WiFi.h`, `Wire.h` …),

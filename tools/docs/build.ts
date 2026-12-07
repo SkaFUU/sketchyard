@@ -42,7 +42,7 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
   },
   {
     group: { en: 'Pin table', de: 'Pin-Tabelle' },
-    pages: [{ id: 'components', title: { en: 'All components', de: 'Alle Komponenten' } }, { id: 'own-modules', title: { en: 'Own modules', de: 'Eigene Module' } }, ...IO_TYPES.map((t) => ({ id: `component-${t}`, title: { en: '', de: '' } }))],
+    pages: [{ id: 'components', title: { en: 'All components', de: 'Alle Komponenten' } }, { id: 'own-modules', title: { en: 'Own modules', de: 'Eigene Module' } }, { id: 'modbus-tcp', title: { en: 'Modbus TCP (read)', de: 'Modbus TCP (lesen)' } }, ...IO_TYPES.map((t) => ({ id: `component-${t}`, title: { en: '', de: '' } }))],
   },
   {
     group: { en: 'Blocks', de: 'Bausteine' },

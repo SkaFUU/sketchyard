@@ -13,7 +13,8 @@
   interface OwnModule {
     id: string;
     folder: string;
-    source: 'local' | 'git';
+    /** bundled = mit Sketchyard geliefert (gleiches Format, nicht entfernbar) */
+    source: 'local' | 'git' | 'bundled';
     url?: string;
     commit?: string;
     version?: string;
@@ -69,23 +70,23 @@
     <h2 class="grow">{t('Own modules')} <span class="muted small">{t('(own sensor/hardware types for the pin table)')}</span></h2>
     <button class="small" disabled={busy} onclick={rescan}>{t('Read again')}</button>
   </div>
-  {#if !list.length}<p class="muted">{t('None yet.')}</p>{/if}
+  {#if !list.some((m) => m.source !== 'bundled')}<p class="muted">{t('None yet.')}</p>{/if}
   {#if list.length}
     <table>
       <tbody>
         {#each list as m (m.folder)}
           <tr>
-            <td><span class="badge">{m.source}</span></td>
+            <td><span class="badge">{m.source === 'bundled' ? t('bundled') : m.source}</span></td>
             <td>
               <span class="mono">{m.id}</span>
               {#if m.title}<span class="small"> – {txt(m.title)}</span>{/if}
               <div class="muted small">
-                {#if m.version || m.license}{[m.version, m.license].filter(Boolean).join(' · ')} · {/if}<span class="mono">{m.source === 'git' ? `${m.url} @ ${m.commit?.slice(0, 12)}` : `modules/${m.folder}`}</span>
+                {#if m.version || m.license}{[m.version, m.license].filter(Boolean).join(' · ')} · {/if}{#if m.source === 'bundled'}{t('comes with Sketchyard')}{:else}<span class="mono">{m.source === 'git' ? `${m.url} @ ${m.commit?.slice(0, 12)}` : `modules/${m.folder}`}</span>{/if}
               </div>
               {#if m.status === 'rejected'}<div class="small warn-text">{t('Not available:')} {m.reason}</div>{/if}
             </td>
             <td style="width:1%">
-              <button class="small danger" disabled={busy} onclick={() => remove(m)}>{t('Remove')}</button>
+              {#if m.source !== 'bundled'}<button class="small danger" disabled={busy} onclick={() => remove(m)}>{t('Remove')}</button>{/if}
             </td>
           </tr>
         {/each}

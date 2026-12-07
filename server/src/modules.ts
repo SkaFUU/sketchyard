@@ -67,10 +67,13 @@ export interface HaSpec {
   entities?: EntitySpec[];
 }
 export interface ParamSpec {
-  type: 'int' | 'number' | 'enum' | 'bool' | 'text';
+  /** host: IPv4-Adresse oder Hostname (ohne Schema, Port, Benutzer) */
+  type: 'int' | 'number' | 'enum' | 'bool' | 'text' | 'host';
   min?: number;
   max?: number;
   values?: string[];
+  /** Feld muss in der Zeile stehen (Speichern lehnt sonst ab) */
+  required?: boolean;
   title?: Text;
   help?: Text;
 }
@@ -85,8 +88,11 @@ export interface ModuleDef {
   include?: string;
   libs?: { lib: string; header?: string }[];
   esp32Only?: boolean;
-  /** Pin-Prüfung: basic (ein Pin, Fähigkeit nach need/cap), sensor (bidirektional, Pull-up), kind (alle Pins nach need) */
-  check: 'basic' | 'sensor' | 'kind';
+  /** Nur auf diesen Pin-Familien (esp32, esp32c3, esp8266, rp2040 …); ohne Angabe: alle */
+  families?: string[];
+  /** Pin-Prüfung: basic (ein Pin, Fähigkeit nach need/cap), sensor (bidirektional, Pull-up), kind (alle Pins nach need),
+   *  net (keine Pins, braucht Netzwerk – z. B. Modbus TCP) */
+  check: 'basic' | 'sensor' | 'kind' | 'net';
   features?: ('switch' | 'precision' | 'offset' | 'keep' | 'rom')[];
   refs?: ('power' | 'button')[];
   pins: PinSpec[];
@@ -106,15 +112,26 @@ export interface ModuleDef {
 }
 
 const GROUPS = ['basic', 'sensor', 'hardware'];
-const CHECKS = ['basic', 'sensor', 'kind'];
+const CHECKS = ['basic', 'sensor', 'kind', 'net'];
+/** Pin-Familien (server/src/pins/*.json) für families */
+export const FAMILIES_ALL = ['esp32', 'esp32c3', 'esp32s3', 'esp8266', 'rp2040', 'rp2350', 'avr328', 'avr2560'];
+/** Hostname-Teil oder IPv4: nur a-z 0-9 - und Punkte, keine Schema/Port/Benutzer-Zeichen */
+export function isHost(v: unknown): boolean {
+  if (typeof v !== 'string' || !v || v.length > 63) return false;
+  if (/^[0-9.]+$/.test(v)) {
+    const p = v.split('.');
+    return p.length === 4 && p.every((x) => /^(0|[1-9]\d{0,2})$/.test(x) && Number(x) <= 255);
+  }
+  return v.split('.').every((l) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(l)) && /[A-Za-z]/.test(v);
+}
 const NEEDS = ['in', 'out', 'adc', 'i2c'];
 const FEATURES = ['switch', 'precision', 'offset', 'keep', 'rom'];
 const REFS = ['power', 'button'];
-const PARAM_TYPES = ['int', 'number', 'enum', 'bool', 'text'];
+const PARAM_TYPES = ['int', 'number', 'enum', 'bool', 'text', 'host'];
 /** Hilfs-Platzhalter im Konstruktor ({@name}) */
 export const CTOR_HELPERS = ['invert', 'power', 'rom', 'wire', 'addr', 'scale'];
-/** Platzhalter: {feld}, {feld=vorgabe}, {feld=vorgabe|f}, {feld=vorgabe|map}, {feld=vorgabe|is:wert}, {@hilfe} */
-export const TOKEN_RE = /\{(@?[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?)(?:=([^|}]*))?(?:\|(f|map|is:[a-z0-9_]+))?\}/g;
+/** Platzhalter: {feld}, {feld=vorgabe}, {feld=vorgabe|f}, {feld=vorgabe|map}, {feld=vorgabe|is:wert}, {feld=|str}, {@hilfe} */
+export const TOKEN_RE = /\{(@?[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?)(?:=([^|}]*))?(?:\|(f|map|str|is:[a-z0-9_]+))?\}/g;
 /** Längste Endung eines HA-Schlüssels: Name ≤ 32 + Endung ≤ 8 = 40 ≤ 42 (Topic-Puffer der Bibliothek, siehe docs/modul-manifest.md) */
 export const MAX_SUFFIX = 8;
 /** Grundfelder einer Zeile – eigene params dürfen sie nicht neu belegen */
@@ -161,8 +178,14 @@ export function loadModules(list: unknown[]): ModuleDef[] {
     for (const f of m.features ?? []) if (!FEATURES.includes(f)) fail(`features: ${FEATURES.join(', ')}`);
     if (m.refs !== undefined && !Array.isArray(m.refs)) fail('refs: list');
     for (const r of m.refs ?? []) if (!REFS.includes(r)) fail(`refs: ${REFS.join(', ')}`);
-    if (!Array.isArray(m.pins) || !m.pins.length) fail('pins: at least one pin');
-    if (m.pins[0]?.key !== 'pin') fail('pins: first entry is pin');
+    if (m.families !== undefined && (!Array.isArray(m.families) || !m.families.length || m.families.some((f) => !FAMILIES_ALL.includes(f)))) fail(`families: list of ${FAMILIES_ALL.join(', ')}`);
+    if (m.check === 'net') {
+      if (!Array.isArray(m.pins) || m.pins.length) fail('check net: pins must be an empty list');
+      if (m.features?.length || m.refs?.length || m.i2c || m.esp32Only) fail('check net: no features, refs, i2c or esp32Only');
+    } else {
+      if (!Array.isArray(m.pins) || !m.pins.length) fail('pins: at least one pin');
+      if (m.pins[0]?.key !== 'pin') fail('pins: first entry is pin');
+    }
     const pinKeys = new Set<string>();
     for (const p of m.pins) {
       if (!p || typeof p.key !== 'string' || !/^(pin|pin2|pins\.[a-z][a-z0-9_]{0,11})$/.test(p.key)) fail(`pins: key pin | pin2 | pins.<name> (${String(p?.key)})`);
@@ -203,6 +226,8 @@ export function loadModules(list: unknown[]): ModuleDef[] {
           continue;
         }
         if (filter === 'map' && !m.maps?.[key]) fail(`ctor {${key}|map}: maps.${key} missing`);
+        if (filter === 'str' && !['text', 'host'].includes(m.params?.[key]?.type ?? '') && !['label', 'unit'].includes(key)) fail(`ctor {${key}|str}: only for text/host params, label, unit`);
+        if (m.check === 'net' && /^(pin|pin2|pins\..*)$/.test(key)) fail(`ctor {${key}}: check net has no pins`);
         if (key.startsWith('pins.') && !pinKeys.has(key)) fail(`ctor {${key}}: pin not in pins`);
       }
     }
@@ -233,6 +258,7 @@ export function loadModules(list: unknown[]): ModuleDef[] {
         if (!PARAM_TYPES.includes(p?.type)) fail(`params.${k}: type ${PARAM_TYPES.join(' | ')}`);
         if (p.type === 'enum' && (!Array.isArray(p.values) || !p.values.length || p.values.some((x) => typeof x !== 'string'))) fail(`params.${k}: values`);
         if ((p.min !== undefined && typeof p.min !== 'number') || (p.max !== undefined && typeof p.max !== 'number')) fail(`params.${k}: min/max numbers`);
+        if (p.required !== undefined && p.required !== true) fail(`params.${k}: required: true`);
         if (p.title !== undefined && !isText(p.title)) fail(`params.${k}: title {en, de}`);
         if (p.help !== undefined && !isText(p.help)) fail(`params.${k}: help {en, de}`);
       }
@@ -283,6 +309,19 @@ export function modulesForWeb() {
     ...(m.refs ? { refs: m.refs } : {}),
     ...(m.params ? { params: m.params } : {}),
     ...(m.calls ? { calls: m.calls } : {}),
-    ...(m.own ? { own: true } : {}),
+    ...(m.families ? { families: m.families } : {}),
+    ...(coreFields(m).length ? { core: coreFields(m) } : {}),
+    // own: true = eigenes Modul (lokal/Git), 'bundled' = mit der App geliefert (device-lib/modules)
+    ...(m.own ? { own: m.own.source.startsWith('bundled/') ? 'bundled' : true } : {}),
   }));
+}
+
+/** Grundfelder, die ein neues Modul nutzt (Konstruktor, HA) – die Web-Form zeigt sie an. Nur für eigene/mitgelieferte. */
+function coreFields(m: ModuleDef): string[] {
+  if (!m.own) return [];
+  const out = new Set<string>();
+  for (const a of m.ctor) for (const t of a.matchAll(TOKEN_RE)) if (['interval_ms', 'unit', 'precision'].includes(t[1])) out.add(t[1]);
+  if (m.ha?.unit) out.add('unit');
+  if (m.ha?.precision) out.add('precision');
+  return [...out];
 }

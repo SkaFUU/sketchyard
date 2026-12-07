@@ -88,7 +88,7 @@
   import { ioText as T } from '../lib/texts';
   import BoardImage from './BoardImage.svelte';
   import { fits, pinMarks, rowUses } from '../lib/iomarks';
-  import { loadModules, modOf, modules, groupIds, isI2c, i2cAddr, extraPins, hasHa, refsOf, pinSpec, txt } from '../lib/modules.svelte';
+  import { loadModules, modOf, modules, groupIds, isI2c, i2cAddr, extraPins, hasHa, refsOf, pinSpec, txt, isPinless } from '../lib/modules.svelte';
   import { t } from '../lib/i18n.svelte';
   import { pendingSaves, unsaved, ioFocus, type SaveProblem, type SaveResult } from '../lib/pending';
 
@@ -103,7 +103,13 @@
   const QUICK = ['relay', 'button', 'ds18b20'];
   /** Arten mit eigenem Formular und Texten; alle anderen bekommen das allgemeine Formular aus dem Manifest */
   const KNOWN = new Set(Object.keys(T.types));
-  const typeTitle = (ty: string) => T.types[ty] ?? (txt(modOf(ty)?.title) || ty) + (modOf(ty)?.own ? ' ' + t('(own module)') : '');
+  // „(eigenes Modul)“ nur bei lokal/Git; mitgelieferte (device-lib/modules) heißen wie eingebaute
+  const typeTitle = (ty: string) => T.types[ty] ?? (txt(modOf(ty)?.title) || ty) + (modOf(ty)?.own === true ? ' ' + t('(own module)') : '');
+  /** Art läuft auf diesem Board nicht (Manifest families) – in der Auswahl „Hinzufügen“ gesperrt */
+  const offBoard = (ty: string) => {
+    const f = modOf(ty)?.families;
+    return !!f && !!data?.board && !f.includes(data.board.family);
+  };
   const typeHelp = (ty: string) => T.typeHelp[ty] ?? txt(modOf(ty)?.help);
   /** Zeile als Feld-Sammlung (eigene Felder neuer Module) */
   const bag = (r: IoRow) => r as unknown as Record<string, unknown>;
@@ -173,7 +179,7 @@
       if (!r.name) return prob(i, 'name', t('Row {n}: name missing', { n: i + 1 }));
       if (!NAME_RE.test(r.name)) return prob(i, 'name', `${r.name}: ${t('name must start with a letter (A–Z, 0–9, _)')}`);
       if (rows.findIndex((x) => x.name === r.name) !== i) return prob(i, 'name', `${r.name}: ${t('name used twice')}`);
-      if (r.pin === null) return prob(i, 'pin', T.pinMissing(r.name));
+      if (r.pin === null && !isPinless(r.type)) return prob(i, 'pin', T.pinMissing(r.name));
     }
     return null;
   }
@@ -202,7 +208,7 @@
     rows.push({ name: uniqueName(type), pin: null, type, ha: true });
     const r = rows[rows.length - 1];
     setType(r, type);
-    if (r.pin === null) r.pin = freePin(type);
+    if (r.pin === null && !isPinless(type)) r.pin = freePin(type);
     const i = rows.length - 1;
     open[i] = true;
     await tick();
@@ -224,7 +230,11 @@
     if (r.type !== t && new RegExp(`^${prefix(r.type)}\\d+$`).test(r.name)) r.name = uniqueName(t, r);
     r.type = t;
     const p = pinOf(r.pin);
-    if (!p || !fits(p, t)) r.pin = freePin(t);
+    // Netz-Module (Modbus TCP …): kein Pin
+    if (isPinless(t)) {
+      r.pin = null;
+      delete r.pin2;
+    } else if (!p || !fits(p, t)) r.pin = freePin(t);
     if (!OUT.includes(t)) {
       delete r.interlock;
       delete r.max_on_s;
@@ -419,9 +429,12 @@
       {@const p = pinOf(r.pin)}
       {@const iss = issuesFor(i)}
       <!-- svelte-ignore a11y_no_static_element_interactions (Hover hebt nur den Pin im Bild hervor) -->
-      <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && rowUses(r, sel)} onfocusin={() => (sel = r.pin)} onmouseenter={() => (sel = r.pin)}>
+      <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && rowUses(r, sel)} onfocusin={() => (sel = r.pin ?? null)} onmouseenter={() => (sel = r.pin ?? null)}>
         <div class="line">
           <input class="mono name" class:ferr={fieldErr?.row === i && fieldErr.field === 'name'} bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => ((r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_')), fieldErr?.row === i && (fieldErr = null))} />
+          {#if isPinless(r.type)}
+            <div class="pin nopin muted small" title={t('Reads its values over the network – no pin')}>{t('network, no pin')}</div>
+          {:else}
           <div class="pin" class:two={isI2c(r.type)}>
             <select class:ferr={fieldErr?.row === i && fieldErr.field === 'pin'} value={r.pin ?? ''} aria-label={isI2c(r.type) ? T.f.sda : T.colPin} title={isI2c(r.type) ? T.f.sda : undefined} onchange={(e) => ((r.pin = Number((e.target as HTMLSelectElement).value)), fieldErr?.row === i && (fieldErr = null))}>
               <option value="" disabled>{isI2c(r.type) ? T.f.sdaChoose : T.pinChoose}</option>
@@ -434,6 +447,7 @@
               </select>
             {/if}
           </div>
+          {/if}
           <select class="type" value={r.type} aria-label={T.colType} title={typeHelp(r.type)} onchange={(e) => setType(r, (e.target as HTMLSelectElement).value)}>
             {#each groups.basic as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
             <optgroup label={T.sensorGroup}>
@@ -678,12 +692,16 @@
                         {#each ps.values ?? [] as v (v)}<option value={v}>{v}</option>{/each}
                       </select>
                     </label>
-                  {:else if ps.type === 'text'}
-                    <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}<input value={param(r, k) ?? ''} oninput={(e) => setParam(r, k, (e.target as HTMLInputElement).value)} /></label>
+                  {:else if ps.type === 'text' || ps.type === 'host'}
+                    <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}{ps.required ? ' *' : ''}<input class:mono={ps.type === 'host'} value={param(r, k) ?? ''} required={ps.required} placeholder={ps.type === 'host' ? '192.168.1.50' : ''} spellcheck="false" oninput={(e) => setParam(r, k, (e.target as HTMLInputElement).value.trim())} /></label>
                   {:else}
-                    <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}<input inputmode={ps.type === 'int' ? 'numeric' : 'decimal'} value={param(r, k) ?? ''} oninput={(e) => setParam(r, k, numIn(e))} /></label>
+                    <label class="field" title={txt(ps.help)}>{txt(ps.title) || k}{ps.required ? ' *' : ''}<input inputmode={ps.type === 'int' ? 'numeric' : 'decimal'} value={param(r, k) ?? ''} oninput={(e) => setParam(r, k, numIn(e))} /></label>
                   {/if}
                 {/each}
+                <!-- Grundfelder, die das Modul nutzt (Abfrage-Abstand, Einheit, Nachkommastellen) -->
+                {#if m.core?.includes('interval_ms')}<label class="field">{T.f.interval}<input inputmode="numeric" value={r.interval_ms ?? ''} placeholder="1000" oninput={(e) => (r.interval_ms = numIn(e))} /></label>{/if}
+                {#if m.core?.includes('unit')}<label class="field">{T.f.unit}<input bind:value={r.unit} placeholder="W" /></label>{/if}
+                {#if m.core?.includes('precision')}<label class="field">{T.f.precision}<input inputmode="numeric" value={r.precision ?? ''} placeholder="1" oninput={(e) => (r.precision = numIn(e))} /></label>{/if}
                 {#if refsOf(r.type).includes('power')}{@render rowSel(T.f.powerRow, r.power, 'power', (v) => (r.power = v))}{/if}
                 {#if refsOf(r.type).includes('button')}{@render rowSel(T.f.buttonRow, r.button, 'button', (v) => (r.button = v))}{/if}
               </div>
@@ -720,12 +738,12 @@
       }}
     >
       <option value="">{T.add}</option>
-      {#each groups.basic as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
+      {#each groups.basic as t (t)}<option value={t} disabled={offBoard(t)}>{typeTitle(t)}</option>{/each}
       <optgroup label={T.sensorGroup}>
-        {#each groups.sensor as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
+        {#each groups.sensor as t (t)}<option value={t} disabled={offBoard(t)}>{typeTitle(t)}</option>{/each}
       </optgroup>
       <optgroup label={T.hwGroup}>
-        {#each groups.hardware as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
+        {#each groups.hardware as t (t)}<option value={t} disabled={offBoard(t)}>{typeTitle(t)}</option>{/each}
       </optgroup>
     </select>
     <span class="grow"></span>
@@ -793,6 +811,9 @@
     min-width: 0;
   }
   /* SDA/SCL untereinander, damit die Pinnummer nie abgeschnitten wird (Handy) */
+  .line .pin.nopin {
+    align-self: center;
+  }
   .line .pin.two {
     grid-template-columns: minmax(0, 1fr);
   }

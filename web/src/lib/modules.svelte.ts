@@ -16,7 +16,8 @@ export interface ModPin {
   required?: boolean;
 }
 export interface ModParam {
-  type: 'int' | 'number' | 'enum' | 'bool' | 'text';
+  type: 'int' | 'number' | 'enum' | 'bool' | 'text' | 'host';
+  required?: boolean;
   min?: number;
   max?: number;
   values?: string[];
@@ -28,7 +29,8 @@ export interface WebModule {
   title: Txt;
   help?: Txt;
   group: 'basic' | 'sensor' | 'hardware';
-  check: 'basic' | 'sensor' | 'kind';
+  /** net = Zeile ohne Pin, braucht Netzwerk (z. B. Modbus TCP) */
+  check: 'basic' | 'sensor' | 'kind' | 'net';
   ha: boolean;
   switch?: boolean;
   pins: ModPin[];
@@ -36,8 +38,12 @@ export interface WebModule {
   refs?: ('power' | 'button')[];
   params?: Record<string, ModParam>;
   calls?: { code: string; text: Txt; action?: boolean }[];
-  /** eigenes Modul aus DATA/modules (A23) */
-  own?: boolean;
+  /** eigenes Modul aus DATA/modules (A23); 'bundled' = mit Sketchyard geliefert */
+  own?: true | 'bundled';
+  /** nur auf diesen Board-Familien (fehlt = alle) */
+  families?: string[];
+  /** Grundfelder, die das Modul nutzt (interval_ms, unit, precision) */
+  core?: ('interval_ms' | 'unit' | 'precision')[];
 }
 
 let list = $state<WebModule[]>([]);
@@ -72,7 +78,9 @@ export const i2cAddr = (id: string) => modOf(id)?.addresses ?? [];
 /** Zusatz-Pins (pins.*) als Namen ohne „pins.“ */
 export const extraPins = (id: string) => (modOf(id)?.pins ?? []).filter((p) => p.key.startsWith('pins.')).map((p) => p.key.slice(5));
 export const pinSpec = (id: string, key: string) => modOf(id)?.pins.find((p) => p.key === key);
-export const hasHa = (id: string) => !!modOf(id)?.ha;
+/** Zeile ohne Pin (Art holt ihre Werte übers Netz) */
+export const isPinless = (id: string) => modOf(id)?.check === 'net';
+export const hasHa =(id: string) => !!modOf(id)?.ha;
 export const refsOf = (id: string) => modOf(id)?.refs ?? [];
 /** Text in der Sprache der Oberfläche */
 export const txt = (v: Txt | undefined) => (v ? (lang() === 'de' ? v.de : v.en) : '');

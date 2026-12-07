@@ -18,6 +18,10 @@ vertraust. Sketchyard prüft die Form eines Moduls, nicht was sein Code tut.
   neuere Version ist ein neues Holen mit dem neuen Hash. Nur öffentliche Repositories: eine Adresse mit
   Benutzername, Passwort oder Token wird abgelehnt. Das Holen bricht nach 50 MB oder 2 Minuten ab.
 
+- **Mitgeliefert:** Manche Arten kommen als Modul mit Sketchyard, zum Beispiel [Modbus TCP](modbus-tcp.html).
+  Sie stehen mit der Herkunft *mitgeliefert* in der Liste, nutzen dasselbe Format und lassen sich nicht
+  entfernen. Ein eigenes Modul mit derselben id wird abgelehnt.
+
 ## Was ein Modul-Ordner enthält
 
 ```
@@ -60,7 +64,7 @@ Ein abgelehntes Modul bleibt mit dem Grund in der Liste; die anderen Module werd
 das ein abgelehntes Modul nutzt, lässt sich nicht speichern und nicht bauen, bis das Modul in Ordnung ist.
 Gründe sind zum Beispiel:
 
-- die id gehört einer eingebauten Art, oder zwei Module haben dieselbe id,
+- die id gehört einer eingebauten Art oder einem mitgelieferten Modul, oder zwei Module haben dieselbe id,
 - `LICENSE`, `library.properties` oder der Header aus `include` fehlt,
 - eine Datei heißt wie eine Datei der Sketchyard-Geräte-Bibliothek, oder die Klasse gibt es dort schon,
 - ein Header heißt wie einer des Arduino-Kerns oder einer mitgelieferten Bibliothek (`WiFi.h`, `Wire.h` …),

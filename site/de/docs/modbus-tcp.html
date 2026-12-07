@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modbus TCP (lesen) – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/modbus-tcp.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/modbus-tcp.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/modbus-tcp.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/modbus-tcp.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="docker.html">Installation mit Docker</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="own-modules.html">Eigene Module</a><a href="modbus-tcp.html" aria-current="page">Modbus TCP (lesen)</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="mcp.html">KI-Schnittstelle (MCP)</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="phone-flash.html">Flashen vom Handy</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Modbus TCP (lesen)</h1>
+<p>Die Art <strong>Modbus TCP</strong> liest je Zeile der Pin-Tabelle einen Wert aus einem Gerät im Netz: Wechselrichter, Stromzähler, Wärmepumpe, SPS. Sie braucht keinen Pin – das Gerät holt den Wert über WLAN oder Ethernet. Die Art kommt mit Sketchyard mit (<em>Einstellungen → Eigene Module</em>: Herkunft <em>mitgeliefert</em>) und nutzt dasselbe Format wie ein <a href="own-modules.html">eigenes Modul</a>.</p>
+<p><strong>Nur lesen.</strong> Schreiben (Register oder Coils setzen) kommt später.</p>
+<h2 id="boards">Boards</h2>
+<p>ESP32, ESP32-C3, ESP32-S3, ESP8266 und Pico mit Netz (Pico W über WLAN, WIZnet W5500-EVB-Pico über Ethernet). Das Gerät braucht den Baustein <a href="block-network.html">network</a>. Ohne Netz, auf AVR-Boards und auf dem Pico 2 meldet die Pin-Tabelle einen Fehler.</p>
+<h2 id="in-der-pin-tabelle">In der Pin-Tabelle</h2>
+<p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong> → Art <em>Modbus TCP</em>. Statt der Pin-Auswahl steht <em>Netzwerk, kein Pin</em>. Die Felder:</p>
+<div class="tablewrap"><table><tr><th>Feld in der App</th><th>Standard</th><th>Bedeutung</th></tr><tr><td>Geräte-Adresse</td><td>– (Pflicht)</td><td>IPv4-Adresse (empfohlen, z. B. <code>192.0.2.50</code>) oder Hostname</td></tr><tr><td>Port</td><td>502</td><td>TCP-Port des Geräts</td></tr><tr><td>Unit-ID</td><td>1</td><td>Slave-Adresse 0–255; bei einem Gateway das Gerät dahinter</td></tr><tr><td>Tabelle</td><td>holding</td><td><code>holding</code> (FC3), <code>input</code> (FC4), <code>coil</code> (FC1), <code>discrete</code> (FC2)</td></tr><tr><td>Register</td><td>0</td><td>Adresse wie gesendet, beginnt bei 0 – <em>40001</em> im Handbuch ist oft 0</td></tr><tr><td>Datentyp</td><td>u16</td><td><code>u16</code>, <code>s16</code> (ein Register), <code>u32</code>, <code>s32</code>, <code>f32</code> (zwei Register)</td></tr><tr><td>Wortfolge</td><td>abcd</td><td>nur bei zwei Registern: <code>abcd</code> = hohes Wort zuerst, <code>cdab</code> = niedriges zuerst</td></tr><tr><td>Faktor</td><td>1</td><td>Wert = Rohwert × Faktor, z. B. 0,1</td></tr><tr><td>Messen alle ms</td><td>1000</td><td>wie oft gelesen wird, mindestens 100</td></tr><tr><td>Einheit, Nachkommastellen</td><td>–</td><td>für Home Assistant</td></tr></table></div>
+<p>Bei <code>coil</code> und <code>discrete</code> wird immer genau ein Bit gelesen; der Datentyp zählt dort nicht.</p>
+<p>In der Gerätedatei sieht eine Zeile so aus:</p>
+<pre><code class="lang-json">{ "name": "LEISTUNG", "type": "modbus_tcp", "host": "192.0.2.50", "table": "holding", "reg": 4,
+  "datatype": "f32", "unit": "W", "precision": 1, "ha": true, "device_class": "power" }</code></pre>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>Mit <strong>HA</strong> wird aus einem Register ein <em>Sensor</em>, aus <code>coil</code>/<code>discrete</code> ein <em>Binärsensor</em>. Bis zum ersten gültigen Wert und nach drei Fehlern hintereinander ist die Entität <strong>nicht verfügbar</strong> – Sketchyard schickt dann nie eine 0.</p>
+<h2 id="im-sketch">Im Sketch</h2>
+<pre><code class="lang-cpp">if (io.LEISTUNG.ok()) node.log(SyLevel::Info, "%.1f W", io.LEISTUNG.value());
+if (io.PUMPE.isOn()) { /* … */ }</code></pre>
+<ul><li><code>value()</code> – letzter gültiger Wert, <code>NAN</code> ohne gültigen Wert</li><li><code>ok()</code> – <code>true</code>, solange das Gerät antwortet (<code>false</code> nach drei Fehlern hintereinander)</li><li><code>isOn()</code> – Coil oder Digitaleingang ist an</li><li><code>exception()</code> – Code der letzten Modbus-Ausnahme dieser Zeile (2 = Register gibt es nicht …), 0 = keine</li></ul>
+<h2 id="verhalten-im-netz">Verhalten im Netz</h2>
+<ul><li>Alle Zeilen mit derselben Adresse und demselben Port teilen sich <strong>eine</strong> Verbindung und werden nacheinander gelesen – nie zwei Anfragen gleichzeitig an ein Gerät.</li><li>Eine Anfrage wartet höchstens 1 Sekunde auf die Antwort. Das Gerät blockiert dabei nicht: <code>loop()</code>, Tasten und Home Assistant laufen weiter.</li><li>Antwortet ein Gerät nicht oder falsch, wird die Verbindung getrennt und nach einer Pause neu aufgebaut: 1 s, 2 s, 4 s … höchstens 30 s. Eine Modbus-Ausnahme (z. B. falsches Register) trennt die Verbindung nicht.</li><li>Ein <strong>Hostname</strong> wird beim Verbindungsaufbau aufgelöst; das kann kurz blockieren. Eine feste IP-Adresse (DHCP-Reservierung im Router) ist besser.</li></ul>
+<h2 id="wenn-kein-wert-kommt">Wenn kein Wert kommt</h2>
+<ul><li>Adresse, Port und Unit-ID prüfen – viele Geräte erlauben Modbus TCP erst nach dem Einschalten im Menü.</li><li>Register um eins verschieben: manche Handbücher zählen ab 1 (<em>40001</em> = Register 0).</li><li>Unsinnige Werte bei 32 Bit: die andere Wortfolge versuchen.</li><li><code>exception()</code> im Sketch zeigt, was das Gerät meldet (1 = Funktion nicht unterstützt, 2 = Register gibt es nicht).</li></ul>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

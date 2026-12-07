@@ -748,5 +748,11 @@ const de: Record<string, string> = {
   "{file}: same name as a header of the Arduino core or a bundled library": "{file}: gleicher Name wie ein Header des Arduino-Cores oder einer mitgelieferten Bibliothek",
   "Git: no answer within {s} s": "Git: keine Antwort innerhalb von {s} s",
   "Git: repository larger than {n} MB – modules must be small repositories": "Git: Repository größer als {n} MB – Module müssen kleine Repositories sein",
+  "this type uses the network and has no pins – remove “pin”": "diese Art nutzt das Netzwerk und hat keine Pins – „pin“ entfernen",
+  "“{key}” is missing": "„{key}“ fehlt",
+  "“{key}” = IPv4 address (192.168.1.50) or host name, without http://, port, user or password": "„{key}“ = IPv4-Adresse (192.168.1.50) oder Hostname, ohne http://, Port, Benutzer oder Passwort",
+  "{type} does not work on this board ({board}) – possible: {list}": "{type} geht auf diesem Board nicht ({board}) – möglich: {list}",
+  "{type} needs a network connection – choose WiFi or Ethernet in the tab Blocks": "{type} braucht eine Netzwerkverbindung – im Reiter Bausteine WLAN oder Ethernet wählen",
+  "A module that comes with Sketchyard cannot be removed": "Ein Modul, das mit Sketchyard kommt, lässt sich nicht entfernen",
 };
 export default de;

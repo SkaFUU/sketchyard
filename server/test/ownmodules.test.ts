@@ -24,6 +24,9 @@ const { LIB_HEADER } = await import('../src/iotable.js');
 type DeviceDef = import('../src/store.js').DeviceDef;
 
 const MOD = path.join(data, 'modules');
+// Stand ohne eigene Module = eingebaute + mitgelieferte (device-lib/modules, z. B. modbus_tcp)
+await own.scanOwnModules();
+const localOnly = (l: Awaited<ReturnType<typeof own.scanOwnModules>>) => l.filter((m) => m.source !== 'bundled');
 const builtinTypes = [...io.IO_TYPES];
 const builtinMeta = JSON.stringify([io.SENSOR_TYPES, io.I2C_TYPES, io.SENSOR_VALUES, io.I2C_ADDR, io.EXTRA_PINS, io.SENSOR_LIBS, io.OUTPUT_TYPES, io.INPUT_TYPES, LIB_HEADER]);
 
@@ -69,7 +72,7 @@ test('lokales Modul: gilt in Auswahl, Prüfung, Header und Build-Ordnern', async
   clear();
   put('demo', files('demo'));
   const list = await own.scanOwnModules();
-  assert.deepEqual(list.map((m) => [m.id, m.status, m.source, m.version, m.license]), [['demo', 'ok', 'local', '1.0.0', 'MIT']]);
+  assert.deepEqual(localOnly(list).map((m) => [m.id, m.status, m.source, m.version, m.license]), [['demo', 'ok', 'local', '1.0.0', 'MIT']]);
   assert.deepEqual(io.IO_TYPES, [...builtinTypes, 'demo']);
   assert.deepEqual(io.I2C_ADDR.demo, [0x23, 0x5c]);
   const web = mods.modulesForWeb().find((m) => m.id === 'demo')!;
@@ -190,6 +193,21 @@ test('zwei Module mit derselben id: das zweite wird abgelehnt', async () => {
   const list = await own.scanOwnModules();
   assert.equal(list.find((m) => m.folder === 'demo')!.status, 'ok');
   assert.match(list.find((m) => m.source === 'git')!.reason!, /id „demo“ doppelt/);
+});
+
+test('mitgeliefertes Modul modbus_tcp: gilt, nicht entfernbar, gleiche id lokal abgelehnt', async () => {
+  clear();
+  put('modbus_tcp', files('modbus_tcp'));
+  const list = await own.scanOwnModules();
+  const b = list.find((m) => m.source === 'bundled' && m.id === 'modbus_tcp')!;
+  assert.deepEqual([b.status, b.folder], ['ok', 'bundled/modbus_tcp']);
+  assert.match(list.find((m) => m.folder === 'modbus_tcp')!.reason!, /id „modbus_tcp“ doppelt/);
+  assert.ok(io.IO_TYPES.includes('modbus_tcp'));
+  assert.equal(mods.modulesForWeb().find((m) => m.id === 'modbus_tcp')!.own, 'bundled');
+  await assert.rejects(own.removeOwnModule('bundled/modbus_tcp'), /mit Sketchyard kommt, lässt sich nicht entfernen/);
+  assert.deepEqual(own.ownModuleDirs(['modbus_tcp']).map((d) => d.dir), [path.join(own.BUNDLED_MODULES_DIR, 'modbus_tcp')]);
+  clear();
+  await own.scanOwnModules();
 });
 
 test('Git: richtiger Commit, auch wenn der Branch weiter ist; falscher Hash; Branch statt Hash; Link; Entfernen', async () => {

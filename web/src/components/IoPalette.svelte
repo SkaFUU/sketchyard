@@ -9,7 +9,8 @@
 
   interface Row {
     name: string;
-    pin: number;
+    /** fehlt bei Zeilen ohne Pin (Netz-Module wie Modbus TCP) */
+    pin?: number;
     pin2?: number;
     type: string;
     label?: string;
@@ -35,6 +36,8 @@
   const typeText = (ty: string) => ioText.types[ty] ?? (txt(modOf(ty)?.title) || ty);
   /** Konstante = SDA-Pin bei I2C-Zeilen (eingebaute Sensoren wie bisher, neue Module nach Manifest) */
   const sda = (ty: string) => I2C.includes(ty) || (!(ty in ioText.types) && isI2c(ty));
+  /** „4“, „21/22“ oder leer (Zeile ohne Pin) */
+  const pinsOf = (r: Row) => (r.pin === undefined ? '' : `${r.pin}${r.pin2 !== undefined ? `/${r.pin2}` : ''}`);
   const main = (r: Row) => calls(r)[0]?.code ?? `io.${r.name}`;
   const drag = (e: DragEvent, code: string) => {
     e.dataTransfer?.setData('text/plain', code);
@@ -57,10 +60,10 @@
       <div class="it">
         <div class="head">
           <button class="caret" aria-expanded={!!open[r.name]} aria-label={r.name} onclick={() => (open[r.name] = !open[r.name])}>{open[r.name] ? '▾' : '▸'}</button>
-          <button class="name mono" draggable="true" ondragstart={(e) => drag(e, main(r))} onclick={() => oninsert(main(r))} title={`${main(r)} – ${typeText(r.type)}, GPIO${r.pin}${r.pin2 !== undefined ? `/${r.pin2}` : ''}${r.label ? ` · ${r.label}` : ''}`}>
+          <button class="name mono" draggable="true" ondragstart={(e) => drag(e, main(r))} onclick={() => oninsert(main(r))} title={`${main(r)} – ${typeText(r.type)}${pinsOf(r) ? `, GPIO${pinsOf(r)}` : ''}${r.label ? ` · ${r.label}` : ''}`}>
             {r.name}
           </button>
-          <span class="muted small meta">{typeText(r.type)} · {r.pin}{r.pin2 !== undefined ? `/${r.pin2}` : ''}</span>
+          <span class="muted small meta">{typeText(r.type)}{pinsOf(r) ? ` · ${pinsOf(r)}` : ''}</span>
         </div>
         {#if open[r.name]}
           <div class="calls">

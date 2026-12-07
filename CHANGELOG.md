@@ -9,6 +9,14 @@
   are larger than 1 MB are refused with the reason; the others load anyway. Own types are marked *(own
   module)* in the type selection. Removing is refused while a device uses the module. New documentation
   page *Own modules*
+- **Modbus TCP (read):** new type *Modbus TCP* in the pin table, bundled as a module (same format as own
+  modules, cannot be removed). One row reads one value from a device in the network – holding/input
+  register (u16, s16, u32, s32, f32, word order abcd/cdab, factor) or coil/discrete input – without a pin.
+  Rows to the same device share one connection and are read one after the other; a request waits at most
+  1 s, the device never blocks; after errors it reconnects with a pause of 1 s up to 30 s. After three
+  errors in a row the HA entity is *unavailable* (never 0). ESP32, ESP32-C3/-S3, ESP8266, Pico W and
+  WIZnet W5500-EVB-Pico; needs the block *network*. Writing comes later. New documentation page
+  *Modbus TCP (read)*
 
 ## 0.15.0 – LoRa confirmation, LoRa with deep sleep, WiFi commands with QoS 1
 

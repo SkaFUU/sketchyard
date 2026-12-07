@@ -21,7 +21,7 @@ import avr2560 from './pins/avr2560.json' with { type: 'json' };
 import { UserError } from './util.js';
 import { curLang, deviceLang, tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
-import { MODULES, moduleOf, hasFeature, parseAddr, onModulesChanged, ownUnavailable, TOKEN_RE, type ModuleDef, type EntitySpec } from './modules.js';
+import { MODULES, moduleOf, hasFeature, parseAddr, onModulesChanged, ownUnavailable, TOKEN_RE, isHost, type ModuleDef, type EntitySpec } from './modules.js';
 
 // ---------- Datenmodell ----------
 
@@ -188,7 +188,10 @@ export function validateIo(list: unknown, defines: string[] = []) {
     if (ne) throw new UserError(`${where}: ${ne}`);
     if (names.has(it.name)) throw new UserError(`${where}: ${tr('name twice')}`);
     names.add(it.name);
-    if (!Number.isInteger(it.pin) || it.pin < 0 || it.pin > 99) throw new UserError(`${where}: ${tr('“pin” must be the GPIO number')}`);
+    const netRow = moduleOf(String(it.type))?.check === 'net';
+    if (netRow) {
+      if (it.pin !== undefined || it.pin2 !== undefined || it.pins !== undefined) throw new UserError(`${where}: ${tr('this type uses the network and has no pins – remove “pin”')}`);
+    } else if (!Number.isInteger(it.pin) || it.pin < 0 || it.pin > 99) throw new UserError(`${where}: ${tr('“pin” must be the GPIO number')}`);
     const off = ownUnavailable.get(String(it.type));
     if (off) throw new UserError(`${where}: ${tr('own module “{id}” is not available: {why} (Settings → Modules)', { id: String(it.type), why: off[curLang()] })}`);
     if (!IO_TYPES.includes(it.type)) throw new UserError(`${where}: ${tr('“{key}” is one of {list}', { key: 'type', list: IO_TYPES.join(', ') })}`);
@@ -210,7 +213,8 @@ export function validateIo(list: unknown, defines: string[] = []) {
     num('max_on_s', 0, 86400);
     num('freq', 1, 100000);
     num('filter', 0, 0.99);
-    num('interval_ms', 10, 3600000);
+    // Netz-Arten (Modbus TCP …): nicht öfter als alle 100 ms abfragen
+    num('interval_ms', netRow ? 100 : 10, 3600000);
     num('precision', 0, 6);
     num('per_unit', 0.0001, 1e9);
     num('lockout_ms', 0, 10000);
@@ -257,7 +261,11 @@ export function validateIo(list: unknown, defines: string[] = []) {
     // eigene Felder neuer Module (params im Manifest)
     for (const [k, p] of Object.entries(mod(it.type).params ?? {})) {
       const v = it[k];
-      if (v === undefined) continue;
+      if (v === undefined || v === '') {
+        if (p.required) throw new UserError(`${where}: ${tr('“{key}” is missing', { key: k })}`);
+        continue;
+      }
+      if (p.type === 'host' && !isHost(v)) throw new UserError(`${where}: ${tr('“{key}” = IPv4 address (192.168.1.50) or host name, without http://, port, user or password', { key: k })}`);
       if (p.type === 'bool' && typeof v !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: k })}`);
       if (p.type === 'enum' && !p.values!.includes(String(v))) throw new UserError(`${where}: ${tr('“{key}” is one of {list}', { key: k, list: p.values!.join(', ') })}`);
       if (p.type === 'text' && (typeof v !== 'string' || v.length > 64 || /["\\\n]/.test(v))) throw new UserError(`${where}: ${tr('“{key}” text without " and \\, max. 64 characters', { key: k })}`);
@@ -595,11 +603,14 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     const m = mod(it.type);
     // Arten, die (noch) nur auf ESP32 gehen: keine Pin-Prüfung, nur diese Meldung
     if (m.esp32Only && !b.family.startsWith('esp32')) add(i, 'error', 'esp32only', tr('{type} works only on ESP32 boards so far', { type: m.text }));
-    else if (m.check === 'sensor') checkSensorPins(i, it, m);
+    else if (m.families && !m.families.includes(b.family)) add(i, 'error', 'family', tr('{type} does not work on this board ({board}) – possible: {list}', { type: m.text, board: b.title, list: m.families.join(', ') }));
+    else if (m.check === 'net') {
+      if (!ctx.wifi && ctx.ethernetCs === undefined) add(i, 'error', 'nonet', tr('{type} needs a network connection – choose WiFi or Ethernet in the tab Blocks', { type: m.text }));
+    } else if (m.check === 'sensor') checkSensorPins(i, it, m);
     else if (m.check === 'kind') checkKindPins(i, it, m);
     else if (!checkBasicPin(i, it, m)) return;
     if (it.ha && !ctx.ha && m.ha) add(i, 'warn', 'noha', tr('HA checkbox: switch on the block “ha” for it (otherwise no entity)'));
-    if (m.pins[0].cap === 'pwm') pwmFreqs.add(it.freq ?? 1000);
+    if (m.pins[0]?.cap === 'pwm') pwmFreqs.add(it.freq ?? 1000);
   });
 
   /** Ein Pin (Eingang, Ausgang, PWM, Analog, Impuls): Fähigkeit nach need/cap. false = Pin unbrauchbar. */
@@ -820,6 +831,7 @@ function ctorArgs(it: IoItem, wire?: string): string {
         if (filter === 'f') return num(v as number);
         if (filter === 'map') return m.maps![key][String(v)];
         if (filter?.startsWith('is:')) return String(v === filter.slice(3));
+        if (filter === 'str') return cStr(String(v ?? ''));
         return String(v);
       }),
     )
@@ -847,7 +859,8 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
   L.push('');
   const w = Math.max(...items.map((i) => i.name.length));
   for (const it of items)
-    L.push(`static constexpr uint8_t ${it.name.padEnd(w)} = ${String(it.pin).padStart(2)};  // ${ioTypeText(it.type)}${isI2c(it.type) ? ` SDA (SCL ${it.pin2})` : ''}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
+    if (it.pin === undefined) L.push(`// ${it.name.padEnd(w)}   (no pin)  // ${ioTypeText(it.type)}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
+    else L.push(`static constexpr uint8_t ${it.name.padEnd(w)} = ${String(it.pin).padStart(2)};  // ${ioTypeText(it.type)}${isI2c(it.type) ? ` SDA (SCL ${it.pin2})` : ''}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
   if (!opts.withLib) return L.join('\n') + '\n';
 
   const roms = items.filter((i) => hasFeature(i.type, 'rom') && i.rom);
@@ -905,9 +918,11 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
       L.push(`    ${e}.setName(${cStr(it.label ?? defaultLabel(it.name))});`);
       if (it.icon) L.push(`    ${e}.setIcon(${cStr(it.icon)});`);
       if (it.device_class) L.push(`    ${e}.setDeviceClass(${cStr(it.device_class)});`);
-      if (h.unit && it.unit) L.push(`    ${e}.setUnit(${cStr(it.unit)});`);
-      if (h.precision && it.precision !== undefined) L.push(`    ${e}.setPrecision(${it.precision});`);
-      if (h.stateClass) L.push(`    ${e}.setStateClass(${cStr(h.stateClass)});`);
+      // Einheit/Nachkommastellen/Zustandsklasse nur für die Grund-Entität (eine Variante wie HaBinarySensor hat sie nicht)
+      const base = haEntity(it)!.cls === h.entity;
+      if (base && h.unit && it.unit) L.push(`    ${e}.setUnit(${cStr(it.unit)});`);
+      if (base && h.precision && it.precision !== undefined) L.push(`    ${e}.setPrecision(${it.precision});`);
+      if (base && h.stateClass) L.push(`    ${e}.setStateClass(${cStr(h.stateClass)});`);
       L.push(`    ${it.name}.attach(${e});`);
     }
     L.push('#endif');

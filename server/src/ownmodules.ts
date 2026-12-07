@@ -31,6 +31,8 @@ import type { Ctx } from './jobs.js';
 
 export const MODULES_DIR = () => path.join(DATA, 'modules');
 const GIT_DIR = () => path.join(MODULES_DIR(), 'git');
+/** Mitgelieferte Module (Format 1b, mit der App ausgeliefert, z. B. Modbus TCP): device-lib/modules/<id> */
+export const BUNDLED_MODULES_DIR = path.resolve(BUNDLED_DIR, '..', 'modules');
 const META = '.sketchyard.json';
 /** Grenzen eines Modul-Ordners */
 export const MAX_BYTES = 1024 * 1024;
@@ -46,7 +48,8 @@ export interface OwnModule {
   id: string;
   /** Ordner relativ zu DATA/modules (Kennung zum Entfernen) */
   folder: string;
-  source: 'local' | 'git';
+  /** bundled: mit der App geliefert (device-lib/modules), nicht entfernbar */
+  source: 'local' | 'git' | 'bundled';
   url?: string;
   commit?: string;
   version?: string;
@@ -159,7 +162,12 @@ async function readMeta(dir: string): Promise<{ url?: string; commit?: string }>
 export function scanOwnModules(): Promise<readonly OwnModule[]> {
   return singleflight('own-modules', async () => {
     await ensureDir(GIT_DIR());
-    const found: { dir: string; folder: string; source: 'local' | 'git'; folderId?: string }[] = [];
+    const found: { dir: string; folder: string; source: OwnModule['source']; folderId?: string }[] = [];
+    // mitgelieferte zuerst: ein eigenes Modul mit derselben id wird abgelehnt („id twice“)
+    for (const e of (await fsp.readdir(BUNDLED_MODULES_DIR, { withFileTypes: true }).catch(() => [])).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!e.isDirectory()) continue;
+      found.push({ dir: path.join(BUNDLED_MODULES_DIR, e.name), folder: `bundled/${e.name}`, source: 'bundled', folderId: e.name });
+    }
     for (const e of (await fsp.readdir(MODULES_DIR(), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!e.isDirectory() || e.name === 'git' || e.name.endsWith('.tmp')) continue;
       found.push({ dir: path.join(MODULES_DIR(), e.name), folder: e.name, source: 'local', folderId: e.name });
@@ -396,6 +404,7 @@ async function usersOf(id: string): Promise<string[]> {
 export async function removeOwnModule(folder: string): Promise<void> {
   const m = state.find((x) => x.folder === folder);
   if (!m) throw new UserError(tr('Module not found'));
+  if (m.source === 'bundled') throw new UserError(tr('A module that comes with Sketchyard cannot be removed'));
   const users = await usersOf(m.id);
   if (users.length) throw new UserError(tr('Still used by: {list}', { list: users.join(', ') }));
   const dir = path.join(MODULES_DIR(), ...folder.split('/'));

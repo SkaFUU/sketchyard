@@ -38,6 +38,7 @@ power/button rows (`refs`) and the calls (`calls`) in the palette and the code h
 | `include` | no | Header of the class (`SketchyardBME280.h`); without it the class is in `SketchyardIO.h`. |
 | `libs` | no | `[{ "lib": "Name@x.y.z", "header": "Main.h" }]`. Entered into the device when a row uses the type. `header`: if the user's own code includes it, the library stays when the row is removed. One library name has the same header in all manifests. |
 | `esp32Only` | no | `true`: error on other chips. |
+| `families` | no | Pin families the type works on (`esp32`, `esp32c3`, `esp32s3`, `esp8266`, `rp2040`, `rp2350`, `avr328`, `avr2560`). Other boards: error in the pin check, the type is greyed out in *+ Row*. Without it: all. |
 | `check` | yes | Pin check, see below. |
 | `features` | no | `switch` (HA switch, interlock/run-time limit), `precision`, `offset`, `keep`, `rom`. Each switches on an existing generator step of the built-in types. |
 | `refs` | no | `power` and/or `button`: the row may name a power-switch row / button row (`power:`, `button:`). |
@@ -68,6 +69,9 @@ power/button rows (`refs`) and the calls (`calls`) in the palette and the code h
 - `basic`: exactly one pin (`in`/`out`/`adc`, optionally `cap`), like input, relay, PWM, analog, pulse.
 - `sensor`: data pin needs input, output and pull-up (DS18B20, DHT22, I2C sensors), bus sharing by `share`.
 - `kind`: every pin by its `need`; `required` extra pins must be set (power switch, battery, GPS, displays).
+- `net`: no pin at all (`pins: []`), the value comes over the network (Modbus TCP). The device needs the block
+  `network`, otherwise error. Not together with `features`, `refs`, `i2c` or `esp32Only`; `ctor` must not use
+  `{pin…}`. The row has no `pin` (a row with `pin` is refused), the web app shows *network, no pin*.
 
 ### Constructor (`ctor`)
 
@@ -81,6 +85,7 @@ C++ names, numbers, `.`, `:`, `&`, `-` and spaces.
 | `{field=default\|f}` | Number: whole numbers as they are (`2`), others with `f` (`0.5f`). |
 | `{field=default\|map}` | Looked up in `maps.field`, e.g. `{start=off\|map}` → `SyStart::Off`. |
 | `{field=default\|is:high}` | `true` if the field equals `high`, else `false`. |
+| `{field=\|str}` | C++ string `"…"`. Only for `text`/`host` params, `label` and `unit` (their values never contain `"` or `\`). |
 | `{@invert}` | Inversion of an input (field `invert`, default by `pull`). |
 | `{@power}` | `&ROW` of the power switch row or `nullptr` (needs `refs: ["power"]`). |
 | `{@rom}` | ROM address array of a DS18B20 or `nullptr`. |
@@ -128,9 +133,13 @@ The loader refuses longer suffixes.
 
 - Name: `a-z 0-9 _`, max. 24 characters, not one of the core fields of a row (`name`, `pin`, `interval_ms` …;
   list `CORE_KEYS` in `modules.ts`). Core fields can be used in `ctor` directly.
-- `type`: `int`, `number`, `enum` (with `values`), `bool`, `text`; `min`/`max` for numbers.
+- `type`: `int`, `number`, `enum` (with `values`), `bool`, `text`, `host`; `min`/`max` for numbers.
+  `host` = IPv4 address or host name (no `http://`, port, user or password; `isHost()` in `modules.ts`).
+- `required: true`: a row without the field is an error; the form marks it with `*`.
 - The server checks the values of a row (`validateIo`); the web app shows one form field per entry.
 - Use the field in `ctor` with its default: `{gain=low|map}`.
+- Core fields `interval_ms`, `unit`, `precision` used in `ctor` (or `ha.unit`/`ha.precision`) get a form field
+  in the web app as well.
 
 ## Checks of the loader
 
@@ -185,5 +194,11 @@ commit's tree (only file modes 100644/100755; links and submodules refused, same
 error nothing stays in `DATA/modules`. API: `GET /api/modules/own`, `POST /api/modules/own/rescan`,
 `POST /api/modules/own/git {url, commit, trust}`, `DELETE /api/modules/own?folder=…` (refused while a device uses
 the module).
+
+**Bundled modules** use the same format, only the location differs: `device-lib/modules/<id>/` in the repo
+(`BUNDLED_MODULES_DIR`), shipped with the app. They are read with the own modules, listed with source
+`bundled`, cannot be removed, and a local or Git module with the same id is refused. First one: `modbus_tcp`
+(read only; host test `device-lib/modules/modbus_tcp/test/`, build check `tools/test/modbus-build.ts`, test slave
+`tools/test/modbus-slave.ts`).
 
 Tests: `server/test/ownmodules.test.ts` with a small Git server on 127.0.0.1 (`server/test/git-server-helper.ts`).
