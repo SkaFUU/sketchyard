@@ -19,7 +19,7 @@
     max_on_s?: number;
     freq?: number;
     scale?: [number, number, number, number];
-    /** Analog: in mV lesen (ESP32, ab Bibliothek 0.17.0) */
+    /** Analog: in mV lesen (ESP32, ab Bibliothek 0.16.0) */
     mv?: boolean;
     filter?: number;
     interval_ms?: number;

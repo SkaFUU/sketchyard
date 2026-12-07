@@ -3,7 +3,7 @@
 // Rechner der Analog-Vorlagen (ACS712, Spannungsteiler): reine Rechnung, ohne Oberfläche – Tests in server/test/analogcalc.test.ts.
 
 /** Ab dieser Version kann eine Analog-Zeile in mV lesen (wie ANALOG_MV_MIN_LIB im Server). */
-export const ANALOG_MV_MIN_LIB = '0.17.0';
+export const ANALOG_MV_MIN_LIB = '0.16.0';
 
 /** Normreihe E12 (eine Dekade). */
 export const E12 = [1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];

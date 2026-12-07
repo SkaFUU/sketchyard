@@ -15,7 +15,7 @@ import type { Ctx } from './jobs.js';
 /** Ab dieser Version hat die Geräte-Bibliothek die Pin-Tabelle (SketchyardIO.h). */
 export const IO_MIN_LIB = '0.6.0';
 /** Ab dieser Version kann eine Analog-Zeile in mV lesen (SyAnalog::setMillivolts, ESP32). */
-export const ANALOG_MV_MIN_LIB = '0.17.0';
+export const ANALOG_MV_MIN_LIB = '0.16.0';
 const verLess = (a: string, b: string) => {
   const x = a.split('.').map(Number);
   const y = b.split('.').map(Number);

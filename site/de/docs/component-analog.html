@@ -61,7 +61,7 @@
 </table></div>
 <p>Der Nullpunkt wandert etwas (Versorgung, Temperatur): Wert bei 0 A in Home Assistant ablesen und als Korrektur von <em>Wert von</em> und <em>Wert bis</em> abziehen. Die Vorlage setzt <em>Filter</em> 0,8 gegen Rauschen.</p>
 <p><strong>Spannungsteiler:</strong> die Vorlage wählt R1 (Eingang → Pin) und R2 (Pin → GND) aus der Reihe E12 so, dass die höchste Eingangsspannung im Messbereich des Pins bleibt, z. B. 0–10 V am ESP32-C3: 82 kΩ / 27 kΩ. Messbereich je Familie (Espressif): ESP32 bis 2,45 V, ESP32-S2 und -C3 2,5 V, ESP32-S3 3,1 V; darüber wird der Wert abgeschnitten oder ungenau. Der klassische ESP32 misst erst ab etwa 0,15 V – darunter liest er 0. Bei NodeMCU und D1 mini rechnet sie den Teiler auf dem Board mit (220 kΩ + 100 kΩ parallel zu R2). Eigene Widerstände lassen sich ebenso nachrechnen.</p>
-<p><em>In mV lesen</em> (ESP32, Geräte-Bibliothek ab 0.17.0): die Zeile liest werkskalibrierte Millivolt (0–3300) statt des Rohwerts – genauer. Mit einer älteren Bibliothek nimmt die Vorlage den Rohwert.</p>
+<p><em>In mV lesen</em> (ESP32, Geräte-Bibliothek ab 0.16.0): die Zeile liest werkskalibrierte Millivolt (0–3300) statt des Rohwerts – genauer. Mit einer älteren Bibliothek nimmt die Vorlage den Rohwert.</p>
 <h2 id="code">Im Code</h2>
 <p>Aus der Zeile wird ein Objekt <code>io.LEVEL</code> und eine Konstante <code>LEVEL</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
 <div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>

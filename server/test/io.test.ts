@@ -336,9 +336,9 @@ test('Analog in mV (ESP32): Code, Board-Familie, Bibliotheks-Version', async () 
   assert.deepEqual(codes([{ ...row(true), pin: 17 }], { board: boardPins('esp8266', 'nodemcuv2') }), ['0:error:mv']);
   assert.deepEqual(codes([{ ...row(true), pin: 26 }], { board: boardPins('rp2040', 'rpipico') }), ['0:error:mv']);
   // Bibliothek: erst ab ANALOG_MV_MIN_LIB
-  assert.equal(ANALOG_MV_MIN_LIB, '0.17.0');
-  assert.deepEqual(mvLibIssues([row(true)], '0.16.9').map((i) => `${i.row}:${i.code}`), ['0:mvlib']);
-  assert.deepEqual(mvLibIssues([row(true)], '0.17.0'), []);
+  assert.equal(ANALOG_MV_MIN_LIB, '0.16.0');
+  assert.deepEqual(mvLibIssues([row(true)], '0.15.9').map((i) => `${i.row}:${i.code}`), ['0:mvlib']);
+  assert.deepEqual(mvLibIssues([row(true)], '0.16.0'), []);
   assert.deepEqual(mvLibIssues([row(), row(false)], '0.13.0'), [], 'ohne mv kein Hinweis');
   // A0 der ESP8266: Vollausschlag nur bei bekanntem Board
   assert.equal(boardPins('esp8266', 'nodemcuv2')!.a0Max, 3.2);

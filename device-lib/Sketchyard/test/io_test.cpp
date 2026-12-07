@@ -251,7 +251,7 @@ static void testAnalog() {
   fakePins[28].adc = 3000;
   tick(10);
   CHECK(k.value() == 100.0f);
-  // ohne setMillivolts(): Rohwert, auch wenn mV anliegen (Verhalten wie vor 0.17.0)
+  // ohne setMillivolts(): Rohwert, auch wenn mV anliegen (Verhalten wie vor 0.16.0)
   fresh();
   SyAnalog r(29, 0, 4095, 0, 4095, 0, 10);
   fakePins[29].adc = 1234;

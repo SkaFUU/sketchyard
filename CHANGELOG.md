@@ -6,6 +6,28 @@
   file and module ZIP uploads) must come from the Sketchyard page itself; a request that another website in the
   same browser sends (cross-site, also another port on the same computer) is refused with 403 – also without
   sign-in. Home Assistant (Ingress, also remote via Nabu Casa) and command-line tools keep working
+- **Flashing from the phone:** with Chrome for Android over HTTPS, *Flash via USB* works with the
+  board on the phone (USB OTG) – over WebUSB, chosen automatically. Tested: ESP32-C3, ESP32-S3,
+  ESP8266 with CH340, Pico 2; same way but untested: ESP32-C6, ESP32 with CH340, Pico (RP2040). Pico
+  on the phone: written through its BOOTSEL interface (PICOBOOT), only the sectors in the firmware
+  file, read back and compared before the restart – if it differs, the Pico stays in BOOTSEL mode.
+  The screen stays on while flashing; if the first connection fails because the board is just
+  re-connecting, Sketchyard tries once more (also on the computer). Not from the phone: CP210x, FTDI,
+  CH343 and AVR boards (Uno, Mega, Nano). New documentation page *Flashing from the phone*; new
+  bundled component web-serial-polyfill (Google, Apache-2.0)
+- **Flashing via USB never guesses the board:** after a restart Sketchyard continues by itself only
+  if exactly one plugged-in board clearly is the same one; otherwise it asks with *Choose the board*
+  (also on the computer and for a Pico in BOOTSEL mode). Before writing it compares the chip (ESP:
+  also its MAC) with the first connection in the same window and stops if they differ. The MAC no
+  longer appears in the flash log
+- **Analog templates ACS712 and voltage divider:** in an analog row, *Template …* fills in scaling, unit
+  and class. ACS712 (5/20/30 A) with a divider suggested per board (1 kΩ / 2 kΩ on ESP32-S3 and NodeMCU,
+  1 kΩ / 1 kΩ on ESP32 and ESP32-C3; 2 kΩ = two 1 kΩ in series); voltage divider from the E12 series for
+  any input voltage, own resistors are checked too. The calculation knows the measuring range per family
+  (ESP32 2.45 V, ESP32-S2/-C3 2.5 V, ESP32-S3 3.1 V) and the divider on the NodeMCU/D1 mini board
+  (A0 up to 3.2 V)
+- **Analog in mV (ESP32):** option *Read in mV* reads factory-calibrated millivolts instead of the raw
+  value – more exact. Needs the device library 0.16.0; with an older one the row reads the raw value
 - **Own modules:** *Settings → Own modules* adds own types to the pin table – from a folder in the data
   folder (`modules/<id>`) or from Git, fixed to a full commit hash (no branch, no tag; you confirm that you
   trust the module). A module needs `format`, `version` and `license` in `module.json`, a `LICENSE` and its
@@ -83,20 +105,6 @@
   when writing. Wrong keys: after 5 from one address no more wrong ones for 5 minutes, the right key
   always gets through (also behind a reverse proxy). Home Assistant app: own port `mcp_port`. New
   documentation page *AI interface*
-- **Flashing from the phone:** with Chrome for Android over HTTPS, *Flash via USB* works with the
-  board on the phone (USB OTG) – over WebUSB, chosen automatically. Tested: ESP32-C3, ESP32-S3,
-  ESP8266 with CH340, Pico 2; same way but untested: ESP32-C6, ESP32 with CH340, Pico (RP2040). Pico
-  on the phone: written through its BOOTSEL interface (PICOBOOT), only the sectors in the firmware
-  file, read back and compared before the restart – if it differs, the Pico stays in BOOTSEL mode.
-  The screen stays on while flashing; if the first connection fails because the board is just
-  re-connecting, Sketchyard tries once more (also on the computer). Not from the phone: CP210x, FTDI,
-  CH343 and AVR boards (Uno, Mega, Nano). New documentation page *Flashing from the phone*; new
-  bundled component web-serial-polyfill (Google, Apache-2.0)
-- **Flashing via USB never guesses the board:** after a restart Sketchyard continues by itself only
-  if exactly one plugged-in board clearly is the same one; otherwise it asks with *Choose the board*
-  (also on the computer and for a Pico in BOOTSEL mode). Before writing it compares the chip (ESP:
-  also its MAC) with the first connection in the same window and stops if they differ. The MAC no
-  longer appears in the flash log
 
 ## 0.13.0 – deep sleep
 

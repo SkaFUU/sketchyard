@@ -101,7 +101,7 @@ test('Analog-Vorlage: Widerstände lesen und schreiben, Versionen', () => {
   assert.equal(ohm(2200), '2.2k');
   assert.equal(ohm(1_000_000), '1M');
   assert.equal(ohm(470), '470');
-  assert.ok(verLess('0.16.9', '0.17.0'));
-  assert.ok(!verLess('0.17.0', '0.17.0'));
-  assert.ok(!verLess('0.18.0', '0.17.0'));
+  assert.ok(verLess('0.15.9', '0.16.0'));
+  assert.ok(!verLess('0.16.0', '0.16.0'));
+  assert.ok(!verLess('0.18.0', '0.16.0'));
 });
