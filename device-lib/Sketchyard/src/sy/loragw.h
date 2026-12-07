@@ -328,6 +328,8 @@ public:
   uint32_t rejected(size_t i) const { return d_[i].rejected; }
   uint32_t received(size_t i) const { return d_[i].rx; }
   uint32_t lost(size_t i) const { return d_[i].lost; }
+  /** HELLO seit dem Start des Gateways (Gerät neu gestartet; nicht nach Tiefschlaf mit RTC-Stand). */
+  uint32_t hellos(size_t i) const { return d_[i].hellos; }
   uint32_t restarts(size_t i) const { return d_[i].restarts; }
   uint32_t downlinks(size_t i) const { return d_[i].down; }
   /** Wiederholte Uplinks (Antwort ging verloren) / Befehle nach SENDS Sendungen ohne Bestätigung verworfen. */

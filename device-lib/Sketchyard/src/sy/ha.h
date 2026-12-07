@@ -32,6 +32,9 @@
 #ifndef SY_HA_PREFIX
 #define SY_HA_PREFIX "homeassistant"
 #endif
+#ifndef SY_HA_QUIET_CMP
+#define SY_HA_QUIET_CMP 96  // wakeQuiet: Vergleich „Wert wie vor dem Schlaf“ (längere Werte werden neu gesendet)
+#endif
 
 class HaEntity;
 class HaDevice;
@@ -287,6 +290,17 @@ public:
   /** Nach jeder (Neu-)Verbindung zum Broker. */
   void connected() {
     if (!m_) return;
+    if (quiet_) {
+      // LoRa nach Tiefschlaf (A26): Gateway hält die Abos, Befehlswerte kamen aus dem RTC-Speicher
+      // (wakeQuiet), HA hat Discovery und Zustände retained. Nur Discovery, wenn sie unvollständig war.
+      up_ = true;
+      restored_ = true;
+      if (!skipDisc_)
+        allPending(true);
+      else
+        cursor_ = haFirst();  // nur was vor dem Verbinden gesetzt wurde (F_STATE, Attribute/Verfügbarkeit)
+      return;
+    }
     char t[72];
     snprintf(t, sizeof(t), "%s/+/c/#", base_);
     m_->subscribe(t);
@@ -299,7 +313,7 @@ public:
       restoring_ = true;
     }
     up_ = true;
-    if (sleep_) {
+    if (sleep_ && retainCmd_) {
       // Abgleich: der Sketchyard-Kern sendet nach den Abos eine Marke an sich selbst; kommt sie zurück,
       // sind alle retained Befehle/Zustände dieser Verbindung da (sonst nach 2,5 s wie bisher)
       syncWait_ = true;
@@ -311,11 +325,26 @@ public:
 
   // ---- Baustein sleep (Gerät schläft zwischen den Meldungen) ----
   /** Schlaf-Betrieb: Befehls-Entitäten mit "retain":true, Wiederherstellen als Standard, Befehle nach
-   *  „letzte Änderung gewinnt“, Sensoren mit expire_after (Standard für alle ohne eigenes). */
-  void setSleepMode(uint16_t expireDefault) {
+   *  „letzte Änderung gewinnt“, Sensoren mit expire_after (Standard für alle ohne eigenes).
+   *  retainCmd = false (LoRa): Befehle wartet das Gateway ab (nicht retained, kein Löschen, kein Abgleich);
+   *  Befehlswerte über den Schlaf mit saveCmdStates/wakeQuiet (RTC-Speicher). */
+  void setSleepMode(uint16_t expireDefault, bool retainCmd = true) {
     sleep_ = true;
     expire_ = expireDefault;
+    retainCmd_ = retainCmd;
   }
+  /**
+   * Vor dem Tiefschlaf (LoRa): aktuelle Werte der Befehls-Entitäten mit Wiederherstellen in buf schreiben
+   * (Datensätze key\0what\0payload\0). Länge; full = passte nicht alles hinein (Rest fehlt beim Aufwachen).
+   */
+  size_t saveCmdStates(uint8_t* buf, size_t cap, bool* full = nullptr);
+  /**
+   * Nach dem Aufwachen (LoRa, Stand aus dem RTC-Speicher), vor connected(): Werte wie beim Wiederherstellen
+   * vom Broker an die Entitäten geben (Callback mit restore; ein echter Wert des Sketches gewinnt), danach
+   * still verbinden (keine Abos, kein Wiederherstellen über den Broker, Zustände nicht erneut senden).
+   */
+  void wakeQuiet(const uint8_t* buf, size_t len);
+  bool quietWake() const { return quiet_; }
   bool sleepMode() const { return sleep_; }
   uint16_t defaultExpire() const { return expire_; }
   /** Discovery beim nächsten connected() auslassen (liegt retained am Broker). HA-Neustart
@@ -343,7 +372,7 @@ public:
   /** In jedem Durchlauf (wenn verbunden): Discovery und Zustände schrittweise senden. */
   void loop();
 
-  bool ready() const { return up_ && !restoring_ && m_ && m_->connected(); }
+  bool ready() const { return capBuf_ || (up_ && !restoring_ && m_ && m_->connected()); }
 
   // ---- für Entitäten ----
   bool publishState(HaEntity* e, const char* what, const char* payload, bool retain);
@@ -361,6 +390,9 @@ private:
   HaDevice dev_;
   bool up_ = false, restoring_ = false, restored_ = false;
   bool sleep_ = false, skipDisc_ = false, syncWait_ = false, inCmd_ = false, cfgSkipped_ = false;
+  bool retainCmd_ = true, quiet_ = false, capFull_ = false;
+  uint8_t* capBuf_ = nullptr;  // saveCmdStates: publishState schreibt hierhin
+  size_t capMax_ = 0, capLen_ = 0;
   uint16_t expire_ = 0;
   uint32_t restoreUntil_ = 0, syncUntil_ = 0;
   HaEntity* cursor_ = nullptr;  // nächste Entität, deren Discovery/Zustand noch fehlt
@@ -1520,6 +1552,15 @@ protected:
 namespace sy {
 
 inline bool Ha::publishState(HaEntity* e, const char* what, const char* payload, bool retain) {
+  if (capBuf_) {  // saveCmdStates: Datensatz key\0what\0payload\0
+    size_t kl = strlen(e->key_), wl = strlen(what), pl = strlen(payload);
+    if (capLen_ + kl + wl + pl + 3 > capMax_) return capFull_ = true, false;
+    memcpy(capBuf_ + capLen_, e->key_, kl + 1);
+    memcpy(capBuf_ + capLen_ + kl + 1, what, wl + 1);
+    memcpy(capBuf_ + capLen_ + kl + wl + 2, payload, pl + 1);
+    capLen_ += kl + wl + pl + 3;
+    return true;
+  }
   if (!m_ || !m_->connected()) return false;
   char t[112];
   snprintf(t, sizeof(t), "%s/%s/s/%s", base_, e->key_, what);
@@ -1580,7 +1621,7 @@ inline bool Ha::publishConfig(HaEntity* e, bool remove) {
         o.kv("availability_topic", avail_);
     }
     if (e->has(HaEntity::F_ATTR)) o.kt("json_attributes_topic", 's', "attr");
-    if (sleep_ && e->retainsCommand()) o.kb("retain", true);  // Befehl wartet am Broker, bis das Gerät wach ist
+    if (sleep_ && retainCmd_ && e->retainsCommand()) o.kb("retain", true);  // Befehl wartet am Broker, bis das Gerät wach ist
     e->config(o);
     d->write(o, &dev_);
     o.key("origin");
@@ -1641,6 +1682,49 @@ inline void Ha::dispatch(HaEntity* e, const char* what, const char* payload, boo
   inCmd_ = false;
 }
 
+inline size_t Ha::saveCmdStates(uint8_t* buf, size_t cap, bool* full) {
+  capBuf_ = buf, capMax_ = cap, capLen_ = 0, capFull_ = false;
+  for (HaEntity* e = haFirst(); e; e = e->next_)
+    if (e->retainsCommand() && e->restoreWanted() && e->has(HaEntity::F_HASVAL)) e->states();
+  capBuf_ = nullptr;
+  if (full) *full = capFull_;
+  return capLen_;
+}
+
+inline void Ha::wakeQuiet(const uint8_t* buf, size_t len) {
+  restoring_ = true;  // dispatch mit restore wie vom Broker
+  for (size_t i = 0; i < len;) {
+    const char* k = reinterpret_cast<const char*>(buf + i);
+    size_t kl = strnlen(k, len - i);
+    if (i + kl + 1 >= len) break;
+    const char* w = k + kl + 1;
+    size_t wl = strnlen(w, len - i - kl - 1);
+    if (i + kl + 1 + wl + 1 >= len) break;
+    const char* p = w + wl + 1;
+    size_t pl = strnlen(p, len - i - kl - wl - 2);
+    if (i + kl + wl + pl + 3 > len) break;  // letzter Datensatz ohne \0 am Ende
+    size_t rl = kl + wl + pl + 3;
+    for (HaEntity* e = haFirst(); e; e = e->next_)
+      if (!strcmp(e->key_, k)) {
+        bool had = e->has(HaEntity::F_STATE);  // Sketch hat schon selbst gesetzt → bleibt zu senden
+        dispatch(e, w, p, true);
+        if (!had && e->has(HaEntity::F_STATE)) {
+          // Wert wie vor dem Schlaf (HA hat ihn retained) → nicht erneut funken; nur wenn der Callback änderte
+          uint8_t now[SY_HA_QUIET_CMP];
+          capBuf_ = now, capMax_ = sizeof now, capLen_ = 0, capFull_ = false;
+          e->states();
+          capBuf_ = nullptr;
+          if (!capFull_ && capLen_ == rl && !memcmp(now, buf + i, rl)) e->flag(HaEntity::F_STATE, false);
+        }
+        break;
+      }
+    i += rl;
+  }
+  restoring_ = false;
+  restored_ = true;
+  quiet_ = true;
+}
+
 inline bool Ha::message(const char* topic, const char* payload) {
   size_t bl = strlen(base_);
   if (!strncmp(topic, prefix_, strlen(prefix_)) && !strcmp(topic + strlen(prefix_), "/status")) {
@@ -1657,7 +1741,7 @@ inline bool Ha::message(const char* topic, const char* payload) {
   for (HaEntity* e = haFirst(); e; e = e->next_)
     if (strlen(e->key_) == kl && !strncmp(e->key_, k, kl)) {
       if (restore && (!strcmp(s + 3, "attr") || !strcmp(s + 3, "avail"))) break;
-      if (!restore && sleep_ && e->retainsCommand()) {
+      if (!restore && sleep_ && retainCmd_ && e->retainsCommand()) {
         // retained Befehl (Baustein sleep): „letzte Änderung gewinnt“, danach Topic löschen
         if (!*payload) break;  // eigenes Löschen (Echo) bzw. nichts gespeichert
         if (cmdApply(m_->lastRetained(), e->has(HaEntity::F_LOCAL))) dispatch(e, s + 3, payload, false);

@@ -13,6 +13,22 @@
 namespace sy {
 namespace lora {
 
+constexpr size_t CORE_SEEN = 8;  // Topics mit gemerkter Befehlsnummer
+
+/**
+ * Zustand des Geräts über den Tiefschlaf (RTC-Speicher, A26). Damit läuft der Zähler im RAM weiter statt
+ * bei jedem Aufwachen eine neue Reservierung in den Flash zu schreiben (64 Zähler verbraucht, Flash-Abnutzung),
+ * und Gateway-Epochen, Befehlsnummern und Diagnose-Zähler bleiben erhalten. Prüfsumme: Aufrufer (lorasleep.h).
+ */
+struct CoreSnap {
+  uint32_t epoch, up, upReserved, down;
+  uint8_t downSeen, gwAck, msgId, seenNext;
+  UpGuard::State gw;
+  uint32_t seenH[CORE_SEEN];
+  uint16_t seenNum[CORE_SEEN];
+  uint32_t repeated, lost, sent, rejected, dupes, drops;
+};
+
 /**
  * CAP = Bytes der Warteschlange. Einträge: Typ (1) ‖ Länge (2, LE) ‖ Daten (wie im Datensatz;
  * PUB = flags ‖ Topic ‖ 0 ‖ Payload). Einträge über eine Rahmenlänge gehen als FRAG-Folge hinaus.
@@ -48,6 +64,39 @@ public:
   }
   uint32_t upCounter() const { return up_; }
   uint32_t epoch() const { return epoch_; }
+
+  /**
+   * Vor dem Tiefschlaf sichern. Ein noch unbestätigter Rahmen gilt als verloren (nach dem Schlaf wären
+   * seine Werte alt; der nächste Wachzyklus sendet frische). Die Warteschlange zählt nicht dazu.
+   */
+  void sleepSnap(CoreSnap& s) {
+    if (unconfirmed_) giveUp();
+    staged_ = 0;
+    memset(&s, 0, sizeof s);
+    s.epoch = epoch_, s.up = up_, s.upReserved = upReserved_;
+    s.down = replay_.last(), s.downSeen = replay_.seen() ? 1 : 0;
+    s.gwAck = gwAck_ ? 1 : 0, s.msgId = msgId_, s.seenNext = seenNext_;
+    s.gw = gwGuard_.state();
+    for (size_t i = 0; i < CORE_SEEN; i++) s.seenH[i] = seen_[i].h, s.seenNum[i] = seen_[i].num;
+    s.repeated = repeated_, s.lost = lost_, s.sent = sent_, s.rejected = rejected_, s.dupes = dupes_, s.drops = drops_;
+  }
+  /**
+   * Nach dem Aufwachen statt setCounters: Stand übernehmen, wenn er zum Flash passt (gleiche Epoche,
+   * Reservierung = gespeicherte, Zähler darunter). Sonst false → Aufrufer nimmt setCounters (sicher).
+   */
+  bool resume(const CoreSnap& s, uint32_t epoch, uint32_t upStored, uint32_t downStored, SaveFn saveUp, SaveFn saveDown, void* ctx) {
+    if (!epoch || s.epoch != epoch || s.upReserved != upStored || !s.up || s.up > s.upReserved || s.seenNext >= CORE_SEEN ||
+        s.gw.nOld > UpGuard::KNOWN)
+      return false;
+    setCounters(epoch, upStored, downStored, saveUp, saveDown, ctx);
+    up_ = s.up;
+    if (s.downSeen && (!replay_.seen() || s.down > replay_.last())) replay_.set(s.down);
+    gwGuard_.restore(s.gw);
+    gwAck_ = s.gwAck != 0, msgId_ = s.msgId, seenNext_ = s.seenNext;
+    for (size_t i = 0; i < CORE_SEEN; i++) seen_[i] = {s.seenH[i], s.seenNum[i]};
+    repeated_ = s.repeated, lost_ = s.lost, sent_ = s.sent, rejected_ = s.rejected, dupes_ = s.dupes, drops_ = s.drops;
+    return true;
+  }
 
   // ---------- Warteschlange ----------
 
@@ -287,7 +336,7 @@ public:
 
   static constexpr uint32_t RESERVE = 64;
   static constexpr uint8_t TRIES = 3;  // Sendungen je Rahmen (1 + 2 Wiederholungen)
-  static constexpr size_t SEEN = 8;    // Topics mit gemerkter Befehlsnummer
+  static constexpr size_t SEEN = CORE_SEEN;
   static constexpr size_t PART = MAX_PLAIN - ACK_UP - 2 - 3;  // Nutzdaten je Fragment
   static constexpr size_t TOPIC_MAX = 128, MAX_MSG = 32 * PART;
 

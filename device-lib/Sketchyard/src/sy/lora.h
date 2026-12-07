@@ -12,6 +12,7 @@
 #include <bootloader_random.h>
 #include <esp_random.h>
 #include "loracore.h"
+#include "lorasleep.h"
 #include "version.h"
 
 #ifndef FW_VERSION
@@ -33,8 +34,9 @@ class LoraLink : public Print {
 public:
   using Handler = void (*)(const char* topic, const char* payload, void* ctx);
 
-  /** Funk einrichten. Liefert einen Fehlertext (Englisch, für das Log) oder nullptr. Der Schlüssel wird nie ausgegeben. */
-  const char* begin(const char* dev, const char* prefix) {
+  /** Funk einrichten. Liefert einen Fehlertext (Englisch, für das Log) oder nullptr. Der Schlüssel wird nie ausgegeben.
+   *  wake = Stand aus dem Tiefschlaf (lorasleep.h) oder nullptr; passt er, geht es still weiter (kein HELLO, keine Abos). */
+  const char* begin(const char* dev, const char* prefix, const lora::SleepBlock* wake = nullptr) {
     uint8_t key[16];
     if (!hexKey(SY_LORA_KEY, key)) return "key must be 32 hex digits";
     core_.begin(dev, prefix, key);
@@ -68,7 +70,15 @@ public:
       newEpoch_ = true;
     }
     uint32_t up = prefs_.getULong("up", 1), down = prefs_.getULong("dn", 0);
-    core_.setCounters(ep, up ? up : 1, down, &LoraLink::saveUp, &LoraLink::saveDown, this);
+    if (wake && !newEpoch_ && core_.resume(wake->core, ep, up, down, &LoraLink::saveUp, &LoraLink::saveDown, this)) {
+      quiet_ = true;  // Gateway kennt Gerät und Abos schon (Abos im Flash des Gateways)
+      rssi_ = wake->rssi, snr_ = wake->snr, diagRtc_ = wake->diagUs();
+      uint64_t nowUs = esp_rtc_get_time_us();
+      if (diagRtc_ && nowUs > diagRtc_ && (nowUs - diagRtc_) / 1000 < DIAG_MS)  // Diagnose nicht bei jedem Aufwachen
+        lastDiag_ = (millis() - (uint32_t)((nowUs - diagRtc_) / 1000)) | 1;
+    } else {
+      core_.setCounters(ep, up ? up : 1, down, &LoraLink::saveUp, &LoraLink::saveDown, this);
+    }
     ok_ = true;
     return nullptr;
   }
@@ -78,6 +88,17 @@ public:
     ok_ = false, up_ = false;
   }
   bool radioOk() const { return ok_; }
+  /** Nach Tiefschlaf mit dem Stand aus dem RTC-Speicher weiter (kein HELLO, keine Abos nötig). */
+  bool resumed() const { return quiet_; }
+  /** Vor dem Tiefschlaf: Stand in b (danach füllt der Aufrufer b.ha und versiegelt), Funkchip schlafen legen. */
+  void toSleep(lora::SleepBlock& b) {
+    b.clear();
+    core_.sleepSnap(b.core);
+    b.setDiagUs(diagRtc_);
+    b.rssi = rssi_, b.snr = snr_;
+    if (ok_) radio_.sleep();
+    ok_ = false, up_ = false;
+  }
   /** Epoche wurde bei diesem Start neu angelegt (neues Gerät oder Flash gelöscht). */
   bool epochIsNew() const { return newEpoch_; }
   /** Wie sy::Mqtt: über Funk gibt es kein retained (Befehle wartet das Gateway bis zum Uplink ab). */
@@ -96,7 +117,7 @@ public:
   bool connect(const char*, uint16_t, const char*, const char*, const char*, const char*, const char*) {
     if (!ok_) return false;
     up_ = true;
-    core_.hello(SKETCHYARD_LIB_VERSION, FW_VERSION, millis());
+    if (!quiet_) core_.hello(SKETCHYARD_LIB_VERSION, FW_VERSION, millis());
     return true;
   }
   uint8_t lastRc() const { return 0; }
@@ -106,7 +127,7 @@ public:
   bool beginPublish(const char* topic, size_t len, bool retain) { return connected() && core_.beginPublish(topic, len, retain, millis()); }
   Print* client() { return this; }
   void endPublish() { core_.endPublish(); }
-  bool subscribe(const char* topic) { return connected() && core_.subscribe(topic, millis()); }
+  bool subscribe(const char* topic) { return connected() && (quiet_ || core_.subscribe(topic, millis())); }
   bool unsubscribe(const char*) { return true; }  // Gateway vergisst Abos beim nächsten HELLO
   void disconnect() { up_ = false; }
 
@@ -121,6 +142,7 @@ public:
       case Idle: {
         if (now - lastDiag_ > DIAG_MS || !lastDiag_) {
           lastDiag_ = now | 1;
+          diagRtc_ = esp_rtc_get_time_us();
           if (up_) core_.diag(rssi_, snr_, duty_.usedPermilleOfBudget(now), now);
         }
         if (core_.retryDue()) {  // Bestätigung fehlt: dieselben Bytes noch einmal (zählt voll ins Budget)
@@ -232,7 +254,8 @@ private:
   const Eu868Band* band_ = nullptr;
   Handler handler_ = nullptr;
   void* ctx_ = nullptr;
-  bool ok_ = false, up_ = false, waiting_ = false, newEpoch_ = false;
+  bool ok_ = false, up_ = false, waiting_ = false, newEpoch_ = false, quiet_ = false;
+  uint64_t diagRtc_ = 0;
   int8_t dbm_ = 0, rssi_ = 0;
   float snr_ = 0;
   State st_ = Idle;

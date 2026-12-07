@@ -124,6 +124,7 @@ public:
     return true;
   }
   uint32_t last() const { return last_; }
+  bool seen() const { return seen_; }
   void set(uint32_t last) { last_ = last, seen_ = true; }
 
 private:

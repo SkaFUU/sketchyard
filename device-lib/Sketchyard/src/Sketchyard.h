@@ -144,8 +144,8 @@
 #if defined(ARDUINO_ARCH_RP2040)
 #error "Sketchyard sleep: RP2040/RP2350 are not supported (no deep sleep with network wake-up) - use an ESP32 or ESP8266"
 #endif
-#if SY_LORA || SY_LORA_GW
-#error "Sketchyard sleep: not together with lora or lora_gateway in this version"
+#if SY_LORA_GW
+#error "Sketchyard sleep: not together with lora_gateway (the gateway must listen all the time)"
 #endif
 #if defined(ESP8266) && SY_SLEEP_WAKE_PIN >= 0
 #error "Sketchyard sleep: the ESP8266 has no wake pin - a button on RST wakes it (and GPIO16 must be wired to RST for the timer)"
@@ -230,6 +230,13 @@ struct HaValue {
 #if SY_SLEEP
 #include "sy/sleep.h"
 #endif
+#if SY_SLEEP && SY_LORA
+// LoRa-Stand über den Tiefschlaf (Zähler, Bestätigungen, Befehlswerte): nur nach Tiefschlaf und nur
+// einmal gültig (lorasleep.h) – nach Absturz/Reset gilt die Reservierung im Flash (Nonce nie doppelt)
+RTC_NOINIT_ATTR static sy::lora::SleepBlock syLoraRtc_;
+#endif
+// LoRa schläft ohne Abgleich-Marke und ohne „Wach bleiben“ (beides bräuchte retained Nachrichten am Broker)
+#define SY_SLEEP_SYNC (SY_SLEEP && SY_MQTT && !SY_LORA)
 #include <stdarg.h>
 
 /** Stelle im eigenen Code merken – nach einem Watchdog-Reset zeigt der Reset-Grund sie an.
@@ -295,18 +302,27 @@ public:
     haValues_.begin(SKETCHYARD_ID);
     if (!haValues_.subTopic()) log(SyLevel::Error, "Values from HA: device ID too long - no values");
 #endif
-#if SY_SLEEP
+#if SY_SLEEP_SYNC
     snprintf(awakeTopic_, sizeof(awakeTopic_), "%s/awake", topic_);
     snprintf(syncTopic_, sizeof(syncTopic_), "%s/sync", topic_);
 #endif
 #if SY_LORA
+#if SY_SLEEP
+    // immer nehmen (macht den Block ungültig), übernehmen nur nach Tiefschlaf
+    bool lw = sy::lora::sleepTake(syLoraRtc_, wake_ != sy::Wake::Start, sy::fwTag(), lwake_);
+    if (const char* e = mqtt_.begin(SKETCHYARD_ID, SY_HA_PREFIX, lw ? &lwake_ : nullptr))
+#else
     if (const char* e = mqtt_.begin(SKETCHYARD_ID, SY_HA_PREFIX))
+#endif
       log(SyLevel::Error, "LoRa: %s", e);
     else if (safe_)
       log(SyLevel::Warn, "LoRa: safe mode - radio asleep, nothing is sent");
     else {
       log(SyLevel::Info, "LoRa: %.3f MHz SF%d BW%lu kHz %d dBm, band %s", SY_LORA_FREQ_HZ / 1e6, SY_LORA_SF, (unsigned long)(SY_LORA_BW_HZ / 1000), mqtt_.powerDbm(), mqtt_.band()->name);
       if (mqtt_.epochIsNew()) log(SyLevel::Warn, "LoRa: new key epoch (new device or flash erased) - the gateway shows it");
+#if SY_SLEEP
+      if (wake_ != sy::Wake::Start && !mqtt_.resumed()) log(SyLevel::Warn, "LoRa: no state from deep sleep (new firmware or damaged) - starting with HELLO");
+#endif
     }
     if (safe_) mqtt_.silence();  // Funkchip zurückgesetzt und schlafen gelegt (begin) – im Safe-Mode kein Senden
 #else
@@ -354,8 +370,10 @@ public:
 #endif
 #if SY_SLEEP
     // Befehle retained, Sensoren mit expire_after; Discovery nur beim Start oder nach neuer Firmware
-    sy::Ha::get().setSleepMode(sy::autoExpire(SY_SLEEP_S));
+    // LoRa: Befehle wartet das Gateway ab (nicht retained), Befehlswerte über den Schlaf im RTC-Speicher
+    sy::Ha::get().setSleepMode(sy::autoExpire(SY_SLEEP_S), !SY_LORA);
     sy::Ha::get().setSkipDiscovery(!sy::needDiscovery(wake_, srtc_.discTag, sy::fwTag()));
+#if !SY_LORA
     self_ = this;
     haStay_.setName(SY_T("Stay awake", "Wach bleiben"));
     haStay_.setEntityCategory(HaEntity::Config);
@@ -363,6 +381,7 @@ public:
     haStay_.setRestore(false);  // Zustand kommt vom Merker dev/awake, nicht vom Wiederherstellen
     haStay_.setCurrentState(false);
     haStay_.onCommand([](bool on, HaSwitch*) { self_->publish("awake", on ? "1" : "", true); });
+#endif
 #endif
 #endif
     // OTA-Fenster: erst nur Netzwerk + OTA, damit man auch bei hängendem eigenem Code flashen kann.
@@ -571,14 +590,20 @@ private:
   uint32_t wakes_ = 0, sleepFor_ = SY_SLEEP_S, awakeT0_ = 0, stayAt_ = 0;
   sy::SleepRtc srtc_{};
   bool sleepWanted_ = false, stay_ = false, netSeen_ = false;
-#if SY_MQTT
+#if SY_SLEEP_SYNC
   bool synced_ = false, syncPending_ = false, stayAck_ = false;
   uint32_t syncNonce_ = 0, syncUntil_ = 0;
   char awakeTopic_[72] = "", syncTopic_[72] = "";
 #else
   const bool synced_ = true;
 #endif
-#if SY_HA
+#if SY_LORA
+  sy::lora::SleepBlock lwake_;  // Stand aus dem RTC-Speicher (Befehlswerte gehen beim ersten loop() an HA)
+  bool lwakeHa_ = true;         // Befehlswerte noch nicht übergeben
+  uint32_t lsent0_ = 0;         // Uplinks bis zum Verbinden (Schlaf erst nach mind. einem Uplink)
+  bool lpolled_ = false;
+#endif
+#if SY_HA && !SY_LORA
   HaSwitch haStay_{"sy_stay_awake"};
 #endif
   static inline Sketchyard* self_ = nullptr;
@@ -593,7 +618,7 @@ private:
     sy::sleepHoldRelease(SY_SLEEP_WAKE_PIN);  // Ausgänge (C3/C6: Weck-Pin) waren im Schlaf festgehalten; ioBeginAll hat den Pegel gesetzt
   }
 
-#if SY_MQTT
+#if SY_SLEEP_SYNC
   /** Marke an sich selbst: kommt sie zurück, sind alle retained Nachrichten dieser Verbindung da. */
   void syncSend() {
     syncNonce_ = (millis() ^ (wakes_ << 12) ^ sy::fwTag()) | 1;
@@ -629,7 +654,7 @@ private:
 #endif
 
   void sleepCheck() {
-#if SY_MQTT
+#if SY_SLEEP_SYNC
     if (syncPending_ && (int32_t)(millis() - syncUntil_) >= 0) syncDone();  // Marke kam nicht
     if (stayAck_ && mqtt_.connected()) {
       stayAck_ = false;
@@ -641,7 +666,23 @@ private:
     // Start ohne Netz: länger wach (Hotspot/Improv); sonst die kurze Grenze je Aufwachen
     in.capMs = (wake_ == sy::Wake::Start && !netSeen_ ? SY_SLEEP_START_S : SY_SLEEP_AWAKE_S) * 1000UL;
     in.userDone = sleepWanted_;
-#if SY_MQTT
+#if SY_LORA
+    in.netUp = mqtt_.connected();
+#if SY_HA
+    in.sendBusy = sy::Ha::get().busy();
+#endif
+    in.sendBusy = in.sendBusy || !mqtt_.idle();
+    // Wartende Befehle bringt das Gateway nur als Antwort auf einen Uplink: wurde in diesem Aufwachen
+    // nichts gesendet, einmal abfragen (kleiner Rahmen nur mit ACK). Abgeglichen = Uplink bestätigt oder
+    // aufgegeben, nichts mehr in Arbeit.
+    bool up = mqtt_.sent() != lsent0_;
+    if (in.netUp && in.userDone && !in.sendBusy && !up && !lpolled_) {
+      lpolled_ = true;
+      mqtt_.poll();
+    }
+    in.synced = up && mqtt_.idle();
+    if (mqtt_.lastDownlink()) netSeen_ = true;  // Gateway hat geantwortet: Firmware gut, Start-Grenze vorbei
+#elif SY_MQTT
     in.netUp = mqtt_.connected();
     in.synced = synced_;
 #if SY_HA
@@ -661,7 +702,7 @@ private:
       case sy::SleepGo::StayExpired:
         log(SyLevel::Warn, "Stay awake: limit of %d min reached - flag cleared", SY_SLEEP_STAY_MAX_S / 60);
         publish("awake", "", true);
-#if SY_MQTT
+#if SY_SLEEP_SYNC
         stayFrom(false);
 #endif
         awakeT0_ = millis();  // normale Regel ab jetzt (Wachzeit-Grenze neu)
@@ -699,6 +740,16 @@ private:
 #if SY_MQTT
     flushLogs();
     mqtt_.disconnect();
+#endif
+#if SY_LORA
+    // Stand für das stille Aufwachen (unbestätigter Rahmen gilt als verloren), Funkchip schlafen legen
+    mqtt_.toSleep(syLoraRtc_);
+#if SY_HA
+    bool full = false;
+    syLoraRtc_.haLen = (uint16_t)sy::Ha::get().saveCmdStates(syLoraRtc_.ha, sizeof syLoraRtc_.ha, &full);
+    if (full) log(SyLevel::Warn, "LoRa sleep: command values need more than %u bytes - the rest is not restored (SY_LORA_SLEEP_STATE)", (unsigned)sizeof syLoraRtc_.ha);
+#endif
+    syLoraRtc_.seal(sy::fwTag());
 #endif
     sy::deepSleep(s, SY_SLEEP_WAKE_PIN, SY_SLEEP_WAKE_LEVEL);
   }
@@ -1094,12 +1145,16 @@ private:
       }
       mqttWait_ = 2000;
       mqttWarned_ = false;
-      mqtt_.publish(avail_, "online", true);
+#if SY_LORA && SY_SLEEP
+      lsent0_ = mqtt_.sent();
+      if (!mqtt_.resumed())  // still aufgewacht: "online" liegt retained, Abos hält das Gateway
+#endif
+        mqtt_.publish(avail_, "online", true);
       mqtt_.subscribe(cmdTopic_);
 #if SY_HA_VALUES
       if (const char* t = haValues_.subTopic()) mqtt_.subscribe(t);  // retained Werte kommen gleich danach
 #endif
-#if SY_SLEEP
+#if SY_SLEEP_SYNC
       mqtt_.subscribe(awakeTopic_);
       mqtt_.subscribe(syncTopic_);
       synced_ = false;
@@ -1114,7 +1169,7 @@ private:
 #endif
       connPending_ = true;
       lastState_ = 0;
-#if SY_SLEEP && !SY_HA
+#if SY_SLEEP_SYNC && !SY_HA
       syncSend();  // ohne HA: Abos stehen, Marke gleich senden
 #endif
     }
@@ -1126,9 +1181,14 @@ private:
     if (haActive_ && mqtt_.connected()) {
       if (!haUp_) {
         mark("sy:ha-discovery");
+#if SY_LORA && SY_SLEEP
+        // still aufgewacht: Befehlswerte aus dem RTC-Speicher (nach setup(), damit die Callbacks stehen)
+        if (lwakeHa_ && mqtt_.resumed()) sy::Ha::get().wakeQuiet(lwake_.ha, lwake_.haLen);
+        lwakeHa_ = false;
+#endif
         sy::Ha::get().connected();
         haUp_ = true;
-#if SY_SLEEP
+#if SY_SLEEP_SYNC
         syncSend();  // nach den HA-Abos: kommt die Marke zurück, sind die retained Befehle da
 #endif
       }
@@ -1181,7 +1241,7 @@ private:
     // immer übernehmen – auch vor setup()-Ende und nach der Abgleich-Marke (aedes liefert retained spät)
     if (haValues_.message(topic, payload, mqtt_.lastRetained())) return;
 #endif
-#if SY_SLEEP
+#if SY_SLEEP_SYNC
     if (!strcmp(topic, syncTopic_)) {
       if (syncPending_ && strtoul(payload, nullptr, 10) == syncNonce_) syncDone();
       return;
@@ -1243,7 +1303,7 @@ private:
         sy::Ha::get().setSkipDiscovery(false);  // ausdrücklich verlangt → auch beim Aufwachen senden
 #endif
         sy::Ha::get().connected();  // HA-Discovery und Zustände neu senden (z. B. Gateway neu)
-#if SY_SLEEP
+#if SY_SLEEP_SYNC
         syncSend();
 #endif
       }
