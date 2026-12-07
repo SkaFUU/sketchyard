@@ -235,6 +235,11 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.14.0</h3>
+    <ul>
+      <li>Values from Home Assistant on the device (block <em>ha_values</em>): pick entities by search and use them in the sketch with <code>HaValue</code>. The app reads Home Assistant (read only) and sends the values over MQTT; with <em>sleep</em> a value that arrives while the device sleeps is there at the next wake-up. Needs device library 0.14.0, not on AVR. New documentation page <em>Block ha_values</em>.</li>
+      <li>AI interface (MCP), off by default: an AI client such as Claude Code reads devices, project files, pin table, logs and libraries with its own key. Changing files, building and flash <em>requests</em> only when switched on – every flash must be allowed in the Sketchyard interface. <code>secrets.yaml</code> and secret values are never readable. New documentation page <em>AI interface</em>.</li>
+    </ul>
     <h3>0.13.0</h3>
     <ul>
       <li>Deep sleep for battery devices (block <em>sleep</em>, ESP32 and ESP8266): the device wakes on a timer (ESP32: also on a wake pin), reports, takes the retained commands from Home Assistant and sleeps again. Updates over the network wait until the device is awake (<em>Stay awake</em>). New example <em>Battery sensor</em> and documentation page <em>Block sleep</em>.</li>

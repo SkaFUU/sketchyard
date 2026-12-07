@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.0 – values from Home Assistant, AI interface
+
 - **Values from Home Assistant on the device (block *ha_values*):** device → Blocks → *Values from
   Home Assistant*: pick entities by search (state or one attribute), use them in the sketch with
   `HaValue`. The app reads Home Assistant (read only) and sends the values retained over MQTT – at most

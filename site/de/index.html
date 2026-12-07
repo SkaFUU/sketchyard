@@ -236,6 +236,11 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.14.0</h3>
+    <ul>
+      <li>Werte aus Home Assistant am Gerät (Baustein <em>ha_values</em>): Entitäten per Suche wählen und im Sketch mit <code>HaValue</code> verwenden. Die App liest Home Assistant (nur lesend) und schickt die Werte per MQTT; mit <em>sleep</em> ist ein Wert, der während des Schlafs kommt, beim nächsten Aufwachen da. Braucht die Geräte-Bibliothek 0.14.0, nicht auf AVR. Neue Doku-Seite <em>Baustein ha_values</em>.</li>
+      <li>KI-Schnittstelle (MCP), standardmäßig aus: Ein KI-Client wie Claude Code liest Geräte, Projektdateien, Pin-Tabelle, Logs und Bibliotheken mit eigenem Schlüssel. Dateien ändern, bauen und Flash-<em>Anfragen</em> nur, wenn eingeschaltet – jedes Flashen muss in der Sketchyard-Oberfläche erlaubt werden. <code>secrets.yaml</code> und geheime Werte sind nie lesbar. Neue Doku-Seite <em>KI-Schnittstelle</em>.</li>
+    </ul>
     <h3>0.13.0</h3>
     <ul>
       <li>Tiefschlaf für Batteriegeräte (Baustein <em>sleep</em>, ESP32 und ESP8266): Das Gerät wacht per Timer auf (ESP32: auch per Weck-Pin), meldet, übernimmt die gespeicherten Befehle aus Home Assistant und schläft wieder. Updates über das Netz warten, bis das Gerät wach ist (<em>Wach bleiben</em>). Neues Beispiel <em>Akku-Sensor</em> und Doku-Seite <em>Baustein sleep</em>.</li>
