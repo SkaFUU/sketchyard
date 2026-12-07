@@ -2,7 +2,7 @@
 
 Tiefschlaf für Akku-Geräte: aufwachen, verbinden, melden, Befehle aus Home Assistant holen, wieder schlafen. Dazwischen braucht der Chip nur Mikroampere.
 
-Geräte-Panel → Reiter **Bausteine** → *Tiefschlaf*. Braucht den Baustein *network* und die Geräte-Bibliothek 0.13.0 oder neuer. Nur ESP32-Boards (alle Varianten) und der ESP8266 – nicht der Pico (RP2040/RP2350): Sein Tiefschlaf verliert das WLAN und behält keinen Speicher. In dieser Version nicht zusammen mit LoRa.
+Geräte-Panel → Reiter **Bausteine** → *Tiefschlaf*. Braucht den Baustein *network* (oder *lora*, siehe [Mit LoRa](#mit-lora)) und die Geräte-Bibliothek 0.13.0 oder neuer. Nur ESP32-Boards (alle Varianten) und der ESP8266 – nicht der Pico (RP2040/RP2350): Sein Tiefschlaf verliert das WLAN und behält keinen Speicher.
 
 ## Einstellungen
 
@@ -83,10 +83,19 @@ Die App hält das Gerät für das Update wach: Schläft die Firmware **auf dem G
 - **Sensoren** bekommen `expire_after` = 2 × Schlafdauer + 60 s. Verpasst das Gerät zwei Aufwachen, zeigt HA sie als *nicht verfügbar*. Bei Schlafdauer 0 gibt es kein festes Intervall und deshalb kein `expire_after`.
 - **Schalter, Zahlen, Auswahlen** haben in Home Assistant kein `expire_after`. Bei einem toten Gerät zeigt HA weiter den letzten Zustand – auf die Sensoren oder *Zuletzt gesehen* in dieser App schauen.
 - **Online** bleibt *online*, während das Gerät schläft (kein Last Will – sonst würde es bei jedem Schlaf auf offline springen). Das ist Absicht, mit einer Folge: Schalter, Zahlen und Auswahlen bleiben auch bei einem toten Gerät (Akku leer) *verfügbar*, und diese App zeigt es ebenfalls als online. Ob es lebt, zeigen die Sensoren (`expire_after`) und *Zuletzt gesehen*.
-- **Knöpfe** (`HaButton`) kommen nur an, solange das Gerät wach ist; ein Druck während des Schlafs geht verloren. Für Befehle, die ankommen müssen, einen `HaSwitch` verwenden. Das Build-Log warnt davor.
+- **Knöpfe** (`HaButton`) kommen nur an, solange das Gerät wach ist; ein Druck während des Schlafs geht verloren. Für Befehle, die ankommen müssen, einen `HaSwitch` verwenden. Das Build-Log warnt davor. Über LoRa kommen Knöpfe an (das Gateway hält sie).
+
+## Mit LoRa
+
+Ab Geräte-Bibliothek 0.15.0 kann auch ein LoRa-Gerät (Baustein *lora*) schlafen – ein LoRa-Gateway nicht, es muss ständig zuhören.
+
+- Der Funk-Stand (Zähler, letzte Befehlswerte) bleibt während des Schlafs im RTC-Speicher. Nach dem Aufwachen sendet das Gerät sofort – keine Neustart-Meldung, keine neue Discovery, kein Schreiben in den Flash.
+- **Befehle:** Über LoRa gibt es keinen retained Befehl beim Broker. Das Gateway hält Befehle aus Home Assistant – auch Knopfdrücke –, bis das Gerät sie bestätigt. Sie kommen im Empfangsfenster nach dem nächsten Paket des Geräts an; hat das Gerät in einem Wachzyklus nichts zu senden, fragt es trotzdem kurz beim Gateway nach. Werte von Schaltern, Zahlen und Auswahlen übersteht der Schlaf im RTC-Speicher.
+- Das Gateway meldet das Gerät nach 30 Minuten ohne Paket *offline*. *Schlafzeit* + *Höchstens wach* unter 30 Minuten wählen; sonst warnt das Build-Log. Mit Schlafzeit 0 (nur Weckpin) ist das Gerät zwischen den Aufwachvorgängen in Home Assistant offline.
+- Ein Paket, das beim Schlafengehen noch unbestätigt ist, geht verloren (zählt in *LoRa verlorene Pakete*); der nächste Wachzyklus sendet frische Werte.
+- Das Build-Log zeigt die Sendezeit je Paket; ab SF10 warnt es, wie viele Werte pro Stunde passen.
 
 ## ESP8266
-
 Der ESP8266 kann nur per Reset aufwachen. Für den Timer **GPIO16 (D0) mit RST verbinden** – die App lehnt GPIO16 dann in der Pin-Tabelle ab.
 
 - Bei manchen Boards (z. B. manche NodeMCU/D1-mini-Nachbauten) **klappt das Flashen über USB nicht, solange die Brücke steckt**. Zum Flashen abziehen, danach wieder stecken.

@@ -739,6 +739,9 @@ private:
     }
 #if SY_MQTT
     flushLogs();
+#if !SY_LORA
+    mqtt_.drain(200);  // letzte Werte/Logzeilen sicher beim Broker, bevor der Funk aus ist (höchstens 200 ms)
+#endif
     mqtt_.disconnect();
 #endif
 #if SY_LORA

@@ -752,7 +752,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
 
           {#if dev.fqbn?.startsWith('esp32:esp32:')}
             <section>
-              <label class="switch"><input type="checkbox" bind:checked={bf.lora} onchange={() => bf.lora && Object.assign(bf, { net: false, status: false, logs: false, time: false, ha: true, gw: false, sleep: false })} /><span>{@html t('<strong>LoRa</strong> – radio instead of network (SX1262, EU868): the HA entities go encrypted to a Sketchyard gateway')}</span></label>
+              <label class="switch"><input type="checkbox" bind:checked={bf.lora} onchange={() => bf.lora && Object.assign(bf, { net: false, status: false, logs: false, time: false, ha: true, gw: false })} /><span>{@html t('<strong>LoRa</strong> – radio instead of network (SX1262, EU868): the HA entities go encrypted to a Sketchyard gateway')}</span></label>
               <label class="switch"><input type="checkbox" bind:checked={bf.gw} onchange={() => bf.gw && Object.assign(bf, { net: true, ha: true, lora: false, sleep: false })} /><span>{@html t('<strong>LoRa gateway</strong> – brings the LoRa devices to the broker; each one appears in Home Assistant as its own device (via this gateway)')}</span></label>
               {#if bf.gw}
                 {#each bf.gwDevs as d, i (i)}
@@ -871,7 +871,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
 
           {#if sleepOk}
             <section>
-              <label class="switch"><input type="checkbox" bind:checked={bf.sleep} disabled={!bf.net || bf.lora || bf.gw} /><span>{@html t('<strong>Deep sleep</strong> – for battery devices: wake up, report, sleep again (<code>node.sleepWhenDone()</code>)')}</span></label>
+              <label class="switch"><input type="checkbox" bind:checked={bf.sleep} disabled={(!bf.net && !bf.lora) || bf.gw} /><span>{@html t('<strong>Deep sleep</strong> – for battery devices: wake up, report, sleep again (<code>node.sleepWhenDone()</code>)')}</span></label>
               {#if bf.sleep}
                 <div class="two">
                   <label class="field">{t('Sleep time (s)')} <span class="muted small">{isEsp8266 ? t('(10–10800, 0 = only RST button)') : t('(10–86400, 0 = only wake pin)')}</span><input inputmode="numeric" bind:value={bf.sleepS} placeholder="300" /></label>
@@ -888,7 +888,9 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                   {isEsp8266
                     ? t('ESP8266: connect GPIO16 (D0) to RST, otherwise the timer cannot wake it. On some boards USB flashing does not work while the bridge is in place – remove it for flashing. A button between RST and GND wakes it at any time.')
                     : t('The wake pin needs a defined level: an external pull resistor – do not rely on the internal one in deep sleep.')}
-                  {t('Updates over the network: the app keeps the device awake until the update is done (at most 15 min). HA buttons only arrive while the device is awake – use switches for commands that must arrive.')}
+                  {bf.lora
+                    ? t('Over LoRa the gateway keeps commands (also HA buttons) until the device confirms them after waking. Keep the sleep time below 30 min – otherwise the gateway shows the device offline in between.')
+                    : t('Updates over the network: the app keeps the device awake until the update is done (at most 15 min). HA buttons only arrive while the device is awake – use switches for commands that must arrive.')}
                 </p>
               {/if}
             </section>

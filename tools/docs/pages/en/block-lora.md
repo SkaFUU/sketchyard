@@ -41,6 +41,10 @@ Values that come up within 2 s go in one packet. After each packet the device li
 
 **So a switch in HA only takes effect with the device's next packet** – if it sends every minute, it takes up to a minute. Until then HA shows the old state; the new one appears as soon as the device confirms it. If the same switch is switched several times in between, only its last command arrives; commands to different switches all arrive – up to 6 per device, the gateway drops any more. For a faster response, let the device send more often (e.g. a value every 15 s). With `setOptimistic(true)` HA shows the new state at once, even before the device confirms it.
 
+**Confirmation (device library 0.15.0 on device and gateway):** the gateway confirms every packet. If the confirmation is missing, the device sends the same packet again right away – at most 3 times in all, and only within the airtime budget. Commands stay at the gateway until the device confirms them (at most 5 tries). A repeat costs as much airtime as the first packet. With an older gateway or device everything works as before, without confirmation.
+
+**Deep sleep:** from 0.15.0 a LoRa device can sleep with the block *sleep* – see [Block sleep](block-sleep.html#with-lora).
+
 ## Security
 
 Every packet is encrypted and signed with AES-CCM and carries a counter. The gateway drops packets with a wrong key or an old counter (replay), and the device does the same with commands. The counter survives restarts (in flash, written only every 64 packets). If the flash is erased, the counter starts again – with a new random number (epoch), so nothing repeats that would weaken the encryption. The gateway then accepts the device again, shows the restart as a diagnosis and drops old recordings.
@@ -57,8 +61,10 @@ The same entities as over WiFi, plus as diagnostics:
 |---|---|
 | *LoRa airtime used* | airtime used in the last hour in % of the budget – at 100 % the device waits |
 | *LoRa rejected downlinks* | dropped commands (wrong key, replay) |
+| *LoRa repeated packets* | packets sent again because the confirmation was missing (0.15.0) |
+| *LoRa lost packets* | packets given up – no confirmation after 3 sends, or no airtime for a repeat (0.15.0) |
 
-Last seen, RSSI, SNR and packet loss are reported by the gateway.
+Last seen, RSSI, SNR and packet loss are reported by the gateway, from 0.15.0 also *LoRa repeated packets* (answers sent again) and *LoRa commands lost* (dropped after 5 sends without confirmation).
 
 ## In your code
 

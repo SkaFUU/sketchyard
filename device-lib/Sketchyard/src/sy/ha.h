@@ -102,7 +102,10 @@ public:
     str(v);
   }
   /** Topic relativ zur Entität: "~/s/st" */
+  /** Ein Befehls-Topic wurde geschrieben (für "qos":1). */
+  bool cmd = false;
   void kt(const char* k, char sc, const char* what) {
+    if (sc == 'c') cmd = true;
     key(k);
     raw("\"~/");
     ch(sc);
@@ -1623,6 +1626,8 @@ inline bool Ha::publishConfig(HaEntity* e, bool remove) {
     if (e->has(HaEntity::F_ATTR)) o.kt("json_attributes_topic", 's', "attr");
     if (sleep_ && retainCmd_ && e->retainsCommand()) o.kb("retain", true);  // Befehl wartet am Broker, bis das Gerät wach ist
     e->config(o);
+    if (o.cmd) o.ki("qos", 1);  // HA sendet Befehle bestätigt, das Gerät abonniert mit QoS 1 (PUBACK)
+    o.cmd = false;
     d->write(o, &dev_);
     o.key("origin");
     o.raw("{\"name\":\"Sketchyard\"}");

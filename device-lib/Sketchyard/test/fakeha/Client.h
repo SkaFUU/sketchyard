@@ -49,9 +49,11 @@ public:
     rxLen += n;
   }
   /** PUBLISH vom Broker (retained = lag schon am Broker, kam beim Abonnieren). */
-  void publish(const char* topic, const char* payload, bool retained) {
-    size_t tl = strlen(topic), pl = strlen(payload), len = 2 + tl + pl;
-    uint8_t h[4] = {(uint8_t)(retained ? 0x31 : 0x30)};
+  void publish(const char* topic, const char* payload, bool retained) { publishQ(topic, payload, retained, 0); }
+  /** PUBLISH mit QoS 1, wenn pid != 0 (Paket-ID nach dem Topic). */
+  void publishQ(const char* topic, const char* payload, bool retained, uint16_t pid) {
+    size_t tl = strlen(topic), pl = strlen(payload), len = 2 + tl + pl + (pid ? 2 : 0);
+    uint8_t h[4] = {(uint8_t)((retained ? 0x31 : 0x30) | (pid ? 0x02 : 0))};
     size_t n = 1;
     do {
       uint8_t b = len % 128;
@@ -63,6 +65,10 @@ public:
     const uint8_t L[] = {(uint8_t)(tl >> 8), (uint8_t)tl};
     feed(L, 2);
     feed(reinterpret_cast<const uint8_t*>(topic), tl);
+    if (pid) {
+      const uint8_t P[] = {(uint8_t)(pid >> 8), (uint8_t)pid};
+      feed(P, 2);
+    }
     feed(reinterpret_cast<const uint8_t*>(payload), pl);
   }
 };

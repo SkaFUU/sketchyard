@@ -41,6 +41,10 @@ Mehrere Werte, die innerhalb von 2 s anfallen, gehen in einem Paket. Nach jedem 
 
 **Ein Schalter in HA wirkt deshalb erst beim nächsten Paket des Geräts** – sendet es jede Minute, dauert es bis zu einer Minute. Bis dahin zeigt HA den alten Zustand; der neue erscheint, sobald das Gerät ihn bestätigt. Wird derselbe Schalter in der Zwischenzeit mehrmals geschaltet, kommt nur sein letzter Befehl an; Befehle an verschiedene Schalter kommen alle an – bis zu 6 je Gerät, weitere verwirft das Gateway. Wer schneller reagieren will, lässt das Gerät öfter senden (z. B. einen Wert alle 15 s). Mit `setOptimistic(true)` zeigt HA den neuen Zustand sofort, auch bevor das Gerät ihn bestätigt.
 
+**Bestätigung (Geräte-Bibliothek 0.15.0 an Gerät und Gateway):** Das Gateway bestätigt jedes Paket. Fehlt die Bestätigung, sendet das Gerät dasselbe Paket sofort noch einmal – insgesamt höchstens 3-mal und nur im Sendezeit-Budget. Befehle bleiben beim Gateway, bis das Gerät sie bestätigt (höchstens 5 Versuche). Eine Wiederholung kostet so viel Sendezeit wie das erste Paket. Mit einem älteren Gateway oder Gerät läuft alles wie bisher, ohne Bestätigung.
+
+**Tiefschlaf:** Ab 0.15.0 kann ein LoRa-Gerät mit dem Baustein *sleep* schlafen – siehe [Baustein sleep](block-sleep.html#mit-lora).
+
 ## Sicherheit
 
 Jedes Paket ist mit AES-CCM verschlüsselt und signiert und trägt einen Zähler. Das Gateway verwirft Pakete mit falschem Schlüssel oder altem Zähler (Wiederholung), das Gerät genauso Befehle. Der Zähler übersteht Neustarts (im Flash, nur alle 64 Pakete geschrieben). Wird der Flash gelöscht, beginnt der Zähler neu – mit einer neuen Zufallszahl (Epoche), damit sich nichts wiederholt, was die Verschlüsselung schwächen würde. Das Gateway nimmt das Gerät dann wieder an, zeigt den Neubeginn als Diagnose und verwirft alte Mitschnitte.
@@ -57,8 +61,10 @@ Dieselben Entitäten wie über WLAN, dazu als Diagnose:
 |---|---|
 | *LoRa Sendezeit verbraucht* | verbrauchte Sendezeit der letzten Stunde in % des Budgets – bei 100 % wartet das Gerät |
 | *LoRa verworfene Befehle* | verworfene Befehle (falscher Schlüssel, Wiederholung) |
+| *LoRa wiederholte Pakete* | Pakete, die wegen fehlender Bestätigung noch einmal gesendet wurden (0.15.0) |
+| *LoRa verlorene Pakete* | aufgegebene Pakete – nach 3 Sendungen keine Bestätigung oder keine Sendezeit für die Wiederholung (0.15.0) |
 
-Zuletzt gesehen, RSSI, SNR und Paketverlust meldet das Gateway.
+Zuletzt gesehen, RSSI, SNR und Paketverlust meldet das Gateway, ab 0.15.0 auch *LoRa wiederholte Pakete* (erneut gesendete Antworten) und *LoRa Befehle verloren* (nach 5 Sendungen ohne Bestätigung verworfen).
 
 ## Im Code
 

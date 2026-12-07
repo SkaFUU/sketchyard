@@ -6,7 +6,7 @@ import path from 'node:path';
 import { KEEP_FIRMWARE, P } from './config.js';
 import { cli } from './cli.js';
 import { hexToBin } from './httpota.js';
-import { blockDefines, bundledVersion, ensureLibrary, hasBlocks, LORA_LIB } from './blocks.js';
+import { blockDefines, bundledVersion, ensureLibrary, eu868Band, hasBlocks, LORA_ACK_BYTES, LORA_GW_OFFLINE_S, LORA_LIB, LORA_UP_BYTES, loraAirtimeMs } from './blocks.js';
 import { ioForBuild, missingIoLibs, projectSources } from './iotable.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
@@ -49,17 +49,45 @@ export interface FirmwareMeta {
 }
 
 /** Baustein sleep: Hinweise im Build-Log zum Sketch (Kommentare zählen nicht). */
-export function sleepBuildNotes(src: string, sleep: NonNullable<DeviceDef['sketchyard']>['sleep']): string[] {
+export function sleepBuildNotes(src: string, sleep: NonNullable<DeviceDef['sketchyard']>['sleep'], lora = false): string[] {
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   const cfg = typeof sleep === 'object' && sleep ? sleep : {};
   const out: string[] = [];
-  // Taster in HA kommen nur an, solange das Gerät wach ist (nicht retained)
-  if (/\bHaButton\b/.test(code)) out.push(tr('Warning: block sleep – HaButton presses in Home Assistant only arrive while the device is awake (they are not kept for the next wake). Use a HaSwitch for commands that must arrive.'));
+  // Taster in HA kommen nur an, solange das Gerät wach ist (nicht retained); über LoRa hält das Gateway sie bis zur Bestätigung
+  if (!lora && /\bHaButton\b/.test(code)) out.push(tr('Warning: block sleep – HaButton presses in Home Assistant only arrive while the device is awake (they are not kept for the next wake). Use a HaSwitch for commands that must arrive.'));
   // sleepWhenDone(s) länger als die Schlafdauer: HA-expire_after (2 × Schlafdauer + 60 s) läuft vorher ab
   const secs = cfg.seconds ?? 300;
   const longest = Math.max(0, ...[...code.matchAll(/\bsleepWhenDone\s*\(\s*(\d+)\s*\)/g)].map((m) => Number(m[1])));
   if (secs > 0 && longest > secs) out.push(tr('Warning: block sleep – sleepWhenDone({s}) sleeps longer than the sleep time ({secs} s): Home Assistant shows the sensors as unavailable in between. Set the sleep time to at least {s} s.', { s: longest, secs }));
   if (!/\bsleepWhenDone\s*\(/.test(code)) out.push(tr('Note: block sleep – the sketch does not call node.sleepWhenDone(); the device then sleeps after the awake time ({s} s).', { s: cfg.awake_s ?? 30 }));
+  // LoRa: das Gateway meldet das Funkgerät nach 30 min ohne Rahmen offline
+  if (lora) {
+    const longest2 = Math.max(secs, longest);
+    if (secs === 0) out.push(tr('Warning: LoRa with sleep – only the wake pin wakes the device: the gateway shows it offline in Home Assistant after {min} min without a message.', { min: LORA_GW_OFFLINE_S / 60 }));
+    else if (longest2 + (cfg.awake_s ?? 30) > LORA_GW_OFFLINE_S) out.push(tr('Warning: LoRa with sleep – the gateway shows a radio device offline after {min} min without a message; with {s} s sleep Home Assistant shows it unavailable between the wakes. Choose a sleep time below {max} s.', { min: LORA_GW_OFFLINE_S / 60, s: longest2, max: LORA_GW_OFFLINE_S - (cfg.awake_s ?? 30) }));
+  }
+  return out;
+}
+
+/**
+ * Bausteine lora/lora_gateway: Sendezeit je Rahmen inkl. Bestätigung; ab SF10 eine Warnung (lange Sendezeit,
+ * wenige Werte je Stunde im Sendezeit-Budget). d = SY_LORA_*-Werte aus blockDefines.
+ */
+export function loraBuildNotes(d: Record<string, unknown>, gateway = false): string[] {
+  const sf = Number(d.SY_LORA_SF), bw = Number(d.SY_LORA_BW_HZ), cr = Number(d.SY_LORA_CR), f = Number(d.SY_LORA_FREQ_HZ);
+  if (!(sf >= 7 && bw > 0 && cr >= 5)) return [];
+  const up = loraAirtimeMs(LORA_UP_BYTES, sf, bw, cr);
+  const ack = loraAirtimeMs(LORA_ACK_BYTES, sf, bw, cr);
+  const ms = (x: number) => Math.round(x);
+  const out = [tr('LoRa airtime: about {up} ms per value, {ack} ms for the confirmation (SF{sf}, {bw} kHz, 4/{cr})', { up: ms(up), ack: ms(ack), sf, bw: bw / 1000, cr })];
+  if (sf >= 10) {
+    const duty = (eu868Band(f, bw)?.dutyPermille ?? 10) / 1000;
+    const perHour = Math.floor((3600_000 * duty) / (gateway ? ack : up));
+    const up7 = loraAirtimeMs(LORA_UP_BYTES, 7, bw, cr);
+    out.push(gateway
+      ? tr('Warning: LoRa SF{sf} – each confirmation and command of the gateway takes about {ack} ms airtime (SF7: {ack7} ms); with {pct} % airtime it can confirm at most about {n} messages per hour for all radio devices together. Use SF7 to SF9 if the range is enough.', { sf, ack: ms(ack), ack7: ms(loraAirtimeMs(LORA_ACK_BYTES, 7, bw, cr)), pct: duty * 100, n: perHour })
+      : tr('Warning: LoRa SF{sf} – one value takes about {up} ms airtime (SF7: {up7} ms), more battery and longer awake times; with {pct} % airtime at most about {n} values per hour, the first start (discovery) takes correspondingly longer. Use SF7 to SF9 if the range is enough.', { sf, up: ms(up), up7: ms(up7), pct: duty * 100, n: perHour }));
+  }
   return out;
 }
 
@@ -176,8 +204,9 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
     ctx?.log(tr('Blocks: {list} (library {id})', { list: ['network', 'lora', 'lora_gateway', 'ota', 'status', 'logs', 'ha', 'sleep'].filter((k) => def.sketchyard![k as 'ota']).join(', '), id }));
     // Baustein sleep: Taster in HA kommen nur an, solange das Gerät wach ist (nicht retained)
     if (def.sketchyard!.sleep) {
-      for (const n of sleepBuildNotes((await projectSources(def.project)).join('\n'), def.sketchyard!.sleep)) ctx?.log(n);
+      for (const n of sleepBuildNotes((await projectSources(def.project)).join('\n'), def.sketchyard!.sleep, !!def.sketchyard!.lora)) ctx?.log(n);
     }
+    if (def.sketchyard!.lora || def.sketchyard!.lora_gateway) for (const n of loraBuildNotes(extra, !!def.sketchyard!.lora_gateway)) ctx?.log(n);
     // Bausteine lora/lora_gateway: Funk-Bibliothek in fester Version (eine eingetragene gleichen Namens bleibt)
     if ((def.sketchyard!.lora || def.sketchyard!.lora_gateway) &&!(def.libraries ?? []).some((l) => typeof l === 'string' && l.startsWith('RadioLib@'))) libDef = { ...libDef, libraries: [...(libDef.libraries ?? []), LORA_LIB] };
   } else if (io.needsLib) {

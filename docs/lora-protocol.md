@@ -62,6 +62,10 @@ One frame carries one or more records, each `type (1) ‖ length (1) ‖ data (l
 | 0x03 | SUB | topic | device → gateway |
 | 0x04 | HELLO | library version ‖ 0x00 ‖ firmware version | device → gateway |
 | 0x05 | DIAG | rssi of last downlink (int8) ‖ snr ×4 (int8) ‖ airtime used ‰ of budget (uint16 LE) | device → gateway |
+| 0x06 | ACK | uplink: last accepted downlink counter of the device (uint32 LE) = "please confirm"; downlink: empty = "uplink confirmed" | both (0.15.0) |
+
+Unknown record types are skipped, so a 0.14 gateway or device ignores ACK and works as before (no
+confirmation, no repeat).
 
 A record whose data does not fit into one frame (e.g. the HA discovery of an entity) is sent as a FRAG sequence:
 one fragment per frame, never mixed with other records, at most 32 parts (7328 bytes). The receiver joins the parts
@@ -79,6 +83,58 @@ a gateway restart). If the gateway cannot be sure a frame went out (late, send e
 sends the commands again with the same numbers; the device executes a number only once per topic (remembered in
 RAM for the last 8 topics) – a button press is not repeated, the newest value of a switch still wins. Availability: the gateway publishes `online` on the device's `avail` topic when it
 hears the device and `offline` after 30 minutes without an uplink.
+
+## Confirmation and repeat (0.15.0)
+
+Stop-and-wait, one frame at a time:
+
+- Every uplink of a 0.15 device carries an ACK record. The gateway always answers such an uplink (empty ACK
+  record, plus pending commands if any) – within the airtime rules above.
+- No confirmation in the receive window: the device sends **the same bytes** (same counter, same nonce – no new
+  encryption) again right after the window, at most 3 sends per frame. A repeat counts fully against the
+  airtime budget; if it does not fit, the frame is given up at once (not postponed). Given-up frames: diagnosis
+  *LoRa lost packets*; repeats: *LoRa repeated packets*.
+- The device only repeats after this gateway has confirmed at least once (a 0.14 gateway never confirms: send
+  once as before, not counted as lost). After a lost frame it waits for the next confirmation before repeating
+  again.
+- Gateway: a repeat (valid tag, same counter as the last uplink, with ACK) means the answer got lost. It is not
+  published again; the gateway answers again with a **new downlink epoch** (saved before sending), so no
+  downlink nonce repeats. At most 3 answers per uplink counter – more is a recording.
+- Commands (0.15 devices): a command stays pending until an uplink reports a downlink counter at or above the
+  one that last carried it – then it counts as delivered. Otherwise it is sent again in the next window; after 5 sends
+  without confirmation it is dropped (diagnosis *LoRa commands lost* at the gateway). 0.14 devices: as before,
+  a sent command counts as delivered.
+- The device writes the downlink counter to flash only for frames with commands (before executing them); a pure
+  confirmation may be forgotten by a restart, a command must never be accepted twice.
+- The answer count per uplink counter is RAM only; after a gateway restart a recording of the last uplink could
+  get up to 3 more answers (new downlink epoch each, no nonce repeats, no commands executed twice).
+- Counters are 32 bit. At one frame per second this lasts 136 years; an overflow is not handled.
+
+## Deep sleep (0.15.0)
+
+Block `lora` together with block `sleep` (ESP32 only, device library 0.15.0). Not on the gateway – it must listen
+all the time.
+
+- Before sleeping the device saves its radio state to RTC memory (`lorasleep.h`, `SleepBlock`, FNV-1a checksum):
+  counters, gateway epochs, command numbers, diagnostic counters, duty-cycle window with an RTC timestamp (the
+  sleep time is deducted), time of the last DIAG and the last command values from HA (`SY_LORA_SLEEP_STATE`,
+  256 bytes – over LoRa there is no retained message to fetch after waking).
+- Waking: the state is used **only** after a deep-sleep wake, only with the same firmware, and **only once** –
+  it is invalidated as soon as it is read. A crash or reset later in the same wake cycle finds no old counter
+  and falls back to the flash reservation, so no counter (= nonce) is ever used twice. The state must also match
+  the flash (same epoch and reservation), otherwise the device starts as after power-on (HELLO).
+- Quiet wake: no HELLO, no SUB (the gateway keeps the subscriptions), no new flash reservation, no discovery;
+  old states are not sent again. Values and attributes the sketch sets in this wake cycle are sent (attributes
+  set in `setup()` therefore once per wake – keep them out of `setup()` on sleeping LoRa devices if airtime
+  matters). Command values come back
+  from RTC memory; the sketch's own value set before that wins.
+- If nothing was sent in a wake cycle, the device sends a poll frame (ACK only) so the gateway can deliver
+  waiting commands – the gateway keeps commands until the device confirms, so HA buttons pressed during sleep
+  arrive too.
+- A frame still unconfirmed when the device goes to sleep counts as lost (its values would be old after the
+  sleep; the next wake cycle sends fresh ones). Values still waiting for airtime are lost as well.
+- Availability: the gateway reports `offline` after 30 min without an uplink. The app warns when sleep time plus
+  awake time reaches that, and when only the wake pin wakes the device.
 
 ## Device (block `lora`, library 0.9.0)
 

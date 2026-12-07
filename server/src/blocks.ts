@@ -56,6 +56,23 @@ export function eu868Band(freqHz: number, bwHz: number) {
   const half = bwHz / 2;
   return EU868.find((b) => freqHz - half >= b.lo && freqHz + half <= b.hi) ?? null;
 }
+/**
+ * Sendezeit eines LoRa-Rahmens in ms (Semtech AN1200.13: expliziter Header, CRC an, Low-Data-Rate-
+ * Optimierung ab 16 ms Symbolzeit wie RadioLib). cr = 5…8 für 4/5…4/8.
+ */
+export function loraAirtimeMs(bytes: number, sf: number, bwHz: number, cr: number, preamble = 8): number {
+  const tsym = (2 ** sf / bwHz) * 1000;
+  const de = tsym >= 16 ? 1 : 0;
+  const n = Math.max(Math.ceil((8 * bytes - 4 * sf + 28 + 16) / (4 * (sf - 2 * de))) * cr, 0);
+  return (preamble + 4.25) * tsym + (8 + n) * tsym;
+}
+/** Typische Rahmen: ein Wert mit Topic (Kopf 13 + Tag 8 + ACK 6 + ~13 Nutzdaten), reine Bestätigung. */
+export const LORA_UP_BYTES = 40;
+export const LORA_ACK_BYTES = 23;
+/** Das Gateway meldet ein Funkgerät nach so vielen Sekunden ohne Rahmen als offline (SY_LORA_GW_OFFLINE_S). */
+export const LORA_GW_OFFLINE_S = 1800;
+/** Ab dieser Version kann die Geräte-Bibliothek LoRa zusammen mit dem Baustein sleep. */
+export const LORA_SLEEP_MIN_LIB = '0.15.0';
 const LORA_BW = [62.5, 125, 250, 500];
 const LORA_TCXO = [0, 1.6, 1.7, 1.8, 2.2, 2.4, 2.7, 3.0, 3.3];
 const LORA_PINS = ['nss', 'sck', 'mosi', 'miso', 'rst', 'busy', 'dio1'] as const;
@@ -277,8 +294,10 @@ export async function sleepDefines(def: DeviceDef, chip?: string): Promise<Recor
   if (!/^(esp32|esp8266):/.test(fqbn)) throw bad(tr('only ESP32 and ESP8266 boards'));
   const ver = String(b.version ?? (await bundledVersion()));
   if (compareVersions(ver, SLEEP_MIN_LIB) < 0) throw bad(tr('needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: SLEEP_MIN_LIB, cur: ver }));
-  if (b.lora || b.lora_gateway) throw bad(tr('not together with LoRa in this version'));
-  if (!b.network) throw bad(tr('needs the block network (the device reports and fetches commands on each wake)'));
+  if (b.lora_gateway) throw bad(tr('not for a LoRa gateway (it must listen all the time)'));
+  if (b.lora) {
+    if (compareVersions(ver, LORA_SLEEP_MIN_LIB) < 0) throw bad(tr('together with LoRa it needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: LORA_SLEEP_MIN_LIB, cur: ver }));
+  } else if (!b.network) throw bad(tr('needs the block network (the device reports and fetches commands on each wake)'));
   const esp8266 = /^esp8266:/.test(fqbn);
   const int = (v: unknown, dflt: number, lo: number, hi: number, msg: string) => {
     const x = v === undefined || v === null || v === '' ? dflt : Number(v);

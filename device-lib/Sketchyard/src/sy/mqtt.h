@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
-// Kleiner MQTT-3.1.1-Client (QoS 0, Last Will, Keepalive) über einen Arduino-Client.
+// Kleiner MQTT-3.1.1-Client (Last Will, Keepalive) über einen Arduino-Client. Ausgehend QoS 0;
+// eingehend QoS 1 (Abo mit QoS 1, PUBACK erst nach dem Callback). Zusammen mit "qos":1 in der Discovery ist
+// HA→Broker bestätigt. Clean Session bleibt: nach einer Trennung verwirft der Broker Unbestätigtes – dafür
+// sorgen retained Befehle bzw. der Abgleich nach dem Verbinden; QoS 1 ist kein Speicher über Trennungen.
 // Eigener Code statt Fremdbibliothek: feste Puffer, nichts blockiert länger als der Verbindungsaufbau.
 #include <Arduino.h>
 #include <Client.h>
@@ -102,7 +105,7 @@ public:
     const uint8_t id[] = {0, ++pid_ ? pid_ : ++pid_};
     c_->write(id, 2);
     put(topic);
-    c_->write((uint8_t)0);
+    c_->write((uint8_t)1);  // höchste gewünschte QoS
     lastOut_ = millis();
     return true;
   }
@@ -140,6 +143,26 @@ public:
     while (c_->available() >= 2) readPacket();
   }
 
+  /** Vor dem Tiefschlaf: höchstens maxMs warten, bis der Broker alles bisher Gesendete hat (PINGREQ →
+   *  PINGRESP; TCP liefert in Reihenfolge). Sonst schneidet das Abschalten des Funks die letzten Pakete ab
+   *  (A20: letzte Logzeile fehlte etwa 1 von 8 Mal). Eingehendes wird dabei verworfen und nicht bestätigt –
+   *  retained Befehle bleiben am Broker für das nächste Aufwachen. true = Antwort kam. */
+  bool drain(uint32_t maxMs) {
+    if (!connected()) return false;
+    const uint8_t ping[] = {0xC0, 0};
+    c_->write(ping, 2);
+    lastOut_ = millis();
+    uint32_t t0 = millis();
+    pong_ = false;
+    mute_ = true;
+    while (!pong_ && millis() - t0 < maxMs && c_->connected()) {
+      if (c_->available() >= 2) readPacket();
+      else delay(1);
+    }
+    mute_ = false;
+    return pong_;
+  }
+
   void disconnect() {
     if (up_ && c_->connected()) {
       const uint8_t d[] = {0xE0, 0};
@@ -153,7 +176,7 @@ private:
   static constexpr uint8_t KEEPALIVE = 30;
   static constexpr size_t BUF = 384;
   Client* c_ = nullptr;
-  bool up_ = false, lastRetained_ = false;
+  bool up_ = false, lastRetained_ = false, pong_ = false, mute_ = false;
   uint8_t pid_ = 0;
   uint8_t lastRc_ = 0;
   uint32_t lastIn_ = 0, lastOut_ = 0, lastPing_ = 0;
@@ -162,6 +185,12 @@ private:
   char buf_[BUF];
 
   static size_t str(const char* s) { return 2 + (s ? strlen(s) : 0); }
+  void puback(const uint8_t pid[2]) {
+    if (!up_ || !c_->connected()) return;  // Callback hat getrennt: Broker sendet beim nächsten Mal neu
+    const uint8_t a[] = {0x40, 2, pid[0], pid[1]};
+    c_->write(a, 4);
+    lastOut_ = millis();
+  }
   void head(uint8_t type, size_t len) {
     uint8_t h[5];
     size_t n = 0;
@@ -202,26 +231,33 @@ private:
     lastIn_ = millis();
     if ((type & 0xF0) == 0x30) {  // PUBLISH
       int qos = (type >> 1) & 3;
-      size_t i = 0;
       bool fits = len < BUF - 2;
+      size_t tl = 0;
+      uint8_t pid[2] = {0, 0};
       for (size_t k = 0; k < len; k++) {
         int b = readByte();
         if (b < 0) return;
-        if (fits) buf_[i++] = (char)b;
+        if (fits) buf_[k] = (char)b;
+        // Topic-Länge und Paket-ID auch bei zu großen Nachrichten mitlesen (PUBACK trotzdem senden)
+        if (k < 2) tl = (tl << 8) | (uint8_t)b;
+        else if (qos && k == 2 + tl) pid[0] = (uint8_t)b;
+        else if (qos && k == 3 + tl) pid[1] = (uint8_t)b;
       }
-      if (!fits || len < 2) return;
-      size_t tl = ((uint8_t)buf_[0] << 8) | (uint8_t)buf_[1];
       size_t off = 2 + tl + (qos ? 2 : 0);
-      if (off > len) return;
-      buf_[len] = 0;
-      // Topic nullterminieren: Payload verschieben
-      memmove(buf_, buf_ + 2, tl);
-      buf_[tl] = 0;
-      const char* payload = buf_ + off;
-      lastRetained_ = type & 1;
-      if (handler_) handler_(buf_, payload, ctx_);
-      lastRetained_ = false;
+      if (mute_) return;  // drain(): nichts mehr ausführen, nichts bestätigen
+      if (fits && len >= 2 && off <= len) {
+        buf_[len] = 0;
+        // Topic nullterminieren: Payload verschieben
+        memmove(buf_, buf_ + 2, tl);
+        buf_[tl] = 0;
+        const char* payload = buf_ + off;
+        lastRetained_ = type & 1;
+        if (handler_) handler_(buf_, payload, ctx_);
+        lastRetained_ = false;
+      }
+      if (qos == 1 && off <= len) puback(pid);
     } else {
+      if ((type & 0xF0) == 0xD0) pong_ = true;  // PINGRESP
       for (size_t k = 0; k < len; k++)
         if (readByte() < 0) return;  // CONNACK/SUBACK/PINGRESP: Inhalt egal
     }

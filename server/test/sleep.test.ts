@@ -37,7 +37,11 @@ test('Baustein sleep: Prüfungen', async () => {
   await no(dev('rp2040:rp2040:rpipico2w', true), /Baustein sleep: nicht für RP2040\/RP2350/);
   await no(dev('arduino:avr:mega', true), /nur ESP32- und ESP8266/);
   await no(dev(C3, true, { version: '0.12.0' }), /Geräte-Bibliothek 0\.13\.0 oder neuer \(dieses Gerät: 0\.12\.0\)/);
-  await no(dev(C3, true, { lora: { key: new store.Secret('lora_test') } }), /nicht zusammen mit LoRa/);
+  // LoRa (A26): erst ab Bibliothek 0.15.0, nie am Gateway; ohne Baustein network erlaubt
+  const lora = { key: new store.Secret('lora_test') };
+  await no(dev(C3, true, { lora }), /zusammen mit LoRa braucht es die Geräte-Bibliothek 0\.15\.0 oder neuer \(dieses Gerät: 0\.13\.0\)/);
+  assert.equal((await blocks.sleepDefines(dev(C3, true, { lora, version: blocks.LORA_SLEEP_MIN_LIB, network: undefined }))).SY_SLEEP, 1);
+  await no(dev(C3, true, { lora_gateway: { devices: [] }, version: blocks.LORA_SLEEP_MIN_LIB }), /nicht für ein LoRa-Gateway/);
   await no(dev(C3, true, { network: undefined }), /Baustein network/);
   await no(dev(C3, { seconds: 5 }), /10 bis 86400/);
   await no(dev(C3, { seconds: 1.5 }), /10 bis 86400/);
@@ -87,6 +91,36 @@ test('Build-Hinweise: HaButton, sleepWhenDone fehlt, sleepWhenDone(s) länger al
   assert.deepEqual(sleepBuildNotes('node.sleepWhenDone(600);', { seconds: 600 }), []);
   assert.deepEqual(sleepBuildNotes('node.sleepWhenDone(60);', { seconds: 0, wake_pin: 3 }), []);
   assert.deepEqual(sleepBuildNotes('/* node.sleepWhenDone(9999); */ node.sleepWhenDone();', true), []);
+});
+
+test('LoRa mit Schlaf: kein HaButton-Hinweis, Gateway-Offline-Zeit', async () => {
+  const { sleepBuildNotes } = await import('../src/build.js');
+  assert.deepEqual(sleepBuildNotes('HaButton b("x"); node.sleepWhenDone();', true, true), []);
+  assert.deepEqual(sleepBuildNotes('node.sleepWhenDone();', { seconds: 1770 }, true), []);  // 1770 + 30 = 1800
+  assert.match(sleepBuildNotes('node.sleepWhenDone();', { seconds: 1771 }, true).join(), /nach 30 min ohne Nachricht als offline.*1771 s.*unter 1770 s/);
+  assert.match(sleepBuildNotes('node.sleepWhenDone(3600);', { seconds: 600 }, true).join(), /3600 s Schlaf/);
+  assert.match(sleepBuildNotes('node.sleepWhenDone();', { seconds: 0, wake_pin: 3 }, true).join(), /nur der Weck-Pin/);
+  // gleiche Offline-Zeit wie im Gateway (sy/loragw_radio.h)
+  const h = fs.readFileSync(new URL('../../device-lib/Sketchyard/src/sy/loragw_radio.h', import.meta.url), 'utf8');
+  assert.equal(Number(/#define SY_LORA_GW_OFFLINE_S (\d+)/.exec(h)?.[1]), blocks.LORA_GW_OFFLINE_S);
+  // ohne LoRa keine Gateway-Warnung
+  assert.deepEqual(sleepBuildNotes('node.sleepWhenDone();', { seconds: 3600 }), []);
+});
+
+test('LoRa-Sendezeit: Formel und Warnung ab SF10', async () => {
+  const { loraBuildNotes } = await import('../src/build.js');
+  // Semtech-Rechner: 40 Byte, SF7/125 kHz/4/5 ≈ 82 ms; SF12 mit LDRO, 4/6 ≈ 2236 ms
+  assert.ok(Math.abs(blocks.loraAirtimeMs(40, 7, 125000, 5) - 82.2) < 0.5);
+  assert.ok(Math.abs(blocks.loraAirtimeMs(40, 12, 125000, 6) - 2236.4) < 1);
+  assert.ok(blocks.loraAirtimeMs(23, 9, 125000, 6) < blocks.loraAirtimeMs(40, 9, 125000, 6));
+  const d = (sf: number, f = 869525000) => ({ SY_LORA_SF: sf, SY_LORA_BW_HZ: 125000, SY_LORA_CR: 6, SY_LORA_FREQ_HZ: f });
+  const n9 = loraBuildNotes(d(9));
+  assert.equal(n9.length, 1);
+  assert.match(n9[0], /LoRa-Sendezeit: etwa \d+ ms je Wert, \d+ ms für die Bestätigung \(SF9, 125 kHz, 4\/6\)/);
+  const n10 = loraBuildNotes(d(10)).join('\n');
+  assert.match(n10, /Warnung: LoRa SF10 – ein Wert braucht etwa \d+ ms.*mit 10 % Sendezeit höchstens etwa \d+ Werte je Stunde/);
+  assert.match(loraBuildNotes(d(12, 868100000), true).join('\n'), /Gateways.*mit 1 % Sendezeit.*für alle Funkgeräte/);
+  assert.deepEqual(loraBuildNotes({}), []);
 });
 
 test('OTA: Wecken nach der installierten Firmware, nicht nach der Konfiguration', () => {
