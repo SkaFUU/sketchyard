@@ -60,7 +60,7 @@ power/button rows (`refs`) and the calls (`calls`) in the palette and the code h
 - `need`: `in`, `out`, `adc`, or `i2c` (input and output with pull-up: buses).
 - `share`: `i2c` (`pin` = SDA and `pin2` = SCL, both with `share: "i2c"`; rows on the same pair share the bus)
   or `ow` (1-Wire: several rows on one pin).
-- `cap`: `pwm` or `irq`, only with `check: "basic"`.
+- `cap`: `pwm` or `irq` with `check: "basic"`; with `check: "kind"` only `irq` on an input (`need: "in"`), for example ECHO of the HC-SR04. The pin table then shows an error on a pin without interrupt and lists the pins that have one.
 - `role`: name in messages and in the board picture (English, translated).
 - `required`: only for `pins.*`; a missing pin is an error.
 

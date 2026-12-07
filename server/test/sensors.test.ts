@@ -33,7 +33,7 @@ const codes = (items: IoItem[], ctx: Parameters<typeof io.checkIo>[1]) =>
 const c3 = () => io.boardPins('esp32c3', 'esp32c3')!;
 
 test('mitgeliefert, geladen, Familien ohne Uno/Mega', () => {
-  for (const id of ['bmp180', 'ads1115', 'mpu6050']) {
+  for (const id of ['bmp180', 'ads1115', 'mpu6050', 'hc_sr04']) {
     const s = scan.find((m) => m.source === 'bundled' && m.folder === `bundled/${id}`);
     assert.equal(s?.status, 'ok', `${id}: ${s?.reason ?? 'fehlt'}`);
     const w = mods.modulesForWeb().find((m) => m.id === id)!;
@@ -74,6 +74,30 @@ test('mpu6050: 0x68/0x69, zweiter Chip an 0x69; 7 Entitäten nur mit HA der Zeil
   const off = io.ioHeader({ name: 'dev' } as DeviceDef, [m('IMU', 0x68, false)], { withLib: true, ha: true, family: 'esp32c3' });
   assert.match(off, /SyMPU6050 IMU\{/);
   assert.doesNotMatch(off, /imu_ax|attachAx/);
+});
+
+test('hc_sr04: ECHO braucht Interrupt (ESP8266 GPIO16 → Fehler mit Liste), TRIG Ausgang, eine Entität', () => {
+  const node = io.boardPins('esp8266', 'nodemcuv2')!;
+  const h = (trig: number, echo: number) => row({ name: 'ABST', type: 'hc_sr04', pin: trig, pin2: echo, ha: true });
+  io.validateIo([h(12, 14)]);
+  assert.deepEqual(codes([h(12, 14)], { board: node, wifi: true }), []);
+  assert.deepEqual(codes([h(12, 16)], { board: node, wifi: true }), ['0:error:noirq']);
+  const t = io.checkIo([h(12, 16)], { board: node, wifi: true }).find((i) => i.code === 'noirq')!.text;
+  assert.match(t, /ECHO/);
+  assert.match(t, /kann keinen Interrupt – dieser Pin braucht einen/);
+  const list = t.split('braucht einen (')[1] ?? '';
+  assert.match(list, /D5 \(GPIO14\)/);
+  assert.doesNotMatch(list, /GPIO16/, 'Liste ohne GPIO16');
+  // TRIG an GPIO16 ist erlaubt (nur Ausgang)
+  assert.deepEqual(codes([h(16, 14)], { board: node, wifi: true }), []);
+  // ESP32: alle Ein-Pins können Interrupt; Pico W ebenso
+  assert.deepEqual(codes([h(25, 26)], { board: io.boardPins('esp32', 'esp32')!, wifi: true }), []);
+  // Header: Konstruktor ohne Bus, eine Entität ohne Endung
+  const hd = io.ioHeader({ name: 'dev' } as DeviceDef, [h(12, 14)], { withLib: true, ha: true, family: 'esp8266' });
+  assert.match(hd, /#include <SketchyardHcSr04\.h>/);
+  assert.match(hd, /SyHcSr04 ABST\{12, 14, 200\};/);
+  assert.match(hd, /HaSensor abst\{"abst"\};/);
+  assert.match(hd, /ABST\.attach\(ha\.abst\);/);
 });
 
 test('Header: Konstruktor (Bus, Pins, Adresse, Bereich), Zuordnung je Wert, HA-Entitäten', () => {

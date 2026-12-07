@@ -38,7 +38,7 @@ export interface PinSpec {
   need: PinNeed;
   /** Bus, den sich mehrere Zeilen teilen dürfen: i2c (gleiches SDA/SCL-Paar) oder ow (1-Wire) */
   share?: 'i2c' | 'ow';
-  /** zusätzliche Fähigkeit des Haupt-Pins (Art basic): pwm oder irq */
+  /** zusätzliche Fähigkeit: Art basic pwm oder irq am Haupt-Pin; Art kind irq an einem Eingang */
   cap?: 'pwm' | 'irq';
   /** Zusatz-Pin muss belegt sein */
   required?: boolean;
@@ -193,7 +193,9 @@ export function loadModules(list: unknown[]): ModuleDef[] {
       pinKeys.add(p.key);
       if (!NEEDS.includes(p.need)) fail(`pins ${p.key}: need ${NEEDS.join(' | ')}`);
       if (p.share !== undefined && p.share !== 'i2c' && p.share !== 'ow') fail(`pins ${p.key}: share i2c | ow`);
-      if (p.cap !== undefined && ((p.cap !== 'pwm' && p.cap !== 'irq') || m.check !== 'basic')) fail(`pins ${p.key}: cap pwm | irq (check basic only)`);
+      // basic: pwm | irq am einen Pin; kind: irq an einem Eingang (z. B. ECHO des HC-SR04)
+      if (p.cap !== undefined && !((m.check === 'basic' && (p.cap === 'pwm' || p.cap === 'irq')) || (m.check === 'kind' && p.cap === 'irq' && p.need === 'in')))
+        fail(`pins ${p.key}: cap pwm | irq (check basic), or irq on an input (check kind)`);
       if (p.role !== undefined && (typeof p.role !== 'string' || !/^[A-Za-z0-9 ]{1,16}$/.test(p.role))) fail(`pins ${p.key}: role A-Z a-z 0-9, max. 16 characters`);
       if (p.required !== undefined && (p.required !== true || !p.key.startsWith('pins.'))) fail(`pins ${p.key}: required: true only for pins.*`);
     }

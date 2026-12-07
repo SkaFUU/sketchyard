@@ -1,0 +1,29 @@
+{
+  "id": "hc_sr04",
+  "format": 1,
+  "version": "1.0.0",
+  "license": "MIT",
+  "text": "HC-SR04",
+  "title": { "en": "HC-SR04 (ultrasonic distance)", "de": "HC-SR04 (Ultraschall-Abstand)" },
+  "help": {
+    "en": "Distance 2–400 cm in cm. VCC to 5 V. ECHO gives 5 V and the board is not 5 V tolerant: voltage divider on ECHO (1 kΩ in series, 2 kΩ to GND) or the 3.3 V version (HC-SR04P, RCWL-1601). ECHO needs a pin with interrupt. At least 60 ms between measurements.",
+    "de": "Abstand 2–400 cm in cm. VCC an 5 V. ECHO liefert 5 V und das Board verträgt keine 5 V: Spannungsteiler an ECHO (1 kΩ in Reihe, 2 kΩ nach GND) oder die 3,3-V-Ausführung (HC-SR04P, RCWL-1601). ECHO braucht einen Pin mit Interrupt. Mindestens 60 ms zwischen zwei Messungen."
+  },
+  "group": "sensor",
+  "class": "SyHcSr04",
+  "include": "SketchyardHcSr04.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040"],
+  "check": "kind",
+  "pins": [
+    { "key": "pin", "role": "TRIG", "need": "out" },
+    { "key": "pin2", "role": "ECHO", "need": "in", "cap": "irq" }
+  ],
+  "ctor": ["{pin}", "{pin2}", "{interval_ms=200}"],
+  "ha": {
+    "entities": [{ "suffix": "", "attach": "attach" }]
+  },
+  "calls": [
+    { "code": ".cm()", "text": { "en": "distance in cm (NAN without a valid value or when nothing is in range)", "de": "Abstand in cm (NAN ohne gültigen Wert oder wenn nichts im Bereich ist)" } },
+    { "code": ".ok()", "text": { "en": "sensor answers (echo received)", "de": "Sensor antwortet (Echo empfangen)" } }
+  ]
+}

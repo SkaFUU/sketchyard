@@ -532,12 +532,14 @@ const pinValue = (it: IoItem, key: string): number | undefined => (key === 'pin'
  * Alle Pins einer Zeile mit Aufgabe (role, für Meldungen), Fähigkeit (need) und Bus-Kennung (share:
  * „row“ = nur diese Zeile; I2C/1-Wire = Bus, den sich mehrere Zeilen teilen dürfen).
  */
-export function rowPins(it: IoItem): { gpio: number; role: string; need: 'in' | 'out' | 'adc' | 'i2c'; share: string }[] {
+export function rowPins(it: IoItem): { gpio: number; role: string; need: 'in' | 'out' | 'adc' | 'i2c'; share: string; cap?: 'irq' }[] {
   const out: ReturnType<typeof rowPins> = [];
-  for (const p of moduleOf(it.type)?.pins ?? []) {
+  const m = moduleOf(it.type);
+  for (const p of m?.pins ?? []) {
     const gpio = pinValue(it, p.key);
     if (gpio === undefined || gpio === null) continue;
-    out.push({ gpio, role: p.role ?? '', need: p.need, share: p.share === 'i2c' ? `i2c:${it.pin}/${it.pin2}` : (p.share ?? 'row') });
+    // cap nur bei check kind (Interrupt-Eingang, z. B. Echo des HC-SR04); basic prüft pwm/irq selbst
+    out.push({ gpio, role: p.role ?? '', need: p.need, share: p.share === 'i2c' ? `i2c:${it.pin}/${it.pin2}` : (p.share ?? 'row'), ...(m?.check === 'kind' && p.cap === 'irq' ? { cap: 'irq' as const } : {}) });
   }
   return out;
 }
@@ -677,6 +679,10 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
         if (!p.adc) add(i, 'error', 'noadc', `${role}${p.label} ${tr('is not an analog pin –')} ${b!.pins.filter((x) => x.adc && !x.error).map((x) => x.label).join(', ')}`);
         else if (p.adc2) add(i, ctx.wifi ? 'error' : 'warn', 'adc2', `${p.label}: ${b!.adc2Warn ?? tr('ADC2 – not usable with WiFi')}`);
       } else if (!p.caps.includes(rp.need)) add(i, 'error', rp.need === 'out' ? 'noout' : 'noin', `${role}${p.label}: ${rp.need === 'out' ? tr('cannot be an output') : tr('cannot be an input')}${p.note ? ` (${p.note})` : ''}`);
+      else if (rp.cap === 'irq' && !p.caps.includes('irq')) {
+        const ok = b!.pins.filter((x) => !x.error && x.caps.includes('irq') && x.caps.includes('in')).map((x) => x.label);
+        add(i, 'error', 'noirq', `${role}${p.label}: ${tr('cannot do interrupts – this pin needs one')}${ok.length && ok.length <= 12 ? ` (${ok.join(', ')})` : ''}`);
+      }
     }
   }
 

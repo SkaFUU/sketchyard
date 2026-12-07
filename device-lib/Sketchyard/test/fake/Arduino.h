@@ -38,6 +38,11 @@ inline void fakeNote(const char* s) {
 }
 
 inline uint32_t millis() { return fakeNow; }
+// Mikrosekunden getrennt von millis(), damit Tests Pulsbreiten genau setzen können
+#define CHANGE 4
+inline uint32_t fakeMicros = 0;
+inline uint32_t micros() { return fakeMicros; }
+inline void delayMicroseconds(uint32_t us) { fakeMicros += us; }
 inline void pinMode(uint8_t pin, int mode) {
   char b[32];
   snprintf(b, sizeof(b), "M%u=%d@%d", pin, mode, fakePins[pin].out);
@@ -59,3 +64,18 @@ inline int analogRead(uint8_t pin) { return fakePins[pin].adc; }
 inline void noInterrupts() {}
 inline void interrupts() {}
 inline int digitalPinToInterrupt(uint8_t p) { return p; }
+// Interrupt mit Argument (ESP-Form): fakeEdge setzt den Eingang und ruft die Routine wie die Hardware
+struct FakeIrq {
+  void (*fn)(void*) = nullptr;
+  void* arg = nullptr;
+  int mode = 0;
+};
+inline FakeIrq fakeIrqs[40];
+inline void attachInterruptArg(uint8_t pin, void (*fn)(void*), void* arg, int mode) { fakeIrqs[pin] = {fn, arg, mode}; }
+inline void fakeEdge(uint8_t pin, int level) {
+  int was = fakePins[pin].in;
+  fakePins[pin].in = level;
+  const FakeIrq& q = fakeIrqs[pin];
+  if (!q.fn || was == level) return;
+  if (q.mode == CHANGE || (q.mode == RISING && level) || (q.mode == FALLING && !level)) q.fn(q.arg);
+}
