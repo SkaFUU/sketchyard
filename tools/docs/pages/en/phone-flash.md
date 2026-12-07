@@ -52,4 +52,5 @@ Sketchyard erases and writes only the 4 KB sectors of the flash that occur in th
 - Board missing from the list: check the data cable and the OTG adapter; some phones only enable OTG in the settings.
 - *This USB chip … cannot be used from the phone*: CP210x, FTDI or CH343 – flash from a computer.
 - ESP32 without auto reset: hold *BOOT*, press *RESET*, release *BOOT*, then flash.
+- The log of a CH340 board shows *Flash ID: 0* and *WARNING: Failed to communicate with the flash chip*: harmless. What counts is the MD5 check at the end (*Hash of data verified*).
 - Stopped in the middle (screen off, app switched): just flash again. An ESP starts with the old firmware or none, a Pico stays in BOOTSEL mode – both can simply be written again.

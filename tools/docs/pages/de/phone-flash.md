@@ -52,4 +52,5 @@ Sketchyard löscht und beschreibt nur die 4-KB-Abschnitte des Flash, die in der 
 - Board fehlt in der Auswahl: Datenkabel und OTG-Adapter prüfen; manche Handys schalten OTG erst in den Einstellungen ein.
 - *Dieser USB-Chip … geht vom Handy aus nicht*: CP210x, FTDI oder CH343 – vom Rechner aus flashen.
 - ESP32 ohne Auto-Reset: *BOOT* halten, *RESET* drücken, *BOOT* loslassen, dann flashen.
+- Im Log steht bei einem CH340-Board *Flash ID: 0* und *WARNING: Failed to communicate with the flash chip*: harmlos. Entscheidend ist die MD5-Prüfung am Ende (*Hash of data verified*).
 - Mitten im Flashen abgebrochen (Bildschirm aus, App gewechselt): noch einmal flashen. Ein ESP startet mit der alten oder gar keiner Firmware, ein Pico bleibt im BOOTSEL-Modus – beides lässt sich einfach neu beschreiben.
