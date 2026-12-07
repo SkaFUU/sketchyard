@@ -164,7 +164,7 @@ for (const r of runs) {
     const b = await build(r.name);
     ok = b.ok;
     // Warnungen aus der Geräte-Bibliothek oder der erzeugten sketchyard_io.h sind Fehler
-    const own = b.log.filter((l) => /warning:/.test(l) && /Sketchyard[\\/]src|sketchyard_io\.h|sketchyard_config\.h/.test(l));
+    const own = b.log.filter((l) => /warning:/.test(l) && /Sketchyard(@[^\\/]*)?[\\/]src|sketchyard_io\.h|sketchyard_config\.h/.test(l));
     if (own.length) {
       ok = false;
       info = `Warnungen:\n${own.slice(0, 8).map((l) => `      ${l}`).join('\n')}`;

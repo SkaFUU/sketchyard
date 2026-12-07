@@ -127,7 +127,7 @@ for (const b of BOARDS) {
     const r = await build(name);
     ok = r.ok;
     size = r.log.filter((l) => /Sketch uses|Global variables use|Der Sketch verwendet|Globale Variablen/.test(l)).map((l) => l.replace(/\s+/g, ' ').trim()).join(' | ');
-    const own = r.log.filter((l) => /warning:/.test(l) && /Sketchyard[\\/]src|bmp180|ads1115|mpu6050|hc_sr04|SyBMP180|SyADS1115|SyMPU6050|SyHcSr04|sketchyard_io\.h|sketchyard_config\.h/i.test(l));
+    const own = r.log.filter((l) => /warning:/.test(l) && /Sketchyard(@[^\\/]*)?[\\/]src|bmp180|ads1115|mpu6050|hc_sr04|SyBMP180|SyADS1115|SyMPU6050|SyHcSr04|sketchyard_io\.h|sketchyard_config\.h/i.test(l));
     if (own.length) {
       ok = false;
       info = `Warnungen:\n${own.slice(0, 8).map((l) => `      ${l}`).join('\n')}`;

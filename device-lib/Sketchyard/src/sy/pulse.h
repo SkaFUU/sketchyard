@@ -15,8 +15,9 @@ struct PulseCount {
 
 #if defined(ESP32)
 // ESP32: defined in sy_pulse_isr.cpp. An inline IRAM function in a header can fail to link on
-// Xtensa ("dangerous relocation: l32r: literal placed after use").
-void IRAM_ATTR pulseIsr(void* p);
+// Xtensa ("dangerous relocation: l32r: literal placed after use"). IRAM_ATTR only on the definition:
+// each IRAM_ATTR gets its own section (.iram1.N), twice gives -Wattributes.
+void pulseIsr(void* p);
 #else
 #if defined(ESP8266)
 inline void IRAM_ATTR pulseIsr(void* p)

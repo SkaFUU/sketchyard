@@ -104,7 +104,7 @@ try {
       await api('PUT', `api/projects/${name}/file?path=${encodeURIComponent(`${name}.ino`)}`, { content: INO });
       const r = await build(name);
       ok = r.ok;
-      const own = r.log.filter((l) => /warning:/.test(l) && /Sketchyard[\\/]src|wiztest|SyWiztest|sketchyard_io\.h|sketchyard_config\.h/.test(l));
+      const own = r.log.filter((l) => /warning:/.test(l) && /Sketchyard(@[^\\/]*)?[\\/]src|wiztest|SyWiztest|sketchyard_io\.h|sketchyard_config\.h/.test(l));
       if (own.length) {
         ok = false;
         info = `Warnungen:\n${own.slice(0, 8).map((l) => `      ${l}`).join('\n')}`;
