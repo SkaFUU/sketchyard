@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
+// Kopie aus 0.14.0 fuer den Kompatibilitaetstest (loraack_test). Muss sich von src/sy/ccm.h unterscheiden,
+// sonst haelt GCC beide bei gleicher mtime fuer dieselbe Datei (#pragma once) - Befund M1 A26.
 // AES-128 (nur Verschlüsseln, FIPS-197) und AES-CCM (RFC 3610 / NIST SP 800-38C) – eigener Code,
 // ohne Arduino-Abhängigkeit (Host-Test test/ccm_test.cpp mit den Testvektoren der Normen).
 // Für den Baustein lora: authentifizierte Verschlüsselung, Nonce 13 Byte (L = 2), Tag 4–16 Byte.
