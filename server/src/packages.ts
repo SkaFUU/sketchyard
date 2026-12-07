@@ -399,6 +399,23 @@ export async function flashModeProps(def: DeviceDef): Promise<string[]> {
   return out;
 }
 
+/**
+ * DIO auch außerhalb der App (sketch.yaml für Arduino IDE / arduino-cli ohne --build-property):
+ * 'menu' → FQBN mit FlashMode=dio (Board bietet das Menü an, User hat keinen FlashMode gesetzt),
+ * 'note' → Board ohne DIO-Menü oder eigener FlashMode: nur ein Hinweis-Kommentar,
+ * null → nichts zu tun (schon DIO, OPI, andere Cores – wie flashModeProps).
+ */
+export async function profileFlashMode(def: DeviceDef, props?: string[]): Promise<'menu' | 'note' | null> {
+  if (!(props ?? (await flashModeProps(def))).length) return null;
+  if (def.board.options?.FlashMode) return 'note';
+  try {
+    const b = (await readDefs(def.board.core)).boards.find((x) => x.id === def.board.fqbn.split(':')[2]);
+    return b?.menus.find((m) => m.id === 'FlashMode')?.options.some((o) => o.id === 'dio') ? 'menu' : 'note';
+  } catch {
+    return 'note';
+  }
+}
+
 /** Chip und serielles Upload-Verfahren eines Boards (für das Flashen im Browser). */
 export async function uploadInfo(def: DeviceDef) {
   const p = await boardProps(def.board.core, def.board.fqbn.split(':')[2], def.board.options);

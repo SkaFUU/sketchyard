@@ -10,6 +10,9 @@ Ja. ESP32-Builds laufen im DIO-Modus, damit funktioniert die Firmware mit jedem 
 den ESPHome oder Tasmota auf dem Gerät hinterlassen hat (ein OTA-Update tauscht den Bootloader nicht).
 Am Gerät geprüft mit ESP32-S3 und ESP32-C3; auf dem klassischen ESP32 ist DIO ebenfalls Standard, dort aber
 nicht am Gerät geprüft.
+Baust du außerhalb der App (Arduino IDE, arduino-cli mit der `sketch.yaml` aus dem Build-Ordner), steht
+`FlashMode=dio` schon in der FQBN. Hat das Board kein solches Menü, steht in der `sketch.yaml` ein Hinweis –
+dann mit den dort genannten `--build-property`-Werten bauen, sonst läuft die Firmware hinter einem ESPHome- oder Tasmota-Bootloader nicht.
 
 ## Warum MQTT und keine native API?
 

@@ -11,7 +11,7 @@ import { ioForBuild, missingIoLibs, projectSources } from './iotable.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { moduleHash, ownModuleDirs } from './ownmodules.js';
-import { ensureCoreDefs, flashModeProps, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
+import { ensureCoreDefs, flashModeProps, indexUrlFor, profileFlashMode, knownBadFor, parseCore, prepareToolset } from './packages.js';
 import { getState, installedOf, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 import { tr } from './i18n.js';
@@ -161,13 +161,25 @@ export function configHeader(def: DeviceDef, defines: Record<string, unknown>, w
   return lines.join('\n') + '\n';
 }
 
-export function profileYaml(def: DeviceDef, libs: { line: string }[]): string {
+/**
+ * arduino-cli-Profil. `flash` (profileFlashMode): ESP32 auch außerhalb der App im DIO-Modus bauen –
+ * 'menu' setzt FlashMode=dio in die FQBN, 'note' schreibt einen Hinweis (Board ohne DIO-Menü).
+ */
+export function profileYaml(def: DeviceDef, libs: { line: string }[], flash: 'menu' | 'note' | null = null): string {
   const { packager, arch, version } = parseCore(def.board.core);
+  const fqbn = flash === 'menu' ? `${fqbnFull(def)}${def.board.options && Object.keys(def.board.options).length ? ',' : ':'}FlashMode=dio` : fqbnFull(def);
   const out = [
     '# Generated automatically by Sketchyard',
+    ...(flash === 'note'
+      ? [
+          '# Note: Sketchyard builds this board in DIO mode (--build-property build.boot=dio and',
+          '# build.memory_type=dio_...). Built from here without these, the firmware uses QIO and may',
+          '# not start behind a DIO bootloader (e.g. after an OTA from ESPHome or Tasmota).',
+        ]
+      : []),
     'profiles:',
     '  sketchyard:',
-    `    fqbn: ${fqbnFull(def)}`,
+    `    fqbn: ${fqbn}`,
     '    platforms:',
     `      - platform: ${packager}:${arch} (${version})`,
     `        platform_index_url: ${indexUrlFor(def.board.core)}`,
@@ -245,7 +257,7 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   // ESP32: DIO statt QIO, damit die Firmware hinter jedem Bootloader läuft (OTA von ESPHome/Tasmota)
   const buildProps = await flashModeProps(def);
   if (libs.some((l) => /^local: Sketchyard@/.test(l.label))) extra.SY_FW_ID = await firmwareId(sketch, [def.board.core, fqbnFull(def), io.header, JSON.stringify(defines), JSON.stringify(extra), ...libs.map((l) => l.line), ...ownHashes, ...buildProps]);
-  await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
+  await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs, await profileFlashMode(def, buildProps)));
   await writeIfChanged(path.join(sketch, 'sketchyard_io.h'), io.header || '// No pin table\n#pragma once\n');
   await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }, !!io.header));
   return { sketch, buildPath: path.join(stageRoot(def.name), 'cache'), libs, buildProps };
