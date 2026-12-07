@@ -716,19 +716,23 @@ app.put<{
         const key = ref(d.key as SecretRef, tr('LoRa key'));
         return key ? { name, key } : { name };
       });
-      // A31: Hauptschlüssel – true = lora_net_<gateway> nehmen (fehlt er, wird er erzeugt), sonst gewähltes Secret
+      // A31: Hauptschlüssel – true = lora_net_<gateway> nehmen (fehlt er, wird er erst nach allen Prüfungen erzeugt), sonst gewähltes Secret
       let netKey: unknown;
       if (b.lora_gateway.net_key === true || (b.lora_gateway.net_key && !(b.lora_gateway.net_key as { secret?: string }).secret)) {
         const auto = `lora_net_${objectId(def.name)}`;
-        if (await ensureSecret(auto, 'lora')) secrets[auto] = '(generated)';
+        if (!(auto in secrets)) {
+          pendingGen.push(auto);
+          secrets[auto] = '(generated)';
+        }
         netKey = ref({ secret: auto }, tr('LoRa network key'));
       } else if (b.lora_gateway.net_key) netKey = ref(b.lora_gateway.net_key as SecretRef, tr('LoRa network key'));
       next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), ...(netKey ? { net_key: netKey } : {}), devices };
     } else next.lora_gateway = cur.lora_gateway;
   }
   // gleiche Prüfung wie beim Bauen: Band, Leistung, Schlüssel (Format), Bibliotheksversion, Geräteliste
-  if (next.lora) await loraDefines({ ...def, sketchyard: next }, Object.fromEntries(pendingGen.map((k) => [k, randomSecret('lora')])));
-  if (next.lora_gateway) await loraGatewayDefines({ ...def, sketchyard: next });
+  const pendingVals = Object.fromEntries(pendingGen.map((k) => [k, randomSecret('lora')]));
+  if (next.lora) await loraDefines({ ...def, sketchyard: next }, pendingVals);
+  if (next.lora_gateway) await loraGatewayDefines({ ...def, sketchyard: next }, pendingVals);
   // Baustein sleep: aus dem Formular (null = aus), sonst bisheriger Wert; Standardwerte fallen weg
   const sl = b.sleep === undefined ? cur.sleep : b.sleep;
   if (sl) {

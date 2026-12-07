@@ -65,6 +65,8 @@ Geht ein Funkgerät verloren oder wird es gestohlen, lässt es sich am Gateway s
 
 Funk-IDs mit Großbuchstaben lehnen App und Gateway ab.
 
+**Sperren** braucht keine Prüfsumme: Wer am Broker schreiben darf, kann Geräte sperren. MQTT-Zugang = volle Kontrolle über Gateway und Geräte (inkl. Sperren). Broker mit eigenem Login/ACL absichern.
+
 ## Ein Gateway je Gerät
 
 Je Geräteschlüssel nur **ein** Gateway. Das Gateway merkt sich für jedes Gerät den letzten Zähler (dauerhaft im Flash, vor jeder Antwort gespeichert) – zwei Gateways mit demselben Schlüssel könnten dieselbe Nummer zweimal verwenden, und das schwächt die Verschlüsselung. Mehrere Gateways gehen, wenn jedes andere Geräte bedient – also **ein Gateway je Funkgerät**. Mehrere Gateways für dasselbe Gerät (mehr Reichweite, Ausfallsicherheit) gibt es noch nicht.
@@ -101,3 +103,4 @@ Kommt 30 Minuten lang kein Paket, zeigt Home Assistant das Funkgerät als **nich
 
 - Fällt das Gateway aus, gehen die Werte der Funkgeräte in dieser Zeit verloren – die Geräte senden weiter, aber niemand hört zu.
 - Kein LoRaWAN: Das Gateway versteht nur Sketchyard-Geräte.
+- MQTT-Zugang = volle Kontrolle über Gateway und Geräte (inkl. Sperren). Broker mit eigenem Login/ACL absichern.

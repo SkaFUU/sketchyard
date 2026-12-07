@@ -65,6 +65,8 @@ If a radio device is lost or stolen, it can be blocked at the gateway (device li
 
 App and gateway reject radio IDs with uppercase letters.
 
+**Blocking** needs no checksum: anyone allowed to write to the broker can block devices. MQTT access = full control over gateway and devices (including blocking). Secure the broker with its own login/ACL.
+
 ## One gateway per device
 
 Only **one** gateway per device key. The gateway remembers the last counter of every device (permanently in flash, saved before every reply) – two gateways with the same key could use the same number twice, and that weakens the encryption. Several gateways are fine if each serves other devices – so **one gateway per radio device**. Several gateways for the same device (more range, redundancy) are not possible yet.
@@ -101,3 +103,4 @@ Without a packet for 30 minutes Home Assistant shows the radio device as **unava
 
 - If the gateway fails, the values of the radio devices are lost during that time – the devices keep sending, but nobody listens.
 - No LoRaWAN: the gateway only understands Sketchyard devices.
+- MQTT access = full control over gateway and devices (including blocking). Secure the broker with its own login/ACL.

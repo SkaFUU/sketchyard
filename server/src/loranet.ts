@@ -32,11 +32,14 @@ const le32 = (n: number) => {
 
 /** Abgeleiteter Geräteschlüssel (32 Hex klein) aus dem Hauptschlüssel (32 Hex). */
 export function loraKdf(masterHex: string, devId: number): string {
+  // Buffer.from(…, 'hex') kürzt ungültiges Hex still – daher selbst prüfen
+  if (!/^[0-9a-f]{32}$/i.test(masterHex)) throw new Error('master: 32 hex digits');
   return crypto.createHmac('sha256', Buffer.from(masterHex, 'hex')).update(Buffer.concat([Buffer.from(KDF_LABEL, 'ascii'), le32(devId)])).digest().subarray(0, 16).toString('hex');
 }
 
 /** Entsperr-Nachricht für sketchyard/<gw>/lora/unblock/set: %08x-devId ‖ Nonce (32 hex) ‖ HMAC (64 hex). */
 export function unblockPayload(masterHex: string, devId: number, nonceHex: string): string {
+  if (!/^[0-9a-f]{32}$/i.test(masterHex)) throw new Error('master: 32 hex digits');
   if (!/^[0-9a-f]{32}$/.test(nonceHex)) throw new Error('nonce: 32 lowercase hex digits');
   const mac = crypto
     .createHmac('sha256', Buffer.from(masterHex, 'hex'))

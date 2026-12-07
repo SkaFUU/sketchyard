@@ -54,6 +54,11 @@ test('Referenzvektoren (kdf_vectors.json): devId, Schlüssel, Entsperr-Nachricht
     assert.equal(p.length, 104);
   }
   assert.throws(() => ln.unblockPayload(MASTER, 1, 'AB'.repeat(16)), /nonce/);
+  // H1: ungültiger Hauptschlüssel wird abgelehnt, nicht still gekürzt
+  for (const bad of ['', MASTER.slice(0, 31), MASTER + '0', 'zz' + MASTER.slice(2), MASTER.slice(0, 30) + ' 0'])
+    assert.throws(() => ln.loraKdf(bad, 1), /master/, JSON.stringify(bad));
+  assert.throws(() => ln.unblockPayload(MASTER.slice(0, 30), 1, 'ab'.repeat(16)), /master/);
+  assert.equal(ln.loraKdf(MASTER.toUpperCase(), 1), ln.loraKdf(MASTER, 1));
 });
 
 test('Funk-ID nur 8 Hex-Ziffern klein – Großbuchstaben werden abgelehnt, nicht umgewandelt', async () => {
@@ -76,6 +81,11 @@ test('Gateway mit Netzschlüssel: SY_LORA_GW_NETKEY, ab Bibliothek 0.17.0', asyn
   // Listen-Gerät darf nicht denselben Schlüssel wie der Netzschlüssel haben
   fs.appendFileSync(path.join(data, 'secrets.yaml'), `lora_gleich: "${MASTER}"\n`);
   await assert.rejects(blocks.blockDefines(gwDef({ devices: [{ name: 'Fremd', key: new store.Secret('lora_gleich') }] })), /derselbe Schlüssel/);
+  // H4: noch nicht geschriebener Netzschlüssel (pending) besteht die Prüfung, secrets.yaml bleibt unverändert
+  const neu = gwDef({ net_key: new store.Secret('lora_net_neu') });
+  await assert.rejects(blocks.loraGatewayDefines(neu), /fehlt in secrets\.yaml/);
+  assert.equal((await blocks.loraGatewayDefines(neu, { lora_net_neu: 'ab'.repeat(16) })).SY_LORA_GW_NETKEY, 'ab'.repeat(16));
+  assert.ok(!('lora_net_neu' in (await store.loadSecrets())));
   // ohne Liste und ohne Netzschlüssel ist das Gateway leer
   assert.throws(() => store.validateDevice(dev('Dach', { network: wifi, ha: true, lora_gateway: {} })), /net_key/);
 });
@@ -101,6 +111,10 @@ test('Gerät mit network: abgeleiteter Schlüssel, Funkwerte vom Gateway, Haupts
   assert.ok(!Object.keys(await blocks.blockDefines((await store.loadDevice('Dach'))!)).some((k) => /^SY_LORA_GW_(NET_|NAME_|LABEL_)/.test(k)));
   // abgeleiteter Schlüssel wird in Logs/Fehlern geschwärzt
   assert.equal(store.redactSecrets(`key=${boje.key_hex} KEY=${boje.key_hex.toUpperCase()}`), 'key=•••• KEY=••••');
+  // H3: auch gemischte Schreibweise
+  const mixed = [...boje.key_hex].map((c, i) => (i % 2 ? c.toUpperCase() : c)).join('');
+  assert.ok(mixed !== boje.key_hex && mixed !== boje.key_hex.toUpperCase());
+  assert.equal(store.redactSecrets(`k=${mixed}.`), 'k=••••.');
   // Prüfungen
   await assert.rejects(blocks.blockDefines(node('Boje', { network: 'Dach' }, { version: '0.16.0' })), /network .*0\.17\.0 oder neuer/);
   await assert.rejects(blocks.blockDefines(node('Boje', { network: 'Gibtsnicht' })), /gibt es in dieser App nicht/);

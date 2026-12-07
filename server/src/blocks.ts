@@ -501,7 +501,7 @@ const RADIO_SAME = ['SY_LORA_FREQ_HZ', 'SY_LORA_BW_HZ', 'SY_LORA_SF', 'SY_LORA_C
  * Baustein lora_gateway prüfen und die SY_LORA_*-Werte liefern. Je Funkgerät: Topic-Name, Schlüssel und
  * HA-Kennung (aus der Gerätedatei in der App, sonst Standard). Fehlertexte nennen nie einen Schlüsselwert.
  */
-export async function loraGatewayDefines(def: DeviceDef): Promise<Record<string, unknown>> {
+export async function loraGatewayDefines(def: DeviceDef, pending: Record<string, string> = {}): Promise<Record<string, unknown>> {
   const b = def.sketchyard!;
   const g = b.lora_gateway!;
   const bad = (msg: string) => new UserError(`${tr('Block lora_gateway')}: ${msg}`);
@@ -521,7 +521,7 @@ export async function loraGatewayDefines(def: DeviceDef): Promise<Record<string,
   if (g.net_key !== undefined && g.net_key !== null) {
     // A31: Hauptschlüssel nur aufs Gateway; Geräte mit network: <gateway> leiten ihren Schlüssel daraus ab
     if (compareVersions(ver, LORA_KDF_MIN_LIB) < 0) throw bad(tr('network key (derived keys) needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: LORA_KDF_MIN_LIB, cur: ver }));
-    const master = (await loraKey(g.net_key, (m) => bad(`${tr('network key')}: ${m}`))).toLowerCase();
+    const master = (await loraKey(g.net_key, (m) => bad(`${tr('network key')}: ${m}`), pending)).toLowerCase();
     keys.add(master);
     out.SY_LORA_GW_NETKEY = master;
   }

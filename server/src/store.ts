@@ -261,11 +261,13 @@ const derivedValues = new Set<string>();
 export function addRedaction(v: string) {
   if (v.length < 5) return;
   derivedValues.add(v.toLowerCase());
-  derivedValues.add(v.toUpperCase());
 }
+const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function redactSecrets(text: string): string {
   let out = text;
-  for (const v of [...secretValues, ...derivedValues]) if (out.includes(v)) out = out.split(v).join('••••');
+  for (const v of secretValues) if (out.includes(v)) out = out.split(v).join('••••');
+  // abgeleitete Schlüssel (Hex): jede Schreibweise, auch gemischt
+  for (const v of derivedValues) if (out.toLowerCase().includes(v)) out = out.replace(new RegExp(reEsc(v), 'gi'), '••••');
   return out;
 }
 setRedactor(redactSecrets);
