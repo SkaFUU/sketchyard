@@ -31,7 +31,7 @@ sketchyard:
   ha: true
 ```
 
-Create a key under **Settings → Secrets** (e.g. `lora_key_tracker`, 32 characters of 0–9 and a–f). The gateway gets the same key. Never write it into the device file – the app refuses plain text. The key is stored in the firmware like the WiFi password: whoever holds the device and reads out the flash can read it.
+You don't have to make up the key: if you choose none in the block, the app creates `lora_key_<device>` with a random value when saving (32 characters of 0–9 and a–f; an existing one stays unchanged). **Settings → Secrets → Generate randomly** does the same by hand, also for OTA passwords. For devices in the app the gateway takes the same key by itself. Never write it into the device file – the app refuses plain text. The key is stored in the firmware like the WiFi password: whoever holds the device and reads out the flash can read it.
 
 ## Airtime (duty cycle)
 

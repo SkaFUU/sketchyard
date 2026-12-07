@@ -31,7 +31,7 @@ sketchyard:
   ha: true
 ```
 
-Einen Schlüssel erzeugst du unter **Einstellungen → Secrets** (z. B. `lora_key_tracker`, 32 Zeichen aus 0–9 und a–f). Das Gateway bekommt denselben Schlüssel. Nie in die Gerätedatei schreiben – die App lehnt Klartext ab. Der Schlüssel steht in der Firmware wie das WLAN-Passwort: Wer das Gerät in der Hand hat und den Flash ausliest, kann ihn lesen.
+Den Schlüssel musst du nicht selbst ausdenken: Wählst du im Baustein keinen, legt die App beim Speichern `lora_key_<gerät>` mit einem Zufallswert an (32 Zeichen aus 0–9 und a–f; ein vorhandener bleibt unverändert). Unter **Einstellungen → Secrets → Zufällig erzeugen** geht das auch von Hand, ebenso für OTA-Passwörter. Das Gateway nimmt für Geräte aus der App denselben Schlüssel von selbst. Nie in die Gerätedatei schreiben – die App lehnt Klartext ab. Der Schlüssel steht in der Firmware wie das WLAN-Passwort: Wer das Gerät in der Hand hat und den Flash ausliest, kann ihn lesen.
 
 ## Sendezeit (Duty Cycle)
 

@@ -31,6 +31,10 @@
 - **BME280/BMP280:** when the sensor does not start, the device log says which chip really answers at the
   address (BME280, BMP280 or something else) – helps with the common mix-up of the two boards. Needs the
   device library 0.16.0
+- **Generate secrets:** *Settings → Secrets → Generate randomly* creates a LoRa key (32 hex digits) or an OTA
+  password (24 characters) from a secure random source, like ESPHome. A LoRa block without a chosen key gets
+  `lora_key_<device>` automatically. An existing secret is never overwritten silently – *new random* asks first,
+  because devices with the old key or password need a new flash
 - **Own modules:** *Settings → Own modules* adds own types to the pin table – from a folder in the data
   folder (`modules/<id>`) or from Git, fixed to a full commit hash (no branch, no tag; you confirm that you
   trust the module). A module needs `format`, `version` and `license` in `module.json`, a `LICENSE` and its

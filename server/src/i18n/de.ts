@@ -790,5 +790,6 @@ const de: Record<string, string> = {
   "ZIP: module.json missing (at the top or in one folder)": "ZIP: module.json fehlt (ganz oben oder in einem Ordner)",
   "ZIP larger than {n} MB": "ZIP größer als {n} MB",
   '{type} needs WiFi or Ethernet – a LoRa device has no network': '{type} braucht WLAN oder Ethernet – ein LoRa-Gerät hat kein Netzwerk',
+  "Only LoRa keys and OTA passwords can be generated": "Erzeugen geht nur für LoRa-Schlüssel und OTA-Passwörter",
 };
 export default de;

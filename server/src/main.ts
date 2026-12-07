@@ -23,7 +23,7 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
@@ -44,6 +44,7 @@ import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
 import { authOn, initAuth, registerAuth } from './auth.js';
 import * as mcp from './mcp.js';
 import { registerCsrf } from './csrf.js';
+import { ensureSecret, generateSecret, type SecretKind } from './secretgen.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Background error:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -272,6 +273,10 @@ app.put<{ Body: { key: string; value: string } }>('/api/secrets/entry', async (r
   await store.setSecret(req.body.key?.trim(), String(req.body.value ?? ''));
   return { ok: true };
 });
+// Zufällig erzeugen (LoRa-Schlüssel, OTA-Passwort) – Antwort ohne Wert; vorhandenes nur mit overwrite
+app.post<{ Body: { key: string; kind: SecretKind; overwrite?: boolean } }>('/api/secrets/generate', async (req) =>
+  ({ ok: true, ...(await generateSecret(String(req.body?.key ?? '').trim(), req.body?.kind, req.body?.overwrite === true)) }),
+);
 app.delete<{ Params: { key: string } }>('/api/secrets/entry/:key', async (req) => {
   await store.removeSecret(req.params.key);
   return { ok: true };
@@ -679,6 +684,12 @@ app.put<{
   const lo = b.lora === undefined ? cur.lora : b.lora;
   if (lo) {
     if (b.lora) {
+      // ohne gewählten Schlüssel: lora_key_<gerät> – fehlt er, wird er erzeugt (A28); vorhandener bleibt
+      if (!(b.lora.key as SecretRef)?.secret) {
+        const auto = `lora_key_${objectId(def.name)}`;
+        if (await ensureSecret(auto, 'lora')) secrets[auto] = '(generated)';
+        b.lora.key = { secret: auto };
+      }
       const key = ref(b.lora.key as SecretRef, tr('LoRa key'));
       if (!key) throw new UserError(tr('Block lora: choose the key (secret with 32 hex digits, one per device)'));
       next.lora = { key, ...radioForm(b.lora, tr('Block lora')), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };

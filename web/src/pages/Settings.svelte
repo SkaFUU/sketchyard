@@ -63,6 +63,21 @@
     if (v === null) return;
     if (await tryDo(() => put('api/secrets/entry', { key, value: v }), t('Saved'))) await loadSecrets();
   }
+  // Zufällig erzeugen (A28): nur LoRa-Schlüssel und OTA-Passwort; der Wert kommt nie zurück
+  type GenKind = 'lora' | 'ota';
+  const genKindOf = (key: string): GenKind | null => (/^lora_key/.test(key) ? 'lora' : /^ota_password/.test(key) ? 'ota' : null);
+  async function generateNew(kind: GenKind) {
+    const pre = kind === 'lora' ? 'lora_key_' : 'ota_password_';
+    const key = await askText(kind === 'lora' ? t('Generate LoRa key') : t('Generate OTA password'), t('Name (letters, digits, _)'), pre, kind === 'lora' ? t('32 random hex digits (16 bytes), one key per device – e.g. lora_key_ plus the device name.') : t('24 random characters (letters, digits, - and _).'));
+    if (!key) return;
+    if (entries.some((e) => e.key === key)) return toast(t('“{key}” already exists', { key }), true);
+    if (await tryDo(() => post('api/secrets/generate', { key, kind }), t('Generated'))) await loadSecrets();
+  }
+  async function regenerate(key: string, kind: GenKind) {
+    const warn = kind === 'lora' ? t('Devices with the old key lose the connection until they are flashed again (device and gateway).') : t('Devices with the old password accept no OTA update until they are flashed again via USB or with the old password.');
+    if (!(await confirmBox(t('Generate “{key}” again?', { key }), warn, t('Generate new'), true))) return;
+    if (await tryDo(() => post('api/secrets/generate', { key, kind, overwrite: true }), t('Generated'))) await loadSecrets();
+  }
   async function removeSecret(key: string) {
     if (!(await confirmBox(t('Delete secret'), t('Delete “{key}”? Devices that use it can then no longer be built or flashed.', { key }), t('Delete'), true))) return;
     if (await tryDo(() => del(`api/secrets/entry/${enc(key)}`), t('Deleted'))) await loadSecrets();
@@ -227,6 +242,7 @@
               <td class="acts">
                 <button class="flat small" onclick={() => (shown[e.key] = !shown[e.key])} disabled={allShown}>{shown[e.key] || allShown ? t('hide') : t('show')}</button>
                 <button class="flat small" onclick={() => editSecret(e.key)}>{t('change')}</button>
+                {#if genKindOf(e.key)}<button class="flat small" onclick={() => regenerate(e.key, genKindOf(e.key)!)} title={t('Generate a new random value')}>{t('new random')}</button>{/if}
                 <button class="danger small" onclick={() => removeSecret(e.key)} title={t('Delete')}>×</button>
               </td>
             </tr>
@@ -234,7 +250,11 @@
         </tbody>
       </table>
       {#if !rawOpen}
-        <div class="row"><span class="grow"></span><button class="flat small" onclick={openRaw}>{t('Edit file (YAML, values visible) …')}</button></div>
+        <div class="row">
+          <span class="muted small">{t('Generate randomly:')}</span>
+          <button class="flat small" onclick={() => generateNew('lora')}>+ {t('LoRa key')}</button>
+          <button class="flat small" onclick={() => generateNew('ota')}>+ {t('OTA password')}</button>
+          <span class="grow"></span><button class="flat small" onclick={openRaw}>{t('Edit file (YAML, values visible) …')}</button></div>
       {:else}
         <div class="notice small">{t('The file shows all values in plain text.')}</div>
         <CodeBox bind:value={raw} language="yaml" height="240px" onsave={saveRaw} />

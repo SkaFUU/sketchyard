@@ -98,6 +98,8 @@
     if (tab) localStorage.setItem('sketchyard.panel.tab', tab);
   });
   const name = $derived(dev.name);
+  // A28: ohne gewählten LoRa-Schlüssel nimmt (oder erzeugt) der Server lora_key_<gerät>
+  const loraAutoKey = $derived(`lora_key_${dev.name.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`);
   let secretNames = $state<string[]>([]);
   async function loadSecretNames() {
     secretNames = (await tryDo(() => get<string[]>('api/secrets/names'))) ?? [];
@@ -416,6 +418,7 @@
     if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? t('Blocks saved') : t('Blocks deselected'))) {
       blocksBase = '';
       await onchanged();
+      if (f.lora && !f.loraKey) await loadSecretNames();  // lora_key_<gerät> ist evtl. neu
       resetBlocks();
     }
   }
@@ -771,7 +774,8 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                 <div class="two">
                   {#if bf.lora}
                     <label class="field">{t('Key (secret, 32 hex digits)')}
-                      <select bind:value={bf.loraKey}><option value="">{t('– choose –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                      <select bind:value={bf.loraKey}><option value="">{t('– automatic: {name} –', { name: loraAutoKey })}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                      {#if !bf.loraKey && !secretNames.includes(loraAutoKey)}<span class="muted small">{t('Created with a random value when saving (Settings → Secrets).')}</span>{/if}
                     </label>
                   {/if}
                   <label class="field">{t('Frequency (MHz)')}<input bind:value={bf.loraFreq} inputmode="decimal" placeholder="869.525" /></label>
