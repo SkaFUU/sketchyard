@@ -334,7 +334,13 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       const g = e.pos.gpio;
       const ws = wires.filter((x) => [x.a, x.b].some((y) => y.kind === 'board' && y.pos.gpio === g)).map((x) => x.n);
       if (f?.error) issues.push({ level: 'error', text: `${pinName(e.pos)}: ${f.error}`, wires: ws, gpio: g });
-      if (f?.strap) issues.push({ level: 'warn', text: `${pinName(e.pos)}: ${f.strap}`, wires: ws, gpio: g });
+      if (f?.strap) {
+        // I2C an einem Strapping-Pin: die Pull-ups der Module halten ihn HIGH – das ist der gewünschte Zustand
+        const roles = wires.filter((x) => ws.includes(x.n)).flatMap((x) => [x.a, x.b]).flatMap((y) => (y.kind === 'part' ? [y.pin.role] : []));
+        const bus = roles.length > 0 && roles.every((x) => x === 'sda' || x === 'scl');
+        if (bus) issues.push({ level: 'info', text: `${pinName(e.pos)}: Strapping-Pin – ok: I2C-Pull-ups halten ihn HIGH; flasht er nicht, I2C-Drähte abziehen`, wires: ws, gpio: g });
+        else issues.push({ level: 'warn', text: `${pinName(e.pos)}: ${f.strap}`, wires: ws, gpio: g });
+      }
       if (f?.warn) issues.push({ level: 'warn', text: `${pinName(e.pos)}: ${f.warn}`, wires: ws, gpio: g });
       if (f?.onboard) issues.push({ level: 'info', text: `${pinName(e.pos)}: ${f.onboard}`, wires: ws, gpio: g });
     }
@@ -473,6 +479,15 @@ interface Box {
   h: number;
   head: CatPin[];
 }
+interface Rail {
+  key: string;
+  label: string;
+  role: string;
+  feed: BPos;
+  y: number;
+  color: [string, string];
+}
+type PEnd = End | { kind: 'rail'; rail: Rail };
 const headPins = (c: CatPart) => c.pins.filter((p) => p.role !== 'load');
 const partPinXY = (b: Box, pin: CatPin) => {
   const i = b.head.indexOf(pin);
@@ -651,18 +666,68 @@ export function render(r: Resolved): string {
   type Pt = { x: number; y: number; side: 'left' | 'right'; onBoard: boolean };
   const leftW = Math.max(0, ...boxes.filter((b) => b.side === 'left').map((b) => Math.max(b.w, titleW(b))));
   const rightW = Math.max(0, ...boxes.filter((b) => b.side === 'right').map((b) => Math.max(b.w, titleW(b))));
+  // Steckbrett-Schienen: Board-Pin mit mehreren Drähten → ein Draht vom Board zur Schiene, die Bauteile an die Schiene
+  let pal = 0;
+  const railKey = (e: End) =>
+    e.kind !== 'board' ? undefined : e.pos.kind === 'gnd' ? 'GND' : e.pos.kind === 'pwr' ? `V${supplyV(e.pos.silk) ?? norm(e.pos.silk)}` : e.pos.kind === 'gpio' ? `G${e.pos.gpio}` : undefined;
+  const byKey = new Map<string, (typeof wires)[number][]>();
+  for (const w of wires)
+    for (const e of [w.a, w.b]) {
+      const k = railKey(e);
+      if (!k) continue;
+      if (!byKey.has(k)) byKey.set(k, []);
+      byKey.get(k)!.push(w);
+    }
+  const rails = new Map<string, Rail>();
+  for (const [k, ws] of byKey) {
+    if (ws.length < 2) continue;
+    const all = ws.flatMap((w) => [w.a, w.b]);
+    const feed = all.find((e) => railKey(e) === k) as Extract<End, { kind: 'board' }>;
+    const roles = new Set(all.filter((e): e is Extract<End, { kind: 'part' }> => e.kind === 'part').map((e) => e.pin.role));
+    let role = 'sig';
+    let lbl = pinName(feed.pos);
+    if (k === 'GND') [role, lbl] = ['gnd', 'GND'];
+    else if (k.startsWith('V')) [role, lbl] = ['vcc', `+${feed.pos.silk}`];
+    else if (roles.size === 1 && (roles.has('sda') || roles.has('scl'))) {
+      role = [...roles][0];
+      lbl = `${role.toUpperCase()} (${pinName(feed.pos)})`;
+    }
+    rails.set(k, { key: k, label: lbl, role, feed: feed.pos, y: 0, color: COLORS[role] ?? PALETTE[pal++ % PALETTE.length] });
+  }
+  const rank: Record<string, number> = { sda: 0, scl: 1, sig: 2, vcc: 3, gnd: 4 };
+  const railList = [...rails.values()].sort((a, b) => rank[a.role] - rank[b.role] || a.key.localeCompare(b.key));
+
   // Kanal je Draht bestimmen
   interface WPlan {
-    w: (typeof wires)[number];
-    ends: [End, End];
+    id: number;
+    /** Nummer des Drahts in der Runden-Datei (Prüfergebnisse); fehlt beim Schienen-Draht */
+    orig?: number;
+    ends: [PEnd, PEnd];
     chans: ('left' | 'right')[];
   }
   const sideOf = (e: End): 'left' | 'right' => (e.kind === 'board' ? (e.pos.left ? 'left' : 'right') : r.sides.get(e.part.id)!);
-  const plans: WPlan[] = wires.map((w) => {
-    const sa = sideOf(w.a);
-    const sb = sideOf(w.b);
-    return { w, ends: [w.a, w.b], chans: sa === sb ? [sa] : [sa, sb] };
+  const toRail = (e: End): PEnd => {
+    const k = railKey(e);
+    return k && rails.has(k) ? { kind: 'rail', rail: rails.get(k)! } : e;
+  };
+  const mk = (id: number, orig: number | undefined, a: PEnd, b: PEnd): WPlan => ({
+    id,
+    orig,
+    ends: [a, b],
+    chans: [...new Set([a, b].filter((e): e is End => e.kind !== 'rail').map(sideOf))],
   });
+  const plans: WPlan[] = [
+    ...railList.map((rl, i) => mk(1000 + i, undefined, { kind: 'board', pos: rl.feed }, { kind: 'rail', rail: rl })),
+    ...wires.map((w) => mk(w.n, w.n, toRail(w.a), toRail(w.b))),
+  ];
+  // Anzeige-Nummern: erst die Schienen, dann je Bauteil (Reihenfolge der Runde) – so lässt sich Teil für Teil abhaken
+  const partIdx = (p: WPlan) => {
+    const ix = p.ends.filter((e): e is Extract<End, { kind: 'part' }> => e.kind === 'part').map((e) => round.parts.findIndex((x) => x.id === e.part.id));
+    return p.orig === undefined || !ix.length ? -1 : Math.min(...ix);
+  };
+  const ordered = [...plans].sort((a, b) => partIdx(a) - partIdx(b) || a.id - b.id);
+  const disp = new Map(ordered.map((p, i) => [p.id, i + 1]));
+  const dispOf = (orig: number) => disp.get(orig) ?? orig;
   const nL = plans.filter((p) => p.chans.includes('left')).length;
   const nR = plans.filter((p) => p.chans.includes('right')).length;
   const LANE = 10;
@@ -679,73 +744,97 @@ export function render(r: Resolved): string {
     const q = partPinXY(b, e.pin);
     return { ...q, side: b.side, onBoard: false };
   };
-  // Querverbindungen unter dem Board
+  // Querverbindungen unter dem Board, darunter die Schienen
   const cross = plans.filter((p) => p.chans.length === 2);
   const busY0 = yBoard + board.h + 16;
-  const busY = new Map(cross.map((p, i) => [p.w.n, busY0 + i * LANE]));
+  const busY = new Map(cross.map((p, i) => [p.id, busY0 + i * LANE]));
+  // Schienen unter allem (wie die Stromleisten unten am Steckbrett): keine Bauteil-Stichleitung kreuzt sie
+  const railY0 = Math.max(busY0 + cross.length * LANE, ...boxes.map((b) => b.y + b.h)) + 30;
+  railList.forEach((rl, i) => (rl.y = railY0 + i * 24));
   // Spuren je Kanal ordnen
   const laneX = new Map<string, number>();
   for (const side of ['left', 'right'] as const) {
     const lw: LaneWire[] = [];
     for (const p of plans.filter((q) => q.chans.includes(side))) {
       const ys: { y: number; side: 'in' | 'out' }[] = [];
+      const extra: number[] = [];
       for (const e of p.ends) {
+        if (e.kind === 'rail') {
+          extra.push(e.rail.y);
+          continue;
+        }
         if (sideOf(e) !== side) continue;
         const pt = ptOf(e);
         ys.push({ y: pt.y, side: pt.onBoard ? 'in' : 'out' });
       }
-      if (p.chans.length === 2) ys.push({ y: busY.get(p.w.n)!, side: 'in' });
-      const all = ys.map((s) => s.y);
-      lw.push({ id: p.w.n, span: [Math.min(...all), Math.max(...all)], stubs: ys });
+      if (p.chans.length === 2) ys.push({ y: busY.get(p.id)!, side: 'in' });
+      const all = [...ys.map((s) => s.y), ...extra];
+      lw.push({ id: p.id, span: [Math.min(...all), Math.max(...all)], stubs: ys });
     }
     orderLanes(lw).forEach((l, i) => laneX.set(`${side}:${l.id}`, side === 'left' ? xBoard - 16 - i * LANE : xBoard + board.w + 16 + i * LANE));
   }
 
   // Farbe je Draht
-  let pal = 0;
   const colorOf = (p: WPlan): [string, string] => {
-    const roles = p.ends.map((e) => (e.kind === 'part' ? e.pin.role : e.pos.kind === 'gnd' ? 'gnd' : e.pos.kind === 'pwr' ? 'vcc' : 'gpio'));
+    const rl = p.ends.find((e): e is Extract<PEnd, { kind: 'rail' }> => e.kind === 'rail');
+    if (rl) return rl.rail.color;
+    const roles = p.ends.map((e) => (e.kind === 'part' ? e.pin.role : e.kind === 'board' ? (e.pos.kind === 'gnd' ? 'gnd' : e.pos.kind === 'pwr' ? 'vcc' : 'gpio') : ''));
     for (const k of ['gnd', 'vcc', 'sda', 'scl'] as const) if (roles.includes(k)) return COLORS[k];
     return PALETTE[pal++ % PALETTE.length];
   };
   const drawn: string[] = [];
   const badges: string[] = [];
-  const rows: { n: number; color: [string, string]; from: string; to: string }[] = [];
-  const endName = (e: End) => (e.kind === 'board' ? pinName(e.pos) : `${e.part.label ?? e.part.id} ${e.pin.n}`);
+  const rows: { n: number; group: number; color: [string, string]; from: string; to: string }[] = [];
+  const endName = (e: PEnd) => (e.kind === 'rail' ? `Schiene ${e.rail.label}` : e.kind === 'board' ? pinName(e.pos) : `${e.part.label ?? e.part.id} ${e.pin.n}`);
   for (const p of plans) {
+    const n = disp.get(p.id)!;
     const col = colorOf(p);
-    const [a, b] = p.ends.map(ptOf);
+    const [ea, eb] = p.ends;
     let pts: { x: number; y: number }[];
+    let a: Pt;
+    let b: Pt;
     if (p.chans.length === 1) {
-      const lx = laneX.get(`${p.chans[0]}:${p.w.n}`)!;
+      const lx = laneX.get(`${p.chans[0]}:${p.id}`)!;
+      const at = (e: PEnd): Pt => (e.kind === 'rail' ? { x: lx, y: e.rail.y, side: p.chans[0], onBoard: true } : ptOf(e));
+      [a, b] = [at(ea), at(eb)];
       pts = [a, { x: lx, y: a.y }, { x: lx, y: b.y }, b];
     } else {
-      const la = laneX.get(`${a.side}:${p.w.n}`)!;
-      const lb = laneX.get(`${b.side}:${p.w.n}`)!;
-      const by = busY.get(p.w.n)!;
+      [a, b] = [ptOf(ea as End), ptOf(eb as End)];
+      const la = laneX.get(`${a.side}:${p.id}`)!;
+      const lb = laneX.get(`${b.side}:${p.id}`)!;
+      const by = busY.get(p.id)!;
       pts = [a, { x: la, y: a.y }, { x: la, y: by }, { x: lb, y: by }, { x: lb, y: b.y }, b];
     }
     const d = `M${pts.map((q) => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join('L')}`;
-    const lv = issues.filter((i) => i.wires?.includes(p.w.n)).map((i) => i.level);
-    const t = `${p.w.n}: ${endName(p.ends[0])} → ${endName(p.ends[1])}`;
+    const lv = p.orig === undefined ? [] : issues.filter((i) => i.wires?.includes(p.orig!)).map((i) => i.level);
+    const t = `${n}: ${endName(ea)} → ${endName(eb)}`;
     drawn.push(
-      `<g class="wire" data-n="${p.w.n}"><title>${esc(t)}</title><path d="${d}" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${col[0]}" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"${lv.includes('error') ? ' stroke-dasharray="7 4"' : ''}/><circle cx="${a.x}" cy="${a.y}" r="3.2" fill="${col[0]}" stroke="#000"/><circle cx="${b.x}" cy="${b.y}" r="3.2" fill="${col[0]}" stroke="#000"/></g>`,
+      `<g class="wire" data-n="${n}"><title>${esc(t)}</title><path d="${d}" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${col[0]}" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"${lv.includes('error') ? ' stroke-dasharray="7 4"' : ''}/><circle cx="${a.x}" cy="${a.y}" r="3.2" fill="${col[0]}" stroke="#000"/><circle cx="${b.x}" cy="${b.y}" r="3.2" fill="${col[0]}" stroke="#000"/></g>`,
     );
-    // Nummer am Bauteil-Ende
-    const pe = [a, b].find((q) => !q.onBoard) ?? a;
-    const bx = pe.side === 'right' ? pe.x - 26 : pe.x + 26;
-    badges.push(`<g class="badge"><circle cx="${bx}" cy="${pe.y}" r="8" fill="#fff" stroke="${lv.includes('error') ? '#c62828' : lv.includes('warn') ? '#e65100' : '#444'}" stroke-width="1.5"/><text x="${bx}" y="${pe.y + 3.5}" font-size="10" text-anchor="middle" font-weight="700" fill="#222">${p.w.n}</text></g>`);
+    // Nummer am Bauteil-Ende; Schienen-Draht: auf halber Höhe der Spur
+    const pe = [a, b].find((q) => !q.onBoard);
+    const bp = pe ? { x: pe.side === 'right' ? pe.x - 26 : pe.x + 26, y: pe.y } : { x: a.side === 'left' ? xBoard - 8 : xBoard + board.w + 8, y: a.y };
+    badges.push(`<g class="badge"><circle cx="${bp.x}" cy="${bp.y}" r="8" fill="#fff" stroke="${lv.includes('error') ? '#c62828' : lv.includes('warn') ? '#e65100' : '#444'}" stroke-width="1.5"/><text x="${bp.x}" y="${bp.y + 3.5}" font-size="10" text-anchor="middle" font-weight="700" fill="#222">${n}</text></g>`);
     // Tabelle: Bauteil-Seite zuerst
-    const [f, to] = p.ends[0].kind === 'board' && p.ends[1].kind === 'part' ? [p.ends[1], p.ends[0]] : p.ends;
-    rows.push({ n: p.w.n, color: col, from: endName(f), to: endName(to) });
+    const [f, to] = ea.kind !== 'part' && eb.kind === 'part' ? [eb, ea] : [ea, eb];
+    rows.push({ n, group: partIdx(p), color: col, from: endName(f), to: endName(to) });
   }
-  const H = Math.max(yBoard + board.h, ...boxes.map((b) => b.y + b.h), ...[...busY.values()]) + M;
+  // Schienen zeichnen (unter den Drähten)
+  const rx0 = xBoard - chanL + 10;
+  const rx1 = xBoard + board.w + chanR - 10;
+  const railSvg = railList.map((rl) => {
+    const lw = rl.label.length * 6.6 + 12;
+    const cx = xBoard + board.w / 2;
+    return `<g class="rail"><rect x="${rx0}" y="${rl.y - 8}" width="${rx1 - rx0}" height="16" rx="3" fill="#f1ede2" stroke="#b9b29c"/><path d="M${rx0 + 4} ${rl.y - 5}H${rx1 - 4}" stroke="${rl.color[0]}" stroke-width="2"/><rect x="${cx - lw / 2}" y="${rl.y - 7}" width="${lw}" height="14" fill="#f1ede2"/><text x="${cx}" y="${rl.y + 4}" font-size="11" font-weight="700" text-anchor="middle" fill="#333">${esc(rl.label)}</text></g>`;
+  });
+  const H = Math.max(yBoard + board.h, ...boxes.map((b) => b.y + b.h), ...[...busY.values()], ...railList.map((rl) => rl.y + 8)) + M;
   const boardInner = board.svg.replace('<svg ', `<svg x="${xBoard}" y="${yBoard}" width="${board.w}" height="${board.h}" `);
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" class="plan" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">`,
     `<text x="${xBoard + board.w / 2}" y="${yBoard - 12}" font-size="12" font-weight="700" text-anchor="middle" fill="#222">${esc(r.layoutTitle)}</text>`,
     boardInner,
     ...boxes.map((b) => partSvg(b, used)),
+    ...railSvg,
     ...drawn,
     ...badges,
     '</svg>',
@@ -760,6 +849,8 @@ export function render(r: Resolved): string {
     if (f.length) free.push(`<li><b>${esc(p.label ?? p.id)}</b>: ${f.map((q) => `${esc(q.n)}${q.hint ? ` <span class="dim">(${esc(q.hint)})</span>` : ''}`).join(', ')}</li>`);
     for (const n of c.notes ?? []) free.push(`<li><b>${esc(p.label ?? p.id)}</b>: ${esc(n)}</li>`);
   }
+  const row = (w: (typeof rows)[number]) =>
+    `<tr data-n="${w.n}"><td class="c"><input type="checkbox" data-n="${w.n}" aria-label="Draht ${w.n} gesteckt"></td><td>${w.n}</td><td><i class="sw" style="background:${w.color[0]}"></i>${esc(w.color[1])}</td><td>${esc(w.from)}</td><td>${esc(w.to)}</td></tr>`;
   const lvName = { error: 'Fehler', warn: 'Achtung', info: 'Hinweis' };
   const order = { error: 0, warn: 1, info: 2 };
   const iss = [...issues].sort((a, b) => order[a.level] - order[b.level]);
@@ -783,19 +874,30 @@ ul.iss li.error{border-color:#c62828}ul.iss li.warn{border-color:#e65100}ul.iss 
 button{font:inherit;padding:3px 10px}
 input[type=checkbox]{width:18px;height:18px}
 tr.done td{background:#eef7ee}
+tr.grp th{background:#e8eef6;text-align:left}
+.usb{font-weight:700;color:#b71c1c;margin:4px 0 8px}
 @media print{body{margin:0;max-width:none}button{display:none}.plan{border:none;background:#fff}h2{break-after:avoid}table,ul{break-inside:auto}tr{break-inside:avoid}@page{size:A4 landscape;margin:10mm}}
 </style></head><body>
 <h1>${esc(round.title)}</h1>
-<p class="sub">${esc(r.layoutTitle)} · ${wires.length} Drähte · ${cnt('error') ? `<b class="error">${cnt('error')} Fehler</b> · ` : ''}${cnt('warn')} Achtung · ${cnt('info')} Hinweise · Versorgung: ${used5.map(esc).join(', ') || '–'}</p>
-<p class="legend"><span><i class="sw" style="background:${COLORS.vcc[0]}"></i>VCC</span><span><i class="sw" style="background:${COLORS.gnd[0]}"></i>GND</span><span><i class="sw" style="background:${COLORS.sda[0]}"></i>SDA</span><span><i class="sw" style="background:${COLORS.scl[0]}"></i>SCL</span><span>andere: Signal · gestrichelt = Fehler · graue Pins = frei lassen</span></p>
+<p class="usb">Board vom USB trennen beim Stecken.</p>
+<p class="sub">${esc(r.layoutTitle)} · ${plans.length} Drähte${railList.length ? ` (${railList.length} ${railList.length === 1 ? 'Schiene' : 'Schienen'})` : ''} · ${cnt('error') ? `<b class="error">${cnt('error')} Fehler</b> · ` : ''}${cnt('warn')} Achtung · ${cnt('info')} ${cnt('info') === 1 ? 'Hinweis' : 'Hinweise'} · Versorgung: ${used5.map(esc).join(', ') || '–'}</p>
+<p class="legend"><span><i class="sw" style="background:${COLORS.vcc[0]}"></i>VCC</span><span><i class="sw" style="background:${COLORS.gnd[0]}"></i>GND</span><span><i class="sw" style="background:${COLORS.sda[0]}"></i>SDA</span><span><i class="sw" style="background:${COLORS.scl[0]}"></i>SCL</span><span>andere: Signal · Leiste = Steckbrett-Schiene · gestrichelt = Fehler · graue Pins = frei lassen</span></p>
 ${svg}
 <h2>Prüfung</h2>
-${iss.length ? `<ul class="iss">${iss.map((i) => `<li class="${i.level}"><b class="${i.level}">${lvName[i.level]}:</b> ${esc(i.text)}${i.wires?.length ? ` <span class="dim">(Draht ${i.wires.join(', ')})</span>` : ''}</li>`).join('')}</ul>` : '<p class="info">Alles in Ordnung.</p>'}
+${iss.length ? `<ul class="iss">${iss.map((i) => `<li class="${i.level}"><b class="${i.level}">${lvName[i.level]}:</b> ${esc(i.text)}${i.wires?.length ? ` <span class="dim">(Draht ${[...new Set(i.wires.map(dispOf))].sort((x, y) => x - y).join(', ')})</span>` : ''}</li>`).join('')}</ul>` : '<p class="info">Alles in Ordnung.</p>'}
 <h2>Drähte <button type="button" id="clr">Häkchen löschen</button></h2>
 <table><thead><tr><th>✓</th><th>Nr.</th><th>Farbe</th><th>Von (Bauteil)</th><th>Nach</th></tr></thead><tbody>
 ${rows
   .sort((a, b) => a.n - b.n)
-  .map((w) => `<tr data-n="${w.n}"><td class="c"><input type="checkbox" data-n="${w.n}" aria-label="Draht ${w.n} gesteckt"></td><td>${w.n}</td><td><i class="sw" style="background:${w.color[0]}"></i>${esc(w.color[1])}</td><td>${esc(w.from)}</td><td>${esc(w.to)}</td></tr>`)
+  .map((w, i, all) => {
+    const head = i === 0 || all[i - 1].group !== w.group;
+    if (!head) return row(w);
+    const k = [...new Set(all.slice(0, i + 1).map((x) => x.group))].length;
+    const cntG = all.filter((x) => x.group === w.group).length;
+    const part = round.parts[w.group];
+    const name = w.group < 0 ? 'Schienen (Steckbrett)' : `${part.label ?? part.id} · ${cat[part.type]?.title ?? part.type}`;
+    return `<tr class="grp"><th colspan="5">${k}. ${esc(name)} (${cntG} ${cntG === 1 ? 'Draht' : 'Drähte'})</th></tr>\n${row(w)}`;
+  })
   .join('\n')}
 </tbody></table>
 ${free.length ? `<h2>Nicht angeschlossen / zu beachten</h2><ul>${free.join('')}</ul>` : ''}

@@ -15,19 +15,20 @@
     "adc.VDD-3V3", "adc.GND-GND", "adc.SDA-8", "adc.SCL-9", "adc.ADDR-GND", "adc.A0-3V3", "adc.A1-GND",
     "adc2.VDD-3V3", "adc2.GND-GND", "adc2.SDA-8", "adc2.SCL-9", "adc2.ADDR-3V3",
     "imu.VCC-3V3", "imu.GND-GND", "imu.SDA-8", "imu.SCL-9",
-    "bme.VCC-3V3", "bme.GND-GND", "bme.SDA-8", "bme.SCL-9", "bme.CSB-3V3"
+    "bme.VCC-3V3", "bme.GND-GND", "bme.SDA-8", "bme.SCL-9", "bme.CSB-3V3", "bme.SDO-GND"
   ],
   "table": [
-    { "name": "BARO", "type": "bmp180", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x77" },
-    { "name": "ADC", "type": "ads1115", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x48", "expect": "A0 ≈ 3,3 V, A1 ≈ 0 V" },
+    { "name": "BARO", "type": "bmp180", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x77", "expect": "Raumtemperatur; Luftdruck ≈ 950–1030 hPa (je nach Höhe)" },
+    { "name": "ADC", "type": "ads1115", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x48", "expect": "A0 ≈ 3,3 V, A1 ≈ 0 V; A2/A3 offen: Werte wandern" },
     { "name": "ADC2", "type": "ads1115", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x49", "expect": "A0–A3 offen: Werte wandern, kein Fehler" },
-    { "name": "IMU", "type": "mpu6050", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x68", "expect": "liegt flach: az ≈ 1 g" },
-    { "name": "BME", "type": "bme280 oder bmp280", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x76", "expect": "Adresse vom Scan; zeigt er 0x77: SDO → GND" }
+    { "name": "IMU", "type": "mpu6050", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x68", "expect": "liegt flach: az ≈ 1 g (≈ 9,8 m/s²), ax/ay ≈ 0" },
+    { "name": "BME", "type": "bme280 oder bmp280", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x76", "expect": "Raumtemperatur, Luftdruck wie BARO; BME280 zusätzlich Feuchte" }
   ],
   "notes": [
-    "Mehrere Drähte an einem Board-Pin (3V3, GND, GPIO8, GPIO9): über die Steckbrett-Reihe bzw. die Stromschiene verteilen.",
+    "Erst die Schienen stecken (je ein Draht vom Board), dann Bauteil für Bauteil an die Schienen.",
+    "BME/BMP280: SDO fest an GND → Adresse 0x76, keine Kollision mit dem BMP180 (0x77).",
     "Alle Module an 3,3 V: dann liegen auch ihre Pull-ups an SDA/SCL bei 3,3 V (der ADS1115 zieht sie sonst auf seine Versorgung).",
     "Jedes Modul bringt eigene Pull-ups an SDA/SCL mit. Gibt es Busfehler: Module einzeln abstecken und neu prüfen.",
-    "GPIO8/GPIO9 sind Strapping-Pins: beim Einschalten nichts nach GND ziehen (die Pull-ups der Module halten sie HIGH)."
+    "GPIO8/GPIO9 sind Strapping-Pins: die Pull-ups der Module halten sie HIGH – passt. Flasht das Board nicht, die I2C-Drähte abziehen."
   ]
 }

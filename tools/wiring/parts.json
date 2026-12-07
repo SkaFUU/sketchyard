@@ -3,7 +3,7 @@
   "bmp180": {
     "title": "BMP180 (GY-68)",
     "look": "breakout",
-    "pcb": "#6a2c91",
+    "pcb": "#1f5fa8",
     "chip": "BMP180",
     "vcc": { "min": 3.0, "max": 5.5 },
     "i2c": { "addrs": ["0x77"] },

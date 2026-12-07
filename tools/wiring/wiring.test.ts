@@ -26,13 +26,32 @@ test('alle Runden: keine Fehler, HTML wird erzeugt', () => {
     assert.deepEqual(errors(res), [], f);
     const html = render(res);
     assert.match(html, /<svg/);
-    assert.equal((html.match(/class="badge"/g) ?? []).length, round.wires.length, `${f}: eine Nummer je Draht`);
+    const rails = (html.match(/class="rail"/g) ?? []).length;
+    assert.equal((html.match(/class="badge"/g) ?? []).length, round.wires.length + rails, `${f}: eine Nummer je Draht`);
+    assert.match(html, /Board vom USB trennen beim Stecken/);
   }
 });
 
-test('R1: BMP180 und offener BME → Achtung 0x77', () => {
-  const round = JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r1-c3-i2c.json'), 'utf8')) as Round;
-  assert.ok(lv(resolve(round, cat), 'warn', /0x77/));
+const R1 = () => JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r1-c3-i2c.json'), 'utf8')) as Round;
+test('R1: keine Achtung; Strapping GPIO8/9 nur Hinweis (I2C-Pull-ups); 4 Schienen, Tabelle nach Schritten', () => {
+  const res = resolve(R1(), cat);
+  assert.deepEqual(res.issues.filter((i) => i.level === 'warn').map((i) => i.text), []);
+  assert.ok(lv(res, 'info', /GPIO8.*Pull-ups/));
+  const html = render(res);
+  for (const l of ['SDA (GPIO8)', 'SCL (GPIO9)', '+3V3', '>GND<']) assert.ok(html.includes(l), l);
+  assert.match(html, /1\. Schienen \(Steckbrett\) \(4 Drähte\)/);
+  assert.match(html, /2\. BARO · BMP180/);
+});
+
+test('BMP180 + BME mit SDO offen → Achtung 0x77', () => {
+  const r = R1();
+  r.wires = r.wires.filter((w) => w !== 'bme.SDO-GND');
+  assert.ok(lv(resolve(r, cat), 'warn', /0x77/));
+});
+
+test('GPIO-Strapping ohne I2C bleibt Achtung', () => {
+  const res = run({ parts: [{ id: 'b', type: 'dht22' }], wires: ['b.+-3V3', 'b.--GND', 'b.OUT-9'] });
+  assert.ok(lv(res, 'warn', /GPIO9/), JSON.stringify(res.issues));
 });
 
 const i2c = (id: string) => [`${id}.SDA-8`, `${id}.SCL-9`];
