@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.0 – LoRa confirmation, LoRa with deep sleep, WiFi commands with QoS 1
+
 - **LoRa confirmation and repeat:** the gateway confirms every packet; without confirmation the device sends
   the same packet again (at most 3 sends, only within the airtime budget). Commands from Home Assistant stay
   at the gateway until the device confirms them (at most 5 sends). New diagnostics on the device *LoRa repeated
@@ -23,6 +25,10 @@
   select – not button presses)
 - **Deep sleep:** before sleeping the device waits (at most 200 ms) until the broker has everything – the last
   log line is no longer lost now and then. Commands arriving in that time are handled and confirmed normally
+- Known limit: the very first start of a sleeping LoRa device (gateway search) can take longer than the
+  awake time; the device then goes to sleep early once and *LoRa lost packets* shows 1. From the next
+  wake on it sends normally
+
 ## 0.14.0 – values from Home Assistant, AI interface
 
 - **Values from Home Assistant on the device (block *ha_values*):** device → Blocks → *Values from

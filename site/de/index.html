@@ -236,6 +236,12 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.15.0</h3>
+    <ul>
+      <li>LoRa-Bestätigung: Das Gateway bestätigt jedes Paket, das Gerät wiederholt unbestätigte Pakete (höchstens 3 Sendungen, im Rahmen der Sendezeit). Befehle aus Home Assistant bleiben am Gateway, bis das Gerät sie bestätigt. Neue Diagnosewerte für wiederholte und verlorene Pakete. Läuft mit Geräten und Gateways mit 0.14 zusammen (dann ohne Bestätigung). Braucht die Geräte-Bibliothek 0.15.0 auf beiden Seiten.</li>
+      <li>Tiefschlaf mit LoRa: Die Bausteine <em>sleep</em> und <em>lora</em> arbeiten zusammen. Beim Aufwachen sendet das Gerät sofort; das Gateway hält Befehle – auch Tastendrücke – bis das Gerät aufwacht. Das Build-Protokoll zeigt die Sendezeit je Wert.</li>
+      <li>WLAN-Befehle mit QoS 1: Geräte bestätigen Befehle erst nach der Ausführung. Vor dem Tiefschlaf wartet das Gerät, bis der Broker alles hat.</li>
+    </ul>
     <h3>0.14.0</h3>
     <ul>
       <li>Werte aus Home Assistant am Gerät (Baustein <em>ha_values</em>): Entitäten per Suche wählen und im Sketch mit <code>HaValue</code> verwenden. Die App liest Home Assistant (nur lesend) und schickt die Werte per MQTT; mit <em>sleep</em> ist ein Wert, der während des Schlafs kommt, beim nächsten Aufwachen da. Braucht die Geräte-Bibliothek 0.14.0, nicht auf AVR. Neue Doku-Seite <em>Baustein ha_values</em>.</li>

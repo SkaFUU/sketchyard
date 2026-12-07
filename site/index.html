@@ -235,6 +235,12 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.15.0</h3>
+    <ul>
+      <li>LoRa confirmation: the gateway confirms every packet, the device repeats unconfirmed packets (at most 3 sends, within the airtime budget). Commands from Home Assistant stay at the gateway until the device confirms them. New diagnostics for repeated and lost packets. Works with 0.14 devices and gateways (then without confirmation). Needs device library 0.15.0 on both sides.</li>
+      <li>Deep sleep with LoRa: the blocks <em>sleep</em> and <em>lora</em> work together. On waking the device sends at once; the gateway keeps commands – also button presses – until the device wakes. The build log shows the airtime per value.</li>
+      <li>WiFi commands with QoS 1: devices confirm commands only after handling them. Before deep sleep the device waits until the broker has everything.</li>
+    </ul>
     <h3>0.14.0</h3>
     <ul>
       <li>Values from Home Assistant on the device (block <em>ha_values</em>): pick entities by search and use them in the sketch with <code>HaValue</code>. The app reads Home Assistant (read only) and sends the values over MQTT; with <em>sleep</em> a value that arrives while the device sleeps is there at the next wake-up. Needs device library 0.14.0, not on AVR. New documentation page <em>Block ha_values</em>.</li>
