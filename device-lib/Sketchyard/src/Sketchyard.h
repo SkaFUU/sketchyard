@@ -631,6 +631,7 @@ private:
         sy::ioSaveAll();
         sy::rollbackNow();
         log(SyLevel::Error, "No previous firmware to go back to - the new one keeps running");
+        sy::markAppValid();  // sonst prüft der Bootloader beim nächsten Reset erneut ohne Ziel
         break;
       default: break;
     }

@@ -44,7 +44,7 @@ This does not change the rollback after OTA (below): new firmware stays unverifi
 
 **ESP32:** if new firmware crashes before it has been up with network for 60 s, the bootloader starts the previous firmware again (rollback).
 
-**LoRa gateway (ESP32):** new firmware only counts as good once WiFi, the MQTT broker and the radio chip are all up at the same time. If that does not happen within 5 minutes (`SY_LORA_GW_VERIFY_S`, default 300), it logs the reason and starts the previous firmware again. Until then the gateway accepts no further OTA – the app tells you to wait. So if the broker is gone for more than 5 minutes during an update, the gateway falls back to the previous firmware on purpose; just flash again afterwards. A restart (command, safe mode) during this time also leads back to the previous firmware.
+**LoRa gateway (ESP32):** new firmware only counts as good once WiFi, the MQTT broker and the radio chip are all up at the same time. If that does not happen within 5 minutes (`SY_LORA_GW_VERIFY_S`, default 300), it logs the reason and starts the previous firmware again. Until then the gateway accepts no further OTA – flashing then reports "no answer"; try again after at most 5 minutes. So if the broker is gone for more than 5 minutes during an update, the gateway falls back to the previous firmware on purpose; just flash again afterwards. A restart (command, safe mode) or power loss during this time also leads back to the previous firmware.
 
 ## Flashing
 
