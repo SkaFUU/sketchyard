@@ -43,6 +43,7 @@ import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, 
 import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
 import { authOn, initAuth, registerAuth } from './auth.js';
 import * as mcp from './mcp.js';
+import { registerCsrf } from './csrf.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Background error:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -50,6 +51,8 @@ process.on('unhandledRejection', (e) => console.error('Background error:', store
 const app = Fastify({ logger: { level: process.env.SKETCHYARD_LOG || 'warn' }, bodyLimit: 20 * 1024 * 1024 });
 // Sprache je Anfrage (x-sy-lang der App) – gilt auch für Aufgaben, die die Anfrage startet
 app.addHook('onRequest', (req, _reply, done) => withLang(langOf(req.headers), done));
+// Ändernde Anfragen nur von der eigenen Oberfläche (auch Uploads, auch ohne Anmeldung)
+registerCsrf(app);
 
 /** Läuft als Home-Assistant-App? Dann nur über Ingress (HA-Anmeldung) erreichbar. */
 const IN_HA = !!process.env.SUPERVISOR_TOKEN;

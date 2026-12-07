@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Security: only the own page may change things.** Every changing request (save, build, flash, delete,
+  file and module ZIP uploads) must come from the Sketchyard page itself; a request that another website in the
+  same browser sends (cross-site, also another port on the same computer) is refused with 403 – also without
+  sign-in. Home Assistant (Ingress, also remote via Nabu Casa) and command-line tools keep working
 - **Own modules:** *Settings → Own modules* adds own types to the pin table – from a folder in the data
   folder (`modules/<id>`) or from Git, fixed to a full commit hash (no branch, no tag; you confirm that you
   trust the module). A module needs `format`, `version` and `license` in `module.json`, a `LICENSE` and its

@@ -278,6 +278,7 @@ const de: Record<string, string> = {
   "has no internal pull-up – use an external resistor and choose “Pull resistor: none (external resistor)”": "hat keinen internen Pull-up – externen Widerstand und „Pull-Widerstand: keiner (externer Widerstand)“ wählen",
   "has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”": "hat keinen internen Pull-down – externen Widerstand und „Pull-Widerstand: keiner (externer Widerstand)“ wählen",
   "cannot do interrupts – use another pin for pulses": "kann keinen Interrupt – für Impulse einen anderen Pin nehmen",
+  "Refused: the request did not come from the Sketchyard page": "Abgelehnt: die Anfrage kam nicht von der Sketchyard-Seite",
   "cannot send and receive – I2C needs an input/output": "kann nicht senden und empfangen – I2C braucht einen Ein-/Ausgang",
   "cannot send and receive – the sensor needs an input/output": "kann nicht senden und empfangen – Sensor braucht einen Ein-/Ausgang",
   "does not work for I2C (no pull-up, no open drain)": "geht für I2C nicht (kein Pull-up, kein Open-Drain)",
