@@ -23,7 +23,7 @@ export function randomSecret(kind: SecretKind): string {
 
 /** Art aus dem üblichen Namen (für „neu erzeugen“ in der Liste); sonst null. */
 export function kindOfName(name: string): SecretKind | null {
-  if (/^lora_key/.test(name)) return 'lora';
+  if (/^lora_(key|net)/.test(name)) return 'lora';
   if (/^ota_password/.test(name)) return 'ota';
   return null;
 }

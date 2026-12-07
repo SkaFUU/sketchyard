@@ -11,6 +11,7 @@ Die Werte bringt ein zweites Board mit dem Baustein [lora_gateway](block-lora_ga
 | Einstellung | Bedeutung | Standard |
 |---|---|---|
 | `key` | Schlüssel des Geräts, 32 Hex-Ziffern (16 Byte), **immer als `!secret`** – je Gerät ein eigener | – |
+| `network` | statt `key`: Name des Gateways – Schlüssel und Funkwerte kommen von dort ([abgeleitete Schlüssel](block-lora_gateway.html), ab Geräte-Bibliothek 0.17.0) | – |
 | `frequency` | Frequenz in MHz, muss ganz in einem EU868-Teilband liegen | `869.525` |
 | `bandwidth` | Bandbreite in kHz: 62.5, 125, 250, 500 | `125` |
 | `spreading_factor` | 7–12: höher = weiter, aber länger in der Luft | `7` |
@@ -32,6 +33,8 @@ sketchyard:
 ```
 
 Den Schlüssel musst du nicht selbst ausdenken: Wählst du im Baustein keinen, legt die App beim Speichern `lora_key_<gerät>` mit einem Zufallswert an (32 Zeichen aus 0–9 und a–f; ein vorhandener bleibt unverändert). Unter **Einstellungen → Secrets → Zufällig erzeugen** geht das auch von Hand, ebenso für OTA-Passwörter. Das Gateway nimmt für Geräte aus der App denselben Schlüssel von selbst. Nie in die Gerätedatei schreiben – die App lehnt Klartext ab. Der Schlüssel steht in der Firmware wie das WLAN-Passwort: Wer das Gerät in der Hand hat und den Flash ausliest, kann ihn lesen.
+
+Hat das Gateway *Abgeleitete Schlüssel* eingeschaltet, geht es auch ohne eigenen Schlüssel: unter *Schlüssel* „abgeleitet vom Gateway …“ wählen (`network: <gateway>`). Die App berechnet den Schlüssel beim Bauen; das Gerät braucht dann keinen Eintrag in der Liste des Gateways. Ein anderer Gerätename ergibt einen anderen Schlüssel – nach dem Umbenennen neu flashen. Details beim [Baustein lora_gateway](block-lora_gateway.html).
 
 ## Sendezeit (Duty Cycle)
 

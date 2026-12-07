@@ -69,6 +69,8 @@ export interface Blocks {
    *  TCXO-Spannung (0 = Quarz), Sendeleistung dBm, Schlüssel als !secret (32 Hex-Zeichen), Pins. */
   lora?: {
     key?: unknown;
+    /** A31: Name des Gateways – der Schlüssel wird aus dessen net_key abgeleitet (schließt key aus). */
+    network?: string;
     frequency?: number;
     bandwidth?: number;
     spreading_factor?: number;
@@ -81,7 +83,11 @@ export interface Blocks {
   /** LoRa-Gateway (mit network + ha): Funkgeräte (Baustein lora) an den Broker. devices: Name des Geräts
    *  (wie in der App) + Schlüssel als !secret (ohne key: der aus dem Baustein lora des Geräts in der App).
    *  Funkwerte wie bei lora – müssen bei Gateway und Geräten gleich sein. */
-  lora_gateway?: Omit<NonNullable<Blocks['lora']>, 'key'> & { devices?: { name?: string; key?: unknown }[] };
+  lora_gateway?: Omit<NonNullable<Blocks['lora']>, 'key' | 'network'> & {
+    /** A31: Hauptschlüssel des Netzes als !secret (32 Hex) – Geräte mit lora.network: <gateway> bekommen abgeleitete Schlüssel. */
+    net_key?: unknown;
+    devices?: { name?: string; key?: unknown }[];
+  };
   /** Tiefschlaf zwischen den Meldungen (ESP32/ESP8266, mit network): seconds = Schlafdauer (0 = nur Weck-Pin
    *  bzw. ESP8266 nur Taster an RST), awake_s = höchstens so lange wach je Aufwachen, wake_pin/wake_level:
    *  Weck-Pin (ESP32: RTC-GPIO, C3: GPIO 0–5; ESP8266: keiner – Brücke GPIO16 → RST). */
@@ -136,12 +142,18 @@ export function validateDevice(d: DeviceDef) {
     if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60'].includes(b.network.chip)) throw new UserError(tr('sketchyard.network.chip: w5500, w5100s or enc28j60'));
     if (b.version !== undefined && !/^\d+\.\d+\.\d+$/.test(String(b.version))) throw new UserError(tr('sketchyard.version: e.g. 0.3.0'));
     if (b.lora !== undefined && b.lora !== null && (typeof b.lora !== 'object' || Array.isArray(b.lora))) throw new UserError(tr('sketchyard.lora must be a mapping (at least key: !secret …)'));
+    if (b.lora && typeof b.lora === 'object' && b.lora.network !== undefined && b.lora.network !== null) {
+      if (typeof b.lora.network !== 'string' || !b.lora.network) throw new UserError(tr('sketchyard.lora.network: name of the gateway'));
+      if (b.lora.key !== undefined && b.lora.key !== null) throw new UserError(tr('sketchyard.lora: either key (own key) or network (derived key), not both'));
+    }
     if (b.sleep !== undefined && b.sleep !== null && typeof b.sleep !== 'boolean' && (typeof b.sleep !== 'object' || Array.isArray(b.sleep)))
       throw new UserError(tr('sketchyard.sleep: true or a mapping (seconds, awake_s, wake_pin, wake_level)'));
     const g = b.lora_gateway;
     if (g !== undefined && g !== null) {
-      if (typeof g !== 'object' || Array.isArray(g) || !Array.isArray(g.devices)) throw new UserError(tr('sketchyard.lora_gateway must be a mapping with devices: (list of name + key: !secret …)'));
-      for (const x of g.devices) if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name) throw new UserError(tr('sketchyard.lora_gateway.devices: each entry needs name: (device name)'));
+      const noList = g && typeof g === 'object' && (g.devices === undefined || g.devices === null);
+      if (typeof g !== 'object' || Array.isArray(g) || (noList ? g.net_key === undefined || g.net_key === null : !Array.isArray(g.devices)))
+        throw new UserError(tr('sketchyard.lora_gateway must be a mapping with devices: (list of name + key: !secret …) and/or net_key: !secret …'));
+      for (const x of g.devices ?? []) if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name) throw new UserError(tr('sketchyard.lora_gateway.devices: each entry needs name: (device name)'));
     }
   }
   if (d.profile !== undefined) {
@@ -244,9 +256,16 @@ function rememberSecrets(s: Record<string, unknown>) {
     .filter((v) => v.length >= 5) // kurze Werte (z. B. „1“) würden normalen Text zerstören
     .sort((a, b) => b.length - a.length);
 }
+/** Abgeleitete Werte (A31: LoRa-Geräteschlüssel) – nicht in secrets.yaml, trotzdem nie in Logs/Fehlern. */
+const derivedValues = new Set<string>();
+export function addRedaction(v: string) {
+  if (v.length < 5) return;
+  derivedValues.add(v.toLowerCase());
+  derivedValues.add(v.toUpperCase());
+}
 export function redactSecrets(text: string): string {
   let out = text;
-  for (const v of secretValues) if (out.includes(v)) out = out.split(v).join('••••');
+  for (const v of [...secretValues, ...derivedValues]) if (out.includes(v)) out = out.split(v).join('••••');
   return out;
 }
 setRedactor(redactSecrets);

@@ -38,7 +38,7 @@ export interface DeviceSummary {
   /** was das Gerät selbst meldet (Baustein status, mDNS) */
   runtime?: Runtime;
   runningVersion?: string;
-  blocks?: { status: boolean; logs: boolean; ota: boolean; network: boolean; version?: string };
+  blocks?: { status: boolean; logs: boolean; ota: boolean; network: boolean; version?: string; loraGw?: boolean; loraNet?: boolean };
   /** Klarname des Boards (nur wenn der Core geladen ist) */
   boardName?: string;
   /** Bibliotheks-Version im Gerät älter als die mitgelieferte */

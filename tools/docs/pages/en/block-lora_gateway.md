@@ -12,6 +12,7 @@ Device panel → tab **Blocks** → *LoRa gateway* (device library 0.9.0 or newe
 | `devices[].key` | key of the device as `!secret` – leave empty if the device exists in the app (the app then takes its key) | from the device |
 | `frequency`, `bandwidth`, `spreading_factor`, `coding_rate`, `sync_word` | as in the block [lora](block-lora.html) – **must be the same on gateway and devices** | as lora |
 | `tcxo`, `power`, `pins` | as in the block lora, for the gateway's board | Heltec Wireless Tracker |
+| `net_key` | network key for derived keys (see below) as `!secret` (32 hex digits), device library 0.17.0 or newer | off |
 
 ```yaml
 sketchyard:
@@ -30,6 +31,39 @@ sketchyard:
 ```
 
 If the radio device exists in the app, the app checks when saving that frequency, spreading factor, bandwidth, coding rate and sync word match. A key may only appear for one device.
+
+## Derived keys
+
+From device library 0.17.0 not every radio device needs an entry in the list. With *Derived keys* the gateway gets a **network key** (`net_key`, automatically `lora_net_<gateway>`). A device then picks "derived from gateway …" under *Key source* in the block lora (`network: <gateway>`). When building, the app computes its own key for this device from the network key and the device name. The device takes frequency, spreading factor, bandwidth, coding rate and sync word from the gateway.
+
+```yaml
+# gateway
+  lora_gateway:
+    net_key: !secret lora_net_roof
+# device
+  lora:
+    network: roof
+```
+
+- The network key goes **only** into the gateway, never into a device build. The app redacts the derived device key in logs and error messages and leaves it out of every export and project ZIP.
+- A device is **either** in the list (own key) **or** has `network:`, never both. The app also checks that no two devices in the network get the same radio ID (otherwise: rename one).
+- A different device name means a different key: flash the device again after renaming it.
+- **Replacing the network key** (Settings → Secrets → regenerate): every device with `network:` gets a new key. Flash the gateway and all these devices again – until then they lose the connection.
+
+## Blocking a device
+
+If a radio device is lost or stolen, it can be blocked at the gateway (device library 0.17.0 or newer): tab **Blocks** of the gateway → *Radio devices of this gateway* → **Block**. Blocking works by radio ID (8 hex digits, lowercase). The gateway drops packets of a blocked radio ID at once. The block list (at most 32 entries) survives a restart.
+
+**Unblocking** only works from the app and only with the network key. The gateway reports an unlock code for this that changes after every try; at most one try per minute. A recorded unblock therefore cannot be replayed.
+
+| Topic | Direction | Content |
+|---|---|---|
+| `sketchyard/<gateway>/lora/block/set` | to the gateway | radio ID, e.g. `1a2b3c4d` |
+| `sketchyard/<gateway>/lora/blocked` | from the gateway, retained | JSON list of the blocked radio IDs |
+| `sketchyard/<gateway>/lora/unblock/nonce` | from the gateway, retained | unlock code (32 hex digits) |
+| `sketchyard/<gateway>/lora/unblock/set` | to the gateway | radio ID, code and checksum (app only) |
+
+App and gateway reject radio IDs with uppercase letters.
 
 ## One gateway per device
 

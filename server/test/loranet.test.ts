@@ -1,0 +1,132 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: AGPL-3.0-only
+// A31: LoRa-Netz mit abgeleiteten Schlüsseln – Referenzvektoren der Bibliothek, Netz-Prüfungen, Schwärzung.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-loranet-'));
+process.env.SKETCHYARD_DATA = data;
+after(() => fs.rmSync(data, { recursive: true, force: true }));
+// Testschlüssel aus kdf_vectors.json (keine echten Schlüssel)
+const MASTER = '000102030405060708090a0b0c0d0e0f';
+fs.writeFileSync(
+  path.join(data, 'secrets.yaml'),
+  `wifi_ssid: "MeinNetz"\nwifi_password: "WlanGeheim1"\nlora_net_dach: "${MASTER}"\nlora_test: "00112233445566778899aabbccddeeff"\nlora_kurz: "0011"\n`,
+);
+
+const store = await import('../src/store.js');
+const blocks = await import('../src/blocks.js');
+const ln = await import('../src/loranet.js');
+const mqtt = await import('../src/mqtt.js');
+
+const vectors = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../device-lib/Sketchyard/test/kdf_vectors.json', import.meta.url)), 'utf8')) as {
+  kdf: { vectors: { master_hex: string; id: string; dev_id: string; dev_id_le_hex: string; key_hex: string }[] };
+  unblock: { vectors: { master_hex: string; id: string; dev_id: string; nonce_hex: string; mac_hex: string; payload: string }[] };
+};
+
+const TR = 'esp32:esp32:heltec_wireless_tracker';
+const dev = (name: string, sketchyard: unknown) =>
+  ({ name, project: 'p', board: { core: 'esp32:esp32@3.0.0', fqbn: TR, options: {} }, sketchyard }) as import('../src/store.js').DeviceDef;
+const wifi = { type: 'wifi' as const, ssid: new store.Secret('wifi_ssid'), password: new store.Secret('wifi_password') };
+const V = '0.17.0';
+const gwDef = (g: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
+  dev('Dach', { version: V, network: wifi, ha: true, lora_gateway: { net_key: new store.Secret('lora_net_dach'), devices: [], ...g }, ...extra });
+const node = (name: string, lora: Record<string, unknown> = { network: 'Dach' }, extra: Record<string, unknown> = {}) => dev(name, { version: V, ha: true, lora, ...extra });
+
+test('Referenzvektoren (kdf_vectors.json): devId, Schlüssel, Entsperr-Nachricht', () => {
+  assert.ok(vectors.kdf.vectors.length >= 8 && vectors.unblock.vectors.length >= 4);
+  for (const v of vectors.kdf.vectors) {
+    const id = ln.loraDevId(v.id);
+    assert.equal(ln.devIdHex(id), v.dev_id, v.id);
+    const le = Buffer.alloc(4);
+    le.writeUInt32LE(id);
+    assert.equal(le.toString('hex'), v.dev_id_le_hex);
+    assert.equal(ln.loraKdf(v.master_hex, id), v.key_hex, `${v.id} / ${v.master_hex}`);
+  }
+  for (const v of vectors.unblock.vectors) {
+    const p = ln.unblockPayload(v.master_hex, ln.loraDevId(v.id), v.nonce_hex);
+    assert.equal(p, v.payload);
+    assert.equal(p, v.dev_id + v.nonce_hex + v.mac_hex);
+    assert.equal(p.length, 104);
+  }
+  assert.throws(() => ln.unblockPayload(MASTER, 1, 'AB'.repeat(16)), /nonce/);
+});
+
+test('Funk-ID nur 8 Hex-Ziffern klein – Großbuchstaben werden abgelehnt, nicht umgewandelt', async () => {
+  assert.equal(ln.isDevIdHex('eb9b881b'), true);
+  assert.equal(ln.isDevIdHex('EB9B881B'), false);
+  assert.equal(ln.isDevIdHex('eb9b881'), false);
+  await assert.rejects(mqtt.loraBlock('Dach', 'EB9B881B'), /Kleinbuchstaben/);
+  await assert.rejects(mqtt.loraUnblock('Dach', 'xyz', MASTER), /Kleinbuchstaben/);
+  assert.deepEqual(mqtt.loraBlockState('Dach').blocked, undefined);  // noch nichts gemeldet
+});
+
+test('Gateway mit Netzschlüssel: SY_LORA_GW_NETKEY, ab Bibliothek 0.17.0', async () => {
+  await store.saveSettings({ indexUrls: [], deviceMqtt: { host: '10.0.0.5' } });
+  const v = await blocks.blockDefines(gwDef());
+  assert.equal(v.SY_LORA_GW_NETKEY, MASTER);
+  assert.equal(v.SY_LORA_GW_N, 0);
+  await assert.rejects(blocks.blockDefines(gwDef({}, { version: '0.16.0' })), /0\.17\.0 oder neuer/);
+  await assert.rejects(blocks.blockDefines(gwDef({ net_key: MASTER })), /als !secret/);
+  await assert.rejects(blocks.blockDefines(gwDef({ net_key: new store.Secret('lora_kurz') })), /Netzschlüssel: .*32 Hex/);
+  // Listen-Gerät darf nicht denselben Schlüssel wie der Netzschlüssel haben
+  fs.appendFileSync(path.join(data, 'secrets.yaml'), `lora_gleich: "${MASTER}"\n`);
+  await assert.rejects(blocks.blockDefines(gwDef({ devices: [{ name: 'Fremd', key: new store.Secret('lora_gleich') }] })), /derselbe Schlüssel/);
+  // ohne Liste und ohne Netzschlüssel ist das Gateway leer
+  assert.throws(() => store.validateDevice(dev('Dach', { network: wifi, ha: true, lora_gateway: {} })), /net_key/);
+});
+
+test('Gerät mit network: abgeleiteter Schlüssel, Funkwerte vom Gateway, Hauptschlüssel nie im Gerätebuild', async () => {
+  await store.createDevice(gwDef({ frequency: 868.1, spreading_factor: 9 }));
+  const boje = vectors.kdf.vectors.find((v) => v.master_hex === MASTER && v.id === 'boje')!;
+  const v = await blocks.blockDefines(node('Boje', { network: 'Dach', power: 10 }));
+  assert.equal(v.SY_LORA, 1);
+  assert.equal(v.SY_LORA_KDF, 1);
+  assert.equal(v.SY_LORA_KEY, boje.key_hex);
+  assert.equal(v.SY_LORA_FREQ_HZ, 868100000);
+  assert.equal(v.SY_LORA_SF, 9);
+  assert.equal(v.SY_LORA_DBM, 10);
+  assert.ok(!JSON.stringify(v).includes(MASTER), 'Hauptschlüssel im Gerätebuild');
+  assert.equal(v.SY_LORA_GW_NETKEY, undefined);
+  // abgeleiteter Schlüssel wird in Logs/Fehlern geschwärzt
+  assert.equal(store.redactSecrets(`key=${boje.key_hex} KEY=${boje.key_hex.toUpperCase()}`), 'key=•••• KEY=••••');
+  // Prüfungen
+  await assert.rejects(blocks.blockDefines(node('Boje', { network: 'Dach' }, { version: '0.16.0' })), /network .*0\.17\.0 oder neuer/);
+  await assert.rejects(blocks.blockDefines(node('Boje', { network: 'Gibtsnicht' })), /gibt es in dieser App nicht/);
+  await assert.rejects(blocks.blockDefines(node('Dach', { network: 'Dach' })), /eigenes Gateway/);
+  assert.throws(() => store.validateDevice(node('Boje', { network: 'Dach', key: new store.Secret('lora_test') })), /nicht beides/);
+  assert.throws(() => store.validateDevice(node('Boje', { network: '' })), /Name des Gateways/);
+  await store.createDevice(node('Kein-Gw', { key: new store.Secret('lora_test') }));
+  await assert.rejects(blocks.blockDefines(node('Boje', { network: 'Kein-Gw' })), /kein LoRa-Gateway/);
+  await store.deleteDevice('Kein-Gw');
+  await store.deleteDevice('Dach');
+  await store.createDevice(gwDef({ net_key: undefined, devices: [{ name: 'Fremd', key: new store.Secret('lora_test') }] }));
+  await assert.rejects(blocks.blockDefines(node('Boje')), /keinen Netzschlüssel/);
+  await store.deleteDevice('Dach');
+});
+
+test('Netz-Regeln: Liste oder network, Funk-ID-Kollision, Mitglieder, Export-Nadeln', async () => {
+  await store.createDevice(gwDef());
+  await store.createDevice(node('Boje'));
+  // Mitglieder: abgeleitet, mit devId (nie Schlüssel)
+  const gw = (await store.loadDevice('Dach'))!;
+  const ms = blocks.loraNetMembers(gw, await store.listDevices());
+  assert.deepEqual(ms.map((m) => [m.name, m.kind, ln.devIdHex(m.devId)]), [['Boje', 'net', 'eb9b881b']]);
+  // dasselbe Gerät in der Liste und mit network: → Fehler (am Gateway und am Gerät)
+  await assert.rejects(blocks.blockDefines(gwDef({ devices: [{ name: 'Boje', key: new store.Secret('lora_test') }] })), /network: \(abgeleiteter Schlüssel\)|nicht beides/);
+  // zwei Namen mit derselben FNV-1a-devId (f77ef080)
+  assert.equal(ln.loraDevId('funk_996448'), ln.loraDevId('funk_1308826'));
+  await store.createDevice(node('funk_996448'));
+  await assert.rejects(blocks.blockDefines(node('funk_1308826')), /dieselbe Funk-ID f77ef080/);
+  await assert.rejects(blocks.blockDefines(gwDef({ devices: [{ name: 'funk_1308826', key: new store.Secret('lora_test') }] })), /dieselbe Funk-ID f77ef080/);
+  // Export: abgeleitete Schlüssel sind Nadeln für die Paket-Prüfung, Name ohne Wert
+  const d = await blocks.derivedLoraKeys();
+  const boje = vectors.kdf.vectors.find((v) => v.master_hex === MASTER && v.id === 'boje')!;
+  assert.ok(d.some(([n, k]) => n === 'lora_net_dach → Boje' && k === boje.key_hex));
+  assert.ok(d.every(([n]) => !n.includes(MASTER)));
+  for (const n of ['funk_996448', 'Boje', 'Dach']) await store.deleteDevice(n);
+});

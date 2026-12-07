@@ -12,6 +12,7 @@ Geräte-Panel → Reiter **Bausteine** → *LoRa-Gateway* (ab Geräte-Bibliothek
 | `devices[].key` | Schlüssel des Geräts als `!secret` – leer lassen, wenn das Gerät in der App angelegt ist (dann nimmt die App seinen Schlüssel) | vom Gerät |
 | `frequency`, `bandwidth`, `spreading_factor`, `coding_rate`, `sync_word` | wie beim Baustein [lora](block-lora.html) – **müssen bei Gateway und Geräten gleich sein** | wie lora |
 | `tcxo`, `power`, `pins` | wie beim Baustein lora, für das Board des Gateways | Heltec Wireless Tracker |
+| `net_key` | Netzschlüssel für abgeleitete Schlüssel (siehe unten) als `!secret` (32 Hex-Ziffern), ab Geräte-Bibliothek 0.17.0 | aus |
 
 ```yaml
 sketchyard:
@@ -30,6 +31,39 @@ sketchyard:
 ```
 
 Ist das Funkgerät in der App angelegt, prüft die App beim Speichern, dass Frequenz, Spreading-Factor, Bandbreite, Coding-Rate und Sync-Word zusammenpassen. Ein Schlüssel darf nur bei einem Gerät stehen.
+
+## Abgeleitete Schlüssel
+
+Ab Geräte-Bibliothek 0.17.0 braucht nicht jedes Funkgerät einen Eintrag in der Liste. Mit *Abgeleitete Schlüssel* bekommt das Gateway einen **Netzschlüssel** (`net_key`, automatisch `lora_net_<gateway>`). Ein Gerät wählt dann im Baustein lora unter *Schlüssel* „abgeleitet vom Gateway …“ (`network: <gateway>`). Beim Bauen berechnet die App daraus einen eigenen Schlüssel für dieses Gerät (aus Netzschlüssel und Gerätename). Frequenz, Spreading-Factor, Bandbreite, Coding-Rate und Sync-Word übernimmt das Gerät vom Gateway.
+
+```yaml
+# Gateway
+  lora_gateway:
+    net_key: !secret lora_net_dach
+# Gerät
+  lora:
+    network: dach
+```
+
+- Der Netzschlüssel kommt **nur** ins Gateway, nie in einen Gerätebuild. Den abgeleiteten Geräteschlüssel schwärzt die App in Logs und Fehlermeldungen und lässt ihn aus jedem Export und Projekt-ZIP heraus.
+- Ein Gerät steht **entweder** in der Liste (eigener Schlüssel) **oder** hat `network:`, nie beides. Die App prüft auch, dass keine zwei Geräte im Netz dieselbe Funk-ID bekommen (sonst: eines umbenennen).
+- Ein anderer Gerätename heißt ein anderer Schlüssel: nach dem Umbenennen das Gerät neu flashen.
+- **Netzschlüssel tauschen** (Einstellungen → Secrets → neu erzeugen): Jedes Gerät mit `network:` bekommt einen neuen Schlüssel. Gateway und alle diese Geräte neu flashen – bis dahin verlieren sie die Verbindung.
+
+## Gerät sperren
+
+Geht ein Funkgerät verloren oder wird es gestohlen, lässt es sich am Gateway sperren (ab Geräte-Bibliothek 0.17.0): Reiter **Bausteine** beim Gateway → *Funkgeräte dieses Gateways* → **Sperren**. Gesperrt wird nach Funk-ID (8 Hex-Ziffern, klein). Pakete einer gesperrten Funk-ID verwirft das Gateway sofort. Die Sperrliste (höchstens 32 Einträge) bleibt auch nach einem Neustart erhalten.
+
+**Entsperren** geht nur aus der App und nur mit dem Netzschlüssel. Das Gateway meldet dafür einen Entsperr-Code, der nach jedem Versuch wechselt; höchstens ein Versuch pro Minute. Ein mitgeschnittenes Entsperren lässt sich deshalb nicht wiederholen.
+
+| Topic | Richtung | Inhalt |
+|---|---|---|
+| `sketchyard/<gateway>/lora/block/set` | zum Gateway | Funk-ID, z. B. `1a2b3c4d` |
+| `sketchyard/<gateway>/lora/blocked` | vom Gateway, retained | JSON-Liste der gesperrten Funk-IDs |
+| `sketchyard/<gateway>/lora/unblock/nonce` | vom Gateway, retained | Entsperr-Code (32 Hex-Ziffern) |
+| `sketchyard/<gateway>/lora/unblock/set` | zum Gateway | Funk-ID, Code und Prüfsumme (nur die App) |
+
+Funk-IDs mit Großbuchstaben lehnen App und Gateway ab.
 
 ## Ein Gateway je Gerät
 

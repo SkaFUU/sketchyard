@@ -11,6 +11,7 @@ A second board with the block [lora_gateway](block-lora_gateway.html) brings the
 | Setting | Meaning | Default |
 |---|---|---|
 | `key` | key of the device, 32 hex digits (16 bytes), **always as `!secret`** – one per device | – |
+| `network` | instead of `key`: name of the gateway – key and radio values come from there ([derived keys](block-lora_gateway.html), device library 0.17.0 or newer) | – |
 | `frequency` | frequency in MHz, must lie completely inside an EU868 sub-band | `869.525` |
 | `bandwidth` | bandwidth in kHz: 62.5, 125, 250, 500 | `125` |
 | `spreading_factor` | 7–12: higher = farther, but longer on air | `7` |
@@ -32,6 +33,8 @@ sketchyard:
 ```
 
 You don't have to make up the key: if you choose none in the block, the app creates `lora_key_<device>` with a random value when saving (32 characters of 0–9 and a–f; an existing one stays unchanged). **Settings → Secrets → Generate randomly** does the same by hand, also for OTA passwords. For devices in the app the gateway takes the same key by itself. Never write it into the device file – the app refuses plain text. The key is stored in the firmware like the WiFi password: whoever holds the device and reads out the flash can read it.
+
+If the gateway has *Derived keys* switched on, a device can do without its own key: pick "derived from gateway …" under *Key source* (`network: <gateway>`). The app computes the key when building; the device then needs no entry in the gateway's list. A different device name gives a different key – flash it again after renaming. Details in the [block lora_gateway](block-lora_gateway.html).
 
 ## Airtime (duty cycle)
 

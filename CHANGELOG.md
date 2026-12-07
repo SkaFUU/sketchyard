@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **LoRa: derived keys and blocking a device (app side, needs the device library 0.17.0).** A gateway can get a
+  network key (`net_key`, automatically `lora_net_<gateway>`); a device with `network: <gateway>` then needs
+  no entry in the gateway's list – the app derives its own key when building and takes the radio values from
+  the gateway. The network key never goes into a device build; derived keys are redacted in logs and kept
+  out of exports and project ZIPs. The app refuses a device that is both in the list and has `network:`, and two
+  devices with the same radio ID. On the gateway's tab *Blocks* a radio device can be blocked by its radio ID
+  and unblocked again (only from the app, with the network key and a one-time code from the gateway). Asks
+  before saving a changed key source (“flash it again”); regenerating a network key warns that the gateway and
+  all its devices need flashing
+
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 
 - **Hardware profile Heltec WiFi LoRa 32 (V3): battery measurement** as a pin table row (GPIO1, divider

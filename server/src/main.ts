@@ -21,9 +21,9 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
-import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
+import { loraBlock, loraBlockState, loraUnblock, mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, objectId, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
@@ -45,6 +45,7 @@ import { authOn, initAuth, registerAuth } from './auth.js';
 import * as mcp from './mcp.js';
 import { registerCsrf } from './csrf.js';
 import { ensureSecret, generateSecret, randomSecret, type SecretKind } from './secretgen.js';
+import { devIdHex } from './loranet.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Background error:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -325,7 +326,7 @@ async function deviceSummary(e: store.DeviceEntry) {
     // was das Gerät selbst meldet (Baustein status bzw. mDNS) – nur dann „läuft“
     runtime: runtime.get(name),
     runningVersion: runningVersion(name),
-    blocks: d?.sketchyard ? { status: !!d.sketchyard.status, logs: !!d.sketchyard.logs, ota: !!d.sketchyard.ota, network: !!d.sketchyard.network, version: d.sketchyard.version } : undefined,
+    blocks: d?.sketchyard ? { status: !!d.sketchyard.status, logs: !!d.sketchyard.logs, ota: !!d.sketchyard.ota, network: !!d.sketchyard.network, version: d.sketchyard.version, ...(d.sketchyard.lora_gateway ? { loraGw: true, loraNet: !!d.sketchyard.lora_gateway.net_key } : {}) } : undefined,
     running: jobs.jobs.filter((j) => j.device === name && (j.state === 'running' || j.state === 'queued')).map((j) => ({ id: j.id, kind: j.kind })),
     // Übersicht: Klarname des Boards statt ID, veraltete Geräte-Bibliothek
     boardName: d ? await boardNameOf(d.board.core, d.board.fqbn.split(':')[2]) : undefined,
@@ -579,8 +580,8 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
  */
 type SecretRef = { secret: string } | null | undefined;
 type RadioBody = { frequency?: number | string; bandwidth?: number | string; spreading_factor?: number | string; coding_rate?: string; sync_word?: number | string; tcxo?: number | string; power?: number | string };
-type LoraBody = RadioBody & { key?: SecretRef };
-type LoraGwBody = RadioBody & { devices?: { name?: string; key?: SecretRef }[] };
+type LoraBody = RadioBody & { key?: SecretRef; network?: string | null };
+type LoraGwBody = RadioBody & { devices?: { name?: string; key?: SecretRef }[]; net_key?: SecretRef | true };
 type SleepBody = { seconds?: number | string | null; awake_s?: number | string | null; wake_pin?: number | string | null; wake_level?: string };
 /** Funkwerte aus dem Formular (leer = Standard der Bibliothek). */
 function radioForm(r: RadioBody, block: string) {
@@ -685,7 +686,11 @@ app.put<{
   // Baustein lora: aus dem Formular (null = aus), sonst bisheriger Wert. Pins bleiben (nur in der YAML).
   const lo = b.lora === undefined ? cur.lora : b.lora;
   if (lo) {
-    if (b.lora) {
+    if (b.lora && b.lora.network) {
+      // A31: abgeleiteter Schlüssel vom Gateway – Funkwerte kommen von dort, nur Leistung/TCXO bleiben hier
+      const r = radioForm(b.lora, tr('Block lora'));
+      next.lora = { network: String(b.lora.network).trim(), ...(r.tcxo !== undefined ? { tcxo: r.tcxo } : {}), ...(r.power !== undefined ? { power: r.power } : {}), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };
+    } else if (b.lora) {
       // ohne gewählten Schlüssel: lora_key_<gerät> – fehlt er, wird er erst nach allen Prüfungen erzeugt (A28); vorhandener bleibt
       if (!(b.lora.key as SecretRef)?.secret) {
         const auto = `lora_key_${objectId(def.name)}`;
@@ -711,7 +716,14 @@ app.put<{
         const key = ref(d.key as SecretRef, tr('LoRa key'));
         return key ? { name, key } : { name };
       });
-      next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), devices };
+      // A31: Hauptschlüssel – true = lora_net_<gateway> nehmen (fehlt er, wird er erzeugt), sonst gewähltes Secret
+      let netKey: unknown;
+      if (b.lora_gateway.net_key === true || (b.lora_gateway.net_key && !(b.lora_gateway.net_key as { secret?: string }).secret)) {
+        const auto = `lora_net_${objectId(def.name)}`;
+        if (await ensureSecret(auto, 'lora')) secrets[auto] = '(generated)';
+        netKey = ref({ secret: auto }, tr('LoRa network key'));
+      } else if (b.lora_gateway.net_key) netKey = ref(b.lora_gateway.net_key as SecretRef, tr('LoRa network key'));
+      next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), ...(netKey ? { net_key: netKey } : {}), devices };
     } else next.lora_gateway = cur.lora_gateway;
   }
   // gleiche Prüfung wie beim Bauen: Band, Leistung, Schlüssel (Format), Bibliotheksversion, Geräteliste
@@ -750,6 +762,32 @@ app.put<{
   for (const k of pendingGen) await ensureSecret(k, 'lora');
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();
+  return { ok: true };
+});
+
+// A31: LoRa-Netz eines Gateways – Mitglieder (Liste/abgeleitet, Funk-ID) und gemeldete Sperrliste; nie Schlüssel
+async function loraGateway(name: string) {
+  const def = await store.loadDevice(name);
+  if (!def.sketchyard?.lora_gateway) throw new UserError(tr('“{name}” is not a LoRa gateway (block lora_gateway)', { name: def.name }));
+  return def;
+}
+app.get<{ Params: { name: string } }>('/api/devices/:name/lora/net', async (req) => {
+  const def = await loraGateway(req.params.name);
+  const members = loraNetMembers(def, await store.listDevices()).map((m) => ({ name: m.name, kind: m.kind, devId: devIdHex(m.devId) }));
+  return { netKey: !!def.sketchyard!.lora_gateway!.net_key, members, ...loraBlockState(def.name) };
+});
+app.post<{ Params: { name: string }; Body: { devId: string } }>('/api/devices/:name/lora/block', async (req) => {
+  const def = await loraGateway(req.params.name);
+  await loraBlock(def.name, String(req.body?.devId ?? ''));
+  return { ok: true };
+});
+app.post<{ Params: { name: string }; Body: { devId: string } }>('/api/devices/:name/lora/unblock', async (req) => {
+  const def = await loraGateway(req.params.name);
+  const nk = def.sketchyard!.lora_gateway!.net_key;
+  if (!(nk instanceof store.Secret)) throw new UserError(tr('Unblocking needs the network key of the gateway (derived keys switched on)'));
+  const master = String((await store.loadSecrets())[nk.name] ?? '');
+  if (!/^[0-9a-fA-F]{32}$/.test(master)) throw new UserError(tr('network key: the key must have exactly 32 hex digits (16 bytes)'));
+  await loraUnblock(def.name, String(req.body?.devId ?? ''), master);
   return { ok: true };
 });
 

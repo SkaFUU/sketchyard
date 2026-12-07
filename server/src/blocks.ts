@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { P } from './config.js';
-import { getSettings, listDevices, loadSecrets, Secret, type Blocks, type DeviceDef } from './store.js';
+import { addRedaction, getSettings, listDevices, loadSecrets, Secret, type Blocks, type DeviceDef, type DeviceEntry } from './store.js';
+import { devIdHex, loraDevId, loraKdf } from './loranet.js';
 import { compareVersions, ensureDir, exists, UserError } from './util.js';
 import { deviceLang, tr } from './i18n.js';
 import { posixTz } from './tz.js';
@@ -73,6 +74,8 @@ export const LORA_ACK_BYTES = 23;
 export const LORA_GW_OFFLINE_S = 1800;
 /** Ab dieser Version kann die Geräte-Bibliothek LoRa zusammen mit dem Baustein sleep. */
 export const LORA_SLEEP_MIN_LIB = '0.15.0';
+/** Ab dieser Version kann die Geräte-Bibliothek abgeleitete Schlüssel (A31, lora.network / lora_gateway.net_key). */
+export const LORA_KDF_MIN_LIB = '0.17.0';
 const LORA_BW = [62.5, 125, 250, 500];
 const LORA_TCXO = [0, 1.6, 1.7, 1.8, 2.2, 2.4, 2.7, 3.0, 3.3];
 const LORA_PINS = ['nss', 'sck', 'mosi', 'miso', 'rst', 'busy', 'dio1'] as const;
@@ -354,8 +357,80 @@ export async function loraDefines(def: DeviceDef, pending: Record<string, string
   if (b.status || b.logs) throw bad(tr('status and logs do not go over LoRa (airtime) – switch them off'));
   if (b.time) throw bad(tr('the block time needs the block network – switch time off'));
   if (!b.ha) throw bad(tr('needs the block ha (the values go to Home Assistant via the gateway)'));
+  if (lo.network !== undefined && lo.network !== null) {
+    // A31: Schlüssel aus dem Hauptschlüssel des Gateways; Funkwerte vom Gateway (Leistung, TCXO, Pins bleiben)
+    if (compareVersions(ver, LORA_KDF_MIN_LIB) < 0) throw bad(tr('network (derived key) needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: LORA_KDF_MIN_LIB, cur: ver }));
+    const { g, master } = await loraNetOf(def, String(lo.network), bad);
+    const key = loraKdf(master, loraDevId(objectId(def.name)));
+    addRedaction(key);
+    const radio = { ...lo, frequency: g.frequency, bandwidth: g.bandwidth, spreading_factor: g.spreading_factor, coding_rate: g.coding_rate, sync_word: g.sync_word };
+    return { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, SY_LORA_KDF: 1, ...loraRadio(radio, bad) };
+  }
   const key = await loraKey(lo.key, bad, pending);
   return { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, ...loraRadio(lo, bad) };
+}
+
+/** Mitglieder eines LoRa-Netzes: Listen-Geräte des Gateways und Geräte mit lora.network: <gateway>. */
+export function loraNetMembers(gw: DeviceDef, all: DeviceEntry[]) {
+  const gid = objectId(gw.name);
+  const list = (gw.sketchyard?.lora_gateway?.devices ?? []).map((d) => ({ name: String(d.name), id: objectId(String(d.name)), kind: 'list' as const }));
+  const net = all
+    .filter((e) => e.def?.sketchyard?.lora?.network !== undefined && e.def.sketchyard.lora.network !== null && objectId(String(e.def.sketchyard.lora.network)) === gid)
+    .map((e) => ({ name: e.def!.name, id: objectId(e.def!.name), kind: 'net' as const }));
+  return [...list, ...net].map((m) => ({ ...m, devId: loraDevId(m.id) }));
+}
+
+/**
+ * Regeln eines LoRa-Netzes (Speichern und Bauen, Gateway und Gerät gleich): ein Gerät steht entweder in der
+ * Liste oder hat network:, nie beides; keine zwei Geräte mit derselben devId (FNV-1a) – sonst wäre der
+ * Rahmen nicht eindeutig. Fehlertexte nennen Namen und devId, nie Schlüssel.
+ */
+export function loraNetCheck(gw: DeviceDef, all: DeviceEntry[], bad: (m: string) => UserError) {
+  const ms = loraNetMembers(gw, all);
+  for (const [i, a] of ms.entries())
+    for (const b of ms.slice(i + 1)) {
+      if (a.id === b.id && a.kind !== b.kind) throw bad(tr('“{name}” is in the device list of gateway “{gw}” and has network: – either own key (list) or derived key (network), not both', { name: b.name, gw: gw.name }));
+      if (a.id !== b.id && a.devId === b.devId) throw bad(tr('“{a}” and “{b}” get the same radio ID {id} – rename one of the two devices', { a: a.name, b: b.name, id: devIdHex(a.devId) }));
+    }
+  if (ms.some((m) => m.id !== objectId(gw.name) && m.devId === loraDevId(objectId(gw.name)))) throw bad(tr('a device has the same radio ID as the gateway “{gw}” – rename it', { gw: gw.name }));
+}
+
+/**
+ * A31: alle abgeleiteten Geräteschlüssel dieser Instanz – für die Export-Prüfung (Paket-ZIP) und die
+ * Schwärzung in Logs. Name = „<Secret des Hauptschlüssels> → <Gerät>“, nie der Wert.
+ */
+export async function derivedLoraKeys(): Promise<[string, string][]> {
+  const all = await listDevices();
+  const secrets = await loadSecrets();
+  const out: [string, string][] = [];
+  for (const e of all) {
+    const n = e.def?.sketchyard?.lora?.network;
+    if (n === undefined || n === null) continue;
+    const nk = all.find((x) => x.def && objectId(x.def.name) === objectId(String(n)))?.def?.sketchyard?.lora_gateway?.net_key;
+    if (!(nk instanceof Secret)) continue;
+    const m = String(secrets[nk.name] ?? '');
+    if (!/^[0-9a-fA-F]{32}$/.test(m)) continue;
+    const k = loraKdf(m.toLowerCase(), loraDevId(objectId(e.def!.name)));
+    addRedaction(k);
+    out.push([`${nk.name} → ${e.def!.name}`, k]);
+  }
+  return out;
+}
+
+/** Gateway eines Geräts mit lora.network: prüfen, Hauptschlüssel holen (nur für die Ableitung, nie ins Gerät). */
+async function loraNetOf(def: DeviceDef, gwName: string, bad: (m: string) => UserError) {
+  const all = await listDevices();
+  const gw = all.find((e) => e.def && objectId(e.def.name) === objectId(gwName))?.def;
+  if (!gw) throw bad(tr('network: gateway “{name}” does not exist in this app', { name: gwName }));
+  if (objectId(gw.name) === objectId(def.name)) throw bad(tr('network: a device cannot be its own gateway'));
+  const g = gw.sketchyard?.lora_gateway;
+  if (!g) throw bad(tr('network: “{name}” is not a LoRa gateway (block lora_gateway)', { name: gw.name }));
+  if (g.net_key === undefined || g.net_key === null) throw bad(tr('network: gateway “{name}” has no network key – switch on “derived keys” at the gateway', { name: gw.name }));
+  const master = await loraKey(g.net_key, (m) => bad(`${tr('network key of {name}', { name: gw.name })}: ${m}`));
+  // dieses Gerät mit dem neuen Stand prüfen (beim Speichern steht es noch alt in der Liste)
+  const others = all.filter((e) => !(e.def && objectId(e.def.name) === objectId(def.name)));
+  loraNetCheck(gw, [...others, { file: '', yaml: '', def }], bad);
+  return { gw, g, master: master.toLowerCase() };
 }
 
 /** Schlüssel eines Funkgeräts aus secrets.yaml (32 Hex). Fehlertexte nennen nie den Wert. */
@@ -432,6 +507,15 @@ export async function loraGatewayDefines(def: DeviceDef): Promise<Record<string,
   const out: Record<string, unknown> = { SY_LORA_GW: 1, SY_LORA_GW_N: devs.length, ...radio };
   const ids = new Set<string>([objectId(def.name)]);
   const keys = new Set<string>();
+  if (g.net_key !== undefined && g.net_key !== null) {
+    // A31: Hauptschlüssel nur aufs Gateway; Geräte mit network: <gateway> leiten ihren Schlüssel daraus ab
+    if (compareVersions(ver, LORA_KDF_MIN_LIB) < 0) throw bad(tr('network key (derived keys) needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: LORA_KDF_MIN_LIB, cur: ver }));
+    const master = (await loraKey(g.net_key, (m) => bad(`${tr('network key')}: ${m}`))).toLowerCase();
+    keys.add(master);
+    out.SY_LORA_GW_NETKEY = master;
+  }
+  // gespeicherten Stand des Gateways durch diesen ersetzen (beim Speichern ist die Datei noch alt)
+  loraNetCheck(def, all.filter((e) => !(e.def && objectId(e.def.name) === objectId(def.name))), bad);
   for (const [i, d] of devs.entries()) {
     const id = objectId(String(d.name));
     if (ids.has(id)) throw bad(id === objectId(def.name) ? tr('the gateway cannot be in its own device list') : tr('device “{name}” twice in the list', { name: String(d.name) }));
@@ -440,6 +524,7 @@ export async function loraGatewayDefines(def: DeviceDef): Promise<Record<string,
     const lo = app?.sketchyard?.lora;
     const dbad = (msg: string) => bad(`${d.name}: ${msg}`);
     if (app && !lo) throw dbad(tr('this device has no block lora – switch it on there or remove the device from the list'));
+    if (lo?.network !== undefined && lo?.network !== null) throw dbad(tr('this device uses network: (derived key) – remove it from the list'));
     const k = d.key ?? lo?.key;
     if (k === undefined || k === null) throw dbad(tr('key missing (key: !secret …, the same as at the device)'));
     const key = (await loraKey(k, dbad)).toLowerCase();
