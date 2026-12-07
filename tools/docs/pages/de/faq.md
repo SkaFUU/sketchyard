@@ -8,6 +8,8 @@ ESPHome ist hervorragend, wenn ein Gerät aus Komponenten besteht, die ESPHome s
 
 Ja. ESP32-Builds laufen im DIO-Modus, damit funktioniert die Firmware mit jedem Bootloader – auch mit dem,
 den ESPHome oder Tasmota auf dem Gerät hinterlassen hat (ein OTA-Update tauscht den Bootloader nicht).
+Am Gerät geprüft mit ESP32-S3 und ESP32-C3; auf dem klassischen ESP32 ist DIO ebenfalls Standard, dort aber
+nicht am Gerät geprüft.
 
 ## Warum MQTT und keine native API?
 

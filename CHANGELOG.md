@@ -15,7 +15,9 @@
 - **ESP32 builds run in DIO flash mode,** so that OTA from ESPHome/Tasmota works with any bootloader. The
   board definitions build for QIO; behind a DIO bootloader (ESPHome, Tasmota) that firmware could not read
   its own flash (settings, OTA check). Boards with octal flash (OPI) stay as they are. Because the build
-  changes, every ESP32 device shows *update due* once after the update to 0.16.0
+  changes, every ESP32 device shows *update due* once after the update to 0.16.0. Tested on the device with
+  ESP32-S3 and ESP32-C3 (behind a DIO and a QIO bootloader); DIO is the default on the classic ESP32 too, but
+  not tested on a device there
 - **Security: only the own page may change things.** Every changing request (save, build, flash, delete,
   file and module ZIP uploads) must come from the Sketchyard page itself; a request that another website in the
   same browser sends (cross-site, also another port on the same computer) is refused with 403 – also without

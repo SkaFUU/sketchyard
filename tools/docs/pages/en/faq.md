@@ -8,6 +8,8 @@ ESPHome is excellent when a device is a combination of components ESPHome alread
 
 Yes. ESP32 builds run in DIO flash mode, so the firmware works with any bootloader – also the one
 ESPHome or Tasmota left on the device (an OTA update does not replace the bootloader).
+Tested on the device with ESP32-S3 and ESP32-C3; DIO is the default on the classic ESP32 too, but not tested
+on a device there.
 
 ## Why MQTT and no native API?
 
