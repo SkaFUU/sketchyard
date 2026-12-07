@@ -48,7 +48,7 @@ public:
     duty_.setLimit(band_->dutyPermille);
 #endif
     // Sendezeit der letzten Stunde über den Neustart (RTC): eine Absturz-Schleife bleibt im Budget
-    duty_.load(loraDuty, millis());
+    duty_.load(loraDuty, millis(), esp_rtc_get_time_us());
     dbm_ = loraDbm(band_);
     int16_t st = loraRadioBegin(radio_, spi_, dbm_);
     if (st != RADIOLIB_ERR_NONE) {
@@ -244,7 +244,7 @@ private:
   void transmit(size_t n, uint32_t air, uint32_t now) {
     loraIrq = false;
     duty_.add(air, now);  // vor dem Senden verbuchen (auch wenn es scheitert)
-    duty_.save(loraDuty);
+    duty_.save(loraDuty, now, esp_rtc_get_time_us());
     if (radio_.startTransmit(frame_, n) != RADIOLIB_ERR_NONE) {
       txErr_++;
       radio_.standby();

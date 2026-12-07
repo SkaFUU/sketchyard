@@ -101,7 +101,7 @@ int main() {
       for (; t < 4000; t += 10)
         if (d.allowed(370, t)) {  // HELLO + Discovery: so viel wie erlaubt
           d.add(370, t);
-          d.save(snap);
+          d.save(snap, t);
           v.push_back({real + t, 370});
           t += 370;
         }
@@ -113,12 +113,53 @@ int main() {
     else
       CHECK(w > 360000);  // Gegenprobe: der Test erkennt das Problem
   }
+  // Tiefschlaf (A26): alle 10 s 3 s wach, millis ab 0, RTC-Uhr läuft weiter. Mit RTC-Zeit füllt sich
+  // das Budget wieder (jede Stunde wieder senden) und bleibt in JEDER Stunde ≤ 10 %; ohne RTC-Zeit
+  // (vorsichtig, wie bis 0.14) wäre nach dem ersten vollen Budget Schluss.
+  for (bool rtc : {true, false}) {
+    sy::DutySnap snap{};
+    std::vector<Tx> v;
+    uint64_t real = 0;
+    for (int wake = 0; wake < 5 * 360; wake++) {  // 5 Stunden
+      sy::DutyCycle d(100);
+      uint32_t t = 200;
+      if (wake) CHECK(d.load(snap, t, rtc ? (real + t) * 1000 + 7 : 0));
+      for (; t < 3000; t += 10)
+        if (d.allowed(400, t)) {
+          d.add(400, t);
+          d.save(snap, t, rtc ? (real + t) * 1000 + 7 : 0);
+          v.push_back({real + t, 400});
+          t += 400;
+        }
+      real += 10000;
+    }
+    uint64_t w = worstHour(v), last = 0, total = 0;
+    for (const Tx& x : v) total += x.air, last = x.at;
+    CHECK(w <= 360000);
+    if (rtc)
+      CHECK(last > 4 * 3600000ULL && total > 4 * 300000ULL);  // sendet auch in der 5. Stunde noch
+    else
+      CHECK(total <= 360000);  // Gegenprobe: ohne Uhr nie wieder Budget
+  }
+  // Uhr lief rückwärts (RTC zurückgesetzt) oder springt sehr weit: vorsichtig bzw. alles vorbei
+  {
+    sy::DutyCycle d(100);
+    d.add(300000, 1000);
+    sy::DutySnap s;
+    d.save(s, 2000, 5000000000ULL);
+    sy::DutyCycle back(100), far(100), mid(100);
+    CHECK(back.load(s, 10, 1000) && back.usedMs(10) == 300000);           // rückwärts: nichts abgezogen
+    CHECK(far.load(s, 10, 5000000000ULL + 99ULL * 3600000000ULL) && far.usedMs(10) == 0);
+    CHECK(mid.load(s, 10, 5000000000ULL + 30ULL * 60000000ULL) && mid.usedMs(10) == 300000);  // 30 min: zählt noch
+    sy::DutyCycle end(100);
+    CHECK(end.load(s, 10, 5000000000ULL + 61ULL * 60000000ULL) && end.usedMs(10) == 0);     // 61 min: herausgefallen
+  }
   // Stand mit Zufallsinhalt (nach dem Einschalten) oder verändert → nicht übernommen
   {
     sy::DutyCycle d(100);
     d.add(1000, 0);
     sy::DutySnap s;
-    d.save(s);
+    d.save(s, 0);
     CHECK(s.valid());
     sy::DutyCycle d2(100);
     CHECK(d2.load(s, 50) && d2.usedMs(50) == 1000);

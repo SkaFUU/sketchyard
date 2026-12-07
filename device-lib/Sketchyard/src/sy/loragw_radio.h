@@ -48,7 +48,7 @@ public:
 #else
     duty_.setLimit(band_->dutyPermille);
 #endif
-    duty_.load(loraDuty, millis());
+    duty_.load(loraDuty, millis(), esp_rtc_get_time_us());
     if (!prefs_.begin("sy_lgw", false)) return "state storage (NVS) not available - radio off";
     for (size_t i = 0; i < core_.count(); i++) load(i);
     dbm_ = loraDbm(band_);
@@ -109,7 +109,7 @@ public:
         }
         loraIrq = false;
         duty_.add(txAir_, now);  // vor dem Senden verbuchen
-        duty_.save(loraDuty);
+        duty_.save(loraDuty, now, esp_rtc_get_time_us());
         if (radio_.startTransmit(frame_, txLen_) != RADIOLIB_ERR_NONE) {
           txErr_++;
           core_.replyDone(false);

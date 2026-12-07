@@ -42,14 +42,20 @@ inline const Eu868Band* eu868Band(uint32_t freqHz, uint32_t bwHz) {
  * Absturz, Watchdog und Neustart). Prüfsumme gegen Zufallsinhalt nach dem Einschalten.
  */
 struct DutySnap {
-  static constexpr uint32_t MAGIC = 0x5944434Bu;  // "KCDY"
+  static constexpr uint32_t MAGIC = 0x5944434Cu;  // "LCDY" (ab 0.15: mit Zeitstempel)
   uint32_t magic;
   uint32_t bins[61];
   uint32_t cur;
+  uint32_t inMs;   // beim Sichern schon vergangene Zeit der aktuellen Minute
+  uint32_t rtcLo;  // RTC-Uhr beim Sichern (µs, läuft im Tiefschlaf weiter; 0 = unbekannt)
+  uint32_t rtcHi;
   uint32_t sum;
   static uint32_t calc(const DutySnap& s) {
     uint32_t h = 2166136261u ^ s.magic ^ (s.cur * 0x9E3779B9u);
     for (uint32_t v : s.bins) h = (h ^ v) * 16777619u;
+    h = (h ^ s.inMs) * 16777619u;
+    h = (h ^ s.rtcLo) * 16777619u;
+    h = (h ^ s.rtcHi) * 16777619u;
     return h;
   }
   bool valid() const { return magic == MAGIC && cur < 61 && sum == calc(*this); }
@@ -97,23 +103,32 @@ public:
     return (uint16_t)(u >= budgetMs_ ? 1000 : (uint64_t)u * 1000 / budgetMs_);
   }
 
-  /** Stand sichern (nach jedem add). */
-  void save(DutySnap& s) const {
+  /** Stand sichern (nach jedem add). rtcUs = Uhr, die Neustart und Tiefschlaf überdauert (0 = keine). */
+  void save(DutySnap& s, uint32_t nowMs, uint64_t rtcUs = 0) {
+    roll(nowMs);
     s.magic = DutySnap::MAGIC;
     for (uint8_t i = 0; i < N; i++) s.bins[i] = min_[i];
     s.cur = cur_;
+    s.inMs = nowMs - minStart_;
+    s.rtcLo = (uint32_t)rtcUs, s.rtcHi = (uint32_t)(rtcUs >> 32);
     s.sum = DutySnap::calc(s);
   }
   /**
-   * Stand nach einem Neustart übernehmen (false = ungültig, Wächter bleibt leer). Vorsichtig: die Zeit
-   * seit dem Sichern ist unbekannt und wird NICHT abgezogen – die aktuelle Minute beginnt jetzt neu.
+   * Stand nach Neustart oder Tiefschlaf übernehmen (false = ungültig, Wächter bleibt leer). Die Zeit seit
+   * dem Sichern zieht der Wächter nur ab, wenn beide RTC-Zeiten bekannt sind und die Uhr weiterlief
+   * (sonst vorsichtig: keine Zeit vergangen). Ohne das füllte ein schlafendes Gerät das Budget nie wieder
+   * auf (jedes Aufwachen begänne dieselbe Minute neu).
    */
-  bool load(const DutySnap& s, uint32_t nowMs) {
-    if (!s.valid()) return false;
+  bool load(const DutySnap& s, uint32_t nowMs, uint64_t rtcUs = 0) {
+    if (!s.valid() || s.inMs >= 60000UL) return false;
     for (uint8_t i = 0; i < N; i++) min_[i] = s.bins[i];
     cur_ = (uint8_t)s.cur;
-    minStart_ = nowMs;
+    uint64_t then = (uint64_t)s.rtcHi << 32 | s.rtcLo;
+    uint64_t gone = rtcUs && then && rtcUs > then ? (rtcUs - then) / 1000 : 0;
+    if (gone > 2ULL * 3600000ULL) gone = 2ULL * 3600000ULL;  // mehr als das Fenster: alles vorbei
+    minStart_ = nowMs - s.inMs - (uint32_t)gone;              // überlaufsicher wie millis()
     started_ = true;
+    roll(nowMs);
     return true;
   }
 

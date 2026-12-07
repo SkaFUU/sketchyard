@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <RadioLib.h>
+#include <esp_rtc_time.h>  // esp_rtc_get_time_us(): läuft im Tiefschlaf weiter (Sendezeit-Wächter, A26)
 #include "duty.h"
 
 #if !defined(ESP32)
