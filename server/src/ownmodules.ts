@@ -26,7 +26,7 @@ import { BUILTIN_IDS, MODULES, loadModules, ownUnavailable, setOwnModules, type 
 import { BUNDLED_DIR } from './blocks.js';
 import { listDevices } from './store.js';
 import { ensureDir, exists, singleflight, UserError } from './util.js';
-import { tr } from './i18n.js';
+import { curLang, tr, withLang } from './i18n.js';
 import type { Ctx } from './jobs.js';
 
 export const MODULES_DIR = () => path.join(DATA, 'modules');
@@ -51,8 +51,11 @@ export interface OwnModule {
   reason?: string;
 }
 
-let state: OwnModule[] = [];
-export const ownModules = (): readonly OwnModule[] => state;
+type Reason = { en: string; de: string };
+type Stored = Omit<OwnModule, 'reason'> & { why?: Reason };
+let state: Stored[] = [];
+/** Liste mit dem Ablehnungsgrund in der Sprache der Anfrage */
+export const ownModules = (): OwnModule[] => state.map(({ why, ...m }) => (why ? { ...m, reason: why[curLang()] } : m));
 
 class Reject extends Error {}
 const no = (msg: string): never => {
@@ -156,29 +159,48 @@ export function scanOwnModules(): Promise<readonly OwnModule[]> {
     }
     const builtin = MODULES.filter((m) => !m.own);
     const ok: ModuleDef[] = [];
-    const list: OwnModule[] = [];
-    const rejected = new Map<string, string>();
+    const list: Stored[] = [];
+    const rejected = new Map<string, Reason>();
+    const checkOne = async (f: (typeof found)[number]) => {
+      const m = await readModule(f.dir, f.folderId);
+      if (ok.some((x) => x.id === m.id)) no(tr('id “{id}” twice ({folder})', { id: m.id, folder: f.folder }));
+      try {
+        loadModules([...builtin, ...ok, m]);
+      } catch (e) {
+        no((e as Error).message.replace(/^module manifest [^:]+: /, ''));
+      }
+      return m;
+    };
+    const failed = (e: unknown) => {
+      if (!(e instanceof Reject) && !(e as NodeJS.ErrnoException).code) throw e;
+      return (e as Error).message;
+    };
     for (const f of found) {
       const meta = f.source === 'git' ? await readMeta(f.dir) : {};
-      const base: OwnModule = { id: f.folderId ?? f.folder, folder: f.folder, source: f.source, ...(meta.url ? { url: meta.url } : {}), ...(meta.commit ? { commit: meta.commit } : {}), status: 'ok' };
+      const base: Stored = { id: f.folderId ?? f.folder, folder: f.folder, source: f.source, ...(meta.url ? { url: meta.url } : {}), ...(meta.commit ? { commit: meta.commit } : {}), status: 'ok' };
       try {
-        const m = await readModule(f.dir, f.folderId);
+        const m = await checkOne(f);
         base.id = m.id;
         base.version = m.version;
         base.license = m.license;
         if (m.title && typeof m.title === 'object') base.title = m.title;
-        if (ok.some((x) => x.id === m.id)) no(tr('id “{id}” twice ({folder})', { id: m.id, folder: f.folder }));
-        try {
-          loadModules([...builtin, ...ok, m]);
-        } catch (e) {
-          no((e as Error).message.replace(/^module manifest [^:]+: /, ''));
-        }
         ok.push({ ...m, own: { dir: f.dir, source: f.source === 'git' ? `${meta.url ?? ''}@${meta.commit ?? ''}` : f.folder } });
       } catch (e) {
-        if (!(e instanceof Reject) && !(e as NodeJS.ErrnoException).code) throw e;
+        failed(e);
+        // Grund in beiden Sprachen festhalten: Anzeige und Fehlermeldung folgen der Sprache der Anfrage
+        const why = {} as Reason;
+        for (const l of ['en', 'de'] as const) why[l] = await withLang(l, () => checkOne(f).then(() => '', failed));
+        try {
+          const m = JSON.parse(await fsp.readFile(path.join(f.dir, 'module.json'), 'utf8'));
+          if (typeof m?.id === 'string') base.id = m.id;
+          if (typeof m?.version === 'string') base.version = m.version;
+          if (typeof m?.license === 'string') base.license = m.license;
+        } catch {
+          /* Grund steht schon da */
+        }
         base.status = 'rejected';
-        base.reason = (e as Error).message;
-        if (/^[a-z][a-z0-9_]{1,15}$/.test(base.id) && !BUILTIN_IDS.has(base.id)) rejected.set(base.id, base.reason);
+        base.why = why;
+        if (/^[a-z][a-z0-9_]{1,15}$/.test(base.id) && !BUILTIN_IDS.has(base.id)) rejected.set(base.id, why);
       }
       list.push(base);
     }
@@ -186,7 +208,7 @@ export function scanOwnModules(): Promise<readonly OwnModule[]> {
     for (const [k, v] of rejected) if (!ok.some((m) => m.id === k)) ownUnavailable.set(k, v);
     setOwnModules(ok);
     state = list;
-    return state;
+    return ownModules();
   });
 }
 

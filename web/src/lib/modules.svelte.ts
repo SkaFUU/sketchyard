@@ -36,6 +36,8 @@ export interface WebModule {
   refs?: ('power' | 'button')[];
   params?: Record<string, ModParam>;
   calls?: { code: string; text: Txt; action?: boolean }[];
+  /** eigenes Modul aus DATA/modules (A23) */
+  own?: boolean;
 }
 
 let list = $state<WebModule[]>([]);
@@ -48,6 +50,12 @@ export function loadModules(): Promise<void> {
     () => void (loading = null),
   );
   return loading;
+}
+
+/** Nach Änderung der eigenen Module (Einstellungen → Module) neu laden */
+export function reloadModules(): Promise<void> {
+  loading = null;
+  return loadModules();
 }
 
 export const modules = {

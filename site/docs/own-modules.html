@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Own modules – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/own-modules.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/own-modules.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/own-modules.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/own-modules.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="docker.html">Installation with Docker</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="own-modules.html" aria-current="page">Own modules</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="mcp.html">AI interface (MCP)</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="phone-flash.html">Flashing from the phone</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Own modules</h1>
+<p>An own module adds a new type to the pin table – for example a sensor that Sketchyard does not know yet. It appears in the type selection with the mark <em>(own module)</em> and works like the built-in types: pin check, constructor in <code>sketchyard_io.h</code>, Home Assistant entities.</p>
+<p><strong>An own module is code that runs on your device.</strong> Use only modules whose source you trust. Sketchyard checks the form of a module, not what its code does.</p>
+<h2 id="where-modules-come-from">Where modules come from</h2>
+<ul><li><strong>Local:</strong> copy the module folder into the folder <code>modules</code> in the Sketchyard data folder (the path is in <em>Settings → About → Data folder</em>), then <em>Settings → Own modules → Read again</em>. The folder name must be the id of the module.</li><li><strong>Git:</strong> <em>Settings → Own modules → Fetch module from Git</em>: the address (<code>https://…</code>) and the <strong>full commit hash</strong> (40 characters). A branch or tag is not accepted – the module stays exactly at this commit, also when the repository changes later. Tick <em>I trust this module</em> first. A newer version is a new fetch with the new hash.</li></ul>
+<h2 id="what-a-module-folder-contains">What a module folder contains</h2>
+<pre><code class="lang-text">my_sensor/
+  module.json          manifest: id, pins, constructor, Home Assistant …
+  library.properties   Arduino library description (name must not be Sketchyard)
+  LICENSE              licence of the module
+  src/MySensor.h       the class named in module.json (include)</code></pre>
+<p><code>module.json</code> has the same fields as the built-in types, plus three required ones:</p>
+<pre><code class="lang-json">{
+  "id": "my_sensor",
+  "format": 1,
+  "version": "1.0.0",
+  "license": "MIT",
+  "text": "My light",
+  "title": { "en": "My light sensor", "de": "Mein Lichtsensor" },
+  "group": "sensor",
+  "class": "MySensor",
+  "include": "MySensor.h",
+  "check": "kind",
+  "pins": [
+    { "key": "pin", "role": "SDA", "need": "i2c", "share": "i2c" },
+    { "key": "pin2", "role": "SCL", "need": "i2c", "share": "i2c" }
+  ],
+  "i2c": { "addresses": ["0x23"] },
+  "ctor": ["{@wire}", "{@addr}", "{interval_ms=2000}"],
+  "ha": { "entities": [{ "v": "l", "suffix": "", "attach": "attach" }] }
+}</code></pre>
+<p>The description of all fields is in the developer documentation <em>Module manifests</em> (<code>docs/modul-manifest.md</code> in the source code).</p>
+<h2 id="when-a-module-is-refused">When a module is refused</h2>
+<p>A refused module stays in the list with the reason; the other modules load anyway. A device that uses a refused module cannot be saved or built until the module is fixed. Reasons are for example:</p>
+<ul><li>the id is one of a built-in type, or two modules have the same id,</li><li><code>LICENSE</code>, <code>library.properties</code> or the header from <code>include</code> is missing,</li><li>a file has the same name as a file of the Sketchyard device library, or the class already exists there,</li><li>links in the folder, file names with other characters than <code>A-Z a-z 0-9 _ . -</code>, more than 300 files or more than 1 MB.</li></ul>
+<h2 id="building-and-removing">Building and removing</h2>
+<p>When building, the module folder is used as a library of the device. Every change in the module folder gives a new firmware id, so the device is built again.</p>
+<p><em>Remove</em> deletes the module folder. As long as a device uses the module, Sketchyard refuses – first change the type in the pin table of these devices.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

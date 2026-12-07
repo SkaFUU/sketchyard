@@ -19,7 +19,7 @@ import esp32s3 from './pins/esp32s3.json' with { type: 'json' };
 import avr328 from './pins/avr328.json' with { type: 'json' };
 import avr2560 from './pins/avr2560.json' with { type: 'json' };
 import { UserError } from './util.js';
-import { deviceLang, tr } from './i18n.js';
+import { curLang, deviceLang, tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
 import { MODULES, moduleOf, hasFeature, parseAddr, onModulesChanged, ownUnavailable, TOKEN_RE, type ModuleDef, type EntitySpec } from './modules.js';
 
@@ -190,7 +190,7 @@ export function validateIo(list: unknown, defines: string[] = []) {
     names.add(it.name);
     if (!Number.isInteger(it.pin) || it.pin < 0 || it.pin > 99) throw new UserError(`${where}: ${tr('“pin” must be the GPIO number')}`);
     const off = ownUnavailable.get(String(it.type));
-    if (off) throw new UserError(`${where}: ${tr('own module “{id}” is not available: {why} (Settings → Modules)', { id: String(it.type), why: off })}`);
+    if (off) throw new UserError(`${where}: ${tr('own module “{id}” is not available: {why} (Settings → Modules)', { id: String(it.type), why: off[curLang()] })}`);
     if (!IO_TYPES.includes(it.type)) throw new UserError(`${where}: ${tr('“{key}” is one of {list}', { key: 'type', list: IO_TYPES.join(', ') })}`);
     const oneOf = (k: keyof IoItem, vals: string[]) => {
       if (it[k] !== undefined && !vals.includes(String(it[k]))) throw new UserError(`${where}: ${tr('“{key}” is one of {list}', { key: k, list: vals.join(', ') })}`);

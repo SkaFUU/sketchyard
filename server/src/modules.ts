@@ -253,7 +253,8 @@ export const MODULES: readonly ModuleDef[] = [...BUILTIN];
 const BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const listeners: (() => void)[] = [];
 /** Eigene Module, die abgelehnt wurden (id → Grund) – Zeilen damit bekommen eine klare Meldung. */
-export const ownUnavailable = new Map<string, string>();
+/** Abgelehnte eigene Module: id → Grund je Sprache */
+export const ownUnavailable = new Map<string, { en: string; de: string }>();
 /** Abgeleitete Listen (io.ts, iotable.ts) neu berechnen, wenn sich die eigenen Module ändern. */
 export const onModulesChanged = (f: () => void) => listeners.push(f);
 /** Eigene Module setzen (schon geprüft, siehe ownmodules.ts). Eingebaute bleiben vorne, in ihrer Reihenfolge. */

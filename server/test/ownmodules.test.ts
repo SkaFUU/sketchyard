@@ -127,8 +127,28 @@ test('Ablehnungen: je Grund eine klare Meldung, der Rest wird trotzdem geladen',
   assert.deepEqual(io.IO_TYPES, [...builtinTypes, 'demo'], 'nur das gültige Modul gilt');
   // Zeile mit einem abgelehnten Modul: klare Meldung statt „unbekannte Art“
   assert.throws(() => io.validateIo([{ name: 'X', pin: 4, type: 'nolic' }]), /eigenes Modul „nolic“ ist nicht verfügbar: LICENSE fehlt/);
+  // Grund folgt der Sprache der Anfrage (Liste und Fehlermeldung)
+  const { withLang } = await import('../src/i18n.js');
+  assert.equal(withLang('en', () => own.ownModules().find((x) => x.folder === 'nolic')!.reason), 'LICENSE missing');
+  assert.equal(withLang('de', () => own.ownModules().find((x) => x.folder === 'nolic')!.reason), 'LICENSE fehlt');
+  assert.throws(() => withLang('en', () => io.validateIo([{ name: 'X', pin: 4, type: 'nolic' }])), /own module “nolic” is not available: LICENSE missing \(Settings → Modules\)/);
+  assert.equal(list.find((x) => x.folder === 'anders')!.id, 'demo2', 'id aus module.json, auch wenn abgelehnt');
   // eingebaute Art bleibt die eingebaute
   assert.equal(mods.moduleOf('relay')!.own, undefined);
+});
+
+test('Beispiel aus der Doku-Seite „Eigene Module“ wird angenommen (en und de)', async () => {
+  for (const l of ['en', 'de']) {
+    clear();
+    const md = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'tools', 'docs', 'pages', l, 'own-modules.md'), 'utf8');
+    const json = /```json\n([\s\S]*?)\n```/.exec(md)![1];
+    const m = JSON.parse(json);
+    put(m.id, { 'module.json': json, 'library.properties': `name=${m.id}\nversion=1.0.0\n`, LICENSE: 'MIT\n', [`src/${m.include}`]: '#pragma once\n' });
+    const r = (await own.scanOwnModules()).find((x) => x.id === m.id);
+    assert.equal(r?.status, 'ok', `${l}: ${r?.reason}`);
+  }
+  clear();
+  await own.scanOwnModules();
 });
 
 test('Link im Modul-Ordner wird abgelehnt', async (t) => {

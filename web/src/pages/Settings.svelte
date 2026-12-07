@@ -7,6 +7,7 @@
   import { ask, askText, confirmBox } from '../lib/dialog.svelte';
   import CodeBox from '../components/CodeBox.svelte';
   import McpSettings from '../components/McpSettings.svelte';
+  import OwnModules from '../components/OwnModules.svelte';
   import { ATTRIBUTION, COPYRIGHT, MAKER_URL, sourceUrl } from '../lib/source';
   import { t, lang, setLang, langChosen, locale, LANGS, type Lang } from '../lib/i18n.svelte';
 
@@ -346,6 +347,7 @@
       </div>
     {/if}
     <McpSettings {info} />
+    <OwnModules />
 
     <div class="card stack">
       <h2>{t('Language')}<span class="muted small">Language / Sprache</span></h2>

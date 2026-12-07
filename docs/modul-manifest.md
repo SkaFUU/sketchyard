@@ -5,7 +5,7 @@ Every type of the pin table (input, relay, BME280, display …) is described by 
 them and builds everything from them: type lists, pin checks, the constructor in `sketchyard_io.h`, libraries and
 Home Assistant entities. The web app gets the part it needs from `GET /api/modules`.
 
-The manifests are bundled with the app. There is no catalogue and no online source.
+The built-in manifests are bundled with the app. Own modules (format 1b, A23) come from the data folder or from Git, fixed to one commit – see *Own modules (1b)* below. There is no catalogue.
 
 ## Adding a module
 
@@ -139,3 +139,45 @@ duplicate id, missing texts, library format or header differing between modules,
 module with more than one pin, I2C without the SDA/SCL pair or without addresses, unknown placeholder or helper,
 `|map` without `maps`, `pins.*` in `ctor` that is not in `pins`, `@addr` without `i2c`, `@power` without `refs`,
 too long or duplicate suffix, `params` named like a core field, malformed `calls`.
+
+## Own modules (1b, A23)
+
+An own module is a folder outside the app: `DATA/modules/<id>/` (local) or `DATA/modules/git/<repo>@<commit>/`
+(fetched from Git). `server/src/ownmodules.ts` reads them at start, on *Settings → Own modules → Read again* and
+after adding/removing (`scanOwnModules()`), and adds them behind the built-in ones (`setOwnModules()`): the
+type lists in `io.ts`/`iotable.ts` are refilled in place, so the built-in order and the golden files stay the
+same. User documentation: page *Own modules* (`tools/docs/pages/*/own-modules.md`).
+
+**Folder:** `module.json`, `library.properties` (name not `Sketchyard`), `LICENSE`, `src/<include>`. When
+building, the folder becomes a `dir:` line in `sketch.yaml`; a hash over its files goes into the firmware id.
+
+**Additional required fields in `module.json`:**
+
+| Field | Meaning |
+| --- | --- |
+| `format` | `1` |
+| `version` | `x.y.z` of the module |
+| `license` | SPDX name, e.g. `MIT` (`A-Z a-z 0-9 . + - ( )` and space, max. 64) |
+
+The field `own` must not be in `module.json` (the server sets it). All other fields and checks are the same as
+for the built-in manifests.
+
+**Refused** (the module stays in the list with the reason in en/de, the others load; a device using it gets
+*own module “…” is not available: …* when saving or building):
+
+- id of a built-in module, folder name ≠ id (local), the same id twice,
+- `module.json` missing/not JSON/not an object, `format`/`version`/`license` missing or wrong,
+- `library.properties`, `LICENSE` or `src/<include>` missing,
+- a `.h/.hpp/.c/.cpp` file with the name of a file of the device library, `class` that exists in the device
+  library,
+- links, names other than `A-Z a-z 0-9 _ . -`, more than 300 files, more than 1 MB,
+- any check of `loadModules()` together with the built-in and the already accepted modules.
+
+**Git:** only `https://` without `#`/`?`, only the full 40-character commit hash (no branch, no tag), and the
+request must confirm `trust: true`. The server clones without checkout and writes the files of exactly this
+commit's tree (only file modes 100644/100755; links and submodules refused, same limits as above). On any
+error nothing stays in `DATA/modules`. API: `GET /api/modules/own`, `POST /api/modules/own/rescan`,
+`POST /api/modules/own/git {url, commit, trust}`, `DELETE /api/modules/own?folder=…` (refused while a device uses
+the module).
+
+Tests: `server/test/ownmodules.test.ts` with a small Git server on 127.0.0.1 (`server/test/git-server-helper.ts`).

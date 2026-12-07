@@ -103,7 +103,7 @@
   const QUICK = ['relay', 'button', 'ds18b20'];
   /** Arten mit eigenem Formular und Texten; alle anderen bekommen das allgemeine Formular aus dem Manifest */
   const KNOWN = new Set(Object.keys(T.types));
-  const typeTitle = (ty: string) => T.types[ty] ?? (txt(modOf(ty)?.title) || ty);
+  const typeTitle = (ty: string) => T.types[ty] ?? (txt(modOf(ty)?.title) || ty) + (modOf(ty)?.own ? ' ' + t('(own module)') : '');
   const typeHelp = (ty: string) => T.typeHelp[ty] ?? txt(modOf(ty)?.help);
   /** Zeile als Feld-Sammlung (eigene Felder neuer Module) */
   const bag = (r: IoRow) => r as unknown as Record<string, unknown>;

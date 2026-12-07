@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Own modules:** *Settings → Own modules* adds own types to the pin table – from a folder in the data
+  folder (`modules/<id>`) or from Git, fixed to a full commit hash (no branch, no tag; you confirm that you
+  trust the module). A module needs `format`, `version` and `license` in `module.json`, a `LICENSE` and its
+  header. Modules that would replace a built-in type or a file/class of the device library, contain links or
+  are larger than 1 MB are refused with the reason; the others load anyway. Own types are marked *(own
+  module)* in the type selection. Removing is refused while a device uses the module. New documentation
+  page *Own modules*
+
 ## 0.15.0 – LoRa confirmation, LoRa with deep sleep, WiFi commands with QoS 1
 
 - **LoRa confirmation and repeat:** the gateway confirms every packet; without confirmation the device sends
