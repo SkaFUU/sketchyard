@@ -19,6 +19,8 @@
     max_on_s?: number;
     freq?: number;
     scale?: [number, number, number, number];
+    /** Analog: in mV lesen (ESP32, ab Bibliothek 0.17.0) */
+    mv?: boolean;
     filter?: number;
     interval_ms?: number;
     unit?: string;
@@ -73,11 +75,13 @@
   interface IoData {
     items: IoRow[];
     chip: string;
-    board: (BoardData & { adcMax: number; pins: BoardPin[] }) | null;
+    board: (BoardData & { adcMax: number; a0Max?: number; pins: BoardPin[] }) | null;
     issues: IoIssue[];
     ha: boolean;
     withLib: boolean;
     blocks: boolean;
+    /** Geräte-Bibliothek dieses Geräts (null = ohne Bausteine) */
+    libVersion: string | null;
   }
 </script>
 
@@ -87,6 +91,8 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ioText as T } from '../lib/texts';
   import BoardImage from './BoardImage.svelte';
+  import AnalogTemplate, { type AnalogFill } from './AnalogTemplate.svelte';
+  import { ANALOG_MV_MIN_LIB, verLess } from '../lib/analogcalc';
   import { fits, pinMarks, rowUses } from '../lib/iomarks';
   import { loadModules, modOf, modules, groupIds, isI2c, i2cAddr, extraPins, hasHa, refsOf, pinSpec, txt, isPinless } from '../lib/modules.svelte';
   import { t } from '../lib/i18n.svelte';
@@ -118,6 +124,20 @@
   let rows = $state<IoRow[]>([]);
   let base = $state('[]');
   let open = $state<Record<number, boolean>>({});
+  /** Zeile, für die der Vorlagen-Dialog (Analog) offen ist */
+  let tplRow = $state<number | null>(null);
+  function applyTemplate(f: AnalogFill) {
+    const r = rows[tplRow!];
+    r.scale = f.scale;
+    r.unit = f.unit;
+    r.device_class = f.device_class;
+    r.precision = f.precision;
+    if (f.filter !== undefined) r.filter = f.filter;
+    if (f.mv) r.mv = true;
+    else delete r.mv;
+    tplRow = null;
+  }
+  const mvOk = $derived(!!data?.libVersion && !verLess(data.libVersion, ANALOG_MV_MIN_LIB));
   const dirty = $derived(JSON.stringify(rows) !== base);
 
   async function load() {
@@ -542,6 +562,14 @@
                       }} /></label>
                 {/each}
               </div>
+              <div class="row">
+                {#if data.board?.family.startsWith('esp32')}
+                  <label class="switch small" title={mvOk ? '' : t('needs the device library {v} or newer', { v: ANALOG_MV_MIN_LIB })}><input type="checkbox" checked={!!r.mv} disabled={!mvOk && !r.mv} onchange={(e) => ((e.target as HTMLInputElement).checked ? (r.mv = true) : delete r.mv)} />{t('Read in mV (calibrated)')}</label>
+                {/if}
+                <span class="grow"></span>
+                <button class="small flat" disabled={!data.board} onclick={() => (tplRow = i)}>{t('Template …')}</button>
+              </div>
+              {#if r.mv}<p class="muted small">{t('Raw value = millivolts at the pin (0–3300).')}</p>{/if}
               <div class="grid">
                 <label class="field">{T.f.filter}<input inputmode="decimal" value={r.filter ?? ''} placeholder="0" oninput={(e) => (r.filter = numIn(e))} /></label>
                 <label class="field">{T.f.interval}<input inputmode="numeric" value={r.interval_ms ?? ''} placeholder="200" oninput={(e) => (r.interval_ms = numIn(e))} /></label>
@@ -752,6 +780,9 @@
   </div>
   <p class="muted small">{T.bootNote}</p>
   {#if data.board}<p class="muted small">{T.source}: {data.board.title} – <span title={data.board.source}>{data.board.source.split(/[:;,(]/)[0].trim()}</span></p>{/if}
+  {#if tplRow !== null && data.board}
+    <AnalogTemplate family={data.board.family} adcMax={data.board.adcMax} a0Max={data.board.a0Max} libVersion={data.libVersion} onapply={applyTemplate} onclose={() => (tplRow = null)} />
+  {/if}
 {/if}
 
 <style>

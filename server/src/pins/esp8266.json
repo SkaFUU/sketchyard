@@ -24,12 +24,12 @@
     { "gpio": 14, "bus": "SPI SCK" },
     { "gpio": 15, "bus": "SPI CS", "strap": "Strapping pin: must be LOW at start (pull-down on the board) – no pull-up, the load must not pull to HIGH" },
     { "gpio": 16, "caps": ["in", "out", "pwm", "pd"], "note": "no pull-up and no interrupt; pull-down possible; wakes from deep sleep" },
-    { "gpio": 17, "label": "A0", "caps": [], "adc": "A0", "note": "analog only (0–1 V at the chip; NodeMCU/D1 mini: divider for 0–3.3 V)" }
+    { "gpio": 17, "label": "A0", "caps": [], "adc": "A0", "note": "analog only (0–1 V at the chip; NodeMCU/D1 mini: divider on the board for 0–3.2 V)" }
   ],
   "variants": {
-    "nodemcuv2": { "labels": { "16": "D0", "5": "D1", "4": "D2", "0": "D3", "2": "D4", "14": "D5", "12": "D6", "13": "D7", "15": "D8", "3": "RX", "1": "TX" } },
-    "nodemcu": { "labels": { "16": "D0", "5": "D1", "4": "D2", "0": "D3", "2": "D4", "14": "D5", "12": "D6", "13": "D7", "15": "D8", "3": "RX", "1": "TX" } },
-    "d1_mini": { "labels": { "16": "D0", "5": "D1", "4": "D2", "0": "D3", "2": "D4", "14": "D5", "12": "D6", "13": "D7", "15": "D8", "3": "RX", "1": "TX" } }
+    "nodemcuv2": { "a0Max": 3.2, "labels": { "16": "D0", "5": "D1", "4": "D2", "0": "D3", "2": "D4", "14": "D5", "12": "D6", "13": "D7", "15": "D8", "3": "RX", "1": "TX" } },
+    "nodemcu": { "a0Max": 3.2, "labels": { "16": "D0", "5": "D1", "4": "D2", "0": "D3", "2": "D4", "14": "D5", "12": "D6", "13": "D7", "15": "D8", "3": "RX", "1": "TX" } },
+    "d1_mini": { "a0Max": 3.2, "labels": { "16": "D0", "5": "D1", "4": "D2", "0": "D3", "2": "D4", "14": "D5", "12": "D6", "13": "D7", "15": "D8", "3": "RX", "1": "TX" } }
   },
   "boards": {
     "d1mini": {

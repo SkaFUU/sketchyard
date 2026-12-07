@@ -4,8 +4,10 @@
 //   g++ -std=gnu++17 -Wall -Wextra -Ifake -I../src io_test.cpp -o io_test && ./io_test
 #include <Arduino.h>
 #define SY_PLC_MILLIS() millis()
+#define SY_ADC_MV 1  // wie ESP32: Millivolt-Pfad mitübersetzen (ohne setMillivolts() muss alles wie vorher laufen)
 #include "SketchyardIO.h"
 #include "sy/sensor.h"
+#include "sy/i2c.h"
 
 static int fails = 0, checks = 0;
 #define CHECK(cond)                                                                        \
@@ -249,6 +251,64 @@ static void testAnalog() {
   fakePins[28].adc = 3000;
   tick(10);
   CHECK(k.value() == 100.0f);
+  // ohne setMillivolts(): Rohwert, auch wenn mV anliegen (Verhalten wie vor 0.17.0)
+  fresh();
+  SyAnalog r(29, 0, 4095, 0, 4095, 0, 10);
+  fakePins[29].adc = 1234;
+  fakePins[29].mv = 999;
+  sy::ioBeginAll();
+  CHECK(r.raw() == 1234 && r.value() == 1234.0f);
+  // mit setMillivolts(): Skalierung ab mV – ACS712 5 A hinter 1k/2k: 0…3300 mV → −13,51…+13,24 A
+  fresh();
+  SyAnalog a(30, 0, 3300, -13.5135f, 13.2432f, 0, 10);
+  a.setMillivolts();
+  fakePins[30].adc = 4095;
+  fakePins[30].mv = 1667;  // 2,5 V am ACS712 × 2/3 = 0 A
+  sy::ioBeginAll();
+  CHECK(a.raw() == 1667);
+  CHECK(a.value() > -0.01f && a.value() < 0.01f);
+  fakePins[30].mv = 3300;
+  tick(10);
+  CHECK(a.value() > 13.24f && a.value() < 13.25f);
+}
+
+// BME280-Zeile, am Bus sitzt aber ein BMP280 (Chip-ID 0x58): einmal eine Meldung, sonst nichts
+static char noted[200];
+static int notes = 0;
+static void testBoschNote() {
+  sy::ioNote() = [](const char* m) {
+    snprintf(noted, sizeof(noted), "%s", m);
+    notes++;
+  };
+  FakeI2cDev chip;
+  chip.reg[0xD0] = 0x58;
+  fakeI2c()[0x76] = &chip;
+  bool said = false;
+  sy::boschChipNote(Wire, 0x76, 0x60, said);
+  CHECK(notes == 1 && said);
+  CHECK(strstr(noted, "BMP280") && strstr(noted, "expects a BME280") && strstr(noted, "0x76"));
+  sy::boschChipNote(Wire, 0x76, 0x60, said);  // nur einmal
+  CHECK(notes == 1);
+  // richtiger Chip → keine Meldung
+  bool s2 = false;
+  chip.reg[0xD0] = 0x60;
+  sy::boschChipNote(Wire, 0x76, 0x60, s2);
+  CHECK(notes == 1 && !s2);
+  // BMP280-Vorserie 0x56 an einer bmp280-Zeile (erwartet 0x58): dieselbe Art, keine Meldung
+  chip.reg[0xD0] = 0x56;
+  sy::boschChipNote(Wire, 0x76, 0x58, s2);
+  CHECK(notes == 1);
+  // BMP180 (0x55) an 0x77 statt BME280
+  fakeI2c()[0x77] = &chip;
+  chip.reg[0xD0] = 0x55;
+  sy::boschChipNote(Wire, 0x77, 0x60, s2);
+  CHECK(notes == 2 && strstr(noted, "BMP180"));
+  // Gerät fehlt → nichts (das meldet schon „nicht verfügbar“)
+  bool s3 = false;
+  sy::boschChipNote(Wire, 0x40, 0x60, s3);
+  CHECK(notes == 2 && !s3);
+  fakeI2c().clear();
+  sy::ioNote() = nullptr;
 }
 
 static void testPulse() {
@@ -352,6 +412,7 @@ int main() {
   testButton();
   testPwm();
   testAnalog();
+  testBoschNote();
   testPulse();
   testKeepCounter();
   testSensor();

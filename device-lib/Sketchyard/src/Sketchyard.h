@@ -259,6 +259,8 @@ public:
     sleepBegin();
 #endif
     Serial.begin(115200);  // eigenes Serial.begin danach mit anderer Rate ist erlaubt
+    noteSelf() = this;     // Meldungen der Pin-Tabelle (z. B. falscher I2C-Chip) als Warnung ins Log
+    sy::ioNote() = [](const char* m) { noteSelf()->log(SyLevel::Warn, "%s", m); };
     snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
 #if SY_SLEEP
     if (wake_ != sy::Wake::Start)  // Aufwachen: kurz (sonst steht alle paar Minuten eine Start-Zeile im Log)
@@ -556,6 +558,10 @@ public:
   }
 
 private:
+  static Sketchyard*& noteSelf() {
+    static Sketchyard* s = nullptr;
+    return s;
+  }
   sy::Net net_;
 #if SY_IMPROV
   sy::Improv improv_;

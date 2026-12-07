@@ -4,6 +4,7 @@
 // I2C-Bus der Pin-Tabelle: einmal mit den gewählten Pins starten, mehrere Sensoren teilen ihn.
 #include <Arduino.h>
 #include <Wire.h>
+#include "../SketchyardIO.h"  // sy::ioNoteSend
 
 namespace sy {
 
@@ -30,6 +31,44 @@ inline void i2cBegin(TwoWire& w, uint8_t sda, uint8_t scl) {
 inline bool i2cPing(TwoWire& w, uint8_t addr) {
   w.beginTransmission(addr);
   return w.endTransmission() == 0;
+}
+
+/** Ein Register lesen; -1, wenn das Gerät nicht antwortet. */
+inline int i2cReadReg(TwoWire& w, uint8_t addr, uint8_t reg) {
+  w.beginTransmission(addr);
+  w.write(reg);
+  if (w.endTransmission(false) != 0) return -1;
+  if (w.requestFrom(addr, (uint8_t)1) != 1) return -1;
+  return w.read();
+}
+
+/** Name zur Chip-ID der Bosch-Drucksensoren (Register 0xD0). */
+inline const char* boschChipName(int id) {
+  if (id == 0x60) return "BME280";
+  if (id >= 0x56 && id <= 0x58) return "BMP280";
+  if (id == 0x55) return "BMP180";
+  return nullptr;
+}
+
+/**
+ * Sensor antwortet an der Adresse, aber begin() der Bibliothek scheitert: Chip-ID lesen und einmal ins Log,
+ * wenn es ein anderer Chip ist als die Zeile erwartet (BMP280-Platine mit BME280 und umgekehrt).
+ * Nur Meldung – am Verhalten ändert sich nichts.
+ */
+inline void boschChipNote(TwoWire& w, uint8_t addr, uint8_t want, bool& said) {
+  if (said) return;
+  int id = i2cReadReg(w, addr, 0xD0);
+  if (id < 0 || id == want) return;
+  const char* is = boschChipName(id);
+  const char* exp = boschChipName(want);
+  if (is && is == exp) return;  // dieselbe Art (BMP280-Vorserien 0x56/0x57) – kein Hinweis
+  said = true;
+  char m[140];
+  if (is)
+    snprintf(m, sizeof(m), "I2C 0x%02X: the chip is a %s (ID 0x%02X), the pin table row expects a %s - change the type of the row", addr, is, id, exp);
+  else
+    snprintf(m, sizeof(m), "I2C 0x%02X: unknown chip (ID 0x%02X), the pin table row expects a %s (ID 0x%02X) - check the type of the row", addr, id, exp, want);
+  ioNoteSend(m);
 }
 
 }  // namespace sy

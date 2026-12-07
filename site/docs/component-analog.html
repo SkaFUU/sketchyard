@@ -36,7 +36,7 @@
 <h1>Analog <small>analog</small></h1>
 <p class="lead">Reading with scaling and filter</p>
 <h2 id="wiring">Wiring</h2>
-<p>At most 3.3 V on the pin. Raw values: ESP32 and Pico 0–4095, ESP8266 0–1023 (NodeMCU and D1 mini have a divider for 0–3.3 V on A0; the bare chip takes only 1 V). Sensors with 0–10 V need a voltage divider, 4–20 mA a shunt resistor (e.g. 150 Ω → 0.6–3 V). On the classic ESP32, use ADC1 pins – ADC2 does not work while WiFi is on.</p>
+<p>At most 3.3 V on the pin. Raw values: ESP32 and Pico 0–4095, ESP8266 0–1023 (NodeMCU and D1 mini have a divider on the board for 0–3.2 V on A0; the bare chip takes only 1 V). Sensors with 0–10 V need a voltage divider (the <em>Template</em> button calculates it), 4–20 mA a shunt resistor (e.g. 150 Ω → 0.6–3 V). On the classic ESP32, use ADC1 pins – ADC2 does not work while WiFi is on.</p>
 <h2 id="pin-table">In the pin table</h2>
 <p>Device panel → tab <strong>I/O</strong> → <strong>+ Row</strong>: name, pin, type and the <strong>HA</strong> checkbox. Everything else is under <strong>Options</strong>. The app only offers pins that can do this type and warns about boot pins and conflicts.</p>
 <h3 id="options">Options</h3>
@@ -51,6 +51,17 @@
 <tr><td>Icon (mdi:…)</td><td><code>icon</code></td><td>–</td><td><code>mdi:car-coolant-level</code></td></tr>
 </table></div>
 <div class="callout"><p>The example scales 0–4095 to 0–100 %; on an ESP8266 the raw range is 0–1023. <em>Filter</em> smooths the value (0 = off, 0.9 = strong).</p></div>
+<h3 id="templates">Templates: ACS712 and voltage divider</h3>
+<p>In the analog row, the button <em>Template …</em> fills in scaling, unit and class. <strong>Current sensor ACS712:</strong> OUT gives 2.5 V at 0 A (VCC 5 V) and changes by the sensitivity S per ampere: I = (U<sub>pin</sub> / k − 2.5 V) / S, with k = R2 / (R1 + R2) of the divider between OUT and the pin. OUT reaches up to 4.5 V – on a 3.3 V board always use a divider, e.g. 1 kΩ (OUT → pin) and 2 kΩ (pin → GND).</p>
+<p>Scaling with the 1 kΩ / 2 kΩ divider on an ESP32 reading in mV (raw 0–3300):</p>
+<div class="tablewrap"><table><tr><th>Type</th><th>S</th><th>Value at 0 mV</th><th>Value at 3300 mV</th></tr>
+<tr><td>ACS712 ±5 A</td><td>185 mV/A</td><td>−13.51 A</td><td>13.24 A</td></tr>
+<tr><td>ACS712 ±20 A</td><td>100 mV/A</td><td>−25.00 A</td><td>24.50 A</td></tr>
+<tr><td>ACS712 ±30 A</td><td>66 mV/A</td><td>−37.88 A</td><td>37.12 A</td></tr>
+</table></div>
+<p>The zero point drifts a little (supply, temperature): read the value at 0 A in Home Assistant and subtract it from <em>value from</em> and <em>value to</em>. The template sets <em>Filter</em> 0.8 against noise.</p>
+<p><strong>Voltage divider:</strong> the template picks R1 (input → pin) and R2 (pin → GND) from the E12 series so that the highest input voltage gives at most full scale at the pin, e.g. 0–10 V on an ESP32: 56 kΩ / 27 kΩ. On NodeMCU and D1 mini it counts in the divider on the board (220 kΩ + 100 kΩ parallel to R2). Own resistors can be checked as well.</p>
+<p><em>Read in mV</em> (ESP32, device library 0.17.0 or newer): the row reads factory-calibrated millivolts (0–3300) instead of the raw value – more exact. With an older library the template uses the raw value.</p>
 <h2 id="code">In your code</h2>
 <p>The row becomes an object <code>io.LEVEL</code> and a constant <code>LEVEL</code> (the GPIO number). The calls also appear in the editor palette (tab I/O next to the files).</p>
 <div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr>

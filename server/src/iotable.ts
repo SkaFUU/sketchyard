@@ -14,6 +14,8 @@ import type { Ctx } from './jobs.js';
 
 /** Ab dieser Version hat die Geräte-Bibliothek die Pin-Tabelle (SketchyardIO.h). */
 export const IO_MIN_LIB = '0.6.0';
+/** Ab dieser Version kann eine Analog-Zeile in mV lesen (SyAnalog::setMillivolts, ESP32). */
+export const ANALOG_MV_MIN_LIB = '0.17.0';
 const verLess = (a: string, b: string) => {
   const x = a.split('.').map(Number);
   const y = b.split('.').map(Number);
@@ -105,7 +107,14 @@ export async function ioIssues(def: DeviceDef, ctx?: Ctx): Promise<IoIssue[]> {
   const issues = checkIo(def.io ?? [], await ioContext(def, ctx));
   if ((def.io ?? []).length && blocksSupported(def.board.fqbn) && def.sketchyard && verLess(String(def.sketchyard.version ?? (await bundledVersion())), IO_MIN_LIB))
     issues.push({ row: -1, level: 'error', code: 'libversion', text: tr('The pin table needs the device library {v} or newer – update it in the tab Blocks', { v: IO_MIN_LIB }) });
+  if (def.sketchyard) issues.push(...mvLibIssues(def.io ?? [], String(def.sketchyard.version ?? (await bundledVersion()))));
   return issues;
+}
+
+/** Lesen in mV (ESP32): erst ab ANALOG_MV_MIN_LIB – eine ältere Bibliothek kennt setMillivolts() nicht. */
+export function mvLibIssues(items: IoItem[], libVersion: string): IoIssue[] {
+  if (!verLess(libVersion, ANALOG_MV_MIN_LIB)) return [];
+  return items.flatMap((it, row) => (it.type === 'analog' && it.mv ? [{ row, level: 'error' as const, code: 'mvlib', text: tr('Read in mV needs the device library {v} or newer – update it in the tab Blocks or switch mV off', { v: ANALOG_MV_MIN_LIB }) }] : []));
 }
 
 /**

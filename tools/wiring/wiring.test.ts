@@ -108,3 +108,17 @@ test('ADS1115 als 0x49 geplant, ADDR aber an GND → Fehler', () => {
   const res = run({ parts: [{ id: 'adc', type: 'ads1115', addr: '0x49' }], wires: ['adc.VDD-3V3', 'adc.GND-GND', ...i2c('adc'), 'adc.ADDR-GND'] });
   assert.ok(errors(res).some((t) => /0x48|0x49/.test(t)), JSON.stringify(res.issues));
 });
+
+test('NodeMCU-A0: ACS712 hinter dem Teiler gegen den Vollausschlag 3,2 V', () => {
+  const r = (r1: string, r2: string) =>
+    resolve({ id: 't', title: 't', board: 'esp8266', variant: 'nodemcuv2', parts: [{ id: 's', type: 'acs712', label: 'S' }, { id: 't1', type: 'divider', label: 'T', r1, r2 }], wires: ['s.VCC-VIN', 's.GND-GND', 's.OUT-t1.IN', 't1.OUT-A0', 't1.GND-GND'] } as Round, cat);
+  // 1k/2k: 4,5 V · 0,665 ≈ 2,99 V – passt
+  const ok = r('1k', '2k');
+  assert.equal(ok.a0Max, 3.2);
+  assert.ok(lv(ok, 'info', /höchstens 2,99 V an A0 \(Vollausschlag 3,20 V\)/), JSON.stringify(ok.issues));
+  assert.ok(!lv(ok, 'warn', /Vollausschlag/));
+  // 2,2k/5,6k: am Pin noch erlaubt (≤ 3,6 V), aber über 3,2 V → oberes Ende fehlt
+  const hi = r('2.2k', '5.6k');
+  assert.ok(lv(hi, 'warn', /über dem Vollausschlag \(3,20 V\)/), JSON.stringify(hi.issues));
+  assert.deepEqual(errors(hi), []);
+});

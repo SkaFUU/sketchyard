@@ -5614,7 +5614,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     6 error nopin: GPIO32 gibt es beim ESP8266 nicht
     7 error nopin: GPIO34 gibt es beim ESP8266 nicht
     8 error nopin: GPIO18 gibt es beim ESP8266 nicht
-    9 error noin: A0: kann kein Eingang sein (nur Analog (0–1 V am Chip; NodeMCU/D1 mini: Teiler für 0–3,3 V))
+    9 error noin: A0: kann kein Eingang sein (nur Analog (0–1 V am Chip; NodeMCU/D1 mini: Teiler auf dem Board für 0–3,2 V))
     10 error nopin: GPIO19 gibt es beim ESP8266 nicht
     11 error nopin: GPIO19 gibt es beim ESP8266 nicht
     12 error nopin: GPIO23 gibt es beim ESP8266 nicht
@@ -5652,7 +5652,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     7 error nopin: GPIO34 gibt es beim ESP8266 nicht
     8 error nopin: GPIO18 gibt es beim ESP8266 nicht
     9 error network: A0: vom Baustein Netzwerk belegt (Ethernet CS)
-    9 error noin: A0: kann kein Eingang sein (nur Analog (0–1 V am Chip; NodeMCU/D1 mini: Teiler für 0–3,3 V))
+    9 error noin: A0: kann kein Eingang sein (nur Analog (0–1 V am Chip; NodeMCU/D1 mini: Teiler auf dem Board für 0–3,2 V))
     10 error nopin: GPIO19 gibt es beim ESP8266 nicht
     10 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
     11 error nopin: GPIO19 gibt es beim ESP8266 nicht
@@ -5995,7 +5995,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     6 error nopin: GPIO32 does not exist on the ESP8266
     7 error nopin: GPIO34 does not exist on the ESP8266
     8 error nopin: GPIO18 does not exist on the ESP8266
-    9 error noin: A0: cannot be an input (nur Analog (0–1 V am Chip; NodeMCU/D1 mini: Teiler für 0–3,3 V))
+    9 error noin: A0: cannot be an input (nur Analog (0–1 V am Chip; NodeMCU/D1 mini: Teiler auf dem Board für 0–3,2 V))
     10 error nopin: GPIO19 does not exist on the ESP8266
     11 error nopin: GPIO19 does not exist on the ESP8266
     12 error nopin: GPIO23 does not exist on the ESP8266
@@ -6033,7 +6033,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     7 error nopin: GPIO34 does not exist on the ESP8266
     8 error nopin: GPIO18 does not exist on the ESP8266
     9 error network: A0: used by the network block (Ethernet CS)
-    9 error noin: A0: cannot be an input (nur Analog (0–1 V am Chip; NodeMCU/D1 mini: Teiler für 0–3,3 V))
+    9 error noin: A0: cannot be an input (nur Analog (0–1 V am Chip; NodeMCU/D1 mini: Teiler auf dem Board für 0–3,2 V))
     10 error nopin: GPIO19 does not exist on the ESP8266
     10 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
     11 error nopin: GPIO19 does not exist on the ESP8266

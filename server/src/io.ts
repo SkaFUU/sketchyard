@@ -120,6 +120,8 @@ export interface IoItem {
   freq?: number;
   /** Analog: [roh_min, roh_max, wert_min, wert_max] */
   scale?: [number, number, number, number];
+  /** Analog, nur ESP32: Pin in Millivolt lesen (werkskalibriert) – scale rechnet dann ab mV */
+  mv?: boolean;
   filter?: number;
   interval_ms?: number;
   /** Analog/Impuls */
@@ -234,6 +236,7 @@ export function validateIo(list: unknown, defines: string[] = []) {
     if (it.ha !== undefined && typeof it.ha !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'ha' })}`);
     if (it.override !== undefined && typeof it.override !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'override' })}`);
     if (it.invert !== undefined && typeof it.invert !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'invert' })}`);
+    if (it.mv !== undefined && typeof it.mv !== 'boolean') throw new UserError(`${where}: ${tr('“{key}” is true or false', { key: 'mv' })}`);
     num('settle_ms', 0, 10000);
     num('factor', 0.1, 100);
     num('baud', 1200, 921600);
@@ -343,7 +346,7 @@ interface FamilyJson {
   /** Besonderheiten je Board-ID. bus: andere Standard-Bus-Pins des Board-Kerns ("" = keiner); spi: andere SPI-Pins */
   variants?: Record<
     string,
-    { error?: Record<string, string>; warn?: Record<string, string>; onboard?: Record<string, string>; labels?: Record<string, string>; bus?: Record<string, string>; spi?: { miso: number; sck: number; mosi: number } }
+    { /** ESP8266: Spannung an A0 bei Vollausschlag (Teiler auf dem Board, NodeMCU/D1 mini 3,2 V) */ a0Max?: number; error?: Record<string, string>; warn?: Record<string, string>; onboard?: Record<string, string>; labels?: Record<string, string>; bus?: Record<string, string>; spi?: { miso: number; sck: number; mosi: number } }
   >;
   /** Board-Bilder: Stiftleisten von oben gesehen (Zahl = GPIO, Text = Versorgung/Steuerung, [GPIO, "Aufdruck"]) */
   boards?: Record<string, LayoutJson>;
@@ -433,6 +436,8 @@ export interface BoardPins {
   family: string;
   title: string;
   adcMax: number;
+  /** ESP8266: Spannung an A0 bei Vollausschlag, nur wenn das Board bekannt ist (NodeMCU/D1 mini 3,2 V); fehlt = fragen */
+  a0Max?: number;
   pins: BoardPin[];
   pdWarn?: string;
   adc2Warn?: string;
@@ -481,7 +486,7 @@ export function boardPins(chip: string, boardId: string, options: Record<string,
     .map(([id, l]) => boardLayout(f, id, l, boardId));
   const suggest = layouts.length || f.nopicture?.includes(boardId) ? [] : Object.values(f.boards ?? {}).flatMap((l) => Object.entries(l.for).map(([board, name]) => ({ board, name })));
   const uniq = suggest.filter((s, i) => suggest.findIndex((x) => x.board === s.board) === i);
-  return { family: f.family, title: f.title, adcMax: f.adcMax, pins, pdWarn: f.pdWarn && tr(f.pdWarn), adc2Warn: f.adc2Warn && tr(f.adc2Warn), source: f.source, spi: v?.spi ?? f.spi, layouts, suggest: uniq };
+  return { family: f.family, title: f.title, adcMax: f.adcMax, ...(v?.a0Max ? { a0Max: v.a0Max } : {}), pins, pdWarn: f.pdWarn && tr(f.pdWarn), adc2Warn: f.adc2Warn && tr(f.adc2Warn), source: f.source, spi: v?.spi ?? f.spi, layouts, suggest: uniq };
 }
 
 // ---------- Prüfung gegen das Board ----------
@@ -616,6 +621,7 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     } else if (m.check === 'sensor') checkSensorPins(i, it, m);
     else if (m.check === 'kind') checkKindPins(i, it, m);
     else if (!checkBasicPin(i, it, m)) return;
+    if (it.type === 'analog' && it.mv && !b.family.startsWith('esp32')) add(i, 'error', 'mv', tr('Read in mV works only on ESP32 boards – switch it off (the value is then 0–{max})', { max: b.adcMax }));
     if (it.ha && !ctx.ha && m.ha) add(i, 'warn', 'noha', tr('HA checkbox: switch on the block “ha” for it (otherwise no entity)'));
     if (m.pins[0]?.cap === 'pwm') pwmFreqs.add(it.freq ?? 1000);
   });
@@ -906,6 +912,7 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
       done.add(it.name).add(p.name);
     }
     if (isOut(it.type) && it.max_on_s) L.push(`    ${it.name}.setMaxOn(${Math.round(it.max_on_s * 1000)}UL);`);
+    if (it.type === 'analog' && it.mv) L.push(`    ${it.name}.setMillivolts();`);
     if (hasFeature(it.type, 'precision') && it.precision !== undefined) L.push(`    ${it.name}.setPrecision(${it.precision});`);
     if (hasFeature(it.type, 'offset') && it.offset) L.push(`    ${it.name}.setOffset(${num(it.offset)});`);
     if (hasFeature(it.type, 'keep') && it.keep !== false) L.push(`    ${it.name}.setKeep(${cStr(haKey(it.name))}, ${Math.round(it.save_min ?? 10)});`);

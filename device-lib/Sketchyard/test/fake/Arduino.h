@@ -21,6 +21,7 @@ struct FakePin {
   int in = HIGH;     // was von außen anliegt (Taster offen + Pull-up = HIGH)
   int pwm = -1;      // letzter analogWrite-Wert
   int adc = 0;
+  int mv = 0;        // analogReadMilliVolts (ESP32, werkskalibriert)
   int glitches = 0;  // wie oft der Pin als Ausgang einen anderen Pegel trieb als den zuletzt verlangten Ruhepegel
 };
 inline FakePin fakePins[40];
@@ -61,6 +62,7 @@ inline int digitalRead(uint8_t pin) {
 }
 inline void analogWrite(uint8_t pin, int v) { fakePins[pin].pwm = v; }
 inline int analogRead(uint8_t pin) { return fakePins[pin].adc; }
+inline uint32_t analogReadMilliVolts(uint8_t pin) { return (uint32_t)fakePins[pin].mv; }
 inline void noInterrupts() {}
 inline void interrupts() {}
 inline int digitalPinToInterrupt(uint8_t p) { return p; }

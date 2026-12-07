@@ -17,6 +17,8 @@ export interface CatPin {
   role: 'vcc' | 'gnd' | 'sda' | 'scl' | 'out' | 'in' | 'addr' | 'load' | 'nc';
   req?: boolean;
   level?: 'vcc';
+  /** Höchster Ausgang als Anteil der Versorgung (ACS712: 4,5 V bei 5 V = 0,9) – für die Bereichs-Prüfung am Analog-Pin */
+  span?: number;
   hint?: string;
 }
 export interface CatPart {
@@ -102,6 +104,8 @@ export interface Resolved {
   round: Round;
   family: string;
   logicV: number;
+  /** ESP8266-A0: Vollausschlag am Pin (NodeMCU/D1 mini 3,2 V, nacktes Modul 1,0 V); unbekannt = undefined */
+  a0Max?: number;
   layoutTitle: string;
   boardSvgFor: (marks: Record<number, PinMark>) => { svg: string; w: number; h: number };
   pos: BPos[];
@@ -257,7 +261,7 @@ export function resolve(round: Round, cat: Record<string, CatPart>): Resolved {
   const used = new Set<string>();
   for (const w of wires) for (const e of [w.a, w.b]) if (e.kind === 'part') used.add(`${e.part.id}.${e.pin.n}`);
   const pinName = (p: BPos) => (p.kind === 'gpio' && p.gpio !== undefined ? (facts.get(p.gpio)?.label ?? `GPIO${p.gpio}`) : p.silk);
-  const res: Resolved = { round, family, logicV, layoutTitle: layout.title, boardSvgFor: (m) => draw(m, false), pos, facts, wires, sides, cat, issues, used, pinName };
+  const res: Resolved = { round, family, logicV, a0Max: bp.a0Max, layoutTitle: layout.title, boardSvgFor: (m) => draw(m, false), pos, facts, wires, sides, cat, issues, used, pinName };
   check(res, parts, label);
   return res;
 }
@@ -382,6 +386,15 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
         if (!og) continue;
         if (vo > logicV + 0.3) issues.push({ level: 'warn', text: `${label(d.part)}: ${fmtV(v)} → ${fmtV(vo)} an ${pinName(og)} – noch zu hoch, R2 kleiner wählen`, wires: on!.wires, gpio: og.gpio });
         else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} ${fmtV(v)} → ${fmtV(vo)} an ${pinName(og)}`, wires: on!.wires });
+        // Bereich am ESP8266-A0: höchster Ausgang des Bauteils hinter dem Teiler (Board-Teiler 220k + 100k parallel zu R2) gegen den Vollausschlag
+        const a0 = r.family === 'esp8266' && og.gpio === 17 ? r.a0Max : undefined;
+        if (a0 !== undefined && vo <= logicV + 0.3) {
+          const r2e = a0 >= 3 ? (r2 * 320e3) / (r2 + 320e3) : r2;
+          const vm = (v * (pin.span ?? 1) * r2e) / (r1 + r2e);
+          if (a0 < 3 && vm > a0 + 0.005) issues.push({ level: 'error', text: `${label(d.part)}: bis ${fmtV(vm)} an A0 – dieses Board hat keinen Teiler, A0 verträgt nur ${fmtV(a0)}`, wires: on!.wires, gpio: og.gpio });
+          else if (vm > a0 + 0.005) issues.push({ level: 'warn', text: `${label(d.part)}: bis ${fmtV(vm)} an A0 – über dem Vollausschlag (${fmtV(a0)}): das obere Ende des Messbereichs fehlt, R2 kleiner wählen`, wires: on!.wires, gpio: og.gpio });
+          else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} höchstens ${fmtV(vm)} an A0 (Vollausschlag ${fmtV(a0)})`, wires: on!.wires });
+        }
       }
     }
     if (!c.i2c) continue;

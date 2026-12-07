@@ -118,9 +118,9 @@ export const ioText = {
   get sensorGroup() { return t('Sensors'); },
   sensorWiring: {
     get ds18b20() { return t('DS18B20: data with 4.7 kΩ to 3.3 V. Several sensors on one pin: one row per sensor with its own number (0, 1, …) or fixed ROM address.'); },
-    get dht22() { return t('DHT22/AM2302: data with 10 kΩ to 3.3 V (modules usually have it). At most every 2 s.'); },
-    get bme280() { return t('BME280 (temperature, humidity, pressure) on the I2C bus. Address 0x76 (SDO to GND) or 0x77.'); },
-    get bmp280() { return t('BMP280 (temperature, pressure) on the I2C bus. Board with humidity? Then it is a BME280.'); },
+    get dht22() { return t('DHT22/AM2302: supply 3.3 V (5 V only on 5 V boards like Uno or Mega – on ESP and Pico the pull-up would put 5 V on the pin). Modules have the 10 kΩ pull-up on board; a bare sensor needs 10 kΩ from data to VCC. The pin order differs by seller – plug by the print (+, out, −). At most every 2 s.'); },
+    get bme280() { return t('BME280 (temperature, humidity, pressure) on the I2C bus, supply 3.3 V (5 V only for boards with a regulator). CSB to 3.3 V; address 0x76 (SDO to GND) or 0x77 (SDO to 3.3 V). Value stays unavailable? Try the type BMP280 – many “BME280” boards carry a BMP280 and vice versa (the log names the chip).'); },
+    get bmp280() { return t('BMP280 (temperature, pressure) on the I2C bus, supply 3.3 V (5 V only for boards with a regulator). CSB to 3.3 V; address 0x76 (SDO to GND) or 0x77 (SDO to 3.3 V). Value stays unavailable? Try the type BME280 – many “BMP280” boards carry a BME280 and vice versa (the log names the chip).'); },
     get sht3x() { return t('SHT30/31/35 (temperature, humidity) on the I2C bus. Address 0x44 or 0x45 (ADDR to 3.3 V).'); },
   } as Record<string, string>,
   get colName() { return t('Name'); },

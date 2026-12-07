@@ -36,7 +36,7 @@
 <h1>DHT22</h1>
 <p class="lead">Temperatur und Luftfeuchte, ein Daten-Pin</p>
 <h2 id="wiring">Anschluss</h2>
-<p>DHT22/AM2302: Daten mit 10 kΩ auf 3,3 V (Module haben ihn meist). Höchstens alle 2 s.</p>
+<p>DHT22/AM2302: Versorgung 3,3 V (5 V nur an 5-V-Boards wie Uno oder Mega – an ESP und Pico legt der Pull-up sonst 5 V an den Pin). Module haben den 10-kΩ-Pull-up auf der Platine; ein nackter Sensor braucht 10 kΩ von Daten nach VCC. Die Reihenfolge der Anschlüsse ist je Verkäufer verschieden – nach dem Aufdruck stecken (+, out, −). Höchstens alle 2 s.</p>
 <h2 id="pin-table">In der Pin-Tabelle</h2>
 <p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
 <h3 id="options">Optionen</h3>

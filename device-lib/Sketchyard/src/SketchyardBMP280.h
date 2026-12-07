@@ -15,7 +15,12 @@ public:
 
 protected:
   Adafruit_BMP280 dev_;
-  bool start() override { return dev_.begin(addr_); }
+  bool idSaid_ = false;
+  bool start() override {
+    bool ok = dev_.begin(addr_);
+    if (!ok) sy::boschChipNote(w_, addr_, 0x58, idSaid_);  // BME280 statt BMP280? → Hinweis im Log
+    return ok;
+  }
   int8_t read() override {
     float t = dev_.readTemperature();
     float p = dev_.readPressure() / 100.0f;

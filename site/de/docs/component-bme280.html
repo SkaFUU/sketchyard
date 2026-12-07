@@ -36,7 +36,7 @@
 <h1>BME280</h1>
 <p class="lead">Temperatur, Luftfeuchte und Luftdruck am I2C-Bus</p>
 <h2 id="wiring">Anschluss</h2>
-<p>BME280 (Temperatur, Feuchte, Druck) am I2C-Bus. Adresse 0x76 (SDO an GND) oder 0x77.</p>
+<p>BME280 (Temperatur, Feuchte, Druck) am I2C-Bus, Versorgung 3,3 V (5 V nur bei Platinen mit Spannungsregler). CSB an 3,3 V; Adresse 0x76 (SDO an GND) oder 0x77 (SDO an 3,3 V). Wert bleibt „nicht verfügbar“? Die Art BMP280 versuchen – viele „BME280“-Platinen tragen einen BMP280 und umgekehrt (das Log nennt den Chip).</p>
 <h2 id="pin-table">In der Pin-Tabelle</h2>
 <p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
 <h3 id="options">Optionen</h3>

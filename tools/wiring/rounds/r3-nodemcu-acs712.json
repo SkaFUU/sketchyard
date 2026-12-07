@@ -20,7 +20,7 @@
   ],
   "notes": [
     "VIN führt mit USB-Versorgung etwa 5 V – ACS712 und HC-SR04 brauchen sie.",
-    "A0 der NodeMCU hat schon einen Teiler auf der Platine (Pin verträgt bis 3,3 V). Der ACS712-Ausgang geht bis 4,5 V, deshalb 1 kΩ/2 kΩ davor: höchstens ≈ 3 V.",
+    "A0 der NodeMCU hat schon einen Teiler auf der Platine (Vollausschlag 3,2 V). Der ACS712-Ausgang geht bis 4,5 V, deshalb 1 kΩ/2 kΩ davor: höchstens ≈ 3 V.",
     "ACS712 5 A / 20 A / 30 A: 185 / 100 / 66 mV pro A, 0 A = halbe Versorgung. Last nur über die Klemme IP+/IP−, nie über das Steckbrett.",
     "GPIO16 (D0) kann keinen Interrupt – genau das prüft die Zeile NEG in der Pin-Tabelle."
   ]

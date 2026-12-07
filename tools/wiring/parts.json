@@ -119,7 +119,7 @@
     "vcc": { "min": 4.5, "max": 5.5 },
     "pins": [
       { "n": "VCC", "role": "vcc", "req": true },
-      { "n": "OUT", "role": "out", "req": true, "level": "vcc" },
+      { "n": "OUT", "role": "out", "req": true, "level": "vcc", "span": 0.9 },
       { "n": "GND", "role": "gnd", "req": true },
       { "n": "IP+", "role": "load", "hint": "Lastkreis (Klemme) – nie mit dem Board verbinden" },
       { "n": "IP-", "role": "load", "hint": "Lastkreis (Klemme) – nie mit dem Board verbinden" }

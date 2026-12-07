@@ -320,6 +320,33 @@ test('sketchyard_io.h: Sensoren', () => {
   assert.match(h, /AUSSEN\s+=\s+2;\s+\/\/ SHT3x SDA \(SCL 3\)/);
 });
 
+test('Analog in mV (ESP32): Code, Board-Familie, Bibliotheks-Version', async () => {
+  const { mvLibIssues, ANALOG_MV_MIN_LIB } = await import('../src/iotable.js');
+  const row = (mv?: boolean): IoItem => ({ name: 'STROM', pin: 3, type: 'analog', scale: [0, 3300, -13.5135, 13.2432], ...(mv === undefined ? {} : { mv }) });
+  const esp = { ...def, board: { core: 'esp32:esp32@3.0.0', fqbn: 'esp32:esp32:esp32c3' } } as DeviceDef;
+  const hdr = (it: IoItem) => ioHeader(esp, [it], { withLib: true, ha: false, family: 'esp32c3' });
+  // ohne mv / mv false: Code genau wie vorher
+  assert.equal(hdr(row(false)), hdr(row()));
+  assert.doesNotMatch(hdr(row()), /setMillivolts/);
+  assert.match(hdr(row(true)), /STROM\.setMillivolts\(\);/);
+  assert.throws(() => validateIo([{ ...row(), mv: 'ja' }]), /mv/);
+  // nur ESP32-Familien
+  const c3 = boardPins('esp32c3', 'esp32c3')!;
+  assert.deepEqual(codes([row(true)], { board: c3 }), []);
+  assert.deepEqual(codes([{ ...row(true), pin: 17 }], { board: boardPins('esp8266', 'nodemcuv2') }), ['0:error:mv']);
+  assert.deepEqual(codes([{ ...row(true), pin: 26 }], { board: boardPins('rp2040', 'rpipico') }), ['0:error:mv']);
+  // Bibliothek: erst ab ANALOG_MV_MIN_LIB
+  assert.equal(ANALOG_MV_MIN_LIB, '0.17.0');
+  assert.deepEqual(mvLibIssues([row(true)], '0.16.9').map((i) => `${i.row}:${i.code}`), ['0:mvlib']);
+  assert.deepEqual(mvLibIssues([row(true)], '0.17.0'), []);
+  assert.deepEqual(mvLibIssues([row(), row(false)], '0.13.0'), [], 'ohne mv kein Hinweis');
+  // A0 der ESP8266: Vollausschlag nur bei bekanntem Board
+  assert.equal(boardPins('esp8266', 'nodemcuv2')!.a0Max, 3.2);
+  assert.equal(boardPins('esp8266', 'd1_mini')!.a0Max, 3.2);
+  assert.equal(boardPins('esp8266', 'generic')!.a0Max, undefined);
+  assert.equal(c3.a0Max, undefined);
+});
+
 test('Pin-Dateien: jeder Hinweistext hat eine deutsche Übersetzung', async () => {
   const { readdir, readFile } = await import('node:fs/promises');
   const { default: de } = await import('../src/i18n/de.js');

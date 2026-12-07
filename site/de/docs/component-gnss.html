@@ -36,7 +36,7 @@
 <h1>GPS <small>gnss</small></h1>
 <p class="lead">GPS/GNSS-Empfänger am UART (NMEA) – in HA Ort, Höhe, Satelliten</p>
 <h2 id="wiring">Anschluss</h2>
-<p>GPS-Modul (NMEA über Seriell, z. B. u-blox, ATGM336H, UC6580): TX des Moduls an den <em>RX</em>-Pin, RX des Moduls an <em>TX</em>, GND, Versorgung 3,3 V. <em>Baudrate</em> wie das Modul sendet (meist 9600; Heltec Tracker: 115200). Das Modul braucht freie Sicht zum Himmel – der erste Fix kann ein paar Minuten dauern. Nur ESP32-Boards (nutzt Serial1).</p>
+<p>GPS-Modul (NMEA über Seriell, z. B. u-blox NEO-6M, ATGM336H, UC6580): TX des Moduls an den <em>RX</em>-Pin, RX des Moduls an <em>TX</em>, GND, Versorgung 3,3 V (die NEO-6M-Platine GY-NEO6MV2 hat einen Spannungsregler: 3,3–5 V). <em>Baudrate</em> wie das Modul sendet (meist 9600; Heltec Tracker: 115200). Das Modul braucht freie Sicht zum Himmel – der erste Fix kann ein paar Minuten dauern. Nur ESP32-Boards (nutzt Serial1).</p>
 <h2 id="pin-table">In der Pin-Tabelle</h2>
 <p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
 <h3 id="options">Optionen</h3>

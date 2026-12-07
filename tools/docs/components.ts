@@ -33,6 +33,8 @@ export interface DocComponent {
   wiring?: L;
   /** Zusätzlicher Hinweis unter den Optionen */
   note?: L;
+  /** Eigener Abschnitt nach den Optionen (z. B. Vorlagen der Analog-Zeile) */
+  extra?: { id: string; title: L; paras: L[]; table?: { head: L[]; rows: (string | L)[][] }; after?: L[] };
   options: DocOption[];
   /** Vollständiger Sketch (Code immer Englisch, wie die Beispiele der Bibliothek) */
   sketch: string;
@@ -173,12 +175,53 @@ export const COMPONENTS: DocComponent[] = [
     type: 'analog',
     row: { name: 'LEVEL', type: 'analog', pin: { esp32: 32, esp32c3: 1, esp8266: 17, rp2040: 26 }, scale: [0, 4095, 0, 100], filter: 0.8, interval_ms: 500, unit: '%', precision: 0, label: 'Tank level', icon: 'mdi:car-coolant-level', ha: true },
     wiring: {
-      en: 'At most 3.3 V on the pin. Raw values: ESP32 and Pico 0–4095, ESP8266 0–1023 (NodeMCU and D1 mini have a divider for 0–3.3 V on A0; the bare chip takes only 1 V). Sensors with 0–10 V need a voltage divider, 4–20 mA a shunt resistor (e.g. 150 Ω → 0.6–3 V). On the classic ESP32, use ADC1 pins – ADC2 does not work while WiFi is on.',
-      de: 'Höchstens 3,3 V am Pin. Rohwerte: ESP32 und Pico 0–4095, ESP8266 0–1023 (NodeMCU und D1 mini haben an A0 einen Teiler für 0–3,3 V; der nackte Chip verträgt nur 1 V). Sensoren mit 0–10 V brauchen einen Spannungsteiler, 4–20 mA einen Messwiderstand (z. B. 150 Ω → 0,6–3 V). Am klassischen ESP32 ADC1-Pins nehmen – ADC2 geht nicht, solange WLAN an ist.',
+      en: 'At most 3.3 V on the pin. Raw values: ESP32 and Pico 0–4095, ESP8266 0–1023 (NodeMCU and D1 mini have a divider on the board for 0–3.2 V on A0; the bare chip takes only 1 V). Sensors with 0–10 V need a voltage divider (the *Template* button calculates it), 4–20 mA a shunt resistor (e.g. 150 Ω → 0.6–3 V). On the classic ESP32, use ADC1 pins – ADC2 does not work while WiFi is on.',
+      de: 'Höchstens 3,3 V am Pin. Rohwerte: ESP32 und Pico 0–4095, ESP8266 0–1023 (NodeMCU und D1 mini haben an A0 einen Teiler auf dem Board für 0–3,2 V; der nackte Chip verträgt nur 1 V). Sensoren mit 0–10 V brauchen einen Spannungsteiler (der Knopf *Vorlage* rechnet ihn aus), 4–20 mA einen Messwiderstand (z. B. 150 Ω → 0,6–3 V). Am klassischen ESP32 ADC1-Pins nehmen – ADC2 geht nicht, solange WLAN an ist.',
     },
     note: {
       en: 'The example scales 0–4095 to 0–100 %; on an ESP8266 the raw range is 0–1023. *Filter* smooths the value (0 = off, 0.9 = strong).',
       de: 'Das Beispiel rechnet 0–4095 in 0–100 % um; am ESP8266 ist der Rohbereich 0–1023. *Filter* glättet den Wert (0 = aus, 0,9 = stark).',
+    },
+    extra: {
+      id: 'templates',
+      title: { en: 'Templates: ACS712 and voltage divider', de: 'Vorlagen: ACS712 und Spannungsteiler' },
+      paras: [
+        {
+          en: 'In the analog row, the button *Template …* fills in scaling, unit and class. **Current sensor ACS712:** OUT gives 2.5 V at 0 A (VCC 5 V) and changes by the sensitivity S per ampere: I = (U<sub>pin</sub> / k − 2.5 V) / S, with k = R2 / (R1 + R2) of the divider between OUT and the pin. OUT reaches up to 4.5 V – on a 3.3 V board always use a divider, e.g. 1 kΩ (OUT → pin) and 2 kΩ (pin → GND).',
+          de: 'In der Analog-Zeile füllt der Knopf *Vorlage …* Skalierung, Einheit und Klasse aus. **Stromsensor ACS712:** OUT gibt bei 0 A 2,5 V aus (VCC 5 V) und ändert sich je Ampere um die Empfindlichkeit S: I = (U<sub>Pin</sub> / k − 2,5 V) / S, mit k = R2 / (R1 + R2) des Teilers zwischen OUT und Pin. OUT geht bis 4,5 V – an einem 3,3-V-Board immer einen Teiler nehmen, z. B. 1 kΩ (OUT → Pin) und 2 kΩ (Pin → GND).',
+        },
+        {
+          en: 'Scaling with the 1 kΩ / 2 kΩ divider on an ESP32 reading in mV (raw 0–3300):',
+          de: 'Skalierung mit dem Teiler 1 kΩ / 2 kΩ an einem ESP32, der in mV liest (Rohwert 0–3300):',
+        },
+      ],
+      table: {
+        head: [
+          { en: 'Type', de: 'Typ' },
+          { en: 'S', de: 'S' },
+          { en: 'Value at 0 mV', de: 'Wert bei 0 mV' },
+          { en: 'Value at 3300 mV', de: 'Wert bei 3300 mV' },
+        ],
+        rows: [
+          ['ACS712 ±5 A', '185 mV/A', { en: '−13.51 A', de: '−13,51 A' }, { en: '13.24 A', de: '13,24 A' }],
+          ['ACS712 ±20 A', '100 mV/A', { en: '−25.00 A', de: '−25,00 A' }, { en: '24.50 A', de: '24,50 A' }],
+          ['ACS712 ±30 A', '66 mV/A', { en: '−37.88 A', de: '−37,88 A' }, { en: '37.12 A', de: '37,12 A' }],
+        ],
+      },
+      after: [
+        {
+          en: 'The zero point drifts a little (supply, temperature): read the value at 0 A in Home Assistant and subtract it from *value from* and *value to*. The template sets *Filter* 0.8 against noise.',
+          de: 'Der Nullpunkt wandert etwas (Versorgung, Temperatur): Wert bei 0 A in Home Assistant ablesen und als Korrektur von *Wert von* und *Wert bis* abziehen. Die Vorlage setzt *Filter* 0,8 gegen Rauschen.',
+        },
+        {
+          en: '**Voltage divider:** the template picks R1 (input → pin) and R2 (pin → GND) from the E12 series so that the highest input voltage gives at most full scale at the pin, e.g. 0–10 V on an ESP32: 56 kΩ / 27 kΩ. On NodeMCU and D1 mini it counts in the divider on the board (220 kΩ + 100 kΩ parallel to R2). Own resistors can be checked as well.',
+          de: '**Spannungsteiler:** die Vorlage wählt R1 (Eingang → Pin) und R2 (Pin → GND) aus der Reihe E12 so, dass die höchste Eingangsspannung am Pin höchstens Vollausschlag ergibt, z. B. 0–10 V am ESP32: 56 kΩ / 27 kΩ. Bei NodeMCU und D1 mini rechnet sie den Teiler auf dem Board mit (220 kΩ + 100 kΩ parallel zu R2). Eigene Widerstände lassen sich ebenso nachrechnen.',
+        },
+        {
+          en: '*Read in mV* (ESP32, device library {v} or newer): the row reads factory-calibrated millivolts (0–3300) instead of the raw value – more exact. With an older library the template uses the raw value.',
+          de: '*In mV lesen* (ESP32, Geräte-Bibliothek ab {v}): die Zeile liest werkskalibrierte Millivolt (0–3300) statt des Rohwerts – genauer. Mit einer älteren Bibliothek nimmt die Vorlage den Rohwert.',
+        },
+      ],
     },
     options: [
       { key: 'scale', label: 'scale', def: 'raw = value' },
@@ -361,8 +404,8 @@ export const COMPONENTS: DocComponent[] = [
     esp32Only: true,
     row: { name: 'GPS', type: 'gnss', pin: { esp32: 16, esp32c3: 20, esp8266: 0, rp2040: 0 }, pin2: { esp32: 17, esp32c3: 21, esp8266: 0, rp2040: 0 }, label: 'Position', ha: true },
     wiring: {
-      en: 'GPS module (NMEA over serial, e.g. u-blox, ATGM336H, UC6580): module TX to the *RX* pin, module RX to *TX*, GND, supply 3.3 V. *Baud rate* as the module sends (most: 9600; Heltec Tracker: 115200). The module needs a view of the sky – the first fix can take a few minutes. Only ESP32 boards (uses Serial1).',
-      de: 'GPS-Modul (NMEA über Seriell, z. B. u-blox, ATGM336H, UC6580): TX des Moduls an den *RX*-Pin, RX des Moduls an *TX*, GND, Versorgung 3,3 V. *Baudrate* wie das Modul sendet (meist 9600; Heltec Tracker: 115200). Das Modul braucht freie Sicht zum Himmel – der erste Fix kann ein paar Minuten dauern. Nur ESP32-Boards (nutzt Serial1).',
+      en: 'GPS module (NMEA over serial, e.g. u-blox NEO-6M, ATGM336H, UC6580): module TX to the *RX* pin, module RX to *TX*, GND, supply 3.3 V (the NEO-6M board GY-NEO6MV2 has a regulator: 3.3–5 V). *Baud rate* as the module sends (most: 9600; Heltec Tracker: 115200). The module needs a view of the sky – the first fix can take a few minutes. Only ESP32 boards (uses Serial1).',
+      de: 'GPS-Modul (NMEA über Seriell, z. B. u-blox NEO-6M, ATGM336H, UC6580): TX des Moduls an den *RX*-Pin, RX des Moduls an *TX*, GND, Versorgung 3,3 V (die NEO-6M-Platine GY-NEO6MV2 hat einen Spannungsregler: 3,3–5 V). *Baudrate* wie das Modul sendet (meist 9600; Heltec Tracker: 115200). Das Modul braucht freie Sicht zum Himmel – der erste Fix kann ein paar Minuten dauern. Nur ESP32-Boards (nutzt Serial1).',
     },
     note: {
       en: 'Sketchyard reads the NMEA sentences RMC, GGA and GSA itself (own parser, no extra library). In Home Assistant the position is a **device tracker** (shown on the map), altitude and satellites are sensors; the position is sent every *Report every* while there is a fix. With a *Supply* row the module is switched on only when needed.',

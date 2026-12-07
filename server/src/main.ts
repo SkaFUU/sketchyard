@@ -783,7 +783,9 @@ app.put<{ Params: { name: string }; Body: { defines: { key: string; value?: stri
 app.get<{ Params: { name: string } }>('/api/devices/:name/io', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const { chip, board } = await devicePins(def);
-  return { items: def.io ?? [], chip, board, issues: await ioIssues(def), ha: !!def.sketchyard?.ha, withLib: blocksSupported(def.board.fqbn), blocks: hasBlocks(def) };
+  // libVersion: Geräte-Bibliothek dieses Geräts (Analog in mV erst ab ANALOG_MV_MIN_LIB)
+  const libVersion = def.sketchyard ? String(def.sketchyard.version ?? (await bundledVersion())) : null;
+  return { items: def.io ?? [], chip, board, issues: await ioIssues(def), ha: !!def.sketchyard?.ha, withLib: blocksSupported(def.board.fqbn), blocks: hasBlocks(def), libVersion };
 });
 
 app.put<{ Params: { name: string }; Body: { io: IoItem[] } }>('/api/devices/:name/io', async (req) => {

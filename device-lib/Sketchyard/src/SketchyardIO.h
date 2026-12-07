@@ -37,6 +37,15 @@
 #include "sy/persist.h"  // SyPersist<T>: dauerhafte Variablen (laden/sichern mit den IO-Zyklen)
 #include "sy/pulse.h"
 
+// analogReadMilliVolts() (werkskalibriert) gibt es nur im ESP32-Core
+#ifndef SY_ADC_MV
+#if defined(ESP32)
+#define SY_ADC_MV 1
+#else
+#define SY_ADC_MV 0
+#endif
+#endif
+
 #if defined(ESP8266) || defined(ESP32)
 #define SY_IO_ISR IRAM_ATTR
 #else
@@ -77,6 +86,16 @@ protected:
 private:
   IoItem* next_;
 };
+
+/** Meldungen der Pin-Tabelle ins Log (Sketchyard.h hängt node.log an; ohne Sketchyard.h: keine Ausgabe). */
+using IoNoteFn = void (*)(const char*);
+inline IoNoteFn& ioNote() {
+  static IoNoteFn f = nullptr;
+  return f;
+}
+inline void ioNoteSend(const char* m) {
+  if (ioNote()) ioNote()(m);
+}
 
 inline bool& ioStarted() {
   static bool s = false;
@@ -544,8 +563,13 @@ public:
   /** Skalierter, gefilterter Messwert. */
   float value() const { return val_; }
   operator float() const { return val_; }
-  /** Letzter Rohwert (0 … RAW_MAX). */
+  /** Letzter Rohwert (0 … RAW_MAX; mit setMillivolts() die Pin-Spannung in mV). */
   int raw() const { return raw_; }
+  /**
+   * ESP32: Pin-Spannung in Millivolt lesen (werkskalibriert, linear) statt des Rohwerts – die Skalierung
+   * rechnet dann ab mV. Vor begin() aufrufen. Auf anderen Boards ohne Wirkung.
+   */
+  void setMillivolts(bool on = true) { mv_ = on; }
   /** Nachkommastellen für die Meldung an HA (Änderungen darunter werden nicht gesendet). */
   void setPrecision(int8_t p) { prec_ = p; }
   /** Höchstens alle s Sekunden an HA melden (Standard 10). */
@@ -598,10 +622,17 @@ protected:
   float val_ = 0, lastRep_ = 0;
   uint32_t last_ = 0, reportAt_ = 0;
   bool reported_ = false;
+  bool mv_ = false;
 #if SY_HA
   HaSensor* sens_ = nullptr;
 #endif
-  void sample() { raw_ = analogRead(pin_); }
+  void sample() {
+#if SY_ADC_MV
+    raw_ = mv_ ? (int)analogReadMilliVolts(pin_) : analogRead(pin_);
+#else
+    raw_ = analogRead(pin_);
+#endif
+  }
   float scaled(int r) const { return inMax_ == inMin_ ? outMin_ : outMin_ + (r - inMin_) * (outMax_ - outMin_) / (inMax_ - inMin_); }
   float rounded(float v) const {
     float f = 1;

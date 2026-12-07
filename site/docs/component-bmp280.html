@@ -36,7 +36,7 @@
 <h1>BMP280</h1>
 <p class="lead">Temperature and air pressure on the I2C bus</p>
 <h2 id="wiring">Wiring</h2>
-<p>BMP280 (temperature, pressure) on the I2C bus. Board with humidity? Then it is a BME280.</p>
+<p>BMP280 (temperature, pressure) on the I2C bus, supply 3.3 V (5 V only for boards with a regulator). CSB to 3.3 V; address 0x76 (SDO to GND) or 0x77 (SDO to 3.3 V). Value stays unavailable? Try the type BME280 – many “BMP280” boards carry a BME280 and vice versa (the log names the chip).</p>
 <h2 id="pin-table">In the pin table</h2>
 <p>Device panel → tab <strong>I/O</strong> → <strong>+ Row</strong>: name, pin, type and the <strong>HA</strong> checkbox. Everything else is under <strong>Options</strong>. The app only offers pins that can do this type and warns about boot pins and conflicts.</p>
 <h3 id="options">Options</h3>

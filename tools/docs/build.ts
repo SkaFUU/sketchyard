@@ -22,6 +22,7 @@ import { setBackgroundLang } from '../../server/src/i18n.js';
 import type { DeviceDef } from '../../server/src/store.js';
 import { setLangSource } from '../../web/src/lib/i18n.js';
 import { ioActions, ioCalls, ioText, paletteText } from '../../web/src/lib/texts.js';
+import { ANALOG_MV_MIN_LIB } from '../../web/src/lib/analogcalc.js';
 
 export type Lang = 'en' | 'de';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -214,6 +215,13 @@ function componentPage(c: DocComponent, l: Lang, sketches: DocSketch[]): { title
     '</table></div>',
   );
   if (c.note) P.push(`<div class="callout"><p>${inline(c.note[l])}</p></div>`);
+  if (c.extra) {
+    const x = c.extra;
+    const t = (s: string | L) => inline((typeof s === 'string' ? s : s[l]).replace(/\{v\}/g, ANALOG_MV_MIN_LIB));
+    P.push(`<h3 id="${x.id}">${esc(x.title[l])}</h3>`, ...x.paras.map((p) => `<p>${t(p)}</p>`));
+    if (x.table) P.push(`<div class="tablewrap"><table><tr>${x.table.head.map((h) => `<th>${t(h)}</th>`).join('')}</tr>`, ...x.table.rows.map((r) => `<tr>${r.map((c2) => `<td>${t(c2)}</td>`).join('')}</tr>`), '</table></div>');
+    P.push(...(x.after ?? []).map((p) => `<p>${t(p)}</p>`));
+  }
 
   P.push(`<h2 id="code">${u('code', l)}</h2>`, `<p>${inline(u('codeIntro', l).replace(/\{name\}/g, it.name))}</p>`);
   const calls = ioCalls[c.type] ?? [];
