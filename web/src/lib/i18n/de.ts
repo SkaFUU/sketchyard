@@ -1319,6 +1319,8 @@ const de: Record<string, string> = {
   "New module (assistant)": "Neues Modul (Assistent)",
   "New module …": "Neues Modul …",
   "Creates the frame of an I2C sensor module; you fill in the reading part.": "Legt das Gerüst eines I2C-Sensormoduls an; den Leseteil füllst du aus.",
+  "Local module: copy its folder into the Samba share “addon_configs”, folder “…_sketchyard/modules” (or open it in Studio Code Server), then “Read again”.": "Lokales Modul: seinen Ordner in die Samba-Freigabe „addon_configs“, Ordner „…_sketchyard/modules“ kopieren (oder in Studio Code Server öffnen), dann „Neu einlesen“.",
+  "Created in the Samba share “addon_configs”, folder “…_sketchyard/modules/{id}”. Fill in readValues() there (see README.md) and “Read again” – or use the ZIP.": "Angelegt in der Samba-Freigabe „addon_configs“, Ordner „…_sketchyard/modules/{id}“. Dort readValues() ausfüllen (siehe README.md) und „Neu einlesen“ – oder den Weg über ZIP nehmen.",
   "Created in {dir}. Download it as ZIP, fill in readValues() (see README.md) and upload it again – or edit it directly in the data folder and “Read again”.": "Angelegt in {dir}. Lade es als ZIP herunter, fülle readValues() aus (siehe README.md) und lade es wieder hoch – oder bearbeite es direkt im Datenordner und dann „Neu einlesen“.",
   "id (a–z, 0–9, _)": "id (a–z, 0–9, _)",
   "Title (English)": "Titel (Englisch)",

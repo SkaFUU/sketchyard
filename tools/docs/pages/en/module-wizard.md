@@ -57,8 +57,10 @@ the device. The module's `README.md` has a checklist for before you pass it on.
 - **Local (Windows, Linux):** in the Sketchyard data folder – on Windows `%LOCALAPPDATA%\Sketchyard\modules`,
   on Linux `~/.local/share/sketchyard/modules`. If `SKETCHYARD_DATA` is set, there. Edit the files directly and
   click *Read again*.
-- **Home Assistant app:** in the app's data folder `/data/modules`. This folder is private to the app – it is
-  not on the Samba share and not visible in the File editor. Use the ZIP route (below).
+- **Home Assistant app:** in the app's config folder. With the app *Samba share* that is the share
+  `addon_configs`, folder `…_sketchyard/modules` (an id of the app repository comes first). In *Studio Code
+  Server* it is `/addon_configs/…_sketchyard/modules`. Whether the *File editor* shows it depends on its
+  settings. The folder is part of the app's backup. Edit there, then *Read again* – or use the ZIP route.
 - **Docker:** in the volume of the data folder. With the example from [Docker](docker.html) (`./data:/data`) it is
   on the host at `./data/modules`. Edit there, then *Read again* – or use the ZIP route.
 

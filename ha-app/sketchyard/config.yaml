@@ -19,6 +19,12 @@ panel_icon: mdi:chip
 panel_title: Sketchyard
 # AI interface (MCP): own port so AI clients in the home network can reach /mcp (ingress is
 # only for the browser). Empty = not reachable from the network. Home network or VPN only.
+# Own modules (A23) in the app's config folder: /config here, for the user the Samba share
+# "addon_configs" (folder …_sketchyard/modules) or Studio Code Server. Part of the app backup.
+map:
+  - addon_config:rw
+environment:
+  SKETCHYARD_MODULES_DIR: /config/modules
 options: {}
 schema:
   mcp_port: "port?"

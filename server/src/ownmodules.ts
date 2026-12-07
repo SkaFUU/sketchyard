@@ -32,7 +32,14 @@ import { curLang, tr, withLang } from './i18n.js';
 import type { Ctx } from './jobs.js';
 import { checkWizard, wizardFiles } from './modulewizard.js';
 
-export const MODULES_DIR = () => path.join(DATA, 'modules');
+/**
+ * Ordner der eigenen Module: DATA/modules, in der HA-App /config/modules (SKETCHYARD_MODULES_DIR aus
+ * config.yaml, Abbildung addon_config:rw → für den Nutzer über Samba „addon_configs“ erreichbar).
+ * Docker und lokal setzen die Variable nicht.
+ */
+export const MODULES_DIR = () => path.resolve(process.env.SKETCHYARD_MODULES_DIR || path.join(DATA, 'modules'));
+/** Wo die eigenen Module liegen, für den Hinweis in der Oberfläche: ha = HA-App mit addon_config */
+export const modulesWhere = () => ({ dir: MODULES_DIR(), ha: !!process.env.SUPERVISOR_TOKEN && !!process.env.SKETCHYARD_MODULES_DIR });
 const GIT_DIR = () => path.join(MODULES_DIR(), 'git');
 /** Mitgelieferte Module (Format 1b, mit der App ausgeliefert, z. B. Modbus TCP): device-lib/modules/<id> */
 export const BUNDLED_MODULES_DIR = path.resolve(BUNDLED_DIR, '..', 'modules');

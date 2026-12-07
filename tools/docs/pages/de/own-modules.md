@@ -11,7 +11,8 @@ vertraust. Sketchyard prüft die Form eines Moduls, nicht was sein Code tut.
 
 - **Lokal:** den Modul-Ordner in den Ordner `modules` im Sketchyard-Datenordner kopieren (der Pfad steht unter
   *Einstellungen → Über → Datenordner*), dann *Einstellungen → Eigene Module → Neu einlesen*. Der Ordnername
-  muss die id des Moduls sein.
+  muss die id des Moduls sein. In der Home-Assistant-App liegt der Ordner `modules` stattdessen im
+  Konfigurationsordner der App (Samba-Freigabe `addon_configs`, siehe [Eigenes Modul in 10 Minuten](module-wizard.html)).
 - **Git:** *Einstellungen → Eigene Module → Modul aus Git holen*: die Adresse (`https://…`) und der **volle
   Commit-Hash** (40 Zeichen). Ein Branch oder Tag wird nicht angenommen – das Modul bleibt genau auf diesem
   Commit, auch wenn sich das Repository später ändert. Vorher *Ich vertraue diesem Modul* anhaken. Eine

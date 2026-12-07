@@ -57,8 +57,11 @@ Gerät bauen. Die `README.md` im Modul hat eine Prüfliste für vor dem Weiterge
 - **Lokal (Windows, Linux):** im Sketchyard-Datenordner – unter Windows
   `%LOCALAPPDATA%\Sketchyard\modules`, unter Linux `~/.local/share/sketchyard/modules`. Ist `SKETCHYARD_DATA`
   gesetzt, dort. Du bearbeitest die Dateien direkt und klickst *Neu einlesen*.
-- **Home-Assistant-App:** im Datenordner `/data/modules` der App. Dieser Ordner ist privat für die App – er
-  liegt nicht auf der Samba-Freigabe und ist im File Editor nicht sichtbar. Nimm den Weg über ZIP (unten).
+- **Home-Assistant-App:** im Konfigurationsordner der App. Mit der App *Samba share* ist das die Freigabe
+  `addon_configs`, Ordner `…_sketchyard/modules` (vorne steht eine Kennung des App-Repositorys). In *Studio Code
+  Server* liegt er unter `/addon_configs/…_sketchyard/modules`. Ob der *File editor* ihn zeigt, hängt von dessen
+  Einstellungen ab. Der Ordner gehört zur Sicherung der App. Dort bearbeiten, dann *Neu einlesen* – oder den Weg
+  über ZIP nehmen.
 - **Docker:** im Volume des Datenordners. Mit dem Beispiel aus [Docker](docker.html) (`./data:/data`) liegt er auf
   dem Host unter `./data/modules`. Dort bearbeiten, dann *Neu einlesen* – oder den Weg über ZIP nehmen.
 

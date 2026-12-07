@@ -32,7 +32,7 @@ import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js'
 import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
 import { modulesForWeb } from './modules.js';
-import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, ownModules, ownModuleZip, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
+import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, modulesWhere, ownModules, ownModuleZip, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -412,6 +412,7 @@ app.get('/api/profiles', async () => listProfiles());
 app.get('/api/modules', async () => modulesForWeb());
 // Eigene Module (A23): DATA/modules und Git (URL + Commit)
 app.get('/api/modules/own', async () => ownModules());
+app.get('/api/modules/own/where', async () => modulesWhere());
 app.post('/api/modules/own/rescan', async () => scanOwnModules());
 app.post<{ Body: { url: string; commit: string; trust?: boolean } }>('/api/modules/own/git', async (req) => {
   if (req.body?.trust !== true) throw new UserError(tr('Confirm first: own modules run their code on your device when it is built'));

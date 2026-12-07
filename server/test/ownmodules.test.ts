@@ -291,3 +291,29 @@ test('Git: richtiger Commit, auch wenn der Branch weiter ist; falscher Hash; Bra
     fs.rmSync(bad, { recursive: true, force: true });
   }
 });
+
+test('HA-App: SKETCHYARD_MODULES_DIR ersetzt DATA/modules (Lesen, Anlegen); ohne Variable wie vorher', async () => {
+  const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-cfg-'));
+  const dir = path.join(cfg, 'modules');
+  try {
+    assert.equal(own.MODULES_DIR(), path.resolve(MOD));
+    assert.deepEqual(own.modulesWhere(), { dir: path.resolve(MOD), ha: false });
+    process.env.SKETCHYARD_MODULES_DIR = dir;
+    process.env.SUPERVISOR_TOKEN = 'test';
+    assert.deepEqual(own.modulesWhere(), { dir: path.resolve(dir), ha: true });
+    for (const [p, v] of Object.entries(files('cfglight'))) {
+      fs.mkdirSync(path.dirname(path.join(dir, 'cfglight', p)), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'cfglight', p), v);
+    }
+    assert.ok(localOnly(await own.scanOwnModules()).some((m) => m.id === 'cfglight'));
+    const made = await own.createOwnModule({ id: 'cfgwiz', title: { en: 'Cfg', de: 'Cfg' }, addresses: ['0x40'], values: [{ key: 't', name: { en: 'T', de: 'T' }, unit: '', device_class: '', decimals: 1 }], license: 'MIT', author: 'Test' });
+    assert.equal(path.dirname(made.dir), path.resolve(dir));
+    assert.ok(!fs.existsSync(path.join(MOD, 'cfgwiz')), 'nichts im Datenordner');
+  } finally {
+    delete process.env.SKETCHYARD_MODULES_DIR;
+    delete process.env.SUPERVISOR_TOKEN;
+    fs.rmSync(cfg, { recursive: true, force: true });
+    await own.scanOwnModules();
+  }
+  assert.ok(!io.IO_TYPES.includes('cfglight'));
+});

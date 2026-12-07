@@ -11,7 +11,8 @@ checks the form of a module, not what its code does.
 
 - **Local:** copy the module folder into the folder `modules` in the Sketchyard data folder (the path is in
   *Settings → About → Data folder*), then *Settings → Own modules → Read again*. The folder name must be
-  the id of the module.
+  the id of the module. In the Home Assistant app the folder `modules` is in the app's config folder instead
+  (Samba share `addon_configs`, see [Own module in 10 minutes](module-wizard.html)).
 - **Git:** *Settings → Own modules → Fetch module from Git*: the address (`https://…`) and the **full commit
   hash** (40 characters). A branch or tag is not accepted – the module stays exactly at this commit, also
   when the repository changes later. Tick *I trust this module* first. A newer version is a new fetch with

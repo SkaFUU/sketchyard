@@ -152,7 +152,9 @@ too long or duplicate suffix, `params` named like a core field, malformed `calls
 ## Own modules (1b, A23)
 
 An own module is a folder outside the app: `DATA/modules/<id>/` (local) or `DATA/modules/git/<repo>@<commit>/`
-(fetched from Git). `server/src/ownmodules.ts` reads them at start, on *Settings → Own modules → Read again* and
+(fetched from Git). `SKETCHYARD_MODULES_DIR` replaces `DATA/modules`: the HA app sets it to `/config/modules`
+(`map: addon_config:rw` in config.yaml, for the user the Samba share `addon_configs`); Docker and local leave it
+unset. `server/src/ownmodules.ts` reads them at start, on *Settings → Own modules → Read again* and
 after adding/removing (`scanOwnModules()`), and adds them behind the built-in ones (`setOwnModules()`): the
 type lists in `io.ts`/`iotable.ts` are refilled in place, so the built-in order and the golden files stay the
 same. User documentation: page *Own modules* (`tools/docs/pages/*/own-modules.md`).

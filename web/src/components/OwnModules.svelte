@@ -33,8 +33,11 @@
   const HASH = /^[0-9a-f]{40}$/;
   const canAdd = $derived(!busy && trust && /^https:\/\//.test(url.trim()) && HASH.test(commit.trim()));
 
+  /** HA-App: Module in /config/modules = Samba-Freigabe „addon_configs“ (nicht im Datenordner) */
+  let inHa = $state(false);
   async function load() {
     list = (await tryDo(() => get<OwnModule[]>('api/modules/own'))) ?? list;
+    inHa = (await get<{ ha: boolean }>('api/modules/own/where').catch(() => undefined))?.ha ?? false;
   }
   onMount(load);
 
@@ -151,7 +154,11 @@
       </tbody>
     </table>
   {/if}
-  <p class="muted small">{t('Local module: copy its folder into the folder “modules” in the Sketchyard data folder, then “Read again”.')}</p>
+  {#if inHa}
+    <p class="muted small">{t('Local module: copy its folder into the Samba share “addon_configs”, folder “…_sketchyard/modules” (or open it in Studio Code Server), then “Read again”.')}</p>
+  {:else}
+    <p class="muted small">{t('Local module: copy its folder into the folder “modules” in the Sketchyard data folder, then “Read again”.')}</p>
+  {/if}
   <label class="field">{t('Upload module (.zip) – e.g. the edited ZIP from the assistant')}
     <input type="file" accept=".zip" bind:this={zipInput} onchange={uploadZip} disabled={busy} />
   </label>
@@ -162,7 +169,8 @@
       <button class="small" onclick={() => { wOpen = true; created = ''; }}>{t('New module …')}</button>
       <span class="muted small">{t('Creates the frame of an I2C sensor module; you fill in the reading part.')}</span>
     </div>
-    {#if created}<p class="small">{t('Created in {dir}. Download it as ZIP, fill in readValues() (see README.md) and upload it again – or edit it directly in the data folder and “Read again”.', { dir: created })}</p>{/if}
+    {#if created && inHa}<p class="small">{t('Created in the Samba share “addon_configs”, folder “…_sketchyard/modules/{id}”. Fill in readValues() there (see README.md) and “Read again” – or use the ZIP.', { id: created.split('/').pop() ?? '' })}</p>
+    {:else if created}<p class="small">{t('Created in {dir}. Download it as ZIP, fill in readValues() (see README.md) and upload it again – or edit it directly in the data folder and “Read again”.', { dir: created })}</p>{/if}
   {:else}
     <div class="stack">
       <div class="row">
