@@ -5,7 +5,7 @@
   "variant": "nologo_esp32c3_super_mini",
   "parts": [
     { "id": "abst", "type": "hc_sr04", "label": "ABST" },
-    { "id": "teiler", "type": "divider", "label": "TEILER", "r1": "1k", "r2": "2k" },
+    { "id": "teiler", "type": "divider", "label": "TEILER", "r1": "1k", "r2": "1k+1k" },
     { "id": "klima", "type": "dht22", "label": "KLIMA" }
   ],
   "wires": [
@@ -18,7 +18,8 @@
     { "name": "KLIMA", "type": "dht22", "pins": "GPIO10", "expect": "Temperatur + Feuchte" }
   ],
   "notes": [
-    "HC-SR04 braucht 5 V am VCC (5V-Pin des C3, nur mit USB-Versorgung). Echo liefert dann 5 V – nur über den Teiler (1 kΩ in Reihe, 2 kΩ nach GND) an GPIO4.",
+    "HC-SR04 braucht 5 V am VCC (5V-Pin des C3, nur mit USB-Versorgung). Echo liefert dann 5 V – nur über den Teiler (R1 1 kΩ in Reihe, nach GND R2a + R2b je 1 kΩ in Reihe = 2 kΩ → 3,33 V) an GPIO4.",
+    "Nicht 1 kΩ + 2,2 kΩ nehmen: das gibt 3,44 V am GPIO – zu viel. Zwei 1-kΩ in Reihe ergeben genau 2 kΩ.",
     "Teiler zuerst stecken, dann Echo anschließen. Ohne Teiler nie Echo direkt an den C3.",
     "Mit HC-SR04P oder RCWL-1601 (3,3 V) entfällt der Teiler – dann VCC an 3V3."
   ]

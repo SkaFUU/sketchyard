@@ -87,9 +87,13 @@ function supplyV(silk: string): number | undefined {
 }
 const hex = (n: number) => `0x${n.toString(16)}`;
 const parseHex = (s: string) => parseInt(s, 16);
-/** "1k", "2k2", "4.7k", "470" → Ohm */
+/** "1k", "2k2", "4.7k", "470" → Ohm; "1k+1k" = in Reihe (Summe) */
 export function ohm(s: string | undefined, def: number): number {
   if (!s) return def;
+  if (s.includes('+')) {
+    const parts = s.split('+').map((q) => ohm(q, NaN));
+    return parts.some((v) => Number.isNaN(v)) ? def : parts.reduce((a, v) => a + v, 0);
+  }
   const m = /^(\d+)(?:[.,](\d+))?\s*([kKmM]?)(\d*)$/.exec(s.trim());
   if (!m) return def;
   const mul = m[3] === '' ? 1 : /k/i.test(m[3]) ? 1e3 : 1e6;
@@ -374,7 +378,7 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       if (!n) continue;
       const g = boards(n).find((x) => x.kind === 'gpio');
       if (g) {
-        issues.push({ level: 'warn', text: `${L}.${pin.n} gibt ${fmtV(v)} direkt an ${pinName(g)} (${fmtV(logicV)}-Board) – Spannungsteiler nötig (z. B. 1 kΩ in Reihe, 2 kΩ nach GND)`, wires: n.wires, gpio: g.gpio });
+        issues.push({ level: 'warn', text: `${L}.${pin.n} gibt ${fmtV(v)} direkt an ${pinName(g)} (${fmtV(logicV)}-Board) – Spannungsteiler nötig (z. B. 1 kΩ in Reihe, 2 kΩ nach GND – ohne 2 kΩ: 2 × 1 kΩ in Reihe, r2 "1k+1k")`, wires: n.wires, gpio: g.gpio });
         continue;
       }
       for (const d of partEnds(n).filter((e) => e.cat.look === 'divider' && norm(e.pin.n) === 'IN')) {
@@ -385,6 +389,8 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
         const og = on && boards(on).find((x) => x.kind === 'gpio');
         if (!og) continue;
         if (vo > logicV + 0.3) issues.push({ level: 'warn', text: `${label(d.part)}: ${fmtV(v)} → ${fmtV(vo)} an ${pinName(og)} – noch zu hoch, R2 kleiner wählen`, wires: on!.wires, gpio: og.gpio });
+        // über der Versorgung, aber unter dem Grenzwert (VDD + 0,3 V): geht, ist aber kein Zustand für Dauerbetrieb
+        else if (vo > logicV + 0.05) issues.push({ level: 'warn', text: `${label(d.part)}: ${fmtV(v)} → ${fmtV(vo)} an ${pinName(og)} – über ${fmtV(logicV)}, nur im Grenzbereich, R2 kleiner wählen (z. B. 2 × 1 kΩ in Reihe statt 2,2 kΩ)`, wires: on!.wires, gpio: og.gpio });
         else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} ${fmtV(v)} → ${fmtV(vo)} an ${pinName(og)}`, wires: on!.wires });
         // Bereich am ESP8266-A0: höchster Ausgang des Bauteils hinter dem Teiler (Board-Teiler 220k + 100k parallel zu R2) gegen den Vollausschlag
         const a0 = r.family === 'esp8266' && og.gpio === 17 ? r.a0Max : undefined;
@@ -491,7 +497,11 @@ interface Box {
   w: number;
   h: number;
   head: CatPin[];
+  /** Abstand der Stifte – beim Teiler größer, wenn ein Widerstand aus mehreren in Reihe besteht */
+  pitch: number;
 }
+/** "1k+1k" → ["1k", "1k"] */
+const series = (s: string) => s.split('+').map((q) => q.trim());
 interface Rail {
   key: string;
   label: string;
@@ -504,7 +514,7 @@ type PEnd = End | { kind: 'rail'; rail: Rail };
 const headPins = (c: CatPart) => c.pins.filter((p) => p.role !== 'load');
 const partPinXY = (b: Box, pin: CatPin) => {
   const i = b.head.indexOf(pin);
-  if (i >= 0) return { x: b.side === 'right' ? b.x + 12 : b.x + b.w - 12, y: b.y + P + i * P };
+  if (i >= 0) return { x: b.side === 'right' ? b.x + 12 : b.x + b.w - 12, y: b.y + P + i * b.pitch };
   // Lastkreis-Klemme auf der anderen Seite
   const li = b.cat.pins.filter((p) => p.role === 'load').indexOf(pin);
   return { x: b.side === 'right' ? b.x + b.w - 14 : b.x + 14, y: b.y + b.h / 2 - 12 + li * 24 };
@@ -575,11 +585,16 @@ function partSvg(b: Box, used: Set<string>): string {
     const rx = right ? x + 70 : x + w - 70;
     const ys = b.head.map((q) => partPinXY(b, q).y);
     o.push(`<path d="M${px} ${ys[0]}H${rx}V${ys[2]}H${px}M${px} ${ys[1]}H${rx}" stroke="#9a8a5c" stroke-width="2" fill="none"/>`);
+    // Ein Widerstand je Wert; "1k+1k" = zwei Widerstände in Reihe, jeder einzeln gezeichnet (R2a, R2b …)
     const res = (y0: number, y1: number, name: string, val: string) => {
-      const my = (y0 + y1) / 2;
-      o.push(`<rect x="${rx - 6}" y="${my - 9}" width="12" height="18" rx="5" fill="#d9b77e" stroke="#8a6d3b"/>`);
-      o.push(`<path d="M${rx - 6} ${my - 4}h12M${rx - 6} ${my}h12M${rx - 6} ${my + 4}h12" stroke="#7a3b1f" stroke-width="1.6"/>`);
-      o.push(`<text x="${right ? rx + 10 : rx - 10}" y="${my + 4}" font-size="10" fill="#333" text-anchor="${right ? 'start' : 'end'}">${esc(`${name} ${val}`)}</text>`);
+      const vals = series(val);
+      vals.forEach((v, k) => {
+        const my = y0 + ((y1 - y0) * (k + 0.5)) / vals.length;
+        o.push(`<rect x="${rx - 6}" y="${my - 9}" width="12" height="18" rx="5" fill="#d9b77e" stroke="#8a6d3b"/>`);
+        o.push(`<path d="M${rx - 6} ${my - 4}h12M${rx - 6} ${my}h12M${rx - 6} ${my + 4}h12" stroke="#7a3b1f" stroke-width="1.6"/>`);
+        const label = vals.length > 1 ? `${name}${String.fromCharCode(97 + k)} ${v}` : `${name} ${v}`;
+        o.push(`<text x="${right ? rx + 10 : rx - 10}" y="${my + 4}" font-size="10" fill="#333" text-anchor="${right ? 'start' : 'end'}">${esc(label)}</text>`);
+      });
     };
     res(ys[0], ys[1], 'R1', p.r1 ?? '1k');
     res(ys[1], ys[2], 'R2', p.r2 ?? '2k');
@@ -668,8 +683,10 @@ export function render(r: Resolved): string {
     for (const p of list) {
       const c = cat[p.type];
       const head = headPins(c);
-      const h = Math.max(LOOK[c.look].minH, (head.length - 1) * P + 2 * P);
-      boxes.push({ part: p, cat: c, side, x: 0, y, w: LOOK[c.look].w, h, head });
+      const n = c.look === 'divider' ? Math.max(series(p.r1 ?? '1k').length, series(p.r2 ?? '2k').length) : 1;
+      const pitch = n > 1 ? P * 1.5 * n : P;
+      const h = Math.max(LOOK[c.look].minH, (head.length - 1) * pitch + 2 * P);
+      boxes.push({ part: p, cat: c, side, x: 0, y, w: LOOK[c.look].w, h, head, pitch });
       y += h + 40;
     }
   }

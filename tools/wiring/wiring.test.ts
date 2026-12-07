@@ -109,6 +109,19 @@ test('ADS1115 als 0x49 geplant, ADDR aber an GND → Fehler', () => {
   assert.ok(errors(res).some((t) => /0x48|0x49/.test(t)), JSON.stringify(res.issues));
 });
 
+test('Teiler R2 "1k+1k": rechnet wie 2 kΩ, zeichnet zwei Widerstände; 1k/2,2k am C3 → Achtung', () => {
+  const t = (r2: string) =>
+    run({ parts: [{ id: 'abst', type: 'hc_sr04' }, { id: 't1', type: 'divider', label: 'T', r1: '1k', r2 }], wires: ['abst.VCC-5V', 'abst.Gnd-GND', 'abst.Trig-3', 'abst.Echo-t1.IN', 't1.OUT-4', 't1.GND-GND'] });
+  const s = t('1k+1k');
+  assert.ok(lv(s, 'info', /5,00 V → 3,33 V an/), JSON.stringify(s.issues));
+  assert.ok(!s.issues.some((i) => i.level !== 'info' && /T:/.test(i.text)), JSON.stringify(s.issues));
+  const html = render(s);
+  assert.ok(html.includes('R2a 1k') && html.includes('R2b 1k') && html.includes('R1 1k'), 'R2a/R2b gezeichnet');
+  assert.ok(html.includes('1k/1k+1k'), 'Titel');
+  const hi = t('2.2k');
+  assert.ok(lv(hi, 'warn', /3,44 V .* über 3,30 V/), JSON.stringify(hi.issues));
+});
+
 test('NodeMCU-A0: ACS712 hinter dem Teiler gegen den Vollausschlag 3,2 V', () => {
   const r = (r1: string, r2: string) =>
     resolve({ id: 't', title: 't', board: 'esp8266', variant: 'nodemcuv2', parts: [{ id: 's', type: 'acs712', label: 'S' }, { id: 't1', type: 'divider', label: 'T', r1, r2 }], wires: ['s.VCC-VIN', 's.GND-GND', 's.OUT-t1.IN', 't1.OUT-A0', 't1.GND-GND'] } as Round, cat);

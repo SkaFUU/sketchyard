@@ -5,9 +5,9 @@
   "variant": "nodemcuv2",
   "parts": [
     { "id": "strom", "type": "acs712", "label": "STROM" },
-    { "id": "teiler1", "type": "divider", "label": "TEILER1", "r1": "1k", "r2": "2k" },
+    { "id": "teiler1", "type": "divider", "label": "TEILER1", "r1": "1k", "r2": "1k+1k" },
     { "id": "abst", "type": "hc_sr04", "label": "ABST" },
-    { "id": "teiler2", "type": "divider", "label": "TEILER2", "r1": "1k", "r2": "2k" }
+    { "id": "teiler2", "type": "divider", "label": "TEILER2", "r1": "1k", "r2": "1k+1k" }
   ],
   "wires": [
     "strom.VCC-VIN", "strom.GND-GND", "strom.OUT-teiler1.IN", "teiler1.OUT-A0", "teiler1.GND-GND",
@@ -20,7 +20,8 @@
   ],
   "notes": [
     "VIN führt mit USB-Versorgung etwa 5 V – ACS712 und HC-SR04 brauchen sie.",
-    "A0 der NodeMCU hat schon einen Teiler auf der Platine (Vollausschlag 3,2 V). Der ACS712-Ausgang geht bis 4,5 V, deshalb 1 kΩ/2 kΩ davor: höchstens ≈ 3 V.",
+    "A0 der NodeMCU hat schon einen Teiler auf der Platine (Vollausschlag 3,2 V). Der ACS712-Ausgang geht bis 4,5 V, deshalb davor R1 1 kΩ und nach GND 2 × 1 kΩ in Reihe (= 2 kΩ): höchstens ≈ 3 V.",
+    "Beide Teiler: R2 = zwei 1-kΩ in Reihe (2 kΩ). Nicht 2,2 kΩ – beim Echo des HC-SR04 gäbe das 3,44 V an D5.",
     "ACS712 5 A / 20 A / 30 A: 185 / 100 / 66 mV pro A, 0 A = halbe Versorgung. Last nur über die Klemme IP+/IP−, nie über das Steckbrett.",
     "GPIO16 (D0) kann keinen Interrupt – genau das prüft die Zeile NEG in der Pin-Tabelle."
   ]
