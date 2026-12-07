@@ -92,6 +92,13 @@ test('Gerät mit network: abgeleiteter Schlüssel, Funkwerte vom Gateway, Haupts
   assert.equal(v.SY_LORA_DBM, 10);
   assert.ok(!JSON.stringify(v).includes(MASTER), 'Hauptschlüssel im Gerätebuild');
   assert.equal(v.SY_LORA_GW_NETKEY, undefined);
+  // Anzeigename meldet das Gerät dem Gateway selbst: höchstens 32 UTF-8-Bytes, ganze Zeichen
+  assert.equal(v.SY_LORA_LABEL, 'Boje');
+  const lang = await blocks.blockDefines(node('Ölpumpe-Hinterhof-Garage-Süd-1234'));
+  assert.equal(lang.SY_LORA_LABEL, 'Ölpumpe-Hinterhof-Garage-Süd-1');
+  assert.ok(Buffer.byteLength(String(lang.SY_LORA_LABEL)) <= 32);
+  // Gateway-Build ohne Liste der abgeleiteten Geräte (dynamische Slots)
+  assert.ok(!Object.keys(await blocks.blockDefines((await store.loadDevice('Dach'))!)).some((k) => /^SY_LORA_GW_(NET_|NAME_|LABEL_)/.test(k)));
   // abgeleiteter Schlüssel wird in Logs/Fehlern geschwärzt
   assert.equal(store.redactSecrets(`key=${boje.key_hex} KEY=${boje.key_hex.toUpperCase()}`), 'key=•••• KEY=••••');
   // Prüfungen

@@ -364,10 +364,21 @@ export async function loraDefines(def: DeviceDef, pending: Record<string, string
     const key = loraKdf(master, loraDevId(objectId(def.name)));
     addRedaction(key);
     const radio = { ...lo, frequency: g.frequency, bandwidth: g.bandwidth, spreading_factor: g.spreading_factor, coding_rate: g.coding_rate, sync_word: g.sync_word };
-    return { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, SY_LORA_KDF: 1, ...loraRadio(radio, bad) };
+    // Anzeigename für HA: das Gerät meldet ihn dem Gateway selbst (dynamischer Slot, keine Liste im Gateway-Build)
+    return { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, SY_LORA_KDF: 1, SY_LORA_LABEL: utf8Cut(def.name, 32), ...loraRadio(radio, bad) };
   }
   const key = await loraKey(lo.key, bad, pending);
   return { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, ...loraRadio(lo, bad) };
+}
+
+/** Höchstens n UTF-8-Bytes, nie mitten in einem Zeichen abgeschnitten. */
+function utf8Cut(s: string, n: number): string {
+  let out = '';
+  for (const ch of s) {
+    if (Buffer.byteLength(out + ch, 'utf8') > n) break;
+    out += ch;
+  }
+  return out;
 }
 
 /** Mitglieder eines LoRa-Netzes: Listen-Geräte des Gateways und Geräte mit lora.network: <gateway>. */
