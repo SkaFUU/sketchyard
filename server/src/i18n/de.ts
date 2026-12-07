@@ -744,5 +744,9 @@ const de: Record<string, string> = {
   "Module ready: {id} ({folder})": "Modul bereit: {id} ({folder})",
   "Git module could not be fetched: {msg}": "Git-Modul konnte nicht geholt werden: {msg}",
   "Module not found": "Modul nicht gefunden",
+  "Git URL without user name or password – private repositories are not supported": "Git-Adresse ohne Benutzername und Passwort – private Repositories werden nicht unterstützt",
+  "{file}: same name as a header of the Arduino core or a bundled library": "{file}: gleicher Name wie ein Header des Arduino-Cores oder einer mitgelieferten Bibliothek",
+  "Git: no answer within {s} s": "Git: keine Antwort innerhalb von {s} s",
+  "Git: repository larger than {n} MB – modules must be small repositories": "Git: Repository größer als {n} MB – Module müssen kleine Repositories sein",
 };
 export default de;

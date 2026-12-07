@@ -170,11 +170,17 @@ for the built-in manifests.
 - `library.properties`, `LICENSE` or `src/<include>` missing,
 - a `.h/.hpp/.c/.cpp` file with the name of a file of the device library, `class` that exists in the device
   library,
-- links, names other than `A-Z a-z 0-9 _ . -`, more than 300 files, more than 1 MB,
+- a `.h/.hpp` file with the name of a header of the Arduino core or of a library a built-in module uses
+  (`WiFi.h`, `Wire.h`, … – list `CORE_HEADERS` in `ownmodules.ts`, not complete), case ignored,
+- links, names other than `A-Z a-z 0-9 _ . -`, Windows device names (`CON`, `aux.h`, `COM1` …), a name ending
+  in `.`, more than 300 files, more than 1 MB,
 - any check of `loadModules()` together with the built-in and the already accepted modules.
 
-**Git:** only `https://` without `#`/`?`, only the full 40-character commit hash (no branch, no tag), and the
-request must confirm `trust: true`. The server clones without checkout and writes the files of exactly this
+**Git:** only `https://` without `#`/`?` and without user name/password in the address (private repositories
+are not supported – a token would end up in the job title, the list and `.sketchyard.json`; old entries are
+shown without it), only the full 40-character commit hash (no branch, no tag), and the request must confirm
+`trust: true`. The clone is limited to 50 MB and 120 s (`CLONE_LIMITS`). Addresses in the LAN or on localhost
+are allowed on purpose (own Git server at home); the trust tick is the safeguard. The server clones without checkout and writes the files of exactly this
 commit's tree (only file modes 100644/100755; links and submodules refused, same limits as above). On any
 error nothing stays in `DATA/modules`. API: `GET /api/modules/own`, `POST /api/modules/own/rescan`,
 `POST /api/modules/own/git {url, commit, trust}`, `DELETE /api/modules/own?folder=…` (refused while a device uses

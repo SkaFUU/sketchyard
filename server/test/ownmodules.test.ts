@@ -113,6 +113,8 @@ test('Ablehnungen: je Grund eine klare Meldung, der Rest wird trotzdem geladen',
     ['badhdr', files('badhdr', { libs: [{ lib: 'DHT sensor library@1.4.7', header: 'Other.h' }] }), /libs DHT sensor library: header differs/],
     ['badpin', files('badpin', { pins: [{ key: 'pin2', need: 'in' }] }), /pins: first entry is pin/],
     ['ownfield', files('ownfield', { own: { dir: 'C:/' } }), /own: not allowed/],
+    ['corehdr', files('corehdr', {}, { 'src/WiFi.h': '' }), /src\/WiFi\.h: gleicher Name wie ein Header des Arduino-Cores/],
+    ['corehdr2', files('corehdr2', {}, { 'src/util/wire.h': '' }), /src\/util\/wire\.h: gleicher Name wie ein Header/],
   ];
   clear();
   put('demo', files('demo'));
@@ -149,6 +151,24 @@ test('Beispiel aus der Doku-Seite „Eigene Module“ wird angenommen (en und de
   }
   clear();
   await own.scanOwnModules();
+});
+
+test('Entfernen eines abgelehnten Moduls mit ungültiger id (Sonderzeichen) – kein Absturz (Abnahme M2)', async () => {
+  clear();
+  put('klammer', files('a(b'));
+  fs.mkdirSync(path.join(data, 'devices'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'devices', 'kaputt.yaml'), 'name: kaputt\nio: [ { name: X, pin: 4, type: "a(b" } ]\n');
+  try {
+    const m = (await own.scanOwnModules()).find((x) => x.folder === 'klammer')!;
+    assert.equal(m.status, 'rejected');
+    assert.equal(m.id, 'a(b');
+    await assert.rejects(own.removeOwnModule('klammer'), /Wird noch verwendet von: kaputt/);
+    fs.rmSync(path.join(data, 'devices', 'kaputt.yaml'));
+    await own.removeOwnModule('klammer');
+    assert.ok(!fs.existsSync(path.join(MOD, 'klammer')));
+  } finally {
+    fs.rmSync(path.join(data, 'devices', 'kaputt.yaml'), { force: true });
+  }
 });
 
 test('Link im Modul-Ordner wird abgelehnt', async (t) => {
@@ -206,6 +226,34 @@ test('Git: richtiger Commit, auch wenn der Branch weiter ist; falscher Hash; Bra
     await initRepo(bad);
     const cl = await commitFiles(bad, { ...files('badlink'), 'src/x.h': { link: '../../../../etc/passwd' } });
     await assert.rejects(own.addGitModule(`${srv.base}/bad.git`, cl, undefined, { localHttp: true }), /Verknüpfungen sind nicht erlaubt: src\/x\.h/);
+    assert.deepEqual(fs.readdirSync(path.join(MOD, 'git')), [`lux@${c1}`]);
+
+    // M1: Benutzer/Token in der Adresse → abgelehnt, bevor das Netz gefragt wird
+    const hits = srv.hits.length;
+    for (const u of ['https://user:tok@example.invalid/x.git', 'https://tok@example.invalid/x.git'])
+      assert.throws(() => own.parseModuleGit(u, c1, true), /private Repositories werden nicht unterstützt/, u);
+    assert.throws(() => own.parseModuleGit(`${srv.base.replace('http://', 'http://u:p@')}/lux.git`, c1, true), /https:\/\//);
+    assert.equal(srv.hits.length, hits);
+    // eine alte .sketchyard.json mit Zugangsdaten zeigt sie nirgends
+    const metaFile = path.join(dir, '.sketchyard.json');
+    const meta = fs.readFileSync(metaFile, 'utf8');
+    fs.writeFileSync(metaFile, JSON.stringify({ url: 'https://user:geheim@example.invalid/lux.git', commit: c1 }));
+    const shown = (await own.scanOwnModules()).find((m) => m.id === 'lux')!;
+    assert.equal(shown.url, 'https://example.invalid/lux.git');
+    assert.ok(!JSON.stringify(own.ownModules()).includes('geheim'));
+    fs.writeFileSync(metaFile, meta);
+    await own.scanOwnModules();
+
+    // N1: Größe und Zeit beim Holen begrenzt, nichts bleibt liegen
+    await assert.rejects(own.addGitModule(`${srv.base}/bad.git`, cl, undefined, { localHttp: true, limits: { bytes: 100, ms: 60_000 } }), /Repository größer als/);
+    await assert.rejects(own.addGitModule(`${srv.base}/bad.git`, cl, undefined, { localHttp: true, limits: { bytes: 1e9, ms: 0 } }), /keine Antwort innerhalb/);
+    assert.deepEqual(fs.readdirSync(path.join(MOD, 'git')), [`lux@${c1}`]);
+
+    // N3: Windows-Gerätenamen und Punkt am Ende → abgelehnt
+    for (const bad3 of ['src/aux.h', 'CON', 'src/com1.txt', 'src/x.h.']) {
+      const cw = await commitFiles(bad, { ...files('winname'), [bad3]: '// x' }, cl);
+      await assert.rejects(own.addGitModule(`${srv.base}/bad.git`, cw, undefined, { localHttp: true }), /Dateiname nicht erlaubt/, bad3);
+    }
     assert.deepEqual(fs.readdirSync(path.join(MOD, 'git')), [`lux@${c1}`]);
 
     // Entfernen nur ohne Nutzer

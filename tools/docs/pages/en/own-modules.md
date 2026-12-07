@@ -15,7 +15,8 @@ checks the form of a module, not what its code does.
 - **Git:** *Settings → Own modules → Fetch module from Git*: the address (`https://…`) and the **full commit
   hash** (40 characters). A branch or tag is not accepted – the module stays exactly at this commit, also
   when the repository changes later. Tick *I trust this module* first. A newer version is a new fetch with
-  the new hash.
+  the new hash. Public repositories only: an address with user name, password or token is refused. Fetching
+  stops after 50 MB or 2 minutes.
 
 ## What a module folder contains
 
@@ -62,8 +63,9 @@ refused module cannot be saved or built until the module is fixed. Reasons are f
 - the id is one of a built-in type, or two modules have the same id,
 - `LICENSE`, `library.properties` or the header from `include` is missing,
 - a file has the same name as a file of the Sketchyard device library, or the class already exists there,
-- links in the folder, file names with other characters than `A-Z a-z 0-9 _ . -`, more than 300 files or more
-  than 1 MB.
+- a header has the name of one of the Arduino core or a bundled library (`WiFi.h`, `Wire.h` …),
+- links in the folder, file names with other characters than `A-Z a-z 0-9 _ . -`, Windows device names like
+  `CON` or `aux.h`, a dot at the end of a name, more than 300 files or more than 1 MB.
 
 ## Building and removing
 

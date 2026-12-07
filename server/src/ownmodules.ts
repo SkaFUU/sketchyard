@@ -36,6 +36,11 @@ const META = '.sketchyard.json';
 export const MAX_BYTES = 1024 * 1024;
 const MAX_FILES = 300;
 const NAME_RE = /^[A-Za-z0-9_.-]+$/;
+/** Zulässiger Datei-/Ordnername: Zeichen wie NAME_RE, keine Windows-Sondernamen (CON, aux.h …), kein Punkt am Ende */
+const okName = (n: string) => NAME_RE.test(n) && n !== '.' && n !== '..' && !n.endsWith('.') && !/^(con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$)(\.|$)/i.test(n);
+/** Header des Arduino-Cores und gängiger Core-Bibliotheken: ein Modul darf sie nicht überdecken (dazu die Header der eingebauten Module) */
+const CORE_HEADERS = ['Arduino.h', 'Wire.h', 'SPI.h', 'WiFi.h', 'WiFiClient.h', 'WiFiClientSecure.h', 'WiFiUdp.h', 'WiFiServer.h', 'ETH.h', 'Ethernet.h', 'EEPROM.h', 'Preferences.h', 'FS.h', 'LittleFS.h', 'SPIFFS.h', 'SD.h', 'Update.h', 'HTTPClient.h', 'WebServer.h', 'ESPmDNS.h', 'ArduinoOTA.h', 'ESP8266WiFi.h', 'ESP8266mDNS.h', 'SoftwareSerial.h', 'HardwareSerial.h', 'Stream.h', 'Print.h', 'Ticker.h', 'Server.h', 'Client.h', 'Udp.h', 'IPAddress.h', 'Printable.h', 'WString.h', 'pins_arduino.h', 'Esp.h', 'esp_sleep.h', 'math.h', 'string.h', 'stdint.h', 'stdlib.h', 'time.h'];
+const coveredHeaders = () => new Set([...CORE_HEADERS, ...MODULES.filter((m) => !m.own).flatMap((m) => (m.libs ?? []).flatMap((l) => (l.header ? [l.header] : [])))].map((h) => h.toLowerCase()));
 
 export interface OwnModule {
   id: string;
@@ -91,7 +96,7 @@ async function checkTree(root: string): Promise<string[]> {
     for (const e of await fsp.readdir(d, { withFileTypes: true })) {
       if (rel === '' && e.name === META) continue;
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (!NAME_RE.test(e.name) || e.name === '..' || e.name === '.') no(tr('file name not allowed: {name} (only A-Z a-z 0-9 _ . -)', { name: r }));
+      if (!okName(e.name)) no(tr('file name not allowed: {name} (only A-Z a-z 0-9 _ . -)', { name: r }));
       if (e.isSymbolicLink()) no(tr('links are not allowed: {name}', { name: r }));
       const f = path.join(d, e.name);
       if (e.isDirectory()) await walk(f, r);
@@ -130,6 +135,8 @@ async function readModule(dir: string, folderId?: string): Promise<ModuleDef> {
   if (!files.includes(`src/${m.include}`)) no(tr('include: src/{file} missing', { file: m.include! }));
   const lib = await deviceLibNames();
   for (const f of files) if (/\.(h|hpp|c|cpp)$/i.test(f) && lib.files.has(path.basename(f).toLowerCase())) no(tr('{file}: same name as a file of the device library', { file: f }));
+  const covered = coveredHeaders();
+  for (const f of files) if (/\.(h|hpp)$/i.test(f) && covered.has(path.basename(f).toLowerCase())) no(tr('{file}: same name as a header of the Arduino core or a bundled library', { file: f }));
   if (typeof m.class === 'string' && lib.classes.has(m.class)) no(tr('class {name}: already exists in the device library', { name: m.class }));
   const props = await fsp.readFile(path.join(dir, 'library.properties'), 'utf8');
   if (/^name\s*=\s*Sketchyard\s*$/im.test(props)) no(tr('library.properties: the name Sketchyard is reserved'));
@@ -138,7 +145,11 @@ async function readModule(dir: string, folderId?: string): Promise<ModuleDef> {
 
 async function readMeta(dir: string): Promise<{ url?: string; commit?: string }> {
   try {
-    return JSON.parse(await fsp.readFile(path.join(dir, META), 'utf8'));
+    const m = JSON.parse(await fsp.readFile(path.join(dir, META), 'utf8'));
+    return {
+      ...(typeof m?.url === 'string' && cleanUrl(m.url) ? { url: cleanUrl(m.url) } : {}),
+      ...(typeof m?.commit === 'string' && /^[0-9a-f]{40}$/.test(m.commit) ? { commit: m.commit } : {}),
+    };
   } catch {
     return {};
   }
@@ -234,9 +245,59 @@ export function ownModuleDirs(types: string[]): { id: string; dir: string }[] {
 
 // ---------- Git ----------
 
+/** Grenzen für das Holen: ganzes Repo (alle Zweige, der Commit kann überall liegen), aber nicht beliebig groß/lang */
+export const CLONE_LIMITS = { bytes: 50 * 1024 * 1024, ms: 120_000 };
+
+/** http für isomorphic-git mit Byte-Grenze und Zeitlimit (Verbindung und Antwort) */
+function limitedHttp(limits: { bytes: number; ms: number }): { http: typeof http; failed: () => UserError | undefined } {
+  const deadline = Date.now() + limits.ms;
+  let total = 0;
+  // isomorphic-git verschluckt Fehler aus dem Antwort-Strom („Empty response“) → Grund hier merken
+  let failed: UserError | undefined;
+  const fail = (e: UserError) => (failed ??= e);
+  const tooLate = () => fail(new UserError(tr('Git: no answer within {s} s', { s: Math.round(limits.ms / 1000) })));
+  const withTimeout = <T>(p: Promise<T>): Promise<T> =>
+    new Promise<T>((res, rej) => {
+      const t = setTimeout(() => rej(tooLate()), Math.max(0, deadline - Date.now()));
+      p.then((v) => (clearTimeout(t), res(v)), (e) => (clearTimeout(t), rej(e)));
+    });
+  return { failed: () => failed, http: {
+    async request(req) {
+      const r = await withTimeout(http.request(req));
+      const src = r.body;
+      if (!src) return r;
+      async function* body() {
+        const it = (src as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
+        for (;;) {
+          const n = await withTimeout(it.next());
+          if (n.done) return;
+          total += n.value.length;
+          if (total > limits.bytes) throw fail(new UserError(tr('Git: repository larger than {n} MB – modules must be small repositories', { n: Math.round(limits.bytes / 1048576) })));
+          yield n.value;
+        }
+      }
+      return { ...r, body: body() };
+    },
+  } };
+}
+
+/** Adresse ohne Benutzer/Passwort (für alte Einträge in .sketchyard.json – neue werden abgelehnt) */
+const cleanUrl = (u: string) => {
+  try {
+    const x = new URL(u);
+    x.username = '';
+    x.password = '';
+    return x.toString();
+  } catch {
+    return '';
+  }
+};
+
 export function parseModuleGit(url: string, commit: string, localHttp = false) {
   const ok = typeof url === 'string' && (/^https:\/\/[^\s#?]+$/.test(url) || (localHttp && /^http:\/\/127\.0\.0\.1:\d+\/[^\s#?]+$/.test(url)));
   if (!ok) throw new UserError(tr('Git URL must start with https:// (no #, no ?)'));
+  // Kein Benutzer/Token in der Adresse: es stünde sonst in Aufgabe, Liste und .sketchyard.json
+  if (url.slice(url.indexOf('//') + 2).split('/')[0].includes('@')) throw new UserError(tr('Git URL without user name or password – private repositories are not supported'));
   if (typeof commit !== 'string' || !/^[0-9a-f]{40}$/.test(commit)) throw new UserError(tr('Commit: the full hash (40 characters 0-9 a-f) – no branch, no tag'));
   const repo = path.basename(new URL(url).pathname).replace(/\.git$/, '').replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^[_.]+|_+$/g, '') || 'module';
   return { url, commit, repo };
@@ -247,7 +308,7 @@ export function parseModuleGit(url: string, commit: string, localHttp = false) {
  * aus dem Baum des Commits geschrieben (keine Links, keine Submodule, Größe begrenzt), dann wie ein
  * lokales Modul geprüft. Ungültig → nichts bleibt liegen. localHttp: nur Tests (Git-Server auf 127.0.0.1).
  */
-export function addGitModule(url: string, commit: string, ctx?: Ctx, opts: { localHttp?: boolean } = {}): Promise<OwnModule> {
+export function addGitModule(url: string, commit: string, ctx?: Ctx, opts: { localHttp?: boolean; limits?: { bytes: number; ms: number } } = {}): Promise<OwnModule> {
   const g = parseModuleGit(url, commit, opts.localHttp);
   return singleflight(`module-git:${g.url}@${g.commit}`, async () => {
     await ensureDir(GIT_DIR());
@@ -260,9 +321,12 @@ export function addGitModule(url: string, commit: string, ctx?: Ctx, opts: { loc
     const stamp = `${Date.now()}-${process.pid}`;
     const clone = path.join(GIT_DIR(), `clone-${stamp}.tmp`);
     const out = path.join(GIT_DIR(), `${folder}-${stamp}.tmp`);
+    const net = limitedHttp(opts.limits ?? CLONE_LIMITS);
     try {
       ctx?.log(tr('Git: fetching {url} …', { url: g.url }));
-      await git.clone({ fs, http, dir: clone, url: g.url, noCheckout: true, singleBranch: false, onProgress: (e) => ctx?.progress(e.loaded, e.total ?? 0, e.phase) });
+      await git.clone({ fs, http: net.http, dir: clone, url: g.url, noCheckout: true, singleBranch: false, onProgress: (e) => ctx?.progress(e.loaded, e.total ?? 0, e.phase) });
+      const limit = net.failed();
+      if (limit) throw limit;
       let tree: string;
       try {
         tree = (await git.readCommit({ fs, dir: clone, oid: g.commit })).commit.tree;
@@ -275,7 +339,7 @@ export function addGitModule(url: string, commit: string, ctx?: Ctx, opts: { loc
         const { tree: entries } = await git.readTree({ fs, dir: clone, oid });
         for (const e of entries) {
           const r = rel ? `${rel}/${e.path}` : e.path;
-          if (!NAME_RE.test(e.path) || e.path === '..' || e.path === '.' || (!rel && e.path === META)) throw new UserError(tr('Module {id}: {why}', { id: g.repo, why: tr('file name not allowed: {name} (only A-Z a-z 0-9 _ . -)', { name: r }) }));
+          if (!okName(e.path) || (!rel && e.path === META)) throw new UserError(tr('Module {id}: {why}', { id: g.repo, why: tr('file name not allowed: {name} (only A-Z a-z 0-9 _ . -)', { name: r }) }));
           if (e.type === 'tree') {
             await fsp.mkdir(path.join(out, ...r.split('/')), { recursive: true });
             await write(e.oid, r);
@@ -310,6 +374,8 @@ export function addGitModule(url: string, commit: string, ctx?: Ctx, opts: { loc
       return (await scanOwnModules()).find((x) => x.folder === `git/${folder}`)!;
     } catch (e) {
       if (e instanceof UserError) throw e;
+      const limit = net.failed();
+      if (limit) throw limit;
       throw new UserError(tr('Git module could not be fetched: {msg}', { msg: (e as Error).message }));
     } finally {
       await fsp.rm(clone, { recursive: true, force: true });
@@ -321,7 +387,7 @@ export function addGitModule(url: string, commit: string, ctx?: Ctx, opts: { loc
 /** Geräte, deren Pin-Tabelle das Modul nutzt (auch Definitionen, die gerade nicht lesbar sind: Text-Suche). */
 async function usersOf(id: string): Promise<string[]> {
   const out: string[] = [];
-  const re = new RegExp(`\\btype:\\s*["']?${id}["']?\\s*[,}\\n]`);
+  const re = new RegExp(`\\btype:\\s*["']?${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\s*[,}\\n]`);
   for (const d of await listDevices()) if (d.def ? (d.def.io ?? []).some((it) => it.type === id) : re.test(d.yaml)) out.push(d.def?.name ?? path.basename(d.file, '.yaml'));
   return out;
 }
