@@ -3,15 +3,18 @@
 // Analog-Vorlagen (Pin-Tabelle): ACS712 und Spannungsteiler – Rechnung der Weboberfläche.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acs712, adcSpec, divider, dividerOwn, divK, ohm, parseOhm, verLess, ANALOG_MV_MIN_LIB, E12 } from '../../web/src/lib/analogcalc.js';
+import { acs712, acsSuggest, adcSpec, esp32Range, divider, dividerOwn, divK, ohm, parseOhm, verLess, ANALOG_MV_MIN_LIB, E12 } from '../../web/src/lib/analogcalc.js';
 import { ANALOG_MV_MIN_LIB as SERVER_MV } from '../src/iotable.js';
 
 const near = (a: number, b: number, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${a} ≈ ${b}`);
 
 test('Analog-Vorlage: Board-Eingang je Familie', () => {
   assert.equal(ANALOG_MV_MIN_LIB, SERVER_MV, 'Web und Server: gleiche Grenze');
-  assert.deepEqual(adcSpec('esp32c3', 4095, undefined, true), { rawMax: 3300, vMax: 3.3, limit: 3.6, mv: true });
-  assert.deepEqual(adcSpec('esp32', 4095, undefined, false), { rawMax: 4095, vMax: 3.3, limit: 3.6, mv: false }, 'alte Bibliothek: roh');
+  assert.deepEqual(adcSpec('esp32c3', 4095, undefined, true), { rawMax: 3300, vMax: 3.3, use: 2.5, limit: 3.6, mv: true });
+  assert.deepEqual(adcSpec('esp32', 4095, undefined, false), { rawMax: 4095, vMax: 3.3, use: 2.45, limit: 3.6, mv: false }, 'alte Bibliothek: roh');
+  // Messbereich je Familie (Espressif, 11/12 dB): ESP32 2,45 V, S2/C3 2,5 V, S3 3,1 V, Rest vorsichtig 2,45 V
+  assert.deepEqual(['esp32', 'esp32s2', 'esp32s3', 'esp32c3', 'esp32c6'].map(esp32Range), [2.45, 2.5, 3.1, 2.5, 2.45]);
+  assert.equal(adcSpec('esp8266', 1023, 3.2, false).use, 3.2);
   assert.equal(adcSpec('esp8266', 1023, 3.2, false).load, 320_000, 'NodeMCU/D1 mini: Teiler 220k+100k');
   assert.equal(adcSpec('esp8266', 1023, 1.0, false).limit, 1.0, 'nacktes Modul: 1 V');
   assert.equal(adcSpec('avr328', 1023, undefined, false).vMax, 5);
@@ -27,9 +30,21 @@ test('Analog-Vorlage: ACS712 – Formel, Teiler, Warnungen', () => {
   near(a.pinZero, 1.667);
   near(a.pinMax, (2.5 + 0.925) * (2 / 3));
   assert.deepEqual(a.checks, []);
-  // 20 A: bis 4,5 V am Ausgang → 3,0 V am Pin: passt
+  // 20 A: bis 4,5 V am Ausgang → 3,0 V am Pin: am C3 über dem Messbereich 2,5 V → abgeschnitten
   near(acs712(20, esp, 1000, 2000).pinMax, 3.0);
-  assert.deepEqual(acs712(30, esp, 1000, 2000).checks, []);
+  assert.deepEqual(acs712(20, esp, 1000, 2000).checks.map((c) => c.code), ['clipped']);
+  // Vorschlag am C3: 1k/1k → 2,25 V; 5 A (bis 3,425 V) geht mit 1k/2k
+  assert.deepEqual(acsSuggest(20, esp), { r1: 1000, r2: 1000 });
+  assert.deepEqual(acsSuggest(30, esp), { r1: 1000, r2: 1000 });
+  assert.deepEqual(acsSuggest(5, esp), { r1: 1000, r2: 2000 });
+  near(acs712(20, esp, 1000, 1000).pinMax, 2.25);
+  assert.deepEqual(acs712(20, esp, 1000, 1000).checks, []);
+  // ESP32-S3 (3,1 V) und NodeMCU (3,2 V): 1k/2k; ESP32 2,45 V: 1k/1k; nacktes ESP8266 (1 V): 4,7k/1k; AVR: keiner
+  assert.deepEqual(acsSuggest(20, adcSpec('esp32s3', 4095, undefined, true)), { r1: 1000, r2: 2000 });
+  assert.deepEqual(acsSuggest(20, adcSpec('esp8266', 1023, 3.2, false)), { r1: 1000, r2: 2000 });
+  assert.deepEqual(acsSuggest(20, adcSpec('esp32', 4095, undefined, true)), { r1: 1000, r2: 1000 });
+  assert.deepEqual(acsSuggest(20, adcSpec('esp8266', 1023, 1.0, false)), { r1: 4700, r2: 1000 });
+  assert.equal(acsSuggest(20, adcSpec('avr328', 1023, undefined, false)), null);
   // ohne Teiler am ESP32: 4,5 V am Pin = Fehler
   assert.deepEqual(acs712(20, esp).checks.map((c) => `${c.level}:${c.code}`), ['error:overlimit']);
   // ESP8266 NodeMCU (3,2 V): 1k/2k + Board-Last 320k
@@ -49,16 +64,22 @@ test('Analog-Vorlage: Spannungsteiler aus E12', () => {
   const esp = adcSpec('esp32', 4095, undefined, true);
   for (const uIn of [5, 10, 24]) {
     const d = divider(uIn, esp)!;
-    assert.ok(d.pinMax <= 3.3 + 1e-9, `${uIn} V: nie über Vollausschlag (${d.pinMax})`);
-    assert.ok(d.pinMax > 3.1, `${uIn} V: nah am Vollausschlag (${d.pinMax})`);
+    assert.ok(d.pinMax <= 2.45 + 1e-9, `${uIn} V: nie über den Messbereich (${d.pinMax})`);
+    assert.ok(d.pinMax > 2.05, `${uIn} V: nah am Messbereich (${d.pinMax})`);
     assert.ok(d.total >= 1000 && d.total <= 1_000_000);
     near(d.scale[3], 3.3 / d.k, 1e-3);
     assert.equal(d.scale[1], 3300);
     near(d.mA, (uIn / d.total) * 1000, 1e-9);
     assert.deepEqual(d.checks, []);
   }
-  // 3 V an 3,3 V: kein Teiler
-  assert.equal(divider(3, esp)!.r1, 0);
+  // 2 V an 2,45 V: kein Teiler; 3 V schon (über dem Messbereich)
+  assert.equal(divider(2, esp)!.r1, 0);
+  assert.ok(divider(3, esp)!.r1 > 0);
+  // C3: 10 V nie über 2,5 V (Abnahme M1: vorher 56k/27k = 3,25 V)
+  const c3 = divider(10, adcSpec('esp32c3', 4095, undefined, true))!;
+  assert.ok(c3.pinMax <= 2.5 + 1e-9 && c3.pinMax > 2.35, String(c3.pinMax));
+  assert.equal(c3.scale[1], 3300, 'Skalierung bleibt mV ↔ 3,3 V');
+  near(c3.scale[3], 3.3 / c3.k, 1e-3);
   assert.equal(divider(0, esp), null);
   // eigene Widerstände: zu klein, zu groß, zu hoch
   assert.ok(dividerOwn(10, 330, 150, esp)!.checks.some((c) => c.code === 'lowr'));

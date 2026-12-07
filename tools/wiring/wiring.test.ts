@@ -122,6 +122,19 @@ test('Teiler R2 "1k+1k": rechnet wie 2 kΩ, zeichnet zwei Widerstände; 1k/2,2k 
   assert.ok(lv(hi, 'warn', /3,44 V .* über 3,30 V/), JSON.stringify(hi.issues));
 });
 
+test('C3: ACS712 hinter dem Teiler gegen den ADC-Messbereich 2,5 V (1k/2k zu viel, 1k/1k passt)', () => {
+  const r = (r2: string) =>
+    run({ parts: [{ id: 's', type: 'acs712', label: 'S' }, { id: 't1', type: 'divider', label: 'T', r1: '1k', r2 }], wires: ['s.VCC-5V', 's.GND-GND', 's.OUT-t1.IN', 't1.OUT-2', 't1.GND-GND'] });
+  const hi = r('1k+1k');
+  assert.ok(lv(hi, 'warn', /bis 3,00 V an .* über dem Messbereich des ADC \(2,50 V\)/), JSON.stringify(hi.issues));
+  const ok = r('1k');
+  assert.ok(lv(ok, 'info', /höchstens 2,25 V an .* \(Messbereich 2,50 V\)/), JSON.stringify(ok.issues));
+  assert.ok(!lv(ok, 'warn', /Messbereich/));
+  // HC-SR04-Echo ist digital: kein Messbereich-Hinweis
+  const e = run({ parts: [{ id: 'abst', type: 'hc_sr04' }, { id: 't1', type: 'divider', label: 'T', r1: '1k', r2: '1k+1k' }], wires: ['abst.VCC-5V', 'abst.Gnd-GND', 'abst.Trig-3', 'abst.Echo-t1.IN', 't1.OUT-4', 't1.GND-GND'] });
+  assert.ok(!e.issues.some((i) => /Messbereich/.test(i.text)), JSON.stringify(e.issues));
+});
+
 test('NodeMCU-A0: ACS712 hinter dem Teiler gegen den Vollausschlag 3,2 V', () => {
   const r = (r1: string, r2: string) =>
     resolve({ id: 't', title: 't', board: 'esp8266', variant: 'nodemcuv2', parts: [{ id: 's', type: 'acs712', label: 'S' }, { id: 't1', type: 'divider', label: 'T', r1, r2 }], wires: ['s.VCC-VIN', 's.GND-GND', 's.OUT-t1.IN', 't1.OUT-A0', 't1.GND-GND'] } as Round, cat);

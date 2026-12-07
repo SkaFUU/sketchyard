@@ -52,15 +52,15 @@
 </table></div>
 <div class="callout"><p>Das Beispiel rechnet 0–4095 in 0–100 % um; am ESP8266 ist der Rohbereich 0–1023. <em>Filter</em> glättet den Wert (0 = aus, 0,9 = stark).</p></div>
 <h3 id="templates">Vorlagen: ACS712 und Spannungsteiler</h3>
-<p>In der Analog-Zeile füllt der Knopf <em>Vorlage …</em> Skalierung, Einheit und Klasse aus. <strong>Stromsensor ACS712:</strong> OUT gibt bei 0 A 2,5 V aus (VCC 5 V) und ändert sich je Ampere um die Empfindlichkeit S: I = (U<sub>Pin</sub> / k − 2,5 V) / S, mit k = R2 / (R1 + R2) des Teilers zwischen OUT und Pin. OUT geht bis 4,5 V – an einem 3,3-V-Board immer einen Teiler nehmen, z. B. 1 kΩ (OUT → Pin) und 2 kΩ (Pin → GND).</p>
-<p>Skalierung mit dem Teiler 1 kΩ / 2 kΩ an einem ESP32, der in mV liest (Rohwert 0–3300):</p>
+<p>In der Analog-Zeile füllt der Knopf <em>Vorlage …</em> Skalierung, Einheit und Klasse aus. <strong>Stromsensor ACS712:</strong> OUT gibt bei 0 A 2,5 V aus (VCC 5 V) und ändert sich je Ampere um die Empfindlichkeit S: I = (U<sub>Pin</sub> / k − 2,5 V) / S, mit k = R2 / (R1 + R2) des Teilers zwischen OUT und Pin. OUT geht bis 4,5 V – an einem 3,3-V-Board immer einen Teiler nehmen. Die Vorlage schlägt ihn je Board vor: 1 kΩ (OUT → Pin) und 2 kΩ (Pin → GND) an ESP32-S3 und NodeMCU, 1 kΩ / 1 kΩ an ESP32 und ESP32-C3. 2 kΩ = zwei 1 kΩ in Reihe.</p>
+<p>Skalierung mit dem Teiler 1 kΩ / 2 kΩ an einem ESP32-S3, der in mV liest (Rohwert 0–3300):</p>
 <div class="tablewrap"><table><tr><th>Typ</th><th>S</th><th>Wert bei 0 mV</th><th>Wert bei 3300 mV</th></tr>
 <tr><td>ACS712 ±5 A</td><td>185 mV/A</td><td>−13,51 A</td><td>13,24 A</td></tr>
 <tr><td>ACS712 ±20 A</td><td>100 mV/A</td><td>−25,00 A</td><td>24,50 A</td></tr>
 <tr><td>ACS712 ±30 A</td><td>66 mV/A</td><td>−37,88 A</td><td>37,12 A</td></tr>
 </table></div>
 <p>Der Nullpunkt wandert etwas (Versorgung, Temperatur): Wert bei 0 A in Home Assistant ablesen und als Korrektur von <em>Wert von</em> und <em>Wert bis</em> abziehen. Die Vorlage setzt <em>Filter</em> 0,8 gegen Rauschen.</p>
-<p><strong>Spannungsteiler:</strong> die Vorlage wählt R1 (Eingang → Pin) und R2 (Pin → GND) aus der Reihe E12 so, dass die höchste Eingangsspannung am Pin höchstens Vollausschlag ergibt, z. B. 0–10 V am ESP32: 56 kΩ / 27 kΩ. Bei NodeMCU und D1 mini rechnet sie den Teiler auf dem Board mit (220 kΩ + 100 kΩ parallel zu R2). Eigene Widerstände lassen sich ebenso nachrechnen.</p>
+<p><strong>Spannungsteiler:</strong> die Vorlage wählt R1 (Eingang → Pin) und R2 (Pin → GND) aus der Reihe E12 so, dass die höchste Eingangsspannung im Messbereich des Pins bleibt, z. B. 0–10 V am ESP32-C3: 82 kΩ / 27 kΩ. Messbereich je Familie (Espressif): ESP32 bis 2,45 V, ESP32-S2 und -C3 2,5 V, ESP32-S3 3,1 V; darüber wird der Wert abgeschnitten oder ungenau. Bei NodeMCU und D1 mini rechnet sie den Teiler auf dem Board mit (220 kΩ + 100 kΩ parallel zu R2). Eigene Widerstände lassen sich ebenso nachrechnen.</p>
 <p><em>In mV lesen</em> (ESP32, Geräte-Bibliothek ab 0.17.0): die Zeile liest werkskalibrierte Millivolt (0–3300) statt des Rohwerts – genauer. Mit einer älteren Bibliothek nimmt die Vorlage den Rohwert.</p>
 <h2 id="code">Im Code</h2>
 <p>Aus der Zeile wird ein Objekt <code>io.LEVEL</code> und eine Konstante <code>LEVEL</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>

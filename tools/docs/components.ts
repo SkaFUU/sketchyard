@@ -187,12 +187,12 @@ export const COMPONENTS: DocComponent[] = [
       title: { en: 'Templates: ACS712 and voltage divider', de: 'Vorlagen: ACS712 und Spannungsteiler' },
       paras: [
         {
-          en: 'In the analog row, the button *Template …* fills in scaling, unit and class. **Current sensor ACS712:** OUT gives 2.5 V at 0 A (VCC 5 V) and changes by the sensitivity S per ampere: I = (U<sub>pin</sub> / k − 2.5 V) / S, with k = R2 / (R1 + R2) of the divider between OUT and the pin. OUT reaches up to 4.5 V – on a 3.3 V board always use a divider, e.g. 1 kΩ (OUT → pin) and 2 kΩ (pin → GND).',
-          de: 'In der Analog-Zeile füllt der Knopf *Vorlage …* Skalierung, Einheit und Klasse aus. **Stromsensor ACS712:** OUT gibt bei 0 A 2,5 V aus (VCC 5 V) und ändert sich je Ampere um die Empfindlichkeit S: I = (U<sub>Pin</sub> / k − 2,5 V) / S, mit k = R2 / (R1 + R2) des Teilers zwischen OUT und Pin. OUT geht bis 4,5 V – an einem 3,3-V-Board immer einen Teiler nehmen, z. B. 1 kΩ (OUT → Pin) und 2 kΩ (Pin → GND).',
+          en: 'In the analog row, the button *Template …* fills in scaling, unit and class. **Current sensor ACS712:** OUT gives 2.5 V at 0 A (VCC 5 V) and changes by the sensitivity S per ampere: I = (U<sub>pin</sub> / k − 2.5 V) / S, with k = R2 / (R1 + R2) of the divider between OUT and the pin. OUT reaches up to 4.5 V – on a 3.3 V board always use a divider. The template suggests one per board: 1 kΩ (OUT → pin) and 2 kΩ (pin → GND) on ESP32-S3 and NodeMCU, 1 kΩ / 1 kΩ on ESP32 and ESP32-C3. 2 kΩ = two 1 kΩ in series.',
+          de: 'In der Analog-Zeile füllt der Knopf *Vorlage …* Skalierung, Einheit und Klasse aus. **Stromsensor ACS712:** OUT gibt bei 0 A 2,5 V aus (VCC 5 V) und ändert sich je Ampere um die Empfindlichkeit S: I = (U<sub>Pin</sub> / k − 2,5 V) / S, mit k = R2 / (R1 + R2) des Teilers zwischen OUT und Pin. OUT geht bis 4,5 V – an einem 3,3-V-Board immer einen Teiler nehmen. Die Vorlage schlägt ihn je Board vor: 1 kΩ (OUT → Pin) und 2 kΩ (Pin → GND) an ESP32-S3 und NodeMCU, 1 kΩ / 1 kΩ an ESP32 und ESP32-C3. 2 kΩ = zwei 1 kΩ in Reihe.',
         },
         {
-          en: 'Scaling with the 1 kΩ / 2 kΩ divider on an ESP32 reading in mV (raw 0–3300):',
-          de: 'Skalierung mit dem Teiler 1 kΩ / 2 kΩ an einem ESP32, der in mV liest (Rohwert 0–3300):',
+          en: 'Scaling with the 1 kΩ / 2 kΩ divider on an ESP32-S3 reading in mV (raw 0–3300):',
+          de: 'Skalierung mit dem Teiler 1 kΩ / 2 kΩ an einem ESP32-S3, der in mV liest (Rohwert 0–3300):',
         },
       ],
       table: {
@@ -214,8 +214,8 @@ export const COMPONENTS: DocComponent[] = [
           de: 'Der Nullpunkt wandert etwas (Versorgung, Temperatur): Wert bei 0 A in Home Assistant ablesen und als Korrektur von *Wert von* und *Wert bis* abziehen. Die Vorlage setzt *Filter* 0,8 gegen Rauschen.',
         },
         {
-          en: '**Voltage divider:** the template picks R1 (input → pin) and R2 (pin → GND) from the E12 series so that the highest input voltage gives at most full scale at the pin, e.g. 0–10 V on an ESP32: 56 kΩ / 27 kΩ. On NodeMCU and D1 mini it counts in the divider on the board (220 kΩ + 100 kΩ parallel to R2). Own resistors can be checked as well.',
-          de: '**Spannungsteiler:** die Vorlage wählt R1 (Eingang → Pin) und R2 (Pin → GND) aus der Reihe E12 so, dass die höchste Eingangsspannung am Pin höchstens Vollausschlag ergibt, z. B. 0–10 V am ESP32: 56 kΩ / 27 kΩ. Bei NodeMCU und D1 mini rechnet sie den Teiler auf dem Board mit (220 kΩ + 100 kΩ parallel zu R2). Eigene Widerstände lassen sich ebenso nachrechnen.',
+          en: '**Voltage divider:** the template picks R1 (input → pin) and R2 (pin → GND) from the E12 series so that the highest input voltage stays within the measuring range of the pin, e.g. 0–10 V on an ESP32-C3: 82 kΩ / 27 kΩ. Measuring range per family (Espressif): ESP32 up to 2.45 V, ESP32-S2 and -C3 2.5 V, ESP32-S3 3.1 V; above it the reading is cut off or inexact. On NodeMCU and D1 mini it counts in the divider on the board (220 kΩ + 100 kΩ parallel to R2). Own resistors can be checked as well.',
+          de: '**Spannungsteiler:** die Vorlage wählt R1 (Eingang → Pin) und R2 (Pin → GND) aus der Reihe E12 so, dass die höchste Eingangsspannung im Messbereich des Pins bleibt, z. B. 0–10 V am ESP32-C3: 82 kΩ / 27 kΩ. Messbereich je Familie (Espressif): ESP32 bis 2,45 V, ESP32-S2 und -C3 2,5 V, ESP32-S3 3,1 V; darüber wird der Wert abgeschnitten oder ungenau. Bei NodeMCU und D1 mini rechnet sie den Teiler auf dem Board mit (220 kΩ + 100 kΩ parallel zu R2). Eigene Widerstände lassen sich ebenso nachrechnen.',
         },
         {
           en: '*Read in mV* (ESP32, device library {v} or newer): the row reads factory-calibrated millivolts (0–3300) instead of the raw value – more exact. With an older library the template uses the raw value.',

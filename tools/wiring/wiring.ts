@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardPins } from '../../server/src/io.js';
 import { boardSvg, type LayoutPin, type PinMark, type PinFacts } from '../../web/src/lib/pinsvg.js';
+import { esp32Range } from '../../web/src/lib/analogcalc.js';
 
 // ---------- Eingabe ----------
 export interface CatPin {
@@ -400,6 +401,13 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
           if (a0 < 3 && vm > a0 + 0.005) issues.push({ level: 'error', text: `${label(d.part)}: bis ${fmtV(vm)} an A0 – dieses Board hat keinen Teiler, A0 verträgt nur ${fmtV(a0)}`, wires: on!.wires, gpio: og.gpio });
           else if (vm > a0 + 0.005) issues.push({ level: 'warn', text: `${label(d.part)}: bis ${fmtV(vm)} an A0 – über dem Vollausschlag (${fmtV(a0)}): das obere Ende des Messbereichs fehlt, R2 kleiner wählen`, wires: on!.wires, gpio: og.gpio });
           else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} höchstens ${fmtV(vm)} an A0 (Vollausschlag ${fmtV(a0)})`, wires: on!.wires });
+        }
+        // Analog-Ausgang (span) an einem ESP32: gegen den Messbereich der Familie (wie die Vorlage, z. B. C3 2,5 V)
+        if (r.family.startsWith('esp32') && pin.span !== undefined && vo <= logicV + 0.3) {
+          const use = esp32Range(r.family);
+          const vm = (v * pin.span * r2) / (r1 + r2);
+          if (vm > use + 0.005) issues.push({ level: 'warn', text: `${label(d.part)}: bis ${fmtV(vm)} an ${pinName(og)} – über dem Messbereich des ADC (${fmtV(use)}): das obere Ende fehlt, R2 kleiner wählen (z. B. 1 kΩ / 1 kΩ)`, wires: on!.wires, gpio: og.gpio });
+          else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} höchstens ${fmtV(vm)} an ${pinName(og)} (Messbereich ${fmtV(use)})`, wires: on!.wires });
         }
       }
     }

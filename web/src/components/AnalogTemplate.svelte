@@ -14,7 +14,7 @@
 
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
-  import { ACS712, acs712, adcSpec, divider, dividerOwn, ohm, parseOhm, verLess, ANALOG_MV_MIN_LIB, type Check } from '../lib/analogcalc';
+  import { ACS712, acs712, acsSuggest, adcSpec, divider, dividerOwn, ohm, parseOhm, verLess, ANALOG_MV_MIN_LIB, type Check } from '../lib/analogcalc';
 
   let {
     family,
@@ -36,12 +36,14 @@
 
   // ACS712
   let range = $state(20);
-  let acsDiv = $state<'none' | '1k2k' | 'own'>('1k2k');
+  let acsDiv = $state<'none' | 'auto' | 'own'>('auto');
+  // Vorschlag je Board: Teiler so, dass der volle Messbereich im Messbereich des Pins liegt (C3: 1k/1k)
+  const sug = $derived(acsSuggest(range, spec));
   let ar1 = $state('1k');
   let ar2 = $state('2k');
   const acs = $derived.by(() => {
-    if (acsDiv === 'none') return acs712(range, spec);
-    const [r1, r2] = acsDiv === '1k2k' ? [1000, 2000] : [parseOhm(ar1), parseOhm(ar2)];
+    if (acsDiv === 'none' || (acsDiv === 'auto' && !sug)) return acs712(range, spec);
+    const [r1, r2] = acsDiv === 'auto' ? [sug!.r1, sug!.r2] : [parseOhm(ar1), parseOhm(ar2)];
     return r1 > 0 && r2 > 0 ? acs712(range, spec, r1, r2) : null;
   });
 
@@ -57,7 +59,7 @@
   const n = (x: number, d = 2) => x.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   function checkText(c: Check): string {
     if (c.code === 'overlimit') return t('{v} V at the pin – more than the pin takes ({max} V). Use a (bigger) divider.', { v: n(c.v!), max: n(spec.limit, 1) });
-    if (c.code === 'clipped') return t('{v} V at the pin – above full scale ({max} V): the top of the range is cut off.', { v: n(c.v!), max: n(spec.vMax, 1) });
+    if (c.code === 'clipped') return t('{v} V at the pin – above full scale ({max} V): the top of the range is cut off.', { v: n(c.v!), max: n(spec.use, 2) });
     if (c.code === 'small') return t('Only {v} V at the pin at most – the range uses little of the analog input.', { v: n(c.v!) });
     if (c.code === 'lowr') return t('R1 + R2 below 1 kΩ – loads the source; take bigger resistors (10k–100k).');
     return t('R1 + R2 above 1 MΩ – the analog input reads less exactly; better 10k–100k.');
@@ -105,7 +107,7 @@
         <label class="field">{t('Divider OUT → pin')}
           <select bind:value={acsDiv}>
             <option value="none">{t('none (OUT directly at the pin)')}</option>
-            <option value="1k2k">{t('1 kΩ / 2 kΩ (5 V → 3.3 V)')}</option>
+            <option value="auto">{sug ? t('suggested for this board: {r1} / {r2}', { r1: `${ohm(sug.r1)}Ω`, r2: `${ohm(sug.r2)}Ω` }) : t('suggested for this board: none needed')}</option>
             <option value="own">{t('own R1 / R2')}</option>
           </select>
         </label>
@@ -114,6 +116,7 @@
           <label class="field">R2 (Pin → GND)<input bind:value={ar2} placeholder="2k" spellcheck="false" /></label>
         {/if}
       </div>
+      {#if acsDiv === 'auto' && sug?.r2 === 2000}<p class="small muted">{t('No 2 kΩ at hand? Two 1 kΩ in series give exactly 2 kΩ.')}</p>{/if}
       <p class="small mono">I = (U<sub>Pin</sub> / k − 2,5 V) / S</p>
       {#if acs}
         <table class="small">
@@ -141,7 +144,7 @@
           </select>
         </label>
         {#if uSel === 'own'}<label class="field">{t('Volts')}<input inputmode="decimal" bind:value={uOwn} placeholder="12" /></label>{/if}
-        <label class="field">{t('Full scale at the pin')}<input value={`${n(spec.vMax, 1)} V`} disabled /></label>
+        <label class="field">{t('Measuring range at the pin up to')}<input value={`${n(spec.use, 2)} V`} disabled /></label>
       </div>
       <label class="switch small"><input type="checkbox" bind:checked={own} />{t('own resistors')}</label>
       {#if own}

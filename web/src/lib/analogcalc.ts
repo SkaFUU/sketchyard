@@ -14,6 +14,8 @@ export interface AdcSpec {
   rawMax: number;
   /** Spannung am Pin bei Vollausschlag (V) */
   vMax: number;
+  /** Messbereich laut Datenblatt: bis hierhin misst der Pin richtig (V); Teiler zielen darauf, darüber = abgeschnitten */
+  use: number;
   /** Höchste Spannung, die der Pin verträgt (V) */
   limit: number;
   /** Lesen in mV (ESP32, werkskalibriert) */
@@ -27,13 +29,28 @@ export interface AdcSpec {
  * a0Max: ESP8266-Board mit Teiler (3,2 V) oder nacktes Modul (1,0 V); mvOk: Bibliothek kann mV lesen.
  */
 export function adcSpec(family: string, adcMax: number, a0Max: number | undefined, mvOk: boolean): AdcSpec {
-  if (family.startsWith('esp32')) return mvOk ? { rawMax: 3300, vMax: 3.3, limit: 3.6, mv: true } : { rawMax: adcMax, vMax: 3.3, limit: 3.6, mv: false };
+  // vMax bleibt die Bezugsgröße der Skalierung (Rohwert rawMax ↔ vMax); gemessen wird nur bis use
+  if (family.startsWith('esp32')) {
+    const use = esp32Range(family);
+    return mvOk ? { rawMax: 3300, vMax: 3.3, use, limit: 3.6, mv: true } : { rawMax: adcMax, vMax: 3.3, use, limit: 3.6, mv: false };
+  }
   if (family === 'esp8266') {
     const v = a0Max ?? 1.0;
-    return v >= 3 ? { rawMax: adcMax, vMax: v, limit: 3.6, mv: false, load: 320_000 } : { rawMax: adcMax, vMax: v, limit: v, mv: false };
+    return v >= 3 ? { rawMax: adcMax, vMax: v, use: v, limit: 3.6, mv: false, load: 320_000 } : { rawMax: adcMax, vMax: v, use: v, limit: v, mv: false };
   }
-  if (family.startsWith('avr')) return { rawMax: adcMax, vMax: 5.0, limit: 5.5, mv: false };
-  return { rawMax: adcMax, vMax: 3.3, limit: 3.6, mv: false };
+  if (family.startsWith('avr')) return { rawMax: adcMax, vMax: 5.0, use: 5.0, limit: 5.5, mv: false };
+  return { rawMax: adcMax, vMax: 3.3, use: 3.3, limit: 3.6, mv: false };
+}
+
+/**
+ * ESP32-Familien: Messbereich am Pin bei größter Dämpfung (11/12 dB) laut Espressif (ESP-IDF-ADC-Doku, Datenblatt):
+ * ESP32 150–2450 mV, ESP32-S2 und -C3 0–2500 mV, ESP32-S3 0–3100 mV. Darüber liest der Pin noch etwas,
+ * aber ungenau und nicht zugesichert. Andere Familien (C2, C6, H2 …): vorsichtig wie der ESP32, 2,45 V.
+ */
+export function esp32Range(family: string): number {
+  if (family === 'esp32s3') return 3.1;
+  if (family === 'esp32c3' || family === 'esp32s2') return 2.5;
+  return 2.45;
 }
 
 /** Teilerfaktor k = U_pin / U_ein; ohne Teiler 1. Die Last des Boards liegt parallel zu R2. */
@@ -57,8 +74,8 @@ export interface Check {
 /** Spannung am Pin prüfen: über der Grenze des Pins = Fehler, über Vollausschlag = abgeschnitten. */
 function pinChecks(pinMax: number, a: AdcSpec): Check[] {
   if (pinMax > a.limit + 1e-9) return [{ level: 'error', code: 'overlimit', v: pinMax }];
-  if (pinMax > a.vMax + 1e-9) return [{ level: 'warn', code: 'clipped', v: pinMax }];
-  if (pinMax < a.vMax * 0.5) return [{ level: 'note', code: 'small', v: pinMax }];
+  if (pinMax > a.use + 1e-9) return [{ level: 'warn', code: 'clipped', v: pinMax }];
+  if (pinMax < a.use * 0.5) return [{ level: 'note', code: 'small', v: pinMax }];
   return [];
 }
 
@@ -90,6 +107,23 @@ export function acs712(range: number, a: AdcSpec, r1?: number, r2?: number, vcc 
   return { scale: [0, a.rawMax, round4(amp(0)), round4(amp(a.vMax))], k, pinMax, pinZero: (vcc / 2) * k, checks };
 }
 
+/** Teiler OUT → Pin für den ACS712, nur aus Werten, die man meist da hat (2k = 2 × 1k in Reihe). */
+const ACS_PAIRS: [number, number][] = [
+  [1000, 2000],
+  [1000, 1000],
+  [2200, 1000],
+  [4700, 1000],
+];
+
+/** Vorschlag für den ACS712: größtes k, bei dem der volle Messbereich noch im Messbereich des Pins liegt; null = kein Teiler nötig. */
+export function acsSuggest(range: number, a: AdcSpec, vcc = 5): { r1: number; r2: number } | null {
+  const sensMax = vcc / 2 + (ACS712[range] ?? 0.1) * range;
+  if (sensMax <= a.use + 1e-9) return null;
+  const ok = ACS_PAIRS.find(([r1, r2]) => sensMax * divK(r1, r2, a.load) <= a.use + 1e-9);
+  const [r1, r2] = ok ?? ACS_PAIRS[ACS_PAIRS.length - 1];
+  return { r1, r2 };
+}
+
 export interface DividerResult {
   r1: number;
   r2: number;
@@ -113,7 +147,7 @@ const E12_VALUES = [1e3, 1e4, 1e5].flatMap((d) => E12.map((e) => Math.round(e * 
  */
 export function divider(uIn: number, a: AdcSpec): DividerResult | null {
   if (!(uIn > 0)) return null;
-  const target = a.vMax;
+  const target = a.use;
   // passt schon: kein Teiler (r1 = r2 = 0)
   if (uIn <= target) return { r1: 0, r2: 0, k: 1, pinMax: uIn, mA: 0, total: 0, scale: [0, a.rawMax, 0, round4(a.vMax)], checks: pinChecks(uIn, a) };
   const cands: { r1: number; r2: number; k: number }[] = [];
