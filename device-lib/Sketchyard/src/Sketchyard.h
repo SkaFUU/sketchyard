@@ -340,6 +340,14 @@ public:
     haRej_.setEntityCategory(HaEntity::Diagnostic);
     haRej_.setIcon("mdi:shield-alert-outline");
     haRej_.setStateClass("total_increasing");
+    haRep_.setName(SY_T("LoRa repeated packets", "LoRa wiederholte Pakete"));
+    haRep_.setEntityCategory(HaEntity::Diagnostic);
+    haRep_.setIcon("mdi:repeat");
+    haRep_.setStateClass("total_increasing");
+    haLost_.setName(SY_T("LoRa lost packets", "LoRa verlorene Pakete"));
+    haLost_.setEntityCategory(HaEntity::Diagnostic);
+    haLost_.setIcon("mdi:package-variant-remove");
+    haLost_.setStateClass("total_increasing");
 #endif
 #if SY_LORA_GW
     lgwBegin();
@@ -843,6 +851,8 @@ private:
 #if SY_LORA && SY_HA
   HaSensor haAir_{"sy_lora_airtime"};
   HaSensor haRej_{"sy_lora_rejected"};
+  HaSensor haRep_{"sy_lora_repeated"};  // Wiederholungen ohne Bestätigung (A26)
+  HaSensor haLost_{"sy_lora_lost"};     // nach 3 Versuchen bzw. ohne Sendezeit aufgegeben
   uint32_t loraDiagAt_ = 0;
   void loraDiag() {
     if (!haActive_ || (loraDiagAt_ && millis() - loraDiagAt_ < 300000UL)) return;  // alle 5 min (Sendezeit)
@@ -850,6 +860,8 @@ private:
     uint16_t pm = mqtt_.airtimePermille();
     haAir_.setValue(pm / 10.0f);
     haRej_.setValue((unsigned long)mqtt_.rejected());
+    haRep_.setValue((unsigned long)mqtt_.repeated());
+    haLost_.setValue((unsigned long)mqtt_.lost());
     if (mqtt_.waiting()) log(SyLevel::Warn, "LoRa: airtime used up - sending waits (%u blocked)", (unsigned)mqtt_.blocked());
   }
 #elif SY_LORA
