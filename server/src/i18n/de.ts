@@ -313,6 +313,7 @@ const de: Record<string, string> = {
   "Pin table: sensor libraries added (only for this build, they are entered when the table is saved): {list}": "Pin-Tabelle: Sensor-Bibliotheken ergänzt (nur für diesen Build, beim Speichern der Tabelle werden sie eingetragen): {list}",
   "WARNING: {core} is known to be problematic – {why}": "WARNUNG: {core} ist als problematisch bekannt – {why}",
   "Device {name}: project {project}, {fqbn} (core {core})": "Gerät {name}: Projekt {project}, {fqbn} (Core {core})",
+  "Flash mode: DIO (runs behind any bootloader, also after OTA from ESPHome/Tasmota)": "Flash-Modus: DIO (läuft hinter jedem Bootloader, auch nach OTA von ESPHome/Tasmota)",
   "WARNING: flash option without file system – with this firmware the device can no longer do OTA afterwards. Flashing is blocked.": "WARNUNG: Flash-Option ohne Dateisystem – mit dieser Firmware kann das Gerät danach kein OTA mehr. Flashen wird gesperrt.",
   "NOTE: a tool is missing. Set “board: all_tools: true” in the device definition and build again.": "HINWEIS: Ein Werkzeug fehlt. In der Gerätedefinition „board: all_tools: true“ setzen und neu bauen.",
   "the code uses io.… (pin table), but this device has none. Enter the pins in the tab “I/O” (names as in the code)": "der Code nutzt io.… (Pin-Tabelle), dieses Gerät hat aber keine. Im Reiter „E/A“ die Pins eintragen (Namen wie im Code)",

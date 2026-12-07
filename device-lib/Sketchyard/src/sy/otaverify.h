@@ -34,6 +34,9 @@ public:
   }
   /** Noch in der Prüfung: kein OTA, nichts sonst darf die Firmware als gut markieren. */
   bool pending() const { return pending_; }
+  /** Neustart „lange kein Netz“ zurückhalten: in der Prüfung entscheidet die Frist (mit Grund im Log),
+   *  sonst käme der Netz-Neustart (SY_NET_RESTART_S) früher und ohne Grund. Befund Tischtest 2026-12-07. */
+  bool holdNoNetRestart() const { return pending_; }
   /** Was zuletzt gefehlt hat (für das Log beim Rückfall), nullptr = nichts. */
   const char* missing() const { return missing_; }
 

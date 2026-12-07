@@ -11,7 +11,7 @@ import { ioForBuild, missingIoLibs, projectSources } from './iotable.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { moduleHash, ownModuleDirs } from './ownmodules.js';
-import { ensureCoreDefs, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
+import { ensureCoreDefs, flashModeProps, indexUrlFor, knownBadFor, parseCore, prepareToolset } from './packages.js';
 import { getState, installedOf, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 import { tr } from './i18n.js';
@@ -242,11 +242,13 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   // Kennung der Firmware: Reset-fester RAM (Zähler, Safe-Mode-Merker) gilt nur für dieselbe Firmware –
   // nach einem Update kommen Zähler aus dem Flash, ein Safe-Mode-Befehl ist vergessen.
   // Fester Hash über alles, was die Firmware bestimmt – gleiche Quellen = gleiche Kennung, kein Neubau.
-  if (libs.some((l) => /^local: Sketchyard@/.test(l.label))) extra.SY_FW_ID = await firmwareId(sketch, [def.board.core, fqbnFull(def), io.header, JSON.stringify(defines), JSON.stringify(extra), ...libs.map((l) => l.line), ...ownHashes]);
+  // ESP32: DIO statt QIO, damit die Firmware hinter jedem Bootloader läuft (OTA von ESPHome/Tasmota)
+  const buildProps = await flashModeProps(def);
+  if (libs.some((l) => /^local: Sketchyard@/.test(l.label))) extra.SY_FW_ID = await firmwareId(sketch, [def.board.core, fqbnFull(def), io.header, JSON.stringify(defines), JSON.stringify(extra), ...libs.map((l) => l.line), ...ownHashes, ...buildProps]);
   await writeIfChanged(path.join(sketch, 'sketch.yaml'), profileYaml(def, libs));
   await writeIfChanged(path.join(sketch, 'sketchyard_io.h'), io.header || '// No pin table\n#pragma once\n');
   await writeIfChanged(path.join(sketch, 'sketchyard_config.h'), configHeader(def, { ...extra, ...defines }, !!io.header));
-  return { sketch, buildPath: path.join(stageRoot(def.name), 'cache'), libs };
+  return { sketch, buildPath: path.join(stageRoot(def.name), 'cache'), libs, buildProps };
 }
 
 const DIAG = /^(.*?):(\d+):(?:(\d+):)?\s*(fatal error|error|warning|note):\s*(.*)$/;
@@ -268,7 +270,8 @@ export function startBuild(device: string, trial?: { core: string; title: string
       ctx.log(tr('WARNING: flash option without file system – with this firmware the device can no longer do OTA afterwards. Flashing is blocked.'));
     await ensureCoreDefs(def.board.core, ctx);
     await prepareToolset(def, ctx);
-    const { sketch, buildPath, libs } = await stage(def, ctx);
+    const { sketch, buildPath, libs, buildProps } = await stage(def, ctx);
+    if (buildProps.length) ctx.log(tr('Flash mode: DIO (runs behind any bootloader, also after OTA from ESPHome/Tasmota)'));
     // Verlauf: Stand der Quellen festhalten (Eintrag erst nach dem Flashen); Fehler stoppen den Bau nie
     const snap = await snapshotForBuild(def.project).catch((e: Error) => ({ tree: undefined, note: `${tr('History:')} ${e.message.split('\n')[0]}` }));
     if (snap.note) ctx.log(snap.note);
@@ -285,7 +288,7 @@ export function startBuild(device: string, trial?: { core: string; title: string
     };
     ctx.log('Kompilieren …');
     const t0 = Date.now();
-    const r = await cli(['compile', '--profile', 'sketchyard', '--build-path', buildPath, '--jobs', '0', '--warnings', 'default', sketch], {
+    const r = await cli(['compile', '--profile', 'sketchyard', '--build-path', buildPath, '--jobs', '0', '--warnings', 'default', ...buildProps.flatMap((b) => ['--build-property', b]), sketch], {
       onLine: (line) => {
         // Download-Fortschritt von arduino-cli nicht zeilenweise ins Log
         const dl = /^(.+?)\s+([\d.]+ [KMG]?i?B) \/ ([\d.]+ [KMG]?i?B)\s+([\d.]+)%/.exec(line);

@@ -370,6 +370,35 @@ async function boardProps(core: string, boardId: string, options: Record<string,
   return props;
 }
 
+/** Platzhalter {x} eines Werts aus den Board-Eigenschaften auflösen (ohne runtime.*). */
+function expandProp(props: Map<string, string>, val: string, depth = 0): string {
+  if (depth > 20) return val;
+  return val.replace(/\{([^{}]+)\}/g, (all, k: string) => (props.has(k) ? expandProp(props, props.get(k)!, depth + 1) : all));
+}
+
+/**
+ * ESP32-Familie im DIO-Modus bauen: Die Board-Definitionen linken die Libs für QIO (build.boot=qio →
+ * qio_qspi). Ein fremder Bootloader in DIO (ESPHome, Tasmota) setzt das QE-Bit im Flash nicht; dann
+ * liefert esp_flash_read ESP_OK, aber nur 0xFF (NVS, Rollback-Prüfung, OTA kaputt) – Tischtest
+ * 2026-12-07. Mit DIO läuft die Firmware hinter jedem Bootloader. OPI-Flash und andere Cores bleiben.
+ * Ergebnis: zusätzliche --build-property-Werte für arduino-cli compile.
+ */
+export async function flashModeProps(def: DeviceDef): Promise<string[]> {
+  if (!def.board.fqbn.startsWith('esp32:')) return [];
+  let p: Map<string, string>;
+  try {
+    p = await boardProps(def.board.core, def.board.fqbn.split(':')[2], def.board.options);
+  } catch {
+    return [];
+  }
+  const mem = expandProp(p, p.get('build.memory_type') ?? '');
+  if (!/^qio_\w+$/.test(mem)) return [];
+  const out = ['build.boot=dio', `build.memory_type=dio_${mem.slice(4)}`];
+  // einen DIO-Bootloader gibt es nur bis 80 MHz (S3 „QIO 120 MHz“)
+  if (expandProp(p, p.get('build.boot_freq') ?? '') === '120m') out.push('build.boot_freq=80m');
+  return out;
+}
+
 /** Chip und serielles Upload-Verfahren eines Boards (für das Flashen im Browser). */
 export async function uploadInfo(def: DeviceDef) {
   const p = await boardProps(def.board.core, def.board.fqbn.split(':')[2], def.board.options);

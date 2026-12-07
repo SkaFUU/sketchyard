@@ -4,6 +4,11 @@
 
 ESPHome ist hervorragend, wenn ein Gerät aus Komponenten besteht, die ESPHome schon hat – dann nimm ESPHome. Wird die Logik länger (eine Schrittkette, ein Rollladen mit Laufzeit und Verriegelung, ein eigenes Protokoll), schreibt man am Ende C++ in YAML-Lambdas. Sketchyard fängt von der anderen Seite an: Der Sketch gehört dir, normales Arduino-C++, und die Bibliothek bringt mit, was ESPHome einem schenkt – Netzwerk, OTA, Safe-Mode, Status, Logs, Entitäten. Du kannst jede Arduino-Bibliothek nutzen und den Code jederzeit in die Arduino-IDE oder PlatformIO mitnehmen.
 
+## Kann ich ein Gerät per OTA von ESPHome oder Tasmota umstellen?
+
+Ja. ESP32-Builds laufen im DIO-Modus, damit funktioniert die Firmware mit jedem Bootloader – auch mit dem,
+den ESPHome oder Tasmota auf dem Gerät hinterlassen hat (ein OTA-Update tauscht den Bootloader nicht).
+
 ## Warum MQTT und keine native API?
 
 Die MQTT-Discovery von Home Assistant ist eine dokumentierte, stabile Schnittstelle. Sie geht mit jedem Board (sogar einem Arduino Mega mit Ethernet-Shield), braucht keine eigene Integration in Home Assistant, und andere Werkzeuge können dieselben Daten lesen. Der Preis ist ein Broker: in Home Assistant die App **Mosquitto broker** plus die MQTT-Integration – siehe [Erste Schritte](getting-started.html#broker). Sketchyard findet den Broker selbst; Geräte melden sich mit einem eigenen Benutzer an.

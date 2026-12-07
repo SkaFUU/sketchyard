@@ -596,6 +596,7 @@ private:
   sy::Reset reset_ = sy::Reset::PowerOn;
 #if SY_GW_VERIFY
   sy::OtaVerify ov_;
+  bool noNetHeld_ = false;
 #endif
 
   /** Firmware als gut markieren – im LoRa-Gateway nicht, solange die Prüfung nach OTA läuft (ein Neustart
@@ -925,6 +926,12 @@ private:
 #if SY_IMPROV
     // Improv-Serial: nur im OTA-Fenster, im Safe-Mode und ohne WLAN (sonst gehört Serial dem Sketch)
     if (!ready_ || safe_ || !net_.connected() || improv_.busy()) improv_.loop(net_);
+#endif
+#if SY_GW_VERIFY
+    // neue Firmware in Prüfung: kein Netz-Neustart, die Prüf-Frist entscheidet (Rückfall mit Grund im Log)
+    if (net_.restartWanted() && net_.restartNoNet() && ov_.holdNoNetRestart()) {
+      if (!noNetHeld_) noNetHeld_ = true, log(SyLevel::Warn, "WiFi: no network - the new firmware check decides (no restart)");
+    } else
 #endif
     if (net_.restartWanted()) {
       if (net_.restartNoNet()) {

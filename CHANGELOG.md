@@ -9,7 +9,13 @@
   update the gateway confirms the new firmware only when WiFi, MQTT broker and radio chip run at the
   same time; otherwise after 5 minutes (`SY_LORA_GW_VERIFY_S`) it logs the reason and starts the previous
   firmware again. Until confirmed it accepts no further OTA – flashing then says “Gateway is still checking
-  the last update, please wait up to 5 min”. Needs the device library 0.16.0.
+  the last update, please wait up to 5 min”. Needs the device library 0.16.0. While the new firmware is
+  being checked, the gateway does not restart because of a missing network (`SY_NET_RESTART_S`) – the
+  5-minute check decides and logs the reason.
+- **ESP32 builds run in DIO flash mode,** so that OTA from ESPHome/Tasmota works with any bootloader. The
+  board definitions build for QIO; behind a DIO bootloader (ESPHome, Tasmota) that firmware could not read
+  its own flash (settings, OTA check). Boards with octal flash (OPI) stay as they are. Because the build
+  changes, every ESP32 device shows *update due* once after the update to 0.16.0
 - **Security: only the own page may change things.** Every changing request (save, build, flash, delete,
   file and module ZIP uploads) must come from the Sketchyard page itself; a request that another website in the
   same browser sends (cross-site, also another port on the same computer) is refused with 403 – also without

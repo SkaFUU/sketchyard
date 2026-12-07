@@ -93,6 +93,25 @@ int main() {
     g.run(LIMIT - 1, true, true, true);
     CHECK(g.valid && !g.rolledBack);
   }
+  {  // Netz-Neustart (SY_NET_RESTART_S = 60 s) wird in der Prüfung zurückgehalten, die Frist entscheidet
+    // (Tischtest 2026-12-07: sonst Neustart nach 60 s ohne Grund im Log statt Rückfall nach 300 s mit Grund)
+    constexpr uint32_t NET_RESTART = 60000;
+    Gw g;
+    g.v.begin(true, 0, LIMIT);
+    int netRestarts = 0;
+    for (uint32_t t = 0; t <= LIMIT && !g.rolledBack; t += 1000) {
+      g.run(t, false, false, true);
+      if (t > NET_RESTART && !g.rolledBack && !g.v.holdNoNetRestart()) netRestarts++;
+    }
+    CHECK(netRestarts == 0 && g.rolledBack && !strcmp(g.v.missing(), "WiFi not connected"));
+    CHECK(!g.v.holdNoNetRestart());  // nach der Entscheidung wieder normal
+    Gw ok;  // ohne Prüfung (USB-Flash, gültige Firmware): Netz-Neustart wie bisher
+    ok.v.begin(false, 0, LIMIT);
+    CHECK(!ok.v.holdNoNetRestart());
+    ok.v.begin(true, 0, LIMIT);
+    ok.run(1000, true, true, true);
+    CHECK(ok.valid && !ok.v.holdNoNetRestart());
+  }
   printf("otaverify_test: %d/%d ok\n", checks - fails, checks);
   return fails ? 1 : 0;
 }
