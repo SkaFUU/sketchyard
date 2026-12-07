@@ -1,0 +1,25 @@
+{
+  "id": "r2-c3-sr04-dht",
+  "title": "Runde 2 – ESP32-C3 SuperMini: HC-SR04 mit Spannungsteiler + DHT22",
+  "board": "esp32c3",
+  "variant": "nologo_esp32c3_super_mini",
+  "parts": [
+    { "id": "abst", "type": "hc_sr04", "label": "ABST" },
+    { "id": "teiler", "type": "divider", "label": "TEILER", "r1": "1k", "r2": "2k" },
+    { "id": "klima", "type": "dht22", "label": "KLIMA" }
+  ],
+  "wires": [
+    "abst.VCC-5V", "abst.Gnd-GND", "abst.Trig-3", "abst.Echo-teiler.IN",
+    "teiler.OUT-4", "teiler.GND-GND",
+    "klima.+-3V3", "klima.OUT-10", "klima.--GND"
+  ],
+  "table": [
+    { "name": "ABST", "type": "hc_sr04", "pins": "TRIG GPIO3, ECHO GPIO4", "expect": "Hand in 20 cm Abstand: ≈ 20 cm" },
+    { "name": "KLIMA", "type": "dht22", "pins": "GPIO10", "expect": "Temperatur + Feuchte" }
+  ],
+  "notes": [
+    "HC-SR04 braucht 5 V am VCC (5V-Pin des C3, nur mit USB-Versorgung). Echo liefert dann 5 V – nur über den Teiler (1 kΩ in Reihe, 2 kΩ nach GND) an GPIO4.",
+    "Teiler zuerst stecken, dann Echo anschließen. Ohne Teiler nie Echo direkt an den C3.",
+    "Mit HC-SR04P oder RCWL-1601 (3,3 V) entfällt der Teiler – dann VCC an 3V3."
+  ]
+}

@@ -9,3 +9,4 @@ secrets.yaml
 .private/
 docs/team/
 dist-ha/
+tools/wiring/out/

@@ -58,6 +58,8 @@ export interface SvgOptions {
   titles?: Record<number, string>;
   /** Pins anklickbar (role=button, tabindex) */
   interactive?: boolean;
+  /** Lage jedes Stifts im Bild (Schaltplan-Werkzeug tools/wiring: Drähte zum Pin); ändert nichts am Bild */
+  onPin?: (p: { pin: LayoutPin; x: number; y: number; left: boolean }) => void;
 }
 
 export type PinState = 'off' | 'care' | '';
@@ -173,6 +175,7 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
 
   // Stifte
   const pinSvg = (lp: LayoutPin, x: number, y: number, left: boolean) => {
+    o.onPin?.({ pin: lp, x, y, left });
     const g = lp.gpio;
     const facts = g !== undefined ? byPin.get(g) : undefined;
     const st = lp.kind === 'gpio' ? pinState(facts) : '';

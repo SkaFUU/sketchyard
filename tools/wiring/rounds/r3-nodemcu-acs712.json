@@ -1,0 +1,27 @@
+{
+  "id": "r3-nodemcu-acs712",
+  "title": "Runde 3 – NodeMCU (ESP8266): ACS712 an A0 mit Teiler + HC-SR04 an D5",
+  "board": "esp8266",
+  "variant": "nodemcuv2",
+  "parts": [
+    { "id": "strom", "type": "acs712", "label": "STROM" },
+    { "id": "teiler1", "type": "divider", "label": "TEILER1", "r1": "1k", "r2": "2k" },
+    { "id": "abst", "type": "hc_sr04", "label": "ABST" },
+    { "id": "teiler2", "type": "divider", "label": "TEILER2", "r1": "1k", "r2": "2k" }
+  ],
+  "wires": [
+    "strom.VCC-VIN", "strom.GND-GND", "strom.OUT-teiler1.IN", "teiler1.OUT-A0", "teiler1.GND-GND",
+    "abst.VCC-VIN", "abst.Gnd-GND", "abst.Trig-12", "abst.Echo-teiler2.IN", "teiler2.OUT-14", "teiler2.GND-GND"
+  ],
+  "table": [
+    { "name": "STROM", "type": "analog", "pins": "A0", "expect": "ohne Last ≈ halbe Versorgung hinter dem Teiler (≈ 1,67 V)" },
+    { "name": "ABST", "type": "hc_sr04", "pins": "TRIG D6 (GPIO12), ECHO D5 (GPIO14)", "expect": "Hand in 20 cm Abstand: ≈ 20 cm" },
+    { "name": "NEG", "type": "hc_sr04", "pins": "TRIG D7 (GPIO13), ECHO D0 (GPIO16)", "expect": "Negativtest, NICHT verdrahten: Fehler „kann keinen Interrupt“ mit Liste; danach Zeile löschen" }
+  ],
+  "notes": [
+    "VIN führt mit USB-Versorgung etwa 5 V – ACS712 und HC-SR04 brauchen sie.",
+    "A0 der NodeMCU hat schon einen Teiler auf der Platine (Pin verträgt bis 3,3 V). Der ACS712-Ausgang geht bis 4,5 V, deshalb 1 kΩ/2 kΩ davor: höchstens ≈ 3 V.",
+    "ACS712 5 A / 20 A / 30 A: 185 / 100 / 66 mV pro A, 0 A = halbe Versorgung. Last nur über die Klemme IP+/IP−, nie über das Steckbrett.",
+    "GPIO16 (D0) kann keinen Interrupt – genau das prüft die Zeile NEG in der Pin-Tabelle."
+  ]
+}

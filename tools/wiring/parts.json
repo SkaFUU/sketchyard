@@ -1,0 +1,137 @@
+{
+  "_info": "Bauteil-Katalog für tools/wiring. pins = Stiftleiste in der üblichen Reihenfolge, Namen wie aufgedruckt. role: vcc, gnd, sda, scl, out (Signal vom Bauteil), in (Signal zum Bauteil), addr (Adress-Pin), load (Lastkreis, nie ans Board). level vcc = Pegel folgt der Versorgung des Bauteils. vcc = erlaubte Versorgung in Volt.",
+  "bmp180": {
+    "title": "BMP180 (GY-68)",
+    "look": "breakout",
+    "pcb": "#6a2c91",
+    "chip": "BMP180",
+    "vcc": { "min": 3.0, "max": 5.5 },
+    "i2c": { "addrs": ["0x77"] },
+    "pins": [
+      { "n": "VIN", "role": "vcc", "req": true },
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "SCL", "role": "scl", "req": true },
+      { "n": "SDA", "role": "sda", "req": true }
+    ]
+  },
+  "ads1115": {
+    "title": "ADS1115 (16 Bit, 4 Kanäle)",
+    "look": "breakout",
+    "pcb": "#1f5fa8",
+    "chip": "ADS1115",
+    "vcc": { "min": 2.0, "max": 5.5 },
+    "i2c": {
+      "addrs": ["0x48", "0x49", "0x4a", "0x4b"],
+      "addrPin": "ADDR",
+      "map": { "GND": "0x48", "VCC": "0x49", "SDA": "0x4a", "SCL": "0x4b" },
+      "open": ["0x48"],
+      "openWarn": true,
+      "openHint": "ADDR offen: 0x48 nur mit Pull-down auf der Platine – besser fest an GND"
+    },
+    "pins": [
+      { "n": "VDD", "role": "vcc", "req": true },
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "SCL", "role": "scl", "req": true, "level": "vcc" },
+      { "n": "SDA", "role": "sda", "req": true, "level": "vcc" },
+      { "n": "ADDR", "role": "addr", "hint": "GND = 0x48, VDD = 0x49, SDA = 0x4a, SCL = 0x4b" },
+      { "n": "ALRT", "role": "out", "hint": "Alarm/Bereit – von Sketchyard nicht genutzt" },
+      { "n": "A0", "role": "in", "hint": "Analogeingang 0 – höchstens VDD" },
+      { "n": "A1", "role": "in", "hint": "Analogeingang 1 – höchstens VDD" },
+      { "n": "A2", "role": "in", "hint": "Analogeingang 2 – höchstens VDD" },
+      { "n": "A3", "role": "in", "hint": "Analogeingang 3 – höchstens VDD" }
+    ]
+  },
+  "mpu6050": {
+    "title": "MPU-6050 (GY-521)",
+    "look": "breakout",
+    "pcb": "#1f5fa8",
+    "chip": "MPU-6050",
+    "vcc": { "min": 3.0, "max": 5.5 },
+    "i2c": {
+      "addrs": ["0x68", "0x69"],
+      "addrPin": "AD0",
+      "map": { "GND": "0x68", "VCC": "0x69" },
+      "open": ["0x68"],
+      "openHint": "AD0 offen = 0x68 (Pull-down auf dem GY-521), an VCC = 0x69"
+    },
+    "pins": [
+      { "n": "VCC", "role": "vcc", "req": true },
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "SCL", "role": "scl", "req": true },
+      { "n": "SDA", "role": "sda", "req": true },
+      { "n": "XDA", "role": "nc", "hint": "Hilfs-I2C für einen Zusatzsensor – frei lassen" },
+      { "n": "XCL", "role": "nc", "hint": "Hilfs-I2C für einen Zusatzsensor – frei lassen" },
+      { "n": "AD0", "role": "addr", "hint": "offen = 0x68, an VCC = 0x69" },
+      { "n": "INT", "role": "out", "hint": "Interrupt – von Sketchyard nicht genutzt" }
+    ]
+  },
+  "bmx280": {
+    "title": "BME280/BMP280 (6 Pins, nur 3,3 V)",
+    "look": "breakout",
+    "pcb": "#6a2c91",
+    "chip": "BMx280",
+    "vcc": { "min": 1.7, "max": 3.6 },
+    "i2c": {
+      "addrs": ["0x76", "0x77"],
+      "addrPin": "SDO",
+      "map": { "GND": "0x76", "VCC": "0x77" },
+      "open": ["0x76", "0x77"],
+      "openHint": "SDO offen: Adresse hängt von der Platine ab (0x76 oder 0x77) – zeigt der Scan 0x77: SDO → GND"
+    },
+    "pins": [
+      { "n": "VCC", "role": "vcc", "req": true },
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "SCL", "role": "scl", "req": true },
+      { "n": "SDA", "role": "sda", "req": true },
+      { "n": "CSB", "role": "in", "hint": "an 3,3 V = I2C-Betrieb (Datenblatt)" },
+      { "n": "SDO", "role": "addr", "hint": "GND = 0x76, VCC = 0x77" }
+    ]
+  },
+  "hc_sr04": {
+    "title": "HC-SR04 (Ultraschall, 5 V)",
+    "look": "hcsr04",
+    "pcb": "#1f5fa8",
+    "vcc": { "min": 4.5, "max": 5.5 },
+    "pins": [
+      { "n": "VCC", "role": "vcc", "req": true },
+      { "n": "Trig", "role": "in", "req": true },
+      { "n": "Echo", "role": "out", "req": true, "level": "vcc" },
+      { "n": "Gnd", "role": "gnd", "req": true }
+    ]
+  },
+  "dht22": {
+    "title": "DHT22/AM2302 (Modul, 3 Pins)",
+    "look": "dht",
+    "pcb": "#c62828",
+    "vcc": { "min": 3.3, "max": 5.5 },
+    "pins": [
+      { "n": "+", "role": "vcc", "req": true },
+      { "n": "OUT", "role": "out", "req": true, "level": "vcc" },
+      { "n": "-", "role": "gnd", "req": true }
+    ],
+    "notes": ["Reihenfolge der drei Pins je Händler verschieden – nach Aufdruck stecken, nicht nach Lage."]
+  },
+  "acs712": {
+    "title": "ACS712 (Strom, 5 V)",
+    "look": "acs712",
+    "pcb": "#c62828",
+    "chip": "ACS712",
+    "vcc": { "min": 4.5, "max": 5.5 },
+    "pins": [
+      { "n": "VCC", "role": "vcc", "req": true },
+      { "n": "OUT", "role": "out", "req": true, "level": "vcc" },
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "IP+", "role": "load", "hint": "Lastkreis (Klemme) – nie mit dem Board verbinden" },
+      { "n": "IP-", "role": "load", "hint": "Lastkreis (Klemme) – nie mit dem Board verbinden" }
+    ]
+  },
+  "divider": {
+    "title": "Spannungsteiler",
+    "look": "divider",
+    "pins": [
+      { "n": "IN", "role": "in", "req": true },
+      { "n": "OUT", "role": "out", "req": true },
+      { "n": "GND", "role": "gnd", "req": true }
+    ]
+  }
+}

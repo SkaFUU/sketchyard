@@ -1,0 +1,33 @@
+{
+  "id": "r1-c3-i2c",
+  "title": "Runde 1 – ESP32-C3 SuperMini: I2C (BMP180, 2× ADS1115, MPU-6050, BME/BMP280)",
+  "board": "esp32c3",
+  "variant": "nologo_esp32c3_super_mini",
+  "parts": [
+    { "id": "baro", "type": "bmp180", "label": "BARO", "addr": "0x77" },
+    { "id": "adc", "type": "ads1115", "label": "ADC", "addr": "0x48" },
+    { "id": "adc2", "type": "ads1115", "label": "ADC2", "addr": "0x49" },
+    { "id": "imu", "type": "mpu6050", "label": "IMU", "addr": "0x68" },
+    { "id": "bme", "type": "bmx280", "label": "BME", "addr": "0x76" }
+  ],
+  "wires": [
+    "baro.VIN-3V3", "baro.GND-GND", "baro.SDA-8", "baro.SCL-9",
+    "adc.VDD-3V3", "adc.GND-GND", "adc.SDA-8", "adc.SCL-9", "adc.ADDR-GND", "adc.A0-3V3", "adc.A1-GND",
+    "adc2.VDD-3V3", "adc2.GND-GND", "adc2.SDA-8", "adc2.SCL-9", "adc2.ADDR-3V3",
+    "imu.VCC-3V3", "imu.GND-GND", "imu.SDA-8", "imu.SCL-9",
+    "bme.VCC-3V3", "bme.GND-GND", "bme.SDA-8", "bme.SCL-9", "bme.CSB-3V3"
+  ],
+  "table": [
+    { "name": "BARO", "type": "bmp180", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x77" },
+    { "name": "ADC", "type": "ads1115", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x48", "expect": "A0 ≈ 3,3 V, A1 ≈ 0 V" },
+    { "name": "ADC2", "type": "ads1115", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x49", "expect": "A0–A3 offen: Werte wandern, kein Fehler" },
+    { "name": "IMU", "type": "mpu6050", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x68", "expect": "liegt flach: az ≈ 1 g" },
+    { "name": "BME", "type": "bme280 oder bmp280", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x76", "expect": "Adresse vom Scan; zeigt er 0x77: SDO → GND" }
+  ],
+  "notes": [
+    "Mehrere Drähte an einem Board-Pin (3V3, GND, GPIO8, GPIO9): über die Steckbrett-Reihe bzw. die Stromschiene verteilen.",
+    "Alle Module an 3,3 V: dann liegen auch ihre Pull-ups an SDA/SCL bei 3,3 V (der ADS1115 zieht sie sonst auf seine Versorgung).",
+    "Jedes Modul bringt eigene Pull-ups an SDA/SCL mit. Gibt es Busfehler: Module einzeln abstecken und neu prüfen.",
+    "GPIO8/GPIO9 sind Strapping-Pins: beim Einschalten nichts nach GND ziehen (die Pull-ups der Module halten sie HIGH)."
+  ]
+}
