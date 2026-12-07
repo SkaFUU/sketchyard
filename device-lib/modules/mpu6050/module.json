@@ -1,0 +1,40 @@
+{
+  "id": "mpu6050",
+  "format": 1,
+  "version": "1.0.0",
+  "license": "MIT",
+  "text": "MPU-6050",
+  "title": { "en": "MPU-6050 / GY-521", "de": "MPU-6050 / GY-521" },
+  "help": {
+    "en": "Acceleration (g), rotation (°/s) and chip temperature over I2C (0x68, 0x69 with AD0 at 3.3 V). Range ±2 g and ±250 °/s. With HA on, the row gives 7 entities; switch HA off for the row if you only use the values in the sketch.",
+    "de": "Beschleunigung (g), Drehung (°/s) und Chip-Temperatur über I2C (0x68, 0x69 mit AD0 an 3,3 V). Bereich ±2 g und ±250 °/s. Mit HA ergibt die Zeile 7 Entitäten; HA für die Zeile ausschalten, wenn du die Werte nur im Sketch brauchst."
+  },
+  "group": "sensor",
+  "class": "SyMPU6050",
+  "include": "SketchyardMPU6050.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040"],
+  "check": "kind",
+  "pins": [
+    { "key": "pin", "role": "SDA", "need": "i2c", "share": "i2c" },
+    { "key": "pin2", "role": "SCL", "need": "i2c", "share": "i2c" }
+  ],
+  "i2c": { "addresses": ["0x68", "0x69"] },
+  "ctor": ["{@wire}", "{pin}", "{pin2}", "{@addr}", "{interval_ms=1000}"],
+  "ha": {
+    "entities": [
+      { "suffix": "_ax", "name": { "en": "Acceleration X", "de": "Beschleunigung X" }, "attach": "attachAx" },
+      { "suffix": "_ay", "name": { "en": "Acceleration Y", "de": "Beschleunigung Y" }, "attach": "attachAy" },
+      { "suffix": "_az", "name": { "en": "Acceleration Z", "de": "Beschleunigung Z" }, "attach": "attachAz" },
+      { "suffix": "_gx", "name": { "en": "Rotation X", "de": "Drehung X" }, "attach": "attachGx" },
+      { "suffix": "_gy", "name": { "en": "Rotation Y", "de": "Drehung Y" }, "attach": "attachGy" },
+      { "suffix": "_gz", "name": { "en": "Rotation Z", "de": "Drehung Z" }, "attach": "attachGz" },
+      { "suffix": "_t", "name": { "en": "Chip temperature", "de": "Chip-Temperatur" }, "attach": "attachT" }
+    ]
+  },
+  "calls": [
+    { "code": ".az()", "text": { "en": "acceleration Z in g (also .ax(), .ay(); lying flat ≈ 1; NAN without a valid value)", "de": "Beschleunigung Z in g (auch .ax(), .ay(); flach liegend ≈ 1; NAN ohne gültigen Wert)" } },
+    { "code": ".gx()", "text": { "en": "rotation around X in °/s (also .gy(), .gz())", "de": "Drehung um X in °/s (auch .gy(), .gz())" } },
+    { "code": ".t()", "text": { "en": "chip temperature in °C (a few degrees above the air)", "de": "Chip-Temperatur in °C (einige Grad über der Luft)" } },
+    { "code": ".ok()", "text": { "en": "last measurement valid", "de": "letzte Messung gültig" } }
+  ]
+}

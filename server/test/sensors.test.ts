@@ -33,7 +33,7 @@ const codes = (items: IoItem[], ctx: Parameters<typeof io.checkIo>[1]) =>
 const c3 = () => io.boardPins('esp32c3', 'esp32c3')!;
 
 test('mitgeliefert, geladen, Familien ohne Uno/Mega', () => {
-  for (const id of ['bmp180', 'ads1115']) {
+  for (const id of ['bmp180', 'ads1115', 'mpu6050']) {
     const s = scan.find((m) => m.source === 'bundled' && m.folder === `bundled/${id}`);
     assert.equal(s?.status, 'ok', `${id}: ${s?.reason ?? 'fehlt'}`);
     const w = mods.modulesForWeb().find((m) => m.id === id)!;
@@ -59,6 +59,21 @@ test('ads1115: 0x48–0x4b, ein Chip je Adresse (zwei Zeilen an 0x48 → Fehler,
   assert.deepEqual(codes([a('ADC', 0x48), a('ADC2', 0x49)], { board: c3(), wifi: true }), []);
   const same = io.checkIo([a('ADC', 0x48), a('ADC2', 0x48)], { board: c3(), wifi: true });
   assert.ok(same.some((i) => i.level === 'error' && /0x48/.test(i.text)), JSON.stringify(same));
+});
+
+test('mpu6050: 0x68/0x69, zweiter Chip an 0x69; 7 Entitäten nur mit HA der Zeile', () => {
+  const m = (name: string, address: number, ha = true) => row({ name, type: 'mpu6050', pin: 8, pin2: 9, address, ha });
+  assert.throws(() => io.validateIo([m('IMU', 0x6a)]), /address/);
+  assert.deepEqual(codes([m('IMU', 0x68), m('IMU2', 0x69)], { board: c3(), wifi: true }), []);
+  assert.ok(codes([m('IMU', 0x68), m('IMU2', 0x68)], { board: c3(), wifi: true }).length > 0);
+  const on = io.ioHeader({ name: 'dev' } as DeviceDef, [m('IMU', 0x68)], { withLib: true, ha: true, family: 'esp32c3' });
+  assert.match(on, /SyMPU6050 IMU\{Wire, 8, 9, 0x68, 1000\};/);
+  for (const k of ['ax', 'ay', 'az', 'gx', 'gy', 'gz', 't']) assert.match(on, new RegExp(`HaSensor imu_${k}\\{"imu_${k}"\\}`), k);
+  assert.match(on, /IMU\.attachGz\(ha\.imu_gz\);/);
+  // HA der Zeile aus: keine Entität, Werte im Sketch bleiben
+  const off = io.ioHeader({ name: 'dev' } as DeviceDef, [m('IMU', 0x68, false)], { withLib: true, ha: true, family: 'esp32c3' });
+  assert.match(off, /SyMPU6050 IMU\{/);
+  assert.doesNotMatch(off, /imu_ax|attachAx/);
 });
 
 test('Header: Konstruktor (Bus, Pins, Adresse, Bereich), Zuordnung je Wert, HA-Entitäten', () => {
