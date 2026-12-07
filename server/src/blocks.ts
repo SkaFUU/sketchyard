@@ -341,7 +341,8 @@ export function persistInterval(v: unknown): number {
  * Baustein lora prüfen und die SY_LORA_*-Werte liefern – beim Speichern der Bausteine und beim Bauen
  * dieselben Regeln. Fehlertexte nennen nie den Schlüsselwert.
  */
-export async function loraDefines(def: DeviceDef): Promise<Record<string, unknown>> {
+/** pending: noch nicht geschriebene Secrets (beim Speichern erst prüfen, dann anlegen). */
+export async function loraDefines(def: DeviceDef, pending: Record<string, string> = {}): Promise<Record<string, unknown>> {
   // Funk statt Netzwerk: Gateway (A12 Stufe 4) gibt alles an den Broker weiter
   const b = def.sketchyard!;
   const lo = b.lora!;
@@ -353,14 +354,14 @@ export async function loraDefines(def: DeviceDef): Promise<Record<string, unknow
   if (b.status || b.logs) throw bad(tr('status and logs do not go over LoRa (airtime) – switch them off'));
   if (b.time) throw bad(tr('the block time needs the block network – switch time off'));
   if (!b.ha) throw bad(tr('needs the block ha (the values go to Home Assistant via the gateway)'));
-  const key = await loraKey(lo.key, bad);
+  const key = await loraKey(lo.key, bad, pending);
   return { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, ...loraRadio(lo, bad) };
 }
 
 /** Schlüssel eines Funkgeräts aus secrets.yaml (32 Hex). Fehlertexte nennen nie den Wert. */
-async function loraKey(k: unknown, bad: (m: string) => UserError): Promise<string> {
+async function loraKey(k: unknown, bad: (m: string) => UserError, pending: Record<string, string> = {}): Promise<string> {
   if (!(k instanceof Secret)) throw bad(tr('give the key as !secret (e.g. key: !secret lora_key_tracker), never as plain text in the device file'));
-  const secrets = await loadSecrets();
+  const secrets = { ...(await loadSecrets()), ...pending };
   if (!(k.name in secrets)) throw bad(tr('Secret “{name}” missing in secrets.yaml', { name: k.name }));
   const key = String(secrets[k.name]);
   if (!/^[0-9a-fA-F]{32}$/.test(key)) throw bad(tr('the key must have exactly 32 hex digits (16 bytes), one key per device'));

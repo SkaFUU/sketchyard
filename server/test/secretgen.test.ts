@@ -99,6 +99,25 @@ test('erzeugter LoRa-Schlüssel besteht die Bausteinprüfung (SY_LORA_KEY = Wert
   assert.equal(d.SY_LORA_KEY, v);
 });
 
+test('Nit Abnahme: Prüfung mit noch nicht geschriebenem Schlüssel legt nichts an', async () => {
+  const def = (sy: Record<string, unknown>): import('../src/store.js').DeviceDef => ({
+    name: 'boje2',
+    project: 'boje2',
+    board: { core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32s3', options: {} },
+    sketchyard: { version: '0.16.0', lora: { key: new store.Secret('lora_key_boje2') }, ...sy } as never,
+  });
+  const pending = { lora_key_boje2: randomSecret('lora') };
+  // bestanden: Wert aus pending, secrets.yaml unverändert
+  const d = await loraDefines(def({ ha: true }), pending);
+  assert.equal(d.SY_LORA_KEY, pending.lora_key_boje2);
+  assert.ok(!('lora_key_boje2' in (await store.loadSecrets())));
+  // abgelehnt (ohne ha): Fehler, weiterhin kein Schlüssel angelegt
+  await assert.rejects(loraDefines(def({}), pending));
+  assert.ok(!('lora_key_boje2' in (await store.loadSecrets())));
+  // ohne pending fehlt das Secret wie bisher
+  await assert.rejects(loraDefines(def({ ha: true })), /fehlt in secrets\.yaml/);
+});
+
 test('OTA-Passwort mit - und _ kommt unverändert als C-String in den Config-Header', () => {
   const pw = '-aB_9-xY_Z0-_qrsTUVwxy12';
   const h = configHeader({ name: 'x', project: 'x', board: { core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32', options: {} } }, { SKETCHYARD_OTA_PASSWORD: pw });

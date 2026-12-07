@@ -44,7 +44,7 @@ import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
 import { authOn, initAuth, registerAuth } from './auth.js';
 import * as mcp from './mcp.js';
 import { registerCsrf } from './csrf.js';
-import { ensureSecret, generateSecret, type SecretKind } from './secretgen.js';
+import { ensureSecret, generateSecret, randomSecret, type SecretKind } from './secretgen.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Background error:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -614,6 +614,8 @@ app.put<{
     return new store.Secret(r.secret);
   };
   const next: store.Blocks = { version: b.version ?? cur.version ?? (await bundledVersion()) };
+  // automatisch anzulegende Secrets: erst prüfen (mit Platzhalter), am Ende schreiben – ein abgelehntes Speichern legt nichts an
+  const pendingGen: string[] = [];
   const n = b.network === undefined ? cur.network : b.network;
   if (n) {
     next.network =
@@ -684,10 +686,13 @@ app.put<{
   const lo = b.lora === undefined ? cur.lora : b.lora;
   if (lo) {
     if (b.lora) {
-      // ohne gewählten Schlüssel: lora_key_<gerät> – fehlt er, wird er erzeugt (A28); vorhandener bleibt
+      // ohne gewählten Schlüssel: lora_key_<gerät> – fehlt er, wird er erst nach allen Prüfungen erzeugt (A28); vorhandener bleibt
       if (!(b.lora.key as SecretRef)?.secret) {
         const auto = `lora_key_${objectId(def.name)}`;
-        if (await ensureSecret(auto, 'lora')) secrets[auto] = '(generated)';
+        if (!(auto in secrets)) {
+          pendingGen.push(auto);
+          secrets[auto] = '(generated)';
+        }
         b.lora.key = { secret: auto };
       }
       const key = ref(b.lora.key as SecretRef, tr('LoRa key'));
@@ -710,7 +715,7 @@ app.put<{
     } else next.lora_gateway = cur.lora_gateway;
   }
   // gleiche Prüfung wie beim Bauen: Band, Leistung, Schlüssel (Format), Bibliotheksversion, Geräteliste
-  if (next.lora) await loraDefines({ ...def, sketchyard: next });
+  if (next.lora) await loraDefines({ ...def, sketchyard: next }, Object.fromEntries(pendingGen.map((k) => [k, randomSecret('lora')])));
   if (next.lora_gateway) await loraGatewayDefines({ ...def, sketchyard: next });
   // Baustein sleep: aus dem Formular (null = aus), sonst bisheriger Wert; Standardwerte fallen weg
   const sl = b.sleep === undefined ? cur.sleep : b.sleep;
@@ -741,6 +746,8 @@ app.put<{
     );
     await haValuesCheck({ ...def, sketchyard: next });
   }
+  // alle Prüfungen bestanden: jetzt erst die automatischen Secrets anlegen (vorhandene bleiben)
+  for (const k of pendingGen) await ensureSecret(k, 'lora');
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();
   return { ok: true };
