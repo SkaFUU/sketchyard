@@ -123,6 +123,18 @@ public:
           lastDiag_ = now | 1;
           if (up_) core_.diag(rssi_, snr_, duty_.usedPermilleOfBudget(now), now);
         }
+        if (core_.retryDue()) {  // Bestätigung fehlt: dieselben Bytes noch einmal (zählt voll ins Budget)
+          size_t rl = core_.retryLen();
+          uint32_t air = airMs(rl);
+          if (!duty_.allowed(air, now)) {
+            core_.retryBlocked();  // nicht verschieben: Rahmen gilt als verloren
+            break;
+          }
+          core_.retried();
+          memcpy(frame_, core_.retryFrame(), rl);
+          transmit(rl, air, now);
+          break;
+        }
         if (!core_.due(now, SY_LORA_BATCH_MS)) break;
         size_t fl = core_.stage();
         if (!fl) break;
@@ -139,15 +151,7 @@ public:
           saveErr_++;  // Zähler nicht gesichert → lieber nicht senden
           break;
         }
-        loraIrq = false;
-        duty_.add(air, now);  // vor dem Senden verbuchen (auch wenn es scheitert)
-        duty_.save(loraDuty);
-        if (radio_.startTransmit(frame_, n) != RADIOLIB_ERR_NONE) {
-          txErr_++;
-          radio_.standby();
-          break;
-        }
-        txAt_ = now, txAir_ = air, st_ = Tx;
+        transmit(n, air, now);
         break;
       }
       case Tx:
@@ -177,9 +181,16 @@ public:
         if ((int32_t)(millis() - rxUntil_) >= 0) {
           radio_.standby();
           st_ = Idle;
+          core_.windowClosed();  // ohne Bestätigung: Wiederholung oder verloren
         }
         break;
     }
+  }
+  /** Nichts in Arbeit: nichts wartet, kein Senden, kein Empfangsfenster, keine Wiederholung (Schlaf erlaubt). */
+  bool idle() const { return !ok_ || (st_ == Idle && !core_.pending() && !core_.retryDue()); }
+  /** Abfrage-Rahmen (nur ACK): Gateway bestätigt und bringt wartende Befehle. */
+  void poll() {
+    if (connected()) core_.poll();
   }
 
   // ---------- Diagnose ----------
@@ -192,6 +203,9 @@ public:
   /** Verworfene Nachrichten (Warteschlange voll). */
   uint32_t dropped() const { return core_.drops(); }
   uint32_t sent() const { return core_.sent(); }
+  /** Wiederholungen (Bestätigung fehlte) / aufgegebene Rahmen (3 Versuche oder kein Budget). */
+  uint32_t repeated() const { return core_.repeated(); }
+  uint32_t lost() const { return core_.lost(); }
   int8_t lastRssi() const { return rssi_; }
   float lastSnr() const { return snr_; }
   /** Millis des letzten gültigen Downlinks (0 = noch keiner). */
@@ -227,6 +241,18 @@ private:
   uint8_t frame_[lora::MAX_FRAME], rx_[lora::MAX_FRAME];
   char err_[48];
   uint32_t airMs(size_t len) { return loraAirMs(radio_, len); }
+  void transmit(size_t n, uint32_t air, uint32_t now) {
+    loraIrq = false;
+    duty_.add(air, now);  // vor dem Senden verbuchen (auch wenn es scheitert)
+    duty_.save(loraDuty);
+    if (radio_.startTransmit(frame_, n) != RADIOLIB_ERR_NONE) {
+      txErr_++;
+      radio_.standby();
+      core_.windowClosed();  // nicht gesendet: wie ohne Bestätigung
+      return;
+    }
+    txAt_ = now, txAir_ = air, st_ = Tx;
+  }
   static bool saveUp(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("up", v) == sizeof(uint32_t); }
   static bool saveDown(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("dn", v) == sizeof(uint32_t); }
   /** Zufällige Epoche ≠ 0: Hardware-Zufall des ESP32 (Rauschquelle eingeschaltet, Funk ist aus) gemischt

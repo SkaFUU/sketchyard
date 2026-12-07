@@ -121,12 +121,16 @@ public:
     return putRec(DIAG, b, 4, now, false);
   }
 
+  /** Abfrage-Rahmen (nur ACK) anstoßen, wenn nichts anderes wartet: Gateway bestätigt und bringt wartende Befehle. */
+  void poll() { poll_ = true; }
+
   size_t queued() const { return n_; }
-  bool pending() const { return staged_ || (n_ && !open_); }
+  bool pending() const { return staged_ || (n_ && !open_) || poll_; }
   /** Senden lohnt: Rahmen fertig, genug für einen vollen Rahmen oder älteste Nachricht wartet batchMs. */
   bool due(uint32_t now, uint32_t batchMs) const {
     if (staged_) return true;
-    if (!n_ || open_) return false;
+    if (open_) return false;
+    if (!n_) return poll_;
     return fragOff_ || n_ >= MAX_PLAIN || (firstAt_ && now - firstAt_ >= batchMs);
   }
   uint32_t drops() const { return drops_; }
@@ -136,16 +140,20 @@ public:
   /** Nächsten Klartext vorbereiten (bleibt liegen, bis er gesendet ist). Länge des Rahmens oder 0. */
   size_t stage() {
     if (staged_) return HDR + staged_ + TAG;
-    if (open_) return 0;
+    if (open_ || retry_) return 0;  // erst die Wiederholung
     Writer w(plain_, MAX_PLAIN);
+    uint8_t ack[4];
+    put32(ack, replay_.last());
+    w.rec(ACK, ack, 4);  // jeder Rahmen: „bitte bestätigen“ + letzter angenommener Downlink
+    bool any = false;
     size_t i = 0;
     while (i < n_) {
       uint8_t type = q_[i];
       size_t dl = (size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8);
       const uint8_t* d = q_ + i + 3;
-      if (dl > 255 || 2 + dl > MAX_PLAIN) {  // Fragmente: je Rahmen ein Stück, nie gemischt
+      if (dl > 255 || 2 + dl > MAX_PLAIN - ACK_UP) {  // Fragmente: je Rahmen ein Stück, nie gemischt
         if (i) break;  // erst die Kleinen davor senden
-        const size_t part = MAX_PLAIN - 2 - 3;
+        const size_t part = PART;
         uint8_t cnt = (uint8_t)((dl + part - 1) / part);
         size_t off = fragOff_, l = dl - off < part ? dl - off : part;
         uint8_t f[3 + part];
@@ -153,6 +161,7 @@ public:
         f[0] = msgId_, f[1] = (uint8_t)(off / part), f[2] = cnt;
         memcpy(f + 3, d + off, l);
         w.rec(FRAG, f, 3 + l);
+        any = true;
         fragOff_ += l;
         if (fragOff_ >= dl) {
           fragOff_ = 0;
@@ -161,14 +170,18 @@ public:
         break;
       }
       if (!w.rec(type, d, dl)) break;  // passt nicht mehr → nächster Rahmen
+      any = true;
       i += 3 + dl;
     }
     if (i) remove(0, i);
     if (!n_) firstAt_ = 0;
+    if (!any && !poll_) return 0;  // nur ACK, aber keine Abfrage gewünscht
+    poll_ = false;
     staged_ = w.len();
-    return staged_ ? HDR + staged_ + TAG : 0;
+    return HDR + staged_ + TAG;
   }
-  /** Vorbereiteten Klartext versiegeln (neuer Zähler). Länge oder 0 (Zähler nicht gesichert → nicht senden). */
+  /** Vorbereiteten Klartext versiegeln (neuer Zähler). Länge oder 0 (Zähler nicht gesichert → nicht senden).
+   *  Der Rahmen bleibt für Wiederholungen gespeichert (dieselben Bytes, derselbe Zähler). */
   size_t seal(uint8_t* frame) {
     if (!staged_) return 0;
     if (up_ >= upReserved_) {  // nächste Reservierung erst sichern, dann senden
@@ -176,11 +189,47 @@ public:
       if (!saveUp_ || !saveUp_(r, ctx_)) return 0;
       upReserved_ = r;
     }
+    awaitCtr_ = up_;
     size_t l = lora::seal(key_, id_, epoch_, up_++, Up, plain_, staged_, frame);
     staged_ = 0;
     sent_++;
+    memcpy(last_, frame, l);
+    lastLen_ = (uint8_t)l;
+    unconfirmed_ = true, tries_ = 1;
     return l;
   }
+
+  // ---------- Bestätigung und Wiederholung (Stop-and-wait) ----------
+
+  /** Empfangsfenster nach einem Uplink ist zu. Unbestätigt: wiederholen (nur wenn dieses Gateway schon
+   *  einmal bestätigt hat, höchstens TRIES Versuche), sonst ist der Rahmen verloren bzw. (altes Gateway) fertig. */
+  void windowClosed() {
+    if (!unconfirmed_) return;
+    if (gwAck_ && tries_ < TRIES) {
+      retry_ = true;
+      return;
+    }
+    giveUp();
+  }
+  /** Wiederholung wartet (stage() liefert bis dahin nichts). */
+  bool retryDue() const { return retry_; }
+  const uint8_t* retryFrame() const { return last_; }
+  size_t retryLen() const { return lastLen_; }
+  /** Wiederholung gesendet (danach wieder Fenster → windowClosed). */
+  void retried() {
+    retry_ = false;
+    tries_++;
+    repeated_++;
+  }
+  /** Wiederholung passt nicht ins Sendezeit-Budget: nicht verschieben, Rahmen gilt als verloren. */
+  void retryBlocked() { giveUp(); }
+  /** Dieses Gateway bestätigt (Merker; nach einem verlorenen Rahmen wieder aus). */
+  bool gwAck() const { return gwAck_; }
+  /** Gesendete Wiederholungen / Rahmen ohne Bestätigung aufgegeben. */
+  uint32_t repeated() const { return repeated_; }
+  uint32_t lost() const { return lost_; }
+  /** Letzter Uplink wartet noch auf seine Bestätigung. */
+  bool unconfirmed() const { return unconfirmed_; }
   /** Vorbereiteten Klartext verwerfen (passt nie ins Budget). */
   void dropStaged() {
     if (staged_) drops_++;
@@ -212,10 +261,18 @@ public:
       return RX_REPLAY;
     }
     gwGuard_.accept(gwEpoch, ctr);
-    if (saveDown_) saveDown_(ctr, ctx_);  // selten (Befehle) – jeder angenommene Downlink
-    Reader r(rx_, (size_t)pl);
+    bool cmd = false, ack = false;
     uint8_t t, l;
     const uint8_t* d;
+    for (Reader s(rx_, (size_t)pl); s.next(t, d, l);) cmd |= t == PUB || t == FRAG, ack |= t == ACK;
+    // Downlink-Zähler nur bei Befehlen in den Flash (vor dem Ausführen): ein reines ACK kann ein Neustart
+    // vergessen, ein Befehl darf nach einem Neustart nicht noch einmal angenommen werden
+    if (cmd && saveDown_) saveDown_(ctr, ctx_);
+    if (ack && unconfirmed_ && ctr == awaitCtr_) {  // neues Gateway bestätigt genau diesen Uplink
+      unconfirmed_ = retry_ = false;
+      gwAck_ = true;
+    }
+    Reader r(rx_, (size_t)pl);
     while (r.next(t, d, l)) {
       if (t == PUB)
         deliver(d, l, fn, ctx);
@@ -229,8 +286,10 @@ public:
   uint32_t duplicates() const { return dupes_; }
 
   static constexpr uint32_t RESERVE = 64;
-  static constexpr size_t SEEN = 8;  // Topics mit gemerkter Befehlsnummer
-  static constexpr size_t TOPIC_MAX = 128, MAX_MSG = 32 * (MAX_PLAIN - 5);
+  static constexpr uint8_t TRIES = 3;  // Sendungen je Rahmen (1 + 2 Wiederholungen)
+  static constexpr size_t SEEN = 8;    // Topics mit gemerkter Befehlsnummer
+  static constexpr size_t PART = MAX_PLAIN - ACK_UP - 2 - 3;  // Nutzdaten je Fragment
+  static constexpr size_t TOPIC_MAX = 128, MAX_MSG = 32 * PART;
 
 private:
   const char* dev_ = "";
@@ -266,6 +325,15 @@ private:
   }
   uint8_t plain_[MAX_PLAIN];
   uint8_t rx_[MAX_PLAIN];
+  uint8_t last_[MAX_FRAME];  // zuletzt gesendeter Rahmen (Wiederholung)
+  uint8_t lastLen_ = 0, tries_ = 0;
+  bool unconfirmed_ = false, retry_ = false, gwAck_ = false, poll_ = false;
+  uint32_t awaitCtr_ = 0, repeated_ = 0, lost_ = 0;
+  void giveUp() {
+    if (gwAck_) lost_++;  // altes Gateway (bestätigt nie): einmal senden wie bisher, kein Verlust
+    gwAck_ = false;       // bis zur nächsten Bestätigung ohne Wiederholung
+    unconfirmed_ = retry_ = false;
+  }
   uint32_t epoch_ = 0, up_ = 0, upReserved_ = 0;
   Replay replay_;
   UpGuard gwGuard_;  // Epochen des Gateways (nur RAM; Zähler-Replay deckt Neustarts ab)

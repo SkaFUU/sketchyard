@@ -193,8 +193,14 @@ int main() {
   CHECK(stat && stat->payload.find("\"rssi\":-80") != std::string::npos && stat->payload.find("\"loss\":0.0") != std::string::npos);
   // Kennung bleibt die aus der App
   CHECK(!strcmp(gw.haId(0), "sketchyard_tracker"));
-  // nichts wartet → keine Antwort
-  CHECK(gw.stageReply() == 0);
+  // nichts wartet → neues Gerät bekommt trotzdem eine Antwort: nur die Bestätigung (ACK)
+  CHECK(gw.stageReply() == L::HDR + L::ACK_DOWN + L::TAG);
+  {
+    size_t al = gw.sealReply(dn);
+    gw.replyDone(true);
+    CHECK(dev.unconfirmed() && !dev.gwAck());
+    CHECK(dev.receive(dn, al, onMsg, nullptr) == Core::RX_OK && !dev.unconfirmed() && dev.gwAck());
+  }
 
   // ---------- Befehl aus HA → Downlink im Fenster des nächsten Uplinks ----------
   CHECK(!gw.message("homeassistant/status", "online"));
@@ -217,7 +223,7 @@ int main() {
   size_t dl = gw.sealReply(dn);
   CHECK(dl == fl && gw.pending(0) == 2);  // erst nach dem Senden ausgetragen
   gw.replyDone(true);
-  CHECK(gw.pending(0) == 0 && gw.downlinks(0) == 1);
+  CHECK(gw.pending(0) == 2 && gw.downlinks(0) == 2);  // neues Gerät: erst das ACK des nächsten Uplinks trägt aus
   uint32_t d1 = gw.downEpoch(0);  // Downlink-Epoche des Gateways (Zufall), gespeichert vor der Antwort
   CHECK(d1 && d1 != 0xABCD0001u && io.ctrs[gw.id(0)].down == d1);
   CHECK(L::get32(dn + 9) == upCtr && (dn[0] & 1) == L::Down && L::get32(dn + 5) == d1);
@@ -227,6 +233,16 @@ int main() {
   CHECK(got.size() == 2 && got[0].topic == "sketchyard/tracker/ha/licht/c/set" && got[0].payload == "ON");
   CHECK(got.size() == 2 && got[1].topic == "sketchyard/tracker/dev/cmd" && got[1].payload == "discovery");
   CHECK(dev.receive(dn, dl, onMsg, nullptr) == Core::RX_REPLAY);  // derselbe Downlink nochmal
+  {  // nächster Uplink meldet den Downlink-Zähler → Befehle ausgetragen
+    uint8_t f2[L::MAX_FRAME];
+    dev.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"14", 2, false, now);
+    size_t n2 = up(dev, f2);
+    CHECK(gw.receive(f2, n2, -81, 7.0f, now) == Gw::RX_OK && gw.pending(0) == 0);
+    CHECK(gw.stageReply() == L::HDR + L::ACK_DOWN + L::TAG);
+    size_t al = gw.sealReply(dn);
+    gw.replyDone(true);
+    CHECK(dev.receive(dn, al, onMsg, nullptr) == Core::RX_OK && !dev.unconfirmed());
+  }
 
   // ---------- Replay eines Uplinks ----------
   io.pubs.clear();
@@ -415,13 +431,14 @@ int main() {
 
   // ---------- Downlink nur mit Antwort ohne Kreuzung der Geräte ----------
   gw3.message("sketchyard/tracker/dev/cmd", "restart");
-  CHECK(gw3.stageReply() == 0);  // letzter Uplink war die Boje, Befehl gehört dem Tracker
+  CHECK(gw3.stageReply() == L::HDR + L::ACK_DOWN + L::TAG);  // letzter Uplink war die Boje: nur ihr ACK, Befehl gehört dem Tracker
+  gw3.skipReply();
   dev2.publish("x/y", (const uint8_t*)"3", 1, false, now);
   n = up(dev2, f);
   gw3.receive(f, n, -80, 7.0f, now);
   CHECK(gw3.stageReply() > 0);
   gw3.skipReply();  // Sendezeit aufgebraucht → wartet
-  CHECK(gw3.pending(0) == 1 && gw3.skipped() == 1);
+  CHECK(gw3.pending(0) == 1 && gw3.skipped() == 2);
 
   // ---------- S1: nur eigene Topics und die eigene Discovery (haId aus der App) ----------
   {
@@ -518,19 +535,26 @@ int main() {
     size_t m = gw3.sealReply(dn);
     gw3.message("sketchyard/tracker/ha/licht/c/set", "ON");
     gw3.replyDone(true);
-    CHECK(gw3.pending(0) == 1 && gw3.downlinks(0) == dn0 + 1);
+    CHECK(gw3.pending(0) == p0 + 1 && gw3.downlinks(0) == dn0 + 1);  // gesendete warten aufs ACK, „ON“ ist neu
     got.clear();
     CHECK(dev2.receive(dn, m, onMsg, nullptr) == Core::RX_OK);
     CHECK(!got.empty() && got.back().topic == "sketchyard/tracker/ha/licht/c/set" && got.back().payload == "OFF");
     dev2.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"3", 1, false, now);
     n = up(dev2, f);
     CHECK(gw3.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
+    CHECK(gw3.pending(0) == 1);  // ACK trägt die zugestellten aus, „ON“ wartet
     CHECK(gw3.stageReply() > 0);
     m = gw3.sealReply(dn);
     gw3.replyDone(true);
     got.clear();
     CHECK(dev2.receive(dn, m, onMsg, nullptr) == Core::RX_OK && got.size() == 1 && got[0].payload == "ON");
+    dev2.publish("sketchyard/tracker/ha/speed/state", (const uint8_t*)"3", 1, false, now);
+    n = up(dev2, f);
+    CHECK(gw3.receive(f, n, -80, 7.0f, now) == Gw::RX_OK);
     CHECK(gw3.pending(0) == 0);
+    m = gw3.stageReply() ? gw3.sealReply(dn) : 0;
+    gw3.replyDone(true);
+    CHECK(m && dev2.receive(dn, m, onMsg, nullptr) == Core::RX_OK);
     io.pubs.clear();
     gw3.loop(now, 1800000UL);
     w = io.find("sketchyard/gateway/lora/tracker");
@@ -560,7 +584,7 @@ int main() {
       CHECK(dev2.receive(dn, m, onMsg, nullptr) == Core::RX_OK);  // Rahmen kam an (auch beim ersten Mal)
       for (auto& g : got) presses += g.topic == "sketchyard/tracker/ha/tor/c/press";
       gw3.replyDone(round == 1);  // erstes Mal: Funkchip meldet nicht „fertig“ → Gateway wiederholt
-      CHECK(gw3.pending(0) == (round ? 0u : 1u));
+      CHECK(gw3.pending(0) == 1);  // nicht gesendet bzw. gesendet, aber noch ohne ACK
     }
     CHECK(presses == 1 && dev2.duplicates() == dup0 + 1);
     // neuer Druck = neue Nummer → wird wieder ausgeführt

@@ -18,7 +18,10 @@ constexpr uint8_t VERSION = 1;
 // wieder bei 1 beginnt.
 constexpr size_t HDR = 13, TAG = 8, MAX_FRAME = 255, MAX_PLAIN = MAX_FRAME - HDR - TAG;  // 234
 enum Dir : uint8_t { Up = 0, Down = 1 };
-enum Rec : uint8_t { PUB = 1, FRAG = 2, SUB = 3, HELLO = 4, DIAG = 5 };
+/** ACK (ab 0.15.0): im Uplink 4 Byte = letzter angenommener Downlink-Zähler des Geräts und die Bitte um
+ *  Bestätigung; im Downlink leer = „Uplink bestätigt“. Ältere Gegenstellen überspringen den Satz. */
+enum Rec : uint8_t { PUB = 1, FRAG = 2, SUB = 3, HELLO = 4, DIAG = 5, ACK = 6 };
+constexpr size_t ACK_UP = 2 + 4, ACK_DOWN = 2;  // Platz im Klartext
 /** PUB-Flags: retain; Befehlsnummer (2 Byte LE) folgt dem Flag-Byte – nur Downlinks, das Gerät führt
  *  dieselbe Nummer für ein Topic nur einmal aus (Wiederholung nach unsicherem Senden). */
 enum PubFlag : uint8_t { PUB_RETAIN = 1, PUB_NUM = 2 };
@@ -210,7 +213,7 @@ public:
     if (l > 255 || n_ + 2 + l > cap_) return false;
     b_[n_++] = type;
     b_[n_++] = (uint8_t)l;
-    memcpy(b_ + n_, d, l);
+    if (l) memcpy(b_ + n_, d, l);
     n_ += l;
     return true;
   }

@@ -81,7 +81,10 @@ template <size_t N, size_t RCAP = 4096>
 class Gateway {
 public:
   static constexpr size_t SUBS = 384, PEND = 6, PT = 96, PP = 128, HAID = 64;
-  enum Rx : int8_t { RX_OK = 0, RX_NEW_EPOCH = 1, RX_FOREIGN = -1, RX_UNKNOWN = -2, RX_BAD = -3, RX_REPLAY = -4, RX_OLD_EPOCH = -5 };
+  /** Antworten je Uplink-Zähler (Original + Wiederholungen des Geräts; mehr = Mitschnitt) / Sendungen je Befehl. */
+  static constexpr uint8_t REPLIES = 3, SENDS = 5;
+  /** RX_REPEAT = Wiederholung des letzten Uplinks (Antwort ging verloren): nichts an den Broker, neu antworten. */
+  enum Rx : int8_t { RX_OK = 0, RX_NEW_EPOCH = 1, RX_REPEAT = 2, RX_FOREIGN = -1, RX_UNKNOWN = -2, RX_BAD = -3, RX_REPLAY = -4, RX_OLD_EPOCH = -5 };
 
   /** gw = Topic-Name des Gateways, gwHaId = seine HA-Kennung (via_device), prefix = Discovery-Präfix. */
   void begin(const GwDevice* devs, size_t n, const char* gw, const char* gwHaId, const char* prefix, GwIo* io, bool de = false) {
@@ -152,11 +155,16 @@ public:
     }
     uint32_t prevEpoch = d.guard.epoch(), prevLast = d.guard.last();
     bool prevSeen = d.guard.seen();
-    UpGuard::Result g = d.guard.accept(epoch, ctr);
+    uint32_t ackVal = 0;
+    bool ack = findAck(plain_, (size_t)pl, ackVal);
+    UpGuard::Result g = d.guard.check(epoch, ctr);
+    if (g == UpGuard::REPLAY && ack && ctr == prevLast) return repeat(i, d, epoch, ctr, ackVal, rssi, snr, now);
+    g = d.guard.accept(epoch, ctr);
     if (g == UpGuard::REPLAY || g == UpGuard::OLD_EPOCH) {
       d.rejected++;
       return g == UpGuard::REPLAY ? RX_REPLAY : RX_OLD_EPOCH;
     }
+    d.replies = 0;  // neuer Zähler
     // Zustand sichern, bevor etwas gesendet wird: nach einem Neustart des Gateways darf derselbe Zähler
     // nie wieder angenommen werden (sonst zweiter Downlink mit derselben Nonce). Neue Geräte-Epoche oder
     // keine gespeicherte Downlink-Epoche (Gateway gelöscht/getauscht) → neue Downlink-Epoche.
@@ -199,23 +207,26 @@ public:
     }
     if (!hello) d.lost += gap;
     if (subsChanged && !io_->saveSubs(d.id, d.subs, d.subsLen)) saveErr_++;
+    acked(d, ack, ackVal);
     if (!d.online) {
       d.online = true;
       io_->publish(d.avail, (const uint8_t*)"online", 6, true);
     }
     publishStats(d);
-    if (saved) reply_ = i, replyCtr_ = ctr;
+    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = ack;
     return g == UpGuard::NEW_EPOCH ? RX_NEW_EPOCH : RX_OK;
   }
 
   // ---------- Downlink ----------
 
-  /** Wartende Befehle für das Gerät des letzten Uplinks: Rahmenlänge oder 0 (nichts / nicht erlaubt). */
+  /** Antwort für das Gerät des letzten Uplinks: Rahmenlänge oder 0 (nichts / nicht erlaubt). Neue Geräte
+   *  (Uplink mit ACK) bekommen immer eine Antwort (Bestätigung, dazu wartende Befehle), ältere nur Befehle. */
   size_t stageReply() {
     staged_ = 0;
     if (reply_ < 0) return 0;
     Dev& d = d_[reply_];
     Writer w(out_, MAX_PLAIN);
+    if (replyAck_) w.rec(ACK, out_, 0);
     for (auto& e : d.pend)
       if (e.used) w.pub(e.t, e.p, e.retain, e.num);  // passt einer nicht mehr, bleibt er für den nächsten Uplink
     staged_ = w.len();
@@ -228,7 +239,7 @@ public:
     if (reply_ < 0 || !staged_) return 0;
     if (sentDev_ >= 0) replyDone(false);
     Dev& d = d_[reply_];
-    size_t used = 0;
+    size_t used = replyAck_ ? ACK_DOWN : 0;
     for (auto& e : d.pend)  // dieselbe Reihenfolge wie stageReply
       if (e.used) {
         size_t l = 2 + pubLen(strlen(e.t), strlen(e.p), e.num);
@@ -237,24 +248,29 @@ public:
         e.sent = true;
       }
     size_t n = sealDown(d.key, d.id, d.downEpoch, d.guard.epoch(), replyCtr_, out_, staged_, frame);
-    sentDev_ = reply_;
+    sentDev_ = reply_, sentCtr_ = replyCtr_, sentAck_ = replyAck_;
     reply_ = -1, staged_ = 0;
     return n;
   }
-  /** Ergebnis des Sendens: ok = Rahmen ging hinaus → Befehle austragen (außer ein neuerer Wert kam inzwischen).
-   *  Sonst (zu spät, Sendefehler) bleiben sie und gehen im nächsten Fenster des Geräts. */
+  /** Ergebnis des Sendens: ok = Rahmen ging hinaus. Ältere Geräte: Befehle austragen (außer ein neuerer Wert
+   *  kam inzwischen). Neue Geräte: Befehle bleiben, bis ein Uplink den Downlink-Zähler meldet, der sie trug.
+   *  Nicht gesendet (zu spät, Sendefehler): sie gehen im nächsten Fenster des Geräts. */
   void replyDone(bool ok) {
     if (sentDev_ < 0) return;
     Dev& d = d_[sentDev_];
     sentDev_ = -1;
     for (auto& e : d.pend)
       if (e.sent) {
-        if (ok) e.used = false;
+        if (ok && sentAck_)
+          e.carried = sentCtr_, e.tries++;
+        else if (ok)
+          e.used = false;
         e.sent = false;
       }
-    if (ok)
+    if (ok) {
       d.down++;
-    else
+      if (d.replies < 255) d.replies++;
+    } else
       failed_++;
     d.statsDue = true;
   }
@@ -314,6 +330,9 @@ public:
   uint32_t lost(size_t i) const { return d_[i].lost; }
   uint32_t restarts(size_t i) const { return d_[i].restarts; }
   uint32_t downlinks(size_t i) const { return d_[i].down; }
+  /** Wiederholte Uplinks (Antwort ging verloren) / Befehle nach SENDS Sendungen ohne Bestätigung verworfen. */
+  uint32_t repeated(size_t i) const { return d_[i].repeated; }
+  uint32_t commandsLost(size_t i) const { return d_[i].cmdLost; }
   bool online(size_t i) const { return d_[i].online; }
   const char* haId(size_t i) const { return d_[i].haId; }
   const char* subs(size_t i, size_t& len) const {
@@ -334,6 +353,8 @@ private:
     char p[PP];
     uint16_t num;  // Befehlsnummer: bleibt beim Wiederholen, das Gerät führt sie nur einmal aus
     bool retain, used, sent;  // sent = im versiegelten Rahmen, Senden noch nicht bestätigt
+    uint32_t carried;         // Downlink-Zähler, der ihn zuletzt trug (0 = keiner) – wartet auf das ACK des Geräts
+    uint8_t tries;            // Sendungen (neue Geräte)
   };
   struct Dev {
     const char* name = "";
@@ -354,7 +375,8 @@ private:
     float snr = 0;
     int8_t devRssi = 0, devSnr4 = 0;
     uint16_t devAir = 0;
-    uint32_t seenMs = 0, rx = 0, lost = 0, restarts = 0, rejected = 0, hellos = 0, down = 0;
+    uint32_t seenMs = 0, rx = 0, lost = 0, restarts = 0, rejected = 0, hellos = 0, down = 0, repeated = 0, cmdLost = 0;
+    uint8_t replies = 0;  // gesendete Antworten auf den letzten Zähler (nur RAM)
     char lib[16] = "", fw[24] = "";
   };
   Dev d_[N];
@@ -363,9 +385,56 @@ private:
   const char* gw_ = "";
   const char* gwHa_ = "";
   const char* prefix_ = "homeassistant";
-  bool de_ = false;
+  bool de_ = false, replyAck_ = false, sentAck_ = false;
   int reply_ = -1, sentDev_ = -1;
-  uint32_t replyCtr_ = 0, foreign_ = 0, saveErr_ = 0, skipped_ = 0, dropped_ = 0, failed_ = 0;
+  uint32_t replyCtr_ = 0, sentCtr_ = 0, foreign_ = 0, saveErr_ = 0, skipped_ = 0, dropped_ = 0, failed_ = 0;
+
+  static bool findAck(const uint8_t* p, size_t len, uint32_t& v) {
+    Reader r(p, len);
+    uint8_t t, l;
+    const uint8_t* d;
+    while (r.next(t, d, l))
+      if (t == ACK && l >= 4) {
+        v = get32(d);
+        return true;
+      }
+    return false;
+  }
+  /** ACK eines Uplinks: Befehle, deren Downlink angekommen ist, austragen; unbestätigte erneut senden
+   *  (nach SENDS Sendungen verwerfen). Uplink ohne ACK (älteres Gerät): Gesendetes gilt als zugestellt. */
+  void acked(Dev& d, bool ack, uint32_t v) {
+    for (auto& e : d.pend) {
+      if (!e.used || !e.carried) continue;
+      if (!ack || v >= e.carried) {
+        e.used = false;
+      } else if (e.tries >= SENDS) {
+        e.used = false;
+        d.cmdLost++;
+      }
+      e.carried = 0;
+    }
+  }
+  /** Wiederholung des letzten Uplinks (gültiger Tag, derselbe Zähler, mit ACK): Antwort ging verloren. Nichts
+   *  an den Broker; neue Downlink-Epoche (gespeichert, bevor geantwortet wird) → keine Nonce doppelt.
+   *  Höchstens REPLIES Antworten je Zähler – mehr ist ein Mitschnitt. */
+  Rx repeat(int i, Dev& d, uint32_t epoch, uint32_t ctr, uint32_t ackVal, int16_t rssi, float snr, uint32_t now) {
+    if (d.replies >= REPLIES) {
+      d.rejected++;
+      return RX_REPLAY;
+    }
+    uint32_t e;
+    do e = io_->random32();
+    while (!e || e == d.downEpoch);
+    d.downEpoch = e;
+    bool saved = io_->saveCounter(d.id, epoch, ctr, e);
+    if (!saved) saveErr_++;
+    d.repeated++;
+    d.rssi = rssi, d.snr = snr, d.seenMs = now;
+    acked(d, true, ackVal);
+    publishStats(d);
+    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = true;
+    return RX_REPEAT;
+  }
   size_t staged_ = 0;
   uint8_t plain_[MAX_PLAIN];
   uint8_t out_[MAX_PLAIN];
@@ -551,7 +620,7 @@ private:
     char t[PT];
     shorten(topic, d.name, prefix_, t, sizeof t);
     size_t tl = strlen(t), pl = strlen(payload);
-    if (tl + 1 >= PT || pl >= PP || 2 + pubLen(tl, pl, 1) > MAX_PLAIN) {
+    if (tl + 1 >= PT || pl >= PP || ACK_DOWN + 2 + pubLen(tl, pl, 1) > MAX_PLAIN) {
       dropped_++;
       return;
     }
@@ -574,12 +643,13 @@ private:
     slot->num = d.cmdNum;
     slot->retain = false, slot->used = true;
     slot->sent = false;  // neuerer Wert: geht auch dann, wenn der ältere gerade unterwegs ist
+    slot->carried = 0, slot->tries = 0;
     d.statsDue = true;
   }
 
   // ---------- Diagnose in HA (am Funkgerät, Werte vom Gateway) ----------
   void publishStats(Dev& d) {
-    char t[128], js[256];
+    char t[128], js[320];
     snprintf(t, sizeof t, "sketchyard/%s/lora/%s", gw_, d.name);
     uint32_t all = d.rx + d.lost;
     float loss = all ? 100.0f * (float)d.lost / (float)all : 0.0f;
@@ -587,7 +657,7 @@ private:
                      (unsigned long)d.restarts, (unsigned long)d.rejected, (unsigned long)d.rx);
     size_t w = 0;
     for (auto& e : d.pend) w += e.used;
-    n += snprintf(js + n, sizeof js - n, ",\"waiting\":%u", (unsigned)w);
+    n += snprintf(js + n, sizeof js - n, ",\"waiting\":%u,\"repeated\":%lu,\"cmd_lost\":%lu", (unsigned)w, (unsigned long)d.repeated, (unsigned long)d.cmdLost);
     if (d.diag) n += snprintf(js + n, sizeof js - n, ",\"dev_rssi\":%d,\"dev_snr\":%.2f", d.devRssi, d.devSnr4 / 4.0);
     snprintf(js + n, sizeof js - n, "}");
     io_->publish(t, (const uint8_t*)js, strlen(js), false);
@@ -616,6 +686,8 @@ private:
         {"restarts", "LoRa restarts without counter", "LoRa Neustarts ohne Zählerstand", "{{ value_json.restarts }}", nullptr, nullptr, "total_increasing", "mdi:restart-alert"},
         {"rejected", "LoRa rejected packets", "LoRa verworfene Pakete", "{{ value_json.rejected }}", nullptr, nullptr, "total_increasing", "mdi:shield-alert-outline"},
         {"waiting", "LoRa commands waiting", "LoRa Befehl wartet", "{{ value_json.waiting | default(0) }}", nullptr, nullptr, "measurement", "mdi:timer-sand"},
+        {"repeated", "LoRa repeated packets", "LoRa wiederholte Pakete", "{{ value_json.repeated | default(0) }}", nullptr, nullptr, "total_increasing", "mdi:repeat"},
+        {"cmd_lost", "LoRa commands lost", "LoRa Befehle verloren", "{{ value_json.cmd_lost | default(0) }}", nullptr, nullptr, "total_increasing", "mdi:message-alert-outline"},
     };
     for (const E& e : es) {
       char t[160];
