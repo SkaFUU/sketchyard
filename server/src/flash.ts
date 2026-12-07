@@ -212,8 +212,13 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     const stay = sleep ? await import('./mqtt.js') : undefined;
     try {
       if (stay && sleep) await waitAwake(device, sleep, stay.setStayAwake, ctx.log);
+      const prev = (await getState())[device]?.lastFlash;
       const ip = await resolveHost(ota.host);
-      if (!ip) throw new UserError(tr('{host} cannot be resolved', { host: ota.host }));
+      if (!ip) {
+        // Gateway nach Update: bis zur Bestätigung auch per mDNS unsichtbar
+        const hint = gatewayVerifyHint(def, prev);
+        throw new UserError(tr('{host} cannot be resolved', { host: ota.host }) + (hint ? `\n${hint}` : ''));
+      }
       const data = await fsp.readFile(path.join(firmwareDir(device), fw.id, 'firmware.bin'));
       ctx.log(`Firmware ${fw.id}${fw.version ? ` (Version ${fw.version})` : ''} → ${ota.host}${ip !== ota.host ? ` (${ip})` : ''}:${port}`);
       const opts = {
@@ -226,6 +231,8 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
       };
       await (otaMethod(def) === 'http' ? httpOta(opts) : espota(opts)).catch(async (e) => {
         await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
+        const hint = gatewayVerifyHint(def, prev);
+        if (hint && e instanceof Error) e.message += `\n${hint}`;
         throw e;
       });
     } finally {
@@ -236,6 +243,21 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     await historyAfterFlash(device, fw, ctx.log);
     return { firmware: fw.id };
   });
+}
+
+/** So lange prüft ein LoRa-Gateway nach einem Update die neue Firmware, bevor es den OTA-Port öffnet (Rollback-Schutz der Bibliothek). */
+export const GATEWAY_VERIFY_MS = 300_000;
+
+/**
+ * Rollback-Schutz (0.16): Ein LoRa-Gateway öffnet den OTA-Port erst, wenn es die neue Firmware als gültig
+ * markiert hat (bis zu 5 min nach dem Update). Schlägt ein OTA kurz nach einem erfolgreichen Update fehl,
+ * ist das meist kein Fehler – dann diesen Hinweis an die Fehlermeldung hängen.
+ */
+export function gatewayVerifyHint(def: DeviceDef, prev: { at: number; ok: boolean } | undefined, now = Date.now()): string | undefined {
+  if (!def.sketchyard?.lora_gateway || !prev?.ok) return undefined;
+  const age = now - prev.at;
+  if (age < 0 || age > GATEWAY_VERIFY_MS + 60_000) return undefined;
+  return tr('Gateway is still checking the last update, please wait up to 5 min');
 }
 
 type SleepCfg = NonNullable<NonNullable<DeviceDef['sketchyard']>['sleep']>;

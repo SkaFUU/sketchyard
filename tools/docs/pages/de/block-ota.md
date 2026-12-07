@@ -44,7 +44,7 @@ Den Rücksprung nach OTA (unten) ändert das nicht: Eine neue Firmware bleibt un
 
 **ESP32:** Stürzt eine neue Firmware ab, bevor sie 60 s mit Netzwerk lief, startet der Bootloader wieder die vorige (Rollback).
 
-**LoRa-Gateway (ESP32):** Eine neue Firmware gilt erst als gut, wenn WLAN, MQTT-Broker und Funkchip gleichzeitig laufen. Schafft sie das nicht innerhalb von 5 Minuten (`SY_LORA_GW_VERIFY_S`, Standard 300), schreibt sie den Grund ins Log und startet wieder die vorige Firmware. Bis dahin nimmt das Gateway kein weiteres OTA an – Flashen meldet dann „keine Antwort“; nach höchstens 5 Minuten noch einmal versuchen. Ist der Broker während eines Updates länger als 5 Minuten weg, fällt das Gateway deshalb absichtlich auf die vorige Firmware zurück; danach einfach noch einmal flashen. Ein Neustart (Befehl, Safe-Mode) oder Stromausfall in dieser Zeit führt ebenfalls zur vorigen Firmware.
+**LoRa-Gateway (ESP32):** Eine neue Firmware gilt erst als gut, wenn WLAN, MQTT-Broker und Funkchip gleichzeitig laufen. Schafft sie das nicht innerhalb von 5 Minuten (`SY_LORA_GW_VERIFY_S`, Standard 300), schreibt sie den Grund ins Log und startet wieder die vorige Firmware. Bis dahin nimmt das Gateway kein weiteres OTA an und ist auch per mDNS nicht sichtbar – Flashen meldet dann „Gateway prüft noch das letzte Update, bitte bis zu 5 min warten“; nach höchstens 5 Minuten noch einmal versuchen. Ist der Broker während eines Updates länger als 5 Minuten weg, fällt das Gateway deshalb absichtlich auf die vorige Firmware zurück; danach einfach noch einmal flashen. Ein Neustart (Befehl, Safe-Mode) oder Stromausfall in dieser Zeit führt ebenfalls zur vorigen Firmware.
 
 ## Flashen
 
