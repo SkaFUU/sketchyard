@@ -29,6 +29,14 @@
   errors in a row the HA entity is *unavailable* (never 0). ESP32, ESP32-C3/-S3, ESP8266, Pico W and
   WIZnet W5500-EVB-Pico; needs the block *network*. Writing comes later. New documentation page
   *Modbus TCP (read)*
+- **Sensor modules BMP180, ADS1115, MPU-6050, HC-SR04:** four new types in the pin table, bundled as
+  modules (cannot be removed). BMP180 (temperature + air pressure, I2C 0x77), ADS1115 (4 analog inputs,
+  I2C 0x48–0x4b, range selectable), MPU-6050 (acceleration, rotation, temperature – 7 values, I2C
+  0x68/0x69) and HC-SR04 (distance 2–400 cm, without blocking `pulseIn()`, ECHO by interrupt). The pin
+  table checks the I2C address (one chip per address and bus) and that ECHO is a pin with interrupt
+  (ESP8266: not GPIO16, with the list of usable pins). Each value is its own HA entity, *unavailable* when
+  the sensor does not answer (never 0); switch HA off in the row to keep the values in the sketch only.
+  ESP32, ESP32-C3/-S3, ESP8266 and Pico (RP2040), not Uno/Mega. New documentation page *Sensor modules*
 
 ## 0.15.0 – LoRa confirmation, LoRa with deep sleep, WiFi commands with QoS 1
 

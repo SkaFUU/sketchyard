@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensor-Module (mitgeliefert) – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/sensor-modules.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/sensor-modules.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/sensor-modules.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/sensor-modules.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="docker.html">Installation mit Docker</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="own-modules.html">Eigene Module</a><a href="module-wizard.html">Eigenes Modul in 10 Minuten</a><a href="modbus-tcp.html">Modbus TCP (lesen)</a><a href="sensor-modules.html" aria-current="page">Sensor-Module</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="mcp.html">KI-Schnittstelle (MCP)</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="phone-flash.html">Flashen vom Handy</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Sensor-Module (mitgeliefert)</h1>
+<p>Vier verbreitete Sensoren kommen als Modul mit Sketchyard (<em>Einstellungen → Eigene Module</em>: Quelle <em>mitgeliefert</em>). Sie nutzen dasselbe Format wie ein <a href="own-modules.html">eigenes Modul</a> – ein gutes Beispiel, wenn du selbst eins schreibst.</p>
+<div class="tablewrap"><table><tr><th>Art</th><th>Misst</th><th>Bus / Pins</th><th>Werte</th></tr><tr><td><strong>BMP180 / GY-68</strong></td><td>Temperatur, Luftdruck</td><td>I2C, Adresse 0x77</td><td><code>t()</code> °C, <code>p()</code> hPa</td></tr><tr><td><strong>ADS1115</strong></td><td>4 Analogeingänge, 16 Bit</td><td>I2C, 0x48–0x4B</td><td><code>a0()</code> … <code>a3()</code> V</td></tr><tr><td><strong>MPU-6050 / GY-521</strong></td><td>Beschleunigung, Drehung, Chip-Temperatur</td><td>I2C, 0x68 / 0x69</td><td><code>ax()</code> <code>ay()</code> <code>az()</code> g, <code>gx()</code> <code>gy()</code> <code>gz()</code> °/s, <code>t()</code> °C</td></tr><tr><td><strong>HC-SR04</strong></td><td>Abstand 2–400 cm</td><td>TRIG (Ausgang), ECHO (Eingang mit Interrupt)</td><td><code>cm()</code></td></tr></table></div>
+<p>Keiner braucht eine Zusatz-Bibliothek. Sie messen ohne <code>delay()</code>: Loop, Taster und Home Assistant laufen weiter, während der Sensor arbeitet.</p>
+<h2 id="boards">Boards</h2>
+<p>ESP32, ESP32-C3, ESP32-S3, ESP8266 und der Pico mit RP2040 (z. B. Pico W). Uno und Mega haben keine Pin-Tabelle mit Modulen.</p>
+<h2 id="in-der-pin-tabelle">In der Pin-Tabelle</h2>
+<p>Geräte-Panel → Reiter <strong>I/O</strong> → <strong>+ Zeile</strong> → Art, dann die Pins (SDA/SCL bei I2C) und bei I2C die Adresse. Mehrere I2C-Sensoren teilen sich dasselbe SDA/SCL-Paar. Eine Zeile ist <strong>ein Chip</strong>: zwei Zeilen mit derselben Adresse am selben Bus sind ein Fehler in der Pin-Tabelle. In der Gerätedatei ist die Adresse eine Zahl (0x49 = <code>73</code>); ohne sie gilt die erste Adresse der Art.</p>
+<pre><code class="lang-json">{ "name": "BARO", "type": "bmp180", "pin": 8, "pin2": 9, "ha": true },
+{ "name": "ADC", "type": "ads1115", "pin": 8, "pin2": 9, "gain": "4.096", "ha": true },
+{ "name": "IMU", "type": "mpu6050", "pin": 8, "pin2": 9 },
+{ "name": "PEGEL", "type": "hc_sr04", "pin": 4, "pin2": 5, "ha": true }</code></pre>
+<h2 id="im-sketch">Im Sketch</h2>
+<pre><code class="lang-cpp">if (io.BARO.ok()) node.log(SyLevel::Info, "%.1f °C %.1f hPa", io.BARO.t(), io.BARO.p());
+float v = io.ADC.a0();      // NAN ohne gültigen Wert
+float z = io.IMU.az();      // flach liegend ≈ 1 g
+float d = io.PEGEL.cm();    // NAN, wenn nichts im Bereich ist</code></pre>
+<p>Jeder Wert ist <code>NAN</code> bis zur ersten gültigen Messung und nach drei Fehlern in Folge – nie 0. <code>ok()</code> sagt, ob der Sensor antwortet.</p>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>Mit <strong>HA</strong> wird jeder Wert der Zeile ein eigener Sensor: <code>baro_t</code>, <code>baro_p</code>, <code>adc_a0</code> … <code>adc_a3</code>, <code>imu_ax</code> … <code>imu_t</code>, <code>pegel</code>. HA wird je Zeile geschaltet: der MPU-6050 ergibt 7 Entitäten – wenn du seine Werte nur im Sketch brauchst, lass HA für diese Zeile aus. Ohne gültigen Wert ist eine Entität <em>nicht verfügbar</em>.</p>
+<h2 id="hinweise-je-sensor">Hinweise je Sensor</h2>
+<ul><li><strong>BMP180:</strong> Druck am Sensor, nicht auf Meereshöhe umgerechnet. Misst standardmäßig alle 10 s.</li><li><strong>ADS1115:</strong> die Adresse stellt der ADDR-Pin ein (GND 0x48, VDD 0x49, SDA 0x4A, SCL 0x4B). <em>Bereich</em> ist der Vollausschlag: 4,096 V passt für 3,3-V-Eingänge, 6,144 V bei 5-V-Versorgung. Ein Eingang darf nie über Versorgungsspannung + 0,3 V gehen, egal welcher Bereich. Ein Kanal am Bereichsende gibt <code>NAN</code>, die anderen bleiben gültig.</li><li><strong>MPU-6050:</strong> ±2 g und ±250 °/s. AD0 an 3,3 V → Adresse 0x69. <code>t()</code> ist die Chip-Temperatur, einige Grad über der Luft. Beschriftung auf der Platine: XDA/XCL und INT werden nicht benutzt.</li><li><strong>HC-SR04:</strong> VCC an <strong>5 V</strong>. ECHO liefert 5 V, und ESP32, ESP8266 und Pico vertragen keine 5 V: Spannungsteiler an ECHO (1 kΩ in Reihe, 2 kΩ nach GND) oder die 3,3-V-Ausführung (HC-SR04P, RCWL-1601). ECHO braucht einen Pin mit Interrupt – am ESP8266 nicht GPIO16 (D0); die Pin-Tabelle meldet das. Mindestens 60 ms zwischen zwei Messungen (Standard 200 ms). Nichts im Bereich gibt <code>NAN</code> ohne Fehler; gar kein Echo zählt als Fehler.</li></ul>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

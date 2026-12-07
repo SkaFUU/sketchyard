@@ -50,7 +50,7 @@ Ein ungültiger Wert ist immer `false` oder `NAN`, nie 0. Kein `delay()` über 1
 der Sensor misst.
 
 Nach jeder Änderung die `version` in `module.json` und `library.properties` erhöhen, dann *Neu einlesen* und das
-Gerät bauen. Die `README.md` im Modul hat eine Prüfliste für vor dem Weitergeben.
+Gerät bauen. Die `README.md` im Modul hat eine Prüfliste für vor dem Weitergeben. Fertige I2C-Module zum Nachsehen: die mitgelieferten [Sensor-Module](sensor-modules.html) BMP180, ADS1115 und MPU-6050 (Ordner `device-lib/modules` im Repository).
 
 ## 3. Wo der Ordner `modules` liegt
 

@@ -20,7 +20,7 @@ vertraust. Sketchyard prüft die Form eines Moduls, nicht was sein Code tut.
   Benutzername, Passwort oder Token wird abgelehnt. Das Holen bricht nach 50 MB oder 2 Minuten ab.
 - **Assistent:** *Neues Modul …* legt ein I2C-Sensormodul aus einem Formular an, ZIP herunterladen und
   wieder hochladen geht für jedes Modul – siehe [Eigenes Modul in 10 Minuten](module-wizard.html).
-- **Mitgeliefert:** Manche Arten kommen als Modul mit Sketchyard, zum Beispiel [Modbus TCP](modbus-tcp.html).
+- **Mitgeliefert:** Manche Arten kommen als Modul mit Sketchyard, zum Beispiel [Modbus TCP](modbus-tcp.html) und die [Sensor-Module](sensor-modules.html) (BMP180, ADS1115, MPU-6050, HC-SR04).
   Sie stehen mit der Herkunft *mitgeliefert* in der Liste, nutzen dasselbe Format und lassen sich nicht
   entfernen. Ein eigenes Modul mit derselben id wird abgelehnt.
 

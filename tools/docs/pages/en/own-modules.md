@@ -20,7 +20,7 @@ checks the form of a module, not what its code does.
   stops after 50 MB or 2 minutes.
 - **Assistant:** *New module …* creates an I2C sensor module from a form; any module can be downloaded as ZIP
   and uploaded again – see [Own module in 10 minutes](module-wizard.html).
-- **Bundled:** some types come as a module with Sketchyard, for example [Modbus TCP](modbus-tcp.html). They are
+- **Bundled:** some types come as a module with Sketchyard, for example [Modbus TCP](modbus-tcp.html) and the [sensor modules](sensor-modules.html) (BMP180, ADS1115, MPU-6050, HC-SR04). They are
   listed with the source *bundled*, use the same format and cannot be removed. An own module with the same id
   is refused.
 

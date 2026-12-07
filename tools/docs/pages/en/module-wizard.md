@@ -50,7 +50,7 @@ invalid value is always `false` or `NAN`, never 0. No `delay()` over 10 ms: the 
 sensor measures.
 
 After every change, raise the `version` in `module.json` and `library.properties`, then *Read again* and build
-the device. The module's `README.md` has a checklist for before you pass it on.
+the device. The module's `README.md` has a checklist for before you pass it on. Complete I2C modules to look at: the bundled [sensor modules](sensor-modules.html) BMP180, ADS1115 and MPU-6050 (folder `device-lib/modules` in the repository).
 
 ## 3. Where the folder `modules` is
 
