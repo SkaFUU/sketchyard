@@ -1,0 +1,34 @@
+{
+  "id": "bmp180",
+  "format": 1,
+  "version": "1.0.0",
+  "license": "MIT",
+  "text": "BMP180",
+  "title": { "en": "BMP180 / GY-68", "de": "BMP180 / GY-68" },
+  "help": {
+    "en": "Temperature and air pressure (I2C 0x77). Pressure at the sensor, not reduced to sea level. No extra library.",
+    "de": "Temperatur und Luftdruck (I2C 0x77). Druck am Sensor, nicht auf Meereshöhe umgerechnet. Ohne Zusatz-Bibliothek."
+  },
+  "group": "sensor",
+  "class": "SyBMP180",
+  "include": "SketchyardBMP180.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040"],
+  "check": "kind",
+  "pins": [
+    { "key": "pin", "role": "SDA", "need": "i2c", "share": "i2c" },
+    { "key": "pin2", "role": "SCL", "need": "i2c", "share": "i2c" }
+  ],
+  "i2c": { "addresses": ["0x77"] },
+  "ctor": ["{@wire}", "{pin}", "{pin2}", "{@addr}", "{interval_ms=10000}"],
+  "ha": {
+    "entities": [
+      { "v": "t", "suffix": "_t", "name": { "en": "Temperature", "de": "Temperatur" }, "attach": "attachT" },
+      { "v": "p", "suffix": "_p", "name": { "en": "Pressure", "de": "Luftdruck" }, "attach": "attachP" }
+    ]
+  },
+  "calls": [
+    { "code": ".t()", "text": { "en": "temperature in °C (NAN without a valid value)", "de": "Temperatur in °C (NAN ohne gültigen Wert)" } },
+    { "code": ".p()", "text": { "en": "air pressure in hPa (NAN without a valid value)", "de": "Luftdruck in hPa (NAN ohne gültigen Wert)" } },
+    { "code": ".ok()", "text": { "en": "last measurement valid", "de": "letzte Messung gültig" } }
+  ]
+}
