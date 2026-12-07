@@ -1,0 +1,50 @@
+{
+  "id": "ads1115",
+  "format": 1,
+  "version": "1.0.0",
+  "license": "MIT",
+  "text": "ADS1115",
+  "title": { "en": "ADS1115 (4 × analog in)", "de": "ADS1115 (4 × Analogeingang)" },
+  "help": {
+    "en": "4 analog inputs with 16 bit (I2C 0x48–0x4B, address by the ADDR pin), voltage against GND in V. One row = one chip with the values a0–a3. The input must never go above the supply voltage (+0.3 V), whatever the range.",
+    "de": "4 Analogeingänge mit 16 Bit (I2C 0x48–0x4B, Adresse über den ADDR-Pin), Spannung gegen GND in V. Eine Zeile = ein Chip mit den Werten a0–a3. Der Eingang darf nie über die Versorgungsspannung (+0,3 V) gehen, egal welcher Bereich."
+  },
+  "group": "sensor",
+  "class": "SyADS1115",
+  "include": "SketchyardADS1115.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040"],
+  "check": "kind",
+  "pins": [
+    { "key": "pin", "role": "SDA", "need": "i2c", "share": "i2c" },
+    { "key": "pin2", "role": "SCL", "need": "i2c", "share": "i2c" }
+  ],
+  "i2c": { "addresses": ["0x48", "0x49", "0x4a", "0x4b"] },
+  "params": {
+    "gain": {
+      "type": "enum",
+      "values": ["6.144", "4.096", "2.048", "1.024"],
+      "title": { "en": "Range (± V)", "de": "Bereich (± V)" },
+      "help": {
+        "en": "Full scale in volts. 4.096 fits 3.3 V inputs, 6.144 for 5 V supply, smaller = finer steps for small voltages",
+        "de": "Vollausschlag in Volt. 4,096 passt für 3,3-V-Eingänge, 6,144 bei 5-V-Versorgung, kleiner = feinere Schritte für kleine Spannungen"
+      }
+    }
+  },
+  "maps": {
+    "gain": { "6.144": "SyAdsGain::FS6144", "4.096": "SyAdsGain::FS4096", "2.048": "SyAdsGain::FS2048", "1.024": "SyAdsGain::FS1024" }
+  },
+  "ctor": ["{@wire}", "{pin}", "{pin2}", "{@addr}", "{gain=4.096|map}", "{interval_ms=1000}"],
+  "ha": {
+    "entities": [
+      { "suffix": "_a0", "name": { "en": "A0", "de": "A0" }, "attach": "attachA0" },
+      { "suffix": "_a1", "name": { "en": "A1", "de": "A1" }, "attach": "attachA1" },
+      { "suffix": "_a2", "name": { "en": "A2", "de": "A2" }, "attach": "attachA2" },
+      { "suffix": "_a3", "name": { "en": "A3", "de": "A3" }, "attach": "attachA3" }
+    ]
+  },
+  "calls": [
+    { "code": ".a0()", "text": { "en": "voltage at A0 in V (also .a1() … .a3(); NAN without a valid value or over the range)", "de": "Spannung an A0 in V (auch .a1() … .a3(); NAN ohne gültigen Wert oder über dem Bereich)" } },
+    { "code": ".channel(n)", "text": { "en": "voltage of channel n (0–3)", "de": "Spannung von Kanal n (0–3)" } },
+    { "code": ".ok()", "text": { "en": "chip answers, last round read", "de": "Chip antwortet, letzte Runde gelesen" } }
+  ]
+}
