@@ -55,6 +55,10 @@ Als **geschützt** markieren: Flashen braucht dann den in der App eingetippten G
 
 Es werden nur die Teile der Toolchain geladen, die deine Boards brauchen (z. B. klassischer ESP32: etwa 1,7 GB statt 7 GB). Sie sind von Home-Assistant-Backups ausgenommen und werden bei Bedarf neu geladen.
 
+## Unter Windows bricht der ESP8266-Build ab („stdlib.h: No such file“) {#windows-path}
+
+Unter Windows sind Pfade auf 260 Zeichen begrenzt (MAX_PATH). Die ESP8266-Toolchain legt sehr tiefe Ordner an; liegt der Datenordner schon tief (z. B. im Benutzerprofil), findet der Compiler seine eigenen Dateien nicht mehr. Lege den Datenordner auf einen kurzen Pfad, z. B. `C:\sy`, mit der Umgebungsvariable `SKETCHYARD_DATA` und starte Sketchyard neu. Docker und die Home-Assistant-App sind nicht betroffen.
+
 ## Wie stelle ich ein Gerät auf eine neuere Core-Version um? {#core-update}
 
 Jedes Gerät behält seine Core-Version, bis du sie selbst änderst – Sketchyard stellt nie automatisch um. Unter Gerät → Definition → Board steht „neuere Version verfügbar“; mit „Core-Version ändern …“ wählst du die Version. Sketchyard baut zuerst einmal damit (Probebau). Nur wenn das klappt, wird das Gerät umgestellt; geflasht wird erst, wenn du flashst. Solange die alte Version installiert ist, bringt „Alte Version … wieder verwenden“ das Gerät zurück. Versionen mit bekanntem Problem (z. B. W5500 ab Pico-Core 6.x – betrifft nur Geräte mit W5500-Ethernet) zeigen den Grund und lassen sich nur bewusst wählen.

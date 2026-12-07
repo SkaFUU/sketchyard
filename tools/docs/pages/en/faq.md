@@ -55,6 +55,10 @@ Mark them as **protected**: flashing then needs the device name typed in the app
 
 Only the toolchain parts your boards use are downloaded (e.g. classic ESP32: about 1.7 GB instead of 7 GB). They are excluded from Home Assistant backups and downloaded again when needed.
 
+## On Windows the ESP8266 build stops ("stdlib.h: No such file") {#windows-path}
+
+Windows limits paths to 260 characters (MAX_PATH). The ESP8266 toolchain creates very deep folders; if the data folder is already deep (e.g. in the user profile), the compiler no longer finds its own files. Put the data folder on a short path, e.g. `C:\sy`, with the environment variable `SKETCHYARD_DATA` and restart Sketchyard. Docker and the Home Assistant app are not affected.
+
 ## How do I move a device to a newer core version? {#core-update}
 
 Each device keeps its core version until you change it – Sketchyard never switches on its own. Under device → Definition → Board you see “newer version available”; “Change core version …” lets you pick the version. Sketchyard first builds once with it (trial build). Only if that works is the device switched; nothing is flashed until you flash. As long as the old version is installed, “Use old version … again” takes the device back. Versions with a known problem (e.g. W5500 from Pico core 6.x on – only devices with W5500 Ethernet are affected) show the reason and can only be picked on purpose.
