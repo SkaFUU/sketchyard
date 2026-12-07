@@ -18,7 +18,7 @@ With **Chrome for Android** you can flash a board right from the phone – no co
 | Raspberry Pi Pico 2 / Pico 2 W | USB directly on the chip | works (tested) |
 | ESP32-C6 | USB directly on the chip | same way as C3/S3, untested |
 | Classic ESP32 | CH340 | same way as ESP8266, untested |
-| Raspberry Pi Pico / Pico W (RP2040) | USB directly on the chip | same way as Pico 2, untested |
+| Raspberry Pi Pico / Pico W (RP2040) | USB directly on the chip | works (tested) |
 | Boards with CP2102/CP210x, FTDI, CH343/CH9102 | USB-serial converter | does not work – the browser has no driver for it. Flash from a computer |
 | Arduino Uno, Mega, Nano (AVR) | – | not supported. Flash from a computer or download the firmware |
 

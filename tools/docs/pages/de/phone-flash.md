@@ -18,7 +18,7 @@ Mit **Chrome für Android** lässt sich ein Board direkt am Handy flashen – oh
 | Raspberry Pi Pico 2 / Pico 2 W | USB direkt am Chip | geht (getestet) |
 | ESP32-C6 | USB direkt am Chip | gleicher Weg wie C3/S3, ungetestet |
 | ESP32 klassisch | CH340 | gleicher Weg wie ESP8266, ungetestet |
-| Raspberry Pi Pico / Pico W (RP2040) | USB direkt am Chip | gleicher Weg wie Pico 2, ungetestet |
+| Raspberry Pi Pico / Pico W (RP2040) | USB direkt am Chip | geht (getestet) |
 | Boards mit CP2102/CP210x, FTDI, CH343/CH9102 | USB-Seriell-Wandler | geht nicht – der Browser hat dafür keinen Treiber. Vom Rechner aus flashen |
 | Arduino Uno, Mega, Nano (AVR) | – | nicht unterstützt. Vom Rechner aus flashen oder die Firmware herunterladen |
 
