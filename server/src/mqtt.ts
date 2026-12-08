@@ -375,6 +375,13 @@ export async function loraBlock(gw: string, devId: string) {
   await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(gw)}/lora/block/set`, devId, { qos: 1 }, (e) => (e ? rej(e) : res())));
 }
 
+/** A31 Vergessen: Lernplatz frei, Name/Bezeichnung/HA-Kennung weg; der Replay-Wächter der devId bleibt im Gateway. */
+export async function loraForget(gw: string, devId: string) {
+  checkDevIdText(devId);
+  if (!client?.connected) throw new UserError(tr('MQTT not connected'));
+  await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(gw)}/lora/forget/set`, devId, { qos: 1 }, (e) => (e ? rej(e) : res())));
+}
+
 /** Entsperren: braucht den Hauptschlüssel (nur hier, nie in HA) und die aktuelle Nonce des Gateways. */
 export async function loraUnblock(gw: string, devId: string, masterHex: string) {
   checkDevIdText(devId);

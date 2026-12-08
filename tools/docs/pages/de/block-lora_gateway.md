@@ -66,7 +66,7 @@ Geht ein Funkgerät verloren oder wird es gestohlen, lässt es sich am Gateway s
 
 Funk-IDs mit Großbuchstaben lehnen App und Gateway ab.
 
-**Ohne Netzschlüssel** lässt sich nicht entsperren. Dann hilft nur die Bau-Option *Sperrliste leeren*: Das neu gebaute Gateway leert die Sperrliste einmal beim ersten Start (Warnung im Log) – danach die Option wieder ausschalten.
+**Ohne Netzschlüssel** lässt sich nicht entsperren. Dann hilft nur die Bau-Option *Sperrliste leeren* (Reiter **Bausteine** beim Gateway): Sie wirkt, wenn du den nächsten Bau flashst – das Gateway leert dann beim ersten Start einmal die Sperrliste (Warnung im Log). Nach einem erfolgreichen Bau schaltet die App die Option selbst wieder aus.
 
 ## Gelernte Geräte
 
@@ -82,7 +82,7 @@ Alle Plätze liegen fest im Speicher; wie viele passen, hängt vom Chip ab. Die 
 
 ESP32 und ESP32-S2 sind nur gebaut, nicht auf Hardware getestet. Sind alle Lernplätze belegt, werden weitere Geräte verworfen (Log).
 
-**Gerät vergessen** (`forget/set`) gibt einen Lernplatz frei und löscht Name, Bezeichnung und HA-Kennung. Alte Mitschnitte des Geräts nimmt das Gateway trotzdem nicht wieder an; meldet sich das Gerät selbst neu, lernt es das Gateway wieder. Geräte aus der Liste lassen sich nicht vergessen. Ein Gerät mit Lib 0.16 oder älter versteht die Rückfrage nicht und ignoriert sie – es bleibt in der Liste.
+**Gerät vergessen** (Knopf **Vergessen** unter *Funkgeräte dieses Gateways*, Topic `forget/set`) gibt einen Lernplatz frei und löscht Name, Bezeichnung und HA-Kennung. Alte Mitschnitte des Geräts nimmt das Gateway trotzdem nicht wieder an; meldet sich das Gerät selbst neu, lernt es das Gateway wieder. Geräte aus der Liste lassen sich nicht vergessen. Ein Gerät mit Lib 0.16 oder älter versteht die Rückfrage nicht und ignoriert sie – es bleibt in der Liste.
 
 **Sperren** braucht keine Prüfsumme: Wer am Broker schreiben darf, kann Geräte sperren und vergessen. MQTT-Zugang = volle Kontrolle über Gateway und Geräte (inkl. Sperren). Broker mit eigenem Login/ACL absichern.
 

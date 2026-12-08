@@ -209,6 +209,9 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
   if (b.ha && typeof b.ha === 'object') {
     if (b.ha.device_id) {
       if (!/^[A-Za-z0-9_-]+$/.test(b.ha.device_id)) throw new UserError(tr('Block ha: device ID only of letters, digits, _ and -'));
+      // A31: das Gateway erzwingt für Netzgeräte sketchyard_<name> – keine abweichende Kennung ins HELLO
+      if (b.lora?.network !== undefined && b.lora?.network !== null && b.ha.device_id !== `sketchyard_${objectId(def.name)}`)
+        throw new UserError(tr('Block ha: devices with network: (derived key) always get the HA device ID sketchyard_{name} – the gateway enforces it. Leave the HA device ID empty.', { name: objectId(def.name) }));
       out.SY_HA_DEVICE_ID = b.ha.device_id;
     }
     if (b.ha.prefix) out.SY_HA_PREFIX = b.ha.prefix;
@@ -524,7 +527,8 @@ export async function loraGatewayDefines(def: DeviceDef, pending: Record<string,
     const master = (await loraKey(g.net_key, (m) => bad(`${tr('network key')}: ${m}`), pending)).toLowerCase();
     keys.add(master);
     out.SY_LORA_GW_NETKEY = master;
-  }
+    if (g.clear_blocks) throw bad(tr('“clear block list” is only for gateways without network key – with it, unblock the devices in the app'));
+  } else if (g.clear_blocks) out.SY_LORA_GW_CLEAR_BLOCKS = 1;
   // gespeicherten Stand des Gateways durch diesen ersetzen (beim Speichern ist die Datei noch alt)
   loraNetCheck(def, all.filter((e) => !(e.def && objectId(e.def.name) === objectId(def.name))), bad);
   for (const [i, d] of devs.entries()) {

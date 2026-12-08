@@ -21,7 +21,7 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
-import { loraBlock, loraBlockState, loraUnblock, mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
+import { loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
 import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
@@ -581,7 +581,7 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
 type SecretRef = { secret: string } | null | undefined;
 type RadioBody = { frequency?: number | string; bandwidth?: number | string; spreading_factor?: number | string; coding_rate?: string; sync_word?: number | string; tcxo?: number | string; power?: number | string };
 type LoraBody = RadioBody & { key?: SecretRef; network?: string | null };
-type LoraGwBody = RadioBody & { devices?: { name?: string; key?: SecretRef }[]; net_key?: SecretRef | true };
+type LoraGwBody = RadioBody & { devices?: { name?: string; key?: SecretRef }[]; net_key?: SecretRef | true; clear_blocks?: boolean };
 type SleepBody = { seconds?: number | string | null; awake_s?: number | string | null; wake_pin?: number | string | null; wake_level?: string };
 /** Funkwerte aus dem Formular (leer = Standard der Bibliothek). */
 function radioForm(r: RadioBody, block: string) {
@@ -705,6 +705,11 @@ app.put<{
       next.lora = { key, ...radioForm(b.lora, tr('Block lora')), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };
     } else next.lora = cur.lora;
     if (next.network) throw new UserError(tr('Block lora replaces the block network – switch network off'));
+    // A31: Netzgeräte bekommen immer sketchyard_<name> (das Gateway erzwingt es) – abweichende Kennung fällt weg
+    if (next.lora?.network && typeof next.ha === 'object' && next.ha.device_id) {
+      const { device_id: _drop, ...rest } = next.ha;
+      next.ha = Object.keys(rest).length ? rest : true;
+    }
   }
   // Baustein lora_gateway: aus dem Formular (null = aus), sonst bisheriger Wert. Pins bleiben (nur in der YAML).
   const gw = b.lora_gateway === undefined ? cur.lora_gateway : b.lora_gateway;
@@ -726,7 +731,7 @@ app.put<{
         }
         netKey = ref({ secret: auto }, tr('LoRa network key'));
       } else if (b.lora_gateway.net_key) netKey = ref(b.lora_gateway.net_key as SecretRef, tr('LoRa network key'));
-      next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), ...(netKey ? { net_key: netKey } : {}), devices };
+      next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), ...(netKey ? { net_key: netKey } : {}), devices, ...(b.lora_gateway.clear_blocks ? { clear_blocks: true } : {}) };
     } else next.lora_gateway = cur.lora_gateway;
   }
   // gleiche Prüfung wie beim Bauen: Band, Leistung, Schlüssel (Format), Bibliotheksversion, Geräteliste
@@ -792,6 +797,16 @@ app.post<{ Params: { name: string }; Body: { devId: string } }>('/api/devices/:n
   const master = String((await store.loadSecrets())[nk.name] ?? '');
   if (!/^[0-9a-fA-F]{32}$/.test(master)) throw new UserError(tr('network key: the key must have exactly 32 hex digits (16 bytes)'));
   await loraUnblock(def.name, String(req.body?.devId ?? ''), master);
+  return { ok: true };
+});
+// A31: gelerntes Gerät vergessen – nur mit Netzschlüssel (ohne gibt es keine Lernplätze), nie ein Listen-Gerät
+app.post<{ Params: { name: string }; Body: { devId: string } }>('/api/devices/:name/lora/forget', async (req) => {
+  const def = await loraGateway(req.params.name);
+  if (!def.sketchyard!.lora_gateway!.net_key) throw new UserError(tr('Without network key the gateway learns no devices – there is nothing to forget'));
+  const devId = String(req.body?.devId ?? '');
+  const listed = loraNetMembers(def, await store.listDevices()).find((m) => m.kind === 'list' && devIdHex(m.devId) === devId);
+  if (listed) throw new UserError(tr('“{name}” is in the device list of the gateway – devices from the list cannot be forgotten (remove it from the list and build the gateway again)', { name: listed.name }));
+  await loraForget(def.name, devId);
   return { ok: true };
 });
 

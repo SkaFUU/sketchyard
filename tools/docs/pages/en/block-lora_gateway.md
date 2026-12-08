@@ -66,7 +66,7 @@ If a radio device is lost or stolen, it can be blocked at the gateway (device li
 
 App and gateway reject radio IDs with uppercase letters.
 
-**Without a network key** unblocking is impossible. Then only the build option *Clear block list* helps: the newly built gateway empties the block list once at its first start (warning in the log) – switch the option off again afterwards.
+**Without a network key** unblocking is impossible. Then only the build option *Clear block list* helps (tab **Blocks** of the gateway): it takes effect when you flash the next build – the gateway then empties the block list once at its first start (warning in the log). After a successful build the app switches the option off again by itself.
 
 ## Learned devices
 
@@ -82,7 +82,7 @@ All slots are reserved in memory; how many fit depends on the chip. The app chec
 
 ESP32 and ESP32-S2 are only built, not tested on hardware. If all learn slots are taken, further devices are dropped (log).
 
-**Forget device** (`forget/set`) frees a learn slot and deletes name, label and HA id. Old recordings of the device are still not accepted; if the device itself reports again, the gateway learns it again. Devices from the list cannot be forgotten. A device with library 0.16 or older does not understand the request and ignores it – keep it in the list.
+**Forget device** (button **Forget** in *Radio devices of this gateway*, topic `forget/set`) frees a learn slot and deletes name, label and HA id. Old recordings of the device are still not accepted; if the device itself reports again, the gateway learns it again. Devices from the list cannot be forgotten. A device with library 0.16 or older does not understand the request and ignores it – keep it in the list.
 
 **Blocking** needs no checksum: anyone allowed to write to the broker can block and forget devices. MQTT access = full control over gateway and devices (including blocking). Secure the broker with its own login/ACL.
 

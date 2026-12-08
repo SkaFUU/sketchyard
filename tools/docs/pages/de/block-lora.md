@@ -34,7 +34,7 @@ sketchyard:
 
 Den Schlüssel musst du nicht selbst ausdenken: Wählst du im Baustein keinen, legt die App beim Speichern `lora_key_<gerät>` mit einem Zufallswert an (32 Zeichen aus 0–9 und a–f; ein vorhandener bleibt unverändert). Unter **Einstellungen → Secrets → Zufällig erzeugen** geht das auch von Hand, ebenso für OTA-Passwörter. Das Gateway nimmt für Geräte aus der App denselben Schlüssel von selbst. Nie in die Gerätedatei schreiben – die App lehnt Klartext ab. Der Schlüssel steht in der Firmware wie das WLAN-Passwort: Wer das Gerät in der Hand hat und den Flash ausliest, kann ihn lesen.
 
-Hat das Gateway *Abgeleitete Schlüssel* eingeschaltet, geht es auch ohne eigenen Schlüssel: unter *Schlüssel* „abgeleitet vom Gateway …“ wählen (`network: <gateway>`). Die App berechnet den Schlüssel beim Bauen; das Gerät braucht dann keinen Eintrag in der Liste des Gateways. Ein anderer Gerätename ergibt einen anderen Schlüssel – nach dem Umbenennen neu flashen. Details beim [Baustein lora_gateway](block-lora_gateway.html).
+Hat das Gateway *Abgeleitete Schlüssel* eingeschaltet, geht es auch ohne eigenen Schlüssel: unter *Schlüssel* „abgeleitet vom Gateway …“ wählen (`network: <gateway>`). Die App berechnet den Schlüssel beim Bauen; das Gerät braucht dann keinen Eintrag in der Liste des Gateways. Ein anderer Gerätename ergibt einen anderen Schlüssel – nach dem Umbenennen neu flashen. Ein solches Gerät bekommt immer die HA-Geräte-ID `sketchyard_<name>` – das Gateway erzwingt sie, das Feld im Baustein *ha* ist fest. Details beim [Baustein lora_gateway](block-lora_gateway.html).
 
 ## Sendezeit (Duty Cycle)
 

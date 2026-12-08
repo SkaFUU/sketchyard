@@ -12,7 +12,7 @@ import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { moduleHash, ownModuleDirs } from './ownmodules.js';
 import { ensureCoreDefs, flashModeProps, indexUrlFor, profileFlashMode, knownBadFor, parseCore, prepareToolset } from './packages.js';
-import { getState, installedOf, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
+import { getState, installedOf, loadDevice, patchDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 import { tr } from './i18n.js';
 import { snapshotForBuild } from './history.js';
@@ -220,6 +220,7 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
       for (const n of sleepBuildNotes((await projectSources(def.project)).join('\n'), def.sketchyard!.sleep, !!def.sketchyard!.lora)) ctx?.log(n);
     }
     if (def.sketchyard!.lora || def.sketchyard!.lora_gateway) for (const n of loraBuildNotes(extra, !!def.sketchyard!.lora_gateway)) ctx?.log(n);
+    if (extra.SY_LORA_GW_CLEAR_BLOCKS) ctx?.log(tr('WARNING: clear block list – once this firmware is flashed, blocked radio devices are accepted again after its first start.'));
     // Bausteine lora/lora_gateway: Funk-Bibliothek in fester Version (eine eingetragene gleichen Namens bleibt)
     if ((def.sketchyard!.lora || def.sketchyard!.lora_gateway) &&!(def.libraries ?? []).some((l) => typeof l === 'string' && l.startsWith('RadioLib@'))) libDef = { ...libDef, libraries: [...(libDef.libraries ?? []), LORA_LIB] };
   } else if (io.needsLib) {
@@ -357,6 +358,11 @@ export function startBuild(device: string, trial?: { core: string; title: string
     const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes }, snap.tree);
     ctx.log((meta.version ? tr('Firmware {id} saved (version {v}): {files}', { id: meta.id, v: meta.version, files: meta.files.join(', ') }) : tr('Firmware {id} saved: {files}', { id: meta.id, files: meta.files.join(', ') })));
     await updateState(device, (s) => (s.lastBuild = { id: meta.id, at: Date.now(), ok: true, version: meta.version }));
+    // A31: „Sperrliste leeren“ gilt nur für diesen einen Bau – die Firmware trägt es, die Definition nicht mehr
+    if (def.sketchyard?.lora_gateway?.clear_blocks) {
+      await patchDevice(device, (doc) => void doc.deleteIn(['sketchyard', 'lora_gateway', 'clear_blocks']));
+      ctx.log(tr('Clear block list: this firmware empties the block list once at its first start – it takes effect when you flash it. The option is switched off again for the next build.'));
+    }
     return { diags, firmware: meta };
   });
 }

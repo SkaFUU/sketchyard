@@ -11,6 +11,12 @@
   and unblocked again (only from the app, with the network key and a one-time code from the gateway). Asks
   before saving a changed key source (“flash it again”); regenerating a network key warns that the gateway and
   all its devices need flashing
+- **LoRa gateway: forget learned devices, clear the block list.** With a network key the gateway's tab *Blocks*
+  has a **Forget** button for devices with a derived key: it frees the learn slot (after a confirmation; old
+  recordings of the device stay rejected). Devices from the list cannot be forgotten. Without a network key the
+  build option *Clear block list* empties the gateway's block list once when you flash the next build; the app
+  switches the option off again after a successful build. Devices with `network:` always get the HA device ID
+  `sketchyard_<name>` (the gateway enforces it); the app shows the field as fixed and refuses a different one
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 
