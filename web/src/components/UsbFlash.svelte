@@ -439,6 +439,7 @@
       {@html phone ? t('Plug the board into <strong>this phone</strong> (USB-OTG cable or adapter). Keep the screen on while flashing.') : t('Plug the board into <strong>this</strong> computer via USB.')} Firmware {fwDate(plan.firmware.id)}{plan.firmware.version ? ` (v${plan.firmware.version})` : ''} ·
       {plan.kind === 'uf2' ? 'Pico' : plan.kind === 'avr' ? t('AVR bootloader ({p}, {baud} baud)', { p: plan.protocol ?? '', baud: plan.baud ?? '' }) : t('ESP: esptool in the browser')}{plan.kind === 'esp32' ? ' · ' + t('settings on the device (NVS) are kept') : ''}
     </p>
+    {#if plan.note && !busy && result === null}<div class="notice info small">{plan.note}</div>{/if}
     {#if !busy && !waitDrive}
       {#if plan.kind === 'uf2' && phone}
         <ol class="howto small">

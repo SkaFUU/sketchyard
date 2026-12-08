@@ -65,6 +65,8 @@
     onboard?: string;
     /** Hardware-Profil: fest verbaut */
     fixed?: string;
+    /** Hardware-Profil: am Modul nicht herausgeführt */
+    absent?: string;
   }
   export interface IoIssue {
     row: number;
@@ -216,11 +218,11 @@
   function pinText(p: BoardPin, row: number): string {
     const used = rows.findIndex((r, i) => i !== row && rowUses(r, p.gpio));
     const adc2 = p.adc2 && data?.board?.family?.startsWith('esp32') && rows[row]?.type === 'analog' ? T.pinHint.adc2 : '';
-    const tags = [p.adc, adc2, p.onboard ? `${T.pinHint.busy}: ${p.onboard}` : '', p.fixed ? `${t('built in')}: ${p.fixed}` : '', used >= 0 ? `${T.pinHint.busy}: ${rows[used].name || '?'}` : '', p.strap ? T.pinHint.strap : '', p.error ?? ''].filter(Boolean);
+    const tags = [p.adc, adc2, p.onboard ? `${T.pinHint.busy}: ${p.onboard}` : '', p.fixed ? `${t('built in')}: ${p.fixed}` : '', p.absent ?? '', used >= 0 ? `${T.pinHint.busy}: ${rows[used].name || '?'}` : '', p.strap ? T.pinHint.strap : '', p.error ?? ''].filter(Boolean);
     return `${p.label}${tags.length ? ` – ${tags.join(', ')}` : ''}`;
   }
   function freePin(type: string, not?: number | null): number | null {
-    const p = pins.find((x) => fits(x, type) && x.gpio !== not && !x.strap && !x.warn && !x.onboard && !x.fixed && !rows.some((r) => rowUses(r, x.gpio)));
+    const p = pins.find((x) => fits(x, type) && x.gpio !== not && !x.strap && !x.warn && !x.onboard && !x.fixed && !x.absent && !rows.some((r) => rowUses(r, x.gpio)));
     return p?.gpio ?? null;
   }
   /** Neue Zeile: erst die Art, dann der nächste freie passende Pin; HA-Haken an (B1), Zeile in Sicht (B5). */
@@ -483,8 +485,8 @@
         </div>
         {#each iss as x, xi (xi)}<div class="small iss" class:err={x.level === 'error'}>{x.level === 'error' ? '✖' : '⚠'} {x.text}</div>{/each}
         <!-- Hardware-Profil: Pin der fest verbauten Hardware bewusst übersteuern -->
-        {#if p?.fixed || r.override}
-          <label class="switch small"><input type="checkbox" checked={!!r.override} onchange={(e) => ((e.target as HTMLInputElement).checked ? (r.override = true) : delete r.override)} />{t('Use the pin anyway (built-in hardware {what} no longer works)', { what: p?.fixed ?? '' })}</label>
+        {#if p?.fixed || p?.absent || r.override}
+          <label class="switch small"><input type="checkbox" checked={!!r.override} onchange={(e) => ((e.target as HTMLInputElement).checked ? (r.override = true) : delete r.override)} />{p?.absent && !p?.fixed ? t('Use the pin anyway (only reachable by soldering to the chip)') : t('Use the pin anyway (built-in hardware {what} no longer works)', { what: p?.fixed ?? '' })}</label>
         {/if}
         {#if open[i]}
           <div class="opts">

@@ -11,7 +11,7 @@ import { ioForBuild, missingIoLibs, projectSources } from './iotable.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { moduleHash, ownModuleDirs } from './ownmodules.js';
-import { ensureCoreDefs, flashModeProps, indexUrlFor, profileFlashMode, knownBadFor, parseCore, prepareToolset } from './packages.js';
+import { ensureCoreDefs, esp8266OtaSpace, flashModeProps, indexUrlFor, profileFlashMode, knownBadFor, parseCore, prepareToolset } from './packages.js';
 import { getState, installedOf, loadDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 import { tr } from './i18n.js';
@@ -37,6 +37,8 @@ export interface FirmwareMeta {
   ramBytes?: number;
   /** Größe der übertragenen Datei (.bin), für OTA-Prüfungen */
   binBytes?: number;
+  /** ESP8266: Platz für OTA (Anfang des Dateisystems) – laufende und neue Firmware müssen zusammen hineinpassen */
+  otaSpace?: number;
   builtAt: string;
   files: string[];
   sha256: string;
@@ -354,14 +356,29 @@ export function startBuild(device: string, trial?: { core: string; title: string
       await trial.accept();
       ctx.log(tr('Trial build OK – the device now uses {core} (before: {old}).', { core: trial.core, old: saved.board.core }));
     }
-    const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes }, snap.tree);
+    const otaSpace = await esp8266OtaSpace(def);
+    const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes, ...(otaSpace ? { otaSpace } : {}) }, snap.tree);
+    if (esp8266OtaTooBig(meta)) ctx.log(`${tr('NOTE:')} ${esp8266OtaText(meta)}`);
     ctx.log((meta.version ? tr('Firmware {id} saved (version {v}): {files}', { id: meta.id, v: meta.version, files: meta.files.join(', ') }) : tr('Firmware {id} saved: {files}', { id: meta.id, files: meta.files.join(', ') })));
     await updateState(device, (s) => (s.lastBuild = { id: meta.id, at: Date.now(), ok: true, version: meta.version }));
     return { diags, firmware: meta };
   });
 }
 
-async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashBytes?: number; flashMax?: number; ramBytes?: number }, tree?: string): Promise<FirmwareMeta> {
+/** ESP8266: Sektor-gerundete Größe – laufende (gleich groß angenommen) + neue Firmware müssen vor das Dateisystem passen. */
+export function esp8266OtaTooBig(fw: Pick<FirmwareMeta, 'otaSpace' | 'binBytes'>): boolean {
+  if (!fw.otaSpace || !fw.binBytes) return false;
+  const r = Math.ceil(fw.binBytes / 4096) * 4096;
+  return 2 * r > fw.otaSpace;
+}
+export function esp8266OtaText(fw: Pick<FirmwareMeta, 'otaSpace' | 'binBytes'>): string {
+  return tr('ESP8266: firmware ({fw} KB) is too large for OTA with this flash layout – the running and the new firmware must fit together into {space} KB in front of the file system. Flash via USB, or choose a flash size option with a smaller file system.', {
+    fw: Math.round((fw.binBytes ?? 0) / 1024),
+    space: Math.round((fw.otaSpace ?? 0) / 1024),
+  });
+}
+
+async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashBytes?: number; flashMax?: number; ramBytes?: number; otaSpace?: number }, tree?: string): Promise<FirmwareMeta> {
   const id = stamp();
   const dir = path.join(firmwareDir(def.name), id);
   await ensureDir(dir);

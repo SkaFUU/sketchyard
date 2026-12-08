@@ -427,6 +427,22 @@ export async function uploadInfo(def: DeviceDef) {
   };
 }
 
+/**
+ * ESP8266: Platz für OTA = Anfang des Dateisystems (build.spiffs_start der Flash-Option eesz). Das Update
+ * legt die neue Firmware hinter die laufende – beide müssen zusammen davor passen (Updater.cpp, 3.1.2).
+ * Ohne Dateisystem (eesz ohne FS) oder andere Cores: undefined (keine Prüfung).
+ */
+export async function esp8266OtaSpace(def: DeviceDef): Promise<number | undefined> {
+  if (!def.board.fqbn.startsWith('esp8266:')) return undefined;
+  try {
+    const p = await boardProps(def.board.core, def.board.fqbn.split(':')[2], def.board.options);
+    const v = Number(p.get('build.spiffs_start'));
+    return Number.isFinite(v) && v > 0 ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Chip des Boards (für die Pin-Daten): build.chip (arduino-pico, mit Menü-Auswahl) oder build.mcu (ESP). */
 export async function boardChip(def: DeviceDef): Promise<string> {
   const p = await boardProps(def.board.core, def.board.fqbn.split(':')[2], def.board.options);

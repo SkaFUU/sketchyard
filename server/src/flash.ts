@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { firmwareDir, fqbnFull, listFirmware, stage, type FirmwareMeta } from './build.js';
+import { esp8266OtaText, esp8266OtaTooBig, firmwareDir, fqbnFull, listFirmware, stage, type FirmwareMeta } from './build.js';
 import { cli } from './cli.js';
 import { P } from './config.js';
 import { devEvents, runtime, type DevReport } from './devstate.js';
@@ -41,6 +41,7 @@ export function preFlashChecks(def: DeviceDef, fw: FirmwareMeta): string[] {
     if (/no_?ota|huge_app|rainmaker_\dMB_no_ota/i.test(ps))
       problems.push(tr('ESP32: partition scheme “{ps}” has no OTA area – flashing via USB only. Please choose a scheme with OTA.', { ps }));
   }
+  if (esp8266OtaTooBig(fw)) problems.push(esp8266OtaText(fw));
   if (otaMethod(def) === 'http' && fw.flashMax && (fw.binBytes ?? 0) > fw.flashMax / 2)
     problems.push(
       tr('Firmware ({fw} KB) is larger than half the flash ({half} KB). ArduinoOTA stores it there temporarily – OTA not possible, USB only.', { fw: Math.round((fw.binBytes ?? 0) / 1024), half: Math.round(fw.flashMax / 2048) }),

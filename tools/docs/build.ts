@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { md, inline, esc, type MdBlock } from './md.js';
 import { COMPONENTS, rowFor, type DocComponent, type DocOption, type L } from './components.js';
 import { allLayouts, boardPins, ioHeader, IO_TYPES, SENSOR_LIBS, type IoItem } from '../../server/src/io.js';
+import { listProfiles } from '../../server/src/profiles.js';
 import { boardSvg, pinFunctions, pinState } from '../../web/src/lib/pinsvg.js';
 import { setBackgroundLang } from '../../server/src/i18n.js';
 import type { DeviceDef } from '../../server/src/store.js';
@@ -282,6 +283,7 @@ const BT: Record<string, L> = {
     de: 'Andere Boards: Die App zeigt die Pin-Liste des Chips und schlägt ein Board mit Bild aus derselben Familie vor.',
   },
   inArduino: { en: 'In the board list', de: 'In der Board-Liste' },
+  profile: { en: 'hardware profile', de: 'Hardware-Profil' },
   pin: { en: 'Pin', de: 'Pin' },
   print: { en: 'Print', de: 'Aufdruck' },
   fn: { en: 'Functions', de: 'Funktionen' },
@@ -301,7 +303,7 @@ const bt = (k: string, l: Lang) => BT[k][l];
 function boardPage(chip: string, id: string, l: Lang): { title: string; body: string } {
   const lay = allLayouts().find((x) => x.layout.id === id)!.layout;
   const boardId = Object.keys(lay.boards)[0];
-  const b = boardPins(chip, boardId)!;
+  const b = boardPins(chip, boardId, {}, id)!;
   const ly = b.layouts.find((x) => x.id === id)!;
   const titles = Object.fromEntries(b.pins.map((p) => [p.gpio, [p.label, pinFunctions(p)].filter(Boolean).join(' · ')]));
   const pins = (s: typeof ly.left) => s.filter((p) => p.kind !== 'gap');
@@ -311,9 +313,12 @@ function boardPage(chip: string, id: string, l: Lang): { title: string; body: st
     return `<tr${p.kind !== 'gpio' ? ' class="muted"' : ''}><td>${pos}</td><td><code>${esc(p.silk)}</code></td><td>${p.gpio ?? ''}</td><td>${f ? esc(pinFunctions(f)) : ''}</td><td>${esc(note)}</td></tr>`;
   });
   const absent = Object.entries(ly.absent).filter(([g]) => pinState(b.pins.find((p) => p.gpio === Number(g))) !== 'off');
+  // Bild eines Hardware-Profils auf generischem Board (ESP-01): Profil und Flash-Hinweis nennen
+  const prof = listProfiles().find((p) => p.layout === id);
   const P = [
     `<h1>Pinout: ${esc(ly.title)}</h1>`,
-    `<p class="lead">${bt('inArduino', l)}: ${Object.values(ly.boards).map((n) => `<b>${esc(n)}</b>`).join(', ')} · Chip ${esc(b.title)}</p>`,
+    `<p class="lead">${bt('inArduino', l)}: ${Object.values(ly.boards).map((n) => `<b>${esc(n)}</b>`).join(', ')}${prof ? ` + ${bt('profile', l)} <b>${esc(prof.title)}</b>` : ''} · Chip ${esc(b.title)}</p>`,
+    prof?.flash ? `<p class="small">${esc(prof.flash)}</p>` : '',
     `<div class="pinimg">${boardSvg(ly, b.pins, { titles })}</div>`,
     `<p class="pinlegend small"><span><i class="ring"></i>${bt('care', l)}</span> <span><i class="off"></i>${bt('off', l)}</span> <span><i class="pwr"></i>${bt('pwr', l)}</span> <span><i class="gnd"></i>GND</span></p>`,
     absent.length ? `<p class="small">${bt('absent', l)}: ${absent.map(([g, w]) => `GPIO${g} – ${esc(w)}`).join('; ')}</p>` : '',
@@ -329,7 +334,7 @@ function boardPage(chip: string, id: string, l: Lang): { title: string; body: st
 
 function boardsIndex(l: Lang): string {
   const cards = allLayouts().map(({ chip, layout: ly }) => {
-    const b = boardPins(chip, Object.keys(ly.boards)[0])!;
+    const b = boardPins(chip, Object.keys(ly.boards)[0], {}, ly.id)!;
     return `<a class="boardcard" href="board-${ly.id}.html">${boardSvg(b.layouts.find((x) => x.id === ly.id)!, b.pins, { thumb: true })}<span>${esc(ly.title)}</span></a>`;
   });
   return [`<h1>${bt('boardsTitle', l)}</h1>`, `<p class="lead">${inline(bt('boardsIntro', l))}</p>`, `<div class="boardgrid">${cards.join('')}</div>`, `<p>${bt('other', l)}</p>`].join('\n');

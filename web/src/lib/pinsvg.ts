@@ -38,6 +38,8 @@ export interface PinFacts {
   onboard?: string;
   /** Hardware-Profil: fest verbaut */
   fixed?: string;
+  /** Hardware-Profil: am Modul nicht herausgeführt */
+  absent?: string;
 }
 export interface PinMark {
   name: string;
@@ -101,8 +103,10 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
   const look = l.look;
   const usbTop = l.usb === 'top';
   // Platz vor/nach den Stiftreihen: Modul mit Antenne (ESP), RJ45 (W5500), USB
-  const farEnd = look === 'esp' ? 5.6 * P : look === 'pico-eth' ? 4.2 * P : look === 'mini' ? 0.9 * P : 1.1 * P;
-  const usbEnd = look === 'esp' ? 1.6 * P : 1.3 * P;
+  // esp01: Modul ohne USB, Antenne am fernen Ende, Stiftleiste am anderen Ende
+  const esp01 = look === 'esp01';
+  const farEnd = look === 'esp' ? 5.6 * P : esp01 ? 4.4 * P : look === 'pico-eth' ? 4.2 * P : look === 'mini' ? 0.9 * P : 1.1 * P;
+  const usbEnd = look === 'esp' ? 1.6 * P : esp01 ? 0.8 * P : 1.3 * P;
   const headTop = usbTop ? usbEnd : farEnd;
   const headBottom = usbTop ? farEnd : usbEnd;
   const byPin = new Map(pins.map((p) => [p.gpio, p]));
@@ -147,9 +151,20 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
   const cx = bx + boardW / 2;
   const usbY = usbTop ? by - 0.4 * P : by + boardH - 0.9 * P;
   const usbW = look === 'mini' ? 1.6 * P : 1.4 * P;
-  out.push(`<rect x="${cx - usbW / 2}" y="${usbY}" width="${usbW}" height="${1.3 * P}" rx="${look === 'mini' ? 6 : 2}" fill="${C.partFill}" stroke="${C.part}"/>`);
+  if (!esp01) out.push(`<rect x="${cx - usbW / 2}" y="${usbY}" width="${usbW}" height="${1.3 * P}" rx="${look === 'mini' ? 6 : 2}" fill="${C.partFill}" stroke="${C.part}"/>`);
   const farY = usbTop ? y0 + (n - 1) * P + 0.6 * P : by + 0.3 * P;
-  if (look === 'esp') {
+  if (esp01) {
+    // Antenne (Leiterbahn-Mäander) am fernen Ende, darunter Chip und Flash
+    const aw = boardW - 1.2 * P;
+    const ay = usbTop ? by + boardH - 1.1 * P : by + 0.4 * P;
+    let d = `M${bx + 0.6 * P} ${ay + 0.5 * P}`;
+    for (let i = 0, x = bx + 0.6 * P; x < bx + 0.6 * P + aw - 8; i++, x += 8) d += ` L${x + 4} ${ay + (i % 2 ? 0.5 * P : 0.1 * P)} L${x + 8} ${ay + 0.5 * P}`;
+    out.push(`<path d="${d}" fill="none" stroke="${C.part}" stroke-width="1.5"/>`);
+    const cs = 1.6 * P;
+    const cyy = usbTop ? ay - 2.2 * P : ay + 1.2 * P;
+    out.push(`<rect x="${cx - cs - 0.2 * P}" y="${cyy}" width="${cs}" height="${cs}" rx="2" fill="${C.part}"/>`);
+    out.push(`<rect x="${cx + 0.4 * P}" y="${cyy + 0.3 * P}" width="${1.1 * P}" height="${1 * P}" rx="1" fill="${C.part}"/>`);
+  } else if (look === 'esp') {
     // Modul: Blechdeckel + Antennenbereich am Ende
     const mw = Math.min(l.gap * P - 0.6 * P, 7 * P);
     const mh = 4.6 * P;

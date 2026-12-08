@@ -370,6 +370,8 @@ interface LayoutJson {
   left: (number | string | [number, string] | null)[];
   right: (number | string | [number, string] | null)[];
   absent?: Record<string, string>;
+  /** Bild nur mit Hardware-Profil (layout im Profil), nicht für jedes Gerät mit diesem Board */
+  profile?: boolean;
 }
 const FAMILIES = [rp2040, rp2350, esp32, esp32c3, esp32s3, esp8266, avr328, avr2560] as FamilyJson[];
 
@@ -431,6 +433,8 @@ export interface BoardPin {
   onboard?: string;
   /** Hardware-Profil: hier fest verbaut (gesperrt, übersteuerbar) */
   fixed?: string;
+  /** Hardware-Profil: am Modul nicht herausgeführt (gesperrt, übersteuerbar) */
+  absent?: string;
 }
 export interface BoardPins {
   family: string;
@@ -454,7 +458,7 @@ export function familyForChip(chip: string): FamilyJson | undefined {
 }
 
 /** Pins eines Boards: Familie (aus build.chip/build.mcu) + Besonderheiten der Board-Variante. */
-export function boardPins(chip: string, boardId: string, options: Record<string, string> = {}): BoardPins | null {
+export function boardPins(chip: string, boardId: string, options: Record<string, string> = {}, layoutId?: string): BoardPins | null {
   const f = familyForChip(chip);
   if (!f) return null;
   const v = f.variants?.[boardId];
@@ -481,10 +485,11 @@ export function boardPins(chip: string, boardId: string, options: Record<string,
       ...(v?.onboard?.[g] ? { onboard: tr(v.onboard[g]) } : {}),
     };
   });
-  const layouts = Object.entries(f.boards ?? {})
-    .filter(([, l]) => Object.hasOwn(l.for, boardId))
-    .map(([id, l]) => boardLayout(f, id, l, boardId));
-  const suggest = layouts.length || f.nopicture?.includes(boardId) ? [] : Object.values(f.boards ?? {}).flatMap((l) => Object.entries(l.for).map(([board, name]) => ({ board, name })));
+  // layoutId: nur dieses Bild (Hardware-Profil auf generischem Board wie ESP-01; Doku, Tests).
+  // Bilder mit profile: true gibt es nur so – ein beliebiges generisches Modul bekommt sie nicht.
+  const own = layoutId && f.boards && Object.hasOwn(f.boards, layoutId) ? [[layoutId, f.boards[layoutId]] as const] : undefined;
+  const layouts = (own ?? Object.entries(f.boards ?? {}).filter(([, l]) => !l.profile && Object.hasOwn(l.for, boardId))).map(([id, l]) => boardLayout(f, id, l, boardId));
+  const suggest = layouts.length || f.nopicture?.includes(boardId) ? [] : Object.values(f.boards ?? {}).filter((l) => !l.profile).flatMap((l) => Object.entries(l.for).map(([board, name]) => ({ board, name })));
   const uniq = suggest.filter((s, i) => suggest.findIndex((x) => x.board === s.board) === i);
   return { family: f.family, title: f.title, adcMax: f.adcMax, ...(v?.a0Max ? { a0Max: v.a0Max } : {}), pins, pdWarn: f.pdWarn && tr(f.pdWarn), adc2Warn: f.adc2Warn && tr(f.adc2Warn), source: f.source, spi: v?.spi ?? f.spi, layouts, suggest: uniq };
 }
@@ -523,6 +528,8 @@ export interface IoContext {
   buses?: Set<string>;
   /** Hardware-Profil: fest verbaute Hardware je GPIO (gesperrt, je Zeile übersteuerbar) */
   fixed?: Record<number, string>;
+  /** Hardware-Profil: GPIO, die das Modul nicht herausführt (gesperrt, je Zeile übersteuerbar) */
+  absent?: Record<number, string>;
   /** Hardware-Profil: vorbelegte Zeilen (Pin + Art) – deren Board-Hinweis ist dann kein Hinweis mehr */
   profileRows?: { pin: number; type: IoType }[];
 }
@@ -598,6 +605,11 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     if (fixed) {
       if (items[i].override) add(i, 'warn', 'fixed', `${role}${p.label}: ${tr('fixed on the board: {what} – overridden, the onboard hardware no longer works', { what: fixed })}`);
       else add(i, 'error', 'fixed', `${role}${p.label}: ${tr('fixed on the board: {what} (hardware profile) – choose another pin or override', { what: fixed })}`);
+    }
+    const absent = ctx.absent?.[gpio];
+    if (absent) {
+      if (items[i].override) add(i, 'warn', 'absent', `${role}${p.label}: ${tr('not on the header of this board: {what} – overridden', { what: absent })}`);
+      else add(i, 'error', 'absent', `${role}${p.label}: ${tr('not on the header of this board: {what} (hardware profile) – choose another pin or override', { what: absent })}`);
     }
     if (p.strap && !asProfile) add(i, 'warn', 'strap', `${role}${p.label}: ${p.strap}`);
     if (p.warn && !fixed && !asProfile) add(i, 'warn', 'pinwarn', `${role}${p.label}: ${p.warn}`);

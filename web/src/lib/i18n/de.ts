@@ -935,6 +935,8 @@ const de: Record<string, string> = {
   "Prefilled in the pin table:": "Vorbelegt in der Pin-Tabelle:",
   "only with template or example (device library)": "nur mit Vorlage oder Beispiel (Geräte-Bibliothek)",
   "Locked (built in):": "Gesperrt (fest verbaut):",
+  "Locked (not on the header):": "Gesperrt (nicht herausgeführt):",
+  "Use the pin anyway (only reachable by soldering to the chip)": "Pin trotzdem verwenden (nur durch Anlöten am Chip erreichbar)",
   "Switching levels (Vext …) confirmed from a running configuration on real boards; board picture from the manufacturer documents.": "Schaltpegel (Vext …) bestätigt aus einer laufenden Konfiguration echter Boards; Board-Bild aus den Herstellerunterlagen.",
   "Switching levels and board picture from the manufacturer documents, not checked on a real board.": "Schaltpegel und Board-Bild aus den Herstellerunterlagen, nicht am echten Board geprüft.",
   "The board no longer matches the profile – the device is created without the profile.": "Das Board passt nicht mehr zum Profil – das Gerät wird ohne Profil angelegt.",

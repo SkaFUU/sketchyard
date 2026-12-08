@@ -351,3 +351,56 @@ static constexpr uint8_t AKKU       =  1;  // Akku
 static constexpr uint8_t ANZEIGE    = 17;  // OLED SSD1306 SDA (SCL 18) – Display
 
   entities en AKKU: [{"key":"akku_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"akku_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
+=== profile esp01 @ esp8266/generic
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    (keine)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    (keine)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+

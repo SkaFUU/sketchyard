@@ -501,6 +501,8 @@ app.post<{
     if (prof) {
       if (prof.fqbn !== b.fqbn) throw new UserError(tr('“profile” {id} belongs to the board {fqbn}', { id: prof.id, fqbn: prof.fqbn }));
       def.profile = prof.id;
+      // Board-Optionen des Profils (Flash-Größe, Flash-Modus) – ausdrücklich gewählte bleiben
+      def.board.options = { ...prof.options, ...(b.options ?? {}) };
     }
     if (example?.libraries.length) def.libraries = [...example.libraries];
     // Beispiel mit Pin-Tabelle: Pins passend zum Chip eintragen, Sensor-Bibliotheken dazu

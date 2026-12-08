@@ -37,6 +37,17 @@ test('ESP ohne flash-Option: keine Pico-Prüfung', () => {
   assert.deepEqual(preFlashChecks(d, fw(d)), []);
 });
 
+test('ESP8266 1M64: OTA-Platz reicht für 368 KB, nicht für 480 KB', () => {
+  const d: DeviceDef = { name: 'e', project: 'p', board: { core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:generic', options: { eesz: '1M64', FlashMode: 'dout' } } };
+  const space = 0xeb000;
+  assert.deepEqual(preFlashChecks(d, { ...fw(d), binBytes: 368 * 1024, otaSpace: space }), []);
+  const p = preFlashChecks(d, { ...fw(d), binBytes: 480 * 1024, otaSpace: space });
+  assert.equal(p.length, 1);
+  assert.match(p[0], /zu groß.*940 KB/);
+  // ohne otaSpace (alte Firmware) keine Prüfung
+  assert.deepEqual(preFlashChecks(d, { ...fw(d), binBytes: 900 * 1024 }), []);
+});
+
 test('sketchyard_config.h: Strings, Zahlen, bool, Escape', () => {
   const h = configHeader(pico('2097152_1048576'), { FW_VERSION: '2.0.6', PORT: 2040, DEBUG: true, TXT: 'a"b\\c' });
   assert.match(h, /#define FW_VERSION "2\.0\.6"/);

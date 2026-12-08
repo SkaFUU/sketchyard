@@ -15,10 +15,10 @@ const ctxOf = (id: string) => {
 const codes = (items: IoItem[], id: string) => checkIo(items, ctxOf(id)).map((i) => `${i.row}:${i.level}:${i.code}`);
 
 test('Hardware-Profile: Heltec Tracker und WiFi LoRa 32 V3, Zeilen gültig, Board hat ein Bild', () => {
-  assert.deepEqual(listProfiles().map((p) => p.id).sort(), ['heltec-lora32-v3', 'heltec-tracker']);
+  assert.deepEqual(listProfiles().map((p) => p.id).sort(), ['esp01', 'heltec-lora32-v3', 'heltec-tracker']);
   for (const p of listProfiles()) {
     validateIo(p.io);
-    const b = boardPins(p.chip, p.fqbn.split(':')[2])!;
+    const b = boardPins(p.chip, p.fqbn.split(':')[2], {}, p.layout)!;
     assert.equal(b.layouts.length, 1, `${p.id}: Board-Bild`);
     // vorbelegte Zeilen: keine Fehler, keine Hinweise (die Onboard-LED ist dort erwartet)
     assert.deepEqual(codes(p.io, p.id), [], p.id);
@@ -31,7 +31,8 @@ test('Hardware-Profile: Heltec Tracker und WiFi LoRa 32 V3, Zeilen gültig, Boar
   assert.equal(getProfile('heltec-tracker')!.io.find((r) => r.name === 'VEXT_EIN')!.active, 'high');
   assert.equal(getProfile('heltec-lora32-v3')!.io.find((r) => r.name === 'VEXT_EIN')!.active, 'low');
   // Pegel aus laufender Konfiguration echter Geräte bestätigt (Quelle nennt es); Bild bleibt „docs“
-  for (const p of listProfiles()) {
+  const heltec = listProfiles().filter((p) => p.id.startsWith('heltec'));
+  for (const p of heltec) {
     assert.equal(p.levels, 'config', p.id);
     assert.match(p.source, /running configuration on (a )?real/, p.id);
     assert.equal(boardPins(p.chip, p.fqbn.split(':')[2])!.layouts[0].checked, 'docs', p.id);
@@ -44,7 +45,7 @@ test('Hardware-Profile: Heltec Tracker und WiFi LoRa 32 V3, Zeilen gültig, Boar
   assert.ok(!v3.fixed[1] && !v3.fixed[37]);
   assert.match(v3.source, /GPIO37 \(ADC_Ctrl\) HIGH = divider on/);
   // Display und GPS hängen an der Versorgung, das Display blättert mit dem Taster
-  for (const p of listProfiles()) {
+  for (const p of heltec) {
     const d = p.io.find((r) => r.type === 'st7735' || r.type === 'ssd1306')!;
     assert.equal(d.power, 'VEXT_EIN', p.id);
     assert.equal(d.button, 'TASTER', p.id);
@@ -126,8 +127,31 @@ test('Hardware-Profil im Gerät: nur bekannte Profile, nur zum passenden Board',
   assert.throws(() => validateDevice(def('esp32:esp32:esp32s3', 'heltec-tracker')), /gehört zum Board/);
 });
 
+test('Hardware-Profil ESP-01: 1 MB DOUT, nur GPIO0–3 an der Leiste, Rest gesperrt und übersteuerbar', () => {
+  const p = getProfile('esp01')!;
+  assert.equal(p.fqbn, 'esp8266:esp8266:generic');
+  assert.deepEqual(p.options, { eesz: '1M64', FlashMode: 'dout' });
+  assert.equal(p.layout, 'esp01');
+  assert.equal(p.levels, 'docs');
+  assert.match(p.flash!, /GPIO0 beim Einschalten oder Reset an GND/);
+  assert.deepEqual(Object.keys(p.absent).map(Number), [4, 5, 12, 13, 14, 15, 16, 17]);
+  const ctx = { board: boardPins(p.chip, 'generic', {}, p.layout), absent: p.absent };
+  const c = (items: IoItem[]) => checkIo(items, ctx).map((i) => `${i.row}:${i.level}:${i.code}`);
+  // GPIO2: Strapping-Hinweis; GPIO1/3: Serial-Hinweis; als GPIO nutzbar
+  assert.deepEqual(c([{ name: 'LED', pin: 2, type: 'output' }]), ['0:warn:strap']);
+  assert.deepEqual(c([{ name: 'RELAIS', pin: 1, type: 'relay' }]), ['0:warn:pinwarn']);
+  assert.deepEqual(c([{ name: 'EIN', pin: 3, type: 'input' }]), ['0:warn:pinwarn']);
+  // nicht herausgeführt: Fehler mit Grund, übersteuert nur Hinweis
+  const iss = checkIo([{ name: 'RELAIS', pin: 4, type: 'relay' }], ctx);
+  assert.deepEqual(iss.map((i) => `${i.level}:${i.code}`), ['error:absent']);
+  assert.match(iss[0].text, /nicht herausgeführt: nicht an der ESP-01-Leiste/);
+  assert.deepEqual(c([{ name: 'RELAIS', pin: 4, type: 'relay', override: true }]), ['0:warn:absent']);
+  // ohne Profil (generisches Modul): keine Sperre
+  assert.deepEqual(checkIo([{ name: 'RELAIS', pin: 4, type: 'relay' }], { board: boardPins('esp8266', 'generic') }), []);
+});
+
 test('Hardware-Profile: jeder Text hat eine deutsche Übersetzung', async () => {
-  const raw = JSON.parse(await readFile(new URL('../src/profiles.json', import.meta.url), 'utf8')) as Record<string, { hardware: string[]; io: IoItem[]; fixed: Record<string, string> }>;
-  const texts = Object.values(raw).flatMap((p) => [...p.hardware, ...p.io.flatMap((r) => (r.label ? [r.label] : [])), ...Object.values(p.fixed)]);
+  const raw = JSON.parse(await readFile(new URL('../src/profiles.json', import.meta.url), 'utf8')) as Record<string, { hardware: string[]; io: IoItem[]; fixed: Record<string, string>; absent?: Record<string, string>; flash?: string }>;
+  const texts = Object.values(raw).flatMap((p) => [...p.hardware, ...p.io.flatMap((r) => (r.label ? [r.label] : [])), ...Object.values(p.fixed), ...Object.values(p.absent ?? {}), ...(p.flash ? [p.flash] : [])]);
   assert.deepEqual([...new Set(texts.filter((t) => !de[t]))], []);
 });

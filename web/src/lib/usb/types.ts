@@ -14,6 +14,8 @@ export interface Plan {
   protected: boolean;
   /** Firmware hört auf Improv-Serial → nach dem Flashen „WLAN einrichten“ */
   improv?: boolean;
+  /** Hardware-Profil: wie das Board in den Flash-Modus kommt (ESP-01: GPIO0 an GND) */
+  note?: string;
 }
 
 export interface FlashCallbacks {

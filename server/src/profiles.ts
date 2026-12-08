@@ -19,6 +19,10 @@ interface ProfileJson {
   hardware: string[];
   io: IoItem[];
   fixed: Record<string, string>;
+  options?: Record<string, string>;
+  layout?: string;
+  flash?: string;
+  absent?: Record<string, string>;
 }
 const PROFILES = data as Record<string, ProfileJson>;
 
@@ -36,6 +40,14 @@ export interface Profile {
   io: IoItem[];
   /** GPIO → was dort fest verbaut ist */
   fixed: Record<number, string>;
+  /** Board-Optionen, die das Profil beim Anlegen setzt (z. B. Flash-Größe, Flash-Modus) */
+  options: Record<string, string>;
+  /** Layout-Id aus pins/<chip>.json, wenn das Board kein eigenes Layout hat (generisches FQBN) */
+  layout?: string;
+  /** Hinweis zum ersten Flashen (USB-Adapter, Boot-Pin) */
+  flash?: string;
+  /** GPIO → warum er auf diesem Modul nicht herausgeführt ist */
+  absent: Record<number, string>;
 }
 
 export function getProfile(id: string | undefined): Profile | undefined {
@@ -51,6 +63,10 @@ export function getProfile(id: string | undefined): Profile | undefined {
     hardware: p.hardware.map((h) => tr(h)),
     io: p.io.map((r) => ({ ...r, ...(r.label ? { label: tr(r.label) } : {}) })),
     fixed: Object.fromEntries(Object.entries(p.fixed).map(([g, why]) => [Number(g), tr(why)])),
+    options: { ...(p.options ?? {}) },
+    ...(p.layout ? { layout: p.layout } : {}),
+    ...(p.flash ? { flash: tr(p.flash) } : {}),
+    absent: Object.fromEntries(Object.entries(p.absent ?? {}).map(([g, why]) => [Number(g), tr(why)])),
   };
 }
 

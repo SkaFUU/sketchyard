@@ -11,6 +11,7 @@ import { installedOf, loadDevice, updateState } from './store.js';
 import { UserError } from './util.js';
 import { tr } from './i18n.js';
 import { historyAfterFlash } from './history.js';
+import { getProfile } from './profiles.js';
 
 /*
  * Flashen per USB im Browser (Web Serial): Der Server plant (welche Dateien wohin), prüft Schutz
@@ -37,6 +38,8 @@ export interface WebFlashPlan {
   protected: boolean;
   /** Firmware hört auf Improv-Serial (Option network.improv) → nach dem Flashen „WLAN einrichten“ */
   improv: boolean;
+  /** Hardware-Profil: wie das Board in den Flash-Modus kommt (ESP-01: GPIO0 an GND) */
+  note?: string;
 }
 
 /** ESP-IDF-Partitionstabelle lesen (32-Byte-Einträge, Magic 0xAA50). Exportiert für Tests. */
@@ -104,6 +107,8 @@ export async function planWebFlash(device: string, fwId?: string): Promise<WebFl
 
   // Gleiche Prüfungen wie beim OTA – beim USB-Flash als Hinweis (USB ist auch der Rettungsweg)
   plan.warnings = preFlashChecks(def, fw).filter((p) => !/anderen Board-Optionen/.test(p));
+  const note = getProfile(def.profile)?.flash;
+  if (note) plan.note = note;
   return plan;
 }
 

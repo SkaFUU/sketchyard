@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Hardware profile ESP-01 / ESP-01S** (ESP8266, 1 MB): creates the device as *Generic ESP8266 Module*
+  with 1 MB flash (64 KB file system, OTA possible) in DOUT mode. Only GPIO0–3 are on the header – the
+  other pins are locked in the pin table with the reason and can be overridden per row; GPIO0/2 show the
+  strapping note, GPIO1/3 the serial note (usable as GPIO, then no serial log). Own board picture
+  (orientation from the module documentation, not yet checked on a real module) and a note on the first
+  flash (3.3 V USB-serial adapter or ESP-01 programmer, GPIO0 to GND at power-up)
+- **ESP8266: firmware too large for OTA** is now caught: the build warns and OTA is refused with the reason
+  when the running and the new firmware do not fit together in front of the file system (with 1 MB flash
+  at about 470 KB per firmware); flashing over USB still works
+
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 
 - **Hardware profile Heltec WiFi LoRa 32 (V3): battery measurement** as a pin table row (GPIO1, divider

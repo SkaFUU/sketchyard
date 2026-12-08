@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinout: ESP-01 / ESP-01S – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/board-esp01.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/board-esp01.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/board-esp01.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/board-esp01.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="docker.html">Installation with Docker</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="own-modules.html">Own modules</a><a href="module-wizard.html">Own module in 10 minutes</a><a href="modbus-tcp.html">Modbus TCP (read)</a><a href="sensor-modules.html">Sensor modules</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-esp01.html" aria-current="page">ESP-01 / ESP-01S</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="mcp.html">AI interface (MCP)</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="phone-flash.html">Flashing from the phone</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Pinout: ESP-01 / ESP-01S</h1>
+<p class="lead">In the board list: <b>Generic ESP8266 Module</b> + hardware profile <b>ESP-01 / ESP-01S (ESP8266, 1 MB)</b> · Chip ESP8266</p>
+<p class="small">Flash with a 3.3 V USB-serial adapter or an ESP-01 USB programmer: GPIO0 to GND while powering up or resetting, CH_PD to 3.3 V. Never 5 V. Over the air after the first flash.</p>
+<div class="pinimg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 192" class="sy-board" role="img" aria-label="ESP-01 / ESP-01S" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif"><rect x="59" y="10" width="132" height="164" rx="10" fill="#dfe8df" stroke="#56745c" stroke-width="1.5"/><path d="M71 28 L75 20 L79 28 L83 28 L87 28 L91 20 L95 28 L99 28 L103 28 L107 20 L111 28 L115 28 L119 28 L123 20 L127 28 L131 28 L135 28 L139 20 L143 28 L147 28 L151 28 L155 20 L159 28 L163 28 L167 28 L171 20 L175 28" fill="none" stroke="#9aa79c" stroke-width="1.5"/><rect x="89" y="42" width="32" height="32" rx="2" fill="#9aa79c"/><rect x="133" y="48" width="22" height="20" rx="1" fill="#9aa79c"/><g class="pin gpio care" data-gpio="1"><title>GPIO1 · Serial TX · PWM</title><circle cx="75" cy="98" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="86" y="101.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">TX</text><text x="51" y="102" font-size="11" fill="currentColor" opacity=".75" text-anchor="end">GPIO1</text></g><g class="pin ctl"><title>CH_PD</title><circle cx="75" cy="118" r="5.5" fill="#8a8a8a" stroke="#9a9a9a" stroke-width="2"/><text x="86" y="121.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">CH_PD</text></g><g class="pin ctl"><title>RST</title><circle cx="75" cy="138" r="5.5" fill="#8a8a8a" stroke="#9a9a9a" stroke-width="2"/><text x="86" y="141.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">RST</text></g><g class="pin pwr"><title>3V3</title><circle cx="75" cy="158" r="5.5" fill="#4f6d8a" stroke="#9a9a9a" stroke-width="2"/><path d="M72 158H78M75 155V161" stroke="#fff" stroke-width="1.6"/><text x="86" y="161.5" font-size="9.5" fill="#1f2e24" text-anchor="start" font-family="ui-monospace, Consolas, monospace">3V3</text></g><g class="pin gnd"><title>GND</title><circle cx="175" cy="98" r="5.5" fill="#3a3a3a" stroke="#9a9a9a" stroke-width="2"/><text x="164" y="101.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">GND</text></g><g class="pin gpio care" data-gpio="2"><title>GPIO2 · PWM</title><circle cx="175" cy="118" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="164" y="121.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">IO2</text><text x="199" y="122" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO2</text></g><g class="pin gpio care" data-gpio="0"><title>GPIO0 · PWM</title><circle cx="175" cy="138" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="164" y="141.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">IO0</text><text x="199" y="142" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO0</text></g><g class="pin gpio care" data-gpio="3"><title>GPIO3 · Serial RX · PWM</title><circle cx="175" cy="158" r="5.5" fill="#fff" stroke="#e08a00" stroke-width="2.5"/><text x="164" y="161.5" font-size="9.5" fill="#1f2e24" text-anchor="end" font-family="ui-monospace, Consolas, monospace">RX</text><text x="199" y="162" font-size="11" fill="currentColor" opacity=".75" text-anchor="start">GPIO3</text></g></svg></div>
+<p class="pinlegend small"><span><i class="ring"></i>take care (boot/serial/onboard)</span> <span><i class="off"></i>not usable</span> <span><i class="pwr"></i>supply (+)</span> <span><i class="gnd"></i>GND</span></p>
+<p class="small">Not on the header: GPIO4 – not on the ESP-01 header; GPIO5 – not on the ESP-01 header; GPIO12 – not on the ESP-01 header; GPIO13 – not on the ESP-01 header; GPIO14 – not on the ESP-01 header; GPIO15 – not on the ESP-01 header; GPIO16 – not on the ESP-01 header; GPIO17 – not on the ESP-01 header (A0)</p>
+<p class="small muted">L = left, R = right header, counted from the top. Printable (A4): print this page from the browser.</p>
+<div class="tablewrap"><table class="pintab"><tr><th>Pin</th><th>Print</th><th>GPIO</th><th>Functions</th><th>Note</th></tr>
+<tr><td>L1</td><td><code>TX</code></td><td>1</td><td>Serial TX · PWM</td><td>Serial TX – USB monitor and logs run over it</td></tr>
+<tr class="muted"><td>L2</td><td><code>CH_PD</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>L3</td><td><code>RST</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>L4</td><td><code>3V3</code></td><td></td><td></td><td></td></tr>
+<tr class="muted"><td>R1</td><td><code>GND</code></td><td></td><td></td><td></td></tr>
+<tr><td>R2</td><td><code>IO2</code></td><td>2</td><td>PWM</td><td>Strapping pin: must be HIGH at start; onboard LED (active LOW)</td></tr>
+<tr><td>R3</td><td><code>IO0</code></td><td>0</td><td>PWM</td><td>Strapping pin: must be HIGH at start, LOW = flash mode (FLASH button)</td></tr>
+<tr><td>R4</td><td><code>RX</code></td><td>3</td><td>Serial RX · PWM</td><td>Serial RX – USB monitor runs over it</td></tr>
+</table></div>
+<p class="muted small">Source: Ai-Thinker ESP-01/ESP-01S module documentation (2×4 header); schematic top view, antenna at the top, the two header rows drawn as columns and spread apart for the labels (GND opposite TX, RX opposite 3V3). Only with the hardware profile ESP-01 (the board itself is the generic ESP8266 module) · esp8266 3.1.2 variants/nodemcu + generic/common.h, cores/esp8266/core_esp8266_wiring_digital.cpp (GPIO16 without pull-up/interrupt, pull-down only GPIO16) <em>Orientation from the manufacturer documents, not checked on a real board.</em></p>
+<p class="muted small">This page is generated from the Sketchyard sources (app texts, pin table generator, device library).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

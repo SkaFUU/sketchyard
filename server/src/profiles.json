@@ -36,5 +36,21 @@
     "fixed": {
       "8": "LoRa NSS", "9": "LoRa SCK", "10": "LoRa MOSI", "11": "LoRa MISO", "12": "LoRa reset", "13": "LoRa BUSY", "14": "LoRa DIO1"
     }
+  },
+  "esp01": {
+    "title": "ESP-01 / ESP-01S (ESP8266, 1 MB)",
+    "fqbn": "esp8266:esp8266:generic",
+    "chip": "esp8266",
+    "source": "Ai-Thinker ESP-01/ESP-01S module documentation: 2×4 header GND, GPIO2, GPIO0, RXD (GPIO3) / TXD (GPIO1), CH_PD (EN), RST, 3V3; 1 MB flash in DOUT mode; blue LED on TXD (ESP-01) or GPIO2 active low (ESP-01S). Header orientation still to be confirmed on a real module",
+    "options": { "eesz": "1M64", "FlashMode": "dout" },
+    "layout": "esp01",
+    "hardware": ["blue LED (GPIO1 on ESP-01, GPIO2 active low on ESP-01S)"],
+    "flash": "Flash with a 3.3 V USB-serial adapter or an ESP-01 USB programmer: GPIO0 to GND while powering up or resetting, CH_PD to 3.3 V. Never 5 V. Over the air after the first flash.",
+    "io": [],
+    "fixed": {},
+    "absent": {
+      "4": "not on the ESP-01 header", "5": "not on the ESP-01 header", "12": "not on the ESP-01 header", "13": "not on the ESP-01 header",
+      "14": "not on the ESP-01 header", "15": "not on the ESP-01 header", "16": "not on the ESP-01 header", "17": "not on the ESP-01 header"
+    }
   }
 }

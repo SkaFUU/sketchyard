@@ -77,10 +77,14 @@ export async function unusedIoLibs(def: DeviceDef, oldItems: IoItem[], newItems:
 export async function devicePins(def: DeviceDef, ctx?: Ctx): Promise<{ chip: string; board: BoardPins | null }> {
   await ensureCoreDefs(def.board.core, ctx);
   const chip = await boardChip(def);
-  const board = boardPins(chip, def.board.fqbn.split(':')[2], def.board.options ?? {});
-  // Hardware-Profil: fest verbaute Hardware am Pin zeigen (Auswahl, Bild)
   const prof = getProfile(def.profile);
-  if (board && prof) for (const p of board.pins) if (prof.fixed[p.gpio]) p.fixed = prof.fixed[p.gpio];
+  const board = boardPins(chip, def.board.fqbn.split(':')[2], def.board.options ?? {}, prof?.layout);
+  // Hardware-Profil: fest verbaute und nicht herausgeführte Pins zeigen (Auswahl, Bild)
+  if (board && prof)
+    for (const p of board.pins) {
+      if (prof.fixed[p.gpio]) p.fixed = prof.fixed[p.gpio];
+      if (prof.absent[p.gpio]) p.absent = prof.absent[p.gpio];
+    }
   return { chip, board };
 }
 
@@ -90,7 +94,7 @@ export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & 
   const prof = getProfile(def.profile);
   return {
     // alle Pins der Profil-Zeilen (auch Zusatz-Pins wie Display-DC), je mit der Art der Zeile
-    ...(prof ? { fixed: prof.fixed, profileRows: prof.io.flatMap((r) => rowPins(r).map((x) => ({ pin: x.gpio, type: r.type }))) } : {}),
+    ...(prof ? { fixed: prof.fixed, absent: prof.absent, profileRows: prof.io.flatMap((r) => rowPins(r).map((x) => ({ pin: x.gpio, type: r.type }))) } : {}),
     chip,
     board,
     ethernetCs: n?.type === 'ethernet' ? (n.cs ?? 17) : undefined,
