@@ -790,7 +790,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                     {#if bf.txPower && !['15', '11', '8.5', '5'].includes(bf.txPower)}<option value={bf.txPower}>{Number(bf.txPower).toLocaleString(locale())} dBm</option>{/if}
                   </select>
                 </label>
-                <p class="muted small">{t('Less transmit power helps boards with a poorly matched antenna (e.g. ESP32-C3 SuperMini otherwise loses WiFi): try 8.5 dBm.')}</p>
+                <p class="muted small">{t('Only on WiFi problems: less transmit power can help boards with a poorly matched antenna (e.g. ESP32-C3 SuperMini, try 8.5 dBm), but can also make it worse. Compare, otherwise keep the default.')}</p>
                 <label class="switch"><input type="checkbox" bind:checked={bf.improv} /><span><strong>{t('Set up WiFi via USB')}</strong> (Improv) – {t('after flashing in the browser “Set up WiFi”; the device only listens on the serial port in the first 30 s after start, in safe mode and without WiFi')}</span></label>
                 <label class="switch"><input type="checkbox" bind:checked={bf.ap} /><span><strong>{t('WiFi emergency hotspot')}</strong> – {t('if the device cannot find its WiFi, it opens the hotspot “{name}-setup”; enter the WiFi again there on your phone, without recompiling', { name: dev.name })}</span></label>
                 {#if bf.ap}

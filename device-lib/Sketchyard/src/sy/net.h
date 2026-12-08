@@ -171,9 +171,8 @@ public:
         fromStore_ = ci_ < nCreds_ && creds_[ci_].stored;
 #endif
 #if SY_WIFI_FAST
+        wfast::connected(rtcWifiFast, cred().ssid, ci_, (uint8_t)WiFi.channel(), WiFi.BSSID(), fast_, fwTag());
         fast_ = false;
-        uint8_t* b = WiFi.BSSID();
-        wfast::save(rtcWifiFast, cred().ssid, ci_, (uint8_t)WiFi.channel(), b);
 #endif
       }
       return;
@@ -405,10 +404,7 @@ private:
   bool fast_ = false;
   /** Direkt zum letzten AP (Kanal/BSSID aus dem RTC-Speicher). false = kein gültiger Eintrag → normal suchen. */
   bool fastStart() {
-    if (noCreds() || !wfast::valid(rtcWifiFast, cred().ssid, ci_)) {
-      wfast::clear(rtcWifiFast);
-      return false;
-    }
+    if (noCreds() || !wfast::use(rtcWifiFast, cred().ssid, ci_, fwTag())) return false;
     nAps_ = 0;
     cur_ = -1;
     scanning_ = false;
@@ -424,8 +420,8 @@ private:
 #if SY_WIFI_FAST
     if (fast_) {
       if (millis() - tryStart_ <= SY_WIFI_FAST_MS) return;
-      fast_ = false;  // AP weg, Kanal gewechselt …: Eintrag verwerfen, normal suchen
-      wfast::clear(rtcWifiFast);
+      fast_ = false;  // AP weg, Kanal gewechselt …: Eintrag verwerfen, normal suchen (F4: Pause zählen)
+      wfast::failed(rtcWifiFast, fwTag());
       startScan();
       return;
     }

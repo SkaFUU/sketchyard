@@ -13,7 +13,7 @@ Device panel → tab **Blocks** → *Network*. New devices get it switched on.
 | *WiFi emergency hotspot* | if the device cannot find its WiFi for some minutes, it opens the hotspot **`<device>-setup`** with a setup page – enter the new WiFi on your phone, no recompiling | off |
 | *Hotspot after (min without WiFi)* | 1–60 | 3 |
 | *Hotspot password (secret, at least 8 characters)* | an open hotspot is not possible – add e.g. `ap_password` | – |
-| *Transmit power (ESP32/ESP8266)* | less power helps boards with a poorly matched antenna (ESP32-C3 SuperMini: try 8.5 dBm) | maximum |
+| *Transmit power (ESP32/ESP8266)* | only on WiFi problems: less power can help boards with a poorly matched antenna (ESP32-C3 SuperMini: try 8.5 dBm), but can also make it worse – compare | maximum |
 
 WiFi entered via USB or the hotspot is stored on the device and tried **before** the compiled-in one. The *status* block reports whether a stored WiFi is in use (never its name or password); *delete stored WiFi* in the workspace goes back to the compiled-in one.
 

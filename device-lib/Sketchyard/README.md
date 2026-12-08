@@ -30,7 +30,7 @@ void loop() {
 
 | Block | What it does |
 |---|---|
-| network (`SY_NETWORK` 1 = WLAN, 2 = Ethernet) | DHCP, hostname = device name, reconnect; WLAN with several access points: strongest first, then one by one; restart after `SY_NET_RESTART_S` (60 s) without network; ESP32/ESP8266: `SY_WIFI_TX_QDBM` limits the transmit power (unit 0.25 dBm, app option `tx_power`, e.g. 8.5 dBm for the ESP32-C3 SuperMini); WLAN fallback hotspot (`SY_AP_AFTER_S`, see below) |
+| network (`SY_NETWORK` 1 = WLAN, 2 = Ethernet) | DHCP, hostname = device name, reconnect; WLAN with several access points: strongest first, then one by one; restart after `SY_NET_RESTART_S` (60 s) without network; ESP32/ESP8266: `SY_WIFI_TX_QDBM` limits the transmit power (unit 0.25 dBm, app option `tx_power`; only test on WLAN problems, e.g. 8.5 dBm on the ESP32-C3 SuperMini – can also get worse); WLAN fallback hotspot (`SY_AP_AFTER_S`, see below) |
 | ota (`SY_OTA`) | ArduinoOTA with the device password; first `SY_OTA_WINDOW_S` (30 s) after start only network + OTA, so you can flash even if your code hangs; watchdog `SY_WDT_S` (8 s), fed during uploads; **safe mode** after `SY_SAFE_BOOTS` (3) failed starts in a row: your `setup()`/`loop()` don't run, network/status/OTA do. Leave it with new firmware (USB or OTA – also safe mode by command `safe`) or the command `normal`. ESP32: new firmware is confirmed only after 60 s stable, otherwise the bootloader returns to the previous one |
 | status (`SY_STATUS`) | `sketchyard/<id>/dev/state` (retained JSON: version, uptime, IP, reset reason with location, safe mode, boots, longest loop, RSSI, heap; WLAN: `rssi_pct`, `reconnects`; chip temperature `temp` where the chip has a sensor), availability `…/dev/avail` (last will), commands on `…/dev/cmd`: `restart`, `normal`, `safe`, `state`; with the WLAN hotspot also `wifi_stored`/`wifi_from_store` and the command `wifi_forget` |
 | logs (`SY_LOGS`) | `node.log(level, fmt, …)` → Serial and `…/dev/log` (`L|seconds|text`), ring buffer until MQTT is up, max 10 lines/s |
@@ -87,8 +87,9 @@ over the USB cable only and are stored like those from the hotspot page (same or
 `wifi_forget`). Wrong credentials are rejected after 40 s and not kept.
 
 **Weak signal on the ESP32-C3 SuperMini:** many reconnects or a signal below about −75 dBm are
-often caused by the poorly matched antenna, not by distance. Set `tx_power: 8.5` (Sendeleistung
-8,5 dBm) – it usually helps right away.
+often caused by the poorly matched antenna, not by distance. Only then try `tx_power: 8.5`
+(Sendeleistung 8,5 dBm) and compare – on some boards it helps, on others the connection gets
+worse (slower reconnects after deep sleep). Keep the default otherwise.
 
 ## Clock (block `time`)
 
