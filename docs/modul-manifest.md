@@ -44,6 +44,7 @@ power/button rows (`refs`) and the calls (`calls`) in the palette and the code h
 | `refs` | no | `power` and/or `button`: the row may name a power-switch row / button row (`power:`, `button:`). |
 | `pins` | yes | Pin list, first entry is always `pin`. See below. |
 | `i2c` | for I2C | `{ "addresses": ["0x76", "0x77"] }`, lower case; the first is the default. |
+| `uart` | for UART | `{}` or `{ "share": true }`: the row needs a serial port, see *UART* below. |
 | `ctor` | yes | Constructor arguments as a template, see below. |
 | `maps` | no | `{ "field": { "value": "C++::Name" } }` for the `\|map` filter. |
 | `ha` | no | Home Assistant entities, see below. Without `ha` the row has no HA checkbox. |
@@ -92,9 +93,36 @@ C++ names, numbers, `.`, `:`, `&`, `-` and spaces.
 | `{@wire}` | I2C bus object (`Wire`, `Wire1`) chosen by the pin pair. |
 | `{@addr}` | I2C address `0x..` (needs `i2c`). |
 | `{@scale}` | Four scaling numbers of an analog input, default `0, Class::RAW_MAX, 0, Class::RAW_MAX`. |
+| `{@uart}` | `SyUart` object the app assigned to the row (`sy_uart0` …, needs `uart`). |
 
 Example (relay): `["{pin}", "{active=low|is:high}", "{start=off|map}"]` →
 `SyRelay RELAY1{5, false, SyStart::Off};`
+
+### UART (`uart`)
+
+Modules on a serial port (GPS, later Modbus RTU, DFPlayer) set `uart` and use `{@uart}` in `ctor`.
+Needs `check: "kind"`; `pin` = RX (the board receives, `need: "in"`), `pin2` = TX (optional, `need: "out"`).
+The class takes a `SyUart&` (`sy/uart.h`) and calls `begin(baud, cfg, rxBuf)` / `end()`; read only in `update()`
+(loop), never in an interrupt.
+
+The app assigns one UART per RX/TX pair (`uartBuses()` in `io.ts`) and writes it into `sketchyard_io.h` before the rows:
+
+| Family | UARTs for rows | Way |
+|---|---|---|
+| ESP32, ESP32-S3 | 2 | `Serial1`, `Serial2` (any pins) |
+| ESP32-C3 | 1 | `Serial1` |
+| ESP8266 | 2 | `SoftwareSerial` (RX not GPIO16; note above 19200 baud) |
+| RP2040, RP2350 | 2 HW + 2 PIO | `Serial1`/`Serial2` if RX/TX fit one hardware UART, otherwise `SerialPIO` (note “runs via PIO”) |
+| AVR | – | error |
+
+`Serial1`/`Serial2` used by the project code are taken last (note). Too many UART rows: error on each row.
+`share: true`: rows on the same RX/TX pair share one UART (a bus, e.g. Modbus RTU) and must have the same
+`baud` (and `parity`/`stop`, if the module has them); without `share` the same pins are *used twice*.
+
+```cpp
+SyUart sy_uart0{SyUart::HW, 1, 16, 17};  // GPS
+SyGnss GPS{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+```
 
 ### Home Assistant (`ha`)
 
@@ -147,6 +175,7 @@ The loader refuses longer suffixes.
 duplicate id, missing texts, library format or header differing between modules, wrong pin keys/needs, basic
 module with more than one pin, I2C without the SDA/SCL pair or without addresses, unknown placeholder or helper,
 `|map` without `maps`, `pins.*` in `ctor` that is not in `pins`, `@addr` without `i2c`, `@power` without `refs`,
+`@uart` without `uart`, `uart` without `check: "kind"`/RX on `pin`/`{@uart}` in `ctor`,
 too long or duplicate suffix, `params` named like a core field, malformed `calls`.
 
 ## Own modules (1b, A23)

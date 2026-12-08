@@ -62,7 +62,8 @@ test('Hardware-Profil Tracker: erzeugter Code für Versorgung, Akku, GPS, Displa
   for (const inc of ['SketchyardPower.h', 'SketchyardGnss.h', 'SketchyardST7735.h']) assert.match(h, new RegExp(`#include <${inc}>`));
   assert.match(h, /SyPower VEXT_EIN\{3, true, SyStart::On, 500\};/);
   assert.match(h, /SyBattery AKKU\{1, 2, true, 4\.9f, 60000\};/);
-  assert.match(h, /SyGnss GPS\{33, 34, 115200, &VEXT_EIN, 35, true, 10000\};/);
+  assert.match(h, /SyUart sy_uart0\{SyUart::HW, 1, 33, 34\};/);
+  assert.match(h, /SyGnss GPS\{sy_uart0, 115200, &VEXT_EIN, 35, true, 10000\};/);
   assert.match(h, /SyST7735 ANZEIGE\{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN\};/);
   assert.match(h, /ANZEIGE\.attachButton\(TASTER\);/);
   // HA: Akku Spannung + Ladestand, GPS Ort + Höhe + Satelliten
@@ -92,9 +93,10 @@ test('Neue Zeilen-Arten: Prüfung der Pins, Verweise, nur ESP32', () => {
   assert.deepEqual(codes([{ name: 'TFT', pin: 4, type: 'st7735' }], 'heltec-tracker'), ['0:error:pinmissing']);
   // Akku: Messpin muss analog sein
   assert.deepEqual(codes([{ name: 'AKKU2', pin: 47, type: 'battery' }], 'heltec-tracker'), ['0:error:noadc']);
-  // GPS nur ESP32
+  // GPS auch auf RP2040 (A23c): HW-Paar GP1/GP0 = uart0, sonst PIO mit Hinweis
   const pico = { board: boardPins('rp2040', 'rpipico') };
-  assert.deepEqual(checkIo([{ name: 'GPS', pin: 1, type: 'gnss', pin2: 0 }], pico).map((i) => i.code), ['esp32only']);
+  assert.deepEqual(checkIo([{ name: 'GPS', pin: 1, type: 'gnss', pin2: 0 }], pico).map((i) => i.code), []);
+  assert.deepEqual(checkIo([{ name: 'GPS', pin: 1, type: 'gnss', pin2: 4 }], pico).map((i) => i.code), ['uartpio']);
   // Verweise auf Versorgung/Taster müssen passen
   assert.throws(() => validateIo([{ name: 'GPS', pin: 33, type: 'gnss', power: 'FEHLT' }]), /power/);
   assert.throws(() => validateIo([{ name: 'LED', pin: 18, type: 'output' }, { name: 'GPS', pin: 33, type: 'gnss', power: 'LED' }]), /power/);

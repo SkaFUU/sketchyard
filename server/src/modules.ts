@@ -97,6 +97,9 @@ export interface ModuleDef {
   refs?: ('power' | 'button')[];
   pins: PinSpec[];
   i2c?: { addresses: string[] };
+  /** UART-Modul: pin = RX (Board empfängt), pin2 = TX (optional). Die App teilt einen UART zu ({@uart}).
+   *  share: Zeilen am selben RX/TX-Paar teilen sich den UART (Bus, z. B. Modbus RTU). */
+  uart?: { share?: boolean };
   ctor: string[];
   maps?: Record<string, Record<string, string>>;
   ha?: HaSpec;
@@ -129,7 +132,7 @@ const FEATURES = ['switch', 'precision', 'offset', 'keep', 'rom'];
 const REFS = ['power', 'button'];
 const PARAM_TYPES = ['int', 'number', 'enum', 'bool', 'text', 'host'];
 /** Hilfs-Platzhalter im Konstruktor ({@name}) */
-export const CTOR_HELPERS = ['invert', 'power', 'rom', 'wire', 'addr', 'scale'];
+export const CTOR_HELPERS = ['invert', 'power', 'rom', 'wire', 'addr', 'scale', 'uart'];
 /** Platzhalter: {feld}, {feld=vorgabe}, {feld=vorgabe|f}, {feld=vorgabe|map}, {feld=vorgabe|is:wert}, {feld=|str}, {@hilfe} */
 export const TOKEN_RE = /\{(@?[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?)(?:=([^|}]*))?(?:\|(f|map|str|is:[a-z0-9_]+))?\}/g;
 /** Längste Endung eines HA-Schlüssels: Name ≤ 32 + Endung ≤ 8 = 40 ≤ 42 (Topic-Puffer der Bibliothek, siehe docs/modul-manifest.md) */
@@ -206,6 +209,14 @@ export function loadModules(list: unknown[]): ModuleDef[] {
       if (!m.i2c || !Array.isArray(m.i2c.addresses) || !m.i2c.addresses.length) fail('i2c.addresses: at least one address');
       for (const a of m.i2c!.addresses) if (typeof a !== 'string' || !/^0x[0-7][0-9a-f]$/.test(a)) fail(`i2c.addresses: 0x08-0x77, lower case (${String(a)})`);
     }
+    if (m.uart !== undefined) {
+      if (!m.uart || typeof m.uart !== 'object' || Array.isArray(m.uart) || Object.keys(m.uart).some((k) => k !== 'share') || (m.uart.share !== undefined && typeof m.uart.share !== 'boolean')) fail('uart: {share?: true/false}');
+      if (m.check !== 'kind') fail('uart: needs check kind');
+      const rx = m.pins.find((p) => p.key === 'pin');
+      const tx = m.pins.find((p) => p.key === 'pin2');
+      if (rx?.need !== 'in' || (tx && tx.need !== 'out') || m.pins.some((p) => p.share)) fail('uart: pin = RX (need in), pin2 = TX (need out, optional), no share on pins');
+      if (!Array.isArray(m.ctor) || !m.ctor.some((a) => typeof a === 'string' && a.includes('{@uart}'))) fail('uart: ctor needs {@uart}');
+    }
     if (m.maps !== undefined) {
       if (!m.maps || typeof m.maps !== 'object' || Array.isArray(m.maps)) fail('maps: object');
       for (const [k, v] of Object.entries(m.maps)) {
@@ -225,6 +236,7 @@ export function loadModules(list: unknown[]): ModuleDef[] {
           if (!CTOR_HELPERS.includes(key.slice(1))) fail(`ctor {${key}}: helper ${CTOR_HELPERS.map((h) => '@' + h).join(', ')}`);
           if (key === '@addr' && !m.i2c) fail('ctor {@addr} needs i2c');
           if (key === '@power' && !m.refs?.includes('power')) fail('ctor {@power} needs refs power');
+          if (key === '@uart' && !m.uart) fail('ctor {@uart} needs uart');
           continue;
         }
         if (filter === 'map' && !m.maps?.[key]) fail(`ctor {${key}|map}: maps.${key} missing`);

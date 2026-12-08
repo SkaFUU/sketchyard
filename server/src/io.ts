@@ -551,7 +551,9 @@ export function rowPins(it: IoItem): { gpio: number; role: string; need: 'in' | 
     const gpio = pinValue(it, p.key);
     if (gpio === undefined || gpio === null) continue;
     // cap nur bei check kind (Interrupt-Eingang, z. B. Echo des HC-SR04); basic prüft pwm/irq selbst
-    out.push({ gpio, role: p.role ?? '', need: p.need, share: p.share === 'i2c' ? `i2c:${it.pin}/${it.pin2}` : (p.share ?? 'row'), ...(m?.check === 'kind' && p.cap === 'irq' ? { cap: 'irq' as const } : {}) });
+    // UART-Bus (uart.share, z. B. Modbus RTU): Zeilen am selben RX/TX-Paar dürfen sich die Pins teilen
+    const share = p.share === 'i2c' ? `i2c:${it.pin}/${it.pin2}` : m?.uart?.share && (p.key === 'pin' || p.key === 'pin2') ? `uart:${it.pin}/${it.pin2 ?? '-'}` : (p.share ?? 'row');
+    out.push({ gpio, role: p.role ?? '', need: p.need, share, ...(m?.check === 'kind' && p.cap === 'irq' ? { cap: 'irq' as const } : {}) });
   }
   return out;
 }
@@ -717,6 +719,17 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     else seenAddr.set(k, i);
   });
   if (i2c.wires.size && ctx.buses?.has('Wire')) add(-1, 'warn', 'wire', tr('The code uses Wire – the pin table starts Wire with its pins ({list})', { list: [...i2c.wires.entries()].map(([w, p]) => `${w}: SDA ${p.sda}/SCL ${p.scl}`).join(', ') }));
+  // UART: Bus je Zeile zuteilen (nur Zeilen, deren Familie passt – sonst gibt es schon die Familien-Meldung)
+  const uart = uartBuses(
+    items.map((it) => {
+      const f = moduleOf(it.type)?.families;
+      return f && !f.includes(b.family) ? { ...it, type: '' as IoType } : it;
+    }),
+    b.family,
+    ctx.buses,
+  );
+  for (const e of uart.errors) add(e.row, 'error', 'uart', e.text);
+  for (const w of uart.warnings) add(w.row, 'warn', w.code, w.text);
   // DS18B20: Fühler am selben Pin brauchen verschiedene Nummern/Adressen
   const ow = new Map<string, number>();
   const owPins = new Set<number>();
@@ -782,6 +795,113 @@ export function i2cBuses(items: IoItem[], family: string) {
   return { wires, rowWire, errors };
 }
 
+export interface UartBus {
+  /** C++-Name in SyIoTable (sy_uart0 …) */
+  name: string;
+  kind: 'HW' | 'SOFT' | 'PIO';
+  /** HW: ESP32 1 = Serial1, 2 = Serial2; RP2040 0 = uart0 (Serial1), 1 = uart1 (Serial2). SOFT/PIO: laufende Nummer */
+  num: number;
+  rx: number;
+  tx?: number;
+  rows: number[];
+}
+
+/** UART-Pins des RP2040/RP2350: Nummer des UART (0/1) oder -1. RP2350 kann zusätzlich GP2/3, 6/7 … (UART auf CTS/RTS). */
+export function rpUartOf(gpio: number, tx: boolean, family: string): number {
+  if (gpio < 0 || gpio > 29 || gpio % 2 !== (tx ? 0 : 1)) return -1;
+  if (family === 'rp2040' && gpio % 4 > 1) return -1;
+  return ((gpio + 4) >> 3) & 1;
+}
+
+/** Baudrate (und Rahmen) einer UART-Zeile: Feld der Zeile, sonst Vorgabe aus dem Konstruktor. */
+function uartSetting(it: IoItem): string {
+  const m = moduleOf(it.type);
+  const dflt = (k: string) => {
+    for (const a of m?.ctor ?? []) for (const t of a.matchAll(TOKEN_RE)) if (t[1] === k && t[2]) return t[2];
+    return '';
+  };
+  return ['baud', 'parity', 'stop'].map((k) => String(it[k] ?? dflt(k))).join('/');
+}
+const uartBaud = (it: IoItem) => Number(uartSetting(it).split('/')[0]) || 0;
+
+/** Höchste Baudrate, die SoftwareSerial auf dem ESP8266 neben WLAN sicher empfängt. */
+export const ESP8266_SOFT_MAX_BAUD = 19200;
+
+/**
+ * UARTs der Tabelle zuteilen (Zeilen mit uart im Manifest). Zeilen am selben RX/TX-Paar teilen sich einen Bus.
+ *  ESP32/S3: Serial1, Serial2 · ESP32-C3: Serial1 · ESP8266: SoftwareSerial (2) · RP2040/RP2350: Serial1/Serial2
+ *  auf passenden Pin-Paaren, sonst PIO (2). UARTs, die der eigene Code nutzt (codeBuses), bleiben frei, solange es geht.
+ */
+export function uartBuses(items: IoItem[], family: string, codeBuses: Set<string> = new Set()) {
+  const buses: UartBus[] = [];
+  const rowUart = new Map<number, string>();
+  const errors: { row: number; text: string }[] = [];
+  const warnings: { row: number; code: string; text: string }[] = [];
+  const rows = items.map((it, i) => ({ it, i })).filter(({ it }) => moduleOf(it.type)?.uart && it.pin !== undefined);
+  if (!rows.length) return { buses, rowUart, errors, warnings };
+  // Gruppen: gleiches RX/TX-Paar (nur Module mit uart.share teilen; sonst meldet die Pin-Prüfung „doppelt“)
+  const groups: { rx: number; tx?: number; rows: number[] }[] = [];
+  for (const { it, i } of rows) {
+    const g = moduleOf(it.type)!.uart!.share ? groups.find((x) => x.rx === it.pin && x.tx === it.pin2 && moduleOf(items[x.rows[0]].type)!.uart!.share) : undefined;
+    if (g) {
+      const first = items[g.rows[0]];
+      if (uartSetting(first) !== uartSetting(it)) errors.push({ row: i, text: tr('Same UART bus as {name} – baud rate and frame must be the same ({set})', { name: first.name, set: uartSetting(first).replace(/\/+$/, '') }) });
+      g.rows.push(i);
+    } else groups.push({ rx: it.pin, tx: it.pin2, rows: [i] });
+  }
+  const names = (g: { rows: number[] }) => g.rows.map((r) => items[r].name).join(', ');
+  const tooMany = (g: { rows: number[] }, max: number, list: string) => {
+    for (const r of g.rows) errors.push({ row: r, text: tr('No UART left on this board (at most {n}: {list})', { n: max, list }) });
+  };
+  const add = (g: { rx: number; tx?: number; rows: number[] }, kind: UartBus['kind'], num: number) => {
+    const name = `sy_uart${buses.length}`;
+    buses.push({ name, kind, num, rx: g.rx, ...(g.tx !== undefined ? { tx: g.tx } : {}), rows: g.rows });
+    for (const r of g.rows) rowUart.set(r, name);
+  };
+  const allNames = () => groups.map((g) => names(g)).join(' · ');
+  if (family === 'esp32' || family === 'esp32s3' || family === 'esp32c3') {
+    const all = family === 'esp32c3' ? [1] : [1, 2];
+    // freie zuerst, vom Code genutzte zuletzt
+    const order = [...all.filter((n) => !codeBuses.has(`Serial${n}`)), ...all.filter((n) => codeBuses.has(`Serial${n}`))];
+    groups.forEach((g, k) => {
+      if (k >= order.length) return tooMany(g, all.length, allNames());
+      const n = order[k];
+      if (codeBuses.has(`Serial${n}`)) warnings.push({ row: g.rows[0], code: 'uartcode', text: tr('The code uses Serial{n} – the pin table needs it for this row', { n }) });
+      add(g, 'HW', n);
+    });
+  } else if (family === 'esp8266') {
+    groups.forEach((g, k) => {
+      if (k >= 2) return tooMany(g, 2, allNames());
+      if (g.rx === 16) {
+        for (const r of g.rows) errors.push({ row: r, text: tr('RX on GPIO16 does not work (no interrupt) – choose another pin') });
+        return;
+      }
+      for (const r of g.rows)
+        if (uartBaud(items[r]) > ESP8266_SOFT_MAX_BAUD) warnings.push({ row: r, code: 'uartbaud', text: tr('ESP8266 receives via SoftwareSerial – above {max} baud data can get lost with WiFi', { max: ESP8266_SOFT_MAX_BAUD }) });
+      add(g, 'SOFT', k);
+    });
+  } else if (family === 'rp2040' || family === 'rp2350') {
+    const usedHw = new Set<number>([0, 1].filter((n) => codeBuses.has(`Serial${n + 1}`)));
+    let pio = 0;
+    for (const g of groups) {
+      const u = rpUartOf(g.rx, false, family);
+      const ok = u >= 0 && (g.tx === undefined || rpUartOf(g.tx, true, family) === u);
+      if (ok && !usedHw.has(u)) {
+        usedHw.add(u);
+        add(g, 'HW', u);
+        continue;
+      }
+      if (pio >= 2) {
+        tooMany(g, 2, allNames());
+        continue;
+      }
+      warnings.push({ row: g.rows[0], code: 'uartpio', text: ok ? tr('UART{n} is already in use – this row runs via PIO (works, uses a PIO state machine)', { n: u }) : tr('These pins are no hardware UART pair – this row runs via PIO (works, uses a PIO state machine)') });
+      add(g, 'PIO', pio++);
+    }
+  } else for (const g of groups) for (const r of g.rows) errors.push({ row: r, text: tr('No UART for modules on this board') });
+  return { buses, rowUart, errors, warnings };
+}
+
 // ---------- Erzeugung ----------
 
 const cStr = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -828,7 +948,7 @@ function haEntity(it: IoItem): { cls: string; extra?: string } | null {
 }
 
 /** Konstruktor-Argumente aus dem Manifest (Standardwerte wie in SketchyardIO.h), siehe docs/modul-manifest.md. */
-function ctorArgs(it: IoItem, wire?: string): string {
+function ctorArgs(it: IoItem, wire?: string, uart?: string): string {
   const m = mod(it.type);
   const field = (key: string): unknown => (key.startsWith('pins.') ? it.pins?.[key.slice(5)] : it[key]);
   const helper = (h: string): string => {
@@ -842,6 +962,9 @@ function ctorArgs(it: IoItem, wire?: string): string {
         return it.rom ? `sy_rom_${it.name}` : 'nullptr';
       case 'wire':
         return wire ?? 'Wire';
+      case 'uart':
+        // ohne Zuteilung (Fehler in der Prüfung, Build stoppt vorher) ein Name, der nicht übersetzt
+        return uart ?? 'sy_uart_missing';
       case 'addr':
         return `0x${(it.address ?? I2C_ADDR[it.type][0]).toString(16)}`;
       case 'scale': {
@@ -871,7 +994,7 @@ function ctorArgs(it: IoItem, wire?: string): string {
  * sketchyard_io.h – nur Konstanten + Objekte; die Logik steckt in der Geräte-Bibliothek.
  * withLib=false (Board ohne Bibliothek): nur die Konstanten.
  */
-export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boolean; ha: boolean; boardTitle?: string; family?: string }): string {
+export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boolean; ha: boolean; boardTitle?: string; family?: string; buses?: Set<string> }): string {
   const L: string[] = [
     '// Generated automatically by Sketchyard – do not edit by hand.',
     `// Pin table (I/O) of device ${def.name}${opts.boardTitle ? ` (${opts.boardTitle})` : ''}.`,
@@ -898,8 +1021,11 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
     for (const it of roms) L.push(`static const uint8_t sy_rom_${it.name}[8] = {${it.rom!.match(/../g)!.map((x) => `0x${x.toUpperCase()}`).join(', ')}};`);
   }
   const wires = i2cBuses(items, opts.family ?? '').rowWire;
+  const uarts = uartBuses(items, opts.family ?? '', opts.buses);
   L.push('', 'struct SyIoTable : SyIoControl {');
-  items.forEach((it, i) => L.push(`  ${mod(it.type).class} ${it.name}{${ctorArgs(it, wires.get(i))}};`));
+  // UARTs vor den Zeilen (Mitglieder werden in dieser Reihenfolge gebaut)
+  for (const u of uarts.buses) L.push(`  SyUart ${u.name}{SyUart::${u.kind}, ${u.num}, ${u.rx}${u.tx !== undefined ? `, ${u.tx}` : ''}};  // ${u.rows.map((r) => items[r].name).join(', ')}`);
+  items.forEach((it, i) => L.push(`  ${mod(it.type).class} ${it.name}{${ctorArgs(it, wires.get(i), uarts.rowUart.get(i))}};`));
   const ha = opts.ha ? items.filter((i) => haEntity(i)) : [];
   if (ha.length) {
     L.push('#if SY_HA', '  struct {');

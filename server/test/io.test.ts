@@ -347,6 +347,65 @@ test('Analog in mV (ESP32): Code, Board-Familie, Bibliotheks-Version', async () 
   assert.equal(c3.a0Max, undefined);
 });
 
+test('UART-Zuteilung (A23c): je Familie, Code-Nutzung, zu viele, geteilter Bus', async () => {
+  const { uartBuses, rpUartOf } = await import('../src/io.js');
+  const { loadModules, setOwnModules } = await import('../src/modules.js');
+  const gps = (name: string, pin: number, pin2?: number, baud?: number): IoItem => ({ name, pin, type: 'gnss', ...(pin2 !== undefined ? { pin2 } : {}), ...(baud ? { baud } : {}) });
+  const bus = (items: IoItem[], fam: string, code?: string[]) => {
+    const r = uartBuses(items, fam, new Set(code ?? []));
+    return { b: r.buses.map((u) => `${u.name}:${u.kind}${u.num}:${u.rx}/${u.tx ?? '-'}:${u.rows.join('+')}`), e: r.errors.map((x) => x.row), w: r.warnings.map((x) => `${x.row}:${x.code}`) };
+  };
+  // RP2040-Pinpaare: GP0/1 uart0, GP4/5 uart1, GP2/3 nur RP2350
+  assert.deepEqual([rpUartOf(1, false, 'rp2040'), rpUartOf(0, true, 'rp2040'), rpUartOf(5, false, 'rp2040'), rpUartOf(8, true, 'rp2040'), rpUartOf(17, false, 'rp2040')], [0, 0, 1, 1, 0]);
+  assert.deepEqual([rpUartOf(3, false, 'rp2040'), rpUartOf(3, false, 'rp2350'), rpUartOf(6, true, 'rp2350'), rpUartOf(0, false, 'rp2040'), rpUartOf(30, true, 'rp2350')], [-1, 0, 1, -1, -1]);
+  // ESP32: Serial1, Serial2, dritte Zeile: kein UART mehr
+  assert.deepEqual(bus([gps('A', 16, 17), gps('B', 18), gps('C', 21)], 'esp32'), { b: ['sy_uart0:HW1:16/17:0', 'sy_uart1:HW2:18/-:1'], e: [2], w: [] });
+  // Code nutzt Serial1: zuerst Serial2; braucht die Tabelle beide, Hinweis
+  assert.deepEqual(bus([gps('A', 16)], 'esp32', ['Serial1']), { b: ['sy_uart0:HW2:16/-:0'], e: [], w: [] });
+  assert.deepEqual(bus([gps('A', 16), gps('B', 18)], 'esp32', ['Serial1']).w, ['1:uartcode']);
+  // C3: nur Serial1
+  assert.deepEqual(bus([gps('A', 4), gps('B', 5)], 'esp32c3').e, [1]);
+  // ESP8266: SoftwareSerial, RX nicht GPIO16, Baud-Hinweis
+  assert.deepEqual(bus([gps('A', 13, 15), gps('B', 16)], 'esp8266'), { b: ['sy_uart0:SOFT0:13/15:0'], e: [1], w: [] });
+  assert.deepEqual(bus([gps('A', 13, undefined, 115200)], 'esp8266').w, ['0:uartbaud']);
+  // RP2040: HW-Paar, sonst PIO; HW schon belegt → PIO; dritte PIO-Zeile: Fehler
+  assert.deepEqual(bus([gps('A', 1, 0), gps('B', 5, 4), gps('C', 9), gps('D', 2, 3), gps('E', 6, 7)], 'rp2040'), {
+    b: ['sy_uart0:HW0:1/0:0', 'sy_uart1:HW1:5/4:1', 'sy_uart2:PIO0:9/-:2', 'sy_uart3:PIO1:2/3:3'],
+    e: [4],
+    w: ['2:uartpio', '3:uartpio'],
+  });
+  assert.deepEqual(bus([gps('A', 1, 0)], 'rp2040', ['Serial1']), { b: ['sy_uart0:PIO0:1/0:0'], e: [], w: ['0:uartpio'] });
+  // AVR: kein UART für Module
+  assert.deepEqual(bus([gps('A', 2)], 'avr328').e, [0]);
+  // Code: UART vor den Zeilen, Zeile bekommt ihn
+  const h = ioHeader(def, [gps('GPS', 5, 4)], { withLib: true, ha: false, family: 'rp2040' });
+  assert.match(h, /SyUart sy_uart0\{SyUart::HW, 1, 5, 4\};  \/\/ GPS\n  SyGnss GPS\{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000\};/);
+  // Prüfung: GPS auf ESP8266 ohne Fehler; auf AVR Familien-Fehler (keine doppelte UART-Meldung)
+  assert.deepEqual(codes([gps('GPS', 13, 14)], { board: boardPins('esp8266', 'nodemcuv2') }), []);
+  assert.deepEqual(codes([gps('GPS', 2)], { board: boardPins('atmega328p', 'nano') }), ['0:error:family']);
+
+  // Manifest: uart nur mit check kind, pin = RX in, {@uart} nur mit uart
+  const base = { id: 'xu', text: 'X', title: { en: 'X', de: 'X' }, group: 'hardware', class: 'SyX', check: 'kind', pins: [{ key: 'pin', need: 'in' }, { key: 'pin2', need: 'out' }], ctor: ['{@uart}', '{baud=9600}'] };
+  assert.equal(loadModules([{ ...base, uart: { share: true } }])[0].uart?.share, true);
+  assert.throws(() => loadModules([base]), /\{@uart\} needs uart/);
+  assert.throws(() => loadModules([{ ...base, uart: { share: 'ja' } }]), /uart: \{share/);
+  assert.throws(() => loadModules([{ ...base, uart: {}, pins: [{ key: 'pin', need: 'out' }] }]), /pin = RX/);
+  assert.throws(() => loadModules([{ ...base, uart: {}, ctor: ['{baud=9600}'] }]), /ctor needs \{@uart\}/);
+
+  // geteilter Bus (uart.share, z. B. Modbus RTU): gleiche Pins = ein UART; andere Baudrate = Fehler
+  setOwnModules(loadModules([{ ...base, uart: { share: true } }]));
+  try {
+    const x = (name: string, pin: number, pin2: number, baud?: number): IoItem => ({ name, pin, pin2, type: 'xu', ...(baud ? { baud } : {}) });
+    assert.deepEqual(bus([x('A', 16, 17), x('B', 16, 17), gps('G', 18)], 'esp32'), { b: ['sy_uart0:HW1:16/17:0+1', 'sy_uart1:HW2:18/-:2'], e: [], w: [] });
+    assert.deepEqual(bus([x('A', 16, 17), x('B', 16, 17, 19200)], 'esp32').e, [1]);
+    const c3 = { board: boardPins('esp32c3', 'esp32c3') };
+    assert.deepEqual(codes([x('A', 4, 5), x('B', 4, 5)], c3), [], 'gleiche Pins am Bus: nicht doppelt');
+    assert.ok(codes([x('A', 4, 5), gps('G', 4)], c3).includes('1:error:double'), 'GPS am Bus-Pin: doppelt');
+  } finally {
+    setOwnModules([]);
+  }
+});
+
 test('Pin-Dateien: jeder Hinweistext hat eine deutsche Übersetzung', async () => {
   const { readdir, readFile } = await import('node:fs/promises');
   const { default: de } = await import('../src/i18n/de.js');

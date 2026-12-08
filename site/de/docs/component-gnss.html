@@ -109,7 +109,8 @@ void loop() {
 static constexpr uint8_t GPS = 20;  // GPS – Position
 
 struct SyIoTable : SyIoControl {
-  SyGnss GPS{20, 21, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyUart sy_uart0{SyUart::HW, 1, 20, 21};  // GPS
+  SyGnss GPS{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
 #if SY_HA
   struct {
     HaDeviceTracker gps{"gps"};

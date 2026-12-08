@@ -145,5 +145,7 @@ export async function ioForBuild(def: DeviceDef, ctx?: Ctx): Promise<{ header: s
   const withLib = blocksSupported(def.board.fqbn);
   const { board } = await devicePins(def);
   ctx?.log(tr('Pin table: {n} entries ({board})', { n: items.length, board: board?.title ?? '?' }));
-  return { header: ioHeader(def, items, { withLib, ha: !!def.sketchyard?.ha, boardTitle: board?.title, family: board?.family }), needsLib: withLib };
+  // gleiche UART-Zuteilung wie in der Prüfung: vom eigenen Code genutzte Serial1/Serial2 meiden
+  const buses = usedBuses(await projectSources(def.project));
+  return { header: ioHeader(def, items, { withLib, ha: !!def.sketchyard?.ha, boardTitle: board?.title, family: board?.family, buses }), needsLib: withLib };
 }

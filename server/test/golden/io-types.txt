@@ -73,6 +73,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -87,7 +88,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -135,6 +136,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -149,7 +151,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -249,6 +251,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -263,7 +266,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -311,6 +314,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -325,7 +329,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -439,6 +443,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     16 warn pinwarn: SDA GPIO21: Serial TX (UART0) – Startmeldungen laufen darüber
     16 error nopin: SCL GPIO22 gibt es beim ESP32-C3 nicht
     -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 21/SCL 22)
+    14 warn uartcode: Der Code nutzt Serial1 – die Pin-Tabelle braucht ihn für diese Zeile
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ESP32-C3).
@@ -475,6 +480,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -489,7 +495,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -537,6 +543,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -551,7 +558,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -645,6 +652,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     16 warn pinwarn: SDA GPIO21: Serial TX (UART0) – Startmeldungen laufen darüber
     16 error nopin: SCL GPIO22 does not exist on the ESP32-C3
     -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 21/SCL 22)
+    14 warn uartcode: The code uses Serial1 – the pin table needs it for this row
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ESP32-C3).
@@ -681,6 +689,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -695,7 +704,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -743,6 +752,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -757,7 +767,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -895,6 +905,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -909,7 +920,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -957,6 +968,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -971,7 +983,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1089,6 +1101,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -1103,7 +1116,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1151,6 +1164,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -1165,7 +1179,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1243,10 +1257,10 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error nopin: SCL GPIO22 gibt es beim ESP8266 nicht
     12 error nopin: GPIO25 gibt es beim ESP8266 nicht
     13 error nopin: GPIO35 gibt es beim ESP8266 nicht
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     16 error nopin: SDA GPIO21 gibt es beim ESP8266 nicht
     16 error nopin: SCL GPIO22 gibt es beim ESP8266 nicht
+    14 error uart: RX an GPIO16 geht nicht (kein Interrupt) – anderen Pin wählen
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: D2 (GPIO4): der Code nutzt Wire – Standard-Pin Wire SDA
     1 warn bus: D1 (GPIO5): der Code nutzt Wire – Standard-Pin Wire SCL
@@ -1265,11 +1279,11 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error nopin: SCL GPIO22 gibt es beim ESP8266 nicht
     12 error nopin: GPIO25 gibt es beim ESP8266 nicht
     13 error nopin: GPIO35 gibt es beim ESP8266 nicht
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     16 error nopin: SDA GPIO21 gibt es beim ESP8266 nicht
     16 error nopin: SCL GPIO22 gibt es beim ESP8266 nicht
     -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 21/SCL 22)
+    14 error uart: RX an GPIO16 geht nicht (kein Interrupt) – anderen Pin wählen
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ESP8266).
@@ -1320,7 +1334,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1382,7 +1396,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1440,10 +1454,10 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error nopin: SCL GPIO22 does not exist on the ESP8266
     12 error nopin: GPIO25 does not exist on the ESP8266
     13 error nopin: GPIO35 does not exist on the ESP8266
-    14 error esp32only: GPS works only on ESP32 boards so far
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     16 error nopin: SDA GPIO21 does not exist on the ESP8266
     16 error nopin: SCL GPIO22 does not exist on the ESP8266
+    14 error uart: RX on GPIO16 does not work (no interrupt) – choose another pin
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: D2 (GPIO4): the code uses Wire – default pin Wire SDA
     1 warn bus: D1 (GPIO5): the code uses Wire – default pin Wire SCL
@@ -1462,11 +1476,11 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error nopin: SCL GPIO22 does not exist on the ESP8266
     12 error nopin: GPIO25 does not exist on the ESP8266
     13 error nopin: GPIO35 does not exist on the ESP8266
-    14 error esp32only: GPS works only on ESP32 boards so far
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     16 error nopin: SDA GPIO21 does not exist on the ESP8266
     16 error nopin: SCL GPIO22 does not exist on the ESP8266
     -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 21/SCL 22)
+    14 error uart: RX on GPIO16 does not work (no interrupt) – choose another pin
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ESP8266).
@@ -1517,7 +1531,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1579,7 +1593,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1649,12 +1663,12 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     8 error internal: GP23: intern (Spannungsregler) – nicht am Stecker
     12 warn pinwarn: GP25: Onboard-LED
     13 error nopin: GPIO35 gibt es beim RP2040 nicht
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     9 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     10 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     11 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     16 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    14 warn uartpio: Diese Pins sind kein Hardware-UART-Paar – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: GP4: der Code nutzt Wire – Standard-Pin Wire SDA
     1 warn bus: GP5: der Code nutzt Wire – Standard-Pin Wire SCL
@@ -1666,12 +1680,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     8 error internal: GP23: intern (Spannungsregler) – nicht am Stecker
     12 warn pinwarn: GP25: Onboard-LED
     13 error nopin: GPIO35 gibt es beim RP2040 nicht
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    14 error network: RX GP16: vom Baustein Netzwerk belegt (Ethernet SPI MISO)
+    14 warn bus: RX GP16: der Code nutzt SPI – Standard-Pin SPI MISO
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     9 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     10 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     11 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     16 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    14 warn uartpio: Diese Pins sind kein Hardware-UART-Paar – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (RP2040).
@@ -1708,6 +1724,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -1722,7 +1739,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1770,6 +1787,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -1784,7 +1802,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1834,12 +1852,12 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     8 error internal: GP23: intern (Spannungsregler) – nicht am Stecker
     12 warn pinwarn: GP25: Onboard-LED
     13 error nopin: GPIO35 does not exist on the RP2040
-    14 error esp32only: GPS works only on ESP32 boards so far
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     9 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     10 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     11 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     16 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    14 warn uartpio: These pins are no hardware UART pair – this row runs via PIO (works, uses a PIO state machine)
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: GP4: the code uses Wire – default pin Wire SDA
     1 warn bus: GP5: the code uses Wire – default pin Wire SCL
@@ -1851,12 +1869,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     8 error internal: GP23: intern (Spannungsregler) – nicht am Stecker
     12 warn pinwarn: GP25: Onboard-LED
     13 error nopin: GPIO35 does not exist on the RP2040
-    14 error esp32only: GPS works only on ESP32 boards so far
+    14 error network: RX GP16: used by the network block (Ethernet SPI MISO)
+    14 warn bus: RX GP16: the code uses SPI – default pin SPI MISO
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     9 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     10 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     11 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     16 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    14 warn uartpio: These pins are no hardware UART pair – this row runs via PIO (works, uses a PIO state machine)
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (RP2040).
@@ -1893,6 +1913,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -1907,7 +1928,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -1955,6 +1976,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -1969,7 +1991,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -2044,13 +2066,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 warn onboard: SDA GP21: auf dem Board fest verbunden (W5500 INT)
     12 warn pinwarn: GP25: Onboard-LED
     13 error nopin: GPIO35 gibt es beim RP2350 nicht
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    14 warn onboard: RX GP16: auf dem Board fest verbunden (W5500 MISO)
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     16 warn onboard: SDA GP21: auf dem Board fest verbunden (W5500 INT)
     9 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     10 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     11 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     16 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    14 warn uartpio: Diese Pins sind kein Hardware-UART-Paar – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: GP4: der Code nutzt Wire – Standard-Pin Wire SDA
     1 warn bus: GP5: der Code nutzt Wire – Standard-Pin Wire SCL
@@ -2065,13 +2088,15 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error network: SDA GP21: vom Baustein Netzwerk belegt (W5500 INT)
     12 warn pinwarn: GP25: Onboard-LED
     13 error nopin: GPIO35 gibt es beim RP2350 nicht
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    14 error network: RX GP16: vom Baustein Netzwerk belegt (W5500 MISO)
+    14 warn bus: RX GP16: der Code nutzt SPI – Standard-Pin SPI MISO
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     16 error network: SDA GP21: vom Baustein Netzwerk belegt (W5500 INT)
     9 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     10 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     11 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     16 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    14 warn uartpio: Diese Pins sind kein Hardware-UART-Paar – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (RP2350).
@@ -2108,6 +2133,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -2122,7 +2148,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -2170,6 +2196,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -2184,7 +2211,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -2239,13 +2266,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 warn onboard: SDA GP21: fixed connection on the board (W5500 INT)
     12 warn pinwarn: GP25: Onboard-LED
     13 error nopin: GPIO35 does not exist on the RP2350
-    14 error esp32only: GPS works only on ESP32 boards so far
+    14 warn onboard: RX GP16: fixed connection on the board (W5500 MISO)
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     16 warn onboard: SDA GP21: fixed connection on the board (W5500 INT)
     9 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     10 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     11 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     16 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    14 warn uartpio: These pins are no hardware UART pair – this row runs via PIO (works, uses a PIO state machine)
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: GP4: the code uses Wire – default pin Wire SDA
     1 warn bus: GP5: the code uses Wire – default pin Wire SCL
@@ -2260,13 +2288,15 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error network: SDA GP21: used by the network block (W5500 INT)
     12 warn pinwarn: GP25: Onboard-LED
     13 error nopin: GPIO35 does not exist on the RP2350
-    14 error esp32only: GPS works only on ESP32 boards so far
+    14 error network: RX GP16: used by the network block (W5500 MISO)
+    14 warn bus: RX GP16: the code uses SPI – default pin SPI MISO
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     16 error network: SDA GP21: used by the network block (W5500 INT)
     9 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     10 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     11 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     16 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    14 warn uartpio: These pins are no hardware UART pair – this row runs via PIO (works, uses a PIO state machine)
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (RP2350).
@@ -2303,6 +2333,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -2317,7 +2348,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -2365,6 +2396,7 @@ static constexpr uint8_t TFT1  = 15;  // TFT ST7735
 static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16};  // GPS1
   SyInput IN1{4, SyPull::Up, true, 30};
   SyButton BTN1{5, SyPull::Up, true, 30, 500, 400};
   SyOutput OUT1{12, false, SyStart::Off};
@@ -2379,7 +2411,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -2458,7 +2490,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error nopin: SCL GPIO22 gibt es beim ATmega328P nicht
     12 error nopin: GPIO25 gibt es beim ATmega328P nicht
     13 error nopin: GPIO35 gibt es beim ATmega328P nicht
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    14 error family: GPS geht auf diesem Board nicht (ATmega328P) – möglich: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     16 error nobidir: SDA A7: kann nicht senden und empfangen – I2C braucht einen Ein-/Ausgang (nur Analog-Eingang)
     16 error nopin: SCL GPIO22 gibt es beim ATmega328P nicht
@@ -2486,7 +2518,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error nopin: SCL GPIO22 gibt es beim ATmega328P nicht
     12 error nopin: GPIO25 gibt es beim ATmega328P nicht
     13 error nopin: GPIO35 gibt es beim ATmega328P nicht
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    14 error family: GPS geht auf diesem Board nicht (ATmega328P) – möglich: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     16 error nobidir: SDA A7: kann nicht senden und empfangen – I2C braucht einen Ein-/Ausgang (nur Analog-Eingang)
     16 error nopin: SCL GPIO22 gibt es beim ATmega328P nicht
@@ -2544,7 +2576,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -2606,7 +2638,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -2665,7 +2697,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error nopin: SCL GPIO22 does not exist on the ATmega328P
     12 error nopin: GPIO25 does not exist on the ATmega328P
     13 error nopin: GPIO35 does not exist on the ATmega328P
-    14 error esp32only: GPS works only on ESP32 boards so far
+    14 error family: GPS does not work on this board (ATmega328P) – possible: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     16 error nobidir: SDA A7: cannot send and receive – I2C needs an input/output (nur Analog-Eingang)
     16 error nopin: SCL GPIO22 does not exist on the ATmega328P
@@ -2693,7 +2725,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     11 error nopin: SCL GPIO22 does not exist on the ATmega328P
     12 error nopin: GPIO25 does not exist on the ATmega328P
     13 error nopin: GPIO35 does not exist on the ATmega328P
-    14 error esp32only: GPS works only on ESP32 boards so far
+    14 error family: GPS does not work on this board (ATmega328P) – possible: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     16 error nobidir: SDA A7: cannot send and receive – I2C needs an input/output (nur Analog-Eingang)
     16 error nopin: SCL GPIO22 does not exist on the ATmega328P
@@ -2751,7 +2783,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -2813,7 +2845,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -2884,7 +2916,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     4 error noout: D14: kann kein PWM
     5 error noadc: D34 ist kein Analog-Pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
     13 error noadc: D35 ist kein Analog-Pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    14 error family: GPS geht auf diesem Board nicht (ATmega2560) – möglich: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     9 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     10 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
@@ -2898,7 +2930,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     6 warn bus: D18: der Code nutzt Serial1 – Standard-Pin Serial1 TX
     7 warn bus: D19: der Code nutzt Serial1 – Standard-Pin Serial1 RX
     13 error noadc: D35 ist kein Analog-Pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
-    14 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    14 error family: GPS geht auf diesem Board nicht (ATmega2560) – möglich: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     15 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     9 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     10 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
@@ -2954,7 +2986,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -3016,7 +3048,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -3067,7 +3099,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     4 error noout: D14: cannot do PWM
     5 error noadc: D34 is not an analog pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
     13 error noadc: D35 is not an analog pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
-    14 error esp32only: GPS works only on ESP32 boards so far
+    14 error family: GPS does not work on this board (ATmega2560) – possible: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     9 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     10 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
@@ -3081,7 +3113,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     6 warn bus: D18: the code uses Serial1 – default pin Serial1 TX
     7 warn bus: D19: the code uses Serial1 – default pin Serial1 RX
     13 error noadc: D35 is not an analog pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
-    14 error esp32only: GPS works only on ESP32 boards so far
+    14 error family: GPS does not work on this board (ATmega2560) – possible: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     15 error esp32only: TFT ST7735 works only on ESP32 boards so far
     9 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     10 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
@@ -3137,7 +3169,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -3199,7 +3231,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT1{Wire, 21, 22, 0x44, 10000};
   SyPower PWR1{25, true, SyStart::On, 500};
   SyBattery BAT1{35, SyBattery::NO_PIN, true, 2, 60000};
-  SyGnss GPS1{16, SyGnss::NO_PIN, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
+  SyGnss GPS1{sy_uart_missing, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
   SyST7735 TFT1{15, 2, SyST7735::NO_PIN, 26, 27, SyST7735::NO_PIN, SyST7735::Mini160x80Plugin, 1, 2, nullptr};
   SySSD1306 OLED1{Wire, 21, 22, 0x3d, SySSD1306::NO_PIN, 128, 64, 1, nullptr, 0};
   SyIoTable() {
@@ -3371,6 +3403,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -3389,7 +3422,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -3553,6 +3586,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -3571,7 +3605,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -3737,6 +3771,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -3755,7 +3790,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -3919,6 +3954,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -3937,7 +3973,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -4106,6 +4142,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: Nur ein I2C-Bus möglich – alle I2C-Sensoren an dieselben SDA/SCL-Pins hängen
     15 error i2cpins: Nur ein I2C-Bus möglich – alle I2C-Sensoren an dieselben SDA/SCL-Pins hängen
     -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 21/SCL 22)
+    18 warn uartcode: Der Code nutzt Serial1 – die Pin-Tabelle braucht ihn für diese Zeile
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ESP32-C3).
@@ -4149,6 +4186,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -4167,7 +4205,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -4331,6 +4369,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -4349,7 +4388,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -4493,6 +4532,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: Only one I2C bus possible – put all I2C sensors on the same SDA/SCL pins
     15 error i2cpins: Only one I2C bus possible – put all I2C sensors on the same SDA/SCL pins
     -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 21/SCL 22)
+    18 warn uartcode: The code uses Serial1 – the pin table needs it for this row
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ESP32-C3).
@@ -4536,6 +4576,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -4554,7 +4595,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -4718,6 +4759,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -4736,7 +4778,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -4940,6 +4982,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -4958,7 +5001,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -5122,6 +5165,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -5140,7 +5184,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -5319,6 +5363,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -5337,7 +5382,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -5501,6 +5546,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -5519,7 +5565,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -5627,7 +5673,8 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     16 error nopin: GPIO25 gibt es beim ESP8266 nicht
     17 error nopin: GPIO35 gibt es beim ESP8266 nicht
     17 warn strap: Teiler D4 (GPIO2): Strapping-Pin: muss beim Start HIGH sein; Onboard-LED (aktiv LOW)
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    18 warn strap: TX D8 (GPIO15): Strapping-Pin: muss beim Start LOW sein (Pull-down am Board) – kein Pull-up, Last darf nicht nach HIGH ziehen
+    18 warn strap: Reset D3 (GPIO0): Strapping-Pin: muss beim Start HIGH sein, LOW = Flash-Modus (FLASH-Taste)
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     20 error nopin: SDA GPIO21 gibt es beim ESP8266 nicht
     20 error nopin: SCL GPIO22 gibt es beim ESP8266 nicht
@@ -5635,6 +5682,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     21 error nopin: GPIO36 gibt es beim ESP8266 nicht
     14 error i2cpins: Nur ein I2C-Bus möglich – alle I2C-Sensoren an dieselben SDA/SCL-Pins hängen
     15 error i2cpins: Nur ein I2C-Bus möglich – alle I2C-Sensoren an dieselben SDA/SCL-Pins hängen
+    18 error uart: RX an GPIO16 geht nicht (kein Interrupt) – anderen Pin wählen
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: D2 (GPIO4): der Code nutzt Wire – Standard-Pin Wire SDA
     0 error nopd: D2 (GPIO4): hat keinen internen Pull-down – externen Widerstand und „Pull-Widerstand: keiner (externer Widerstand)“ wählen
@@ -5672,7 +5720,9 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     17 error nopin: GPIO35 gibt es beim ESP8266 nicht
     17 warn strap: Teiler D4 (GPIO2): Strapping-Pin: muss beim Start HIGH sein; Onboard-LED (aktiv LOW)
     17 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    18 warn strap: TX D8 (GPIO15): Strapping-Pin: muss beim Start LOW sein (Pull-down am Board) – kein Pull-up, Last darf nicht nach HIGH ziehen
+    18 warn bus: TX D8 (GPIO15): der Code nutzt SPI – Standard-Pin SPI CS
+    18 warn strap: Reset D3 (GPIO0): Strapping-Pin: muss beim Start HIGH sein, LOW = Flash-Modus (FLASH-Taste)
     18 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     20 error nopin: SDA GPIO21 gibt es beim ESP8266 nicht
@@ -5682,6 +5732,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: Nur ein I2C-Bus möglich – alle I2C-Sensoren an dieselben SDA/SCL-Pins hängen
     15 error i2cpins: Nur ein I2C-Bus möglich – alle I2C-Sensoren an dieselben SDA/SCL-Pins hängen
     -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 21/SCL 22)
+    18 error uart: RX an GPIO16 geht nicht (kein Interrupt) – anderen Pin wählen
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ESP8266).
@@ -5743,7 +5794,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -5925,7 +5976,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -6008,7 +6059,8 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     16 error nopin: GPIO25 does not exist on the ESP8266
     17 error nopin: GPIO35 does not exist on the ESP8266
     17 warn strap: Divider D4 (GPIO2): Strapping-Pin: muss beim Start HIGH sein; Onboard-LED (aktiv LOW)
-    18 error esp32only: GPS works only on ESP32 boards so far
+    18 warn strap: TX D8 (GPIO15): Strapping-Pin: muss beim Start LOW sein (Pull-down am Board) – kein Pull-up, Last darf nicht nach HIGH ziehen
+    18 warn strap: Reset D3 (GPIO0): Strapping-Pin: muss beim Start HIGH sein, LOW = Flash-Modus (FLASH-Taste)
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     20 error nopin: SDA GPIO21 does not exist on the ESP8266
     20 error nopin: SCL GPIO22 does not exist on the ESP8266
@@ -6016,6 +6068,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     21 error nopin: GPIO36 does not exist on the ESP8266
     14 error i2cpins: Only one I2C bus possible – put all I2C sensors on the same SDA/SCL pins
     15 error i2cpins: Only one I2C bus possible – put all I2C sensors on the same SDA/SCL pins
+    18 error uart: RX on GPIO16 does not work (no interrupt) – choose another pin
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: D2 (GPIO4): the code uses Wire – default pin Wire SDA
     0 error nopd: D2 (GPIO4): has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”
@@ -6053,7 +6106,9 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     17 error nopin: GPIO35 does not exist on the ESP8266
     17 warn strap: Divider D4 (GPIO2): Strapping-Pin: muss beim Start HIGH sein; Onboard-LED (aktiv LOW)
     17 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
-    18 error esp32only: GPS works only on ESP32 boards so far
+    18 warn strap: TX D8 (GPIO15): Strapping-Pin: muss beim Start LOW sein (Pull-down am Board) – kein Pull-up, Last darf nicht nach HIGH ziehen
+    18 warn bus: TX D8 (GPIO15): the code uses SPI – default pin SPI CS
+    18 warn strap: Reset D3 (GPIO0): Strapping-Pin: muss beim Start HIGH sein, LOW = Flash-Modus (FLASH-Taste)
     18 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     20 error nopin: SDA GPIO21 does not exist on the ESP8266
@@ -6063,6 +6118,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: Only one I2C bus possible – put all I2C sensors on the same SDA/SCL pins
     15 error i2cpins: Only one I2C bus possible – put all I2C sensors on the same SDA/SCL pins
     -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 21/SCL 22)
+    18 error uart: RX on GPIO16 does not work (no interrupt) – choose another pin
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ESP8266).
@@ -6124,7 +6180,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -6306,7 +6362,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -6402,12 +6458,12 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     12 error internal: GP23: intern (Spannungsregler) – nicht am Stecker
     16 warn pinwarn: GP25: Onboard-LED
     17 error nopin: GPIO35 gibt es beim RP2040 nicht
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     20 error nopin: Reset GPIO39 gibt es beim RP2040 nicht
     21 error nopin: GPIO36 gibt es beim RP2040 nicht
     13 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     20 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    18 warn uartpio: Diese Pins sind kein Hardware-UART-Paar – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: GP4: der Code nutzt Wire – Standard-Pin Wire SDA
     0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
@@ -6438,7 +6494,9 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     16 warn pinwarn: GP25: Onboard-LED
     17 error nopin: GPIO35 gibt es beim RP2040 nicht
     17 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    18 error network: RX GP16: vom Baustein Netzwerk belegt (Ethernet SPI MISO)
+    18 warn bus: RX GP16: der Code nutzt SPI – Standard-Pin SPI MISO
+    18 warn bus: Reset GP0: der Code nutzt Serial1 – Standard-Pin Serial1 TX
     18 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     20 error nopin: Reset GPIO39 gibt es beim RP2040 nicht
@@ -6446,6 +6504,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     13 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     20 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire1: SDA 26/SCL 27)
+    18 warn uartpio: Diese Pins sind kein Hardware-UART-Paar – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (RP2040).
@@ -6489,6 +6548,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -6507,7 +6567,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -6671,6 +6731,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -6689,7 +6750,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -6760,12 +6821,12 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     12 error internal: GP23: intern (Spannungsregler) – nicht am Stecker
     16 warn pinwarn: GP25: Onboard-LED
     17 error nopin: GPIO35 does not exist on the RP2040
-    18 error esp32only: GPS works only on ESP32 boards so far
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     20 error nopin: Reset GPIO39 does not exist on the RP2040
     21 error nopin: GPIO36 does not exist on the RP2040
     13 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     20 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    18 warn uartpio: These pins are no hardware UART pair – this row runs via PIO (works, uses a PIO state machine)
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: GP4: the code uses Wire – default pin Wire SDA
     0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
@@ -6796,7 +6857,9 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     16 warn pinwarn: GP25: Onboard-LED
     17 error nopin: GPIO35 does not exist on the RP2040
     17 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
-    18 error esp32only: GPS works only on ESP32 boards so far
+    18 error network: RX GP16: used by the network block (Ethernet SPI MISO)
+    18 warn bus: RX GP16: the code uses SPI – default pin SPI MISO
+    18 warn bus: Reset GP0: the code uses Serial1 – default pin Serial1 TX
     18 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     20 error nopin: Reset GPIO39 does not exist on the RP2040
@@ -6804,6 +6867,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     13 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     20 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire1: SDA 26/SCL 27)
+    18 warn uartpio: These pins are no hardware UART pair – this row runs via PIO (works, uses a PIO state machine)
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (RP2040).
@@ -6847,6 +6911,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -6865,7 +6930,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -7029,6 +7094,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -7047,7 +7113,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -7150,13 +7216,14 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     13 warn onboard: SDA GP21: auf dem Board fest verbunden (W5500 INT)
     16 warn pinwarn: GP25: Onboard-LED
     17 error nopin: GPIO35 gibt es beim RP2350 nicht
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    18 warn onboard: RX GP16: auf dem Board fest verbunden (W5500 MISO)
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     20 warn onboard: SDA GP21: auf dem Board fest verbunden (W5500 INT)
     20 error nopin: Reset GPIO39 gibt es beim RP2350 nicht
     21 error nopin: GPIO36 gibt es beim RP2350 nicht
     13 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     20 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    18 warn uartpio: Diese Pins sind kein Hardware-UART-Paar – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: GP4: der Code nutzt Wire – Standard-Pin Wire SDA
     0 warn pd-erratum: GP4: RP2350 Erratum E9: der interne Pull-down kann am Eingang hängen bleiben – externen Pull-down (≤ 8,2 kΩ) verwenden oder Pull-up mit Taster gegen GND
@@ -7190,7 +7257,9 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     16 warn pinwarn: GP25: Onboard-LED
     17 error nopin: GPIO35 gibt es beim RP2350 nicht
     17 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    18 error network: RX GP16: vom Baustein Netzwerk belegt (W5500 MISO)
+    18 warn bus: RX GP16: der Code nutzt SPI – Standard-Pin SPI MISO
+    18 warn bus: Reset GP0: der Code nutzt Serial1 – Standard-Pin Serial1 TX
     18 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     20 error network: SDA GP21: vom Baustein Netzwerk belegt (W5500 INT)
@@ -7199,6 +7268,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     13 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     20 error i2cpins: GP21/GP22 sind kein I2C-Paar – SDA gerade, SCL ungerade, gleicher Controller (z. B. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire1: SDA 26/SCL 27)
+    18 warn uartpio: Diese Pins sind kein Hardware-UART-Paar – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (RP2350).
@@ -7242,6 +7312,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -7260,7 +7331,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -7424,6 +7495,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -7442,7 +7514,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -7520,13 +7592,14 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     13 warn onboard: SDA GP21: fixed connection on the board (W5500 INT)
     16 warn pinwarn: GP25: Onboard-LED
     17 error nopin: GPIO35 does not exist on the RP2350
-    18 error esp32only: GPS works only on ESP32 boards so far
+    18 warn onboard: RX GP16: fixed connection on the board (W5500 MISO)
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     20 warn onboard: SDA GP21: fixed connection on the board (W5500 INT)
     20 error nopin: Reset GPIO39 does not exist on the RP2350
     21 error nopin: GPIO36 does not exist on the RP2350
     13 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     20 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
+    18 warn uartpio: These pins are no hardware UART pair – this row runs via PIO (works, uses a PIO state machine)
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn bus: GP4: the code uses Wire – default pin Wire SDA
     0 warn pd-erratum: GP4: RP2350 Erratum E9: der interne Pull-down kann am Eingang hängen bleiben – externen Pull-down (≤ 8,2 kΩ) verwenden oder Pull-up mit Taster gegen GND
@@ -7560,7 +7633,9 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     16 warn pinwarn: GP25: Onboard-LED
     17 error nopin: GPIO35 does not exist on the RP2350
     17 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
-    18 error esp32only: GPS works only on ESP32 boards so far
+    18 error network: RX GP16: used by the network block (W5500 MISO)
+    18 warn bus: RX GP16: the code uses SPI – default pin SPI MISO
+    18 warn bus: Reset GP0: the code uses Serial1 – default pin Serial1 TX
     18 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     20 error network: SDA GP21: used by the network block (W5500 INT)
@@ -7569,6 +7644,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     13 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     20 error i2cpins: GP21/GP22 are not an I2C pair – SDA even, SCL odd, same controller (e.g. GP4/GP5 = I2C0, GP2/GP3 = I2C1)
     -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire1: SDA 26/SCL 27)
+    18 warn uartpio: These pins are no hardware UART pair – this row runs via PIO (works, uses a PIO state machine)
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (RP2350).
@@ -7612,6 +7688,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -7630,7 +7707,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -7794,6 +7871,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::PIO, 0, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -7812,7 +7890,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -7920,7 +7998,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     15 error nopin: SCL GPIO27 gibt es beim ATmega328P nicht
     16 error nopin: GPIO25 gibt es beim ATmega328P nicht
     17 error nopin: GPIO35 gibt es beim ATmega328P nicht
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    18 error family: GPS geht auf diesem Board nicht (ATmega328P) – möglich: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     20 error nobidir: SDA A7: kann nicht senden und empfangen – I2C braucht einen Ein-/Ausgang (nur Analog-Eingang)
     20 error nopin: SCL GPIO22 gibt es beim ATmega328P nicht
@@ -7970,7 +8048,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     16 error nopin: GPIO25 gibt es beim ATmega328P nicht
     17 error nopin: GPIO35 gibt es beim ATmega328P nicht
     17 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    18 error family: GPS geht auf diesem Board nicht (ATmega328P) – möglich: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     18 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     20 error nobidir: SDA A7: kann nicht senden und empfangen – I2C braucht einen Ein-/Ausgang (nur Analog-Eingang)
@@ -8042,7 +8120,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -8224,7 +8302,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -8307,7 +8385,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     15 error nopin: SCL GPIO27 does not exist on the ATmega328P
     16 error nopin: GPIO25 does not exist on the ATmega328P
     17 error nopin: GPIO35 does not exist on the ATmega328P
-    18 error esp32only: GPS works only on ESP32 boards so far
+    18 error family: GPS does not work on this board (ATmega328P) – possible: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     20 error nobidir: SDA A7: cannot send and receive – I2C needs an input/output (nur Analog-Eingang)
     20 error nopin: SCL GPIO22 does not exist on the ATmega328P
@@ -8357,7 +8435,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     16 error nopin: GPIO25 does not exist on the ATmega328P
     17 error nopin: GPIO35 does not exist on the ATmega328P
     17 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
-    18 error esp32only: GPS works only on ESP32 boards so far
+    18 error family: GPS does not work on this board (ATmega328P) – possible: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     18 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     20 error nobidir: SDA A7: cannot send and receive – I2C needs an input/output (nur Analog-Eingang)
@@ -8429,7 +8507,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -8611,7 +8689,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -8710,7 +8788,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     8 error nopd: D18: hat keinen internen Pull-down – externen Widerstand und „Pull-Widerstand: keiner (externer Widerstand)“ wählen
     9 error noirq: D17: kann keinen Interrupt – für Impulse einen anderen Pin nehmen
     17 error noadc: D35 ist kein Analog-Pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    18 error family: GPS geht auf diesem Board nicht (ATmega2560) – möglich: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     13 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     14 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
@@ -8746,7 +8824,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     15 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
     17 error noadc: D35 ist kein Analog-Pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
     17 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
-    18 error esp32only: GPS gibt es bisher nur für ESP32-Boards
+    18 error family: GPS geht auf diesem Board nicht (ATmega2560) – möglich: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     18 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
     19 error esp32only: TFT ST7735 gibt es bisher nur für ESP32-Boards
     21 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
@@ -8815,7 +8893,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -8997,7 +9075,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -9071,7 +9149,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     8 error nopd: D18: has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”
     9 error noirq: D17: cannot do interrupts – use another pin for pulses
     17 error noadc: D35 is not an analog pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
-    18 error esp32only: GPS works only on ESP32 boards so far
+    18 error family: GPS does not work on this board (ATmega2560) – possible: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     13 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     14 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
@@ -9107,7 +9185,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     15 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
     17 error noadc: D35 is not an analog pin – A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15
     17 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
-    18 error esp32only: GPS works only on ESP32 boards so far
+    18 error family: GPS does not work on this board (ATmega2560) – possible: esp32, esp32c3, esp32s3, esp8266, rp2040, rp2350
     18 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
     19 error esp32only: TFT ST7735 works only on ESP32 boards so far
     21 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
@@ -9176,7 +9254,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -9358,7 +9436,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart_missing, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -11715,6 +11793,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -11733,7 +11812,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -11897,6 +11976,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -11915,7 +11995,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -12083,6 +12163,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -12101,7 +12182,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};
@@ -12265,6 +12346,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
 static const uint8_t sy_rom_TEMP_ROM[8] = {0x28, 0xFF, 0x64, 0x1E, 0x83, 0x16, 0x03, 0x4A};
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 16, 15};  // GPS_FULL
   SyInput IN_FULL{4, SyPull::Down, false, 50};
   SyButton BTN_FULL{5, SyPull::None, true, 20, 800, 300};
   SyOutput OUT_FULL{12, true, SyStart::Restore};
@@ -12283,7 +12365,7 @@ struct SyIoTable : SyIoControl {
   SySHT3x SHT_FULL{Wire1, 26, 27, 0x45, 10000};
   SyPower PWR_FULL{25, false, SyStart::Off, 100};
   SyBattery BAT_FULL{35, 2, false, 4.9f, 30000};
-  SyGnss GPS_FULL{16, 15, 115200, &PWR_FULL, 0, false, 1000};
+  SyGnss GPS_FULL{sy_uart0, 115200, &PWR_FULL, 0, false, 1000};
   SyST7735 TFT_FULL{3, 1, 10, 11, 9, 8, SyST7735::GreenTab128, 2, 1, &PWR_FULL};
   SySSD1306 OLED_FULL{Wire, 21, 22, 0x3c, 39, 128, 32, 2, &PWR_FULL, 3};
   SyInput RETURN{36, SyPull::Up, true, 30};

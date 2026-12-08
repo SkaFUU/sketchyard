@@ -11,6 +11,12 @@
 - **ESP8266: firmware too large for OTA** is now caught: the build warns and OTA is refused with the reason
   when the running and the new firmware do not fit together in front of the file system (with 1 MB flash
   at about 470 KB per firmware); flashing over USB still works
+- **GPS also on ESP8266, Raspberry Pi Pico/Pico 2 and ESP32-C3/S3:** the pin table now assigns the serial
+  port itself – ESP32: Serial1/Serial2 (C3: Serial1), ESP8266: SoftwareSerial (up to 2, warning above
+  19200 baud), RP2040/RP2350: hardware UART when the pins fit, otherwise a PIO UART (up to 2, with a note).
+  Serial ports the sketch uses itself are given out last, with a warning. Rows of the same module type on the
+  same RX/TX pins can share one port (for future bus modules). Existing ESP32 sketches with
+  `SyGnss gps{rx, tx, …}` keep working. Needs the device library from this version.
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 

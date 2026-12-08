@@ -4,24 +4,29 @@
 // GPS/GNSS-Empfänger am UART (NMEA) – eigener Parser (sy/nmea.h, MIT), kein TinyGPS++.
 //
 //   SyPower vext{3, true};
-//   SyGnss gps{33, 34, 115200, &vext, 35, true};   // RX, TX, Baud, Versorgung, Reset-Pin, Reset HIGH = läuft
+//   SyUart gpsUart{SyUart::HW, 1, 33, 34};          // Serial1, RX 33, TX 34 (sy/uart.h)
+//   SyGnss gps{gpsUart, 115200, &vext, 35, true};   // UART, Baud, Versorgung, Reset-Pin, Reset HIGH = läuft
 //   if (gps.valid()) { gps.lat(); gps.lon(); gps.altitude(); gps.satellites(); }
 //
-// Läuft über Serial1 (ESP32). Startet erst, wenn die Versorgung eingeschwungen ist.
+// Die Pin-Tabelle teilt den UART selbst zu (ESP32/S3/C3: Serial1/2, ESP8266: SoftwareSerial,
+// RP2040/RP2350: Serial1/2 oder PIO). Startet erst, wenn die Versorgung eingeschwungen ist.
 // HA: Ort (device_tracker), Höhe, Satelliten – alle intervalMs (Standard 10 s) bei gültigem Fix.
-#if !defined(ESP32)
-#error "SyGnss (GPS in der Pin-Tabelle) gibt es bisher nur für ESP32"
-#endif
 #include "SketchyardPower.h"
 #include "sy/nmea.h"
+#include "sy/uart.h"
 
 class SyGnss : public sy::IoItem {
 public:
   static constexpr uint8_t NO_PIN = 255;
-  /** rx: ESP empfängt (TX des Moduls), tx: ESP sendet (RX des Moduls) oder NO_PIN;
+  /** uart: RX = TX des Moduls, TX = RX des Moduls (optional);
    *  resetPin/resetRunHigh: Reset-Leitung des Moduls und Pegel für „läuft“. */
+  SyGnss(SyUart& uart, uint32_t baud = 9600, SyPower* power = nullptr, uint8_t resetPin = NO_PIN, bool resetRunHigh = true, uint32_t intervalMs = 10000)
+      : IoItem(uart.rx()), uart_(uart), reset_(resetPin), runHigh_(resetRunHigh), baud_(baud), power_(power), every_(intervalMs) {}
+#if defined(ESP32)
+  /** Wie bisher (nur ESP32): rx/tx direkt, läuft über Serial1. */
   SyGnss(uint8_t rx, uint8_t tx, uint32_t baud = 9600, SyPower* power = nullptr, uint8_t resetPin = NO_PIN, bool resetRunHigh = true, uint32_t intervalMs = 10000)
-      : IoItem(rx), tx_(tx), reset_(resetPin), runHigh_(resetRunHigh), baud_(baud), power_(power), every_(intervalMs) {}
+      : SyGnss(*new SyUart(SyUart::HW, 1, rx, tx), baud, power, resetPin, resetRunHigh, intervalMs) {}
+#endif
 
   const sy::NmeaFix& fix() const { return nmea_.fix(); }
   /** Gültige Position (Fix) und nicht älter als 5 s. */
@@ -73,14 +78,14 @@ public:
         }
         if (!power_->ready()) return;
       }
-      Serial1.setRxBufferSize(1024);
-      Serial1.begin(baud_, SERIAL_8N1, pin_, tx_ == NO_PIN ? -1 : tx_);
+      uart_.begin(baud_, SyUart::C8N1, RX_BUF);
       started_ = true;
     }
-    int n = Serial1.available();
+    // nur hier lesen (loop), höchstens 512 Byte je Zyklus
+    int n = uart_.available();
     if (n > 512) n = 512;
     while (n-- > 0) {
-      if (nmea_.feed((char)Serial1.read())) {
+      if (nmea_.feed((char)uart_.read())) {
         seenAt_ = now ? now : 1;
         if (nmea_.fix().valid) fixAt_ = seenAt_;
       }
@@ -99,14 +104,20 @@ public:
 #endif
   }
   void idle() override {
-    if (started_) Serial1.end();
+    if (started_) uart_.end();
     started_ = false;
     if (asked_ && power_) power_->release();
     asked_ = false;
   }
 
 private:
-  uint8_t tx_, reset_;
+#if defined(ESP8266)
+  static constexpr uint16_t RX_BUF = 256;  // SoftwareSerial: RAM knapp; 9600 Bd = ~1 KB/s
+#else
+  static constexpr uint16_t RX_BUF = 1024;
+#endif
+  SyUart& uart_;
+  uint8_t reset_;
   bool runHigh_, started_ = false, asked_ = false;
   uint32_t baud_;
   SyPower* power_;

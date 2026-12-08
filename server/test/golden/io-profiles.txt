@@ -31,11 +31,12 @@ static constexpr uint8_t GPS        = 33;  // GPS – Position
 static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 33, 34};  // GPS
   SyPower VEXT_EIN{3, true, SyStart::On, 500};
   SyOutput LED_STATUS{18, true, SyStart::Off};
   SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
   SyBattery AKKU{1, 2, true, 4.9f, 60000};
-  SyGnss GPS{33, 34, 115200, &VEXT_EIN, 35, true, 10000};
+  SyGnss GPS{sy_uart0, 115200, &VEXT_EIN, 35, true, 10000};
   SyST7735 ANZEIGE{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN};
   SyIoTable() {
     LED_STATUS.setName("Led status");
@@ -64,11 +65,12 @@ static constexpr uint8_t GPS        = 33;  // GPS – Position
 static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 33, 34};  // GPS
   SyPower VEXT_EIN{3, true, SyStart::On, 500};
   SyOutput LED_STATUS{18, true, SyStart::Off};
   SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
   SyBattery AKKU{1, 2, true, 4.9f, 60000};
-  SyGnss GPS{33, 34, 115200, &VEXT_EIN, 35, true, 10000};
+  SyGnss GPS{sy_uart0, 115200, &VEXT_EIN, 35, true, 10000};
   SyST7735 ANZEIGE{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN};
   SyIoTable() {
     LED_STATUS.setName("Led status");
@@ -119,11 +121,12 @@ static constexpr uint8_t GPS        = 33;  // GPS – Position
 static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 33, 34};  // GPS
   SyPower VEXT_EIN{3, true, SyStart::On, 500};
   SyOutput LED_STATUS{18, true, SyStart::Off};
   SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
   SyBattery AKKU{1, 2, true, 4.9f, 60000};
-  SyGnss GPS{33, 34, 115200, &VEXT_EIN, 35, true, 10000};
+  SyGnss GPS{sy_uart0, 115200, &VEXT_EIN, 35, true, 10000};
   SyST7735 ANZEIGE{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN};
   SyIoTable() {
     LED_STATUS.setName("Led status");
@@ -152,11 +155,12 @@ static constexpr uint8_t GPS        = 33;  // GPS – Position
 static constexpr uint8_t ANZEIGE    = 38;  // TFT ST7735 – Display
 
 struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 33, 34};  // GPS
   SyPower VEXT_EIN{3, true, SyStart::On, 500};
   SyOutput LED_STATUS{18, true, SyStart::Off};
   SyButton TASTER{0, SyPull::Up, true, 30, 500, 400};
   SyBattery AKKU{1, 2, true, 4.9f, 60000};
-  SyGnss GPS{33, 34, 115200, &VEXT_EIN, 35, true, 10000};
+  SyGnss GPS{sy_uart0, 115200, &VEXT_EIN, 35, true, 10000};
   SyST7735 ANZEIGE{38, 40, 39, 41, 42, 21, SyST7735::Mini160x80Plugin, 1, 2, &VEXT_EIN};
   SyIoTable() {
     LED_STATUS.setName("Led status");

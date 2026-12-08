@@ -5,15 +5,16 @@
   "group": "hardware",
   "class": "SyGnss",
   "include": "SketchyardGnss.h",
-  "esp32Only": true,
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040", "rp2350"],
   "check": "kind",
   "refs": ["power"],
+  "uart": {},
   "pins": [
     { "key": "pin", "role": "RX", "need": "in" },
     { "key": "pin2", "role": "TX", "need": "out" },
     { "key": "pins.rst", "role": "Reset", "need": "out" }
   ],
-  "ctor": ["{pin}", "{pin2=SyGnss::NO_PIN}", "{baud=9600}", "{@power}", "{pins.rst=SyGnss::NO_PIN}", "{active=high|is:high}", "{interval_ms=10000}"],
+  "ctor": ["{@uart}", "{baud=9600}", "{@power}", "{pins.rst=SyGnss::NO_PIN}", "{active=high|is:high}", "{interval_ms=10000}"],
   "ha": {
     "entities": [
       { "suffix": "", "cls": "HaDeviceTracker", "attach": "attachTracker", "icon": true },
