@@ -175,7 +175,8 @@
       { "n": "GND", "role": "gnd", "req": true },
       { "n": "IP+", "role": "load", "hint": "Lastkreis (Klemme) – nie mit dem Board verbinden" },
       { "n": "IP-", "role": "load", "hint": "Lastkreis (Klemme) – nie mit dem Board verbinden" }
-    ]
+    ],
+    "notes": ["OUT nie direkt an A0/ADC-Pin, sobald Laststrom fließt – immer über den Teiler, Last ≥ 4,7 kΩ (z. B. 10k / 2 × 10k). Direkt am Pin nur ohne Strom zum Prüfen.", "Optional 100 nF vom ADC-Pin nach GND bei langen Leitungen."]
   },
   "divider": {
     "title": "Spannungsteiler",

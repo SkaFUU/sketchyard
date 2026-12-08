@@ -52,8 +52,8 @@
 </table></div>
 <div class="callout"><p>Das Beispiel rechnet 0–4095 in 0–100 % um; am ESP8266 ist der Rohbereich 0–1023. <em>Filter</em> glättet den Wert (0 = aus, 0,9 = stark).</p></div>
 <h3 id="templates">Vorlagen: ACS712 und Spannungsteiler</h3>
-<p>In der Analog-Zeile füllt der Knopf <em>Vorlage …</em> Skalierung, Einheit und Klasse aus. <strong>Stromsensor ACS712:</strong> OUT gibt bei 0 A 2,5 V aus (VCC 5 V) und ändert sich je Ampere um die Empfindlichkeit S: I = (U<sub>Pin</sub> / k − 2,5 V) / S, mit k = R2 / (R1 + R2) des Teilers zwischen OUT und Pin. OUT geht bis 4,5 V – an einem 3,3-V-Board immer einen Teiler nehmen. Die Vorlage schlägt ihn je Board vor: 1 kΩ (OUT → Pin) und 2 kΩ (Pin → GND) an ESP32-S3 und NodeMCU, 1 kΩ / 1 kΩ an ESP32 und ESP32-C3. 2 kΩ = zwei 1 kΩ in Reihe.</p>
-<p>Skalierung mit dem Teiler 1 kΩ / 2 kΩ an einem ESP32-S3, der in mV liest (Rohwert 0–3300):</p>
+<p>In der Analog-Zeile füllt der Knopf <em>Vorlage …</em> Skalierung, Einheit und Klasse aus. <strong>Stromsensor ACS712:</strong> OUT gibt bei 0 A 2,5 V aus (VCC 5 V) und ändert sich je Ampere um die Empfindlichkeit S: I = (U<sub>Pin</sub> / k − 2,5 V) / S, mit k = R2 / (R1 + R2) des Teilers zwischen OUT und Pin. OUT geht bis 4,5 V – an einem 3,3-V-Board immer einen Teiler nehmen. Die Vorlage schlägt ihn je Board vor: 10 kΩ (OUT → Pin) und 20 kΩ (Pin → GND) an ESP32-S3 und NodeMCU, 10 kΩ / 10 kΩ an ESP32 und ESP32-C3. 20 kΩ = zwei 10 kΩ in Reihe. OUT braucht mindestens 4,7 kΩ Last (Datenblatt) – mit kleineren Widerständen sackt OUT ab und der Wert stimmt nicht; die Vorlage warnt (bei NodeMCU/D1 mini rechnet sie die 320 kΩ auf dem Board mit). Ohne Teiler OUT nie direkt an den Pin, sobald Strom fließt. Optional: 100 nF vom ADC-Pin nach GND bei langen Leitungen.</p>
+<p>Skalierung mit dem Teiler 10 kΩ / 20 kΩ an einem ESP32-S3, der in mV liest (Rohwert 0–3300):</p>
 <div class="tablewrap"><table><tr><th>Typ</th><th>S</th><th>Wert bei 0 mV</th><th>Wert bei 3300 mV</th></tr>
 <tr><td>ACS712 ±5 A</td><td>185 mV/A</td><td>−13,51 A</td><td>13,24 A</td></tr>
 <tr><td>ACS712 ±20 A</td><td>100 mV/A</td><td>−25,00 A</td><td>24,50 A</td></tr>

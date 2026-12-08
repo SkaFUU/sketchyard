@@ -258,7 +258,7 @@ static void testAnalog() {
   fakePins[29].mv = 999;
   sy::ioBeginAll();
   CHECK(r.raw() == 1234 && r.value() == 1234.0f);
-  // mit setMillivolts(): Skalierung ab mV – ACS712 5 A hinter 1k/2k: 0…3300 mV → −13,51…+13,24 A
+  // mit setMillivolts(): Skalierung ab mV – ACS712 5 A hinter 10k/20k: 0…3300 mV → −13,51…+13,24 A
   fresh();
   SyAnalog a(30, 0, 3300, -13.5135f, 13.2432f, 0, 10);
   a.setMillivolts();

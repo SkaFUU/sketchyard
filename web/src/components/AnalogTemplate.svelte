@@ -37,10 +37,10 @@
   // ACS712
   let range = $state(20);
   let acsDiv = $state<'none' | 'auto' | 'own'>('auto');
-  // Vorschlag je Board: Teiler so, dass der volle Messbereich im Messbereich des Pins liegt (C3: 1k/1k)
+  // Vorschlag je Board: Teiler so, dass der volle Messbereich im Messbereich des Pins liegt (C3: 10k/10k), Last ≥ 4,7 kΩ
   const sug = $derived(acsSuggest(range, spec));
-  let ar1 = $state('1k');
-  let ar2 = $state('2k');
+  let ar1 = $state('10k');
+  let ar2 = $state('20k');
   const acs = $derived.by(() => {
     if (acsDiv === 'none' || (acsDiv === 'auto' && !sug)) return acs712(range, spec);
     const [r1, r2] = acsDiv === 'auto' ? [sug!.r1, sug!.r2] : [parseOhm(ar1), parseOhm(ar2)];
@@ -61,6 +61,7 @@
     if (c.code === 'overlimit') return t('{v} V at the pin – more than the pin takes ({max} V). Use a (bigger) divider.', { v: n(c.v!), max: n(spec.limit, 1) });
     if (c.code === 'clipped') return t('{v} V at the pin – above the measuring range ({max} V): the top of the range is cut off.', { v: n(c.v!), max: n(spec.use, 2) });
     if (c.code === 'small') return t('Only {v} V at the pin at most – the range uses little of the analog input.', { v: n(c.v!) });
+    if (c.code === 'lowload') return t('Load on OUT only {r} – the ACS712 needs at least 4.7 kΩ (data sheet), otherwise OUT sags and the value is wrong. Take bigger resistors, e.g. 10k / 20k.', { r: `${ohm(Math.round(c.v!))}Ω` });
     if (c.code === 'lowr') return t('R1 + R2 below 1 kΩ – loads the source; take bigger resistors (10k–100k).');
     return t('R1 + R2 above 1 MΩ – the analog input reads less exactly; better 10k–100k.');
   }
@@ -112,11 +113,12 @@
           </select>
         </label>
         {#if acsDiv === 'own'}
-          <label class="field">R1 (OUT → Pin)<input bind:value={ar1} placeholder="1k" spellcheck="false" /></label>
-          <label class="field">R2 (Pin → GND)<input bind:value={ar2} placeholder="2k" spellcheck="false" /></label>
+          <label class="field">R1 (OUT → Pin)<input bind:value={ar1} placeholder="10k" spellcheck="false" /></label>
+          <label class="field">R2 (Pin → GND)<input bind:value={ar2} placeholder="20k" spellcheck="false" /></label>
         {/if}
       </div>
-      {#if acsDiv === 'auto' && sug?.r2 === 2000}<p class="small muted">{t('No 2 kΩ at hand? Two 1 kΩ in series give exactly 2 kΩ.')}</p>{/if}
+      {#if acsDiv === 'auto' && sug?.r2 === 20_000}<p class="small muted">{t('No 20 kΩ at hand? Two 10 kΩ in series give exactly 20 kΩ.')}</p>{/if}
+      <p class="small muted">{t('Without a divider never put OUT directly on the pin once current flows. Optional: 100 nF from the ADC pin to GND for long leads.')}</p>
       <p class="small mono">I = (U<sub>Pin</sub> / k − 2,5 V) / S</p>
       {#if acs}
         <table class="small">

@@ -37,8 +37,11 @@
   also its MAC) with the first connection in the same window and stops if they differ. The MAC no
   longer appears in the flash log
 - **Analog templates ACS712 and voltage divider:** in an analog row, *Template …* fills in scaling, unit
-  and class. ACS712 (5/20/30 A) with a divider suggested per board (1 kΩ / 2 kΩ on ESP32-S3 and NodeMCU,
-  1 kΩ / 1 kΩ on ESP32 and ESP32-C3; 2 kΩ = two 1 kΩ in series); voltage divider from the E12 series for
+  and class. ACS712 (5/20/30 A) with a divider suggested per board (10 kΩ / 20 kΩ on ESP32-S3 and NodeMCU,
+  10 kΩ / 10 kΩ on ESP32 and ESP32-C3; 20 kΩ = two 10 kΩ in series). OUT needs a load of at least 4.7 kΩ
+  (data sheet): the template warns below that – a 1 kΩ / 2 kΩ divider pulled OUT down from 2.5 V to
+  0.88 V in the hardware test. Never put OUT directly on A0 once current flows; always via the divider
+  (≥ 4.7 kΩ). Voltage divider from the E12 series for
   any input voltage, own resistors are checked too. The calculation knows the measuring range per family
   (ESP32 2.45 V, ESP32-S2/-C3 2.5 V, ESP32-S3 3.1 V) and the divider on the NodeMCU/D1 mini board
   (A0 up to 3.2 V)

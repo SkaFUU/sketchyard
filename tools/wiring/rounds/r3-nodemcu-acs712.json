@@ -21,6 +21,7 @@
   "notes": [
     "5 V für ACS712 und HC-SR04 von VU (USB 5 V). VIN ist bei dieser NodeMCU nur ein Eingang (Diode, als Ausgang ≈ 2 V) – nicht als Versorgung nehmen. Bei Boards ohne VU: 5 V extern (Netzteil, GND gemeinsam).",
     "ACS712 braucht am Ausgang mindestens 4,7 kΩ Last (Datenblatt). Teiler 1 kΩ / 2 kΩ ist zu niederohmig – OUT sackt ab (gemessen 0,88 V statt 2,5 V).",
+    "OUT nie direkt an A0, wenn Laststrom fließt – nur über TEILER1 (≥ 4,7 kΩ). Direkt an A0 nur ohne Strom (so beim Test).",
     "TEILER1 (ACS712 → A0): R1 10 kΩ in Reihe, nach GND R2a + R2b je 10 kΩ in Reihe (= 20 kΩ). Zusammen mit dem Teiler auf der NodeMCU (220k/100k vor A0) höchstens ≈ 2,9 V an A0 – unter dem Vollausschlag 3,2 V.",
     "TEILER2 (Echo des HC-SR04, digital): 1 kΩ / 2 × 1 kΩ bleibt. Nicht 2,2 kΩ – das gäbe 3,44 V an D5.",
     "ACS712 5 A / 20 A / 30 A: 185 / 100 / 66 mV pro A, 0 A = halbe Versorgung. Last nur über die Klemme IP+/IP−, nie über das Steckbrett.",

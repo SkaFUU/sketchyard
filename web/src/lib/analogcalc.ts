@@ -66,8 +66,8 @@ export const round4 = (x: number) => Math.round(x * 10000) / 10000;
 export type Level = 'error' | 'warn' | 'note';
 export interface Check {
   level: Level;
-  code: 'overlimit' | 'clipped' | 'lowr' | 'highr' | 'small';
-  /** Spannung am Pin (V) für den Text */
+  code: 'overlimit' | 'clipped' | 'lowr' | 'highr' | 'small' | 'lowload';
+  /** Spannung am Pin (V) für den Text; bei lowload die Last (Ω) */
   v?: number;
 }
 
@@ -103,16 +103,27 @@ export function acs712(range: number, a: AdcSpec, r1?: number, r2?: number, vcc 
   const sensMax = vcc / 2 + s * range;
   const pinMax = sensMax * k;
   const checks = pinChecks(pinMax, a).filter((c) => c.code !== 'small');
-  if (r1 && r2 && r1 + r2 < 1000) checks.push({ level: 'warn', code: 'lowr' });
+  // Datenblatt: OUT braucht mindestens 4,7 kΩ Last, sonst sackt OUT ab (Runde 3: 1k/2k an NodeMCU → 0,88 V statt 2,5 V)
+  const load = acsLoad(a, r1, r2);
+  if (load < ACS712_MIN_LOAD) checks.push({ level: 'warn', code: 'lowload', v: load });
   return { scale: [0, a.rawMax, round4(amp(0)), round4(amp(a.vMax))], k, pinMax, pinZero: (vcc / 2) * k, checks };
 }
 
-/** Teiler OUT → Pin für den ACS712, nur aus Werten, die man meist da hat (2k = 2 × 1k in Reihe). */
+/** Mindestlast am ACS712-OUT (Datenblatt RLOAD min). */
+export const ACS712_MIN_LOAD = 4700;
+
+/** Last am ACS712-OUT (Ω): R1 + (R2 ∥ Board-Last), ohne Teiler nur die Board-Last (ohne = unendlich). */
+export function acsLoad(a: AdcSpec, r1?: number, r2?: number): number {
+  if (!r1 || !r2) return a.load ?? Infinity;
+  return r1 + (a.load ? (r2 * a.load) / (r2 + a.load) : r2);
+}
+
+/** Teiler OUT → Pin für den ACS712, nur aus Werten, die man meist da hat (20k = 2 × 10k in Reihe); alle ≥ 4,7 kΩ Last. */
 const ACS_PAIRS: [number, number][] = [
-  [1000, 2000],
-  [1000, 1000],
-  [2200, 1000],
-  [4700, 1000],
+  [10_000, 20_000],
+  [10_000, 10_000],
+  [22_000, 10_000],
+  [47_000, 10_000],
 ];
 
 /** Vorschlag für den ACS712: größtes k, bei dem der volle Messbereich noch im Messbereich des Pins liegt; null = kein Teiler nötig. */
