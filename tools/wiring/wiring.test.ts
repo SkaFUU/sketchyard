@@ -33,20 +33,35 @@ test('alle Runden: keine Fehler, HTML wird erzeugt', () => {
 });
 
 const R1 = () => JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r1-c3-i2c.json'), 'utf8')) as Round;
-test('R1: keine Achtung; Strapping GPIO8/9 nur Hinweis (I2C-Pull-ups); 4 Schienen, Tabelle nach Schritten', () => {
+test('R1 (echte Module: GY-68 mit 5 Pins, BME/BMP280 mit 4 Pins): nur Achtung „0x77 Scan prüfen“; Strapping nur Hinweis; 4 Schienen', () => {
   const res = resolve(R1(), cat);
-  assert.deepEqual(res.issues.filter((i) => i.level === 'warn').map((i) => i.text), []);
+  // 4-Pin-BME: Adresse fest auf der Platine (meist 0x76) – erst der Scan zeigt, ob es mit dem BMP180 kollidiert
+  assert.deepEqual(res.issues.filter((i) => i.level === 'warn').map((i) => i.text), ['I2C: BARO und BME können beide 0x77 haben – Scan prüfen']);
+  assert.ok(lv(res, 'info', /BME: geplant 0x76, möglich 0x76 oder 0x77/));
   assert.ok(lv(res, 'info', /GPIO8.*Pull-ups/));
   const html = render(res);
   for (const l of ['SDA (GPIO8)', 'SCL (GPIO9)', '+3V3', '>GND<']) assert.ok(html.includes(l), l);
   assert.match(html, /1\. Schienen \(Steckbrett\) \(4 Drähte\)/);
-  assert.match(html, /2\. BARO · BMP180/);
+  assert.match(html, /2\. BARO · BMP180 \(GY-68, 5 Pins\)/);
+  assert.ok(html.includes('Reglerausgang'), 'GY-68: Pin 3.3 frei lassen');
+  assert.ok(html.includes('BME/BMP280 mit 6 Pins'), 'Hinweis zur 6-Pin-Version');
+  assert.ok(!/bme\.(CSB|SDO)/.test(R1().wires.join(' ')), '4-Pin-Modul: kein CSB/SDO-Draht');
 });
 
-test('BMP180 + BME mit SDO offen → Achtung 0x77', () => {
-  const r = R1();
-  r.wires = r.wires.filter((w) => w !== 'bme.SDO-GND');
-  assert.ok(lv(resolve(r, cat), 'warn', /0x77/));
+test('GY-68: Pin 3.3 (Reglerausgang) an 3V3 → Fehler', () => {
+  const res = run({ parts: [{ id: 'baro', type: 'bmp180_gy68', label: 'BARO' }], wires: ['baro.VCC-3V3', 'baro.GND-GND', ...i2c('baro'), 'baro.3.3-3V3'] });
+  assert.ok(errors(res).some((t) => /BARO\.3\.3 frei lassen/.test(t)), JSON.stringify(res.issues));
+});
+
+test('BMP180 + 6-Pin-BME mit SDO offen → Achtung 0x77', () => {
+  const res = run({
+    parts: [
+      { id: 'baro', type: 'bmp180_gy68' },
+      { id: 'bme', type: 'bmx280' },
+    ],
+    wires: ['baro.VCC-3V3', 'baro.GND-GND', ...i2c('baro'), 'bme.VCC-3V3', 'bme.GND-GND', ...i2c('bme'), 'bme.CSB-3V3'],
+  });
+  assert.ok(lv(res, 'warn', /0x77/));
 });
 
 test('GPIO-Strapping ohne I2C bleibt Achtung', () => {

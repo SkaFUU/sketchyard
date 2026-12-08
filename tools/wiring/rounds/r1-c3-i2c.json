@@ -4,18 +4,18 @@
   "board": "esp32c3",
   "variant": "nologo_esp32c3_super_mini",
   "parts": [
-    { "id": "baro", "type": "bmp180", "label": "BARO", "addr": "0x77" },
+    { "id": "baro", "type": "bmp180_gy68", "label": "BARO", "addr": "0x77" },
     { "id": "adc", "type": "ads1115", "label": "ADC", "addr": "0x48" },
     { "id": "adc2", "type": "ads1115", "label": "ADC2", "addr": "0x49" },
     { "id": "imu", "type": "mpu6050", "label": "IMU", "addr": "0x68" },
-    { "id": "bme", "type": "bmx280", "label": "BME", "addr": "0x76" }
+    { "id": "bme", "type": "bmx280_4", "label": "BME", "addr": "0x76" }
   ],
   "wires": [
-    "baro.VIN-3V3", "baro.GND-GND", "baro.SDA-8", "baro.SCL-9",
+    "baro.VCC-3V3", "baro.GND-GND", "baro.SDA-8", "baro.SCL-9",
     "adc.VDD-3V3", "adc.GND-GND", "adc.SDA-8", "adc.SCL-9", "adc.ADDR-GND", "adc.A0-3V3", "adc.A1-GND",
     "adc2.VDD-3V3", "adc2.GND-GND", "adc2.SDA-8", "adc2.SCL-9", "adc2.ADDR-3V3",
     "imu.VCC-3V3", "imu.GND-GND", "imu.SDA-8", "imu.SCL-9",
-    "bme.VCC-3V3", "bme.GND-GND", "bme.SDA-8", "bme.SCL-9", "bme.CSB-3V3", "bme.SDO-GND"
+    "bme.VCC-3V3", "bme.GND-GND", "bme.SDA-8", "bme.SCL-9"
   ],
   "table": [
     { "name": "BARO", "type": "bmp180", "pins": "SDA GPIO8, SCL GPIO9", "address": "0x77", "expect": "Raumtemperatur; Luftdruck ≈ 950–1030 hPa (je nach Höhe)" },
@@ -26,7 +26,9 @@
   ],
   "notes": [
     "Erst die Schienen stecken (je ein Draht vom Board), dann Bauteil für Bauteil an die Schienen.",
-    "BME/BMP280: SDO fest an GND → Adresse 0x76, keine Kollision mit dem BMP180 (0x77).",
+    "BARO (GY-68, 5 Pins): VCC an 3V3, der Pin 3.3 ist der Ausgang des Reglers auf der Platine – frei lassen. Hat dein Modul nur 4 Pins (VIN/GND/SCL/SDA): VIN an 3V3.",
+    "BME/BMP280 mit 4 Pins (VCC/GND/SCL/SDA): CSB und SDO sind auf der Platine fest, meist 0x76. Zeigt der Scan 0x77, kollidiert es mit dem BMP180 (0x77) – dann den BMP180 für diese Runde abstecken.",
+    "BME/BMP280 mit 6 Pins (zusätzlich CSB/SDO): CSB an 3V3 (I2C-Betrieb), SDO an GND → 0x76, keine Kollision mit dem BMP180.",
     "Alle Module an 3,3 V: dann liegen auch ihre Pull-ups an SDA/SCL bei 3,3 V (der ADS1115 zieht sie sonst auf seine Versorgung).",
     "Jedes Modul bringt eigene Pull-ups an SDA/SCL mit. Gibt es Busfehler: Module einzeln abstecken und neu prüfen.",
     "GPIO8/GPIO9 sind Strapping-Pins: die Pull-ups der Module halten sie HIGH – passt. Flasht das Board nicht, die I2C-Drähte abziehen."

@@ -331,6 +331,8 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       if (sig.length > 1 && !bus) issues.push({ level: 'error', text: `${pinName(gpios[0])} doppelt belegt: ${sig.map((e) => `${label(e.part)}.${e.pin.n}`).join(', ')}`, wires: n.wires, gpio: gpios[0].gpio });
       for (const e of sig) if (e.pin.role === 'load') issues.push({ level: 'error', text: `${label(e.part)}.${e.pin.n} ist Lastkreis – nie ans Board`, wires: n.wires });
     }
+    // „frei lassen“-Pins (z. B. Reglerausgang 3.3 am GY-68): jeder Draht daran ist falsch
+    for (const e of partEnds(n)) if (e.pin.role === 'nc') issues.push({ level: 'error', text: `${label(e.part)}.${e.pin.n} frei lassen${e.pin.hint ? ` (${e.pin.hint})` : ''}`, wires: n.wires });
   }
 
   // Board-Pins: nutzbar? Strapping, Hinweise
