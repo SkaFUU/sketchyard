@@ -50,11 +50,14 @@ inline void pinMode(uint8_t pin, int mode) {
   fakeNote(b);
   fakePins[pin].mode = mode;
 }
+// Simulierte Chips am Pin (z. B. HX711: Takt an SCK schiebt ein Bit auf DOUT); nullptr = keiner
+inline void (*fakeWriteHook)(uint8_t pin, int v) = nullptr;
 inline void digitalWrite(uint8_t pin, int v) {
   char b[24];
   snprintf(b, sizeof(b), "W%u=%d", pin, v);
   fakeNote(b);
   fakePins[pin].out = v;
+  if (fakeWriteHook) fakeWriteHook(pin, v);
 }
 inline int digitalRead(uint8_t pin) {
   const FakePin& p = fakePins[pin];

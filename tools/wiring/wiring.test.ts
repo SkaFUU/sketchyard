@@ -233,3 +233,18 @@ test('R7 PCF8574 (HW-171): LED/Taster an Kanälen, VCC an 5 V → Achtung SDA/SC
   assert.ok(lv(at5, 'warn', /EXP\.SDA gibt 5,00 V/));
   assert.ok(lv(at5, 'warn', /EXP\.INT gibt 5,00 V/));
 });
+
+test('R9 HX711 mit Wägezelle: sauber; VCC an 5 V → Achtung DT; Kanal B frei lassen; Zellenader am GPIO', () => {
+  const r9 = JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r9-c3-hx711.json'), 'utf8')) as Round;
+  const res = resolve(r9, cat);
+  assert.deepEqual(res.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
+  assert.equal(res.wires.length, 8);
+  const html = render(res);
+  for (const l of ['SCALE · HX711-Modul', 'Zelle · Wägezelle']) assert.ok(html.includes(l), l);
+  const at5 = resolve({ ...r9, wires: r9.wires.map((w) => (w === 'hx.VCC-3V3' ? 'hx.VCC-5V' : w)) }, cat);
+  assert.ok(lv(at5, 'warn', /SCALE\.DT gibt 5,00 V/), JSON.stringify(at5.issues));
+  const b = resolve({ ...r9, wires: [...r9.wires, 'hx.B+-6'] }, cat);
+  assert.ok(lv(b, 'error', /SCALE\.B\+ frei lassen/));
+  const miss = resolve({ ...r9, wires: r9.wires.filter((w) => w !== 'hx.A+-zelle.grün') }, cat);
+  assert.ok(lv(miss, 'error', /SCALE\.A\+ nicht angeschlossen/));
+});

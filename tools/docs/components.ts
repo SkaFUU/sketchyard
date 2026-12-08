@@ -522,8 +522,36 @@ void loop() {
 }
 `,
   },
+  {
+    type: 'hx711',
+    row: { name: 'SCALE', type: 'hx711', pin: { esp32: 32, esp32c3: 4, esp8266: 12, rp2040: 2 }, pin2: { esp32: 33, esp32c3: 5, esp8266: 14, rp2040: 3 }, cal_weight: 500, label: 'Scale', ha: true } as DocRow,
+    wiring: {
+      en: 'HX711 module: **VCC (and VDD, if the board has both) to 3.3 V** on ESP and Pico, GND, DT/DOUT and SCK to two free GPIOs. Load cell: red E+, black E−, white A−, green A+ (colours vary by maker). If the weight goes negative when loaded, swap A+ and A− – or keep it, a negative factor works too. Short wires to the load cell; keep the module away from Wi-Fi antennas and switching supplies.',
+      de: 'HX711-Modul: **VCC (und VDD, falls die Platine beide hat) an 3,3 V** bei ESP und Pico, GND, DT/DOUT und SCK an zwei freie GPIOs. Wägezelle: rot E+, schwarz E−, weiß A−, grün A+ (Farben je nach Hersteller). Wird das Gewicht beim Belasten negativ, A+ und A− tauschen – oder lassen, ein negativer Faktor geht auch. Kurze Leitungen zur Wägezelle; Modul nicht direkt neben WLAN-Antenne oder Schaltnetzteil.',
+    },
+    note: {
+      en: 'Calibrating: empty scale → button *Tare* in Home Assistant, then put the *calibration weight* on it → *Calibrate*. Tare and factor survive restart and update. The factor (raw counts per unit) can also be typed in HA or set in code with `setFactor()`. The device does not wait for the chip: `node.loop()` only checks whether a value is ready (10 per second) and clocks it out in a few microseconds. If the HX711 stops sending, or the value sits at the limit (load cell wrongly wired or overloaded), the log says so once and `ok()` is false.',
+      de: 'Kalibrieren: leere Waage → Taster *Tara* in Home Assistant, dann das *Kalibriergewicht* auflegen → *Kalibrieren*. Tara und Faktor überleben Neustart und Update. Den Faktor (Rohwert je Einheit) kann man auch in HA eintippen oder im Code mit `setFactor()` setzen. Das Gerät wartet nicht auf den Chip: `node.loop()` schaut nur, ob ein Wert fertig ist (10 pro Sekunde), und taktet ihn in wenigen Mikrosekunden heraus. Sendet der HX711 nicht mehr oder steht der Wert am Anschlag (Wägezelle falsch angeschlossen oder überlastet), steht das einmal im Log und `ok()` ist false.',
+    },
+    options: [
+      { key: 'gain' as never, label: 'gain', def: '128', ctor: '128' },
+      { key: 'samples' as never, label: 'samples', def: '10', ctor: 10 },
+      { key: 'cal_weight' as never, label: 'cal_weight', def: '0', ctor: 0 },
+      { key: 'unit', label: 'unit', def: 'g', ctor: 'g' },
+      { key: 'precision', label: 'precision', def: '1', ctor: 1 },
+      { key: 'interval_ms', label: 'reportEvery', def: '1000', ctor: 1000 },
+      { key: 'icon', label: 'icon', def: '–' },
+    ],
+    sketch: `${head('Scale SCALE from the pin table: weight into the log every 10 seconds.')}
+  static uint32_t last = 0;
+  if (millis() - last >= 10000) {
+    last = millis();
+    if (io.SCALE.ok()) node.log(SyLevel::Info, "weight %.1f g", io.SCALE.weight());
+  }
+}
+`,
+  },
 ];
-
 /** Zeile mit den Pins einer Familie (wie exampleIo im Server). */
 export function rowFor(r: DocRow, family: keyof PinByFamily): IoItem {
   // Reihenfolge wie in der Gerätedatei der App: name, pin, (pin2), type, …

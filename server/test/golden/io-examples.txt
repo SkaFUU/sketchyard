@@ -6633,6 +6633,747 @@ static constexpr uint8_t LEVEL = 26;  // Analog – Level
 
 === example AnalogLevel @ avr328: keine Pins
 === example AnalogLevel @ avr2560: keine Pins
+=== example Scale @ esp32/esp32
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] SCALE: [{"gpio":32,"role":"DOUT","need":"in","share":"row"},{"gpio":33,"role":"SCK","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE = 32;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{32, 33, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tara");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Kalibrieren");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Kalibrierfaktor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE = 32;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{32, 33, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE = 32;  // Waage HX711 – Scale
+
+  entities de SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tara","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Kalibrieren","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Kalibrierfaktor","cls":"HaNumber","attach":"attachFactor"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE = 32;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{32, 33, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tare");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Calibrate");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Calibration factor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE = 32;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{32, 33, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE = 32;  // Waage HX711 – Scale
+
+  entities en SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tare","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Calibrate","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Calibration factor","cls":"HaNumber","attach":"attachFactor"}]
+=== example Scale @ esp32c3/nologo_esp32c3_super_mini
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] SCALE: [{"gpio":4,"role":"DOUT","need":"in","share":"row"},{"gpio":5,"role":"SCK","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: DOUT GPIO4: der Code nutzt SPI – Standard-Pin SPI SCK
+    0 warn bus: SCK GPIO5: der Code nutzt SPI – Standard-Pin SPI MISO
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  4;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{4, 5, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tara");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Kalibrieren");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Kalibrierfaktor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  4;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{4, 5, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE =  4;  // Waage HX711 – Scale
+
+  entities de SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tara","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Kalibrieren","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Kalibrierfaktor","cls":"HaNumber","attach":"attachFactor"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: DOUT GPIO4: the code uses SPI – default pin SPI SCK
+    0 warn bus: SCK GPIO5: the code uses SPI – default pin SPI MISO
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  4;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{4, 5, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tare");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Calibrate");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Calibration factor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  4;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{4, 5, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE =  4;  // Waage HX711 – Scale
+
+  entities en SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tare","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Calibrate","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Calibration factor","cls":"HaNumber","attach":"attachFactor"}]
+=== example Scale @ esp32s3: keine Pins
+=== example Scale @ esp8266/nodemcuv2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] SCALE: [{"gpio":12,"role":"DOUT","need":"in","share":"row"},{"gpio":14,"role":"SCK","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: DOUT D6 (GPIO12): der Code nutzt SPI – Standard-Pin SPI MISO
+    0 warn bus: SCK D5 (GPIO14): der Code nutzt SPI – Standard-Pin SPI SCK
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE = 12;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{12, 14, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tara");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Kalibrieren");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Kalibrierfaktor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE = 12;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{12, 14, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE = 12;  // Waage HX711 – Scale
+
+  entities de SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tara","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Kalibrieren","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Kalibrierfaktor","cls":"HaNumber","attach":"attachFactor"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: DOUT D6 (GPIO12): the code uses SPI – default pin SPI MISO
+    0 warn bus: SCK D5 (GPIO14): the code uses SPI – default pin SPI SCK
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE = 12;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{12, 14, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tare");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Calibrate");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Calibration factor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE = 12;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{12, 14, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE = 12;  // Waage HX711 – Scale
+
+  entities en SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tare","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Calibrate","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Calibration factor","cls":"HaNumber","attach":"attachFactor"}]
+=== example Scale @ rp2040/rpipico
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] SCALE: [{"gpio":2,"role":"DOUT","need":"in","share":"row"},{"gpio":3,"role":"SCK","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{2, 3, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tara");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Kalibrieren");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Kalibrierfaktor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{2, 3, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+  entities de SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tara","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Kalibrieren","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Kalibrierfaktor","cls":"HaNumber","attach":"attachFactor"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{2, 3, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tare");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Calibrate");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Calibration factor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{2, 3, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+  entities en SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tare","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Calibrate","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Calibration factor","cls":"HaNumber","attach":"attachFactor"}]
+=== example Scale @ rp2350/wiznet_5500_evb_pico2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] SCALE: [{"gpio":2,"role":"DOUT","need":"in","share":"row"},{"gpio":3,"role":"SCK","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{2, 3, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tara");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Kalibrieren");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Kalibrierfaktor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{2, 3, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+  entities de SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tara","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Kalibrieren","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Kalibrierfaktor","cls":"HaNumber","attach":"attachFactor"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{2, 3, 128, 10, 500, "g", 1, 1000, "SCALE"};
+#if SY_HA
+  struct {
+    HaSensor scale{"scale"};
+    HaButton scale_tare{"scale_tare"};
+    HaButton scale_cal{"scale_cal"};
+    HaNumber scale_factor{"scale_factor"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.scale.setName("Scale");
+    SCALE.attachWeight(ha.scale);
+    ha.scale_tare.setName("Scale Tare");
+    SCALE.attachTare(ha.scale_tare);
+    ha.scale_cal.setName("Scale Calibrate");
+    SCALE.attachCal(ha.scale_cal);
+    ha.scale_factor.setName("Scale Calibration factor");
+    SCALE.attachFactor(ha.scale_factor);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardHX711.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+struct SyIoTable : SyIoControl {
+  SyHx711 SCALE{2, 3, 128, 10, 500, "g", 1, 1000, "SCALE"};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t SCALE =  2;  // Waage HX711 – Scale
+
+  entities en SCALE: [{"key":"scale","name":"Scale","cls":"HaSensor","attach":"attachWeight"},{"key":"scale_tare","name":"Scale Tare","cls":"HaButton","attach":"attachTare"},{"key":"scale_cal","name":"Scale Calibrate","cls":"HaButton","attach":"attachCal"},{"key":"scale_factor","name":"Scale Calibration factor","cls":"HaNumber","attach":"attachFactor"}]
+=== example Scale @ avr328: keine Pins
+=== example Scale @ avr2560: keine Pins
 === example PlcBlocks @ esp32/esp32
   libs: 
   missing(libs=[OneWire@1.0.0]): 

@@ -1,0 +1,17 @@
+{
+  "title": "Scale with HX711",
+  "category": "Sensors",
+  "description": "A load cell on an HX711 module: weight in HA, the buttons Tare and Calibrate and the calibration factor as a number. Tare and factor survive restart and update.",
+  "hardware": ["HX711 module (e.g. HX711 green board), VCC at 3.3 V", "load cell (e.g. 1 kg / 5 kg bar) on E+/E-/A+/A-", "a known weight for calibrating (e.g. 500 g)"],
+  "de": {
+    "title": "Waage mit HX711",
+    "description": "Eine Wägezelle an einem HX711-Modul: Gewicht in HA, die Taster Tara und Kalibrieren und der Kalibrierfaktor als Zahl. Tara und Faktor überleben Neustart und Update.",
+    "hardware": ["HX711-Modul (z. B. grüne HX711-Platine), VCC an 3,3 V", "Wägezelle (z. B. 1-kg-/5-kg-Balken) an E+/E-/A+/A-", "ein bekanntes Gewicht zum Kalibrieren (z. B. 500 g)"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 67,
+  "io": [
+    { "name": "SCALE", "type": "hx711", "pin": { "esp32": 32, "esp32c3": 4, "esp8266": 12, "rp2040": 2 }, "pin2": { "esp32": 33, "esp32c3": 5, "esp8266": 14, "rp2040": 3 }, "cal_weight": 500, "unit": "g", "precision": 1, "ha": true, "label": "Scale" }
+  ]
+}

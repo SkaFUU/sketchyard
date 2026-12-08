@@ -29,6 +29,14 @@
   written again when it is back. At start and when the chip is back it is written first and read
   after that, so latches left over from the previous firmware do not show up as a false button press.
   Needs the device library from this version.
+- **Scale with HX711 (load cell):** a new row type with DOUT and SCK on any two GPIOs, gain 128/64/32,
+  moving average over 1–32 values, unit, decimals and report interval. In Home Assistant: the weight
+  (device class *weight* for g/kg), the buttons *Tare* and *Calibrate* (with the *calibration weight* of
+  the row on the scale) and the *calibration factor* as a number. Tare and factor survive restart and
+  update. The device never waits for the chip: it reads a value only when one is ready and clocks it out
+  in a few microseconds. Missing data and values at the limit (load cell wrongly wired or overloaded)
+  are logged once; before deep sleep the HX711 is switched off. New example *Scale with HX711*.
+  Needs the device library from this version.
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 

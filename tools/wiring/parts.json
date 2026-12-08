@@ -220,7 +220,44 @@
       "Kanäle sind quasi-bidirektional: High nur ≈ 0,1 mA, Low bis 25 mA – LEDs und Relaismodule gegen VCC, aktiv low."
     ]
   },
-  "led": {
+  "hx711": {
+    "title": "HX711-Modul (Wägezellen-Wandler)",
+    "look": "breakout",
+    "pcb": "#2e7d32",
+    "chip": "HX711",
+    "vcc": { "min": 2.6, "max": 5.5 },
+    "pins": [
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "DT", "role": "out", "req": true, "level": "vcc", "hint": "DOUT – Daten zum Board" },
+      { "n": "SCK", "role": "in", "req": true, "hint": "Takt vom Board" },
+      { "n": "VCC", "role": "vcc", "req": true },
+      { "n": "E+", "role": "in", "req": true, "hint": "Wägezelle rot (Brückenspeisung +)" },
+      { "n": "E-", "role": "in", "req": true, "hint": "Wägezelle schwarz (Brückenspeisung −)" },
+      { "n": "A-", "role": "in", "req": true, "hint": "Wägezelle weiß (Signal −)" },
+      { "n": "A+", "role": "in", "req": true, "hint": "Wägezelle grün (Signal +)" },
+      { "n": "B-", "role": "nc", "hint": "Kanal B – frei lassen" },
+      { "n": "B+", "role": "nc", "hint": "Kanal B – frei lassen" }
+    ],
+    "notes": [
+      "VCC an 3,3 V bei ESP/Pico: DT gibt den Pegel der Versorgung aus. Hat die Platine VCC und VDD getrennt (rote SparkFun-Form), beide an 3,3 V.",
+      "E+/E-/A-/A+ gehen nur zur Wägezelle, nie ans Board. Farben üblich: rot E+, schwarz E-, weiß A-, grün A+ – je Hersteller verschieden.",
+      "Vorzeichen falsch (Gewicht wird beim Belasten negativ) → A+/A- tauschen oder Faktor negativ lassen.",
+      "Leitungen zur Wägezelle kurz halten, Modul nicht neben WLAN-Antenne oder Schaltnetzteil."
+    ]
+  },
+  "loadcell": {
+    "title": "Wägezelle (Balken, 4 Adern)",
+    "look": "breakout",
+    "pcb": "#9ea7ad",
+    "chip": "DMS",
+    "pins": [
+      { "n": "rot", "role": "in", "req": true, "hint": "E+" },
+      { "n": "schwarz", "role": "in", "req": true, "hint": "E-" },
+      { "n": "weiß", "role": "in", "req": true, "hint": "A-" },
+      { "n": "grün", "role": "in", "req": true, "hint": "A+" }
+    ],
+    "notes": ["Pfeil auf dem Balken zeigt die Kraftrichtung: ein Ende fest auf die Grundplatte, das andere trägt die Waagschale."]
+  },  "led": {
     "title": "LED",
     "look": "led",
     "pins": [

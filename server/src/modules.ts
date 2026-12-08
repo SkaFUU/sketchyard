@@ -26,8 +26,9 @@ import gnss from './modules/gnss.json' with { type: 'json' };
 import st7735 from './modules/st7735.json' with { type: 'json' };
 import ssd1306 from './modules/ssd1306.json' with { type: 'json' };
 import pcf8574 from './modules/pcf8574.json' with { type: 'json' };
+import hx711 from './modules/hx711.json' with { type: 'json' };
 
-const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574];
+const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711];
 
 export type Text = { en: string; de: string };
 export type PinNeed = 'in' | 'out' | 'adc' | 'i2c';
@@ -205,7 +206,7 @@ export function loadModules(list: unknown[]): ModuleDef[] {
       if (p.cap !== undefined && !((m.check === 'basic' && (p.cap === 'pwm' || p.cap === 'irq')) || (m.check === 'kind' && p.cap === 'irq' && p.need === 'in')))
         fail(`pins ${p.key}: cap pwm | irq (check basic), or irq on an input (check kind)`);
       if (p.role !== undefined && (typeof p.role !== 'string' || !/^[A-Za-z0-9 ]{1,16}$/.test(p.role))) fail(`pins ${p.key}: role A-Z a-z 0-9, max. 16 characters`);
-      if (p.required !== undefined && (p.required !== true || !p.key.startsWith('pins.'))) fail(`pins ${p.key}: required: true only for pins.*`);
+      if (p.required !== undefined && (p.required !== true || p.key === 'pin')) fail(`pins ${p.key}: required: true only for pin2, pins.*`);
     }
     if (m.check === 'basic' && (m.pins.length !== 1 || m.pins[0].need === 'i2c')) fail('check basic: exactly one pin with need in | out | adc');
     const i2cPins = m.pins.filter((p) => p.share === 'i2c').map((p) => p.key);
@@ -253,7 +254,7 @@ export function loadModules(list: unknown[]): ModuleDef[] {
           continue;
         }
         if (filter === 'map' && !m.maps?.[key]) fail(`ctor {${key}|map}: maps.${key} missing`);
-        if (filter === 'str' && !['text', 'host'].includes(m.params?.[key]?.type ?? '') && !['label', 'unit'].includes(key)) fail(`ctor {${key}|str}: only for text/host params, label, unit`);
+        if (filter === 'str' && !['text', 'host'].includes(m.params?.[key]?.type ?? '') && !['label', 'unit', 'name'].includes(key)) fail(`ctor {${key}|str}: only for text/host params, label, unit, name`);
         if (m.check === 'net' && /^(pin|pin2|pins\..*)$/.test(key)) fail(`ctor {${key}}: check net has no pins`);
         if (key.startsWith('pins.') && !pinKeys.has(key)) fail(`ctor {${key}}: pin not in pins`);
       }
@@ -359,7 +360,7 @@ function paramsForWeb(m: ModuleDef): Record<string, unknown> {
 
 /** Grundfelder, die ein neues Modul nutzt (Konstruktor, HA) – die Web-Form zeigt sie an. Nur für eigene/mitgelieferte. */
 function coreFields(m: ModuleDef): string[] {
-  if (!m.own) return [];
+  if (!m.own && !m.params) return [];  // eingebaute mit eigenen Feldern (HX711) nutzen die allgemeine Form
   const out = new Set<string>();
   for (const a of m.ctor) for (const t of a.matchAll(TOKEN_RE)) if (['interval_ms', 'unit', 'precision'].includes(t[1])) out.add(t[1]);
   if (m.ha?.unit) out.add('unit');

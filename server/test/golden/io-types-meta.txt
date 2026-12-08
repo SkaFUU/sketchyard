@@ -1,4 +1,4 @@
-IO_TYPES ["input","button","output","relay","pwm","analog","pulse","ds18b20","dht22","bme280","bmp280","sht3x","power","battery","gnss","st7735","ssd1306","pcf8574"]
+IO_TYPES ["input","button","output","relay","pwm","analog","pulse","ds18b20","dht22","bme280","bmp280","sht3x","power","battery","gnss","st7735","ssd1306","pcf8574","hx711"]
 SENSOR_TYPES ["ds18b20","dht22","bme280","bmp280","sht3x"]
 I2C_TYPES ["bme280","bmp280","sht3x","ssd1306","pcf8574"]
 DISPLAY_TYPES ["st7735","ssd1306"]
@@ -28,6 +28,7 @@ text gnss: GPS
 text st7735: TFT ST7735
 text ssd1306: OLED SSD1306
 text pcf8574: Port-Expander PCF8574
+text hx711: Waage HX711
 key RETURN: return return_ Return
 key CLASS: class class_ Class
 key PUMPE_1: pumpe_1 pumpe_1 Pumpe 1

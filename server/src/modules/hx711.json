@@ -1,0 +1,63 @@
+{
+  "id": "hx711",
+  "text": "Waage HX711",
+  "title": { "en": "HX711 load cell", "de": "Wägezelle HX711" },
+  "help": {
+    "en": "24-bit converter for load cells (scales). DOUT and SCK on any two GPIOs. Tare and calibration factor survive a restart and an update; in Home Assistant there are the buttons Tare and Calibrate (with the weight in “Calibration weight” on the scale) and the factor as a number. On ESP/Pico power the module with 3.3 V.",
+    "de": "24-Bit-Wandler für Wägezellen (Waagen). DOUT und SCK an zwei beliebigen GPIOs. Tara und Kalibrierfaktor überleben Neustart und Update; in Home Assistant gibt es die Taster Tara und Kalibrieren (mit dem Gewicht aus „Kalibriergewicht“ auf der Waage) und den Faktor als Zahl. An ESP/Pico das Modul mit 3,3 V versorgen."
+  },
+  "group": "sensor",
+  "class": "SyHx711",
+  "include": "SketchyardHX711.h",
+  "check": "kind",
+  "pins": [
+    { "key": "pin", "role": "DOUT", "need": "in" },
+    { "key": "pin2", "role": "SCK", "need": "out", "required": true }
+  ],
+  "params": {
+    "gain": {
+      "type": "enum",
+      "values": ["128", "64", "32"],
+      "title": { "en": "Gain", "de": "Verstärkung" },
+      "help": {
+        "en": "128 or 64 = channel A (load cell on E+/E-/A+/A-), 32 = channel B. 128 fits almost every load cell.",
+        "de": "128 oder 64 = Kanal A (Wägezelle an E+/E-/A+/A-), 32 = Kanal B. 128 passt für fast jede Wägezelle."
+      }
+    },
+    "samples": {
+      "type": "int",
+      "min": 1,
+      "max": 32,
+      "title": { "en": "Average over", "de": "Mittel über" },
+      "help": {
+        "en": "Moving average over this many values (10 per second). More = calmer, slower.",
+        "de": "Gleitender Mittelwert über so viele Werte (10 pro Sekunde). Mehr = ruhiger, träger."
+      }
+    },
+    "cal_weight": {
+      "type": "number",
+      "min": 0,
+      "title": { "en": "Calibration weight", "de": "Kalibriergewicht" },
+      "help": {
+        "en": "Known weight in the unit of the row for the Home Assistant button Calibrate (e.g. 1000 for 1 kg in g). Tare first with the empty scale.",
+        "de": "Bekanntes Gewicht in der Einheit der Zeile für den Home-Assistant-Taster Kalibrieren (z. B. 1000 für 1 kg in g). Vorher mit leerer Waage Tara drücken."
+      }
+    }
+  },
+  "ctor": ["{pin}", "{pin2}", "{gain=128}", "{samples=10}", "{cal_weight=0|f}", "{unit=g|str}", "{precision=1}", "{interval_ms=1000}", "{name|str}"],
+  "ha": {
+    "entities": [
+      { "suffix": "", "attach": "attachWeight", "icon": true },
+      { "suffix": "_tare", "name": { "en": "Tare", "de": "Tara" }, "cls": "HaButton", "attach": "attachTare" },
+      { "suffix": "_cal", "name": { "en": "Calibrate", "de": "Kalibrieren" }, "cls": "HaButton", "attach": "attachCal" },
+      { "suffix": "_factor", "name": { "en": "Calibration factor", "de": "Kalibrierfaktor" }, "cls": "HaNumber", "attach": "attachFactor" }
+    ]
+  },
+  "calls": [
+    { "code": ".weight()", "text": { "en": "weight in the unit of the row (average; NAN without values)", "de": "Gewicht in der Einheit der Zeile (Mittelwert; NAN ohne Werte)" } },
+    { "code": ".raw()", "text": { "en": "last raw value (24 bit, signed)", "de": "letzter Rohwert (24 Bit, mit Vorzeichen)" } },
+    { "code": ".ok()", "text": { "en": "values arrive and are not at the limit", "de": "Werte kommen und sind nicht am Anschlag" } },
+    { "code": ".tare()", "text": { "en": "zero point from the next values (empty scale)", "de": "Nullpunkt aus den nächsten Werten (leere Waage)" }, "action": true },
+    { "code": ".calibrate(1000)", "text": { "en": "factor from a known weight on the scale", "de": "Faktor aus einem bekannten Gewicht auf der Waage" }, "action": true }
+  ]
+}

@@ -768,7 +768,7 @@
                 {/if}
                 {#if pinSpec(r.type, 'pin2') && !isI2c(r.type)}
                   {@const s2 = pinSpec(r.type, 'pin2')!}
-                  {@render pinSel(s2.role ?? 'Pin 2', r.pin2, true, (v) => (v === '' ? delete r.pin2 : (r.pin2 = Number(v))), s2.need === 'i2c' ? r.type : s2.need)}
+                  {@render pinSel(s2.role ?? 'Pin 2', r.pin2, !s2.required, (v) => (v === '' ? delete r.pin2 : (r.pin2 = Number(v))), s2.need === 'i2c' ? r.type : s2.need)}
                 {/if}
                 {#each m.pins.filter((ps) => ps.key.startsWith('pins.')) as ps (ps.key)}
                   {@render pinSel(ps.role ?? ps.key.slice(5).toUpperCase(), r.pins?.[ps.key.slice(5)], !ps.required, (v) => setExtra(r, ps.key.slice(5), v), ps.need === 'i2c' ? r.type : ps.need)}

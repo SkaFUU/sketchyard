@@ -1,0 +1,24 @@
+{
+  "id": "r9-c3-hx711",
+  "title": "Runde 9 – ESP32-C3 Super Mini: Waage HX711 mit Wägezelle an GPIO4/5",
+  "board": "esp32c3",
+  "variant": "nologo_esp32c3_super_mini",
+  "parts": [
+    { "id": "hx", "type": "hx711", "label": "SCALE" },
+    { "id": "zelle", "type": "loadcell", "label": "Zelle" }
+  ],
+  "wires": [
+    "hx.VCC-3V3", "hx.GND-GND", "hx.DT-4", "hx.SCK-5",
+    "hx.E+-zelle.rot", "hx.E--zelle.schwarz", "hx.A--zelle.weiß", "hx.A+-zelle.grün"
+  ],
+  "table": [
+    { "name": "SCALE", "type": "hx711", "pins": "DOUT GPIO4, SCK GPIO5, Verstärkung 128, Mittel über 10, Kalibriergewicht 1000, Einheit g", "expect": "HA: Gewicht, Taster Tara und Kalibrieren, Zahl Kalibrierfaktor; Log ohne „no data“" }
+  ],
+  "notes": [
+    "Wägezelle: rot E+, schwarz E-, weiß A-, grün A+. Vorzeichen falsch (Gewicht beim Belasten negativ) → A+/A- tauschen oder Faktor negativ lassen.",
+    "Kalibrieren: leere Waage → Tara; 1 kg bekanntes Gewicht (z. B. 1 kg Zucker) auflegen → Kalibrieren. Danach zeigt HA ≈ 1000 g.",
+    "Neustart und OTA: Tara und Faktor bleiben (Gewicht stimmt sofort wieder).",
+    "DT-Draht abziehen → einmal „no data - wiring/power?“ im Log, Gewicht nicht mehr gemeldet; wieder anstecken → „data again“.",
+    "Kanal B (B-/B+) frei lassen."
+  ]
+}

@@ -36,6 +36,8 @@ interface Pins {
   dht?: number;
   /** GPS am UART (A23c): RX, TX optional – erstes = GPS, zweites = GPS2 */
   gps: { rx: number; tx?: number }[];
+  /** Waage HX711 (A23c): DOUT, SCK – fehlt, wenn keine zwei Pins frei */
+  hx?: { dout: number; sck: number };
 }
 const BOARDS: { label: string; core: string; fqbn: string; options: Record<string, string>; pins: Pins }[] = [
   {
@@ -43,7 +45,7 @@ const BOARDS: { label: string; core: string; fqbn: string; options: Record<strin
     core: 'rp2040:rp2040@5.6.1',
     fqbn: 'rp2040:rp2040:wiznet_5500_evb_pico2',
     options: { flash: '2097152_1048576' },
-    pins: { button: 14, input: 13, auf: 2, ab: 3, lampe: 4, pwm: 6, analog: 26, pulse: 7, sda: 10, scl: 11, ow: 8, dht: 9, gps: [{ rx: 1, tx: 0 }, { rx: 27, tx: 28 }] },
+    pins: { button: 14, input: 13, auf: 2, ab: 3, lampe: 4, pwm: 6, analog: 26, pulse: 7, sda: 10, scl: 11, ow: 8, dht: 9, gps: [{ rx: 1, tx: 0 }, { rx: 27, tx: 28 }], hx: { dout: 12, sck: 15 } },
   },
   { label: 'ESP32-C3', core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32c3', options: {}, pins: { button: 10, input: 3, auf: 6, ab: 7, lampe: 4, pwm: 5, analog: 0, pulse: 1, sda: 8, scl: 9, ow: 2, dht: 21, gps: [{ rx: 20 }] } },
   { label: 'ESP8266', core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:nodemcuv2', options: {}, pins: { button: 14, input: 12, auf: 5, ab: 4, lampe: 13, pwm: 16, analog: 17, pulse: 3, sda: 0, scl: 2, ow: 1, gps: [{ rx: 15 }] } },
@@ -68,6 +70,7 @@ const table = (p: Pins) => [
   { name: 'RUECKLAUF', pin: p.ow, type: 'ds18b20', rom: '28FF641E8316034A', ha: true },
   ...(p.dht !== undefined ? [{ name: 'LUFT', pin: p.dht, type: 'dht22', ha: true, interval_ms: 30000 }] : []),
   ...p.gps.map((g, i) => ({ name: i ? `GPS${i + 1}` : 'GPS', pin: g.rx, ...(g.tx !== undefined ? { pin2: g.tx } : {}), type: 'gnss', ha: true })),
+  ...(p.hx ? [{ name: 'WAAGE', pin: p.hx.dout, pin2: p.hx.sck, type: 'hx711', cal_weight: 500, ha: true }] : []),
 ];
 
 const INO_NODE = (proj: string) => `// Testbau Pin-Tabelle (tools/test/io-build.ts)

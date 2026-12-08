@@ -1,0 +1,53 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Wägezelle HX711 (A23c-4): Zeile, Prüfung, sketchyard_io.h, Web-Felder
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { boardPins, checkIo, ioHeader, validateIo, type IoItem } from '../src/io.js';
+import { modulesForWeb } from '../src/modules.js';
+import type { DeviceDef } from '../src/store.js';
+
+const def = { name: 'test', project: 'p', board: { core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32c3' } } as DeviceDef;
+const hx = (extra: Partial<IoItem> = {}): IoItem => ({ name: 'WAAGE', pin: 4, pin2: 5, type: 'hx711', ...extra });
+
+test('HX711: Felder werden geprüft', () => {
+  assert.doesNotThrow(() => validateIo([hx({ gain: '64', samples: 20, cal_weight: 1000, unit: 'kg', precision: 3, interval_ms: 500 } as never)]));
+  assert.throws(() => validateIo([hx({ gain: '100' } as never)]), /gain/);
+  assert.throws(() => validateIo([hx({ samples: 0 } as never)]), /samples/);
+  assert.throws(() => validateIo([hx({ samples: 33 } as never)]), /samples/);
+  assert.throws(() => validateIo([hx({ cal_weight: -1 } as never)]), /cal_weight/);
+});
+
+test('HX711: SCK fehlt = Fehler, DOUT braucht Eingang, SCK Ausgang', () => {
+  const board = boardPins('esp32c3', 'x')!;
+  const ctx = { board, wifi: true, ha: true, buses: new Set<string>() } as never;
+  const ok = checkIo([hx()], ctx).filter((i) => i.level === 'error');
+  assert.deepEqual(ok, []);
+  const miss = checkIo([{ name: 'WAAGE', pin: 4, type: 'hx711' }], ctx);
+  assert.ok(miss.some((i) => i.code === 'pinmissing' && /SCK/.test(i.text)), JSON.stringify(miss));
+});
+
+test('HX711: sketchyard_io.h – Konstruktor mit Standardwerten, Name für die Schlüssel, vier HA-Entitäten', () => {
+  const items = [hx({ ha: true })];
+  validateIo(items);
+  const h = ioHeader(def, items, { withLib: true, ha: true, family: 'esp32c3' });
+  assert.match(h, /#include <SketchyardHX711.h>/);
+  assert.match(h, /SyHx711 WAAGE\{4, 5, 128, 10, 0, "g", 1, 1000, "WAAGE"\};/);
+  assert.match(h, /HaSensor waage\{"waage"\};/);
+  assert.match(h, /HaButton waage_tare\{"waage_tare"\};/);
+  assert.match(h, /HaButton waage_cal\{"waage_cal"\};/);
+  assert.match(h, /HaNumber waage_factor\{"waage_factor"\};/);
+  for (const a of ['attachWeight(ha.waage)', 'attachTare(ha.waage_tare)', 'attachCal(ha.waage_cal)', 'attachFactor(ha.waage_factor)']) assert.ok(h.includes(`WAAGE.${a}`), a);
+  const own = ioHeader(def, [hx({ gain: '32', samples: 4, cal_weight: 500, unit: 'kg', precision: 3, interval_ms: 250 } as never)], { withLib: true, ha: false, family: 'esp32c3' });
+  assert.match(own, /SyHx711 WAAGE\{4, 5, 32, 4, 500, "kg", 3, 250, "WAAGE"\};/);
+});
+
+test('HX711: Web-Form zeigt Einheit, Nachkommastellen, Abstand und die eigenen Felder', () => {
+  const m = modulesForWeb().find((x) => x.id === 'hx711')!;
+  assert.deepEqual([...(m.core ?? [])].sort(), ['interval_ms', 'precision', 'unit']);
+  assert.deepEqual(Object.keys(m.params ?? {}), ['gain', 'samples', 'cal_weight']);
+  assert.equal((m.params as Record<string, { default?: number }>).samples.default, 10);
+  assert.ok(m.pins.find((p) => p.key === 'pin2')?.required);
+  // eingebaute ohne eigene Felder bleiben ohne core (GPS nutzt seine eigene Form)
+  assert.equal(modulesForWeb().find((x) => x.id === 'gnss')!.core, undefined);
+});

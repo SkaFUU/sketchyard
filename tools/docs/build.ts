@@ -18,6 +18,7 @@ import { md, inline, esc, type MdBlock } from './md.js';
 import { COMPONENTS, rowFor, type DocComponent, type DocOption, type L } from './components.js';
 import { allLayouts, boardPins, ioHeader, IO_TYPES, SENSOR_LIBS, type IoItem } from '../../server/src/io.js';
 import { listProfiles } from '../../server/src/profiles.js';
+import { moduleOf } from '../../server/src/modules.js';
 import { boardSvg, pinFunctions, pinState } from '../../web/src/lib/pinsvg.js';
 import { setBackgroundLang } from '../../server/src/i18n.js';
 import type { DeviceDef } from '../../server/src/store.js';
@@ -193,11 +194,21 @@ export interface DocSketch {
   io: string[];
 }
 
+/** Name und Zweck einer Art: Texte der App, sonst aus dem Manifest (neue Module wie hx711 haben keine App-Texte) */
+const typeName = (ty: string, l: Lang) => (ioText.types as Record<string, string>)[ty] ?? moduleOf(ty)?.title[l] ?? ty;
+const typeHelpOf = (ty: string, l: Lang) => (ioText.typeHelp as Record<string, string>)[ty] ?? moduleOf(ty)?.help?.[l] ?? '';
+/** Aufrufe: [Code, Text, Anweisung?] – App-Liste, sonst calls im Manifest */
+function callsOf(ty: string, l: Lang): [string, string, boolean][] {
+  const callText = paletteText.calls as Record<string, string>;
+  if (ioCalls[ty]) return ioCalls[ty].map(([e, k]) => [e, callText[k] ?? '', ioActions.has(k)]);
+  return (moduleOf(ty)?.calls ?? []).map((c) => [c.code, c.text[l], !!c.action]);
+}
+
 function componentPage(c: DocComponent, l: Lang, sketches: DocSketch[]): { title: string; body: string } {
   const it = rowFor(c.row, 'esp32c3');
-  const types = ioText.types as Record<string, string>;
-  const title = `${types[c.type]}${types[c.type] !== c.type.toUpperCase() && types[c.type] !== c.type ? ` <small>${c.type}</small>` : ''}`;
-  const help = (ioText.typeHelp as Record<string, string>)[c.type];
+  const name = typeName(c.type, l);
+  const title = `${name}${name !== c.type.toUpperCase() && name !== c.type ? ` <small>${c.type}</small>` : ''}`;
+  const help = typeHelpOf(c.type, l);
   const wiring = c.wiring?.[l] ?? (ioText.sensorWiring as Record<string, string>)[c.type];
   const f = ioText.f as Record<string, string>;
   const P: string[] = [];
@@ -206,7 +217,7 @@ function componentPage(c: DocComponent, l: Lang, sketches: DocSketch[]): { title
   P.push(`<h2 id="pin-table">${u('table', l)}</h2>`, `<p>${inline(u('tableIntro', l))}</p>`);
   const optRows = c.options.map((o: DocOption) => {
     const exV = (it as unknown as Record<string, unknown>)[o.key];
-    return `<tr><td>${esc(f[o.label] ?? o.label)}</td><td><code>${o.key}</code></td><td>${showValue(o.key, o.def, l)}</td><td>${exV === undefined ? '' : showValue(o.key, exV, l)}</td></tr>`;
+    return `<tr><td>${esc(f[o.label] ?? moduleOf(c.type)?.params?.[o.key]?.title?.[l] ?? o.label)}</td><td><code>${o.key}</code></td><td>${showValue(o.key, o.def, l)}</td><td>${exV === undefined ? '' : showValue(o.key, exV, l)}</td></tr>`;
   });
   P.push(
     `<h3 id="options">${u('options', l)}</h3>`,
@@ -225,11 +236,9 @@ function componentPage(c: DocComponent, l: Lang, sketches: DocSketch[]): { title
   }
 
   P.push(`<h2 id="code">${u('code', l)}</h2>`, `<p>${inline(u('codeIntro', l).replace(/\{name\}/g, it.name))}</p>`);
-  const calls = ioCalls[c.type] ?? [];
-  const callText = paletteText.calls as Record<string, string>;
   P.push(
     `<div class="tablewrap"><table><tr><th>${u('call', l)}</th><th>${u('meaning', l)}</th></tr>`,
-    ...calls.map(([e, k]) => `<tr><td><code>io.${it.name}${esc(e)}${ioActions.has(k) ? ';' : ''}</code></td><td>${esc(callText[k] ?? '')}</td></tr>`),
+    ...callsOf(c.type, l).map(([e, txt, act]) => `<tr><td><code>io.${it.name}${esc(e)}${act ? ';' : ''}</code></td><td>${esc(txt)}</td></tr>`),
     '</table></div>',
   );
 
@@ -250,16 +259,14 @@ function componentPage(c: DocComponent, l: Lang, sketches: DocSketch[]): { title
 
   P.push(`<details class="gen"><summary>${u('generated', l)}</summary><p>${inline(u('generatedIntro', l))}</p><pre><code class="lang-cpp">${esc(h)}</code></pre></details>`);
   P.push(`<p class="muted small">${u('generatedNote', l)}</p>`);
-  return { title: types[c.type], body: P.join('\n') };
+  return { title: name, body: P.join('\n') };
 }
 
 function componentsIndex(l: Lang): string {
-  const types = ioText.types as Record<string, string>;
-  const help = ioText.typeHelp as Record<string, string>;
   const rows = COMPONENTS.map((c) => {
     const h = ioHeader(DEVICE, [rowFor(c.row, 'esp32c3')], { withLib: true, ha: true, family: 'esp32c3' });
     const ents = [...new Set(entities(h).map((e) => HA_CLASS[e.cls]?.domain ?? e.cls))].join(', ');
-    return `<tr><td><a href="component-${c.type}.html">${esc(types[c.type])}</a></td><td>${esc(help[c.type])}</td><td><code>${ents}</code></td></tr>`;
+    return `<tr><td><a href="component-${c.type}.html">${esc(typeName(c.type, l))}</a></td><td>${esc(typeHelpOf(c.type, l))}</td><td><code>${ents}</code></td></tr>`;
   });
   return [
     `<h1>${u('allTitle', l)}</h1>`,
@@ -348,7 +355,7 @@ function boardsIndex(l: Lang): string {
 }
 
 function navTitle(id: string, l: Lang): string {
-  if (id.startsWith('component-')) return (ioText.types as Record<string, string>)[id.slice(10)];
+  if (id.startsWith('component-')) return typeName(id.slice(10), l);
   for (const g of NAV) for (const p of g.pages) if (p.id === id) return p.title[l];
   return id;
 }
