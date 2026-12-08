@@ -51,6 +51,22 @@ Details, blocks, examples and FAQ: **<https://skafuu.github.io/sketchyard/>**
 > Status: young project (0.x), used daily on real ESP8266, ESP32-C3 and RP2350 (W5500) boards.
 > Feedback and board reports are welcome – see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## LoRa gateway for Home Assistant
+
+For places WiFi does not reach: a radio device sends its Home Assistant entities over LoRa (SX1262) to a small
+ESP32 gateway, which passes them on to MQTT. **With derived keys (device library 0.17.0) a new radio device just
+works: flash it and it appears in Home Assistant – no gateway change, every device with its own key.** Every
+packet is encrypted and signed (AES-CCM) with replay protection; commands from Home Assistant go back with the
+device's next packet.
+
+![Radio devices → gateway → MQTT → Home Assistant](site/img/lora-schema.svg)
+
+Limits: SX1262 and ESP32 only, EU868 tested, no LoRaWAN, no mesh, one gateway per device.
+[TODO A29: devices per gateway and tested boards – confirm with the final device library 0.17.0.]
+More: [LoRa page](https://skafuu.github.io/sketchyard/lora/) · docs
+[lora](https://skafuu.github.io/sketchyard/docs/block-lora.html),
+[lora_gateway](https://skafuu.github.io/sketchyard/docs/block-lora_gateway.html).
+
 ## Repository layout
 
 | Folder | What |

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRa-Gateway für Home Assistant – Sketchyard</title>
+<meta name="description" content="Akku-Sensoren und entfernte Geräte per LoRa in Home Assistant: ein kleines Gateway mit ESP32 + SX1262, jedes Gerät mit eigenem Schlüssel, Entitäten per MQTT-Discovery. Kein LoRaWAN-Server nötig.">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/lora/">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/lora/">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+<meta property="og:title" content="LoRa-Gateway für Home Assistant – Sketchyard">
+<meta property="og:description" content="Funkgerät flashen, und es ist in Home Assistant – ohne Änderung am Gateway, jedes Gerät mit eigenem Schlüssel.">
+<meta property="og:image" content="https://skafuu.github.io/sketchyard/img/social.png">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="#how">So geht's</a>
+      <a href="#boards">Boards</a>
+      <a href="#limits">Grenzen</a>
+      <a href="#compare">Vergleich</a>
+      <a href="../docs/block-lora.html">Doku</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../lora/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+
+<main>
+<div class="hero wrap">
+  <h1>LoRa-Gateway für Home Assistant</h1>
+  <p class="lead">Neues Funkgerät flashen, und es ist in Home Assistant – ohne Änderung am Gateway,
+    jedes Gerät mit eigenem Schlüssel.</p>
+  <p>Für Orte, die das WLAN nicht erreicht: Stall, Brunnen, Feld, Briefkasten. Dein Sketch nutzt dieselben
+    <code>HaSensor</code>, <code>HaSwitch</code> und dieselbe Pin-Tabelle wie im WLAN; das Gerät sendet per LoRa, ein Gateway gibt
+    alles an den MQTT-Broker weiter, und Home Assistant zeigt jedes Funkgerät als eigenes Gerät.</p>
+  <div class="buttons">
+    <a class="btn primary" href="../#start">Mit Sketchyard anfangen</a>
+    <a class="btn" href="../docs/block-lora_gateway.html">Baustein lora_gateway (Doku)</a>
+  </div>
+</div>
+
+<section id="how" class="alt">
+  <div class="wrap">
+    <h2>So geht's</h2>
+    <p><img src="../../img/lora-schema.svg" alt="Funkgeräte senden LoRa-Pakete an ein Gateway; das Gateway gibt sie per WLAN an den MQTT-Broker und Home Assistant weiter." width="720" height="220"></p>
+    <ol>
+      <li><strong>Gateway:</strong> ein ESP32-Board mit SX1262 und WLAN, Baustein <em>lora_gateway</em> mit <em>Abgeleitete Schlüssel</em>.
+        Die App legt dafür einen Netzschlüssel an (<code>lora_net_&lt;gateway&gt;</code> in den Geheimnissen). Der Netzschlüssel kommt nur ins Gateway. Einmal bauen und flashen.</li>
+      <li><strong>Funkgerät:</strong> Baustein <em>lora</em>, unter <em>Schlüssel</em> „abgeleitet vom Gateway …“ (<code>network: &lt;gateway&gt;</code>).
+        Beim Bauen rechnet die App aus Netzschlüssel und Gerätename den eigenen Schlüssel des Geräts und übernimmt Frequenz und Funkwerte vom Gateway – du tippst nie einen Schlüssel.</li>
+      <li><strong>Gerät flashen:</strong> Home Assistant bekommt ein neues Gerät mit seinen Entitäten (MQTT-Discovery, „über“ das Gateway). Das Gateway bleibt, wie es ist.</li>
+    </ol>
+    <p>Jedes Paket ist verschlüsselt und signiert (AES-CCM) und trägt einen Zähler; das Gateway verwirft falsche Schlüssel und alte Pakete (Replay).
+      Ein Gerät darf nur über sich selbst sprechen – es kann kein anderes Gerät schalten. Befehle aus Home Assistant warten am Gateway
+      und gehen mit dem nächsten Paket des Geräts hinaus. Ein verlorenes oder gestohlenes Gerät lässt sich am Gateway sperren; entsperren geht nur aus der App, mit dem Netzschlüssel.</p>
+    <p>Geräte mit eigenem Schlüssel in der Liste des Gateways laufen weiter wie bisher – dann heißt ein neues Gerät: Gateway neu bauen.</p>
+  </div>
+</section>
+
+<section id="boards">
+  <div class="wrap">
+    <h2>Getestete Boards</h2>
+    <p>[TODO A29: getestete Boards mit der fertigen Geräte-Bibliothek 0.17.0 bestätigen – Heltec Wireless Tracker, Heltec WiFi LoRa 32 (V3).]</p>
+    <p>Andere ESP32-Boards mit SX1262 gehen mit eigenen Pins (<code>pins:</code> im Baustein), ungetestet.</p>
+  </div>
+</section>
+
+<section id="limits" class="alt">
+  <div class="wrap">
+    <h2>Grenzen – ehrlich</h2>
+    <ul>
+      <li>[TODO A29: Anzahl Funkgeräte je Gateway mit abgeleiteten Schlüsseln – die Liste ist auf 16 Geräte begrenzt; mit der fertigen Geräte-Bibliothek 0.17.0 bestätigen.]</li>
+      <li><strong>Nur SX1262</strong> (kein SX127x), nur ESP32.</li>
+      <li><strong>EU868 getestet</strong>; die App baut nur innerhalb eines EU868-Teilbands.</li>
+      <li><strong>Kein LoRaWAN</strong>: Das Gateway versteht nur Sketchyard-Geräte, und Sketchyard-Geräte sprechen nicht mit LoRaWAN-Gateways.</li>
+      <li><strong>Kein Mesh</strong>, keine Weiterleitung zwischen Geräten.</li>
+      <li><strong>Ein Gateway je Gerät</strong> – mehrere Gateways für dasselbe Gerät (mehr Reichweite, Redundanz) gehen noch nicht.</li>
+      <li>Befehle kommen erst mit dem nächsten Paket des Geräts an – sendet es einmal pro Minute, braucht ein Schalter bis zu einer Minute.</li>
+      <li>Wer auf den MQTT-Broker schreiben darf, steuert Gateway und Geräte (auch das Sperren) – den Broker mit eigener Anmeldung absichern.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>Vergleich</h2>
+    <p>Es gibt mehrere gute Wege, LoRa in Home Assistant zu bringen. Nur, was jedes Projekt selbst dokumentiert (Links unten), Stand Dezember 2026:</p>
+    <div class="tablewrap"><table>
+      <tr><th></th><th>Sketchyard</th><th>ESPHome sx126x + packet_transport</th><th>OpenMQTTGateway (LoRa)</th><th>CapiBridge</th><th>LoRaWAN (The Things Stack)</th></tr>
+      <tr><td>Geräteseite</td><td>dein Sketch in Arduino-C++</td><td>ESPHome-YAML<sup>2</sup></td><td>Sender-Beispiel vorhanden<sup>3</sup></td><td>Knoten-Beispiele vorhanden, JSON<sup>4</sup></td><td>LoRaWAN-Geräte<sup>5</sup></td></tr>
+      <tr><td>Funkchips</td><td>SX1262</td><td>SX126x, SX127x (auch ESP-NOW, UART, UDP)<sup>1</sup></td><td>ESP32-Board mit LoRa-Modul<sup>3</sup></td><td>SX1262, SX1268, SX1276<sup>4</sup></td><td>LoRaWAN-Gateway und Netzwerkserver<sup>5</sup></td></tr>
+      <tr><td>Schlüssel</td><td>eigener Schlüssel je Gerät</td><td>je Provider, optional<sup>2</sup></td><td>auf den LoRa-Seiten nicht erwähnt<sup>3</sup></td><td>ein Schlüssel für alle Knoten<sup>4</sup></td><td>eigener Schlüssel je Gerät (AppKey)<sup>5</sup></td></tr>
+      <tr><td>Replay-Schutz</td><td>Zähler, immer an</td><td>Rolling Code, optional<sup>2</sup></td><td>auf den LoRa-Seiten nicht erwähnt<sup>3</sup></td><td>im README nicht erwähnt<sup>4</sup></td><td>Frame-Zähler<sup>6</sup></td></tr>
+      <tr><td>In Home Assistant</td><td>MQTT-Discovery</td><td>Entitäten des empfangenden ESPHome-Knotens<sup>2</sup></td><td>MQTT (JSON)<sup>3</sup></td><td>MQTT-Discovery<sup>4</sup></td><td>z. B. Integration The Things Network: Sensoren aus dekodierten Payload-Feldern, braucht einen Uplink-Payload-Formatter<sup>7</sup></td></tr>
+      <tr><td>Neues Gerät = Änderung am Empfänger?</td><td class="yes">nein (abgeleitete Schlüssel)</td><td>ja – jeder empfangene Sensor steht im YAML des Empfängers (<code>provider:</code>, <code>remote_id</code>)<sup>2</sup></td><td>keine Anmeldung beschrieben; optionaler Filter <code>onlyknown</code><sup>3</sup></td><td class="yes">nein – wird automatisch erkannt; Schlüssel und LoRa-Werte müssen passen<sup>4</sup></td><td>jedes Gerät anmelden (DevEUI, JoinEUI, AppKey)<sup>5</sup></td></tr>
+    </table></div>
+    <p><strong>Nimm ESPHome</strong>, wenn deine Geräte aus ESPHome-Komponenten bestehen – packet_transport passt genau dazu.
+      <strong>Nimm OpenMQTTGateway</strong>, wenn du es schon für andere Funkarten betreibst.
+      <strong>Nimm CapiBridge</strong> für die Sensoren von PricelessToolkit und JSON-Knoten.
+      <strong>Nimm LoRaWAN</strong> für fertige LoRaWAN-Sensoren und bestehende LoRaWAN-Netze.
+      <strong>Nimm Sketchyard</strong>, wenn du die Gerätelogik in Arduino-C++ schreibst und ein neues Gerät ohne Eingriff am Gateway erscheinen soll, jedes mit eigenem Schlüssel.</p>
+    <p class="small">Quellen:
+      <sup>1</sup> <a href="https://esphome.io/components/packet_transport/sx126x/">ESPHome: packet_transport sx126x</a> ·
+      <sup>2</sup> <a href="https://esphome.io/components/packet_transport/">ESPHome: packet_transport</a> ·
+      <sup>3</sup> <a href="https://docs.openmqttgateway.com/setitup/lora.html">OpenMQTTGateway: LoRa einrichten</a>, <a href="https://docs.openmqttgateway.com/use/lora.html">LoRa nutzen</a> ·
+      <sup>4</sup> <a href="https://github.com/PricelessToolkit/CapiBridge">CapiBridge-README</a> ·
+      <sup>5</sup> <a href="https://www.thethingsindustries.com/docs/hardware/devices/adding-devices/">The Things Stack: Geräte anlegen</a> ·
+      <sup>6</sup> <a href="https://www.thethingsindustries.com/docs/hardware/devices/concepts/best-practices/">The Things Stack: Best Practices für Geräte</a> ·
+      <sup>7</sup> <a href="https://www.home-assistant.io/integrations/thethingsnetwork/">Home Assistant: The Things Network</a>.
+      Etwas falsch oder veraltet? <a href="https://github.com/SkaFUU/sketchyard/issues">Sag es uns</a> – wir korrigieren es.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen. Gehostet auf GitHub Pages.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a> · <a href="../#licenses">AGPL-3.0 (App) · MIT (Bibliothek)</a></span>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRa gateway for Home Assistant – Sketchyard</title>
+<meta name="description" content="Bring battery sensors and remote devices into Home Assistant over LoRa: a small ESP32 + SX1262 gateway, every device with its own key, entities via MQTT discovery. No LoRaWAN server needed.">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/lora/">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/lora/">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+<meta property="og:title" content="LoRa gateway for Home Assistant – Sketchyard">
+<meta property="og:description" content="Flash a radio device and it appears in Home Assistant – no gateway change, every device with its own key.">
+<meta property="og:image" content="https://skafuu.github.io/sketchyard/img/social.png">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="#how">How it works</a>
+      <a href="#boards">Boards</a>
+      <a href="#limits">Limits</a>
+      <a href="#compare">Comparison</a>
+      <a href="../docs/block-lora.html">Docs</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/lora/" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+
+<main>
+<div class="hero wrap">
+  <h1>LoRa gateway for Home Assistant</h1>
+  <p class="lead">Flash a new radio device and it appears in Home Assistant – no change at the gateway,
+    every device with its own key.</p>
+  <p>For places WiFi does not reach: the barn, the well, the field, the letterbox. Your sketch uses the same
+    <code>HaSensor</code>, <code>HaSwitch</code> and pin table as on WiFi; the device sends over LoRa, a gateway passes
+    everything on to the MQTT broker, and Home Assistant shows every radio device as its own device.</p>
+  <div class="buttons">
+    <a class="btn primary" href="../#start">Get started with Sketchyard</a>
+    <a class="btn" href="../docs/block-lora_gateway.html">Block lora_gateway (docs)</a>
+  </div>
+</div>
+
+<section id="how" class="alt">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p><img src="../img/lora-schema.svg" alt="Radio devices send LoRa packets to one gateway; the gateway passes them over WiFi to the MQTT broker and Home Assistant." width="720" height="220"></p>
+    <ol>
+      <li><strong>Gateway:</strong> one ESP32 board with SX1262 and WiFi, block <em>lora_gateway</em> with <em>Derived keys</em>.
+        The app creates a network key for it (<code>lora_net_&lt;gateway&gt;</code> in the secrets). The network key goes only into the gateway. Build and flash it once.</li>
+      <li><strong>Radio device:</strong> block <em>lora</em>, key source “derived from gateway …” (<code>network: &lt;gateway&gt;</code>).
+        When building, the app computes the device's own key from the network key and the device name, and takes frequency and radio settings from the gateway – you never type a key.</li>
+      <li><strong>Flash the device:</strong> Home Assistant gets a new device with its entities (MQTT discovery, “via” the gateway). The gateway stays as it is.</li>
+    </ol>
+    <p>Every packet is encrypted and signed (AES-CCM) and carries a counter; the gateway drops wrong keys and old packets (replay).
+      A device may only speak about itself – it cannot switch another device. Commands from Home Assistant wait at the gateway
+      and go out with the device's next packet. A lost or stolen device can be blocked at the gateway; unblocking only works from the app, with the network key.</p>
+    <p>Devices with a key of their own in the gateway's list still work as before – then a new device means a new gateway build.</p>
+  </div>
+</section>
+
+<section id="boards">
+  <div class="wrap">
+    <h2>Tested boards</h2>
+    <p>[TODO A29: confirm the tested boards with the final device library 0.17.0 – Heltec Wireless Tracker, Heltec WiFi LoRa 32 (V3).]</p>
+    <p>Other ESP32 boards with SX1262 work with your own pins (<code>pins:</code> in the block), untested.</p>
+  </div>
+</section>
+
+<section id="limits" class="alt">
+  <div class="wrap">
+    <h2>Limits – honestly</h2>
+    <ul>
+      <li>[TODO A29: number of radio devices per gateway with derived keys – the list is limited to 16 devices; confirm with the final device library 0.17.0.]</li>
+      <li><strong>SX1262 only</strong> (no SX127x), ESP32 only.</li>
+      <li><strong>EU868 tested</strong>; the app only builds inside an EU868 sub-band.</li>
+      <li><strong>No LoRaWAN</strong>: the gateway understands only Sketchyard devices, and Sketchyard devices do not talk to LoRaWAN gateways.</li>
+      <li><strong>No mesh</strong>, no relaying between devices.</li>
+      <li><strong>One gateway per device</strong> – several gateways for the same device (more range, redundancy) are not possible yet.</li>
+      <li>Commands only arrive with the device's next packet – if it sends once a minute, a switch takes up to a minute.</li>
+      <li>Whoever may write to the MQTT broker controls gateway and devices (blocking included) – secure the broker with its own login.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>Comparison</h2>
+    <p>There are several good ways to bring LoRa into Home Assistant. Only what each project documents itself (links below), as of December 2026:</p>
+    <div class="tablewrap"><table>
+      <tr><th></th><th>Sketchyard</th><th>ESPHome sx126x + packet_transport</th><th>OpenMQTTGateway (LoRa)</th><th>CapiBridge</th><th>LoRaWAN (The Things Stack)</th></tr>
+      <tr><td>Device side</td><td>your sketch in Arduino C++</td><td>ESPHome YAML<sup>2</sup></td><td>sender example provided<sup>3</sup></td><td>node examples provided, JSON<sup>4</sup></td><td>LoRaWAN devices<sup>5</sup></td></tr>
+      <tr><td>Radio chips</td><td>SX1262</td><td>SX126x, SX127x (also ESP-NOW, UART, UDP)<sup>1</sup></td><td>ESP32 board with LoRa module<sup>3</sup></td><td>SX1262, SX1268, SX1276<sup>4</sup></td><td>LoRaWAN gateway and network server<sup>5</sup></td></tr>
+      <tr><td>Keys</td><td>own key per device</td><td>per provider, optional<sup>2</sup></td><td>not mentioned on the LoRa pages<sup>3</sup></td><td>one key for all nodes<sup>4</sup></td><td>own key per device (AppKey)<sup>5</sup></td></tr>
+      <tr><td>Replay protection</td><td>counter, always on</td><td>rolling code, optional<sup>2</sup></td><td>not mentioned on the LoRa pages<sup>3</sup></td><td>not mentioned in the README<sup>4</sup></td><td>frame counters<sup>6</sup></td></tr>
+      <tr><td>Into Home Assistant</td><td>MQTT discovery</td><td>entities of the receiving ESPHome node<sup>2</sup></td><td>MQTT (JSON)<sup>3</sup></td><td>MQTT discovery<sup>4</sup></td><td>e.g. integration The Things Network: sensors from decoded payload fields, needs an uplink payload formatter<sup>7</sup></td></tr>
+      <tr><td>New device = change at the receiver?</td><td class="yes">no (derived keys)</td><td>yes – each received sensor is listed in the receiver's YAML (<code>provider:</code>, <code>remote_id</code>)<sup>2</sup></td><td>no registration described; optional filter <code>onlyknown</code><sup>3</sup></td><td class="yes">no – discovered automatically; key and LoRa settings must match<sup>4</sup></td><td>register each device (DevEUI, JoinEUI, AppKey)<sup>5</sup></td></tr>
+    </table></div>
+    <p><strong>Take ESPHome</strong> if your devices are made of ESPHome components – packet_transport fits right in.
+      <strong>Take OpenMQTTGateway</strong> if you already run it for other radios.
+      <strong>Take CapiBridge</strong> for the PricelessToolkit sensors and JSON nodes.
+      <strong>Take LoRaWAN</strong> for ready-made LoRaWAN sensors and existing LoRaWAN networks.
+      <strong>Take Sketchyard</strong> if you write the device logic in Arduino C++ and want a new device to appear without touching the gateway, each with its own key.</p>
+    <p class="small">Sources:
+      <sup>1</sup> <a href="https://esphome.io/components/packet_transport/sx126x/">ESPHome: packet_transport sx126x</a> ·
+      <sup>2</sup> <a href="https://esphome.io/components/packet_transport/">ESPHome: packet_transport</a> ·
+      <sup>3</sup> <a href="https://docs.openmqttgateway.com/setitup/lora.html">OpenMQTTGateway: LoRa setup</a>, <a href="https://docs.openmqttgateway.com/use/lora.html">LoRa use</a> ·
+      <sup>4</sup> <a href="https://github.com/PricelessToolkit/CapiBridge">CapiBridge README</a> ·
+      <sup>5</sup> <a href="https://www.thethingsindustries.com/docs/hardware/devices/adding-devices/">The Things Stack: adding devices</a> ·
+      <sup>6</sup> <a href="https://www.thethingsindustries.com/docs/hardware/devices/concepts/best-practices/">The Things Stack: device best practices</a> ·
+      <sup>7</sup> <a href="https://www.home-assistant.io/integrations/thethingsnetwork/">Home Assistant: The Things Network</a>.
+      Something wrong or outdated? <a href="https://github.com/SkaFUU/sketchyard/issues">Tell us</a> – we correct it.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties. Hosted on GitHub Pages.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a> · <a href="../#licenses">AGPL-3.0 (app) · MIT (library)</a></span>
+  </div>
+</footer>
+</body>
+</html>
