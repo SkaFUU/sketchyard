@@ -64,7 +64,10 @@
 <section id="boards">
   <div class="wrap">
     <h2>Getestete Boards</h2>
-    <p>[TODO A29: getestete Boards mit der fertigen Geräte-Bibliothek 0.17.0 bestätigen – Heltec Wireless Tracker, Heltec WiFi LoRa 32 (V3).]</p>
+    <ul>
+      <li><strong>Heltec Wireless Tracker</strong> (ESP32-S3, SX1262) – getestet mit der Geräte-Bibliothek 0.17.0 als Gateway und als Funkgerät: abgeleitete Schlüssel, Lernen, Vergessen, Sperren und Entsperren.</li>
+      <li><strong>Heltec WiFi LoRa 32 (V3)</strong> (ESP32-S3, SX1262) – nur mit der Geräte-Bibliothek 0.16.0 getestet, mit eigenem Schlüssel in der Liste des Gateways. Abgeleitete Schlüssel, Lernen und Sperren (0.17.0) sind darauf noch nicht getestet.</li>
+    </ul>
     <p>Andere ESP32-Boards mit SX1262 gehen mit eigenen Pins (<code>pins:</code> im Baustein), ungetestet.</p>
   </div>
 </section>

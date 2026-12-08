@@ -24,7 +24,8 @@
   the list), ESP32 9 (4 + 5), ESP32-S2 6 (3 + 3); without a network key 16/9/6. Too many list devices: switch
   them to `network: <gateway>`. ESP32 and ESP32-S2 are built, not tested on a device
 - **New page “LoRa” on the website (`/lora/`, EN/DE) and a LoRa section in the README:** how the gateway
-  works, tested boards, limits per chip, a comparison. [TODO A29: tested boards – after the HW test with the device library 0.17.0.]
+  works, tested boards (Heltec Wireless Tracker with 0.17.0 as gateway and radio device; WiFi LoRa 32 V3 only
+  with 0.16.0), limits per chip, a comparison.
 - [TODO A26b: H2 + H3 – entry follows.]
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates

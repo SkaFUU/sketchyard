@@ -63,7 +63,8 @@ device's next packet.
 
 Limits: SX1262 and ESP32 only, EU868 tested, no LoRaWAN, no mesh, one gateway per device.
 Devices per gateway depend on the chip: up to 18 on ESP32-S3/C3 (8 learned + 10 in the list), 9 on ESP32, 6 on ESP32-S2.
-[TODO A29: tested boards – confirm with the final device library 0.17.0 (HW test).]
+Tested: Heltec Wireless Tracker with 0.17.0 as gateway and radio device (derived keys, learning, forgetting,
+blocking, unblocking); Heltec WiFi LoRa 32 (V3) only with 0.16.0 and keys in the list – 0.17.0 not tested on it yet.
 More: [LoRa page](https://skafuu.github.io/sketchyard/lora/) · docs
 [lora](https://skafuu.github.io/sketchyard/docs/block-lora.html),
 [lora_gateway](https://skafuu.github.io/sketchyard/docs/block-lora_gateway.html).
