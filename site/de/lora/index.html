@@ -73,7 +73,7 @@
   <div class="wrap">
     <h2>Grenzen – ehrlich</h2>
     <ul>
-      <li>[TODO A29: Anzahl Funkgeräte je Gateway mit abgeleiteten Schlüsseln – die Liste ist auf 16 Geräte begrenzt; mit der fertigen Geräte-Bibliothek 0.17.0 bestätigen.]</li>
+      <li><strong>Geräte je Gateway hängen vom Chip ab</strong> (alle Plätze sind im Speicher reserviert): ESP32-S3/C3 bis 18 – 8 gelernte mit abgeleitetem Schlüssel plus bis zu 10 in der Liste; ESP32 bis 9 (4 + 5); ESP32-S2 bis 6 (3 + 3). Ohne Netzschlüssel zählt nur die Liste: 16 / 9 / 6. Die App prüft das beim Speichern; ESP32 und ESP32-S2 sind bisher nur gebaut, nicht auf Hardware getestet.</li>
       <li><strong>Nur SX1262</strong> (kein SX127x), nur ESP32.</li>
       <li><strong>EU868 getestet</strong>; die App baut nur innerhalb eines EU868-Teilbands.</li>
       <li><strong>Kein LoRaWAN</strong>: Das Gateway versteht nur Sketchyard-Geräte, und Sketchyard-Geräte sprechen nicht mit LoRaWAN-Gateways.</li>

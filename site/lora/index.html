@@ -73,7 +73,7 @@
   <div class="wrap">
     <h2>Limits – honestly</h2>
     <ul>
-      <li>[TODO A29: number of radio devices per gateway with derived keys – the list is limited to 16 devices; confirm with the final device library 0.17.0.]</li>
+      <li><strong>Devices per gateway depend on the chip</strong> (all slots are reserved in memory): ESP32-S3/C3 up to 18 – 8 learned with derived keys plus up to 10 in the list; ESP32 up to 9 (4 + 5); ESP32-S2 up to 6 (3 + 3). Without network key only the list counts: 16 / 9 / 6. The app checks this when saving; ESP32 and ESP32-S2 are only build-tested.</li>
       <li><strong>SX1262 only</strong> (no SX127x), ESP32 only.</li>
       <li><strong>EU868 tested</strong>; the app only builds inside an EU868 sub-band.</li>
       <li><strong>No LoRaWAN</strong>: the gateway understands only Sketchyard devices, and Sketchyard devices do not talk to LoRaWAN gateways.</li>
