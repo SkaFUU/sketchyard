@@ -37,6 +37,18 @@ test('HX711: DOUT ohne internen Pull-up (ESP32 GPIO34–39, ESP8266 GPIO16) → 
   assert.ok(!codes('esp32c3', 4, 5).includes('warn:doutpu'));
 });
 
+test('AVR: Module außer den Grundarten → Hinweis „nur Pin-Konstante“ (keine Geräte-Bibliothek)', () => {
+  const uno = boardPins('atmega328p', 'uno')!;
+  const ctx = { board: uno, wifi: false, ha: false, buses: new Set<string>() } as never;
+  const at = (items: IoItem[]) => checkIo(items, ctx).filter((i) => i.code === 'avrnolib').map((i) => i.row);
+  assert.deepEqual(at([hx({ pin: 4, pin2: 5 }), { name: 'K', pin: 2, type: 'input' }, { name: 'R', pin: 7, type: 'relay' }]), [0]);
+  assert.deepEqual(at([{ name: 'T', pin: 8, type: 'ds18b20' }]), [0]);
+  // GPS kennt AVR nicht: dort nur die Familien-Meldung
+  assert.deepEqual(at([{ name: 'GPS', pin: 8, pin2: 9, type: 'gnss' }]), []);
+  const esp = boardPins('esp32', 'x')!;
+  assert.ok(!checkIo([hx({ pin: 32, pin2: 33 })], { board: esp, wifi: true, ha: true, buses: new Set<string>() } as never).some((i) => i.code === 'avrnolib'));
+});
+
 test('HX711: sketchyard_io.h – Konstruktor mit Standardwerten, Name für die Schlüssel, vier HA-Entitäten', () => {
   const items = [hx({ ha: true })];
   validateIo(items);

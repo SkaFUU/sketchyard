@@ -72,7 +72,7 @@ test('Pin-Daten 0.8.1: ESP32-S3 (oktaler PSRAM, USB, Strapping) und AVR (Nano, U
   assert.deepEqual(codesOf([{ name: 'I', pin: 20, type: 'input' }], nano), ['0:error:noin']);
   assert.deepEqual(codesOf([{ name: 'A', pin: 21, type: 'analog' }], nano), []);
   assert.deepEqual(codesOf([{ name: 'A', pin: 5, type: 'analog' }], nano), ['0:error:noadc']);
-  assert.deepEqual(codesOf([{ name: 'S', pin: 18, pin2: 19, type: 'bme280' }], nano), []);
+  assert.deepEqual(codesOf([{ name: 'S', pin: 18, pin2: 19, type: 'bme280' }], nano), ['0:warn:avrnolib']);
   const i2c = checkIo([{ name: 'S', pin: 4, pin2: 5, type: 'bme280' }], { board: nano });
   assert.ok(i2c.some((x) => x.code === 'i2cpins' && /A4\/SCL A5|SDA A4/.test(x.text)), JSON.stringify(i2c));
   // Uno: gleicher Chip, ohne A6/A7, kein Nano-Bild vorgeschlagen
@@ -86,7 +86,7 @@ test('Pin-Daten 0.8.1: ESP32-S3 (oktaler PSRAM, USB, Strapping) und AVR (Nano, U
   assert.deepEqual(codesOf([{ name: 'P', pin: 45, type: 'pwm' }], mega), []);
   assert.deepEqual(codesOf([{ name: 'P', pin: 30, type: 'pwm' }], mega), ['0:error:noout']);
   assert.deepEqual(codesOf([{ name: 'Z', pin: 19, type: 'pulse' }], mega), []);
-  assert.deepEqual(codesOf([{ name: 'S', pin: 20, pin2: 21, type: 'sht3x' }], mega), []);
+  assert.deepEqual(codesOf([{ name: 'S', pin: 20, pin2: 21, type: 'sht3x' }], mega), ['0:warn:avrnolib']);
   assert.deepEqual(codesOf([{ name: 'A', pin: 69, type: 'analog' }], mega), []);
 });
 

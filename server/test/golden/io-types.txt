@@ -2498,6 +2498,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     10 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     11 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     16 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
+    7 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    8 warn avrnolib: DHT22: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    9 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    10 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    11 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    12 warn avrnolib: Versorgung: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    13 warn avrnolib: Akku: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    16 warn avrnolib: OLED SSD1306: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     2 error network: D12: vom Baustein Netzwerk belegt (Ethernet SPI MISO)
     2 warn bus: D12: der Code nutzt SPI – Standard-Pin SPI MISO
@@ -2526,6 +2534,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     10 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     11 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     16 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
+    7 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    8 warn avrnolib: DHT22: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    9 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    10 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    11 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    12 warn avrnolib: Versorgung: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    13 warn avrnolib: Akku: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    16 warn avrnolib: OLED SSD1306: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega328P).
@@ -2705,6 +2721,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     10 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     11 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     16 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
+    7 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    8 warn avrnolib: DHT22: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    9 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    10 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    11 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    12 warn avrnolib: Versorgung: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    13 warn avrnolib: Akku: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    16 warn avrnolib: OLED SSD1306: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     2 error network: D12: used by the network block (Ethernet SPI MISO)
     2 warn bus: D12: the code uses SPI – default pin SPI MISO
@@ -2733,6 +2757,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     10 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     11 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     16 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
+    7 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    8 warn avrnolib: DHT22: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    9 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    10 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    11 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    12 warn avrnolib: Versorgung: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    13 warn avrnolib: Akku: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    16 warn avrnolib: OLED SSD1306: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega328P).
@@ -2922,6 +2954,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     10 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     11 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     16 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
+    7 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    8 warn avrnolib: DHT22: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    9 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    10 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    11 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    12 warn avrnolib: Versorgung: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    13 warn avrnolib: Akku: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    16 warn avrnolib: OLED SSD1306: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn pinwarn: D4: D4 – CS der SD-Karte am Ethernet-Shield
     3 warn pinwarn: D13: Onboard-LED (D13) – als Eingang mit Pull-up unzuverlässig
@@ -2936,6 +2976,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     10 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     11 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     16 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
+    7 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    8 warn avrnolib: DHT22: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    9 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    10 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    11 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    12 warn avrnolib: Versorgung: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    13 warn avrnolib: Akku: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    16 warn avrnolib: OLED SSD1306: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega2560).
@@ -3105,6 +3153,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     10 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     11 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     16 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
+    7 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    8 warn avrnolib: DHT22: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    9 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    10 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    11 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    12 warn avrnolib: Versorgung: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    13 warn avrnolib: Akku: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    16 warn avrnolib: OLED SSD1306: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn pinwarn: D4: D4 – CS der SD-Karte am Ethernet-Shield
     3 warn pinwarn: D13: Onboard-LED (D13) – als Eingang mit Pull-up unzuverlässig
@@ -3119,6 +3175,14 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
     10 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     11 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     16 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
+    7 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    8 warn avrnolib: DHT22: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    9 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    10 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    11 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    12 warn avrnolib: Versorgung: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    13 warn avrnolib: Akku: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    16 warn avrnolib: OLED SSD1306: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega2560).
@@ -8080,6 +8144,15 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     15 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     20 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
+    10 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    11 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    12 warn avrnolib: DHT22: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    13 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    14 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    15 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    16 warn avrnolib: Versorgung: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    17 warn avrnolib: Akku: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    20 warn avrnolib: OLED SSD1306: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 error nopd: D4: hat keinen internen Pull-down – externen Widerstand und „Pull-Widerstand: keiner (externer Widerstand)“ wählen
     0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
@@ -8131,6 +8204,15 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     15 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     20 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
+    10 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    11 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    12 warn avrnolib: DHT22: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    13 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    14 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    15 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    16 warn avrnolib: Versorgung: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    17 warn avrnolib: Akku: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    20 warn avrnolib: OLED SSD1306: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega328P).
@@ -8473,6 +8555,15 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     15 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     20 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
+    10 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    11 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    12 warn avrnolib: DHT22: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    13 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    14 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    15 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    16 warn avrnolib: Versorgung: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    17 warn avrnolib: Akku: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    20 warn avrnolib: OLED SSD1306: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 error nopd: D4: has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”
     0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
@@ -8524,6 +8615,15 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     15 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     20 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
+    10 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    11 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    12 warn avrnolib: DHT22: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    13 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    14 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    15 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    16 warn avrnolib: Versorgung: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    17 warn avrnolib: Akku: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    20 warn avrnolib: OLED SSD1306: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega328P).
@@ -8878,6 +8978,15 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     15 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     20 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
+    10 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    11 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    12 warn avrnolib: DHT22: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    13 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    14 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    15 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    16 warn avrnolib: Versorgung: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    17 warn avrnolib: Akku: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    20 warn avrnolib: OLED SSD1306: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn pinwarn: D4: D4 – CS der SD-Karte am Ethernet-Shield
     0 error nopd: D4: hat keinen internen Pull-down – externen Widerstand und „Pull-Widerstand: keiner (externer Widerstand)“ wählen
@@ -8916,6 +9025,15 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     15 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     20 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
+    10 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    11 warn avrnolib: DS18B20: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    12 warn avrnolib: DHT22: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    13 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    14 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    15 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    16 warn avrnolib: Versorgung: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    17 warn avrnolib: Akku: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    20 warn avrnolib: OLED SSD1306: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega2560).
@@ -9245,6 +9363,15 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     15 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     20 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
+    10 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    11 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    12 warn avrnolib: DHT22: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    13 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    14 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    15 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    16 warn avrnolib: Versorgung: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    17 warn avrnolib: Akku: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    20 warn avrnolib: OLED SSD1306: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn pinwarn: D4: D4 – CS der SD-Karte am Ethernet-Shield
     0 error nopd: D4: has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”
@@ -9283,6 +9410,15 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
     14 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     15 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     20 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
+    10 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    11 warn avrnolib: DS18B20: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    12 warn avrnolib: DHT22: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    13 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    14 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    15 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    16 warn avrnolib: Versorgung: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    17 warn avrnolib: Akku: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    20 warn avrnolib: OLED SSD1306: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega2560).
@@ -10914,6 +11050,9 @@ static constexpr uint8_t BAD   =  3;  // BMP280 SDA (SCL 4)
     0 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     1 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     2 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
+    0 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    1 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    2 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 error double: SDA D4 doppelt belegt (BME_A, BAD)
     0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
@@ -10924,6 +11063,9 @@ static constexpr uint8_t BAD   =  3;  // BMP280 SDA (SCL 4)
     0 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     1 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
     2 error i2cpins: I2C nur an den festen Pins SDA A4/SCL A5
+    0 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    1 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    2 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega328P).
@@ -11018,6 +11160,9 @@ static constexpr uint8_t BAD   =  3;  // BMP280 SDA (SCL 4)
     0 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     1 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     2 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
+    0 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    1 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    2 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 error double: SDA D4 used twice (BME_A, BAD)
     0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
@@ -11028,6 +11173,9 @@ static constexpr uint8_t BAD   =  3;  // BMP280 SDA (SCL 4)
     0 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     1 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
     2 error i2cpins: I2C only on the fixed pins SDA A4/SCL A5
+    0 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    1 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    2 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega328P).
@@ -11130,6 +11278,9 @@ static constexpr uint8_t BAD   =  3;  // BMP280 SDA (SCL 4)
     0 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     1 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     2 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
+    0 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    1 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    2 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn pinwarn: SDA D4: D4 – CS der SD-Karte am Ethernet-Shield
     0 error double: SDA D4 doppelt belegt (BME_A, BAD)
@@ -11142,6 +11293,9 @@ static constexpr uint8_t BAD   =  3;  // BMP280 SDA (SCL 4)
     0 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     1 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
     2 error i2cpins: I2C nur an den festen Pins SDA D20/SCL D21
+    0 warn avrnolib: BME280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    1 warn avrnolib: SHT3x: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
+    2 warn avrnolib: BMP280: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst
   header de withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega2560).
@@ -11238,6 +11392,9 @@ static constexpr uint8_t BAD   =  3;  // BMP280 SDA (SCL 4)
     0 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     1 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     2 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
+    0 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    1 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    2 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
     0 warn pinwarn: SDA D4: D4 – CS der SD-Karte am Ethernet-Shield
     0 error double: SDA D4 used twice (BME_A, BAD)
@@ -11250,6 +11407,9 @@ static constexpr uint8_t BAD   =  3;  // BMP280 SDA (SCL 4)
     0 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     1 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
     2 error i2cpins: I2C only on the fixed pins SDA D20/SCL D21
+    0 warn avrnolib: BME280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    1 warn avrnolib: SHT3x: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
+    2 warn avrnolib: BMP280: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours
   header en withLib=true ha=true:
 // Generated automatically by Sketchyard – do not edit by hand.
 // Pin table (I/O) of device golden (ATmega2560).

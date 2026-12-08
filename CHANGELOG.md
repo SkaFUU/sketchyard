@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Arduino AVR (Uno, Nano, Mega): the device library no longer claims AVR.** It has not compiled there since
+  the library rework; `library.properties` now lists only rp2040, esp32 and esp8266, so the Library Manager no
+  longer offers it for AVR. In the pin table every row except the basic types (input, button, output, relay,
+  PWM, analog, pulse) gets a hint on AVR boards: only the pin constant is generated, the code for the module is
+  your own.
 - **Hardware profile ESP-01 / ESP-01S** (ESP8266, 1 MB): creates the device as *Generic ESP8266 Module*
   with 1 MB flash (64 KB file system, OTA possible) in DOUT mode. Only GPIO0–3 are on the header – the
   other pins are locked in the pin table with the reason and can be overridden per row; GPIO0/2 show the

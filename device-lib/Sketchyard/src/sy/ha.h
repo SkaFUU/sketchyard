@@ -14,7 +14,7 @@
 //              setExtendedUniqueIds(false) → nur <schlüssel>; setUniqueId() je Entität frei)
 //   Zustände   sketchyard/<id>/ha/<schlüssel>/s/<was>   Befehle …/c/<was>
 // Discovery-JSON wird gestreamt (Länge zählen, dann schreiben) – braucht keinen RAM-Puffer.
-// Läuft ohne platform.h, also auch auf AVR (Mega) mit SketchyardHA.h.
+// Braucht kein platform.h (AVR ist nicht mehr Ziel der Bibliothek, siehe library.properties).
 #include <Arduino.h>
 #include <Client.h>
 #include <math.h>

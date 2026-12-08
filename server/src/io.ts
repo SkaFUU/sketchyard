@@ -760,8 +760,13 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     if (other !== undefined) add(i, 'error', 'owdouble', tr('Same sensor as {name} (pin {pin}, {which}) – enter another number or ROM address', { name: items[other].name, pin: it.pin, which: it.rom ? `ROM ${it.rom}` : tr('number {n}', { n: it.index ?? 0 }) }));
     else ow.set(k, i);
   });
-  // Text-LCD: Rucksack an 5 V (PCF8574 erwartet dann High ≥ 3,5 V) – an 3,3-V-Boards Pegelwandler
   items.forEach((it, i) => {
+    // AVR: keine Geräte-Bibliothek – vom Modul bleibt nur die Pin-Konstante (Grundarten: digitalRead/-Write genügt;
+    // Module, die AVR gar nicht kennen, haben schon die Familien-Meldung)
+    const m = moduleOf(it.type);
+    if (b.family.startsWith('avr') && m && m.group !== 'basic' && !m.esp32Only && (!m.families || m.families.includes(b.family)))
+      add(i, 'warn', 'avrnolib', tr('{type}: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours', { type: m.text }));
+    // Text-LCD: Rucksack an 5 V (PCF8574 erwartet dann High ≥ 3,5 V) – an 3,3-V-Boards Pegelwandler
     if (it.type === 'lcd' && !b.family.startsWith('avr'))
       add(i, 'warn', 'lcdlevel', tr('Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)'));
     // HX711: DOUT braucht den Pull-up (ohne Modul/abgesteckt sonst schwebend statt HIGH = „nicht bereit“)

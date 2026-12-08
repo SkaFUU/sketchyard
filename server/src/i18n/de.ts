@@ -816,6 +816,7 @@ const de: Record<string, string> = {
   "{pin} used twice ({list})": "{pin} doppelt belegt ({list})",
   "no internal pull-up – put 10 kΩ from INT to 3.3 V": "kein interner Pull-up – 10 kΩ von INT nach 3,3 V setzen",
   "no internal pull-up – put 10 kΩ from DOUT to 3.3 V": "kein interner Pull-up – 10 kΩ von DOUT nach 3,3 V setzen",
+  "{type}: Arduino AVR boards have no device library – only the pin constant is generated, the code for the module is yours": "{type}: Arduino-AVR-Boards haben keine Geräte-Bibliothek – es entsteht nur die Pin-Konstante, den Code für das Modul schreibst du selbst",
   "Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board": "Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board",
   "Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)": "Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen",
 };
