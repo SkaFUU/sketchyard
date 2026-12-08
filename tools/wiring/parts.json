@@ -142,6 +142,27 @@
     ],
     "notes": ["Reihenfolge der drei Pins je Händler verschieden – nach Aufdruck stecken, nicht nach Lage."]
   },
+  "dht22_4": {
+    "title": "DHT22/AM2302 (nackter Sensor, 4 Pins)",
+    "look": "dht",
+    "pcb": "#e9e9e4",
+    "vcc": { "min": 3.3, "max": 5.5 },
+    "pins": [
+      { "n": "VCC", "role": "vcc", "req": true, "hint": "Pin 1" },
+      { "n": "DATA", "role": "out", "req": true, "level": "vcc", "pullup": true, "hint": "Pin 2 – braucht Pull-up 10 kΩ nach VCC" },
+      { "n": "NC", "role": "nc", "hint": "Pin 3 – nicht belegt, frei lassen" },
+      { "n": "GND", "role": "gnd", "req": true, "hint": "Pin 4" }
+    ],
+    "notes": ["Pins von links 1–4: Gitter nach vorne, Beine nach unten. 1 VCC, 2 DATA, 3 frei, 4 GND.", "Kein Pull-up eingebaut (den hat nur die 3-Pin-Platine): 10 kΩ (4,7 kΩ geht auch) von DATA nach VCC."]
+  },
+  "resistor": {
+    "title": "Widerstand",
+    "look": "resistor",
+    "pins": [
+      { "n": "1", "role": "in", "req": true },
+      { "n": "2", "role": "in", "req": true }
+    ]
+  },
   "acs712": {
     "title": "ACS712 (Strom, 5 V)",
     "look": "acs712",

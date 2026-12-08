@@ -20,11 +20,13 @@ export interface CatPin {
   level?: 'vcc';
   /** Höchster Ausgang als Anteil der Versorgung (ACS712: 4,5 V bei 5 V = 0,9) – für die Bereichs-Prüfung am Analog-Pin */
   span?: number;
+  /** Braucht einen externen Pull-up (Widerstand-Bauteil) nach der Versorgung – z. B. DATA des nackten DHT22 */
+  pullup?: boolean;
   hint?: string;
 }
 export interface CatPart {
   title: string;
-  look: 'breakout' | 'hcsr04' | 'dht' | 'acs712' | 'divider';
+  look: 'breakout' | 'hcsr04' | 'dht' | 'acs712' | 'divider' | 'resistor';
   pcb?: string;
   chip?: string;
   vcc?: { min: number; max: number };
@@ -39,7 +41,9 @@ export interface RoundPart {
   addr?: string;
   r1?: string;
   r2?: string;
-  side?: 'left' | 'right';
+  /** Wert des Widerstand-Bauteils (look resistor), z. B. "10k" */
+  r?: string;
+  side?:'left' | 'right';
 }
 export interface Round {
   id: string;
@@ -325,7 +329,8 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
     if (new Set(gpios.map((p) => p.gpio)).size > 1) issues.push({ level: 'error', text: `Zwei GPIOs direkt verbunden: ${gpios.map(pinName).join(' + ')}`, wires: n.wires });
     if (gpios.length && (gnd || volts.size)) issues.push({ level: 'error', text: `${pinName(gpios[0])} direkt an ${gnd ? 'GND' : 'Versorgung'}`, wires: n.wires, gpio: gpios[0].gpio });
     if (gpios.length) {
-      const sig = partEnds(n).filter((e) => e.pin.role !== 'vcc' && e.pin.role !== 'gnd');
+      // ein Widerstand (Pull-up) am GPIO belegt ihn nicht
+      const sig = partEnds(n).filter((e) => e.pin.role !== 'vcc' && e.pin.role !== 'gnd' && e.cat.look !== 'resistor');
       const roles = new Set(sig.map((e) => (e.pin.role === 'addr' ? null : e.pin.role)).filter(Boolean));
       const bus = roles.size === 1 && (roles.has('sda') || roles.has('scl'));
       if (sig.length > 1 && !bus) issues.push({ level: 'error', text: `${pinName(gpios[0])} doppelt belegt: ${sig.map((e) => `${label(e.part)}.${e.pin.n}`).join(', ')}`, wires: n.wires, gpio: gpios[0].gpio });
@@ -413,8 +418,32 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
         }
       }
     }
+    // Pull-up nötig (nackter DHT22): ein Widerstand-Bauteil vom Signal-Netz zur Versorgung
+    for (const pin of c.pins) {
+      if (!pin.pullup) continue;
+      const n = netOf(p, pin.n);
+      if (!n) continue;
+      const ups = partEnds(n)
+        .filter((e) => e.cat.look === 'resistor')
+        .flatMap((e) => {
+          const other = e.cat.pins.find((q) => q !== e.pin);
+          const on = other && netOf(e.part, other.n);
+          const ov = netV(on);
+          return ov !== undefined ? [{ part: e.part, v: ov, wires: on!.wires }] : [];
+        });
+      const want = `Pull-up 10 kΩ (4,7 kΩ geht auch) von ${pin.n} nach ${v !== undefined && v > logicV + 0.3 ? fmtV(logicV) : 'VCC'}`;
+      if (!ups.length) {
+        issues.push({ level: 'warn', text: `${L}.${pin.n} braucht einen ${want} – ohne ihn liest der Sensor nichts`, wires: n.wires });
+        continue;
+      }
+      const g = boards(n).find((x) => x.kind === 'gpio');
+      for (const u of ups) {
+        if (g && u.v > logicV + 0.3) issues.push({ level: 'warn', text: `${label(u.part)}: Pull-up an ${fmtV(u.v)} zieht ${pinName(g)} über ${fmtV(logicV)} – an 3V3 anschließen`, wires: u.wires, gpio: g.gpio });
+        else issues.push({ level: 'info', text: `${label(u.part)}: Pull-up ${u.part.r ?? '10k'} von ${L}.${pin.n} nach ${fmtV(u.v)}`, wires: u.wires });
+      }
+    }
     if (!c.i2c) continue;
-    const sda = netOf(p, c.pins.find((x) => x.role === 'sda')!.n);
+    const sda =netOf(p, c.pins.find((x) => x.role === 'sda')!.n);
     const scl = netOf(p, c.pins.find((x) => x.role === 'scl')!.n);
     const gs = sda && boards(sda).find((x) => x.kind === 'gpio');
     const gc = scl && boards(scl).find((x) => x.kind === 'gpio');
@@ -496,7 +525,10 @@ const LOOK: Record<CatPart['look'], { w: number; minH: number }> = {
   dht: { w: 130, minH: 110 },
   acs712: { w: 170, minH: 120 },
   divider: { w: 120, minH: 90 },
+  resistor: { w: 110, minH: 60 },
 };
+/** Streifen mit Widerständen (Teiler, einzelner Widerstand): hell, ohne Befestigungslöcher */
+const strip = (c: CatPart) => c.look === 'divider' || c.look === 'resistor';
 
 interface Box {
   part: RoundPart;
@@ -531,7 +563,7 @@ const partPinXY = (b: Box, pin: CatPin) => {
 };
 
 const partTitle = ({ part: p, cat: c }: Box) =>
-  `${p.label ?? p.id} · ${c.title}${p.addr ? ` · ${p.addr}` : ''}${c.look === 'divider' ? ` · ${p.r1 ?? '1k'}/${p.r2 ?? '2k'}` : ''}`;
+  `${p.label ?? p.id} · ${c.title}${p.addr ? ` · ${p.addr}` : ''}${c.look === 'divider' ? ` · ${p.r1 ?? '1k'}/${p.r2 ?? '2k'}` : ''}${c.look === 'resistor' ? ` · ${p.r ?? '10k'}` : ''}`;
 /** Breite der Überschrift (11 px, halbfett) grob geschätzt – damit sie nicht aus dem Bild ragt */
 const titleW = (b: Box) => partTitle(b).length * 6.6 + 4;
 
@@ -542,10 +574,10 @@ function partSvg(b: Box, used: Set<string>): string {
   const pcb = c.pcb ?? '#2a6';
   const title = partTitle(b);
   o.push(`<text x="${right ? x : x + w}" y="${y - 6}" font-size="11" font-weight="600" text-anchor="${right ? 'start' : 'end'}" fill="#222">${esc(title)}</text>`);
-  if (c.look === 'divider') o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#efe4c8" stroke="#b9a77a"/>`);
+  if (strip(c)) o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#efe4c8" stroke="#b9a77a"/>`);
   else o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${pcb}" stroke="#0005"/>`);
   // Befestigungslöcher auf der Seite gegenüber der Stiftleiste
-  if (c.look !== 'divider') {
+  if (!strip(c)) {
     const hx = right ? x + w - 11 : x + 11;
     for (const hy of [y + 11, y + h - 11]) o.push(`<circle cx="${hx}" cy="${hy}" r="5" fill="#fff" stroke="#c9a24a" stroke-width="2.5"/>`);
   }
@@ -608,9 +640,19 @@ function partSvg(b: Box, used: Set<string>): string {
     };
     res(ys[0], ys[1], 'R1', p.r1 ?? '1k');
     res(ys[1], ys[2], 'R2', p.r2 ?? '2k');
+  } else if (c.look === 'resistor') {
+    // ein Widerstand zwischen den beiden Stiften
+    const px = right ? x + 40 : x + w - 40;
+    const rx = right ? x + 62 : x + w - 62;
+    const [y0, y1] = b.head.map((q) => partPinXY(b, q).y);
+    const my = (y0 + y1) / 2;
+    o.push(`<path d="M${px} ${y0}H${rx}V${y1}H${px}" stroke="#9a8a5c" stroke-width="2" fill="none"/>`);
+    o.push(`<rect x="${rx - 6}" y="${my - 9}" width="12" height="18" rx="5" fill="#d9b77e" stroke="#8a6d3b"/>`);
+    o.push(`<path d="M${rx - 6} ${my - 4}h12M${rx - 6} ${my}h12M${rx - 6} ${my + 4}h12" stroke="#7a3b1f" stroke-width="1.6"/>`);
+    o.push(`<text x="${right ? rx + 10 : rx - 10}" y="${my + 4}" font-size="10" fill="#333" text-anchor="${right ? 'start' : 'end'}">${esc(p.r ?? '10k')}</text>`);
   }
-  // Stiftleiste
-  const silk = c.look === 'divider' ? '#333' : '#fff';
+  // Stiftleiste: dunkle Schrift auf hellen Streifen/Gehäusen
+  const silk = strip(c) || /^#[c-f]/i.test(pcb) ? '#333' : '#fff';
   for (const q of b.head) {
     const pt = partPinXY(b, q);
     const on = used.has(`${p.id}.${q.n}`);

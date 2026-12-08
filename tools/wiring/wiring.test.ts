@@ -64,6 +64,31 @@ test('BMP180 + 6-Pin-BME mit SDO offen → Achtung 0x77', () => {
   assert.ok(lv(res, 'warn', /0x77/));
 });
 
+test('R2: nackter DHT22 mit Pull-up-Widerstand → keine Warnung zum DHT, Pull-up als Hinweis, Widerstand gezeichnet', () => {
+  const r2 = JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r2-c3-sr04-dht.json'), 'utf8')) as Round;
+  const res = resolve(r2, cat);
+  assert.deepEqual(errors(res), []);
+  assert.ok(!res.issues.some((i) => i.level === 'warn' && /KLIMA|PULLUP|GPIO10/.test(i.text)), JSON.stringify(res.issues));
+  assert.ok(lv(res, 'info', /PULLUP: Pull-up 10k von KLIMA\.DATA nach 3,30 V/), JSON.stringify(res.issues));
+  const html = render(res);
+  assert.match(html, /PULLUP · Widerstand · 10k/);
+  assert.match(html, /KLIMA · DHT22\/AM2302 \(nackter Sensor, 4 Pins\)/);
+});
+
+const DHT4 = { id: 'k', type: 'dht22_4', label: 'K' };
+test('nackter DHT22: ohne Pull-up → Achtung; Pin 3 (NC) belegt → Fehler; Pull-up an 5V → Achtung', () => {
+  const base = ['k.VCC-3V3', 'k.DATA-10', 'k.GND-GND'];
+  const none = run({ parts: [DHT4], wires: base });
+  assert.ok(lv(none, 'warn', /K\.DATA braucht einen Pull-up 10 kΩ/), JSON.stringify(none.issues));
+  const nc = run({ parts: [DHT4, { id: 'pu', type: 'resistor', r: '4.7k' }], wires: [...base, 'pu.1-10', 'pu.2-3V3', 'k.NC-GND'] });
+  assert.ok(errors(nc).some((t) => /K\.NC frei lassen/.test(t)), JSON.stringify(nc.issues));
+  assert.ok(!lv(nc, 'warn', /Pull-up/));
+  const hi = run({ parts: [DHT4, { id: 'pu', type: 'resistor' }], wires: [...base, 'pu.1-10', 'pu.2-5V'] });
+  assert.ok(lv(hi, 'warn', /Pull-up an 5,00 V zieht GPIO10 über 3,30 V/), JSON.stringify(hi.issues));
+  // Widerstand am GPIO ist keine Doppelbelegung
+  assert.ok(!errors(hi).some((t) => /doppelt/.test(t)), JSON.stringify(hi.issues));
+});
+
 test('GPIO-Strapping ohne I2C bleibt Achtung', () => {
   const res = run({ parts: [{ id: 'b', type: 'dht22' }], wires: ['b.+-3V3', 'b.--GND', 'b.OUT-9'] });
   assert.ok(lv(res, 'warn', /GPIO9/), JSON.stringify(res.issues));

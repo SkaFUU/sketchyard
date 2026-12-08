@@ -6,12 +6,14 @@
   "parts": [
     { "id": "abst", "type": "hc_sr04", "label": "ABST" },
     { "id": "teiler", "type": "divider", "label": "TEILER", "r1": "1k", "r2": "1k+1k" },
-    { "id": "klima", "type": "dht22", "label": "KLIMA" }
+    { "id": "klima", "type": "dht22_4", "label": "KLIMA" },
+    { "id": "pu", "type": "resistor", "label": "PULLUP", "r": "10k" }
   ],
   "wires": [
     "abst.VCC-5V", "abst.Gnd-GND", "abst.Trig-3", "abst.Echo-teiler.IN",
     "teiler.OUT-4", "teiler.GND-GND",
-    "klima.+-3V3", "klima.OUT-10", "klima.--GND"
+    "klima.VCC-3V3", "klima.DATA-10", "klima.GND-GND",
+    "pu.1-10", "pu.2-3V3"
   ],
   "table": [
     { "name": "ABST", "type": "hc_sr04", "pins": "TRIG GPIO3, ECHO GPIO4", "expect": "Hand in 20 cm Abstand: ≈ 20 cm" },
@@ -21,6 +23,8 @@
     "HC-SR04 braucht 5 V am VCC (5V-Pin des C3, nur mit USB-Versorgung). Echo liefert dann 5 V – nur über den Teiler (R1 1 kΩ in Reihe, nach GND R2a + R2b je 1 kΩ in Reihe = 2 kΩ → 3,33 V) an GPIO4.",
     "Nicht 1 kΩ + 2,2 kΩ nehmen: das gibt 3,44 V am GPIO – zu viel. Zwei 1-kΩ in Reihe ergeben genau 2 kΩ.",
     "Teiler zuerst stecken, dann Echo anschließen. Ohne Teiler nie Echo direkt an den C3.",
-    "Mit HC-SR04P oder RCWL-1601 (3,3 V) entfällt der Teiler – dann VCC an 3V3."
+    "Mit HC-SR04P oder RCWL-1601 (3,3 V) entfällt der Teiler – dann VCC an 3V3.",
+    "DHT22 als nackter Sensor (4 Pins, Gitter vorne, Beine unten, von links): 1 VCC an 3V3, 2 DATA an GPIO10, 3 frei lassen, 4 GND. Pull-up 10 kΩ (4,7 kΩ geht auch) von GPIO10 nach 3V3.",
+    "DHT22 als Platine mit 3 Pins (+/OUT/−): Pull-up ist eingebaut – + an 3V3, OUT an GPIO10, − an GND, kein Widerstand."
   ]
 }
