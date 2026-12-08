@@ -28,6 +28,12 @@
 #ifndef SY_LORA_QUEUE
 #define SY_LORA_QUEUE 4096
 #endif
+#ifndef SY_LORA_SUBS_MEM
+#define SY_LORA_SUBS_MEM 384  // gemerkte Abo-Topics (für HELLO_REQ des Gateways, A31)
+#endif
+#ifndef SY_LORA_LABEL
+#define SY_LORA_LABEL ""  // Anzeigename im HELLO (A31, nur mit SY_LORA_KDF)
+#endif
 #ifndef SY_LORA_KEY
 #error "Sketchyard lora: SY_LORA_KEY missing – key per device as !secret (32 hex digits) in the block lora"
 #endif
@@ -120,9 +126,11 @@ public:
   bool connect(const char*, uint16_t, const char*, const char*, const char*, const char*, const char*) {
     if (!ok_) return false;
     up_ = true;
-    if (!quiet_) core_.hello(SKETCHYARD_LIB_VERSION, FW_VERSION, millis());
+    if (!quiet_) sendHello(millis());
     return true;
   }
+  /** A31: HA-Kennung (ha_id) für das HELLO – das Gateway legt das Gerät damit an. Vor connect() setzen. */
+  void setHaId(const char* haId) { haId_ = haId; }
   uint8_t lastRc() const { return 0; }
   bool publish(const char* topic, const char* payload, bool retain = false) {
     return connected() && core_.publish(topic, reinterpret_cast<const uint8_t*>(payload), strlen(payload), retain, millis());
@@ -130,7 +138,11 @@ public:
   bool beginPublish(const char* topic, size_t len, bool retain) { return connected() && core_.beginPublish(topic, len, retain, millis()); }
   Print* client() { return this; }
   void endPublish() { core_.endPublish(); }
-  bool subscribe(const char* topic) { return connected() && (quiet_ || core_.subscribe(topic, millis())); }
+  bool subscribe(const char* topic) {
+    if (!connected()) return false;
+    remember(topic);  // für HELLO_REQ (auch still nach dem Tiefschlaf)
+    return quiet_ || core_.subscribe(topic, millis());
+  }
   bool unsubscribe(const char*) { return true; }  // Gateway vergisst Abos beim nächsten HELLO
   void disconnect() { up_ = false; }
 
@@ -141,6 +153,10 @@ public:
   void loop() {
     if (!ok_) return;
     uint32_t now = millis();
+    if (core_.takeHelloReq() && up_) {  // A31: Gateway kennt uns (noch) nicht mit Namen → HELLO + alle Abos neu
+      sendHello(now);
+      for (size_t o = 0; o < subsLen_; o += strlen(subs_ + o) + 1) core_.subscribe(subs_ + o, now);
+    }
     switch (st_) {
       case Idle: {
         if (now - lastDiag_ > DIAG_MS || !lastDiag_) {
@@ -274,7 +290,26 @@ private:
   uint32_t blocked_ = 0, txErr_ = 0, saveErr_ = 0, txTimeout_ = 0;
   uint8_t frame_[lora::MAX_FRAME], rx_[lora::MAX_FRAME];
   char err_[48];
+  const char* haId_ = nullptr;
+  char subs_[SY_LORA_SUBS_MEM];  // gemerkte Abos (Topic ‖ 0 …) für HELLO_REQ
+  size_t subsLen_ = 0;
   uint32_t airMs(size_t len) { return loraAirMs(radio_, len); }
+  /** HELLO; mit abgeleitetem Schlüssel (SY_LORA_KDF, A31) dazu Name, Anzeigename und HA-Kennung. */
+  void sendHello(uint32_t now) {
+#ifdef SY_LORA_KDF
+    core_.hello(SKETCHYARD_LIB_VERSION, FW_VERSION, now, core_.dev(), SY_LORA_LABEL, haId_);
+#else
+    core_.hello(SKETCHYARD_LIB_VERSION, FW_VERSION, now);
+#endif
+  }
+  void remember(const char* t) {
+    for (size_t o = 0; o < subsLen_; o += strlen(subs_ + o) + 1)
+      if (!strcmp(subs_ + o, t)) return;
+    size_t l = strlen(t) + 1;
+    if (subsLen_ + l > sizeof subs_) return;  // voll: dieses Abo kommt nach HELLO_REQ erst mit dem nächsten Start
+    memcpy(subs_ + subsLen_, t, l);
+    subsLen_ += l;
+  }
   void sendRetry(uint32_t now) {
     size_t rl = core_.retryLen();
     uint32_t air = airMs(rl);

@@ -1076,14 +1076,25 @@ private:
 #else
     const bool de = false;
 #endif
-    const char* e = lgw_.begin(mqtt_, lgwDevices(), SY_LORA_GW_N, SKETCHYARD_ID, sy::Ha::get().device().uniqueId(), SY_HA_PREFIX, de);
+#ifdef SY_LORA_GW_NETKEY
+    const char* netKey = SY_LORA_GW_NETKEY;  // A31: Hauptschlüssel, nie im Log
+#else
+    const char* netKey = nullptr;
+#endif
+    const char* e = lgw_.begin(mqtt_, lgwDevices(), SY_LORA_GW_N, SKETCHYARD_ID, sy::Ha::get().device().uniqueId(), SY_HA_PREFIX, de, netKey);
     if (e)
       log(SyLevel::Error, "LoRa gateway: %s", e);
     else if (safe_)
       log(SyLevel::Warn, "LoRa gateway: safe mode - radio asleep, nothing is received or sent");
     else
-      log(SyLevel::Info, "LoRa gateway: %.3f MHz SF%d BW%lu kHz %d dBm, band %s, %u devices", SY_LORA_FREQ_HZ / 1e6, SY_LORA_SF, (unsigned long)(SY_LORA_BW_HZ / 1000), lgw_.powerDbm(),
-          lgw_.band()->name, (unsigned)SY_LORA_GW_N);
+      log(SyLevel::Info, "LoRa gateway: %.3f MHz SF%d BW%lu kHz %d dBm, band %s, %u devices, %u learn slots", SY_LORA_FREQ_HZ / 1e6, SY_LORA_SF, (unsigned long)(SY_LORA_BW_HZ / 1000),
+          lgw_.powerDbm(), lgw_.band()->name, (unsigned)SY_LORA_GW_N, (unsigned)SY_LORA_GW_DYN);
+    if (lgw_.blocksCleared())
+      log(SyLevel::Warn, "LoRa gateway: block list cleared on start (flag \"clear block list\", once per firmware) - %u device(s) unblocked",
+          (unsigned)lgw_.blocksClearedCount());
+#ifndef SY_LORA_GW_NETKEY
+    log(SyLevel::Info, "LoRa gateway: no network key - blocking works, unblocking only by rebuilding with \"clear block list\"");
+#endif
     if (safe_) lgw_.silence();
     haGwAir_.setName(SY_T("LoRa airtime used", "LoRa Sendezeit verbraucht"));
     haGwAir_.setEntityCategory(HaEntity::Diagnostic);
@@ -1097,6 +1108,9 @@ private:
     haGwForeign_.setStateClass("total_increasing");
   }
   void lgwDiag() {
+    sy::LoraGateway::Core::Ev ev;
+    uint32_t dev;
+    while (lgw_.takeEvent(ev, dev)) lgwEvent(ev, dev);
     if (lgw_.saveErrors() != lgwSaveWarn_) {
       lgwSaveWarn_ = lgw_.saveErrors();
       log(SyLevel::Error, "LoRa gateway: state not saved (flash) - commands wait until it works");
@@ -1105,6 +1119,33 @@ private:
     lgwDiagAt_ = millis() | 1;
     haGwAir_.setValue(lgw_.airtimePermille() / 10.0f);
     haGwForeign_.setValue((unsigned long)lgw_.foreign());
+  }
+  /** A31-Ereignisse: nur devId, nie Schlüssel, Nonce oder MAC. */
+  void lgwEvent(sy::LoraGateway::Core::Ev ev, uint32_t dev) {
+    using C = sy::LoraGateway::Core;
+    const unsigned long id = (unsigned long)dev;
+    switch (ev) {
+      case C::EV_LEARNED: log(SyLevel::Info, "LoRa gateway: device %08lx learned (network key)", id); break;
+      case C::EV_RENAMED: log(SyLevel::Info, "LoRa gateway: device %08lx changed its name/HA id", id); break;
+      case C::EV_HELLO_BAD: log(SyLevel::Warn, "LoRa gateway: device %08lx HELLO rejected (name does not match, invalid or HA id taken)", id); break;
+      case C::EV_FULL: log(SyLevel::Warn, "LoRa gateway: device %08lx not learned - all learn slots taken (forget a device)", id); break;
+      case C::EV_BLOCKED: log(SyLevel::Warn, "LoRa gateway: device %08lx blocked", id); break;
+      case C::EV_BLOCK_KNOWN: log(SyLevel::Info, "LoRa gateway: device %08lx was already blocked", id); break;
+      case C::EV_BLOCK_FULL: log(SyLevel::Error, "LoRa gateway: block list full - device %08lx not blocked", id); break;
+      case C::EV_UNBLOCKED: log(SyLevel::Warn, "LoRa gateway: device %08lx unblocked", id); break;
+      case C::EV_NOT_BLOCKED: log(SyLevel::Info, "LoRa gateway: device %08lx was not blocked", id); break;
+      case C::EV_UNBLOCK_FAIL: log(SyLevel::Warn, "LoRa gateway: unblock of %08lx rejected (wrong proof) - new challenge", id); break;
+      case C::EV_UNBLOCK_EARLY: log(SyLevel::Warn, "LoRa gateway: unblock attempt ignored (at most one per minute)"); break;
+      case C::EV_UNBLOCK_NOKEY:
+        log(SyLevel::Warn, "LoRa gateway: unblock not possible without network key - rebuild the gateway with \"clear block list\"");
+        break;
+      case C::EV_FORGOTTEN: log(SyLevel::Info, "LoRa gateway: device %08lx forgotten (slot free, replay protection kept)", id); break;
+      case C::EV_FORGET_LIST: log(SyLevel::Warn, "LoRa gateway: device %08lx is in the device list - remove it there and rebuild", id); break;
+      case C::EV_FORGET_UNKNOWN: log(SyLevel::Info, "LoRa gateway: forget %08lx - no such learned device", id); break;
+      case C::EV_BAD_PAYLOAD: log(SyLevel::Warn, "LoRa gateway: control message ignored (format)"); break;
+      case C::EV_SAVE_ERR: log(SyLevel::Error, "LoRa gateway: device %08lx state not saved (flash) - valid until restart", id); break;
+      default: break;
+    }
   }
 #endif
 
@@ -1216,6 +1257,9 @@ private:
 #endif
 #if SY_LORA
       const char* host = "lora";  // LoRa: kein Broker, Funk bereit genügt
+#if SY_HA
+      mqtt_.setHaId(sy::Ha::get().device().uniqueId());  // A31: Gateway legt gelernte Geräte damit an
+#endif
 #else
       const char* host = SY_MQTT_HOST;
 #endif

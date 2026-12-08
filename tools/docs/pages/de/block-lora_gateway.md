@@ -63,9 +63,19 @@ Geht ein Funkgerät verloren oder wird es gestohlen, lässt es sich am Gateway s
 | `sketchyard/<gateway>/lora/unblock/nonce` | vom Gateway, retained | Entsperr-Code (32 Hex-Ziffern) |
 | `sketchyard/<gateway>/lora/unblock/set` | zum Gateway | Funk-ID, Code und Prüfsumme (nur die App) |
 
+| `sketchyard/<gateway>/lora/forget/set` | zum Gateway | Funk-ID: gelerntes Gerät vergessen |
+
 Funk-IDs mit Großbuchstaben lehnen App und Gateway ab.
 
-**Sperren** braucht keine Prüfsumme: Wer am Broker schreiben darf, kann Geräte sperren. MQTT-Zugang = volle Kontrolle über Gateway und Geräte (inkl. Sperren). Broker mit eigenem Login/ACL absichern.
+**Ohne Netzschlüssel** lässt sich nicht entsperren. Dann hilft nur die Bau-Option *Sperrliste leeren*: Das neu gebaute Gateway leert die Sperrliste einmal beim ersten Start (Warnung im Log) – danach die Option wieder ausschalten.
+
+## Gelernte Geräte
+
+Mit Netzschlüssel nimmt das Gateway Geräte mit abgeleitetem Schlüssel an, ohne dass sie in der Liste stehen: Beim ersten Paket fragt es das Gerät nach Name, Bezeichnung und HA-Kennung und merkt sie sich im Flash. Dafür hat es feste Lernplätze (Standard 8, beim Bauen geprüft, dass der Speicher des Boards reicht). Sind alle belegt, werden weitere Geräte verworfen (Log).
+
+**Gerät vergessen** (`forget/set`) gibt einen Lernplatz frei und löscht Name, Bezeichnung und HA-Kennung. Alte Mitschnitte des Geräts nimmt das Gateway trotzdem nicht wieder an; meldet sich das Gerät selbst neu, lernt es das Gateway wieder. Geräte aus der Liste lassen sich nicht vergessen. Ein Gerät mit Lib 0.16 oder älter versteht die Rückfrage nicht und ignoriert sie – es bleibt in der Liste.
+
+**Sperren** braucht keine Prüfsumme: Wer am Broker schreiben darf, kann Geräte sperren und vergessen. MQTT-Zugang = volle Kontrolle über Gateway und Geräte (inkl. Sperren). Broker mit eigenem Login/ACL absichern.
 
 ## Ein Gateway je Gerät
 

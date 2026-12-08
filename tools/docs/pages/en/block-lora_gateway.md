@@ -63,9 +63,19 @@ If a radio device is lost or stolen, it can be blocked at the gateway (device li
 | `sketchyard/<gateway>/lora/unblock/nonce` | from the gateway, retained | unlock code (32 hex digits) |
 | `sketchyard/<gateway>/lora/unblock/set` | to the gateway | radio ID, code and checksum (app only) |
 
+| `sketchyard/<gateway>/lora/forget/set` | to the gateway | radio ID: forget a learned device |
+
 App and gateway reject radio IDs with uppercase letters.
 
-**Blocking** needs no checksum: anyone allowed to write to the broker can block devices. MQTT access = full control over gateway and devices (including blocking). Secure the broker with its own login/ACL.
+**Without a network key** unblocking is impossible. Then only the build option *Clear block list* helps: the newly built gateway empties the block list once at its first start (warning in the log) – switch the option off again afterwards.
+
+## Learned devices
+
+With a network key the gateway accepts devices with a derived key without a list entry: at their first packet it asks the device for name, label and HA id and stores them in flash. It has fixed learn slots for this (default 8; the build checks that the board's memory suffices). If all are taken, further devices are dropped (log).
+
+**Forget device** (`forget/set`) frees a learn slot and deletes name, label and HA id. Old recordings of the device are still not accepted; if the device itself reports again, the gateway learns it again. Devices from the list cannot be forgotten. A device with library 0.16 or older does not understand the request and ignores it – keep it in the list.
+
+**Blocking** needs no checksum: anyone allowed to write to the broker can block and forget devices. MQTT access = full control over gateway and devices (including blocking). Secure the broker with its own login/ACL.
 
 ## One gateway per device
 

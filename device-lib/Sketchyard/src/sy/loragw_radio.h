@@ -8,6 +8,7 @@
 #include "loraradio.h"
 #include <Preferences.h>
 #include <esp_random.h>
+#include <esp_app_desc.h>
 #include "loragw.h"
 #include "mqtt.h"
 
@@ -23,6 +24,27 @@
 #ifndef SY_LORA_GW_RCAP
 #define SY_LORA_GW_RCAP 4096  // größte zusammengesetzte Nachricht je Gerät (HA-Discovery)
 #endif
+// A31: Netzschlüssel (Hauptschlüssel, 32 Hex, !secret) → das Gateway lernt Geräte mit abgeleitetem Schlüssel
+// auf SY_LORA_GW_DYN statisch reservierten Plätzen. Ohne Netzschlüssel: keine Plätze, kein Lernen.
+#ifdef SY_LORA_GW_NETKEY
+#ifndef SY_LORA_GW_DYN
+#define SY_LORA_GW_DYN 8
+#endif
+#else
+#undef SY_LORA_GW_DYN
+#define SY_LORA_GW_DYN 0
+#endif
+#if SY_LORA_GW_N <= 0 && SY_LORA_GW_DYN <= 0
+#error "Sketchyard lora_gateway: no devices - list devices or set a network key (lora_gateway.net_key)"
+#endif
+// Alle Plätze liegen statisch im RAM (kein Speicher zur Laufzeit). Obergrenze je Chip, überschreibbar.
+#ifndef SY_LORA_GW_RAM_MAX
+#if defined(CONFIG_IDF_TARGET_ESP32S2)
+#define SY_LORA_GW_RAM_MAX 81920
+#else
+#define SY_LORA_GW_RAM_MAX 122880
+#endif
+#endif
 
 namespace sy {
 
@@ -30,17 +52,23 @@ extern volatile uint32_t loraIrqMs;  // sy_lora_isr.cpp: Zeitpunkt des letzten I
 
 class LoraGateway : public lora::GwIo {
 public:
-  using Core = lora::Gateway<(SY_LORA_GW_N > 0 ? SY_LORA_GW_N : 1), SY_LORA_GW_RCAP>;
+  using Core = lora::Gateway<(SY_LORA_GW_N > 0 ? SY_LORA_GW_N : 0), SY_LORA_GW_RCAP, SY_LORA_GW_DYN>;
+  static_assert(sizeof(Core) <= SY_LORA_GW_RAM_MAX,
+                "Sketchyard lora_gateway: device slots (list + learned) need too much RAM for this board - "
+                "fewer devices in the list or fewer learn slots (SY_LORA_GW_DYN, default 8 with a network key)");
 
-  /** Funk einrichten, Zustand laden. Fehlertext (Englisch, Log) oder nullptr. Schlüssel nie im Log. */
-  const char* begin(Mqtt& m, const lora::GwDevice* devs, size_t n, const char* gw, const char* gwHaId, const char* prefix, bool de) {
+  /** Funk einrichten, Zustand laden. Fehlertext (Englisch, Log) oder nullptr. Schlüssel nie im Log.
+   *  netKey = Hauptschlüssel (A31) oder nullptr. */
+  const char* begin(Mqtt& m, const lora::GwDevice* devs, size_t n, const char* gw, const char* gwHaId, const char* prefix, bool de,
+                    const char* netKey = nullptr) {
     m_ = &m;
-    core_.begin(devs, n, gw, gwHaId, prefix, this, de);
+    core_.begin(devs, n, gw, gwHaId, prefix, this, de, netKey);
     for (size_t i = 0; i < core_.count(); i++)
       if (!core_.keyOk(i)) {
         snprintf(err_, sizeof err_, "key of %s must be 32 hex digits", core_.name(i));
         return err_;
       }
+    if (core_.netKeyBad()) return "network key must be 32 hex digits";
     band_ = eu868Band(SY_LORA_FREQ_HZ, SY_LORA_BW_HZ);
     if (!band_) return "channel not inside an EU868 sub-band - radio off";
 #ifdef SY_LORA_DUTY_PERMILLE
@@ -51,6 +79,7 @@ public:
     duty_.load(loraDuty, millis(), esp_rtc_get_time_us());
     if (!prefs_.begin("sy_lgw", false)) return "state storage (NVS) not available - radio off";
     for (size_t i = 0; i < core_.count(); i++) load(i);
+    loadNet();
     dbm_ = loraDbm(band_);
     int16_t st = loraRadioBegin(radio_, spi_, dbm_);
     if (st != RADIOLIB_ERR_NONE) {
@@ -74,7 +103,12 @@ public:
   /** Nach jedem Verbinden mit dem Broker. */
   void connected() { core_.connected(); }
   /** Nachricht vom Broker: true = Befehl für ein Funkgerät (vorgemerkt). */
-  bool message(const char* topic, const char* payload) { return core_.message(topic, payload); }
+  bool message(const char* topic, const char* payload) { return core_.message(topic, payload, millis()); }
+  /** A31: nächstes Ereignis fürs Log (nur devId, nie Schlüssel/Nonce/MAC). */
+  bool takeEvent(Core::Ev& ev, uint32_t& dev) { return core_.takeEvent(ev, dev); }
+  /** A31: Sperrliste wurde beim Start geleert (SY_LORA_GW_CLEAR_BLOCKS, einmal je Firmware) / Anzahl dabei. */
+  bool blocksCleared() const { return cleared_; }
+  size_t blocksClearedCount() const { return clearedN_; }
 
   /** In jedem Durchlauf. Blockiert nicht. */
   void loop() {
@@ -164,6 +198,28 @@ public:
     if (!len) return prefs_.remove(key('s', dev)) || !prefs_.isKey(key('s', dev));
     return prefs_.putBytes(key('s', dev), buf, len) == len;
   }
+  // A31: geschrieben nur beim Lernen (Namen melden), Sperren, Entsperren, Vergessen – nie je Paket.
+  bool loadGuard(uint32_t dev, lora::UpGuard::State& g) override {
+    return prefs_.isKey(key('g', dev)) && prefs_.getBytes(key('g', dev), &g, sizeof g) == sizeof g;
+  }
+  bool loadCounter(uint32_t dev, uint32_t& epoch, uint32_t& ctr, uint32_t& downEpoch) override {
+    uint32_t c[3];
+    if (!prefs_.isKey(key('c', dev)) || prefs_.getBytes(key('c', dev), c, sizeof c) != sizeof c) return false;
+    epoch = c[0], ctr = c[1], downEpoch = c[2];
+    return true;
+  }
+  bool saveDyn(uint32_t dev, const char* rec, size_t len) override {
+    if (!len) return prefs_.remove(key('n', dev)) || !prefs_.isKey(key('n', dev));
+    return prefs_.putBytes(key('n', dev), rec, len) == len;
+  }
+  bool saveDynList(const uint32_t* ids, size_t n) override {
+    if (!n) return prefs_.remove("dyn") || !prefs_.isKey("dyn");
+    return prefs_.putBytes("dyn", ids, n * sizeof *ids) == n * sizeof *ids;
+  }
+  bool saveBlocks(const uint32_t* ids, size_t n) override {
+    if (!n) return prefs_.remove("blk") || !prefs_.isKey("blk");
+    return prefs_.putBytes("blk", ids, n * sizeof *ids) == n * sizeof *ids;
+  }
 
 private:
   enum State : uint8_t { Rx, Wait, Tx };
@@ -174,7 +230,8 @@ private:
   Core core_;
   DutyCycle duty_{0};
   const Eu868Band* band_ = nullptr;
-  bool ok_ = false;
+  bool ok_ = false, cleared_ = false;
+  size_t clearedN_ = 0;
   int8_t dbm_ = 0;
   State st_ = Rx;
   uint32_t rxAt_ = 0, txAt_ = 0, txAir_ = 0;
@@ -197,6 +254,32 @@ private:
     static char subs[Core::SUBS];
     size_t sl = prefs_.isKey(key('s', id)) ? prefs_.getBytes(key('s', id), subs, sizeof subs) : 0;
     core_.restore(i, hasG ? &g : nullptr, c[0], c[1], c[2], subs, sl);
+  }
+  /** A31: Sperrliste und gelernte Geräte laden. SY_LORA_GW_CLEAR_BLOCKS leert die Sperrliste einmal je
+   *  Firmware-Abbild (Notausgang ohne Netzschlüssel: „Sperrliste leeren“ in der App, Gateway neu bauen). */
+  void loadNet() {
+    static uint32_t ids[Core::BLOCKS > SY_LORA_GW_DYN ? Core::BLOCKS : SY_LORA_GW_DYN];
+    size_t n = prefs_.isKey("blk") ? prefs_.getBytes("blk", ids, Core::BLOCKS * sizeof *ids) / sizeof *ids : 0;
+#ifdef SY_LORA_GW_CLEAR_BLOCKS
+    const uint8_t* sha = esp_app_get_description()->app_elf_sha256;
+    uint8_t done[8] = {};
+    bool same = prefs_.getBytes("clr", done, sizeof done) == sizeof done && !memcmp(done, sha, sizeof done);
+    if (!same) {
+      cleared_ = true, clearedN_ = n;
+      n = 0;
+      prefs_.remove("blk");
+      prefs_.putBytes("clr", sha, sizeof done);
+    }
+#endif
+    core_.restoreBlocks(ids, n);
+    if (!core_.netKeyOk()) return;  // ohne Netzschlüssel keine gelernten Geräte (Einträge bleiben im Flash)
+    n = prefs_.isKey("dyn") ? prefs_.getBytes("dyn", ids, SY_LORA_GW_DYN * sizeof *ids) / sizeof *ids : 0;
+    static char rec[Core::NAME + Core::LABEL + Core::HAID];
+    for (size_t k = 0; k < n; k++) {
+      size_t rl = prefs_.isKey(key('n', ids[k])) ? prefs_.getBytes(key('n', ids[k]), rec, sizeof rec) : 0;
+      int s = rl ? core_.restoreDyn(ids[k], rec, rl) : -1;
+      if (s >= 0) load((size_t)s);
+    }
   }
   /** Antwort im Fenster des Geräts einplanen – oder auslassen (Sendezeit, Fenster zu kurz). */
   void planReply(uint32_t rxAt) {

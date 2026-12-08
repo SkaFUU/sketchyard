@@ -6,11 +6,17 @@
 // HA-Discovery mit via_device am Gateway), Abos der Geräte am Broker, Befehle als Downlink im Empfangsfenster.
 // Diagnose je Funkgerät (RSSI, SNR, Paketverlust, zuletzt gesehen …) als HA-Entitäten am Gerät.
 // Protokoll: docs/lora-protocol.md, Rahmen: lorawire.h, Funk und Flash: loragw_radio.h.
+// A31 (ab 0.17.0, Host-Test test/loranet_test.cpp): Mit Netzschlüssel (Hauptschlüssel) lernt das Gateway Geräte
+// mit abgeleitetem Schlüssel K = HMAC(master, "sy-lora-kdf-v1" ‖ devId) selbst – auf D statisch reservierten
+// Plätzen. Ein gelerntes Gerät darf erst an den Broker, wenn es sich per HELLO mit Namen gemeldet hat
+// (devId(Name) = devId im Rahmen). Sperrliste (sperren immer, entsperren nur mit Nonce + HMAC des Hauptschlüssels),
+// „Gerät vergessen“ (Platz frei, Replay-Wächter bleibt). Steuer-Topics unter sketchyard/<gw>/lora/.
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include "lorawire.h"
+#include "sha256.h"
 
 namespace sy {
 namespace lora {
@@ -35,6 +41,15 @@ public:
   /** Zufallszahl aus dem Hardware-Zufallsgenerator (Downlink-Epoche). */
   virtual uint32_t random32() = 0;
   virtual bool saveSubs(uint32_t dev, const char* buf, size_t len) = 0;
+  // A31 (nur mit Netzschlüssel). Geschrieben wird nur beim Lernen (Namen melden), Sperren, Entsperren, Vergessen.
+  /** Gespeicherten Replay-Wächter / letzten Zähler eines Geräts laden (gelerntes Gerät). false = keiner. */
+  virtual bool loadGuard(uint32_t, UpGuard::State&) { return false; }
+  virtual bool loadCounter(uint32_t, uint32_t&, uint32_t&, uint32_t&) { return false; }
+  /** Gelerntes Gerät: "name\0label\0haId" speichern (len 0 = löschen) und die Liste der gelernten devIds. */
+  virtual bool saveDyn(uint32_t, const char*, size_t) { return false; }
+  virtual bool saveDynList(const uint32_t*, size_t) { return false; }
+  /** Sperrliste (devIds). */
+  virtual bool saveBlocks(const uint32_t*, size_t) { return false; }
 };
 
 /** MQTT-Filter (+, #) passt auf Topic. */
@@ -77,21 +92,53 @@ inline bool hexKey(const char* s, uint8_t k[16]) {
  * Uplink-Zähler und Downlink-Epoche sind gespeichert, bevor geantwortet wird. Trotzdem nur EIN Gateway je
  * Schlüssel (zwei würden dieselben Uplinks annehmen).
  */
-template <size_t N, size_t RCAP = 4096>
+template <size_t N, size_t RCAP = 4096, size_t D = 0>
 class Gateway {
 public:
   static constexpr size_t SUBS = 384, PEND = 6, PT = 96, PP = 128, HAID = 64;
+  /** Plätze: N aus der Geräteliste, dahinter D für gelernte Geräte (A31). NAME/LABEL = Puffer gelernter Geräte. */
+  static constexpr size_t SLOTS = N + D > 0 ? N + D : 1, NAME = 48, LABEL = 33;
+  /** Höchstens so viele gesperrte Geräte (wie LORA_BLOCK_MAX der App); Entsperr-Versuche höchstens alle 60 s. */
+  static constexpr size_t BLOCKS = 32;
+  static constexpr uint32_t UNBLOCK_MS = 60000;
   /** Antworten je Uplink-Zähler (Original + Wiederholungen des Geräts; mehr = Mitschnitt) / Sendungen je Befehl. */
   static constexpr uint8_t REPLIES = 3, SENDS = 5;
-  /** RX_REPEAT = Wiederholung des letzten Uplinks (Antwort ging verloren): nichts an den Broker, neu antworten. */
-  enum Rx : int8_t { RX_OK = 0, RX_NEW_EPOCH = 1, RX_REPEAT = 2, RX_FOREIGN = -1, RX_UNKNOWN = -2, RX_BAD = -3, RX_REPLAY = -4, RX_OLD_EPOCH = -5 };
+  /** RX_REPEAT = Wiederholung des letzten Uplinks (Antwort ging verloren): nichts an den Broker, neu antworten.
+   *  RX_FULL = gültiges neues Gerät, aber kein Platz frei; RX_BLOCKED = Gerät steht auf der Sperrliste. */
+  enum Rx : int8_t { RX_OK = 0, RX_NEW_EPOCH = 1, RX_REPEAT = 2, RX_FOREIGN = -1, RX_UNKNOWN = -2, RX_BAD = -3, RX_REPLAY = -4, RX_OLD_EPOCH = -5, RX_FULL = -6, RX_BLOCKED = -7 };
+  /** Ereignisse fürs Log (takeEvent): nie mit Schlüssel, Nonce oder MAC, nur devId. */
+  enum Ev : uint8_t {
+    EV_NONE,
+    EV_LEARNED,        // gelerntes Gerät hat sich mit Namen gemeldet (gespeichert)
+    EV_RENAMED,        // Anzeigename/HA-Kennung eines gelernten Geräts geändert (gespeichert)
+    EV_HELLO_BAD,      // HELLO eines gelernten Geräts abgelehnt (Name passt nicht zur devId, ungültig, HA-Kennung belegt)
+    EV_FULL,           // neues Gerät mit gültigem Schlüssel, aber alle D Plätze belegt
+    EV_BLOCKED,        // gesperrt
+    EV_BLOCK_KNOWN,    // war schon gesperrt
+    EV_BLOCK_FULL,     // Sperrliste voll
+    EV_UNBLOCKED,      // entsperrt (gültiger HMAC)
+    EV_NOT_BLOCKED,    // gültiger HMAC, Gerät war nicht gesperrt
+    EV_UNBLOCK_FAIL,   // HMAC oder Nonce falsch
+    EV_UNBLOCK_EARLY,  // Versuch vor Ablauf von 60 s – ignoriert, Nonce bleibt
+    EV_UNBLOCK_NOKEY,  // Gateway ohne Netzschlüssel: Entsperren nicht möglich
+    EV_FORGOTTEN,      // gelerntes Gerät vergessen
+    EV_FORGET_LIST,    // Gerät aus der Geräteliste – lässt sich nicht vergessen
+    EV_FORGET_UNKNOWN, // Gerät hat keinen Platz
+    EV_BAD_PAYLOAD,    // Steuer-Nachricht ungültig (Format)
+    EV_SAVE_ERR        // Speichern im Flash ging nicht (gilt bis zum Neustart trotzdem)
+  };
 
-  /** gw = Topic-Name des Gateways, gwHaId = seine HA-Kennung (via_device), prefix = Discovery-Präfix. */
-  void begin(const GwDevice* devs, size_t n, const char* gw, const char* gwHaId, const char* prefix, GwIo* io, bool de = false) {
+  /** gw = Topic-Name des Gateways, gwHaId = seine HA-Kennung (via_device), prefix = Discovery-Präfix,
+   *  netKey = Hauptschlüssel des LoRa-Netzes (32 Hex) oder nullptr/leer (kein Lernen, kein Entsperren). */
+  void begin(const GwDevice* devs, size_t n, const char* gw, const char* gwHaId, const char* prefix, GwIo* io, bool de = false, const char* netKey = nullptr) {
     io_ = io, gw_ = gw, gwHa_ = gwHaId, prefix_ = prefix, de_ = de;
+    gwId_ = devId(gw);
+    netOk_ = D > 0 && netKey && *netKey && hexKey(netKey, master_);
+    netBad_ = netKey && *netKey && !netOk_;
     n_ = n < N ? n : N;
     for (size_t i = 0; i < n_; i++) {
       Dev& d = d_[i];  // nur einmal nach dem Start (kein großes Temporärobjekt auf dem Stack)
+      d.used = true, d.dyn = false, d.bound = true;
       d.name = devs[i].name;
       d.label = devs[i].label && *devs[i].label ? devs[i].label : devs[i].name;
       d.id = devId(devs[i].name);
@@ -103,12 +150,64 @@ public:
       snprintf(d.avail, sizeof d.avail, "sketchyard/%s/dev/avail", d.name);
       d.cmdNum = (uint16_t)io->random32();  // nach einem Neustart des Gateways nicht wieder bei denselben Nummern
     }
+    for (size_t i = N; i < SLOTS; i++) d_[i].dyn = true;
     reply_ = -1;
   }
+  /** Geräte aus der Liste (Plätze 0..count()-1). */
   size_t count() const { return n_; }
+  /** Alle Plätze (Liste + gelernt); used(i) = belegt. */
+  size_t slots() const { return SLOTS; }
+  bool used(size_t i) const { return d_[i].used; }
+  bool learned(size_t i) const { return d_[i].used && d_[i].dyn; }
+  /** Gelerntes Gerät hat sich mit Namen gemeldet (erst dann geht etwas an den Broker). */
+  bool bound(size_t i) const { return d_[i].bound; }
   const char* name(size_t i) const { return d_[i].name; }
+  const char* label(size_t i) const { return d_[i].label; }
   uint32_t id(size_t i) const { return d_[i].id; }
   bool keyOk(size_t i) const { return d_[i].keyOk; }
+  /** Netzschlüssel gültig (Lernen + Entsperren an) / angegeben, aber kein 32-Hex-Wert. */
+  bool netKeyOk() const { return netOk_; }
+  bool netKeyBad() const { return netBad_; }
+
+  /** Gespeicherte Sperrliste laden (vor dem ersten receive). */
+  void restoreBlocks(const uint32_t* ids, size_t n) {
+    nBlk_ = 0;
+    for (size_t i = 0; i < n && nBlk_ < BLOCKS; i++)
+      if (!isBlocked(ids[i])) blk_[nBlk_++] = ids[i];
+  }
+  /** Gespeichertes gelerntes Gerät ("name\0label\0haId") auf einen freien Platz laden. Platz oder -1 (kein
+   *  Netzschlüssel, kein Platz, Eintrag passt nicht zur devId). Danach restore() für Wächter, Zähler, Abos. */
+  int restoreDyn(uint32_t dev, const char* rec, size_t len) {
+    if (!netOk_ || dev == gwId_ || find(dev) >= 0 || isBlocked(dev)) return -1;
+    const char* f[3];
+    size_t fl[3];
+    if (split(rec, len, 0, f, fl, 3) < 3) return -1;
+    int s = freeSlot();
+    if (s < 0) return -1;
+    Dev& d = d_[s];
+    if (!nameOk(f[0], fl[0], dev) || !labelOk(f[1], fl[1]) || !haIdOk(f[2], fl[2], f[0], fl[0], &d)) return -1;
+    d.used = true, d.id = dev;
+    kdf(master_, dev, d.key);
+    d.keyOk = true;
+    d.cmdNum = (uint16_t)io_->random32();
+    setIdentity(d, f[0], fl[0], f[1], fl[1], f[2], fl[2]);
+    return s;
+  }
+  /** Sperrliste. */
+  size_t blockCount() const { return nBlk_; }
+  uint32_t blockedId(size_t i) const { return blk_[i]; }
+  bool isBlocked(uint32_t dev) const {
+    for (size_t i = 0; i < nBlk_; i++)
+      if (blk_[i] == dev) return true;
+    return false;
+  }
+  /** Nächstes Ereignis fürs Log (false = keins). dev = betroffene devId (0 = keine). */
+  bool takeEvent(Ev& ev, uint32_t& dev) {
+    if (evN_ == 0) return false;
+    ev = evs_[evR_].ev, dev = evs_[evR_].dev;
+    evR_ = (uint8_t)((evR_ + 1) % EVQ), evN_--;
+    return true;
+  }
 
   /** Gespeicherten Zustand laden (vor dem ersten receive): Epochen-Wächter, letzter Zähler, Abos. */
   void restore(size_t i, const UpGuard::State* g, uint32_t epoch, uint32_t ctr, uint32_t downEpoch, const char* subs, size_t subsLen) {
@@ -142,26 +241,40 @@ public:
       foreign_++;
       return RX_FOREIGN;
     }
-    int i = find(dev);
+    if (isBlocked(dev)) {  // vor jeder Krypto: gesperrte Geräte kosten nur diesen Vergleich
+      blockedRx_++;
+      return RX_BLOCKED;
+    }
+    int i = find(dev), pl;
+    bool learnt = false;
     if (i < 0) {
-      foreign_++;
-      return RX_UNKNOWN;
+      Rx lr = learn(dev, frame, len, i, pl);
+      if (lr != RX_OK) return lr;
+      learnt = true;
+    } else {
+      Dev& k = d_[i];
+      pl = k.keyOk ? open(k.key, frame, len, plain_) : -1;
+      if (pl < 0) {
+        k.rejected++;
+        return RX_BAD;
+      }
     }
     Dev& d = d_[i];
-    int pl = d.keyOk ? open(d.key, frame, len, plain_) : -1;
-    if (pl < 0) {
-      d.rejected++;
-      return RX_BAD;
-    }
     uint32_t prevEpoch = d.guard.epoch(), prevLast = d.guard.last();
     bool prevSeen = d.guard.seen();
     uint32_t ackVal = 0;
     bool ack = findAck(plain_, (size_t)pl, ackVal);
     UpGuard::Result g = d.guard.check(epoch, ctr);
+    if (g == UpGuard::REPLAY && learnt) {  // auch die „Wiederholung“ des letzten Rahmens: belegt keinen Platz
+      d.rejected++;
+      release(i, false);
+      return RX_REPLAY;
+    }
     if (g == UpGuard::REPLAY && ack && ctr == prevLast) return repeat(i, d, epoch, ctr, ackVal, rssi, snr, now);
     g = d.guard.accept(epoch, ctr);
     if (g == UpGuard::REPLAY || g == UpGuard::OLD_EPOCH) {
       d.rejected++;
+      if (learnt) release(i, false);  // Mitschnitt eines bekannten Geräts: belegt keinen Platz
       return g == UpGuard::REPLAY ? RX_REPLAY : RX_OLD_EPOCH;
     }
     d.replies = 0;  // neuer Zähler
@@ -186,6 +299,8 @@ public:
     uint8_t t, l;
     const uint8_t* p;
     while (r.next(t, p, l)) {
+      if (t == HELLO && d.dyn && !bind(d, p, l)) continue;  // gelerntes Gerät: erst mit passendem Namen
+      if (!d.bound) continue;  // vorher geht nichts an den Broker (keine Abos, keine Diagnose)
       if (t == PUB) {
         deliver(d, p, l);
       } else if (t == FRAG) {
@@ -198,6 +313,7 @@ public:
         if (d.subsLen) subsChanged = true;
         d.subsLen = 0;  // Gerät meldet seine Abos gleich neu
         for (auto& e : d.pend) e.used = e.sent = false;
+        // lib ‖ 0 ‖ fw [‖ 0 ‖ Name ‖ 0 ‖ Anzeigename ‖ 0 ‖ HA-Kennung] – %.*s endet an der nächsten 0
         size_t a = strnlen((const char*)p, l);
         snprintf(d.lib, sizeof d.lib, "%.*s", (int)a, (const char*)p);
         snprintf(d.fw, sizeof d.fw, "%.*s", a < l ? (int)(l - a - 1) : 0, a < l ? (const char*)p + a + 1 : "");
@@ -208,12 +324,14 @@ public:
     if (!hello) d.lost += gap;
     if (subsChanged && !io_->saveSubs(d.id, d.subs, d.subsLen)) saveErr_++;
     acked(d, ack, ackVal);
-    if (!d.online) {
-      d.online = true;
-      io_->publish(d.avail, (const uint8_t*)"online", 6, true);
+    if (d.bound) {
+      if (!d.online) {
+        d.online = true;
+        io_->publish(d.avail, (const uint8_t*)"online", 6, true);
+      }
+      publishStats(d);
     }
-    publishStats(d);
-    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = ack;
+    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = ack, replyHello_ = !d.bound;
     return g == UpGuard::NEW_EPOCH ? RX_NEW_EPOCH : RX_OK;
   }
 
@@ -227,6 +345,7 @@ public:
     Dev& d = d_[reply_];
     Writer w(out_, MAX_PLAIN);
     if (replyAck_) w.rec(ACK, out_, 0);
+    if (replyHello_) w.rec(HELLO_REQ, out_, 0);  // gelerntes Gerät ohne Namen: HELLO + Abos bitte neu
     for (auto& e : d.pend)
       if (e.used) w.pub(e.t, e.p, e.retain, e.num);  // passt einer nicht mehr, bleibt er für den nächsten Uplink
     staged_ = w.len();
@@ -239,7 +358,7 @@ public:
     if (reply_ < 0 || !staged_) return 0;
     if (sentDev_ >= 0) replyDone(false);
     Dev& d = d_[reply_];
-    size_t used = replyAck_ ? ACK_DOWN : 0;
+    size_t used = (replyAck_ ? ACK_DOWN : 0) + (replyHello_ ? 2 : 0);
     for (auto& e : d.pend)  // dieselbe Reihenfolge wie stageReply
       if (e.used) {
         size_t l = 2 + pubLen(strlen(e.t), strlen(e.p), e.num);
@@ -279,19 +398,34 @@ public:
 
   // ---------- Broker ----------
 
-  /** Nach jedem (Neu-)Verbinden mit dem Broker: Abos der Geräte, Discovery der Diagnose. */
+  /** Nach jedem (Neu-)Verbinden mit dem Broker: Abos der Geräte, Discovery der Diagnose, Steuer-Topics,
+   *  Sperrliste und Entsperr-Nonce (retained; ohne Netzschlüssel leer = gelöscht). */
   void connected() {
-    for (size_t i = 0; i < n_; i++) {
+    for (size_t i = 0; i < SLOTS; i++) {
       Dev& d = d_[i];
+      if (!d.used || !d.bound) continue;
       for (size_t o = 0; o < d.subsLen; o += strlen(d.subs + o) + 1) io_->subscribe(d.subs + o);
       publishDiscovery(d);
     }
+    static const char* const ctl[] = {"block/set", "unblock/set", "forget/set"};
+    for (const char* c : ctl) {
+      snprintf(topic_, sizeof topic_, "sketchyard/%s/lora/%s", gw_, c);
+      io_->subscribe(topic_);
+    }
+    // erst jetzt (WLAN an → echter Zufall) die erste Nonce
+    if (netOk_ && !nonceOk_) newNonce();
+    publishBlocked();
+    publishNonce();
   }
-  /** Nachricht vom Broker: für jedes Gerät, das das Topic abonniert hat, als Befehl vormerken. true = gehört einem Gerät. */
-  bool message(const char* topic, const char* payload) {
+  /** Nachricht vom Broker: Steuer-Topic des Gateways (sperren, entsperren, vergessen) oder für jedes Gerät, das
+   *  das Topic abonniert hat, als Befehl vormerken. true = erledigt. now = ms (Mindestabstand beim Entsperren).
+   *  Veröffentlicht wird hier nichts (topic/payload zeigen in den Puffer des MQTT-Clients) – das macht loop(). */
+  bool message(const char* topic, const char* payload, uint32_t now = 0) {
+    if (control(topic, payload, now)) return true;
     bool any = false;
-    for (size_t i = 0; i < n_; i++) {
+    for (size_t i = 0; i < SLOTS; i++) {
       Dev& d = d_[i];
+      if (!d.used || !d.bound) continue;
       for (size_t o = 0; o < d.subsLen; o += strlen(d.subs + o) + 1)
         if (topicMatch(d.subs + o, topic)) {
           queue(d, topic, payload);
@@ -304,8 +438,15 @@ public:
 
   /** Regelmäßig: Geräte ohne Uplink seit offlineMs → offline; geänderte Diagnose (Befehl wartet) senden. */
   void loop(uint32_t now, uint32_t offlineMs) {
-    for (size_t i = 0; i < n_; i++) {
+    if (blockedDue_) publishBlocked();
+    if (nonceDue_) publishNonce();
+    for (; offN_; offN_--) {  // gesperrte/vergessene Geräte: in HA nicht verfügbar
+      snprintf(topic_, sizeof topic_, "sketchyard/%s/dev/avail", off_[offN_ - 1]);
+      io_->publish(topic_, (const uint8_t*)"offline", 7, true);
+    }
+    for (size_t i = 0; i < SLOTS; i++) {
       Dev& d = d_[i];
+      if (!d.used || !d.bound) continue;
       if (d.statsDue) {  // nicht in message(): dort zeigen topic/payload in den Puffer des MQTT-Clients
         d.statsDue = false;
         publishStats(d);
@@ -325,6 +466,10 @@ public:
   uint32_t dropped() const { return dropped_; }
   /** Antworten, die versiegelt, aber nicht gesendet wurden (zu spät, Sendefehler) – Befehle blieben. */
   uint32_t failed() const { return failed_; }
+  /** A31: Rahmen gesperrter Geräte / gültige neue Geräte ohne freien Platz / falsche Entsperr-Versuche. */
+  uint32_t blockedRx() const { return blockedRx_; }
+  uint32_t full() const { return full_; }
+  uint32_t unblockFails() const { return unblockFail_; }
   uint32_t rejected(size_t i) const { return d_[i].rejected; }
   uint32_t received(size_t i) const { return d_[i].rx; }
   uint32_t lost(size_t i) const { return d_[i].lost; }
@@ -364,6 +509,8 @@ private:
     uint32_t id = 0;
     uint8_t key[16] = {};
     bool keyOk = false, online = false, diag = false, statsDue = false;
+    bool used = false, dyn = false, bound = false;  // belegt / gelernter Platz / mit Namen gemeldet
+    char nameBuf[NAME] = "", labelBuf[LABEL] = "";  // nur gelernte Geräte
     char haId[HAID] = "";
     char avail[96] = "";
     UpGuard guard;
@@ -381,15 +528,323 @@ private:
     uint8_t replies = 0;  // gesendete Antworten auf den letzten Zähler (nur RAM)
     char lib[16] = "", fw[24] = "";
   };
-  Dev d_[N];
+  Dev d_[SLOTS];
   size_t n_ = 0;
   GwIo* io_ = nullptr;
   const char* gw_ = "";
   const char* gwHa_ = "";
   const char* prefix_ = "homeassistant";
-  bool de_ = false, replyAck_ = false, sentAck_ = false;
+  bool de_ = false, replyAck_ = false, sentAck_ = false, replyHello_ = false;
   int reply_ = -1, sentDev_ = -1;
   uint32_t replyCtr_ = 0, sentCtr_ = 0, foreign_ = 0, saveErr_ = 0, skipped_ = 0, dropped_ = 0, failed_ = 0;
+  // A31
+  uint8_t master_[16] = {};
+  bool netOk_ = false, netBad_ = false;
+  uint32_t gwId_ = 0;
+  uint32_t blk_[BLOCKS] = {};
+  size_t nBlk_ = 0;
+  uint8_t nonce_[16] = {};
+  bool nonceOk_ = false, tried_ = false, blockedDue_ = false, nonceDue_ = false;
+  uint32_t lastTry_ = 0, blockedRx_ = 0, full_ = 0, unblockFail_ = 0;
+  static constexpr uint8_t EVQ = 8, OFFQ = 4;
+  struct EvE {
+    Ev ev;
+    uint32_t dev;
+  } evs_[EVQ] = {};
+  uint8_t evR_ = 0, evN_ = 0;
+  char off_[OFFQ][NAME] = {};  // Namen für „offline“ in loop()
+  uint8_t offN_ = 0;
+
+  void event(Ev ev, uint32_t dev) {
+    if (evN_ == EVQ) evR_ = (uint8_t)((evR_ + 1) % EVQ), evN_--;  // voll: ältestes fällt hinaus
+    evs_[(evR_ + evN_) % EVQ] = {ev, dev};
+    evN_++;
+  }
+  void offline(Dev& d) {
+    if (!d.bound || !*d.name) return;
+    d.online = false;
+    if (offN_ < OFFQ) snprintf(off_[offN_++], NAME, "%s", d.name);
+  }
+
+  /** Neues Gerät lernen (nur mit Netzschlüssel): Rahmen mit abgeleitetem Schlüssel prüfen, erst dann einen
+   *  Platz belegen; gespeicherten Replay-Wächter laden (bleibt auch nach „vergessen“). Der Schlüssel liegt
+   *  nur im Platz, der Zwischenwert auf dem Stack wird gelöscht. */
+  Rx learn(uint32_t dev, const uint8_t* frame, size_t len, int& slot, int& pl) {
+    if (!netOk_ || dev == gwId_) {  // devId des Gateways: ein Gerät mit seinem Namen dürfte in seine Topics
+      foreign_++;
+      return RX_UNKNOWN;
+    }
+    uint8_t k[16];
+    kdf(master_, dev, k);
+    pl = open(k, frame, len, plain_);
+    if (pl < 0) {
+      wipe(k, sizeof k);
+      foreign_++;
+      return RX_UNKNOWN;
+    }
+    int s = freeSlot();
+    if (s < 0) {
+      wipe(k, sizeof k);
+      full_++;
+      event(EV_FULL, dev);
+      return RX_FULL;
+    }
+    Dev& d = d_[s];
+    d.used = true, d.id = dev, d.keyOk = true;
+    memcpy(d.key, k, sizeof k);
+    wipe(k, sizeof k);
+    d.cmdNum = (uint16_t)io_->random32();
+    UpGuard::State g;
+    uint32_t e = 0, c = 0, de = 0;
+    bool hg = io_->loadGuard(dev, g);
+    if (!io_->loadCounter(dev, e, c, de)) e = c = de = 0;
+    restore((size_t)s, hg ? &g : nullptr, e, c, de, nullptr, 0);
+    slot = s;
+    return RX_OK;
+  }
+  int freeSlot() const {
+    for (size_t i = N; i < SLOTS; i++)
+      if (!d_[i].used) return (int)i;
+    return -1;
+  }
+  /** Gelernten Platz freigeben. persist = gespeicherten Namen und Abos löschen (vergessen/sperren). Replay-
+   *  Wächter und Zähler bleiben im Flash: Ein altes Paket des Geräts wird auch danach nicht angenommen. */
+  void release(int i, bool persist) {
+    Dev& d = d_[i];
+    if (!d.dyn) return;
+    uint32_t id = d.id;
+    bool wasBound = d.bound;
+    d.used = d.bound = d.keyOk = d.online = d.diag = d.statsDue = false;
+    if (persist && wasBound) {
+      bool ok = io_->saveDyn(id, nullptr, 0) && io_->saveSubs(id, "", 0);
+      ok = saveDynList() && ok;
+      if (!ok) saveErr_++, event(EV_SAVE_ERR, id);
+    }
+    wipe(d.key, sizeof d.key);
+    d.id = 0, d.name = d.label = "";
+    d.nameBuf[0] = d.labelBuf[0] = d.haId[0] = d.avail[0] = 0;
+    d.guard.restore(UpGuard::State{});
+    d.cmdNum = 0, d.downEpoch = 0, d.subsLen = 0, d.replies = 0;
+    d.frags.reset();
+    memset(d.pend, 0, sizeof d.pend);
+    d.rssi = 0, d.snr = 0, d.devRssi = d.devSnr4 = 0, d.devAir = 0;
+    d.seenMs = d.rx = d.lost = d.restarts = d.rejected = d.hellos = d.down = d.repeated = d.cmdLost = 0;
+    d.lib[0] = d.fw[0] = 0;
+    if (reply_ == i) reply_ = -1, staged_ = 0;
+    if (sentDev_ == i) sentDev_ = -1;
+  }
+  bool saveDynList() {
+    uint32_t ids[D > 0 ? D : 1];
+    size_t n = 0;
+    for (size_t i = N; i < SLOTS; i++)
+      if (d_[i].used && d_[i].bound) ids[n++] = d_[i].id;
+    return io_->saveDynList(ids, n);
+  }
+
+  /** Felder (0-getrennt, nach den ersten skip) aus p/l, höchstens max. Eine 0 am Ende = leeres letztes Feld. */
+  static size_t split(const char* p, size_t l, size_t skip, const char** f, size_t* fl, size_t max) {
+    size_t n = 0, k = 0;
+    for (size_t o = 0; o <= l && n < max;) {
+      size_t e = o;
+      while (e < l && p[e]) e++;
+      if (k++ >= skip) f[n] = p + o, fl[n] = e - o, n++;
+      o = e + 1;
+    }
+    return n;
+  }
+  /** Name eines gelernten Geräts: [a-z0-9_], 1..NAME-1 Zeichen, devId(Name) = devId im Rahmen. */
+  static bool nameOk(const char* s, size_t l, uint32_t dev) {
+    if (!l || l >= NAME) return false;
+    char b[NAME];
+    for (size_t i = 0; i < l; i++) {
+      char c = s[i];
+      if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
+      b[i] = c;
+    }
+    b[l] = 0;
+    return devId(b) == dev;
+  }
+  /** Anzeigename: bis LABEL-1 Byte UTF-8, keine Steuerzeichen (leer = Name). */
+  static bool labelOk(const char* s, size_t l) {
+    if (l >= LABEL) return false;
+    for (size_t i = 0; i < l; i++)
+      if ((uint8_t)s[i] < 0x20 || s[i] == 0x7f) return false;
+    return true;
+  }
+  /** HA-Kennung: [A-Za-z0-9_-] bis HAID-1 Zeichen (wie die App), leer = sketchyard_<Name>. Nicht die des
+   *  Gateways und keine, die ein anderer Platz schon hat (sonst überschriebe das Gerät dessen Discovery). */
+  bool haIdOk(const char* s, size_t l, const char* name, size_t nl, const Dev* self) const {
+    if (l >= HAID) return false;
+    for (size_t i = 0; i < l; i++) {
+      char c = s[i];
+      if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
+    }
+    char h[HAID];
+    int hl = l ? snprintf(h, sizeof h, "%.*s", (int)l, s) : snprintf(h, sizeof h, "sketchyard_%.*s", (int)nl, name);
+    if (hl <= 0 || (size_t)hl >= sizeof h || !strcmp(gwHa_, h)) return false;
+    for (size_t i = 0; i < SLOTS; i++) {
+      const Dev& o = d_[i];
+      if (&o != self && o.used && o.bound && !strcmp(o.haId, h)) return false;
+    }
+    return true;
+  }
+  /** Name, Anzeigename, HA-Kennung in die Puffer des Platzes; Topics danach. */
+  void setIdentity(Dev& d, const char* n, size_t nl, const char* lb, size_t ll, const char* h, size_t hl) {
+    memcpy(d.nameBuf, n, nl), d.nameBuf[nl] = 0;
+    memcpy(d.labelBuf, lb, ll), d.labelBuf[ll] = 0;
+    d.name = d.nameBuf;
+    d.label = ll ? d.labelBuf : d.nameBuf;
+    if (hl)
+      memcpy(d.haId, h, hl), d.haId[hl] = 0;
+    else
+      snprintf(d.haId, sizeof d.haId, "sketchyard_%s", d.nameBuf);
+    snprintf(d.avail, sizeof d.avail, "sketchyard/%s/dev/avail", d.name);
+    d.bound = true;
+  }
+  /** HELLO eines gelernten Geräts: lib ‖ 0 ‖ fw ‖ 0 ‖ Name ‖ 0 ‖ Anzeigename ‖ 0 ‖ HA-Kennung. Der Rahmen ist mit
+   *  K = kdf(master, devId) geprüft; der Name muss zu genau dieser devId gehören. Gespeichert wird nur, wenn
+   *  sich etwas ändert (nie je Paket). false = HELLO abgelehnt (Gerät bleibt, wie es war). */
+  bool bind(Dev& d, const uint8_t* p, uint8_t l) {
+    const char* f[3];
+    size_t fl[3];
+    bool ok = split((const char*)p, l, 2, f, fl, 3) == 3 && nameOk(f[0], fl[0], d.id) && labelOk(f[1], fl[1]) && haIdOk(f[2], fl[2], f[0], fl[0], &d);
+    if (ok && d.bound && (strlen(d.nameBuf) != fl[0] || strncmp(d.nameBuf, f[0], fl[0]))) ok = false;  // (FNV-Kollision)
+    if (!ok) {
+      d.rejected++;
+      event(EV_HELLO_BAD, d.id);
+      return false;
+    }
+    bool same = d.bound && strlen(d.labelBuf) == fl[1] && !strncmp(d.labelBuf, f[1], fl[1]) &&
+                (fl[2] ? strlen(d.haId) == fl[2] && !strncmp(d.haId, f[2], fl[2]) : !strncmp(d.haId, "sketchyard_", 11) && !strcmp(d.haId + 11, d.nameBuf));
+    if (same) return true;
+    bool was = d.bound;
+    setIdentity(d, f[0], fl[0], f[1], fl[1], f[2], fl[2]);
+    char rec[NAME + LABEL + HAID];
+    size_t rl = 0;
+    memcpy(rec, f[0], fl[0]), rl += fl[0], rec[rl++] = 0;
+    memcpy(rec + rl, f[1], fl[1]), rl += fl[1], rec[rl++] = 0;
+    memcpy(rec + rl, f[2], fl[2]), rl += fl[2];
+    bool saved = io_->saveDyn(d.id, rec, rl);
+    saved = saveDynList() && saved;
+    if (!saved) saveErr_++, event(EV_SAVE_ERR, d.id);
+    event(was ? EV_RENAMED : EV_LEARNED, d.id);
+    publishDiscovery(d);
+    return true;
+  }
+
+  // ---------- Steuer-Topics sketchyard/<gw>/lora/{block,unblock,forget}/set ----------
+  static int hexv(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
+  /** Genau 2n Hex-Ziffern klein → n Byte. */
+  static bool unhexLower(const char* s, size_t n, uint8_t* out) {
+    for (size_t i = 0; i < n; i++) {
+      int a = hexv(s[2 * i]), b = a < 0 ? -1 : hexv(s[2 * i + 1]);
+      if (b < 0) return false;
+      out[i] = (uint8_t)(a << 4 | b);
+    }
+    return true;
+  }
+  /** devId in Textform: genau 8 Hex-Ziffern klein. */
+  static bool parseId(const char* s, size_t l, uint32_t& id) {
+    uint8_t b[4];
+    if (l != 8 || !unhexLower(s, 4, b)) return false;
+    id = (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3];
+    return true;
+  }
+  bool control(const char* topic, const char* payload, uint32_t now) {
+    size_t gl = strlen(gw_);
+    if (strncmp(topic, "sketchyard/", 11) || strncmp(topic + 11, gw_, gl) || strncmp(topic + 11 + gl, "/lora/", 6)) return false;
+    const char* c = topic + 17 + gl;
+    size_t pl = strnlen(payload, 128);
+    uint32_t id = 0;
+    if (!strcmp(c, "block/set")) {
+      if (!parseId(payload, pl, id)) return event(EV_BAD_PAYLOAD, 0), true;
+      block(id);
+    } else if (!strcmp(c, "unblock/set")) {
+      unblock(payload, pl, now);
+    } else if (!strcmp(c, "forget/set")) {
+      if (!parseId(payload, pl, id)) return event(EV_BAD_PAYLOAD, 0), true;
+      int i = find(id);
+      if (i < 0)
+        event(EV_FORGET_UNKNOWN, id);
+      else if (!d_[i].dyn)
+        event(EV_FORGET_LIST, id);
+      else {
+        offline(d_[i]);
+        release(i, true);
+        event(EV_FORGOTTEN, id);
+      }
+    } else
+      return false;
+    return true;
+  }
+  /** Sperren geht immer (auch ohne Netzschlüssel; der Broker ist die Vertrauensgrenze). Gelernter Platz wird
+   *  frei (wie vergessen), ein Gerät der Liste behält seinen Platz, seine Rahmen werden verworfen. */
+  void block(uint32_t id) {
+    if (isBlocked(id)) return event(EV_BLOCK_KNOWN, id);
+    if (nBlk_ >= BLOCKS) return event(EV_BLOCK_FULL, id);
+    blk_[nBlk_++] = id;
+    if (!io_->saveBlocks(blk_, nBlk_)) saveErr_++, event(EV_SAVE_ERR, id);
+    blockedDue_ = true;
+    int i = find(id);
+    if (i >= 0) {
+      Dev& d = d_[i];
+      offline(d);
+      if (d.dyn)
+        release(i, true);
+      else
+        for (auto& e : d.pend) e.used = e.sent = false;
+    }
+    event(EV_BLOCKED, id);
+  }
+  /** Entsperren: devId ‖ Nonce ‖ HMAC(master, "sy-lora-unblock-v1" ‖ devId LE ‖ Nonce) als 104 Hex klein.
+   *  Format falsch → ignoriert. Versuch innerhalb von 60 s nach dem letzten gerechneten → ignoriert, die Nonce
+   *  bleibt. Sonst: rechnen (Vergleich in konstanter Zeit, auch die Nonce), danach IMMER neue Nonce. */
+  void unblock(const char* s, size_t l, uint32_t now) {
+    if (!netOk_) return event(EV_UNBLOCK_NOKEY, 0);
+    uint32_t id;
+    uint8_t n[16], mac[32];
+    if (l != 104 || !parseId(s, 8, id) || !unhexLower(s + 8, 16, n) || !unhexLower(s + 40, 32, mac)) return event(EV_BAD_PAYLOAD, 0);
+    if (tried_ && now - lastTry_ < UNBLOCK_MS) return event(EV_UNBLOCK_EARLY, id);
+    tried_ = true, lastTry_ = now;
+    uint8_t want[32];
+    unblockMac(master_, id, nonce_, want);
+    bool ok = nonceOk_ & ctEqual(n, nonce_, 16) & ctEqual(mac, want, 32);
+    wipe(want, sizeof want);
+    newNonce();
+    if (!ok) {
+      unblockFail_++;
+      return event(EV_UNBLOCK_FAIL, id);
+    }
+    size_t k = 0;
+    while (k < nBlk_ && blk_[k] != id) k++;
+    if (k == nBlk_) return event(EV_NOT_BLOCKED, id);
+    blk_[k] = blk_[--nBlk_];
+    if (!io_->saveBlocks(blk_, nBlk_)) saveErr_++, event(EV_SAVE_ERR, id);
+    blockedDue_ = true;
+    event(EV_UNBLOCKED, id);
+  }
+  void newNonce() {
+    for (int i = 0; i < 4; i++) put32(nonce_ + 4 * i, io_->random32());
+    nonceOk_ = true, nonceDue_ = true;
+  }
+  void publishNonce() {
+    nonceDue_ = false;
+    snprintf(topic_, sizeof topic_, "sketchyard/%s/lora/unblock/nonce", gw_);
+    char h[33] = "";
+    if (netOk_ && nonceOk_)
+      for (int i = 0; i < 16; i++) snprintf(h + 2 * i, 3, "%02x", nonce_[i]);
+    io_->publish(topic_, (const uint8_t*)h, strlen(h), true);  // leer = keine (App löscht ihre)
+  }
+  void publishBlocked() {
+    blockedDue_ = false;
+    snprintf(topic_, sizeof topic_, "sketchyard/%s/lora/blocked", gw_);
+    char js[BLOCKS * 11 + 3];
+    size_t o = 0;
+    js[o++] = '[';
+    for (size_t i = 0; i < nBlk_; i++) o += (size_t)snprintf(js + o, sizeof js - o, "%s\"%08lx\"", i ? "," : "", (unsigned long)blk_[i]);
+    js[o++] = ']';
+    io_->publish(topic_, (const uint8_t*)js, o, true);
+  }
 
   static bool findAck(const uint8_t* p, size_t len, uint32_t& v) {
     Reader r(p, len);
@@ -433,8 +888,8 @@ private:
     d.repeated++;
     d.rssi = rssi, d.snr = snr, d.seenMs = now;
     acked(d, true, ackVal);
-    publishStats(d);
-    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = true;
+    if (d.bound) publishStats(d);
+    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = true, replyHello_ = !d.bound;
     return RX_REPEAT;
   }
   size_t staged_ = 0;
@@ -444,8 +899,8 @@ private:
   char msg_[RCAP + HAID + 32];
 
   int find(uint32_t dev) const {
-    for (size_t i = 0; i < n_; i++)
-      if (d_[i].id == dev) return (int)i;
+    for (size_t i = 0; i < SLOTS; i++)
+      if (d_[i].used && d_[i].id == dev) return (int)i;
     return -1;
   }
 
