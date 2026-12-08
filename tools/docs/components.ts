@@ -401,15 +401,14 @@ export const COMPONENTS: DocComponent[] = [
   },
   {
     type: 'gnss',
-    esp32Only: true,
-    row: { name: 'GPS', type: 'gnss', pin: { esp32: 16, esp32c3: 20, esp8266: 0, rp2040: 0 }, pin2: { esp32: 17, esp32c3: 21, esp8266: 0, rp2040: 0 }, label: 'Position', ha: true },
+    row: { name: 'GPS', type: 'gnss', pin: { esp32: 16, esp32c3: 20, esp8266: 14, rp2040: 1 }, pin2: { esp32: 17, esp32c3: 21, esp8266: 12, rp2040: 0 }, label: 'Position', ha: true },
     wiring: {
-      en: 'GPS module (NMEA over serial, e.g. u-blox NEO-6M, ATGM336H, UC6580): module TX to the *RX* pin, module RX to *TX*, GND, supply 3.3 V (the NEO-6M board GY-NEO6MV2 has a regulator: 3.3–5 V). *Baud rate* as the module sends (most: 9600; Heltec Tracker: 115200). The module needs a view of the sky – the first fix can take a few minutes. Only ESP32 boards (uses Serial1).',
-      de: 'GPS-Modul (NMEA über Seriell, z. B. u-blox NEO-6M, ATGM336H, UC6580): TX des Moduls an den *RX*-Pin, RX des Moduls an *TX*, GND, Versorgung 3,3 V (die NEO-6M-Platine GY-NEO6MV2 hat einen Spannungsregler: 3,3–5 V). *Baudrate* wie das Modul sendet (meist 9600; Heltec Tracker: 115200). Das Modul braucht freie Sicht zum Himmel – der erste Fix kann ein paar Minuten dauern. Nur ESP32-Boards (nutzt Serial1).',
+      en: 'GPS module (NMEA over serial, e.g. u-blox NEO-6M on the GY-GPS6MV2 board, ATGM336H, UC6580): module TX to the *RX* pin, module RX to *TX* (optional – only needed to configure the module), GND, supply 3.3 V (the GY-GPS6MV2 has a regulator: 3.3–5 V; its TX sends 3.3 V and goes straight to the pin). *Baud rate* as the module sends (most: 9600; Heltec Tracker: 115200). The module needs a view of the sky – the first fix can take a few minutes. The app picks the serial port itself: ESP32 Serial1/Serial2 (C3: Serial1), ESP8266 SoftwareSerial (any pin except GPIO16 for RX, up to 19200 baud), Raspberry Pi Pico a hardware UART when the pins fit (e.g. GP1/GP0, GP5/GP4, GP9/GP8), otherwise a PIO UART.',
+      de: 'GPS-Modul (NMEA über Seriell, z. B. u-blox NEO-6M auf der Platine GY-GPS6MV2, ATGM336H, UC6580): TX des Moduls an den *RX*-Pin, RX des Moduls an *TX* (optional – nur zum Einstellen des Moduls nötig), GND, Versorgung 3,3 V (die GY-GPS6MV2 hat einen Spannungsregler: 3,3–5 V; ihr TX sendet mit 3,3 V und geht direkt an den Pin). *Baudrate* wie das Modul sendet (meist 9600; Heltec Tracker: 115200). Das Modul braucht freie Sicht zum Himmel – der erste Fix kann ein paar Minuten dauern. Den seriellen Anschluss wählt die App selbst: ESP32 Serial1/Serial2 (C3: Serial1), ESP8266 SoftwareSerial (jeder Pin außer GPIO16 für RX, bis 19200 Baud), Raspberry Pi Pico ein Hardware-UART, wenn die Pins passen (z. B. GP1/GP0, GP5/GP4, GP9/GP8), sonst ein PIO-UART.',
     },
     note: {
-      en: 'Sketchyard reads the NMEA sentences RMC, GGA and GSA itself (own parser, no extra library). In Home Assistant the position is a **device tracker** (shown on the map), altitude and satellites are sensors; the position is sent every *Report every* while there is a fix. With a *Supply* row the module is switched on only when needed.',
-      de: 'Sketchyard liest die NMEA-Sätze RMC, GGA und GSA selbst (eigener Parser, keine zusätzliche Bibliothek). In Home Assistant ist die Position ein **Device Tracker** (auf der Karte), Höhe und Satelliten sind Sensoren; die Position geht alle *Melden alle* raus, solange es einen Fix gibt. Mit einer *Versorgung*-Zeile ist das Modul nur eingeschaltet, wenn es gebraucht wird.',
+      en: 'Sketchyard reads the NMEA sentences RMC, GGA and GSA itself (own parser, no extra library). In Home Assistant the position is a **device tracker** (shown on the map); altitude, satellites and **HDOP** (quality of the satellite geometry: below 2 good, above 5 inaccurate) are sensors, **Fix** is on while the position is valid. The position is sent every *Report every* while there is a fix. With a *Supply* row the module is switched on only when needed.',
+      de: 'Sketchyard liest die NMEA-Sätze RMC, GGA und GSA selbst (eigener Parser, keine zusätzliche Bibliothek). In Home Assistant ist die Position ein **Device Tracker** (auf der Karte); Höhe, Satelliten und **HDOP** (Güte der Satellitengeometrie: unter 2 gut, über 5 ungenau) sind Sensoren, **Fix** ist an, solange die Position gültig ist. Die Position geht alle *Melden alle* raus, solange es einen Fix gibt. Mit einer *Versorgung*-Zeile ist das Modul nur eingeschaltet, wenn es gebraucht wird.',
     },
     options: [
       { key: 'pin2', label: 'tx', def: '–' },
@@ -421,7 +420,7 @@ export const COMPONENTS: DocComponent[] = [
   static uint32_t last = 0;
   if (millis() - last >= 60000) {
     last = millis();
-    if (io.GPS.valid()) node.log(SyLevel::Info, "%.6f, %.6f, %.0f m, %u satellites", io.GPS.lat(), io.GPS.lon(), io.GPS.altitude(), io.GPS.satellites());
+    if (io.GPS.valid()) node.log(SyLevel::Info, "%.6f, %.6f, %.0f m, %u satellites, HDOP %.1f", io.GPS.lat(), io.GPS.lon(), io.GPS.altitude(), io.GPS.satellites(), io.GPS.hdop());
     else node.log(SyLevel::Info, "GPS: %s", io.GPS.alive() ? "searching" : "no data – wiring, baud rate?");
   }
 }

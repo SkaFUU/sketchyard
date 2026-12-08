@@ -19,7 +19,9 @@
     "entities": [
       { "suffix": "", "cls": "HaDeviceTracker", "attach": "attachTracker", "icon": true },
       { "suffix": "_alt", "name": "Altitude", "attach": "attachAlt" },
-      { "suffix": "_sats", "name": "Satellites", "attach": "attachSats" }
+      { "suffix": "_sats", "name": "Satellites", "attach": "attachSats" },
+      { "suffix": "_hdop", "name": { "en": "HDOP", "de": "HDOP" }, "attach": "attachHdop" },
+      { "suffix": "_fix", "name": { "en": "Fix", "de": "Fix" }, "cls": "HaBinarySensor", "attach": "attachFix" }
     ]
   }
 }

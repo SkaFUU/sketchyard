@@ -1,0 +1,20 @@
+{
+  "id": "r4-nodemcu-gps",
+  "title": "Runde 4 – NodeMCU (ESP8266): GPS GY-GPS6MV2 an D5/D6 (SoftwareSerial)",
+  "board": "esp8266",
+  "variant": "nodemcuv2",
+  "parts": [
+    { "id": "gps", "type": "gy_gps6mv2", "label": "GPS" }
+  ],
+  "wires": ["gps.VCC-3V3", "gps.GND-GND", "gps.TX-14", "gps.RX-12"],
+  "table": [
+    { "name": "GPS", "type": "gnss", "pins": "RX D5 (GPIO14), TX D6 (GPIO12), Baud 9600", "expect": "Log „searching“, nach Fix Position; HA: Tracker auf der Karte, Satelliten, HDOP, Fix an" },
+    { "name": "GPS2", "type": "gnss", "pins": "RX D7 (GPIO13), Baud 9600", "expect": "Heap-Messung, NICHT verdrahten: zweite SoftwareSerial – freien Heap vorher/nachher notieren; danach Zeile löschen" },
+    { "name": "NEG", "type": "gnss", "pins": "RX D0 (GPIO16)", "expect": "Negativtest, NICHT verdrahten: Fehler „RX an GPIO16 geht nicht (kein Interrupt)“; danach Zeile löschen" }
+  ],
+  "notes": [
+    "Heap messen (HW-Testliste A23c-1): ESP.getFreeHeap() und ESP.getMaxFreeBlockSize() im Log – ohne GPS-Zeile, mit GPS, mit GPS + GPS2; WLAN und MQTT verbunden.",
+    "Baud 19200 einmal testweise einstellen (Modul vorher per u-center umstellen oder nur die Warnung in der App prüfen).",
+    "GPS-Modul am Fenster oder draußen – im Haus oft kein Fix."
+  ]
+}

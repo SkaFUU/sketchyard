@@ -36,7 +36,7 @@
 <h1>GPS <small>gnss</small></h1>
 <p class="lead">GPS/GNSS-Empfänger am UART (NMEA) – in HA Ort, Höhe, Satelliten</p>
 <h2 id="wiring">Anschluss</h2>
-<p>GPS-Modul (NMEA über Seriell, z. B. u-blox NEO-6M, ATGM336H, UC6580): TX des Moduls an den <em>RX</em>-Pin, RX des Moduls an <em>TX</em>, GND, Versorgung 3,3 V (die NEO-6M-Platine GY-NEO6MV2 hat einen Spannungsregler: 3,3–5 V). <em>Baudrate</em> wie das Modul sendet (meist 9600; Heltec Tracker: 115200). Das Modul braucht freie Sicht zum Himmel – der erste Fix kann ein paar Minuten dauern. Nur ESP32-Boards (nutzt Serial1).</p>
+<p>GPS-Modul (NMEA über Seriell, z. B. u-blox NEO-6M auf der Platine GY-GPS6MV2, ATGM336H, UC6580): TX des Moduls an den <em>RX</em>-Pin, RX des Moduls an <em>TX</em> (optional – nur zum Einstellen des Moduls nötig), GND, Versorgung 3,3 V (die GY-GPS6MV2 hat einen Spannungsregler: 3,3–5 V; ihr TX sendet mit 3,3 V und geht direkt an den Pin). <em>Baudrate</em> wie das Modul sendet (meist 9600; Heltec Tracker: 115200). Das Modul braucht freie Sicht zum Himmel – der erste Fix kann ein paar Minuten dauern. Den seriellen Anschluss wählt die App selbst: ESP32 Serial1/Serial2 (C3: Serial1), ESP8266 SoftwareSerial (jeder Pin außer GPIO16 für RX, bis 19200 Baud), Raspberry Pi Pico ein Hardware-UART, wenn die Pins passen (z. B. GP1/GP0, GP5/GP4, GP9/GP8), sonst ein PIO-UART.</p>
 <h2 id="pin-table">In der Pin-Tabelle</h2>
 <p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
 <h3 id="options">Optionen</h3>
@@ -47,7 +47,7 @@
 <tr><td>Versorgung über</td><td><code>power</code></td><td>–</td><td></td></tr>
 <tr><td>Melden alle ms</td><td><code>interval_ms</code></td><td><code>10000</code></td><td></td></tr>
 </table></div>
-<div class="callout"><p>Sketchyard liest die NMEA-Sätze RMC, GGA und GSA selbst (eigener Parser, keine zusätzliche Bibliothek). In Home Assistant ist die Position ein <strong>Device Tracker</strong> (auf der Karte), Höhe und Satelliten sind Sensoren; die Position geht alle <em>Melden alle</em> raus, solange es einen Fix gibt. Mit einer <em>Versorgung</em>-Zeile ist das Modul nur eingeschaltet, wenn es gebraucht wird.</p></div>
+<div class="callout"><p>Sketchyard liest die NMEA-Sätze RMC, GGA und GSA selbst (eigener Parser, keine zusätzliche Bibliothek). In Home Assistant ist die Position ein <strong>Device Tracker</strong> (auf der Karte); Höhe, Satelliten und <strong>HDOP</strong> (Güte der Satellitengeometrie: unter 2 gut, über 5 ungenau) sind Sensoren, <strong>Fix</strong> ist an, solange die Position gültig ist. Die Position geht alle <em>Melden alle</em> raus, solange es einen Fix gibt. Mit einer <em>Versorgung</em>-Zeile ist das Modul nur eingeschaltet, wenn es gebraucht wird.</p></div>
 <h2 id="code">Im Code</h2>
 <p>Aus der Zeile wird ein Objekt <code>io.GPS</code> und eine Konstante <code>GPS</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
 <div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
@@ -65,6 +65,8 @@
 <tr><td><code>HaDeviceTracker</code> – </td><td>Position</td><td><code>gps</code></td></tr>
 <tr><td><code>sensor</code> – Sensor – Messwert</td><td>Position Höhe</td><td><code>gps_alt</code></td></tr>
 <tr><td><code>sensor</code> – Sensor – Messwert</td><td>Position Satelliten</td><td><code>gps_sats</code></td></tr>
+<tr><td><code>sensor</code> – Sensor – Messwert</td><td>Position HDOP</td><td><code>gps_hdop</code></td></tr>
+<tr><td><code>binary_sensor</code> – Binärsensor – an/aus</td><td>Position Fix</td><td><code>gps_fix</code></td></tr>
 </table></div>
 <h2 id="example">Beispiel</h2>
 <p>Die Zeile in der Gerätedatei (Pins für einen ESP32-C3 – die App trägt die Pins deines Boards ein):</p>
@@ -93,7 +95,7 @@ void loop() {
   static uint32_t last = 0;
   if (millis() - last &gt;= 60000) {
     last = millis();
-    if (io.GPS.valid()) node.log(SyLevel::Info, "%.6f, %.6f, %.0f m, %u satellites", io.GPS.lat(), io.GPS.lon(), io.GPS.altitude(), io.GPS.satellites());
+    if (io.GPS.valid()) node.log(SyLevel::Info, "%.6f, %.6f, %.0f m, %u satellites, HDOP %.1f", io.GPS.lat(), io.GPS.lon(), io.GPS.altitude(), io.GPS.satellites(), io.GPS.hdop());
     else node.log(SyLevel::Info, "GPS: %s", io.GPS.alive() ? "searching" : "no data – wiring, baud rate?");
   }
 }
@@ -116,6 +118,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps{"gps"};
     HaSensor gps_alt{"gps_alt"};
     HaSensor gps_sats{"gps_sats"};
+    HaSensor gps_hdop{"gps_hdop"};
+    HaBinarySensor gps_fix{"gps_fix"};
   } ha;
 #endif
   SyIoTable() {
@@ -126,6 +130,10 @@ struct SyIoTable : SyIoControl {
     GPS.attachAlt(ha.gps_alt);
     ha.gps_sats.setName("Position Satelliten");
     GPS.attachSats(ha.gps_sats);
+    ha.gps_hdop.setName("Position HDOP");
+    GPS.attachHdop(ha.gps_hdop);
+    ha.gps_fix.setName("Position Fix");
+    GPS.attachFix(ha.gps_fix);
 #endif
   }
 };

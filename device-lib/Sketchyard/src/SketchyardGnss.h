@@ -64,6 +64,19 @@ public:
     s.setPrecision(0);
     s.setIcon("mdi:satellite-variant");
   }
+  /** HDOP (Güte der Satellitengeometrie: < 2 gut, > 5 ungenau) – nur bei Fix. */
+  void attachHdop(HaSensor& s) {
+    haH_ = &s;
+    s.setUnit("");
+    s.setStateClass("measurement");
+    s.setPrecision(1);
+    s.setIcon("mdi:crosshairs-gps");
+  }
+  /** Fix: an = gültige Position (valid()). */
+  void attachFix(HaBinarySensor& b) {
+    haF_ = &b;
+    b.setIcon("mdi:crosshairs-gps");
+  }
 #endif
 
   void begin() override {
@@ -96,11 +109,13 @@ public:
       sent_ = true;
       if (haT_) haT_->setLocation(lat(), lon(), accuracy(), altitude());
       if (haA_ && !isnan(altitude())) haA_->setValue((float)(long)(altitude() + 0.5f));
+      if (haH_ && hdop() > 0) haH_->setValue(hdop());
     }
-    if (haS_ && now - satAt_ >= every_) {
+    if (now - satAt_ >= every_) {
       satAt_ = now;
-      haS_->setValue((long)satellites());
+      if (haS_) haS_->setValue((long)satellites());
     }
+    if (haF_) haF_->setState(valid());  // sendet nur bei Wechsel
 #endif
   }
   void idle() override {
@@ -125,7 +140,8 @@ private:
   sy::Nmea nmea_;
 #if SY_HA
   HaDeviceTracker* haT_ = nullptr;
-  HaSensor *haA_ = nullptr, *haS_ = nullptr;
+  HaSensor *haA_ = nullptr, *haS_ = nullptr, *haH_ = nullptr;
+  HaBinarySensor* haF_ = nullptr;
   uint32_t repAt_ = 0, satAt_ = 0;
   bool sent_ = false;
 #endif

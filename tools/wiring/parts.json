@@ -178,6 +178,20 @@
     ],
     "notes": ["OUT nie direkt an A0/ADC-Pin, sobald Laststrom fließt – immer über den Teiler, Last ≥ 4,7 kΩ (z. B. 10k / 2 × 10k). Direkt am Pin nur ohne Strom zum Prüfen.", "Optional 100 nF vom ADC-Pin nach GND bei langen Leitungen."]
   },
+  "gy_gps6mv2": {
+    "title": "GPS GY-GPS6MV2 (u-blox NEO-6M)",
+    "look": "breakout",
+    "pcb": "#1f5fa8",
+    "chip": "NEO-6M",
+    "vcc": { "min": 3.3, "max": 5.5 },
+    "pins": [
+      { "n": "VCC", "role": "vcc", "req": true },
+      { "n": "RX", "role": "in", "hint": "Board-TX – optional, nur zum Einstellen des Moduls" },
+      { "n": "TX", "role": "out", "req": true },
+      { "n": "GND", "role": "gnd", "req": true }
+    ],
+    "notes": ["TX des Moduls sendet mit 3,3 V (NEO-6M), auch bei 5 V Versorgung – direkt an den RX-Pin des Boards, ohne Teiler.", "Antenne (Keramik-Patch) nach oben, freie Sicht zum Himmel – im Haus oft kein Fix. Erster Fix (Kaltstart) 1–5 min; die LED am Modul blinkt im Sekundentakt, sobald es einen Fix hat.", "9600 Baud ist die Werkseinstellung."]
+  },
   "divider": {
     "title": "Spannungsteiler",
     "look": "divider",

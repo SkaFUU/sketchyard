@@ -1,0 +1,19 @@
+{
+  "id": "r5-pico2-gps",
+  "title": "Runde 5 – W5500-EVB-Pico 2: GPS an GP1/GP0 (Hardware-UART), danach an GP27/GP28 (PIO)",
+  "board": "rp2350",
+  "variant": "wiznet_5500_evb_pico2",
+  "parts": [
+    { "id": "gps", "type": "gy_gps6mv2", "label": "GPS" }
+  ],
+  "wires": ["gps.VCC-3V3", "gps.GND-GND", "gps.TX-1", "gps.RX-0"],
+  "table": [
+    { "name": "GPS", "type": "gnss", "pins": "RX GP1, TX GP0, Baud 9600", "expect": "Kein Hinweis (Serial1); Fix, Satelliten, HDOP und Fix in HA" },
+    { "name": "GPS", "type": "gnss", "pins": "Schritt 2: Drähte TX → GP27, RX → GP28 umstecken, Zeile auf RX 27 / TX 28 ändern", "expect": "Hinweis „läuft über PIO“; gleiche Werte in HA wie Schritt 1" }
+  ],
+  "notes": [
+    "Core-Option Debug-Port nicht auf Serial1 stellen (sonst schreibt der Core auf den GPS-UART).",
+    "GP16–GP21 belegt der W5500 – dort nichts anschließen.",
+    "GPS-Modul am Fenster oder draußen – im Haus oft kein Fix."
+  ]
+}

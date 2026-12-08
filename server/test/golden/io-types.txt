@@ -195,7 +195,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities de BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT1: [{"key":"bat1_v","name":"Bat1 Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     1 warn strap: GPIO5: Strapping-Pin: beim Start HIGH (SDIO-Timing) – Ausgang zuckt evtl. beim Booten
     2 warn strap: GPIO12: Strapping-Pin MTDI: HIGH beim Start stellt den Flash auf 1,8 V – das Board startet dann nicht. Nie mit Pull-up beschalten
@@ -373,7 +373,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities en BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT1: [{"key":"bat1_v","name":"Bat1 Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === min @ esp32c3/nologo_esp32c3_super_mini
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -602,7 +602,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities de BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT1: [{"key":"bat1_v","name":"Bat1 Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     2 error internal: GPIO12: intern: Flash-Speicher
     3 error internal: GPIO13: intern: Flash-Speicher
@@ -811,7 +811,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities en BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT1: [{"key":"bat1_v","name":"Bat1 Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === min @ esp32s3/heltec_wifi_lora_32_V3
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -1027,7 +1027,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities de BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT1: [{"key":"bat1_v","name":"Bat1 Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     5 warn pinwarn: GPIO34: bei Modulen mit oktalem PSRAM/Flash (z. B. N8R8, N16R8) intern belegt – nur bei Modulen ohne frei
     5 error noadc: GPIO34 is not an analog pin – GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO19, GPIO20
@@ -1223,7 +1223,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities en BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT1: [{"key":"bat1_v","name":"Bat1 Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === min @ esp8266/nodemcuv2
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -1440,7 +1440,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities de BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT1: [{"key":"bat1_v","name":"Bat1 Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     5 error nopin: GPIO34 does not exist on the ESP8266
     6 error nopin: GPIO18 does not exist on the ESP8266
@@ -1637,7 +1637,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities en BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT1: [{"key":"bat1_v","name":"Bat1 Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === min @ rp2040/rpipico
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -1846,7 +1846,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities de BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT1: [{"key":"bat1_v","name":"Bat1 Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     5 error nopin: GPIO34 does not exist on the RP2040
     8 error internal: GP23: intern (Spannungsregler) – nicht am Stecker
@@ -2035,7 +2035,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities en BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT1: [{"key":"bat1_v","name":"Bat1 Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === min @ rp2350/wiznet_5500_evb_pico2
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -2255,7 +2255,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities de BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT1: [{"key":"bat1_v","name":"Bat1 Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     5 error nopin: GPIO34 does not exist on the RP2350
     6 warn onboard: GP18: fixed connection on the board (W5500 SCK)
@@ -2455,7 +2455,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities en BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT1: [{"key":"bat1_v","name":"Bat1 Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === min @ atmega328p/nano
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -2682,7 +2682,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities de BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT1: [{"key":"bat1_v","name":"Bat1 Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     3 warn pinwarn: D13: Onboard-LED (D13) – als Eingang mit Pull-up unzuverlässig
     4 error noout: A0: cannot do PWM
@@ -2889,7 +2889,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities en BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT1: [{"key":"bat1_v","name":"Bat1 Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === min @ atmega2560/mega
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -3092,7 +3092,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities de BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT1: [{"key":"bat1_v","name":"Bat1 Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     0 warn pinwarn: D4: D4 – CS der SD-Karte am Ethernet-Shield
     3 warn pinwarn: D13: Onboard-LED (D13) – als Eingang mit Pull-up unzuverlässig
@@ -3275,7 +3275,7 @@ static constexpr uint8_t OLED1 = 21;  // OLED SSD1306 SDA (SCL 22)
   entities en BMP1: [{"v":"t","key":"bmp1_t","name":"Bmp1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp1_p","name":"Bmp1 Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT1: [{"v":"t","key":"sht1_t","name":"Sht1 Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht1_h","name":"Sht1 Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT1: [{"key":"bat1_v","name":"Bat1 Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat1_pct","name":"Bat1 Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS1: [{"key":"gps1","name":"Gps1","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps1_alt","name":"Gps1 Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps1_sats","name":"Gps1 Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps1_hdop","name":"Gps1 HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps1_fix","name":"Gps1 Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === full @ esp32/esp32
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -3453,6 +3453,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -3535,6 +3537,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satelliten");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -3668,7 +3674,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities de BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT_FULL: [{"key":"bat_full_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     1 warn strap: GPIO5: Strapping-Pin: beim Start HIGH (SDIO-Timing) – Ausgang zuckt evtl. beim Booten
     2 warn strap: GPIO12: Strapping-Pin MTDI: HIGH beim Start stellt den Flash auf 1,8 V – das Board startet dann nicht. Nie mit Pull-up beschalten
@@ -3821,6 +3827,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -3903,6 +3911,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satellites");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -4036,7 +4048,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities en BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT_FULL: [{"key":"bat_full_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === full @ esp32c3/nologo_esp32c3_super_mini
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -4236,6 +4248,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -4318,6 +4332,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satelliten");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -4451,7 +4469,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities de BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT_FULL: [{"key":"bat_full_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     2 error internal: GPIO12: intern: Flash-Speicher
     3 error internal: GPIO13: intern: Flash-Speicher
@@ -4626,6 +4644,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -4708,6 +4728,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satellites");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -4841,7 +4865,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities en BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT_FULL: [{"key":"bat_full_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === full @ esp32s3/heltec_wifi_lora_32_V3
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -5032,6 +5056,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -5114,6 +5140,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satelliten");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -5247,7 +5277,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities de BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT_FULL: [{"key":"bat_full_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     4 warn pinwarn: GPIO33: bei Modulen mit oktalem PSRAM/Flash (z. B. N8R8, N16R8) intern belegt – nur bei Modulen ohne frei
     6 error internal: GPIO32: intern: Flash-Speicher
@@ -5413,6 +5443,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -5495,6 +5527,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satellites");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -5628,7 +5664,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities en BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT_FULL: [{"key":"bat_full_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === full @ esp8266/nodemcuv2
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -5825,6 +5861,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -5907,6 +5945,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satelliten");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -6039,7 +6081,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities de BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT_FULL: [{"key":"bat_full_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     0 error nopd: D2 (GPIO4): has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”
     4 error nopin: GPIO33 does not exist on the ESP8266
@@ -6211,6 +6253,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -6293,6 +6337,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satellites");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -6425,7 +6473,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities en BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT_FULL: [{"key":"bat_full_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === full @ rp2040/rpipico
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -6598,6 +6646,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -6680,6 +6730,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satelliten");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -6813,7 +6867,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities de BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT_FULL: [{"key":"bat_full_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     4 error nopin: GPIO33 does not exist on the RP2040
     6 error nopin: GPIO32 does not exist on the RP2040
@@ -6961,6 +7015,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -7043,6 +7099,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satellites");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -7176,7 +7236,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities en BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT_FULL: [{"key":"bat_full_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === full @ rp2350/wiznet_5500_evb_pico2
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -7362,6 +7422,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -7444,6 +7506,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satelliten");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -7577,7 +7643,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities de BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT_FULL: [{"key":"bat_full_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     0 warn pd-erratum: GP4: RP2350 Erratum E9: der interne Pull-down kann am Eingang hängen bleiben – externen Pull-down (≤ 8,2 kΩ) verwenden oder Pull-up mit Taster gegen GND
     4 error nopin: GPIO33 does not exist on the RP2350
@@ -7738,6 +7804,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -7820,6 +7888,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satellites");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -7953,7 +8025,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities en BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT_FULL: [{"key":"bat_full_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === full @ atmega328p/nano
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -8151,6 +8223,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -8233,6 +8307,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satelliten");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -8365,7 +8443,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities de BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT_FULL: [{"key":"bat_full_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     0 error nopd: D4: has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”
     3 warn pinwarn: D13: Onboard-LED (D13) – als Eingang mit Pull-up unzuverlässig
@@ -8538,6 +8616,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -8620,6 +8700,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satellites");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -8752,7 +8836,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities en BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT_FULL: [{"key":"bat_full_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === full @ atmega2560/mega
   libs: OneWire@2.3.8 | DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
   missing(libs=[OneWire@1.0.0]): DallasTemperature@4.0.6 | DHT sensor library@1.4.7 | Adafruit Unified Sensor@1.1.15 | Adafruit BME280 Library@2.3.0 | Adafruit BusIO@1.17.4 | Adafruit BMP280 Library@3.0.0 | Adafruit SHT31 Library@2.2.2 | Adafruit ST7735 and ST7789 Library@1.12.0 | Adafruit GFX Library@2.0.0 | Adafruit SSD1306@2.5.18
@@ -8924,6 +9008,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -9006,6 +9092,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satelliten");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -9138,7 +9228,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities de BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT_FULL: [{"key":"bat_full_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     0 warn pinwarn: D4: D4 – CS der SD-Karte am Ethernet-Shield
     0 error nopd: D4: has no internal pull-down – use an external resistor and choose “Pull resistor: none (external resistor)”
@@ -9285,6 +9375,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -9367,6 +9459,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satellites");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -9499,7 +9595,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities en BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT_FULL: [{"key":"bat_full_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
 === rp-i2c @ esp32/esp32
   libs: Adafruit BME280 Library@2.3.0 | Adafruit Unified Sensor@1.1.15 | Adafruit BusIO@1.17.4 | Adafruit SHT31 Library@2.2.2 | Adafruit BMP280 Library@3.0.0
   missing(libs=[OneWire@1.0.0]): Adafruit BME280 Library@2.3.0 | Adafruit Unified Sensor@1.1.15 | Adafruit BusIO@1.17.4 | Adafruit SHT31 Library@2.2.2 | Adafruit BMP280 Library@3.0.0
@@ -11843,6 +11939,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -11925,6 +12023,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satelliten");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -12058,7 +12160,7 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities de BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Luftdruck","attach":"attachP","cls":"HaSensor"}]
   entities de SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperatur","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Feuchte","attach":"attachH","cls":"HaSensor"}]
   entities de BAT_FULL: [{"key":"bat_full_v","name":"Akku Spannung","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Ladestand","cls":"HaSensor","attach":"attachP"}]
-  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"}]
+  entities de GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Höhe","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satelliten","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]
   issues en {"ha":true,"wifi":true}:
     0 error fixed: GPIO4: fixed on the board: LED (hardware profile) – choose another pin or override
     2 warn strap: GPIO12: Strapping-Pin MTDI: HIGH beim Start stellt den Flash auf 1,8 V – das Board startet dann nicht. Nie mit Pull-up beschalten
@@ -12213,6 +12315,8 @@ struct SyIoTable : SyIoControl {
     HaDeviceTracker gps_full{"gps_full"};
     HaSensor gps_full_alt{"gps_full_alt"};
     HaSensor gps_full_sats{"gps_full_sats"};
+    HaSensor gps_full_hdop{"gps_full_hdop"};
+    HaBinarySensor gps_full_fix{"gps_full_fix"};
     HaBinarySensor return_{"return"};
   } ha;
 #endif
@@ -12295,6 +12399,10 @@ struct SyIoTable : SyIoControl {
     GPS_FULL.attachAlt(ha.gps_full_alt);
     ha.gps_full_sats.setName("Gps full Satellites");
     GPS_FULL.attachSats(ha.gps_full_sats);
+    ha.gps_full_hdop.setName("Gps full HDOP");
+    GPS_FULL.attachHdop(ha.gps_full_hdop);
+    ha.gps_full_fix.setName("Gps full Fix");
+    GPS_FULL.attachFix(ha.gps_full_fix);
     ha.return_.setName("Return");
     RETURN.attach(ha.return_);
 #endif
@@ -12428,4 +12536,4 @@ static constexpr uint8_t RETURN     = 36;  // Eingang
   entities en BMP_FULL: [{"v":"t","key":"bmp_full_t","name":"Bmp full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"p","key":"bmp_full_p","name":"Bmp full Pressure","attach":"attachP","cls":"HaSensor"}]
   entities en SHT_FULL: [{"v":"t","key":"sht_full_t","name":"Sht full Temperature","attach":"attachT","cls":"HaSensor"},{"v":"h","key":"sht_full_h","name":"Sht full Humidity","attach":"attachH","cls":"HaSensor"}]
   entities en BAT_FULL: [{"key":"bat_full_v","name":"Akku Voltage","cls":"HaSensor","attach":"attachV"},{"key":"bat_full_pct","name":"Akku Charge","cls":"HaSensor","attach":"attachP"}]
-  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"}]
+  entities en GPS_FULL: [{"key":"gps_full","name":"Gps full","cls":"HaDeviceTracker","attach":"attachTracker"},{"key":"gps_full_alt","name":"Gps full Altitude","cls":"HaSensor","attach":"attachAlt"},{"key":"gps_full_sats","name":"Gps full Satellites","cls":"HaSensor","attach":"attachSats"},{"key":"gps_full_hdop","name":"Gps full HDOP","cls":"HaSensor","attach":"attachHdop"},{"key":"gps_full_fix","name":"Gps full Fix","cls":"HaBinarySensor","attach":"attachFix"}]

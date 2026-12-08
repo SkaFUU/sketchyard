@@ -1,0 +1,17 @@
+{
+  "id": "r6-c3-gps",
+  "title": "Runde 6 – ESP32-C3 Super Mini: GPS an GPIO20/21 (Serial1)",
+  "board": "esp32c3",
+  "variant": "nologo_esp32c3_super_mini",
+  "parts": [
+    { "id": "gps", "type": "gy_gps6mv2", "label": "GPS" }
+  ],
+  "wires": ["gps.VCC-3V3", "gps.GND-GND", "gps.TX-20", "gps.RX-21"],
+  "table": [
+    { "name": "GPS", "type": "gnss", "pins": "RX GPIO20, TX GPIO21, Baud 9600", "expect": "Fix, Satelliten, HDOP und Fix in HA; Log über USB läuft weiter" }
+  ],
+  "notes": [
+    "GPIO20/21 sind beim C3 die Pins des UART0 – Sketchyard nutzt dafür Serial1 mit umgelegten Pins; das USB-Log (USB-CDC) bleibt frei. Die „Achtung“ zu GPIO20/21 ist hier erwartet: Die Startmeldungen des Bootloaders auf GPIO21 gehen an den RX des GPS und stören es nicht.",
+    "GPS-Modul am Fenster oder draußen – im Haus oft kein Fix."
+  ]
+}

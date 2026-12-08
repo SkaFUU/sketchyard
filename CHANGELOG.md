@@ -17,6 +17,9 @@
   Serial ports the sketch uses itself are given out last, with a warning. Rows of the same module type on the
   same RX/TX pins can share one port (for future bus modules). Existing ESP32 sketches with
   `SyGnss gps{rx, tx, …}` keep working. Needs the device library from this version.
+- **GPS in Home Assistant: HDOP and Fix.** Besides position, altitude and satellites a GPS row now
+  reports the HDOP (quality of the satellite geometry) and a *Fix* binary sensor that is on while the
+  position is valid. The documentation describes the GY-GPS6MV2 (NEO-6M) board and the serial port per board.
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 
