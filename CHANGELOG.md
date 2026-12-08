@@ -26,7 +26,9 @@
   used twice, no pull-down, a warning for *active HIGH* outputs (high gives only about 0.1 mA) and a note
   to power the module with 3.3 V on ESP/Pico. INT is optional – with it inputs are read only after a
   change, without it every 20 ms. If the chip stops answering the log says so once and the outputs are
-  written again when it is back. Needs the device library from this version.
+  written again when it is back. At start and when the chip is back it is written first and read
+  after that, so latches left over from the previous firmware do not show up as a false button press.
+  Needs the device library from this version.
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 

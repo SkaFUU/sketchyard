@@ -13,8 +13,8 @@
 //
 // Lesen: ohne INT alle 20 ms; mit INT (open drain, low bei Änderung) nur nach einer Änderung,
 // spätestens jede Sekunde. Schreiben nur in loop() (Regeln in sy::Expander, SketchyardIO.h).
-// Antwortet der Chip nicht: einmal ins Log, Eingänge behalten ihren Stand, alle 5 s neuer Versuch;
-// danach werden die Ausgänge neu geschrieben.
+// Antwortet der Chip nicht: einmal ins Log, Eingänge behalten ihren Stand, alle 5 s neuer Versuch:
+// erst das ganze Byte schreiben, dann lesen (auch beim Start – alte Latches nach dem Umflashen).
 #include "SketchyardIO.h"
 #include "sy/i2c.h"
 #include <Wire.h>
@@ -32,14 +32,13 @@ public:
     sy::i2cBegin(w_, sda_, scl_);
     if (int_ != NO_PIN) pinMode(int_, INPUT_PULLUP);
     readAt_ = millis();
-    if (!readPort()) retryAt_ = readAt_;
+    hello();  // erst schreiben, dann lesen (siehe hello)
   }
   void poll(uint32_t now) override {
     if (!ok_) {
       if (now - retryAt_ < RETRY_MS) return;
       retryAt_ = now;
-      if (!readPort()) return;
-      markDirty();  // wieder da (oder neu gesteckt): Ausgänge neu schreiben
+      if (!hello()) return;  // wieder da (oder neu gesteckt): ganzes Byte neu geschrieben, dann gelesen
       readAt_ = now;
     }
     flush();
@@ -52,17 +51,8 @@ public:
 
 protected:
   bool writePort() override {
-    if (!ok_) return false;  // poll() schreibt nach dem nächsten erfolgreichen Lesen
-    uint8_t b = 0xFF;        // Eingänge und Ausgänge „high“ = 1
-    for (uint8_t ch = 0; ch < 8; ch++)
-      if (isOut(ch) && !level(ch)) b &= (uint8_t)~(1u << ch);
-    w_.beginTransmission(addr_);
-    w_.write(b);
-    if (w_.endTransmission() != 0) {
-      fail();
-      return false;
-    }
-    return true;
+    if (!ok_) return false;  // poll() schreibt beim nächsten erfolgreichen Versuch (hello)
+    return send();
   }
 
 private:
@@ -71,6 +61,31 @@ private:
   uint8_t sda_, scl_, addr_, int_;
   uint32_t readAt_ = 0, retryAt_ = 0;
   bool said_ = false;
+
+  /** Port-Byte aus dem Schattenspeicher: Eingänge und Ausgänge „high“ = 1. */
+  uint8_t portByte() const {
+    uint8_t b = 0xFF;
+    for (uint8_t ch = 0; ch < 8; ch++)
+      if (isOut(ch) && !level(ch)) b &= (uint8_t)~(1u << ch);
+    return b;
+  }
+  bool send() {
+    w_.beginTransmission(addr_);
+    w_.write(portByte());
+    if (w_.endTransmission() != 0) {
+      fail();
+      return false;
+    }
+    return true;
+  }
+  /** Erster Kontakt (Start, Wiederkehr): ganzes Byte schreiben, DANACH lesen. Nach dem Umflashen
+   *  hält der Chip noch die Latches der alten Firmware – ein dort low geschriebener Kanal, der jetzt
+   *  Eingang ist, läse sonst 0 (falsches fell()). Beim Start (vor begin() der Zeilen) ist das
+   *  0xFF = alles Eingang/aus; die Startpegel der Ausgänge schreibt ioBeginAll gleich danach. */
+  bool hello() {
+    if (!send()) return false;
+    return readPort();
+  }
 
   bool readPort() {
     if (w_.requestFrom(addr_, (uint8_t)1) != 1) {

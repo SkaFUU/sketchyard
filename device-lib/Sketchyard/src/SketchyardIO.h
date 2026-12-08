@@ -213,7 +213,8 @@ inline void ioBeginAll() {
   if (ioStarted()) return;
   ioStarted() = true;
   persistBeginAll();  // dauerhafte Variablen vor dem ersten Zyklus lesen
-  // Expander zuerst (Eingänge lesen), dann die Zeilen, dann deren Ruhepegel in einem Zug schreiben
+  // Expander zuerst (alles Eingang/aus schreiben, DANN lesen – alte Latches nach dem Umflashen),
+  // dann die Zeilen, dann deren Ruhepegel in einem Zug schreiben
   for (Expander* e = Expander::first(); e; e = e->next()) e->start();
   for (IoItem* i = IoItem::first(); i; i = i->next()) i->begin();
   for (Expander* e = Expander::first(); e; e = e->next()) e->flush();

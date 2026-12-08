@@ -20,6 +20,8 @@ struct FakeI2cDev {
   }
   /** vor dem Lesen ab Register r */
   virtual void onRead(uint8_t) {}
+  /** Chips ohne Register (PCF8574): true = Schreibvorgang selbst behandelt (dann kein Registerzeiger) */
+  virtual bool onRaw(const uint8_t*, uint8_t) { return false; }
 };
 
 inline std::map<uint8_t, FakeI2cDev*>& fakeI2c() {
@@ -45,6 +47,7 @@ public:
   uint8_t endTransmission(bool = true) {
     FakeI2cDev* d = dev(addr_);
     if (!d) return 2;  // NACK auf die Adresse
+    if (d->onRaw(buf_, n_)) return 0;
     if (n_ >= 1) d->ptr = buf_[0];
     if (n_ >= 2) {
       d->txCount++;
