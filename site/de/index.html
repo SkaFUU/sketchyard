@@ -236,7 +236,13 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
-    <h3>0.16.0</h3>
+    <h3>0.17.0</h3>
+    <ul>
+      <li>LoRa-Netzschlüssel: Geräte mit <code>network: &lt;gateway&gt;</code> brauchen keinen Eintrag in der Liste des Gateways – die App leitet je Gerät einen Schlüssel ab. Geräte im Reiter <em>Bausteine</em> des Gateways sperren, entsperren und vergessen. Braucht Geräte-Bibliothek 0.17.0 auf Gateway und Gerät.</li>
+      <li>LoRa-Gateway: Geräte je Gateway hängen vom Chip ab (ESP32-S3/C3 bis 18); die App prüft die Liste. Neue Seite <a href="lora/">LoRa</a>.</li>
+      <li>Tiefschlaf über WLAN: keine stummen Aufwachen mehr – das Gerät wartet vor dem Schlafen auf die Bestätigung des Brokers und sendet einmal erneut, wenn sie nicht kommt. ESP32: schneller Wiederanschluss an den letzten Access-Point nach dem Tiefschlaf (am Testboard etwa 1 s bis WLAN).</li>
+      <li>Sendeleistung 8,5 dBm (ESP32-C3 SuperMini) nur noch als Versuch bei WLAN-Problemen; Standard bleibt volle Leistung.</li>
+    </ul>    <h3>0.16.0</h3>
     <ul>
       <li>Flashen vom Handy: Mit Chrome für Android über HTTPS geht <em>Per USB flashen</em> mit dem Handy und einem USB-OTG-Kabel. Flashen per USB rät nie das Board: Nach einem Neustart macht Sketchyard nur von selbst weiter, wenn sicher dasselbe Board dran ist.</li>
       <li>Sicherheit: Nur die eigene Seite von Sketchyard darf etwas ändern – Anfragen anderer Seiten werden abgelehnt (CSRF-Schutz).</li>

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.17.0 – LoRa network keys and blocking devices, reliable deep sleep over WiFi
+
 - **LoRa: derived keys and blocking a device (app side, needs the device library 0.17.0).** A gateway can get a
   network key (`net_key`, automatically `lora_net_<gateway>`); a device with `network: <gateway>` then needs
   no entry in the gateway's list – the app derives its own key when building and takes the radio values from

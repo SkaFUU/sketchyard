@@ -235,7 +235,13 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
-    <h3>0.16.0</h3>
+    <h3>0.17.0</h3>
+    <ul>
+      <li>LoRa network key: devices with <code>network: &lt;gateway&gt;</code> need no entry in the gateway's list – the app derives a key per device. Block, unblock and forget devices on the gateway's tab <em>Blocks</em>. Needs device library 0.17.0 on gateway and device.</li>
+      <li>LoRa gateway: devices per gateway depend on the chip (ESP32-S3/C3 up to 18); the app checks the list. New page <a href="lora/">LoRa</a>.</li>
+      <li>Deep sleep over WiFi: no more silent wake-ups – the device waits for the broker's confirmation before sleeping and sends again once if it does not come. ESP32: fast reconnect to the last access point after deep sleep (about 1 s to WiFi on the test board).</li>
+      <li>Transmit power 8.5 dBm (ESP32-C3 SuperMini) is only something to try on WiFi problems; the default stays at full power.</li>
+    </ul>    <h3>0.16.0</h3>
     <ul>
       <li>Flashing from the phone: with Chrome for Android over HTTPS, <em>Flash via USB</em> works with the phone and a USB-OTG cable. Flashing via USB never guesses the board: after a restart Sketchyard only continues by itself when it is sure it is the same board.</li>
       <li>Security: only Sketchyard's own page may change things – requests from other pages are refused (CSRF protection).</li>
