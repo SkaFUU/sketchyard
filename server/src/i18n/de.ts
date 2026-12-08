@@ -156,7 +156,7 @@ const de: Record<string, string> = {
   "“profile”: unknown hardware profile – known: {list}": "„profile“: unbekanntes Hardware-Profil – bekannt: {list}",
   "“profile” {id} belongs to the board {fqbn}": "„profile“ {id} gehört zum Board {fqbn}",
   "blue LED (GPIO1 on ESP-01, GPIO2 active low on ESP-01S)": "blaue LED (GPIO1 beim ESP-01, GPIO2 aktiv LOW beim ESP-01S)",
-  "Flash with a 3.3 V USB-serial adapter or an ESP-01 USB programmer: GPIO0 to GND while powering up or resetting, CH_PD to 3.3 V. Never 5 V. Over the air after the first flash.": "Flashen mit einem USB-Seriell-Adapter (3,3 V) oder einem ESP-01-USB-Programmer: GPIO0 beim Einschalten oder Reset an GND, CH_PD an 3,3 V. Nie 5 V. Nach dem ersten Flashen über WLAN (OTA).",
+  "Flash with a 3.3 V USB-serial adapter or an ESP-01 USB programmer: GPIO0 to GND while powering up or resetting, CH_PD to 3.3 V. Never 5 V. Without a switch on the adapter: connect GPIO0 to GND (wire bridge) while plugging it in, remove the bridge after flashing and plug it in again. First flash over USB, after that over the air (OTA).": "Flashen mit einem USB-Seriell-Adapter (3,3 V) oder einem ESP-01-USB-Programmer: GPIO0 beim Einschalten oder Reset an GND, CH_PD an 3,3 V. Nie 5 V. Ohne Umschalter am Adapter: GPIO0 beim Einstecken mit GND verbinden (Drahtbrücke), nach dem Flashen entfernen und neu einstecken. Erster Flash per USB, danach OTA.",
   "not on the ESP-01 header": "nicht an der ESP-01-Leiste",
   "not on the ESP-01 header (A0)": "nicht an der ESP-01-Leiste (A0)",
   "Strapping pin: must be HIGH at start, LOW = flash mode": "Strapping-Pin: muss beim Start HIGH sein, LOW = Flash-Modus",

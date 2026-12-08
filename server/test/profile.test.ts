@@ -137,6 +137,8 @@ test('Hardware-Profil ESP-01: 1 MB DOUT, nur GPIO0–3 an der Leiste, Rest gespe
   assert.equal(p.layout, 'esp01');
   assert.equal(p.levels, 'docs');
   assert.match(p.flash!, /GPIO0 beim Einschalten oder Reset an GND/);
+  assert.match(p.flash!, /Ohne Umschalter am Adapter: GPIO0 beim Einstecken mit GND verbinden \(Drahtbrücke\)/);
+  assert.match(p.flash!, /Erster Flash per USB, danach OTA/);
   assert.deepEqual(Object.keys(p.absent).map(Number), [4, 5, 12, 13, 14, 15, 16, 17]);
   const board = boardPins(p.chip, 'generic', {}, p.layout)!;
   applyProfilePins(board, p);

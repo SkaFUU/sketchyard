@@ -7,7 +7,8 @@
   other pins are locked in the pin table with the reason and can be overridden per row; GPIO0/2 show the
   strapping note, GPIO1/3 the serial note (usable as GPIO, then no serial log). Own board picture
   (orientation from the module documentation, not yet checked on a real module) and a note on the first
-  flash (3.3 V USB-serial adapter or ESP-01 programmer, GPIO0 to GND at power-up)
+  flash (3.3 V USB-serial adapter or ESP-01 programmer, GPIO0 to GND at power-up; adapter sticks without a
+  flash switch: wire bridge GPIO0–GND while plugging in, then remove it; first flash over USB, then OTA)
 - **ESP8266: firmware too large for OTA** is now caught: the build warns and OTA is refused with the reason
   when the running and the new firmware do not fit together in front of the file system (with 1 MB flash
   at about 470 KB per firmware); flashing over USB still works
