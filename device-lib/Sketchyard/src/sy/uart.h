@@ -54,7 +54,16 @@ public:
     s_ = h;
 #elif defined(ESP8266)
     static const EspSoftwareSerial::Config C[] = {SWSERIAL_8N1, SWSERIAL_8E1, SWSERIAL_8O1, SWSERIAL_8N2};
-    soft_.begin(baud, C[cfg & 3], rx_, tx_ == NO_PIN ? -1 : (int8_t)tx_, false, rxBuf);
+    // ISR-Puffer: ein uint32_t (4 B) je Signalflanke, bis 10 Flanken je Byte (8N1). Ohne Angabe
+    // nimmt EspSoftwareSerial rxBuf × 10 Einträge = bei 256 Byte gut 10 KB Heap je UART – zu viel
+    // neben WLAN+MQTT. Er muss nur die Flanken bis zum nächsten available()/read() im loop() halten:
+    // Baud × höchste Loop-Pause (ISR_GAP_MS) Flanken, mindestens 128.
+    // 9600 Bd → 480 Einträge ≈ 1,9 KB; 19200 Bd → 960 ≈ 3,8 KB. Längere Pausen (z. B. WLAN-Aufbau)
+    // verlieren Zeichen; NMEA/Prüfsummen verwerfen den Satz dann sauber.
+    uint32_t isr = baud / 1000 * ISR_GAP_MS;
+    if (isr < 128) isr = 128;
+    if (isr > (uint32_t)rxBuf * 10) isr = (uint32_t)rxBuf * 10;
+    soft_.begin(baud, C[cfg & 3], rx_, tx_ == NO_PIN ? -1 : (int8_t)tx_, false, rxBuf, (int)isr);
     s_ = &soft_;
 #else
     static const uint16_t C[] = {SERIAL_8N1, SERIAL_8E1, SERIAL_8O1, SERIAL_8N2};
@@ -105,6 +114,8 @@ private:
   uint8_t users_ = 0;
   Stream* s_ = nullptr;
 #if defined(ESP8266)
+  /** Längste Pause zwischen zwei loop()-Durchläufen, die der ISR-Puffer überbrückt (siehe begin). */
+  static constexpr uint32_t ISR_GAP_MS = 50;
   SoftwareSerial soft_;
 #elif defined(ARDUINO_ARCH_RP2040)
   SerialPIO* pio_ = nullptr;

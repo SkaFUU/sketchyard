@@ -119,6 +119,14 @@ The app assigns one UART per RX/TX pair (`uartBuses()` in `io.ts`) and writes it
 `share: true`: rows on the same RX/TX pair share one UART (a bus, e.g. Modbus RTU) and must have the same
 `baud` (and `parity`/`stop`, if the module has them); without `share` the same pins are *used twice*.
 
+ESP8266: the SoftwareSerial interrupt buffer is sized from the baud rate (edges for about 50 ms between
+two `loop()` runs: 9600 baud ≈ 1.9 KB, 19200 baud ≈ 3.8 KB heap) instead of the library default (≈ 10 KB
+with a 256-byte buffer).
+
+RP2040/RP2350: if the core option *Debug port* is set to `Serial1`/`Serial2` in the Arduino IDE, the core
+writes its debug output to that UART. Sketchyard does not see this option: leave the debug port off (or on
+`Serial`) when a row uses that UART.
+
 ```cpp
 SyUart sy_uart0{SyUart::HW, 1, 16, 17};  // GPS
 SyGnss GPS{sy_uart0, 9600, nullptr, SyGnss::NO_PIN, true, 10000};
