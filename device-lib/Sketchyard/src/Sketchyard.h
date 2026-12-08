@@ -385,6 +385,8 @@ public:
     // LoRa: Befehle wartet das Gateway ab (nicht retained), Befehlswerte über den Schlaf im RTC-Speicher
     sy::Ha::get().setSleepMode(sy::autoExpire(SY_SLEEP_S), !SY_LORA);
     sy::Ha::get().setSkipDiscovery(!sy::needDiscovery(wake_, srtc_.discTag, sy::fwTag()));
+    // A26b: unvollständige Discovery dort fortsetzen, wo das letzte Aufwachen aufhörte (sonst immer von vorn)
+    if (srtc_.discTag != sy::fwTag() && srtc_.discDone) sy::Ha::get().setDiscoveryResume((uint16_t)srtc_.discDone);
 #if !SY_LORA
     self_ = this;
     haStay_.setName(SY_T("Stay awake", "Wach bleiben"));
@@ -654,6 +656,7 @@ private:
   uint32_t wakes_ = 0, sleepFor_ = SY_SLEEP_S, awakeT0_ = 0, stayAt_ = 0;
   sy::SleepRtc srtc_{};
   bool sleepWanted_ = false, stay_ = false, netSeen_ = false;
+  uint16_t discSafe_ = 0;  // A26b: Entitäten mit sicher gesendeter Discovery (für das Fortsetzen)
 #if SY_SLEEP_SYNC
   bool synced_ = false, syncPending_ = false, stayAck_ = false;
   uint32_t syncNonce_ = 0, syncUntil_ = 0;
@@ -727,8 +730,13 @@ private:
 #endif
     sy::SleepIn in;
     in.awakeMs = millis() - awakeT0_;
-    // Start ohne Netz: länger wach (Hotspot/Improv); sonst die kurze Grenze je Aufwachen
-    in.capMs = (wake_ == sy::Wake::Start && !netSeen_ ? SY_SLEEP_START_S : SY_SLEEP_AWAKE_S) * 1000UL;
+    // Start ohne Netz (Hotspot/Improv) oder mit noch laufender Discovery: länger wach; sonst die kurze Grenze
+#if SY_HA
+    bool discPending = !sy::Ha::get().configsSent();
+#else
+    const bool discPending = false;
+#endif
+    in.capMs = sy::awakeCapS(wake_, netSeen_, discPending, SY_SLEEP_START_S, SY_SLEEP_AWAKE_S) * 1000UL;
     in.userDone = sleepWanted_;
 #if SY_LORA
     in.netUp = mqtt_.connected();
@@ -759,6 +767,19 @@ private:
     in.netUp = true;
     in.synced = true;
 #endif
+#if SY_HA
+    // A26b: Fortschritt der Discovery nur merken, wenn nichts mehr unterwegs ist (LoRa: Warteschlange leer
+    // und alles bestätigt/aufgegeben) – was beim Schlafengehen noch wartet, geht verloren
+#if SY_LORA
+    bool linkClear = mqtt_.connected() && mqtt_.idle();
+#else
+    bool linkClear = in.netUp;
+#endif
+    if (discPending && linkClear) {
+      uint16_t n = sy::Ha::get().configsSentCount();
+      if (n > discSafe_) discSafe_ = n;
+    }
+#endif
     in.stay = stay_;
     in.stayMs = millis() - stayAt_;
     in.stayCapMs = SY_SLEEP_STAY_MAX_S * 1000UL;
@@ -785,7 +806,12 @@ private:
     log(SyLevel::Debug, "Sleep %lu s", (unsigned long)s);
     mark("sy:sleep");
 #if SY_HA
-    if (sy::Ha::get().configsSent()) srtc_.discTag = sy::fwTag();  // beim Aufwachen keine Discovery
+    if (sy::Ha::get().configsSent()) {
+      srtc_.discTag = sy::fwTag();  // beim Aufwachen keine Discovery
+      srtc_.discDone = 0;
+    } else if (discSafe_ > srtc_.discDone) {
+      srtc_.discDone = discSafe_;  // A26b: beim nächsten Aufwachen ab hier weiter
+    }
 #endif
     sy::sleepWrite(srtc_);
     // geänderte Persist-Variablen in den Flash (RAM ist nach dem Schlaf weg). Zählerstände (SyKeep)

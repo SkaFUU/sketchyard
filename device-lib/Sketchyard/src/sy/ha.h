@@ -353,6 +353,11 @@ public:
   /** Discovery beim nächsten connected() auslassen (liegt retained am Broker). HA-Neustart
    *  (status online) und der App-Befehl „discovery“ senden sie trotzdem. */
   void setSkipDiscovery(bool on) { skipDisc_ = on; }
+  /** A26b: Discovery beim nächsten connected() erst ab der n-ten Entität (die ersten n kamen in einem
+   *  früheren Aufwachen sicher an). Gilt einmal; HA-Neustart (status online) sendet wieder alles. */
+  void setDiscoveryResume(uint16_t n) { resume_ = n; }
+  /** Entitäten von vorn, deren Discovery in dieser Verbindung gesendet (oder per Fortsetzen übersprungen) ist. */
+  uint16_t configsSentCount() const;
   /** Marke zurück: retained Befehle/Zustände dieser Verbindung sind abgearbeitet. */
   void synced();
   bool syncWaiting() const { return syncWait_; }
@@ -396,7 +401,7 @@ private:
   bool retainCmd_ = true, quiet_ = false, capFull_ = false;
   uint8_t* capBuf_ = nullptr;  // saveCmdStates: publishState schreibt hierhin
   size_t capMax_ = 0, capLen_ = 0;
-  uint16_t expire_ = 0;
+  uint16_t expire_ = 0, resume_ = 0;
   uint32_t restoreUntil_ = 0, syncUntil_ = 0;
   HaEntity* cursor_ = nullptr;  // nächste Entität, deren Discovery/Zustand noch fehlt
 
@@ -1643,13 +1648,23 @@ inline bool Ha::publishConfig(HaEntity* e, bool remove) {
 }
 
 inline void Ha::allPending(bool cfg) {
+  uint16_t skip = cfg ? resume_ : 0;  // A26b: in einem früheren Aufwachen schon gesendet
+  resume_ = 0;
   for (HaEntity* e = haFirst(); e; e = e->next_) {
-    if (cfg) e->flag(HaEntity::F_CFG, true);
+    if (cfg) e->flag(HaEntity::F_CFG, !skip);
+    if (skip) skip--;
     e->flag(HaEntity::F_STATE, e->hasState());
     e->flag(HaEntity::F_AVAIL_SENT | HaEntity::F_ATTR_SENT, false);
   }
   cfgSkipped_ = !cfg;
   cursor_ = haFirst();
+}
+
+inline uint16_t Ha::configsSentCount() const {
+  if (!up_ || cfgSkipped_) return 0;
+  uint16_t n = 0;
+  for (HaEntity* e = haFirst(); e && !e->has(HaEntity::F_CFG); e = e->next_) n++;
+  return n;
 }
 
 inline bool Ha::configsSent() const {

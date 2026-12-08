@@ -25,7 +25,7 @@ struct SleepRtc {
   uint32_t magic;
   uint32_t discTag;  // Firmware, deren Discovery zuletzt vollständig gesendet wurde
   uint32_t wakes;    // Aufwachen seit dem letzten Start
-  uint32_t spare;
+  uint32_t discDone;  // A26b: so viele Entitäten (von vorn) haben ihre Discovery sicher gesendet, Rest fehlt noch
 };
 static constexpr uint32_t SLEEP_MAGIC = 0x534C5031;  // "SLP1"
 

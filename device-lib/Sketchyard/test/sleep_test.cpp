@@ -144,6 +144,12 @@ int main() {
   CHECK(!sy::needDiscovery(Wake::Pin, fw, fw));
   CHECK(sy::needDiscovery(Wake::Timer, 0, fw));      // nie vollständig gesendet
   CHECK(sy::needDiscovery(Wake::Timer, 0x1234u, fw));  // andere Firmware
+  // A26b (H3): Wachzeit-Grenze – Start bleibt lang, bis Netz da UND Discovery fertig
+  CHECK(sy::awakeCapS(Wake::Start, false, true, 300, 30) == 300);   // noch kein Netz
+  CHECK(sy::awakeCapS(Wake::Start, true, true, 300, 30) == 300);    // Gateway antwortet, Discovery läuft noch
+  CHECK(sy::awakeCapS(Wake::Start, true, false, 300, 30) == 30);    // alles da → kurze Grenze
+  CHECK(sy::awakeCapS(Wake::Timer, false, true, 300, 30) == 30);    // normales Aufwachen: immer kurz
+  CHECK(sy::awakeCapS(Wake::Pin, true, true, 300, 30) == 30);
   CHECK(!strcmp(sy::wakeText(Wake::Timer), "timer") && !strcmp(sy::wakeText(Wake::Pin), "pin") && !strcmp(sy::wakeText(Wake::Start), "start"));
 
   // ===== HA im Schlaf-Betrieb =====

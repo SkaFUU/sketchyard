@@ -68,4 +68,10 @@ inline uint16_t autoExpire(uint32_t intervalS) {
  *  die Discovery-Nachrichten liegen retained am Broker. */
 inline bool needDiscovery(Wake w, uint32_t sentTag, uint32_t fwTag) { return w == Wake::Start || sentTag != fwTag; }
 
+/** A26b (H3): Wachzeit-Grenze in s. Beim Start gilt die lange Grenze, bis das Netz einmal da war UND die
+ *  Discovery ganz gesendet ist (über LoRa dauert sie wegen der Sendezeit-Regeln oft länger als awakeS). */
+inline uint32_t awakeCapS(Wake w, bool netSeen, bool discPending, uint32_t startS, uint32_t awakeS) {
+  return w == Wake::Start && (!netSeen || discPending) ? startS : awakeS;
+}
+
 }  // namespace sy
