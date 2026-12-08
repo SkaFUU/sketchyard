@@ -240,6 +240,10 @@ struct HaValue {
 #if SY_SLEEP
 #include "sy/sleep.h"
 #endif
+#include "sy/sleepdiag.h"  // nur mit SY_SLEEP_DIAG 1 (Messhilfe), sonst ist SY_DIAG(…) leer
+#if SY_SLEEP_DIAG && !SY_SLEEP
+#error "SY_SLEEP_DIAG needs the sleep block (SY_SLEEP)"
+#endif
 #if SY_SLEEP && SY_LORA
 // LoRa-Stand über den Tiefschlaf (Zähler, Bestätigungen, Befehlswerte): nur nach Tiefschlaf und nur
 // einmal gültig (lorasleep.h) – nach Absturz/Reset gilt die Reservierung im Flash (Nonce nie doppelt)
@@ -269,7 +273,8 @@ public:
     sleepBegin();
 #endif
     Serial.begin(115200);  // eigenes Serial.begin danach mit anderer Rate ist erlaubt
-    noteSelf() = this;     // Meldungen der Pin-Tabelle (z. B. falscher I2C-Chip) als Warnung ins Log
+    SY_DIAG(if (wake_ == sy::Wake::Start) diagDump());
+    noteSelf() = this;    // Meldungen der Pin-Tabelle (z. B. falscher I2C-Chip) als Warnung ins Log
     sy::ioNote() = [](const char* m) { noteSelf()->log(SyLevel::Warn, "%s", m); };
     snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
 #if SY_SLEEP
@@ -675,6 +680,14 @@ private:
 #endif
   static inline Sketchyard* self_ = nullptr;
 
+#if SY_SLEEP_DIAG
+  /** Messhilfe: Ring beim Start ausgeben (C3 USB-CDC: bis 3 s auf den Port warten, sonst nichts). */
+  void diagDump() {
+    for (uint32_t t = millis(); !Serial && millis() - t < 3000;) delay(10);
+    if (Serial) sy::diag::dump(sy::diag::ring(), Serial);
+  }
+#endif
+
   void sleepBegin() {
     wake_ = sy::wakeCause(reset_);
     sy::sleepRead(srtc_);
@@ -682,6 +695,7 @@ private:
     else srtc_.wakes++;
     wakes_ = srtc_.wakes;
     sy::sleepWrite(srtc_);
+    SY_DIAG(sy::diag::begin((uint16_t)wakes_));
     sy::sleepHoldRelease(SY_SLEEP_WAKE_PIN);  // Ausgänge (C3/C6: Weck-Pin) waren im Schlaf festgehalten; ioBeginAll hat den Pegel gesetzt
   }
 
@@ -697,6 +711,7 @@ private:
     mqtt_.publish(syncTopic_, b);
   }
   void syncDone() {
+    SY_DIAG(sy::diag::at(sy::diag::rec().msSync, millis()));
     syncPending_ = false;
     synced_ = true;
     netSeen_ = true;
@@ -722,7 +737,10 @@ private:
 
   void sleepCheck() {
 #if SY_SLEEP_SYNC
-    if (syncPending_ && (int32_t)(millis() - syncUntil_) >= 0) syncDone();  // Marke kam nicht
+    if (syncPending_ && (int32_t)(millis() - syncUntil_) >= 0) {  // Marke kam nicht
+      SY_DIAG(sy::diag::rec().flags |= sy::diag::F_SYNC_TIMEOUT);
+      syncDone();
+    }
     if (stayAck_ && mqtt_.connected()) {
       stayAck_ = false;
       mqtt_.publish(syncTopic_, "awake");  // „Wach bleiben“ ist angekommen – die App wartet darauf vor dem OTA
@@ -794,6 +812,7 @@ private:
         break;
       case sy::SleepGo::Forced:
         log(SyLevel::Warn, "Sleep: awake for %lu s - sleeping although not everything is done%s", (unsigned long)(in.capMs / 1000), in.netUp ? "" : " (no broker)");
+        SY_DIAG(sy::diag::rec().flags |= sy::diag::F_FORCED);
         goSleep();
         break;
       case sy::SleepGo::Yes: goSleep(); break;
@@ -830,7 +849,14 @@ private:
 #if SY_MQTT
     flushLogs();
 #if !SY_LORA
+#if SY_SLEEP_DIAG
+    uint32_t dg0 = millis();
+    if (!mqtt_.drain(200)) sy::diag::rec().flags |= sy::diag::F_DRAIN_FAIL;
+    sy::diag::rec().drainMs = sy::diag::u8(millis() - dg0);
+    sy::diag::rec().pubs = sy::diag::u8(mqtt_.diagPubs);
+#else
     mqtt_.drain(200);  // letzte Werte/Logzeilen sicher beim Broker, bevor der Funk aus ist (höchstens 200 ms)
+#endif
 #else
     // laufenden Stop-and-wait zu Ende bringen (Wiederholungen nur in den ersten SY_LORA_SLEEP_FINISH_MS)
     for (uint32_t t0 = millis(); mqtt_.finishStep(millis() - t0 < SY_LORA_SLEEP_FINISH_MS);) {
@@ -850,6 +876,7 @@ private:
 #endif
     syLoraRtc_.seal(sy::fwTag());
 #endif
+    SY_DIAG(sy::diag::rec().awake10 = sy::diag::ms16(millis() / 10); sy::diag::rec().flags &= (uint8_t)~sy::diag::F_OPEN);
     sy::deepSleep(s, SY_SLEEP_WAKE_PIN, SY_SLEEP_WAKE_LEVEL);
   }
 #endif
@@ -976,6 +1003,7 @@ private:
     clock_.loop();
     timeChanged();
 #endif
+    SY_DIAG(auto& dg = sy::diag::rec(); if (net_.connected()) sy::diag::at(dg.msNet, millis()); else if (dg.msNet != sy::diag::NEVER) dg.flags |= sy::diag::F_NET_LOST);
     if (net_.connected()) {
 #if SY_OTA_NET
       if (!otaUp_ && otaAllowed()) startOta();
@@ -1260,6 +1288,7 @@ private:
       if (haUp_) sy::Ha::get().disconnected();
       haUp_ = false;
 #endif
+      SY_DIAG(if (sy::diag::rec().msBroker != sy::diag::NEVER) sy::diag::rec().flags |= sy::diag::F_BROKER_LOST);
       if (millis() - mqttTry_ < mqttWait_) return;
       mqttTry_ = millis();
       mark("sy:mqtt-verbinden");
@@ -1298,6 +1327,7 @@ private:
       }
       mqttWait_ = 2000;
       mqttWarned_ = false;
+      SY_DIAG(auto& dg = sy::diag::rec(); sy::diag::at(dg.msBroker, millis()); if (dg.conns < 255) dg.conns++);
 #if SY_LORA && SY_SLEEP
       lsent0_ = mqtt_.sent();
       if (!mqtt_.resumed())  // still aufgewacht: "online" liegt retained, Abos hält das Gateway
@@ -1401,7 +1431,10 @@ private:
 #endif
 #if SY_SLEEP_SYNC
     if (!strcmp(topic, syncTopic_)) {
-      if (syncPending_ && strtoul(payload, nullptr, 10) == syncNonce_) syncDone();
+      if (syncPending_ && strtoul(payload, nullptr, 10) == syncNonce_) {
+        SY_DIAG(sy::diag::rec().flags |= sy::diag::F_SYNC_OK);
+        syncDone();
+      }
       return;
     }
     if (!strcmp(topic, awakeTopic_)) {

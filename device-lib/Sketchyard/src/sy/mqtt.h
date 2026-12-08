@@ -85,8 +85,14 @@ public:
     put(topic);
     size_t n = c_->write(reinterpret_cast<const uint8_t*>(payload), pl);
     lastOut_ = millis();
+#if defined(SY_SLEEP_DIAG) && SY_SLEEP_DIAG
+    diagPubs++;
+#endif
     return n == pl;
   }
+#if defined(SY_SLEEP_DIAG) && SY_SLEEP_DIAG
+  uint32_t diagPubs = 0;  // Messhilfe sleepdiag.h: gesendete PUBLISH
+#endif
 
   /** Nachricht in Stücken senden (z. B. Discovery-JSON, das nicht in den RAM passt):
    *  beginPublish → client()->write(…) genau len Bytes → endPublish. */
@@ -94,6 +100,9 @@ public:
     if (!connected()) return false;
     head(retain ? 0x31 : 0x30, str(topic) + len);
     put(topic);
+#if defined(SY_SLEEP_DIAG) && SY_SLEEP_DIAG
+    diagPubs++;
+#endif
     return true;
   }
   Client* client() { return c_; }
