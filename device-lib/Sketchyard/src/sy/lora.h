@@ -144,6 +144,12 @@ public:
     return quiet_ || core_.subscribe(topic, millis());
   }
   bool unsubscribe(const char*) { return true; }  // Gateway vergisst Abos beim nächsten HELLO
+  /** Abo-Merkliste übergelaufen (einmal je Start true) – für die Log-Warnung. */
+  bool takeSubsFull() {
+    bool f = subsFull_;
+    subsFull_ = false;
+    return f;
+  }
   void disconnect() { up_ = false; }
 
   size_t write(uint8_t b) override { return core_.write(&b, 1); }
@@ -293,6 +299,7 @@ private:
   const char* haId_ = nullptr;
   char subs_[SY_LORA_SUBS_MEM];  // gemerkte Abos (Topic ‖ 0 …) für HELLO_REQ
   size_t subsLen_ = 0;
+  bool subsFull_ = false, subsFullLogged_ = false;
   uint32_t airMs(size_t len) { return loraAirMs(radio_, len); }
   /** HELLO; mit abgeleitetem Schlüssel (SY_LORA_KDF, A31) dazu Name, Anzeigename und HA-Kennung. */
   void sendHello(uint32_t now) {
@@ -306,7 +313,10 @@ private:
     for (size_t o = 0; o < subsLen_; o += strlen(subs_ + o) + 1)
       if (!strcmp(subs_ + o, t)) return;
     size_t l = strlen(t) + 1;
-    if (subsLen_ + l > sizeof subs_) return;  // voll: dieses Abo kommt nach HELLO_REQ erst mit dem nächsten Start
+    if (subsLen_ + l > sizeof subs_) {  // voll: dieses Abo kommt nach HELLO_REQ erst mit dem nächsten Start
+      if (!subsFullLogged_) subsFull_ = subsFullLogged_ = true;  // Warnung einmal je Start (loop)
+      return;
+    }
     memcpy(subs_ + subsLen_, t, l);
     subsLen_ += l;
   }

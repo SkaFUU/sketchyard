@@ -62,7 +62,6 @@ If a radio device is lost or stolen, it can be blocked at the gateway (device li
 | `sketchyard/<gateway>/lora/blocked` | from the gateway, retained | JSON list of the blocked radio IDs |
 | `sketchyard/<gateway>/lora/unblock/nonce` | from the gateway, retained | unlock code (32 hex digits) |
 | `sketchyard/<gateway>/lora/unblock/set` | to the gateway | radio ID, code and checksum (app only) |
-
 | `sketchyard/<gateway>/lora/forget/set` | to the gateway | radio ID: forget a learned device |
 
 App and gateway reject radio IDs with uppercase letters.
@@ -71,7 +70,17 @@ App and gateway reject radio IDs with uppercase letters.
 
 ## Learned devices
 
-With a network key the gateway accepts devices with a derived key without a list entry: at their first packet it asks the device for name, label and HA id and stores them in flash. It has fixed learn slots for this (default 8; the build checks that the board's memory suffices). If all are taken, further devices are dropped (log).
+With a network key the gateway accepts devices with a derived key without a list entry: at their first packet it asks the device for name, label and HA id and stores them in flash. The HA id of a learned device is always `sketchyard_<name>` – the gateway rejects any other (so it can neither write nor delete another device's discovery). If a device does not report properly within 10 minutes (or 3 times with invalid data), the gateway frees its slot again.
+
+All slots are reserved in memory; how many fit depends on the chip. The app checks this when saving, otherwise the build stops with a clear message. Too many devices in the list: switch them to `network: <gateway>`.
+
+| Chip | Slots in total | Learn slots (default) | List devices with / without network key |
+|---|---|---|---|
+| ESP32-S3, ESP32-C3 | 18 | 8 | 10 / 16 |
+| ESP32 | 9 | 4 | 5 / 9 |
+| ESP32-S2 | 6 | 3 | 3 / 6 |
+
+ESP32 and ESP32-S2 are only built, not tested on hardware. If all learn slots are taken, further devices are dropped (log).
 
 **Forget device** (`forget/set`) frees a learn slot and deletes name, label and HA id. Old recordings of the device are still not accepted; if the device itself reports again, the gateway learns it again. Devices from the list cannot be forgotten. A device with library 0.16 or older does not understand the request and ignores it – keep it in the list.
 

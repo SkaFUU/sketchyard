@@ -62,7 +62,6 @@ Geht ein Funkgerät verloren oder wird es gestohlen, lässt es sich am Gateway s
 | `sketchyard/<gateway>/lora/blocked` | vom Gateway, retained | JSON-Liste der gesperrten Funk-IDs |
 | `sketchyard/<gateway>/lora/unblock/nonce` | vom Gateway, retained | Entsperr-Code (32 Hex-Ziffern) |
 | `sketchyard/<gateway>/lora/unblock/set` | zum Gateway | Funk-ID, Code und Prüfsumme (nur die App) |
-
 | `sketchyard/<gateway>/lora/forget/set` | zum Gateway | Funk-ID: gelerntes Gerät vergessen |
 
 Funk-IDs mit Großbuchstaben lehnen App und Gateway ab.
@@ -71,7 +70,17 @@ Funk-IDs mit Großbuchstaben lehnen App und Gateway ab.
 
 ## Gelernte Geräte
 
-Mit Netzschlüssel nimmt das Gateway Geräte mit abgeleitetem Schlüssel an, ohne dass sie in der Liste stehen: Beim ersten Paket fragt es das Gerät nach Name, Bezeichnung und HA-Kennung und merkt sie sich im Flash. Dafür hat es feste Lernplätze (Standard 8, beim Bauen geprüft, dass der Speicher des Boards reicht). Sind alle belegt, werden weitere Geräte verworfen (Log).
+Mit Netzschlüssel nimmt das Gateway Geräte mit abgeleitetem Schlüssel an, ohne dass sie in der Liste stehen: Beim ersten Paket fragt es das Gerät nach Name, Bezeichnung und HA-Kennung und merkt sie sich im Flash. Die HA-Kennung eines gelernten Geräts ist immer `sketchyard_<name>` – eine andere meldet das Gerät nicht an (so kann es keine fremde Discovery schreiben oder löschen). Meldet sich ein Gerät 10 Minuten lang nicht richtig (oder 3-mal mit ungültigen Angaben), gibt das Gateway den Platz wieder frei.
+
+Alle Plätze liegen fest im Speicher; wie viele passen, hängt vom Chip ab. Die App prüft das beim Speichern, der Build bricht sonst mit einer klaren Meldung ab. Zu viele Geräte in der Liste: auf `network: <gateway>` umstellen.
+
+| Chip | Plätze gesamt | Lernplätze (Standard) | Listengeräte mit / ohne Netzschlüssel |
+|---|---|---|---|
+| ESP32-S3, ESP32-C3 | 18 | 8 | 10 / 16 |
+| ESP32 | 9 | 4 | 5 / 9 |
+| ESP32-S2 | 6 | 3 | 3 / 6 |
+
+ESP32 und ESP32-S2 sind nur gebaut, nicht auf Hardware getestet. Sind alle Lernplätze belegt, werden weitere Geräte verworfen (Log).
 
 **Gerät vergessen** (`forget/set`) gibt einen Lernplatz frei und löscht Name, Bezeichnung und HA-Kennung. Alte Mitschnitte des Geräts nimmt das Gateway trotzdem nicht wieder an; meldet sich das Gerät selbst neu, lernt es das Gateway wieder. Geräte aus der Liste lassen sich nicht vergessen. Ein Gerät mit Lib 0.16 oder älter versteht die Rückfrage nicht und ignoriert sie – es bleibt in der Liste.
 

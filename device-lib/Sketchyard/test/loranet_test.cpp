@@ -225,7 +225,7 @@ int main() {
   CHECK(exchange(gw, s1) == Gw::RX_OK);
   CHECK(gw.bound(i1) && !strcmp(gw.name(i1), "sensor1") && !strcmp(gw.label(i1), "Sensor Stall") && !strcmp(gw.haId(i1), "sketchyard_sensor1"));
   CHECK(hasEvent(gw, Gw::EV_LEARNED, S1));
-  CHECK(io.dyn.count(S1) && io.dyn[S1] == std::string("sensor1\0Sensor Stall\0", 21));
+  CHECK(io.dyn.count(S1) && io.dyn[S1] == std::string("sensor1\0Sensor Stall\0sketchyard_sensor1", 39));
   CHECK(io.dynList.size() == 1 && io.dynList[0] == S1);
   CHECK(io.find("sketchyard/sensor1/ha/t/state") && io.find("sketchyard/sensor1/ha/t/state")->payload == "21.6");
   CHECK(io.find("sketchyard/sensor1/dev/avail") && io.find("sketchyard/sensor1/dev/avail")->payload == "online");
@@ -244,11 +244,14 @@ int main() {
   s1.hello("0.17.0", "1.0.0", now, "sensor1", "Sensor Stall", "");  // gleiches HELLO: nichts gespeichert
   CHECK(exchange(gw, s1) == Gw::RX_OK);
   CHECK(io.writes() == w0);
-  s1.hello("0.17.0", "1.0.1", now, "sensor1", "Stall", "stall_sensor");  // geändert: einmal gespeichert
+  s1.hello("0.17.0", "1.0.1", now, "sensor1", "Stall", "");  // Anzeigename geändert: einmal gespeichert
   CHECK(exchange(gw, s1) == Gw::RX_OK);
-  CHECK(io.dynWrites == 1 + 1 && hasEvent(gw, Gw::EV_RENAMED, S1) && !strcmp(gw.haId(i1), "stall_sensor"));
-  s1.hello("0.17.0", "1.0.1", now, "sensor1", "Stall", "stall_sensor");
+  CHECK(io.dynWrites == 1 + 1 && hasEvent(gw, Gw::EV_RENAMED, S1) && !strcmp(gw.haId(i1), "sketchyard_sensor1"));
+  s1.hello("0.17.0", "1.0.1", now, "sensor1", "Stall", "sketchyard_sensor1");  // eigene Kennung ausdrücklich = leer
   CHECK(exchange(gw, s1) == Gw::RX_OK && io.dynWrites == 2);
+  // M1: eigene HA-Kennung frei wählen geht nicht (Namensraum sketchyard_<Name>); gebunden bleibt gebunden
+  s1.hello("0.17.0", "1.0.1", now, "sensor1", "Stall", "stall_sensor");
+  CHECK(exchange(gw, s1) == Gw::RX_OK && hasEvent(gw, Gw::EV_HELLO_BAD, S1) && gw.bound(i1) && !strcmp(gw.haId(i1), "sketchyard_sensor1") && io.dynWrites == 2);
 
   // ---------- 3. Falscher Schlüssel (anderer Hauptschlüssel) → kein Platz ----------
   uint8_t other[16];
@@ -269,17 +272,38 @@ int main() {
   int i2 = slotOf(gw, S2);
   CHECK(i2 >= 0 && !gw.bound(i2) && hasEvent(gw, Gw::EV_HELLO_BAD, S2) && io.pubs.size() == pubsBefore && !io.dyn.count(S2));
   CHECK(s2.takeHelloReq());
-  // HA-Kennung eines anderen Geräts (Liste) / des Gateways → abgelehnt
-  s2.hello("0.17.0", "1.0.0", now, "sensor2", "", "sketchyard_tracker");
-  CHECK(exchange(gw, s2) == Gw::RX_OK && !gw.bound(i2) && hasEvent(gw, Gw::EV_HELLO_BAD, S2));
-  s2.hello("0.17.0", "1.0.0", now, "sensor2", "", "sketchyard_gateway");
-  CHECK(exchange(gw, s2) == Gw::RX_OK && !gw.bound(i2) && hasEvent(gw, Gw::EV_HELLO_BAD, S2));
-  s2.hello("0.17.0", "1.0.0", now, "sensor2", "", "stall_sensor");  // hat sensor1
-  CHECK(exchange(gw, s2) == Gw::RX_OK && !gw.bound(i2));
-  s2.hello("0.17.0", "1.0.0", now, "sensor2", "Bad \x01", "");  // Steuerzeichen im Anzeigenamen
-  CHECK(exchange(gw, s2) == Gw::RX_OK && !gw.bound(i2));
+  // M1: gültiger Schlüssel, fremde HA-Kennung (Gerät eines anderen Netzes) → abgelehnt; dessen Discovery
+  // schreiben oder löschen geht nicht
+  static const char* KF = "homeassistant/sensor/sketchyard_kesselfuehler/t/config";
+  s2.hello("0.17.0", "1.0.0", now, "sensor2", "", "sketchyard_kesselfuehler");
+  s2.publish(KF, (const uint8_t*)"{\"ids\":[\"sketchyard_kesselfuehler\"]}", 37, true, now);
+  CHECK(exchange(gw, s2) == Gw::RX_OK && !gw.bound(i2) && hasEvent(gw, Gw::EV_HELLO_BAD, S2) && io.pubs.size() == pubsBefore);
+  // L1: drittes abgelehntes HELLO (Steuerzeichen im Anzeigenamen) → Platz frei, nichts an den Broker
+  s2.hello("0.17.0", "1.0.0", now, "sensor2", "Bad \x01", "");
+  CHECK(exchange(gw, s2) == Gw::RX_OK && slotOf(gw, S2) < 0 && hasEvent(gw, Gw::EV_UNBOUND_FREED, S2) && usedLearned(gw) == 1);
+  CHECK(io.pubs.size() == pubsBefore && !io.dyn.count(S2) && io.guards.count(S2));
+  // gültiges HELLO: wieder gelernt (Wächter aus dem Flash, Zähler läuft weiter) und gebunden
+  // Das Gerät wiederholt zuerst seinen unbestätigten Rahmen: jedes Mal REPLAY, belegt keinen Platz
   s2.hello("0.17.0", "1.0.0", now, "sensor2", "", "");
-  CHECK(exchange(gw, s2) == Gw::RX_OK && gw.bound(i2));
+  Gw::Rx rx2 = exchange(gw, s2);
+  int reps = 0;
+  for (; rx2 == Gw::RX_REPLAY && reps < 8; reps++) {
+    CHECK(slotOf(gw, S2) < 0);
+    rx2 = exchange(gw, s2);
+  }
+  CHECK(reps >= 1 && rx2 == Gw::RX_OK);
+  i2 = slotOf(gw, S2);
+  CHECK(i2 >= 0 && gw.bound(i2) && !strcmp(gw.haId(i2), "sketchyard_sensor2"));
+  // gebunden: fremde Kennung im HELLO abgelehnt (bleibt gebunden, nichts gespeichert), fremde Discovery
+  // schreiben und löschen verworfen
+  int dw = io.dynWrites;
+  s2.hello("0.17.0", "1.0.0", now, "sensor2", "", "sketchyard_kesselfuehler");
+  s2.publish(KF, (const uint8_t*)"{\"ids\":[\"sketchyard_kesselfuehler\"]}", 37, true, now);
+  s2.publish(KF, (const uint8_t*)"", 0, true, now);
+  for (int k = 0; k < 4 && exchange(gw, s2) != (Gw::Rx)99; k++) {}
+  CHECK(hasEvent(gw, Gw::EV_HELLO_BAD, S2) && gw.bound(i2) && !strcmp(gw.haId(i2), "sketchyard_sensor2") && io.dynWrites == dw);
+  CHECK(!io.find(KF) && gw.rejected(i2) >= 2);
+  for (auto& p : io.pubs) CHECK(p.topic.find("kesselfuehler") == std::string::npos);
 
   // ---------- 5. devId des Gateways → nie lernen ----------
   static Core fake;
@@ -319,9 +343,23 @@ int main() {
   CHECK(gw.message("sketchyard/gateway/lora/forget/set", idHex(T).c_str(), now) && hasEvent(gw, Gw::EV_FORGET_LIST, T) && slotOf(gw, T) == 0);
   CHECK(gw.message("sketchyard/gateway/lora/forget/set", "deadbeef", now) && hasEvent(gw, Gw::EV_FORGET_UNKNOWN, 0xdeadbeefu));
   CHECK(gw.message("sketchyard/gateway/lora/forget/set", "DEADBEEF", now) && hasEvent(gw, Gw::EV_BAD_PAYLOAD));
-  // jetzt ist Platz: sensor3 wird gelernt
+  // L1: ungebundener Platz (HELLO ohne Namen) – HELLO_REQ höchstens alle 2 min, nach 10 min frei
+  s3.hello("0.17.0", "1.0.0", now);
+  CHECK(exchange(gw, s3) == Gw::RX_NEW_EPOCH && slotOf(gw, S3) >= 0 && !gw.bound(slotOf(gw, S3)) && s3.takeHelloReq());
+  now += 60000;
+  s3.publish("sketchyard/sensor3/ha/t/state", (const uint8_t*)"1", 1, false, now);
+  CHECK(exchange(gw, s3) == Gw::RX_OK && !s3.takeHelloReq());  // nach 1 min: keine Rückfrage
+  now += 60000;
+  s3.publish("sketchyard/sensor3/ha/t/state", (const uint8_t*)"2", 1, false, now);
+  CHECK(exchange(gw, s3) == Gw::RX_OK && s3.takeHelloReq());  // nach 2 min: wieder
+  gw.loop(now, 1800000);
+  CHECK(slotOf(gw, S3) >= 0);
+  now += Gw::BIND_MS;
+  gw.loop(now, 1800000);
+  CHECK(slotOf(gw, S3) < 0 && hasEvent(gw, Gw::EV_UNBOUND_FREED, S3) && !io.dyn.count(S3));
+  // meldet sich das Gerät richtig: gelernt
   s3.hello("0.17.0", "1.0.0", now, "sensor3", "", "");
-  CHECK(exchange(gw, s3) == Gw::RX_NEW_EPOCH && gw.bound(slotOf(gw, S3)));
+  CHECK(exchange(gw, s3) == Gw::RX_OK && gw.bound(slotOf(gw, S3)));
 
   // ---------- 8. Sperren ----------
   w0 = io.writes();
@@ -415,6 +453,9 @@ int main() {
     g2.begin(DEVS, 1, "gateway", "sketchyard_gateway", "homeassistant", &io2, false, NETKEY);
     g2.restoreBlocks(io2.blocks.data(), io2.blocks.size());
     CHECK(g2.isBlocked(0x0badc0deu) && g2.blockCount() == 1);
+    // M1: NVS-Altbestand mit fremder HA-Kennung wird nicht geladen (Platz frei)
+    CHECK(g2.restoreDyn(S2, "sensor2\0\0sketchyard_kesselfuehler", 33) < 0 && slotOf(g2, S2) < 0);
+    CHECK(g2.restoreDyn(S2, "sensor2\0\0stall_sensor", 21) < 0 && slotOf(g2, S2) < 0);
     for (uint32_t id : io2.dynList) {
       const std::string& r = io2.dyn[id];
       int s = g2.restoreDyn(id, r.data(), r.size());
@@ -426,7 +467,7 @@ int main() {
                  si == io2.subStore.end() ? nullptr : si->second.data(), si == io2.subStore.end() ? 0 : si->second.size());
     }
     int k1 = slotOf(g2, S1);
-    CHECK(k1 >= 1 && g2.bound(k1) && !strcmp(g2.haId(k1), "stall_sensor") && !strcmp(g2.label(k1), "Stall"));
+    CHECK(k1 >= 1 && g2.bound(k1) && !strcmp(g2.haId(k1), "sketchyard_sensor1") && !strcmp(g2.label(k1), "Stall"));
     CHECK(slotOf(g2, S3) >= 1 && g2.bound(slotOf(g2, S3)));
     // Eintrag passt nicht zur devId / falsche HA-Kennung / kein Platz → -1
     CHECK(g2.restoreDyn(S2, "sensor9\0\0", 9) < 0);

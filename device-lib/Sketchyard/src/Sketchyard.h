@@ -1127,7 +1127,8 @@ private:
     switch (ev) {
       case C::EV_LEARNED: log(SyLevel::Info, "LoRa gateway: device %08lx learned (network key)", id); break;
       case C::EV_RENAMED: log(SyLevel::Info, "LoRa gateway: device %08lx changed its name/HA id", id); break;
-      case C::EV_HELLO_BAD: log(SyLevel::Warn, "LoRa gateway: device %08lx HELLO rejected (name does not match, invalid or HA id taken)", id); break;
+      case C::EV_HELLO_BAD: log(SyLevel::Warn, "LoRa gateway: device %08lx HELLO rejected (name does not match, invalid, HA id not sketchyard_<name> or taken)", id); break;
+      case C::EV_UNBOUND_FREED: log(SyLevel::Warn, "LoRa gateway: device %08lx never sent a valid HELLO - learn slot freed", id); break;
       case C::EV_FULL: log(SyLevel::Warn, "LoRa gateway: device %08lx not learned - all learn slots taken (forget a device)", id); break;
       case C::EV_BLOCKED: log(SyLevel::Warn, "LoRa gateway: device %08lx blocked", id); break;
       case C::EV_BLOCK_KNOWN: log(SyLevel::Info, "LoRa gateway: device %08lx was already blocked", id); break;
@@ -1300,6 +1301,11 @@ private:
 #endif
     }
     mqtt_.loop();
+#if SY_LORA
+    if (mqtt_.takeSubsFull())
+      log(SyLevel::Warn, "LoRa: subscription memory full (SY_LORA_SUBS_MEM %u) - after a gateway request some subscriptions return only at the next start",
+          (unsigned)SY_LORA_SUBS_MEM);
+#endif
 #if SY_HA_VALUES
     if (ready_) HaValue::poll();  // onChange erst nach setup(), nie mitten im Empfang
 #endif

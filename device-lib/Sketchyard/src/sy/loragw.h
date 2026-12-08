@@ -103,6 +103,10 @@ public:
   static constexpr uint32_t UNBLOCK_MS = 60000;
   /** Antworten je Uplink-Zähler (Original + Wiederholungen des Geräts; mehr = Mitschnitt) / Sendungen je Befehl. */
   static constexpr uint8_t REPLIES = 3, SENDS = 5;
+  /** Gelernter Platz ohne gültiges HELLO: frei nach HELLO_BAD abgelehnten HELLOs oder BIND_MS ohne Bindung;
+   *  HELLO_REQ an ihn höchstens alle HELLO_REQ_MS. */
+  static constexpr uint8_t HELLO_BAD = 3;
+  static constexpr uint32_t BIND_MS = 600000, HELLO_REQ_MS = 120000;
   /** RX_REPEAT = Wiederholung des letzten Uplinks (Antwort ging verloren): nichts an den Broker, neu antworten.
    *  RX_FULL = gültiges neues Gerät, aber kein Platz frei; RX_BLOCKED = Gerät steht auf der Sperrliste. */
   enum Rx : int8_t { RX_OK = 0, RX_NEW_EPOCH = 1, RX_REPEAT = 2, RX_FOREIGN = -1, RX_UNKNOWN = -2, RX_BAD = -3, RX_REPLAY = -4, RX_OLD_EPOCH = -5, RX_FULL = -6, RX_BLOCKED = -7 };
@@ -111,7 +115,8 @@ public:
     EV_NONE,
     EV_LEARNED,        // gelerntes Gerät hat sich mit Namen gemeldet (gespeichert)
     EV_RENAMED,        // Anzeigename/HA-Kennung eines gelernten Geräts geändert (gespeichert)
-    EV_HELLO_BAD,      // HELLO eines gelernten Geräts abgelehnt (Name passt nicht zur devId, ungültig, HA-Kennung belegt)
+    EV_HELLO_BAD,      // HELLO eines gelernten Geräts abgelehnt (Name passt nicht zur devId, ungültig, HA-Kennung fremd/belegt)
+    EV_UNBOUND_FREED,  // gelernter Platz ohne gültiges HELLO wieder frei (3 Ablehnungen oder 10 min)
     EV_FULL,           // neues Gerät mit gültigem Schlüssel, aber alle D Plätze belegt
     EV_BLOCKED,        // gesperrt
     EV_BLOCK_KNOWN,    // war schon gesperrt
@@ -190,7 +195,7 @@ public:
     kdf(master_, dev, d.key);
     d.keyOk = true;
     d.cmdNum = (uint16_t)io_->random32();
-    setIdentity(d, f[0], fl[0], f[1], fl[1], f[2], fl[2]);
+    setIdentity(d, f[0], fl[0], f[1], fl[1]);
     return s;
   }
   /** Sperrliste. */
@@ -251,6 +256,7 @@ public:
       Rx lr = learn(dev, frame, len, i, pl);
       if (lr != RX_OK) return lr;
       learnt = true;
+      d_[i].learnMs = now;
     } else {
       Dev& k = d_[i];
       pl = k.keyOk ? open(k.key, frame, len, plain_) : -1;
@@ -322,6 +328,11 @@ public:
       }
     }
     if (!hello) d.lost += gap;
+    if (d.dyn && !d.bound && d.helloBad >= HELLO_BAD) {  // Platz nicht länger blockieren (Zähler ist gespeichert)
+      release(i, false);
+      event(EV_UNBOUND_FREED, dev);
+      return g == UpGuard::NEW_EPOCH ? RX_NEW_EPOCH : RX_OK;
+    }
     if (subsChanged && !io_->saveSubs(d.id, d.subs, d.subsLen)) saveErr_++;
     acked(d, ack, ackVal);
     if (d.bound) {
@@ -331,7 +342,7 @@ public:
       }
       publishStats(d);
     }
-    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = ack, replyHello_ = !d.bound;
+    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = ack, replyHello_ = helloDue(d, now);
     return g == UpGuard::NEW_EPOCH ? RX_NEW_EPOCH : RX_OK;
   }
 
@@ -446,6 +457,12 @@ public:
     }
     for (size_t i = 0; i < SLOTS; i++) {
       Dev& d = d_[i];
+      if (d.used && d.dyn && !d.bound && now - d.learnMs > BIND_MS) {  // nie gemeldet: Platz wieder frei
+        uint32_t id = d.id;
+        release((int)i, false);
+        event(EV_UNBOUND_FREED, id);
+        continue;
+      }
       if (!d.used || !d.bound) continue;
       if (d.statsDue) {  // nicht in message(): dort zeigen topic/payload in den Puffer des MQTT-Clients
         d.statsDue = false;
@@ -526,6 +543,9 @@ private:
     uint16_t devAir = 0;
     uint32_t seenMs = 0, rx = 0, lost = 0, restarts = 0, rejected = 0, hellos = 0, down = 0, repeated = 0, cmdLost = 0;
     uint8_t replies = 0;  // gesendete Antworten auf den letzten Zähler (nur RAM)
+    uint8_t helloBad = 0;                 // abgelehnte HELLOs, solange ungebunden
+    bool reqSent = false;                 // HELLO_REQ schon einmal angesetzt
+    uint32_t learnMs = 0, reqMs = 0;      // Platz gelernt / letztes HELLO_REQ
     char lib[16] = "", fw[24] = "";
   };
   Dev d_[SLOTS];
@@ -625,6 +645,7 @@ private:
     d.nameBuf[0] = d.labelBuf[0] = d.haId[0] = d.avail[0] = 0;
     d.guard.restore(UpGuard::State{});
     d.cmdNum = 0, d.downEpoch = 0, d.subsLen = 0, d.replies = 0;
+    d.helloBad = 0, d.reqSent = false, d.learnMs = d.reqMs = 0;
     d.frags.reset();
     memset(d.pend, 0, sizeof d.pend);
     d.rssi = 0, d.snr = 0, d.devRssi = d.devSnr4 = 0, d.devAir = 0;
@@ -671,33 +692,27 @@ private:
       if ((uint8_t)s[i] < 0x20 || s[i] == 0x7f) return false;
     return true;
   }
-  /** HA-Kennung: [A-Za-z0-9_-] bis HAID-1 Zeichen (wie die App), leer = sketchyard_<Name>. Nicht die des
-   *  Gateways und keine, die ein anderer Platz schon hat (sonst überschriebe das Gerät dessen Discovery). */
+  /** HA-Kennung eines gelernten Geräts: immer sketchyard_<Name> (Namensraum erzwungen, die gemeldete wird nicht
+   *  übernommen). Gemeldet werden darf nur genau diese oder leer. Nicht die des Gateways und keine, die ein
+   *  anderer Platz schon hat (sonst überschriebe das Gerät dessen Discovery). */
   bool haIdOk(const char* s, size_t l, const char* name, size_t nl, const Dev* self) const {
-    if (l >= HAID) return false;
-    for (size_t i = 0; i < l; i++) {
-      char c = s[i];
-      if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
-    }
     char h[HAID];
-    int hl = l ? snprintf(h, sizeof h, "%.*s", (int)l, s) : snprintf(h, sizeof h, "sketchyard_%.*s", (int)nl, name);
+    int hl = snprintf(h, sizeof h, "sketchyard_%.*s", (int)nl, name);
     if (hl <= 0 || (size_t)hl >= sizeof h || !strcmp(gwHa_, h)) return false;
+    if (l && (l != (size_t)hl || memcmp(s, h, l))) return false;
     for (size_t i = 0; i < SLOTS; i++) {
       const Dev& o = d_[i];
       if (&o != self && o.used && o.bound && !strcmp(o.haId, h)) return false;
     }
     return true;
   }
-  /** Name, Anzeigename, HA-Kennung in die Puffer des Platzes; Topics danach. */
-  void setIdentity(Dev& d, const char* n, size_t nl, const char* lb, size_t ll, const char* h, size_t hl) {
+  /** Name, Anzeigename, HA-Kennung (sketchyard_<Name>, siehe haIdOk) in die Puffer des Platzes; Topics danach. */
+  void setIdentity(Dev& d, const char* n, size_t nl, const char* lb, size_t ll) {
     memcpy(d.nameBuf, n, nl), d.nameBuf[nl] = 0;
     memcpy(d.labelBuf, lb, ll), d.labelBuf[ll] = 0;
     d.name = d.nameBuf;
     d.label = ll ? d.labelBuf : d.nameBuf;
-    if (hl)
-      memcpy(d.haId, h, hl), d.haId[hl] = 0;
-    else
-      snprintf(d.haId, sizeof d.haId, "sketchyard_%s", d.nameBuf);
+    snprintf(d.haId, sizeof d.haId, "sketchyard_%s", d.nameBuf);
     snprintf(d.avail, sizeof d.avail, "sketchyard/%s/dev/avail", d.name);
     d.bound = true;
   }
@@ -711,19 +726,19 @@ private:
     if (ok && d.bound && (strlen(d.nameBuf) != fl[0] || strncmp(d.nameBuf, f[0], fl[0]))) ok = false;  // (FNV-Kollision)
     if (!ok) {
       d.rejected++;
+      if (!d.bound && d.helloBad < 255) d.helloBad++;
       event(EV_HELLO_BAD, d.id);
       return false;
     }
-    bool same = d.bound && strlen(d.labelBuf) == fl[1] && !strncmp(d.labelBuf, f[1], fl[1]) &&
-                (fl[2] ? strlen(d.haId) == fl[2] && !strncmp(d.haId, f[2], fl[2]) : !strncmp(d.haId, "sketchyard_", 11) && !strcmp(d.haId + 11, d.nameBuf));
+    bool same = d.bound && strlen(d.labelBuf) == fl[1] && !strncmp(d.labelBuf, f[1], fl[1]);  // Name + Kennung stehen fest
     if (same) return true;
     bool was = d.bound;
-    setIdentity(d, f[0], fl[0], f[1], fl[1], f[2], fl[2]);
-    char rec[NAME + LABEL + HAID];
-    size_t rl = 0;
+    setIdentity(d, f[0], fl[0], f[1], fl[1]);
+    char rec[NAME + LABEL + HAID];  // "name\0label\0haId" – Kennung mitgespeichert, beim Laden wieder geprüft
+    size_t rl = 0, hl = strlen(d.haId);
     memcpy(rec, f[0], fl[0]), rl += fl[0], rec[rl++] = 0;
     memcpy(rec + rl, f[1], fl[1]), rl += fl[1], rec[rl++] = 0;
-    memcpy(rec + rl, f[2], fl[2]), rl += fl[2];
+    memcpy(rec + rl, d.haId, hl), rl += hl;
     bool saved = io_->saveDyn(d.id, rec, rl);
     saved = saveDynList() && saved;
     if (!saved) saveErr_++, event(EV_SAVE_ERR, d.id);
@@ -889,8 +904,15 @@ private:
     d.rssi = rssi, d.snr = snr, d.seenMs = now;
     acked(d, true, ackVal);
     if (d.bound) publishStats(d);
-    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = true, replyHello_ = !d.bound;
+    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = true, replyHello_ = helloDue(d, now);
     return RX_REPEAT;
+  }
+  /** HELLO_REQ an einen ungebundenen Platz: höchstens alle HELLO_REQ_MS (Sendezeit). */
+  bool helloDue(Dev& d, uint32_t now) {
+    if (d.bound) return false;
+    if (d.reqSent && now - d.reqMs < HELLO_REQ_MS) return false;
+    d.reqSent = true, d.reqMs = now;
+    return true;
   }
   size_t staged_ = 0;
   uint8_t plain_[MAX_PLAIN];

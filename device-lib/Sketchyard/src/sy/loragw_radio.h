@@ -24,11 +24,37 @@
 #ifndef SY_LORA_GW_RCAP
 #define SY_LORA_GW_RCAP 4096  // größte zusammengesetzte Nachricht je Gerät (HA-Discovery)
 #endif
+// Alle Plätze liegen statisch im RAM (kein Speicher zur Laufzeit). Je Chip:
+// - SY_LORA_GW_SLOTS_MAX = Plätze (Liste + Lernplätze), die bei Standardgrößen in SY_LORA_GW_RAM_MAX passen;
+//   beim Bauen geprüft: SLOTS_MAX passt, einer mehr nicht.
+// - SY_LORA_GW_DYN_DEFAULT = Lernplätze mit Netzschlüssel, wenn SY_LORA_GW_DYN nicht gesetzt ist.
+// Die App liest diese Zeilen je Chip: Listengeräte höchstens SLOTS_MAX − Lernplätze.
+// Werte gemessen (core 3.3.12, Gateway mit network/ha/ota): Platz 6384 B, Sockel 5368 B; mehr Plätze linken
+// nicht (dram0_0_seg). ESP32 und ESP32-S2 nur gebaut, nicht auf Hardware getestet.
+#if defined(CONFIG_IDF_TARGET_ESP32S2)
+#define SY_LORA_GW_DYN_DEFAULT 3  // ESP32-S2
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+#define SY_LORA_GW_DYN_DEFAULT 4  // ESP32
+#else
+#define SY_LORA_GW_DYN_DEFAULT 8  // ESP32-S3, ESP32-C3
+#endif
+#ifndef SY_LORA_GW_RAM_MAX
+#if defined(CONFIG_IDF_TARGET_ESP32S2)
+#define SY_LORA_GW_RAM_MAX 45056
+#define SY_LORA_GW_SLOTS_MAX 6  // ESP32-S2
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+#define SY_LORA_GW_RAM_MAX 65536
+#define SY_LORA_GW_SLOTS_MAX 9  // ESP32
+#else
+#define SY_LORA_GW_RAM_MAX 122880
+#define SY_LORA_GW_SLOTS_MAX 18  // ESP32-S3, ESP32-C3
+#endif
+#endif
 // A31: Netzschlüssel (Hauptschlüssel, 32 Hex, !secret) → das Gateway lernt Geräte mit abgeleitetem Schlüssel
 // auf SY_LORA_GW_DYN statisch reservierten Plätzen. Ohne Netzschlüssel: keine Plätze, kein Lernen.
 #ifdef SY_LORA_GW_NETKEY
 #ifndef SY_LORA_GW_DYN
-#define SY_LORA_GW_DYN 8
+#define SY_LORA_GW_DYN SY_LORA_GW_DYN_DEFAULT
 #endif
 #else
 #undef SY_LORA_GW_DYN
@@ -36,14 +62,6 @@
 #endif
 #if SY_LORA_GW_N <= 0 && SY_LORA_GW_DYN <= 0
 #error "Sketchyard lora_gateway: no devices - list devices or set a network key (lora_gateway.net_key)"
-#endif
-// Alle Plätze liegen statisch im RAM (kein Speicher zur Laufzeit). Obergrenze je Chip, überschreibbar.
-#ifndef SY_LORA_GW_RAM_MAX
-#if defined(CONFIG_IDF_TARGET_ESP32S2)
-#define SY_LORA_GW_RAM_MAX 81920
-#else
-#define SY_LORA_GW_RAM_MAX 122880
-#endif
 #endif
 
 namespace sy {
@@ -55,7 +73,20 @@ public:
   using Core = lora::Gateway<(SY_LORA_GW_N > 0 ? SY_LORA_GW_N : 0), SY_LORA_GW_RCAP, SY_LORA_GW_DYN>;
   static_assert(sizeof(Core) <= SY_LORA_GW_RAM_MAX,
                 "Sketchyard lora_gateway: device slots (list + learned) need too much RAM for this board - "
-                "fewer devices in the list or fewer learn slots (SY_LORA_GW_DYN, default 8 with a network key)");
+                "fewer devices in the list (switch them to network: <gateway>) or fewer learn slots (SY_LORA_GW_DYN)");
+#ifdef SY_LORA_GW_SLOTS_MAX
+  // Grenze für die App genau (Standardgrößen): SLOTS_MAX Plätze passen, einer mehr nicht – gleich, wie sie
+  // sich auf Liste und Lernplätze verteilen
+  static_assert(sizeof(lora::Gateway<SY_LORA_GW_SLOTS_MAX, 4096, 0>) <= SY_LORA_GW_RAM_MAX &&
+                    sizeof(lora::Gateway<SY_LORA_GW_SLOTS_MAX - 1, 4096, 1>) <= SY_LORA_GW_RAM_MAX &&
+                    sizeof(lora::Gateway<SY_LORA_GW_SLOTS_MAX + 1, 4096, 0>) > SY_LORA_GW_RAM_MAX,
+                "Sketchyard intern: SY_LORA_GW_SLOTS_MAX does not match SY_LORA_GW_RAM_MAX");
+#if SY_LORA_GW_RCAP <= 4096
+  static_assert((SY_LORA_GW_N > 0 ? SY_LORA_GW_N : 0) + SY_LORA_GW_DYN <= SY_LORA_GW_SLOTS_MAX,
+                "Sketchyard lora_gateway: too many device slots for this board (list + learn slots) - "
+                "switch list devices to network: <gateway> or use fewer learn slots (SY_LORA_GW_DYN)");
+#endif
+#endif
 
   /** Funk einrichten, Zustand laden. Fehlertext (Englisch, Log) oder nullptr. Schlüssel nie im Log.
    *  netKey = Hauptschlüssel (A31) oder nullptr. */
