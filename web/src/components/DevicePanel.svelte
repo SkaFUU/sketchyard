@@ -455,12 +455,25 @@
     if (bf.lora && !loraGws)
       void get<DeviceSummary[]>('api/devices').then((l) => (loraGws = l.filter((d) => d.blocks?.loraGw && d.name !== dev.name).map((d) => ({ name: d.name, net: !!d.blocks?.loraNet }))));
   });
-  type LoraNet = { netKey: boolean; members: { name: string; kind: 'list' | 'net'; devId: string }[]; blocked?: string[]; nonce: boolean; connected: boolean };
+  type LoraNet = {
+    netKey: boolean;
+    members: { name: string; kind: 'list' | 'net'; devId: string }[];
+    blocked?: string[];
+    nonce: boolean;
+    connected: boolean;
+    unblock?: { devId: string; state: 'sent' | 'early' | 'timeout' };
+  };
   let loraNet = $state<LoraNet | null>(null);
   let blockId = $state('');
+  let unblockPoll: ReturnType<typeof setTimeout> | undefined;
   async function loadLoraNet() {
     loraNet = (await tryDo(() => get<LoraNet>(`api/devices/${enc(name)}/lora/net`))) ?? null;
+    // offener Entsperr-Versuch: nachfragen, bis das Gateway antwortet oder die Minute um ist
+    clearTimeout(unblockPoll);
+    if (loraNet?.unblock?.state === 'sent') unblockPoll = setTimeout(() => void loadLoraNet(), 3000);
   }
+  $effect(() => () => clearTimeout(unblockPoll));
+  const unblockWaiting = $derived(loraNet?.unblock?.state === 'sent');
   $effect(() => {
     if (tab === 'blocks' && dev.blocksRaw?.lora_gateway && !loraNet) void loadLoraNet();
   });
@@ -840,7 +853,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                               <td>{m.kind === 'net' ? t('derived') : t('list')}</td>
                               <td><code>{m.devId}</code>{#if isBlocked} <span class="badge warn">{t('blocked')}</span>{/if}</td>
                               <td>
-                                {#if isBlocked}<button type="button" class="flat small" disabled={!loraNet.netKey || !loraNet.nonce} onclick={() => loraBlock(m.devId, false)}>{t('Unblock')}</button>
+                                {#if isBlocked}<button type="button" class="flat small" disabled={!loraNet.netKey || !loraNet.nonce || unblockWaiting} onclick={() => loraBlock(m.devId, false)}>{t('Unblock')}</button>
                                 {:else}<button type="button" class="flat small" disabled={!loraNet.connected} onclick={() => loraBlock(m.devId, true)}>{t('Block')}</button>{/if}
                                 {#if m.kind === 'net'}<button type="button" class="flat small" disabled={!loraNet.connected || !loraNet.netKey} onclick={() => loraForget(m.devId)}>{t('Forget')}</button>{/if}
                               </td>
@@ -850,8 +863,14 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                       </table>
                     {:else}<p class="muted small">{t('No radio devices yet.')}</p>{/if}
                     {#each (loraNet.blocked ?? []).filter((b) => !loraNet!.members.some((m) => m.devId === b)) as b (b)}
-                      <div class="small"><code>{b}</code> <span class="badge warn">{t('blocked')}</span> <button type="button" class="flat small" disabled={!loraNet.netKey || !loraNet.nonce} onclick={() => loraBlock(b, false)}>{t('Unblock')}</button></div>
+                      <div class="small"><code>{b}</code> <span class="badge warn">{t('blocked')}</span> <button type="button" class="flat small" disabled={!loraNet.netKey || !loraNet.nonce || unblockWaiting} onclick={() => loraBlock(b, false)}>{t('Unblock')}</button></div>
                     {/each}
+                    {#if loraNet.unblock}
+                      <p class="small" class:warn-text={loraNet.unblock.state !== 'sent'} role="status">
+                        {#if loraNet.unblock.state === 'sent'}{t('Unblock {id}: sent, waiting for the gateway’s answer …', { id: loraNet.unblock.devId })}
+                        {:else}{t('Unblock {id}: the gateway did not take the attempt (at most one try per minute). Try again after 1 min.', { id: loraNet.unblock.devId })}{/if}
+                      </p>
+                    {/if}
                     <div class="row">
                       <input class="small" bind:value={blockId} placeholder="1a2b3c4d" maxlength="8" aria-label={t('Radio ID')} />
                       <button type="button" class="flat small" disabled={!loraNet.connected || !/^[0-9a-f]{8}$/.test(blockId)} onclick={() => loraBlock(blockId, true)}>{t('Block')}</button>

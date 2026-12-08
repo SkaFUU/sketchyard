@@ -8,7 +8,8 @@
   the gateway. The network key never goes into a device build; derived keys are redacted in logs and kept
   out of exports and project ZIPs. The app refuses a device that is both in the list and has `network:`, and two
   devices with the same radio ID. On the gateway's tab *Blocks* a radio device can be blocked by its radio ID
-  and unblocked again (only from the app, with the network key and a one-time code from the gateway). Asks
+  and unblocked again (only from the app, with the network key and a one-time code from the gateway; the app
+  shows whether the gateway answered or ignored a try that came too early – at most one per minute). Asks
   before saving a changed key source (“flash it again”); regenerating a network key warns that the gateway and
   all its devices need flashing
 - **LoRa gateway: forget learned devices, clear the block list.** With a network key the gateway's tab *Blocks*

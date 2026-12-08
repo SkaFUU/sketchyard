@@ -54,7 +54,7 @@ From device library 0.17.0 not every radio device needs an entry in the list. Wi
 
 If a radio device is lost or stolen, it can be blocked at the gateway (device library 0.17.0 or newer): tab **Blocks** of the gateway → *Radio devices of this gateway* → **Block**. Blocking works by radio ID (8 hex digits, lowercase). The gateway drops packets of a blocked radio ID at once. The block list (at most 32 entries) survives a restart.
 
-**Unblocking** only works from the app and only with the network key. The gateway reports an unlock code for this that changes after every try; at most one try per minute. A recorded unblock therefore cannot be replayed.
+**Unblocking** only works from the app and only with the network key. The gateway reports an unlock code for this that changes after every try; at most one try per minute. A recorded unblock therefore cannot be replayed. After sending, the app shows “waiting for the answer”. If the try came less than a minute after the last one, the gateway ignores it; the app says so (at the latest after one minute without an answer) – then try again after 1 min.
 
 | Topic | Direction | Content |
 |---|---|---|

@@ -1401,6 +1401,8 @@ const de: Record<string, string> = {
   "Unblock": "Entsperren",
   "Block sent to the gateway": "Sperre ans Gateway gesendet",
   "Unblock sent to the gateway": "Entsperren ans Gateway gesendet",
+  "Unblock {id}: sent, waiting for the gateway’s answer …": "Entsperren {id}: gesendet, warte auf Antwort des Gateways …",
+  "Unblock {id}: the gateway did not take the attempt (at most one try per minute). Try again after 1 min.": "Entsperren {id}: Das Gateway hat den Versuch nicht angenommen (höchstens ein Versuch pro Minute). Nach 1 min erneut versuchen.",
   "Forget": "Vergessen",
   "Fixed for devices with derived key – the gateway enforces this ID.": "Fest bei Geräten mit abgeleitetem Schlüssel – das Gateway erzwingt diese ID.",
   "Forget radio device": "Funkgerät vergessen",

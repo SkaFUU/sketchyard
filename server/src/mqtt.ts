@@ -356,11 +356,23 @@ export async function setStayAwake(name: string, on: boolean) {
  */
 const loraBlocked = new Map<string, string[]>();
 const loraNonce = new Map<string, string>();
+/*
+ * A31 N1 (HW-Test): Die Nonce bleibt bis das Gateway eine neue meldet. Ein Versuch innerhalb von 60 s nach dem
+ * letzten gerechneten ignoriert das Gateway (EV_UNBLOCK_EARLY, nur Log) und behält die Nonce – dann kommt keine
+ * neue. Der offene Versuch merkt sich die gesendete Nonce: neue Nonce = beantwortet; Log „ignored“ oder 60 s ohne
+ * Antwort = später erneut versuchen.
+ */
+export const UNBLOCK_WAIT_MS = 60_000;
+const loraUnblockTry = new Map<string, { devId: string; nonce: string; at: number; early?: boolean }>();
 
-/** Gemeldete Sperrliste und ob eine Entsperr-Nonce da ist (undefined = Gateway hat noch nichts gemeldet). */
-export function loraBlockState(gw: string) {
+export type UnblockState = { devId: string; state: 'sent' | 'early' | 'timeout' };
+
+/** Gemeldete Sperrliste, ob eine Entsperr-Nonce da ist (undefined = Gateway hat noch nichts gemeldet) und der offene Entsperr-Versuch. */
+export function loraBlockState(gw: string, now = Date.now()) {
   const id = objectId(gw);
-  return { blocked: loraBlocked.get(id), nonce: loraNonce.has(id), connected: !!client?.connected };
+  const u = loraUnblockTry.get(id);
+  const unblock: UnblockState | undefined = u && { devId: u.devId, state: u.early ? 'early' : now - u.at >= UNBLOCK_WAIT_MS ? 'timeout' : 'sent' };
+  return { blocked: loraBlocked.get(id), nonce: loraNonce.has(id), connected: !!client?.connected, ...(unblock ? { unblock } : {}) };
 }
 
 function checkDevIdText(devId: string) {
@@ -390,8 +402,15 @@ export async function loraUnblock(gw: string, devId: string, masterHex: string) 
   const nonce = loraNonce.get(id);
   if (!nonce) throw new UserError(tr('the gateway has not reported an unlock code yet (needs the device library {v} and a connection to the broker)', { v: LORA_KDF_MIN_LIB }));
   const payload = unblockPayload(masterHex.toLowerCase(), parseInt(devId, 16), nonce);
-  loraNonce.delete(id); // das Gateway nimmt jede Nonce nur einmal und meldet gleich eine neue
+  // Nonce NICHT löschen: ein ignorierter Versuch (60-s-Grenze) bringt keine neue, die alte gilt dann weiter
   await new Promise<void>((res, rej) => client!.publish(`${BASE}/${id}/lora/unblock/set`, payload, { qos: 1 }, (e) => (e ? rej(e) : res())));
+  loraUnblockTry.set(id, { devId, nonce, at: Date.now() });
+}
+
+/** Log des Gateways (Sketchyard.h, EV_UNBLOCK_EARLY): der offene Versuch kam zu früh. */
+function noteUnblockLog(id: string, line: string) {
+  const u = loraUnblockTry.get(id);
+  if (u && /LoRa gateway: unblock attempt ignored/.test(line)) u.early = true;
 }
 
 function onLoraMessage(topic: string, payload: string): boolean {
@@ -404,8 +423,10 @@ function onLoraMessage(topic: string, payload: string): boolean {
     } catch {
       /* kaputte Meldung ignorieren */
     }
-  } else if (/^[0-9a-f]{32}$/.test(payload)) loraNonce.set(m[1], payload);
-  else loraNonce.delete(m[1]);
+  } else if (/^[0-9a-f]{32}$/.test(payload)) {
+    loraNonce.set(m[1], payload);
+    if (loraUnblockTry.get(m[1])?.nonce !== payload) loraUnblockTry.delete(m[1]); // neue Nonce = Versuch beantwortet
+  } else loraNonce.delete(m[1]);
   return true;
 }
 
@@ -416,6 +437,7 @@ async function onMessage(topic: string, payload: string) {
   // Meldungen der Geräte (auch im passiven Betrieb, für die Anzeige)
   const dm = /^sketchyard\/([a-z0-9_]+)\/dev\/(avail|state|log|sync)$/.exec(topic);
   if (dm) {
+    if (dm[2] === 'log') noteUnblockLog(dm[1], payload);
     const dev = await nameById(dm[1]);
     if (!dev) return;
     if (dm[2] === 'sync') {

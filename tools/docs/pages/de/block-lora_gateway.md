@@ -54,7 +54,7 @@ Ab Geräte-Bibliothek 0.17.0 braucht nicht jedes Funkgerät einen Eintrag in der
 
 Geht ein Funkgerät verloren oder wird es gestohlen, lässt es sich am Gateway sperren (ab Geräte-Bibliothek 0.17.0): Reiter **Bausteine** beim Gateway → *Funkgeräte dieses Gateways* → **Sperren**. Gesperrt wird nach Funk-ID (8 Hex-Ziffern, klein). Pakete einer gesperrten Funk-ID verwirft das Gateway sofort. Die Sperrliste (höchstens 32 Einträge) bleibt auch nach einem Neustart erhalten.
 
-**Entsperren** geht nur aus der App und nur mit dem Netzschlüssel. Das Gateway meldet dafür einen Entsperr-Code, der nach jedem Versuch wechselt; höchstens ein Versuch pro Minute. Ein mitgeschnittenes Entsperren lässt sich deshalb nicht wiederholen.
+**Entsperren** geht nur aus der App und nur mit dem Netzschlüssel. Das Gateway meldet dafür einen Entsperr-Code, der nach jedem Versuch wechselt; höchstens ein Versuch pro Minute. Ein mitgeschnittenes Entsperren lässt sich deshalb nicht wiederholen. Nach dem Senden zeigt die App „warte auf Antwort“. Kam der Versuch weniger als eine Minute nach dem letzten, ignoriert ihn das Gateway; die App sagt das (spätestens nach einer Minute ohne Antwort) – dann nach 1 min erneut versuchen.
 
 | Topic | Richtung | Inhalt |
 |---|---|---|

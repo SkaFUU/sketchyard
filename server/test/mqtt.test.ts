@@ -218,6 +218,49 @@ test('Andere Instanz in HA am selben Broker → diese Instanz wird passiv', asyn
   assert.equal(jobs.jobs.length, before);
 });
 
+test('Entsperren (A31 N1): Nonce bleibt nach dem Senden, zu früh/60 s → erneut versuchen', async () => {
+  const { loraUnblock, loraBlockState, UNBLOCK_WAIT_MS } = await import('../src/mqtt.js');
+  const MASTER = '00112233445566778899aabbccddeeff';
+  const n1 = 'a'.repeat(32);
+  const n2 = 'b'.repeat(32);
+  watcher.publish('sketchyard/tor/lora/unblock/nonce', n1, { retain: true });
+  await waitFor(() => loraBlockState('tor').nonce);
+  const sent: string[] = [];
+  const spy = (t: string, b: Buffer) => t === 'sketchyard/tor/lora/unblock/set' && sent.push(b.toString());
+  watcher.on('message', spy);
+  await loraUnblock('tor', 'eb9b881b', MASTER);
+  await waitFor(() => sent.length === 1);
+  assert.equal(sent[0].slice(8, 40), n1);
+  // Nonce bleibt nach dem Senden, Zustand „gesendet, warte auf Antwort“
+  let st = loraBlockState('tor');
+  assert.equal(st.nonce, true);
+  assert.deepEqual(st.unblock, { devId: 'eb9b881b', state: 'sent' });
+  // nach 60 s ohne Antwort → später erneut versuchen
+  assert.equal(loraBlockState('tor', Date.now() + UNBLOCK_WAIT_MS).unblock?.state, 'timeout');
+  // Gateway ignoriert den Versuch (EV_UNBLOCK_EARLY): Nonce bleibt, Zustand „zu früh“
+  watcher.publish('sketchyard/tor/dev/log', 'W|90|LoRa gateway: unblock attempt ignored (at most one per minute)');
+  await waitFor(() => loraBlockState('tor').unblock?.state === 'early');
+  // derselbe Nonce noch einmal (retained, z. B. nach Neuverbindung) beendet den Versuch nicht
+  watcher.publish('sketchyard/tor/lora/unblock/nonce', n1, { retain: true });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(loraBlockState('tor').unblock?.state, 'early');
+  // zweiter Versuch geht mit der alten Nonce (das Gateway hat sie behalten)
+  await loraUnblock('tor', 'eb9b881b', MASTER);
+  await waitFor(() => sent.length === 2);
+  assert.equal(sent[1].slice(8, 40), n1);
+  assert.equal(loraBlockState('tor').unblock?.state, 'sent');
+  // neue Nonce = Versuch beantwortet, der nächste nimmt die neue
+  watcher.publish('sketchyard/tor/lora/unblock/nonce', n2, { retain: true });
+  await waitFor(() => loraBlockState('tor').unblock === undefined);
+  st = loraBlockState('tor');
+  assert.equal(st.nonce, true);
+  await loraUnblock('tor', 'eb9b881b', MASTER);
+  await waitFor(() => sent.length === 3);
+  assert.equal(sent[2].slice(8, 40), n2);
+  watcher.off('message', spy);
+  watcher.publish('sketchyard/tor/lora/unblock/nonce', '', { retain: true });
+});
+
 test('Chip-Temperatur nach Chip, nicht nach Board-Namen (M18)', async () => {
   const { chipHasTemp } = await import('../src/mqtt.js');
   for (const c of ['esp32c3', 'esp32s2', 'esp32s3', 'esp32c6', 'esp32h2', 'rp2040', 'rp2350', 'rp2350-riscv']) assert.equal(chipHasTemp(c), true, c);
