@@ -1,0 +1,18 @@
+{
+  "title": "MP3 player with DFPlayer Mini",
+  "category": "Hardware",
+  "description": "A DFPlayer Mini plays MP3 files from a micro SD card. Home Assistant gets track, folder, play/stop/pause/next, volume, EQ and whether it plays; the button plays the next track.",
+  "hardware": ["DFPlayer Mini (or clone, e.g. MP3-TF-16P)", "micro SD card (FAT32) with /mp3/0001.mp3, 0002.mp3 …", "speaker 4–8 Ω, max. 3 W", "1 kΩ resistor, 100–470 µF capacitor", "push button"],
+  "de": {
+    "title": "MP3-Player mit DFPlayer Mini",
+    "description": "Ein DFPlayer Mini spielt MP3-Dateien von einer microSD-Karte. Home Assistant bekommt Track, Ordner, Play/Stop/Pause/Weiter, Lautstärke, Klang und ob er spielt; der Taster spielt den nächsten Track.",
+    "hardware": ["DFPlayer Mini (oder Nachbau, z. B. MP3-TF-16P)", "microSD-Karte (FAT32) mit /mp3/0001.mp3, 0002.mp3 …", "Lautsprecher 4–8 Ω, max. 3 W", "Widerstand 1 kΩ, Kondensator 100–470 µF", "Taster"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 83,
+  "io": [
+    { "name": "MP3", "type": "dfplayer", "pin": { "esp32": 26, "esp32c3": 6, "esp8266": 14, "rp2040": 1 }, "pin2": { "esp32": 25, "esp32c3": 7, "esp8266": 12, "rp2040": 0 }, "pins": { "busy": { "esp32": 4, "esp32c3": 3, "esp8266": 13, "rp2040": 2 } }, "volume": 15, "ha": true, "label": "MP3" },
+    { "name": "TASTER", "type": "button", "pin": { "esp32": 27, "esp32c3": 10, "esp8266": 5, "rp2040": 14 }, "ha": false }
+  ]
+}

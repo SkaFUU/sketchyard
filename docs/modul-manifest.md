@@ -21,6 +21,12 @@ The built-in manifests are bundled with the app. Own modules (format 1b, A23) co
    `$env:UPDATE_GOLDEN=1; npx tsx --import ./test/lang-de.ts --test test/io-golden.test.ts` (in `server/`).
 6. Tests: `npm test -w server`, `npm run check -w server`, `npm run check -w web`,
    `npx tsx tools/docs/build.ts` and `npx tsx tools/test/docs-check.ts`.
+7. Optional, an example in `device-lib/Sketchyard/examples/<Name>/` with `example.json`. Its `io` rows give
+   `pin`, `pin2` and the extra pins `pins.<name>` either as one number or per board family, e.g.
+   `"pins": { "busy": { "esp32": 4, "esp32c3": 3, "esp8266": 13, "rp2040": 2 } }` (`rp2350` falls back to
+   `rp2040`). A family without `pin`/`pin2` cannot create the example (“has no pins for this board”); a missing extra pin is just left out (extra pins
+   are optional). Pins must pass the pin check of every listed family – `npx tsx tools/test/io-build.ts` (and
+   the gallery test in `npm test`) catch strapping and UART0 pins.
 
 The web app shows a new module with a generic form: I2C address, extra pins, its own fields (`params`), the
 power/button rows (`refs`) and the calls (`calls`) in the palette and the code hint.

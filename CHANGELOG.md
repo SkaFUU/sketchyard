@@ -59,6 +59,14 @@
   read back once a second). In Home Assistant one text per line (16x2: two, 20x4: four) and a backlight switch. On ESP and
   Pico the app warns that SDA/SCL need a level shifter (the backpack runs on 5 V). New example
   *Text LCD 16x2 (I2C)*. Needs the device library from this version.
+- **MP3 player DFPlayer Mini:** a new row type on RX/TX (serial port assigned like GPS) and an optional
+  BUSY pin, with start volume and EQ. In code `io.MP3.play(3)`, `playFolder(2, 15)`, `stop()`, `toggle()`,
+  `next()`, `volume(20)`, `playing()`, `doneCount()`; commands are queued and nothing waits for the module.
+  Volume and EQ survive a restart. In Home Assistant track, folder, play/stop/pause/next, volume, EQ and
+  *playing*. If the module does not answer or a file is missing, the log says so once. The documentation shows
+  the wiring (board TX through 1 kΩ to RX, 5 V with a capacitor, speaker at SPK1/SPK2). New example
+  *MP3 player with DFPlayer Mini*; example pin tables can now give extra pins (BUSY) per board family.
+  Needs the device library from this version.
 - **Module manifests:** an entity can carry `"if": {"field": "value"}` and is then only created when an
   own enum field of the row has that value (the LCD uses it for lines 3 and 4). The loader accepts only
   known enum fields and values.

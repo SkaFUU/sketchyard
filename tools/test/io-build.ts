@@ -38,6 +38,8 @@ interface Pins {
   gps: { rx: number; tx?: number }[];
   /** Waage HX711 (A23c): DOUT, SCK – fehlt, wenn keine zwei Pins frei */
   hx?: { dout: number; sck: number };
+  /** DFPlayer Mini (A23c): RX, TX, BUSY optional – fehlt ohne freien UART */
+  mp3?: { rx: number; tx: number; busy?: number };
 }
 const BOARDS: { label: string; core: string; fqbn: string; options: Record<string, string>; pins: Pins }[] = [
   {
@@ -45,7 +47,7 @@ const BOARDS: { label: string; core: string; fqbn: string; options: Record<strin
     core: 'rp2040:rp2040@5.6.1',
     fqbn: 'rp2040:rp2040:wiznet_5500_evb_pico2',
     options: { flash: '2097152_1048576' },
-    pins: { button: 14, input: 13, auf: 2, ab: 3, lampe: 4, pwm: 6, analog: 26, pulse: 7, sda: 10, scl: 11, ow: 8, dht: 9, gps: [{ rx: 1, tx: 0 }, { rx: 27, tx: 28 }], hx: { dout: 12, sck: 15 } },
+    pins: { button: 14, input: 13, auf: 2, ab: 3, lampe: 4, pwm: 6, analog: 26, pulse: 7, sda: 10, scl: 11, ow: 8, dht: 9, gps: [{ rx: 1, tx: 0 }, { rx: 27, tx: 28 }], hx: { dout: 12, sck: 15 }, mp3: { rx: 5, tx: 22 } },
   },
   { label: 'ESP32-C3', core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32c3', options: {}, pins: { button: 10, input: 3, auf: 6, ab: 7, lampe: 4, pwm: 5, analog: 0, pulse: 1, sda: 8, scl: 9, ow: 2, dht: 21, gps: [{ rx: 20 }] } },
   { label: 'ESP8266', core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:nodemcuv2', options: {}, pins: { button: 14, input: 12, auf: 5, ab: 4, lampe: 13, pwm: 16, analog: 17, pulse: 3, sda: 0, scl: 2, ow: 1, gps: [{ rx: 15 }] } },
@@ -72,6 +74,7 @@ const table = (p: Pins) => [
   ...(p.dht !== undefined ? [{ name: 'LUFT', pin: p.dht, type: 'dht22', ha: true, interval_ms: 30000 }] : []),
   ...p.gps.map((g, i) => ({ name: i ? `GPS${i + 1}` : 'GPS', pin: g.rx, ...(g.tx !== undefined ? { pin2: g.tx } : {}), type: 'gnss', ha: true })),
   ...(p.hx ? [{ name: 'WAAGE', pin: p.hx.dout, pin2: p.hx.sck, type: 'hx711', cal_weight: 500, ha: true }] : []),
+  ...(p.mp3 ? [{ name: 'MP3', pin: p.mp3.rx, pin2: p.mp3.tx, ...(p.mp3.busy !== undefined ? { pins: { busy: p.mp3.busy } } : {}), type: 'dfplayer', volume: 18, eq: 'rock', ha: true }] : []),
 ];
 
 const INO_NODE = (proj: string) => `// Testbau Pin-Tabelle (tools/test/io-build.ts)
@@ -106,7 +109,7 @@ void loop() {
 const MODUL_H = `#pragma once
 void modulUpdate();
 `;
-const MODUL_CPP = `#include "../sketchyard_config.h"
+const MODUL_CPP = (p: Pins) => `#include "../sketchyard_config.h"
 #include "modul.h"
 void modulUpdate() {
   static uint32_t t = 0;
@@ -120,7 +123,7 @@ void modulUpdate() {
   io.LCD.print(0, "Vorlauf %d°C", (int)io.VORLAUF.temperature());
   io.LCD.print(3, 15, "%5lu", (unsigned long)(millis() / 1000));
   if (!io.LCD.online()) io.LCD.clear();
-}
+${p.mp3 ? `  if (!io.MP3.playing() && io.MP3.error() == 0) io.MP3.playFolder(1, (uint8_t)(io.MP3.doneCount() % 3 + 1));\n  if (io.MP3.ok()) io.MP3.volume(io.MP3.volume());\n` : ''}}
 `;
 const INO_RAW = `// Testbau Pin-Tabelle ohne Bausteine
 #include "sketchyard_config.h"
@@ -173,7 +176,7 @@ for (const r of runs) {
     await api('PUT', `api/projects/${r.name}/file?path=${encodeURIComponent(`${r.name}.ino`)}`, { content: r.raw ? INO_RAW : INO_NODE(r.name) });
     if (!r.raw) {
       await api('PUT', `api/projects/${r.name}/file?path=src/modul.h`, { content: MODUL_H });
-      await api('PUT', `api/projects/${r.name}/file?path=src/modul.cpp`, { content: MODUL_CPP });
+      await api('PUT', `api/projects/${r.name}/file?path=src/modul.cpp`, { content: MODUL_CPP(r.board.pins) });
     }
     const b = await build(r.name);
     ok = b.ok;

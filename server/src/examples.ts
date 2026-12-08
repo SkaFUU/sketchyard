@@ -39,7 +39,7 @@ export interface ExampleMeta {
 }
 
 type PinByFamily = number | Record<string, number>;
-export type ExampleIoRow = Omit<IoItem, 'pin' | 'pin2'> & { pin: PinByFamily; pin2?: PinByFamily };
+export type ExampleIoRow = Omit<IoItem, 'pin' | 'pin2' | 'pins'> & { pin: PinByFamily; pin2?: PinByFamily; pins?: Record<string, PinByFamily> };
 
 const EX_DIR = () => path.join(BUNDLED_DIR, 'examples');
 const ID_RE = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
@@ -125,7 +125,10 @@ export function exampleIo(m: ExampleMeta, family: string): IoItem[] | null {
     const pin = pick(r.pin);
     const pin2 = pick(r.pin2);
     if (pin === null || pin === undefined || pin2 === null) return null;
-    out.push({ ...r, pin, ...(pin2 !== undefined ? { pin2 } : {}) } as IoItem);
+    // Zusatz-Pins (z. B. pins.busy) je Familie; fehlt einer für die Familie, bleibt er weg (sie sind optional)
+    const { pins: extra, ...rest } = r;
+    const pins = Object.fromEntries(Object.entries(extra ?? {}).flatMap(([k, v]) => { const n = pick(v); return typeof n === 'number' ? [[k, n]] : []; }));
+    out.push({ ...rest, pin, ...(pin2 !== undefined ? { pin2 } : {}), ...(Object.keys(pins).length ? { pins } : {}) } as IoItem);
   }
   return out;
 }

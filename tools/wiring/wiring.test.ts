@@ -274,3 +274,28 @@ test('R8 LCD (HW-061) über Pegelwandler: sauber, I2C durch den Wandler; ohne Wa
   const open = resolve({ ...r8, wires: r8.wires.filter((w) => w !== 'pw.LV1-21') }, cat);
   assert.ok(lv(open, 'error', /LCD: SDA und SCL müssen an GPIOs des Boards/), JSON.stringify(open.issues));
 });
+test('R10 DFPlayer: sauber (TX 3,3 V direkt, 1 kΩ vor RX); RX direkt → Achtung; 10 kΩ → Achtung Wert; Lautsprecher am GPIO / ADKEY belegt → Fehler', () => {
+  const r10 = JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r10-c3-dfplayer.json'), 'utf8')) as Round;
+  const res = resolve(r10, cat);
+  assert.deepEqual(res.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
+  assert.ok(lv(res, 'info', /MP3\.TX gibt 3,30 V \(auch bei 5,00 V Versorgung\) – direkt an GPIO6/), JSON.stringify(res.issues));
+  assert.ok(lv(res, 'info', /R1: 1,0 kΩ in Reihe von GPIO7 zu MP3\.RX/));
+  const html = render(res);
+  for (const l of ['MP3 · DFPlayer Mini', 'LSP · Lautsprecher', 'R1 · Widerstand · 1k']) assert.ok(html.includes(l), l);
+  // ohne Widerstand: RX direkt am GPIO
+  const direct = resolve({ ...r10, parts: r10.parts.filter((p) => p.id !== 'r1'), wires: [...r10.wires.filter((w) => !w.startsWith('r1.')), 'mp3.RX-7'] }, cat);
+  assert.ok(lv(direct, 'warn', /MP3\.RX direkt an GPIO7 – 1,0 kΩ in Reihe nötig/), JSON.stringify(direct.issues));
+  assert.deepEqual(errors(direct), []);
+  // falscher Wert
+  const big = resolve({ ...r10, parts: r10.parts.map((p) => (p.id === 'r1' ? { ...p, r: '10k' } : p)) }, cat);
+  assert.ok(lv(big, 'warn', /R1: 10,0 kΩ in Reihe vor MP3\.RX – vorgesehen 1,0 kΩ/), JSON.stringify(big.issues));
+  // 3,3 V-Versorgung: kein 3,3-V-Hinweis nötig, Versorgung im erlaubten Bereich
+  const at3 = resolve({ ...r10, wires: r10.wires.map((w) => (w === 'mp3.VCC-5V' ? 'mp3.VCC-3V3' : w)) }, cat);
+  assert.ok(!lv(at3, 'info', /gibt 3,30 V/));
+  assert.deepEqual(at3.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
+  // Lautsprecher-Ausgang am GPIO, ADKEY belegt
+  const bad = resolve({ ...r10, wires: [...r10.wires.filter((w) => w !== 'mp3.SPK_2-lsp.-'), 'mp3.SPK_2-4', 'mp3.ADKEY_1-GND'] }, cat);
+  assert.ok(lv(bad, 'error', /MP3\.SPK_2 ist Lastkreis – nie ans Board/), JSON.stringify(bad.issues));
+  assert.ok(lv(bad, 'error', /MP3\.ADKEY_1 frei lassen/));
+  assert.ok(lv(bad, 'error', /LSP\.- nicht angeschlossen/));
+});

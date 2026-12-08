@@ -1,0 +1,29 @@
+{
+  "id": "r10-c3-dfplayer",
+  "title": "Runde 10 – ESP32-C3 Super Mini: DFPlayer Mini mit Lautsprecher, RX GPIO6 / TX GPIO7 über 1 kΩ, BUSY GPIO3, Taster GPIO10",
+  "board": "esp32c3",
+  "variant": "nologo_esp32c3_super_mini",
+  "parts": [
+    { "id": "mp3", "type": "dfplayer_mini", "label": "MP3" },
+    { "id": "r1", "type": "resistor", "label": "R1", "r": "1k" },
+    { "id": "lsp", "type": "speaker", "label": "LSP" },
+    { "id": "btn", "type": "button", "label": "TASTER" }
+  ],
+  "wires": [
+    "mp3.VCC-5V", "mp3.GND-GND", "mp3.TX-6", "r1.1-7", "r1.2-mp3.RX", "mp3.BUSY-3",
+    "mp3.SPK_1-lsp.+", "mp3.SPK_2-lsp.-", "btn.1-10", "btn.2-GND"
+  ],
+  "table": [
+    { "name": "MP3", "type": "dfplayer", "pins": "RX GPIO6, TX GPIO7, BUSY GPIO3, Startlautstärke 15, Klang normal, HA an", "expect": "Log ohne „no answer“; HA: Track, Ordner, Play, Stop, Pause, Weiter, Lautstärke, Klang, Spielt; Play mit Track 1 spielt /mp3/0001.mp3, Spielt = an bis zum Ende" },
+    { "name": "TASTER", "type": "button", "pins": "GPIO10, Pull-up", "expect": "kurz = nächster Titel, lang = Stop; Log „track n finished“ am Titelende (Beispiel Mp3Player)" },
+    { "name": "NEG1", "type": "dfplayer", "pins": "wie MP3, aber RX/TX getauscht (RX GPIO7, TX GPIO6)", "expect": "Negativtest: Log einmal „no answer“, kein Absturz; danach zurück" }
+  ],
+  "notes": [
+    "VCC an 5V (USB), Elko 100–470 µF (Minus an GND) direkt an VCC/GND des Moduls – ohne ihn knackt es oder das Modul setzt bei lauten Stellen zurück.",
+    "R1 1 kΩ zwischen GPIO7 (Board-TX) und RX des Moduls. TX des Moduls direkt an GPIO6 (Board-RX).",
+    "Lautsprecher nur an SPK_1/SPK_2, keiner der beiden an GND.",
+    "microSD FAT32 mit /mp3/0001.mp3 und /mp3/0002.mp3 vorbereiten; für den Ordner-Test zusätzlich /01/001.mp3.",
+    "Lautstärke in HA ändern, Gerät neu starten → Lautstärke bleibt. Karte ziehen während er spielt → Log meldet den Fehler, Spielt geht aus.",
+    "BUSY-Draht abziehen → Spielt folgt weiter den Meldungen des Moduls (etwas träger), kein Fehler."
+  ]
+}

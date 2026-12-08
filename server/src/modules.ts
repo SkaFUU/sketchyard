@@ -28,8 +28,9 @@ import ssd1306 from './modules/ssd1306.json' with { type: 'json' };
 import pcf8574 from './modules/pcf8574.json' with { type: 'json' };
 import hx711 from './modules/hx711.json' with { type: 'json' };
 import lcd from './modules/lcd.json' with { type: 'json' };
+import dfplayer from './modules/dfplayer.json' with { type: 'json' };
 
-const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd];
+const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer];
 
 export type Text = { en: string; de: string };
 export type PinNeed = 'in' | 'out' | 'adc' | 'i2c';

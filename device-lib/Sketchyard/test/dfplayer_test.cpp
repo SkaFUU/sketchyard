@@ -1,0 +1,199 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: MIT
+// Host-Test DFPlayer: Rahmen, Parser, Warteschlange und Ablauf (sy/dfplayer.h).
+//   g++ -std=gnu++17 -Wall -Wextra -I../src dfplayer_test.cpp -o dfplayer_test && ./dfplayer_test
+#include <stdio.h>
+#include <string.h>
+#include <vector>
+#include "sy/dfplayer.h"
+
+static int fails = 0, checks = 0;
+#define CHECK(cond)                                    \
+  do {                                                 \
+    ++checks;                                          \
+    if (!(cond)) {                                     \
+      ++fails;                                         \
+      printf("  FEHLER Zeile %d: %s\n", __LINE__, #cond); \
+    }                                                  \
+  } while (0)
+
+using namespace sy;
+
+static void testFrame() {
+  uint8_t f[10];
+  // Beispiel aus der Protokollbeschreibung: Track 1 spielen = 7E FF 06 03 00 00 01 FE F7 EF
+  dfFrame(f, df::PLAY, 1);
+  const uint8_t want[10] = {0x7E, 0xFF, 0x06, 0x03, 0x00, 0x00, 0x01, 0xFE, 0xF7, 0xEF};
+  CHECK(!memcmp(f, want, 10));
+  // Lautstärke 15 = 7E FF 06 06 00 00 0F FE E6 EF
+  dfFrame(f, df::VOLUME, 15);
+  const uint8_t vol[10] = {0x7E, 0xFF, 0x06, 0x06, 0x00, 0x00, 0x0F, 0xFE, 0xE6, 0xEF};
+  CHECK(!memcmp(f, vol, 10));
+  // Ordner 2, Datei 15
+  dfFrame(f, df::PLAY_FOLDER, 2 << 8 | 15, true);
+  CHECK(f[3] == 0x0F && f[4] == 1 && f[5] == 2 && f[6] == 15);
+  CHECK((uint16_t)(f[7] << 8 | f[8]) == dfChecksum(f));
+}
+
+static void feedAll(DfParser& p, const std::vector<uint8_t>& b, std::vector<uint8_t>* cmds = nullptr) {
+  for (uint8_t x : b)
+    if (p.feed(x) && cmds) cmds->push_back(p.cmd());
+}
+
+static void testParser() {
+  DfParser p;
+  uint8_t f[10];
+  dfFrame(f, df::DONE, 7);
+  std::vector<uint8_t> cmds;
+  feedAll(p, std::vector<uint8_t>(f, f + 10), &cmds);
+  CHECK(cmds.size() == 1 && cmds[0] == df::DONE && p.param() == 7);
+  // Müll davor, abgebrochener Rahmen, Rahmenanfang mitten im Müll
+  std::vector<uint8_t> b = {0x00, 0x12, 0x7E, 0xFF, 0x05, 0x7E};
+  b.insert(b.end(), f + 1, f + 10);  // 7E aus b + Rest
+  cmds.clear();
+  feedAll(p, b, &cmds);
+  CHECK(cmds.size() == 1 && p.param() == 7);
+  CHECK(p.junk() >= 4);
+  // falsche Prüfsumme
+  dfFrame(f, df::ERROR, 6);
+  f[8] ^= 1;
+  cmds.clear();
+  feedAll(p, std::vector<uint8_t>(f, f + 10), &cmds);
+  CHECK(cmds.empty() && p.badSums() == 1);
+  // Klon ohne Prüfsumme (8 Byte)
+  const std::vector<uint8_t> shortF = {0x7E, 0xFF, 0x06, 0x3F, 0x00, 0x00, 0x02, 0xEF};
+  cmds.clear();
+  feedAll(p, shortF, &cmds);
+  CHECK(cmds.size() == 1 && cmds[0] == df::READY && p.param() == 2);
+  // Kurzrahmen-Erkennung an Byte 8 kollidiert nie mit langen Rahmen: CK_H ist bei Summe 0x105–0x405 immer FB–FE
+  for (uint32_t prm = 0; prm <= 0xFFFF; prm += 0x0101) {
+    dfFrame(f, df::DONE, (uint16_t)prm, true);
+    CHECK(f[7] != 0xEF);
+  }
+  dfFrame(f, df::DONE, 0x0101);
+  cmds.clear();
+  feedAll(p, std::vector<uint8_t>(f, f + 10), &cmds);
+  CHECK(cmds.size() == 1 && p.param() == 0x0101);
+  CHECK(p.frames() == 4);
+}
+
+static void testQueue() {
+  DfQueue<3> q;
+  CHECK(q.push(df::PLAY, 1) && q.push(df::VOLUME, 10) && q.push(df::VOLUME, 12));  // zusammengefasst
+  CHECK(q.size() == 2);
+  CHECK(q.push(df::EQ, 1) && !q.push(df::NEXT, 0) && q.lost() == 1);
+  auto a = q.pop();
+  auto b = q.pop();
+  CHECK(a.cmd == df::PLAY && a.param == 1 && b.cmd == df::VOLUME && b.param == 12);
+  CHECK(q.pop().cmd == df::EQ && q.empty());
+  // Ring über das Ende
+  for (int i = 0; i < 10; i++) {
+    CHECK(q.push(df::PLAY, (uint16_t)i));
+    CHECK(q.pop().param == i);
+  }
+}
+
+struct Wire {
+  std::vector<std::vector<uint8_t>> sent;
+  std::vector<uint32_t> at;
+};
+
+static void testCore() {
+  DfCore c;
+  Wire w;
+  uint32_t t = 1000;
+  auto run = [&](uint32_t until) {
+    for (; t <= until; t += 5)
+      c.tick(t, [&](const uint8_t* f, size_t n) {
+        w.sent.emplace_back(f, f + n);
+        w.at.push_back(t);
+      });
+  };
+  c.start(t);
+  c.push(df::VOLUME, 20);
+  c.push(df::EQ, 0);
+  c.push(df::PLAY, 3);
+  run(1500);
+  CHECK(w.sent.empty());  // Modul noch nicht bereit
+  c.onFrame(df::READY, 2, t);
+  CHECK(c.ready() && c.media() == 2 && !c.bootTimeout());
+  run(1700);
+  CHECK(w.sent.size() == 3);
+  CHECK(w.sent[0][3] == df::VOLUME && w.sent[1][3] == df::EQ && w.sent[2][3] == df::PLAY && w.sent[2][6] == 3);
+  for (size_t i = 1; i < w.at.size(); i++) CHECK(w.at[i] - w.at[i - 1] >= DfCore::GAP_MS);
+  CHECK(c.playing(t, false, false));
+  // 3D direkt nach dem Start (altes Ende) zählt nicht; später schon
+  c.push(df::PLAY, 4);
+  run(t + 60);
+  c.onFrame(df::DONE, 3, t);
+  CHECK(c.playing(t, false, false) && c.doneCount() == 0);
+  t += 2000;
+  c.onFrame(df::DONE, 4, t);
+  CHECK(!c.playing(t, false, false) && c.lastDone() == 4 && c.doneCount() == 1);
+  // Stop verwirft offene Startbefehle
+  w.sent.clear();
+  c.push(df::PLAY, 5);
+  c.push(df::NEXT, 0);
+  c.push(df::VOLUME, 9);
+  c.push(df::STOP, 0);
+  CHECK(c.pending() == 2);
+  run(t + 200);
+  CHECK(w.sent.size() == 2 && w.sent[0][3] == df::VOLUME && w.sent[1][3] == df::STOP);
+  CHECK(!c.playing(t, false, false));
+  // Fehler: Track fehlt
+  c.push(df::PLAY, 99);
+  run(t + 60);
+  c.onFrame(df::ERROR, 6, t);
+  CHECK(c.error() == 6 && !c.playing(t, false, false));
+  c.push(df::PLAY, 1);
+  run(t + 60);
+  CHECK(c.error() == 0);  // neuer Start löscht den Fehler
+  // Karte gezogen
+  c.onFrame(df::CARD_OUT, 2, t);
+  CHECK(!c.card() && !c.playing(t, false, false));
+  c.onFrame(df::CARD_IN, 2, t);
+  CHECK(c.card());
+
+  // BUSY-Pin: Anlaufzeit gilt der Befehl, danach der Pin
+  DfCore b;
+  t = 0;
+  b.start(t);
+  b.onFrame(df::READY, 2, t);
+  b.push(df::PLAY, 1);
+  w.sent.clear();
+  t = 10;
+  b.tick(t, [&](const uint8_t* f, size_t n) { w.sent.emplace_back(f, f + n); });
+  CHECK(w.sent.size() == 1);
+  CHECK(b.playing(t + 100, true, false));  // Pin noch high, Befehl gilt
+  b.syncBusy(t + 100, false);
+  CHECK(b.playing(t + 100, true, false));
+  CHECK(!b.playing(t + DfCore::BUSY_LAG_MS + 1, true, false));
+  CHECK(b.playing(t + DfCore::BUSY_LAG_MS + 1, true, true));
+  // Track endet ohne 3D: syncBusy übernimmt
+  b.syncBusy(t + 5000, false);
+  CHECK(!b.playing(t + 5000, false, false));
+
+  // Klon ohne 3F: nach BOOT_MS trotzdem senden
+  DfCore s;
+  s.start(0);
+  s.push(df::VOLUME, 5);
+  int n = 0;
+  for (uint32_t x = 0; x < DfCore::BOOT_MS; x += 10) n += s.tick(x, [](const uint8_t*, size_t) {});
+  CHECK(n == 0);
+  CHECK(s.tick(DfCore::BOOT_MS, [](const uint8_t*, size_t) {}) && s.bootTimeout() && s.seenAt() == 0);
+  // millis()-Überlauf
+  DfCore o;
+  o.start(0xFFFFFF00u);
+  o.onFrame(df::READY, 1, 0xFFFFFF10u);
+  o.push(df::PLAY, 2);
+  CHECK(o.tick(0x00000010u, [](const uint8_t*, size_t) {}));
+}
+
+int main() {
+  testFrame();
+  testParser();
+  testQueue();
+  testCore();
+  printf("dfplayer: %d Pruefungen, %d Fehler\n", checks, fails);
+  return fails ? 1 : 0;
+}

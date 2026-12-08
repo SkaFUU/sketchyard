@@ -17,7 +17,10 @@ export interface CatPin {
   n: string;
   role: 'vcc' | 'gnd' | 'sda' | 'scl' | 'out' | 'in' | 'addr' | 'load' | 'nc';
   req?: boolean;
-  level?: 'vcc';
+  /** vcc = Pegel folgt der Versorgung des Bauteils; 3v3 = Ausgang immer 3,3 V, auch bei 5 V Versorgung (DFPlayer TX) */
+  level?: 'vcc' | '3v3';
+  /** Braucht einen Widerstand dieses Werts (Ohm) in Reihe zum GPIO – z. B. 1 kΩ vor RX des DFPlayer */
+  series?: number;
   /** Höchster Ausgang als Anteil der Versorgung (ACS712: 4,5 V bei 5 V = 0,9) – für die Bereichs-Prüfung am Analog-Pin */
   span?: number;
   /** Braucht einen externen Pull-up (Widerstand-Bauteil) nach der Versorgung – z. B. DATA des nackten DHT22 */
@@ -468,6 +471,34 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
           if (vm > use + 0.005) issues.push({ level: 'warn', text: `${label(d.part)}: bis ${fmtV(vm)} an ${pinName(og)} – über dem Messbereich des ADC (${fmtV(use)}): das obere Ende fehlt, R2 kleiner wählen (z. B. 1 kΩ / 1 kΩ)`, wires: on!.wires, gpio: og.gpio });
           else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} höchstens ${fmtV(vm)} an ${pinName(og)} (Messbereich ${fmtV(use)})`, wires: on!.wires });
         }
+      }
+    }
+    // Ausgang mit festem 3,3-V-Pegel (DFPlayer TX) an einem 5-V-versorgten Bauteil: direkt am GPIO in Ordnung
+    for (const pin of c.pins) {
+      if (pin.level !== '3v3' || v === undefined || v <= logicV + 0.3) continue;
+      const n = netOf(p, pin.n);
+      const g = n && boards(n).find((x) => x.kind === 'gpio');
+      if (g) issues.push({ level: 'info', text: `${L}.${pin.n} gibt 3,30 V (auch bei ${fmtV(v)} Versorgung) – direkt an ${pinName(g)} ohne Teiler`, wires: n!.wires });
+    }
+    // Widerstand in Reihe nötig (DFPlayer RX): GPIO direkt am Pin → Achtung; über ein Widerstand-Bauteil → Wert prüfen
+    for (const pin of c.pins) {
+      if (!pin.series) continue;
+      const n = netOf(p, pin.n);
+      if (!n) continue;
+      const want = fmtOhm(pin.series);
+      const g = boards(n).find((x) => x.kind === 'gpio');
+      if (g) {
+        issues.push({ level: 'warn', text: `${L}.${pin.n} direkt an ${pinName(g)} – ${want} in Reihe nötig${pin.hint ? ` (${pin.hint})` : ''}`, wires: n.wires, gpio: g.gpio });
+        continue;
+      }
+      for (const e of partEnds(n).filter((x) => x.cat.look === 'resistor')) {
+        const other = e.cat.pins.find((q) => q !== e.pin);
+        const on = other && netOf(e.part, other.n);
+        const og = on && boards(on).find((x) => x.kind === 'gpio');
+        if (!og) continue;
+        const rv = ohm(e.part.r, 10000);
+        if (rv < pin.series * 0.5 || rv > pin.series * 2.2) issues.push({ level: 'warn', text: `${label(e.part)}: ${fmtOhm(rv)} in Reihe vor ${L}.${pin.n} – vorgesehen ${want}`, wires: on!.wires, gpio: og.gpio });
+        else issues.push({ level: 'info', text: `${label(e.part)}: ${fmtOhm(rv)} in Reihe von ${pinName(og)} zu ${L}.${pin.n}`, wires: on!.wires });
       }
     }
     // Mindestlast am Ausgang (ACS712: RLOAD ≥ 4,7 kΩ): Teiler, Widerstände und der A0-Teiler des Boards parallel

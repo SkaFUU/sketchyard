@@ -427,6 +427,34 @@ export const COMPONENTS: DocComponent[] = [
 `,
   },
   {
+    type: 'dfplayer',
+    row: { name: 'MP3', type: 'dfplayer', pin: { esp32: 26, esp32c3: 6, esp8266: 14, rp2040: 1 }, pin2: { esp32: 25, esp32c3: 7, esp8266: 12, rp2040: 0 }, label: 'MP3', ha: true },
+    wiring: {
+      en: 'DFPlayer Mini (or a clone such as MP3-TF-16P): VCC to **5 V** (from USB/VIN, not from the 3.3 V pin – the amplifier draws up to 0.5 A), GND, module TX to the *RX* pin, module RX through a **1 kΩ resistor** to the *TX* pin (less hum, protects the pin), speaker 4–8 Ω (max. 3 W) to SPK1/SPK2. A **100–470 µF capacitor** between VCC and GND close to the module stops resets when the volume jumps. BUSY (optional) to a free GPIO: LOW while playing. micro SD card FAT32, files in `/mp3/0001.mp3`, `0002.mp3` … or in folders `/01/001.mp3` … The app picks the serial port itself (9600 baud): ESP32 Serial1/Serial2, C3 Serial1, ESP8266 SoftwareSerial, Raspberry Pi Pico a hardware UART when the pins fit, otherwise a PIO UART.',
+      de: 'DFPlayer Mini (oder Nachbau wie MP3-TF-16P): VCC an **5 V** (von USB/VIN, nicht vom 3,3-V-Pin – der Verstärker zieht bis 0,5 A), GND, TX des Moduls an den *RX*-Pin, RX des Moduls über einen **Widerstand 1 kΩ** an den *TX*-Pin (weniger Brummen, schützt den Pin), Lautsprecher 4–8 Ω (max. 3 W) an SPK1/SPK2. Ein **Kondensator 100–470 µF** zwischen VCC und GND nahe am Modul verhindert Neustarts bei Lautstärkesprüngen. BUSY (optional) an einen freien GPIO: LOW während der Wiedergabe. microSD-Karte FAT32, Dateien in `/mp3/0001.mp3`, `0002.mp3` … oder in Ordnern `/01/001.mp3` … Den seriellen Anschluss wählt die App selbst (9600 Baud): ESP32 Serial1/Serial2, C3 Serial1, ESP8266 SoftwareSerial, Raspberry Pi Pico ein Hardware-UART, wenn die Pins passen, sonst ein PIO-UART.',
+    },
+    note: {
+      en: 'Sketchyard speaks the DFPlayer protocol itself (no extra library) and sends at most one command every 50 ms, so fast clicks never get lost. In Home Assistant: **Track** and **Folder** (folder 0 = `/mp3`), buttons **Play**, **Stop**, **Pause** (toggles) and **Next**, **Volume** 0–30, **EQ** and **Playing**. Volume and EQ are kept across restarts. Without a BUSY row, *Playing* follows the player\'s messages; with BUSY it is exact. If the player does not answer within 3 s after start, the log says so once.',
+      de: 'Sketchyard spricht das DFPlayer-Protokoll selbst (keine zusätzliche Bibliothek) und schickt höchstens einen Befehl alle 50 ms – schnelle Klicks gehen nicht verloren. In Home Assistant: **Track** und **Ordner** (Ordner 0 = `/mp3`), Tasten **Play**, **Stop**, **Pause** (wechselt) und **Weiter**, **Lautstärke** 0–30, **Klang** und **Spielt**. Lautstärke und Klang bleiben über Neustarts erhalten. Ohne BUSY folgt *Spielt* den Meldungen des Players; mit BUSY ist es genau. Antwortet der Player 3 s nach dem Start nicht, steht das einmal im Log.',
+    },
+    options: [
+      { key: 'pin2', label: 'tx', def: '–' },
+      { key: 'busy' as never, label: 'BUSY', def: '–' },
+      { key: 'volume' as never, label: 'volume', def: '20', ctor: 20 },
+      { key: 'eq' as never, label: 'eq', def: 'normal', ctor: 'normal' },
+    ],
+    sketch: `${head('MP3 player from the pin table: plays track 1 once after start, logs when a track ends.')}
+  static bool started = false;
+  static uint16_t done = 0;
+  if (!started && io.MP3.ok()) { started = true; io.MP3.play(1); }
+  if (io.MP3.doneCount() != done) {
+    done = io.MP3.doneCount();
+    node.log(SyLevel::Info, "Track %u finished", io.MP3.lastDone());
+  }
+}
+`,
+  },
+  {
     type: 'st7735',
     esp32Only: true,
     row: { name: 'TFT', type: 'st7735', pin: { esp32: 5, esp32c3: 7, esp8266: 0, rp2040: 0 }, pins: { dc: 2, rst: 3, sclk: 4, mosi: 6 }, panel: 'greentab', rotation: 1, label: 'Display' },

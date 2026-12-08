@@ -9881,3 +9881,987 @@ static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
   entities en LCD: [{"key":"lcd_l1","name":"Display Line 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Line 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Backlight","cls":"HaSwitch","attach":"attachBacklight"}]
 === example LcdDisplay @ avr328: keine Pins
 === example LcdDisplay @ avr2560: keine Pins
+=== example Mp3Player @ esp32/esp32
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] MP3: [{"gpio":26,"role":"RX","need":"in","share":"row"},{"gpio":25,"role":"TX","need":"out","share":"row"},{"gpio":4,"role":"BUSY","need":"in","share":"row"}]
+  pins[1] TASTER: [{"gpio":27,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    = 26;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 27;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 26, 25};  // MP3
+  SyDfPlayer MP3{sy_uart0, 4, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{27, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Ordner");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Weiter");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Nächster");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Lautstärke");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 Klang");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    = 26;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 27;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 26, 25};  // MP3
+  SyDfPlayer MP3{sy_uart0, 4, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{27, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    = 26;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 27;  // Taster
+
+  entities de MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Ordner","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Weiter","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Nächster","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Lautstärke","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 Klang","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    = 26;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 27;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 26, 25};  // MP3
+  SyDfPlayer MP3{sy_uart0, 4, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{27, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Folder");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Resume");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Next");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Volume");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 EQ");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    = 26;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 27;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 26, 25};  // MP3
+  SyDfPlayer MP3{sy_uart0, 4, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{27, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    = 26;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 27;  // Taster
+
+  entities en MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Folder","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Resume","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Next","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Volume","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 EQ","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+=== example Mp3Player @ esp32c3/nologo_esp32c3_super_mini
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] MP3: [{"gpio":6,"role":"RX","need":"in","share":"row"},{"gpio":7,"role":"TX","need":"out","share":"row"},{"gpio":3,"role":"BUSY","need":"in","share":"row"}]
+  pins[1] TASTER: [{"gpio":10,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GPIO6: der Code nutzt SPI – Standard-Pin SPI MOSI
+    0 warn bus: TX GPIO7: der Code nutzt SPI – Standard-Pin SPI CS
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    0 warn uartcode: Der Code nutzt Serial1 – die Pin-Tabelle braucht ihn für diese Zeile
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  6;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 10;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // MP3
+  SyDfPlayer MP3{sy_uart0, 3, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{10, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Ordner");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Weiter");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Nächster");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Lautstärke");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 Klang");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  6;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 10;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // MP3
+  SyDfPlayer MP3{sy_uart0, 3, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{10, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    =  6;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 10;  // Taster
+
+  entities de MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Ordner","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Weiter","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Nächster","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Lautstärke","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 Klang","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GPIO6: the code uses SPI – default pin SPI MOSI
+    0 warn bus: TX GPIO7: the code uses SPI – default pin SPI CS
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    0 warn uartcode: The code uses Serial1 – the pin table needs it for this row
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  6;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 10;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // MP3
+  SyDfPlayer MP3{sy_uart0, 3, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{10, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Folder");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Resume");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Next");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Volume");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 EQ");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  6;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 10;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // MP3
+  SyDfPlayer MP3{sy_uart0, 3, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{10, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    =  6;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 10;  // Taster
+
+  entities en MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Folder","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Resume","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Next","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Volume","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 EQ","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+=== example Mp3Player @ esp32s3: keine Pins
+=== example Mp3Player @ esp8266/nodemcuv2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] MP3: [{"gpio":14,"role":"RX","need":"in","share":"row"},{"gpio":12,"role":"TX","need":"out","share":"row"},{"gpio":13,"role":"BUSY","need":"in","share":"row"}]
+  pins[1] TASTER: [{"gpio":5,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX D5 (GPIO14): der Code nutzt SPI – Standard-Pin SPI SCK
+    0 warn bus: TX D6 (GPIO12): der Code nutzt SPI – Standard-Pin SPI MISO
+    0 warn bus: BUSY D7 (GPIO13): der Code nutzt SPI – Standard-Pin SPI MOSI
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    1 warn bus: D1 (GPIO5): der Code nutzt Wire – Standard-Pin Wire SCL
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    = 14;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER =  5;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::SOFT, 0, 14, 12};  // MP3
+  SyDfPlayer MP3{sy_uart0, 13, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{5, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Ordner");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Weiter");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Nächster");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Lautstärke");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 Klang");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    = 14;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER =  5;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::SOFT, 0, 14, 12};  // MP3
+  SyDfPlayer MP3{sy_uart0, 13, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{5, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    = 14;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER =  5;  // Taster
+
+  entities de MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Ordner","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Weiter","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Nächster","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Lautstärke","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 Klang","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX D5 (GPIO14): the code uses SPI – default pin SPI SCK
+    0 warn bus: TX D6 (GPIO12): the code uses SPI – default pin SPI MISO
+    0 warn bus: BUSY D7 (GPIO13): the code uses SPI – default pin SPI MOSI
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    1 warn bus: D1 (GPIO5): the code uses Wire – default pin Wire SCL
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    = 14;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER =  5;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::SOFT, 0, 14, 12};  // MP3
+  SyDfPlayer MP3{sy_uart0, 13, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{5, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Folder");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Resume");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Next");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Volume");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 EQ");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    = 14;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER =  5;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::SOFT, 0, 14, 12};  // MP3
+  SyDfPlayer MP3{sy_uart0, 13, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{5, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    = 14;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER =  5;  // Taster
+
+  entities en MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Folder","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Resume","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Next","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Volume","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 EQ","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+=== example Mp3Player @ rp2040/rpipico
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] MP3: [{"gpio":1,"role":"RX","need":"in","share":"row"},{"gpio":0,"role":"TX","need":"out","share":"row"},{"gpio":2,"role":"BUSY","need":"in","share":"row"}]
+  pins[1] TASTER: [{"gpio":14,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GP1: der Code nutzt Serial1 – Standard-Pin Serial1 RX
+    0 warn bus: TX GP0: der Code nutzt Serial1 – Standard-Pin Serial1 TX
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    0 warn uartpio: UART0 ist schon belegt – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // MP3
+  SyDfPlayer MP3{sy_uart0, 2, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{14, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Ordner");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Weiter");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Nächster");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Lautstärke");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 Klang");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // MP3
+  SyDfPlayer MP3{sy_uart0, 2, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{14, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+  entities de MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Ordner","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Weiter","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Nächster","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Lautstärke","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 Klang","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GP1: the code uses Serial1 – default pin Serial1 RX
+    0 warn bus: TX GP0: the code uses Serial1 – default pin Serial1 TX
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    0 warn uartpio: UART0 is already in use – this row runs via PIO (works, uses a PIO state machine)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // MP3
+  SyDfPlayer MP3{sy_uart0, 2, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{14, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Folder");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Resume");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Next");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Volume");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 EQ");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // MP3
+  SyDfPlayer MP3{sy_uart0, 2, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{14, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+  entities en MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Folder","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Resume","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Next","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Volume","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 EQ","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+=== example Mp3Player @ rp2350/wiznet_5500_evb_pico2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] MP3: [{"gpio":1,"role":"RX","need":"in","share":"row"},{"gpio":0,"role":"TX","need":"out","share":"row"},{"gpio":2,"role":"BUSY","need":"in","share":"row"}]
+  pins[1] TASTER: [{"gpio":14,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GP1: der Code nutzt Serial1 – Standard-Pin Serial1 RX
+    0 warn bus: TX GP0: der Code nutzt Serial1 – Standard-Pin Serial1 TX
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    0 warn uartpio: UART0 ist schon belegt – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // MP3
+  SyDfPlayer MP3{sy_uart0, 2, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{14, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Ordner");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Weiter");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Nächster");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Lautstärke");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 Klang");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // MP3
+  SyDfPlayer MP3{sy_uart0, 2, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{14, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+  entities de MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Ordner","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Weiter","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Nächster","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Lautstärke","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 Klang","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GP1: the code uses Serial1 – default pin Serial1 RX
+    0 warn bus: TX GP0: the code uses Serial1 – default pin Serial1 TX
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    0 warn uartpio: UART0 is already in use – this row runs via PIO (works, uses a PIO state machine)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // MP3
+  SyDfPlayer MP3{sy_uart0, 2, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{14, SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaNumber mp3_track{"mp3_track"};
+    HaNumber mp3_folder{"mp3_folder"};
+    HaButton mp3_play{"mp3_play"};
+    HaButton mp3_stop{"mp3_stop"};
+    HaButton mp3_pause{"mp3_pause"};
+    HaButton mp3_next{"mp3_next"};
+    HaNumber mp3_vol{"mp3_vol"};
+    HaSelect mp3_eq{"mp3_eq"};
+    HaBinarySensor mp3{"mp3"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.mp3_track.setName("MP3 Track");
+    MP3.attachTrack(ha.mp3_track);
+    ha.mp3_folder.setName("MP3 Folder");
+    MP3.attachFolder(ha.mp3_folder);
+    ha.mp3_play.setName("MP3 Play");
+    MP3.attachPlay(ha.mp3_play);
+    ha.mp3_stop.setName("MP3 Stop");
+    MP3.attachStop(ha.mp3_stop);
+    ha.mp3_pause.setName("MP3 Pause/Resume");
+    MP3.attachPause(ha.mp3_pause);
+    ha.mp3_next.setName("MP3 Next");
+    MP3.attachNext(ha.mp3_next);
+    ha.mp3_vol.setName("MP3 Volume");
+    MP3.attachVolume(ha.mp3_vol);
+    ha.mp3_eq.setName("MP3 EQ");
+    MP3.attachEq(ha.mp3_eq);
+    ha.mp3.setName("MP3");
+    MP3.attachPlaying(ha.mp3);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardDFPlayer.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // MP3
+  SyDfPlayer MP3{sy_uart0, 2, 15, SyDfPlayer::NORMAL, "MP3"};
+  SyButton TASTER{14, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t MP3    =  1;  // MP3 DFPlayer – MP3
+static constexpr uint8_t TASTER = 14;  // Taster
+
+  entities en MP3: [{"key":"mp3_track","name":"MP3 Track","cls":"HaNumber","attach":"attachTrack"},{"key":"mp3_folder","name":"MP3 Folder","cls":"HaNumber","attach":"attachFolder"},{"key":"mp3_play","name":"MP3 Play","cls":"HaButton","attach":"attachPlay"},{"key":"mp3_stop","name":"MP3 Stop","cls":"HaButton","attach":"attachStop"},{"key":"mp3_pause","name":"MP3 Pause/Resume","cls":"HaButton","attach":"attachPause"},{"key":"mp3_next","name":"MP3 Next","cls":"HaButton","attach":"attachNext"},{"key":"mp3_vol","name":"MP3 Volume","cls":"HaNumber","attach":"attachVolume"},{"key":"mp3_eq","name":"MP3 EQ","cls":"HaSelect","attach":"attachEq"},{"key":"mp3","name":"MP3","cls":"HaBinarySensor","attach":"attachPlaying"}]
+=== example Mp3Player @ avr328: keine Pins
+=== example Mp3Player @ avr2560: keine Pins

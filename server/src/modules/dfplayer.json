@@ -1,0 +1,66 @@
+{
+  "id": "dfplayer",
+  "text": "MP3 DFPlayer",
+  "title": { "en": "DFPlayer Mini (MP3)", "de": "DFPlayer Mini (MP3)" },
+  "help": {
+    "en": "Plays MP3 files from a micro SD card (UART 9600). Board TX to module RX through a 1 kΩ resistor, module TX to board RX directly, speaker (max. 3 W) at SPK1/SPK2. Power with 5 V and put 100–470 µF at VCC. BUSY (optional) tells reliably whether it plays. Files: /mp3/0001.mp3 … for play(n), or /01/001.mp3 … for playFolder(1, 1). Volume and EQ survive a restart; in Home Assistant Track, Folder, Play, Stop, Pause, Next, Volume, EQ and Playing.",
+    "de": "Spielt MP3-Dateien von einer microSD-Karte (UART 9600). Board-TX an Modul-RX über 1 kΩ, Modul-TX direkt an Board-RX, Lautsprecher (max. 3 W) an SPK1/SPK2. Mit 5 V versorgen und 100–470 µF an VCC. BUSY (optional) meldet zuverlässig, ob es spielt. Dateien: /mp3/0001.mp3 … für play(n) oder /01/001.mp3 … für playFolder(1, 1). Lautstärke und Klang überleben einen Neustart; in Home Assistant Track, Ordner, Play, Stop, Pause, Weiter, Lautstärke, Klang und Spielt."
+  },
+  "group": "hardware",
+  "class": "SyDfPlayer",
+  "include": "SketchyardDFPlayer.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040", "rp2350"],
+  "check": "kind",
+  "uart": {},
+  "pins": [
+    { "key": "pin", "role": "RX", "need": "in" },
+    { "key": "pin2", "role": "TX", "need": "out", "required": true },
+    { "key": "pins.busy", "role": "BUSY", "need": "in" }
+  ],
+  "params": {
+    "volume": {
+      "type": "int",
+      "min": 0,
+      "max": 30,
+      "title": { "en": "Start volume", "de": "Startlautstärke" },
+      "help": {
+        "en": "0–30. Used until Home Assistant or the sketch sets another volume (that one is kept).",
+        "de": "0–30. Gilt, bis Home Assistant oder der Sketch eine andere Lautstärke setzt (die bleibt dann gespeichert)."
+      }
+    },
+    "eq": {
+      "type": "enum",
+      "values": ["normal", "pop", "rock", "jazz", "classic", "bass"],
+      "title": { "en": "Start EQ", "de": "Startklang" },
+      "help": { "en": "Equalizer until another one is set (that one is kept).", "de": "Equalizer, bis ein anderer gesetzt wird (der bleibt dann gespeichert)." }
+    }
+  },
+  "ctor": ["{@uart}", "{pins.busy=SyDfPlayer::NO_PIN}", "{volume=20}", "{eq=normal|map}", "{name|str}"],
+  "maps": {
+    "eq": { "normal": "SyDfPlayer::NORMAL", "pop": "SyDfPlayer::POP", "rock": "SyDfPlayer::ROCK", "jazz": "SyDfPlayer::JAZZ", "classic": "SyDfPlayer::CLASSIC", "bass": "SyDfPlayer::BASS" }
+  },
+  "ha": {
+    "entities": [
+      { "suffix": "_track", "name": { "en": "Track", "de": "Track" }, "cls": "HaNumber", "attach": "attachTrack" },
+      { "suffix": "_folder", "name": { "en": "Folder", "de": "Ordner" }, "cls": "HaNumber", "attach": "attachFolder" },
+      { "suffix": "_play", "name": { "en": "Play", "de": "Play" }, "cls": "HaButton", "attach": "attachPlay" },
+      { "suffix": "_stop", "name": { "en": "Stop", "de": "Stop" }, "cls": "HaButton", "attach": "attachStop" },
+      { "suffix": "_pause", "name": { "en": "Pause/Resume", "de": "Pause/Weiter" }, "cls": "HaButton", "attach": "attachPause" },
+      { "suffix": "_next", "name": { "en": "Next", "de": "Nächster" }, "cls": "HaButton", "attach": "attachNext" },
+      { "suffix": "_vol", "name": { "en": "Volume", "de": "Lautstärke" }, "cls": "HaNumber", "attach": "attachVolume" },
+      { "suffix": "_eq", "name": { "en": "EQ", "de": "Klang" }, "cls": "HaSelect", "attach": "attachEq" },
+      { "suffix": "", "cls": "HaBinarySensor", "attach": "attachPlaying" }
+    ]
+  },
+  "calls": [
+    { "code": ".play(3)", "text": { "en": "track 3 (/mp3/0003.mp3 or 3rd file on the card)", "de": "Track 3 (/mp3/0003.mp3 oder 3. Datei auf der Karte)" }, "action": true },
+    { "code": ".playFolder(2, 15)", "text": { "en": "file /02/015.mp3", "de": "Datei /02/015.mp3" }, "action": true },
+    { "code": ".stop()", "text": { "en": "stop", "de": "anhalten" }, "action": true },
+    { "code": ".toggle()", "text": { "en": "pause/resume", "de": "Pause/weiter" }, "action": true },
+    { "code": ".next()", "text": { "en": "next track", "de": "nächster Track" }, "action": true },
+    { "code": ".volume(20)", "text": { "en": "volume 0–30 (kept)", "de": "Lautstärke 0–30 (bleibt gespeichert)" }, "action": true },
+    { "code": ".playing()", "text": { "en": "plays right now", "de": "spielt gerade" } },
+    { "code": ".doneCount()", "text": { "en": "counts finished tracks (react to the end)", "de": "zählt fertige Tracks (auf das Ende reagieren)" } },
+    { "code": ".error()", "text": { "en": "last error of the module (0 = none, 6 = file not found, 8 = SD card)", "de": "letzter Fehler des Moduls (0 = keiner, 6 = Datei fehlt, 8 = SD-Karte)" } }
+  ]
+}

@@ -317,6 +317,49 @@
       { "n": "2", "role": "in", "req": true }
     ]
   },
+  "dfplayer_mini": {
+    "title": "DFPlayer Mini (MP3, microSD)",
+    "look": "breakout",
+    "pcb": "#1f5fa8",
+    "chip": "MP3-TF-16P",
+    "vcc": { "min": 3.2, "max": 5.0 },
+    "pins": [
+      { "n": "VCC", "role": "vcc", "req": true, "hint": "5 V, 100–470 µF Elko direkt an VCC/GND" },
+      { "n": "RX", "role": "in", "req": true, "series": 1000, "hint": "vom Board-TX, gegen Brummen und Querstrom" },
+      { "n": "TX", "role": "out", "req": true, "level": "3v3", "hint": "zum Board-RX, direkt" },
+      { "n": "DAC_R", "role": "load", "hint": "Line-Ausgang rechts – nur an einen Verstärker" },
+      { "n": "DAC_L", "role": "load", "hint": "Line-Ausgang links – nur an einen Verstärker" },
+      { "n": "SPK_1", "role": "load", "hint": "Lautsprecher (4–8 Ω, max. 3 W)" },
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "SPK_2", "role": "load", "hint": "Lautsprecher (4–8 Ω, max. 3 W)" },
+      { "n": "IO_1", "role": "in", "hint": "Taster nach GND: kurz = vorheriger Titel, lang = leiser (optional)" },
+      { "n": "GND2", "role": "gnd", "hint": "zweiter GND (Pin 10), intern verbunden" },
+      { "n": "IO_2", "role": "in", "hint": "Taster nach GND: kurz = nächster Titel, lang = lauter (optional)" },
+      { "n": "ADKEY_1", "role": "nc", "hint": "Tasten-Widerstandsleiter – nicht benutzt" },
+      { "n": "ADKEY_2", "role": "nc", "hint": "Tasten-Widerstandsleiter – nicht benutzt" },
+      { "n": "USB+", "role": "nc", "hint": "USB-Stick/PC – nicht benutzt" },
+      { "n": "USB-", "role": "nc", "hint": "USB-Stick/PC – nicht benutzt" },
+      { "n": "BUSY", "role": "out", "level": "3v3", "hint": "LOW = spielt (optional)" }
+    ],
+    "notes": [
+      "Pin 1 (VCC) ist an der Ecke mit der Kerbe bzw. dem Punkt; der microSD-Schacht zeigt nach oben.",
+      "RX über 1 kΩ an den TX-Pin des Boards; TX direkt an den RX-Pin des Boards. TX und BUSY geben 3,3 V, auch bei 5 V Versorgung.",
+      "VCC an 5 V (USB): an 3,3 V wird es leise und das Modul setzt bei lauten Stellen zurück. Elko 100–470 µF nahe an VCC/GND.",
+      "Lautsprecher nur an SPK_1/SPK_2, nie an GND (Brückenverstärker). DAC_R/DAC_L sind für einen externen Verstärker.",
+      "microSD FAT32, Dateien /mp3/0001.mp3 … (play) oder /01/001.mp3 … (playFolder)."
+    ]
+  },
+  "speaker": {
+    "title": "Lautsprecher",
+    "look": "breakout",
+    "pcb": "#333333",
+    "chip": "8 Ω",
+    "pins": [
+      { "n": "+", "role": "in", "req": true },
+      { "n": "-", "role": "in", "req": true }
+    ],
+    "notes": ["4–8 Ω, höchstens 3 W. Polung egal, bei zwei Lautsprechern nicht parallel unter 4 Ω."]
+  },
   "divider": {
     "title": "Spannungsteiler",
     "look": "divider",
