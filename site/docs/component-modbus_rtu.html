@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modbus RTU (read, RS485) – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/component-modbus_rtu.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-modbus_rtu.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-modbus_rtu.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/component-modbus_rtu.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="docker.html">Installation with Docker</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="own-modules.html">Own modules</a><a href="module-wizard.html">Own module in 10 minutes</a><a href="modbus-tcp.html">Modbus TCP (read)</a><a href="sensor-modules.html">Sensor modules</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a><a href="component-pcf8574.html">PCF8574</a><a href="component-hx711.html">HX711 load cell</a><a href="component-lcd.html">Text LCD 16x2/20x4 (I2C)</a><a href="component-dfplayer.html">DFPlayer Mini (MP3)</a><a href="component-modbus_rtu.html" aria-current="page">Modbus RTU (read, RS485)</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-esp01.html">ESP-01 / ESP-01S</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="mcp.html">AI interface (MCP)</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="phone-flash.html">Flashing from the phone</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Modbus RTU (read, RS485) <small>modbus_rtu</small></h1>
+<p class="lead">Reads one value per row from a device on the RS485 bus (meter, inverter, sensor). RS485 converter: RO to RX, DI to TX, DE+RE together to the DE pin (converters with automatic direction: no DE pin). 5 V converters: RO through a voltage divider (e.g. 1 kΩ/2 kΩ) to the 3.3 V board. Rows on the same RX/TX pins share the bus: same baud rate, frame and DE pin. A/B to the device, 120 Ω at both ends of long lines. Read only – writing comes later.</p>
+<h2 id="wiring">Wiring</h2>
+<p>RS485 converter (e.g. MAX485 module): <em>RO</em> to the <em>RX</em> pin, <em>DI</em> to the <em>TX</em> pin, <em>DE</em> and <em>RE</em> bridged to the <em>DE</em> pin (converters with automatic direction need no DE pin). Blue MAX485 modules run on 5 V: then <em>RO</em> through a voltage divider (1 kΩ from RO, 2 kΩ to GND) to the 3.3 V board; DI and DE take 3.3 V directly. <em>A</em> to A and <em>B</em> to B of the device (twisted pair), GND along if the devices have no common ground. Long lines: 120 Ω between A and B at both ends of the bus. Several rows on the same RX/TX pins share the bus (one converter, up to 32 devices): same baud rate, frame and DE pin.</p>
+<h2 id="pin-table">In the pin table</h2>
+<p>Device panel → tab <strong>I/O</strong> → <strong>+ Row</strong>: name, pin, type and the <strong>HA</strong> checkbox. Everything else is under <strong>Options</strong>. The app only offers pins that can do this type and warns about boot pins and conflicts.</p>
+<h3 id="options">Options</h3>
+<div class="tablewrap"><table><tr><th>Field in the app</th><th>Key in the device file</th><th>Default</th><th>Example</th></tr>
+<tr><td>Display name</td><td><code>label</code></td><td>like name</td><td><code>Meter</code></td></tr>
+<tr><td>TX (to the GPS, optional)</td><td><code>pin2</code></td><td>–</td><td><code>7</code></td></tr>
+<tr><td>DE</td><td><code>de</code></td><td>–</td><td></td></tr>
+<tr><td>Baud rate</td><td><code>baud</code></td><td><code>9600</code></td><td></td></tr>
+<tr><td>Frame</td><td><code>frame</code></td><td><code>8N1</code></td><td></td></tr>
+<tr><td>Unit ID</td><td><code>unit_id</code></td><td><code>1</code></td><td></td></tr>
+<tr><td>Table</td><td><code>table</code></td><td><code>holding</code></td><td></td></tr>
+<tr><td>Register</td><td><code>reg</code></td><td><code>0</code></td><td></td></tr>
+<tr><td>Data type</td><td><code>datatype</code></td><td><code>u16</code></td><td></td></tr>
+<tr><td>Timeout (ms)</td><td><code>timeout_ms</code></td><td><code>200</code></td><td></td></tr>
+</table></div>
+<div class="callout"><p>One value per row, read only (FC1–4); <em>Table</em>, <em>Register</em>, <em>Data type</em>, <em>Word order</em> and <em>Factor</em> work like Modbus TCP. The rows of a bus ask one after the other, never two at once, and <code>loop()</code> never waits. At 9600 baud one query takes up to about 8 ms plus the device's answer time – with many rows choose a larger interval. A single lost frame is normal on RS485: the value only becomes <em>unavailable</em> after 3 failed queries in a row (no answer, CRC error or Modbus exception); the log says why once. ESP8266: SoftwareSerial, keep 9600 baud.</p></div>
+<h2 id="code">In your code</h2>
+<p>The row becomes an object <code>io.ZAEHLER</code> and a constant <code>ZAEHLER</code> (the GPIO number). The calls also appear in the editor palette (tab I/O next to the files).</p>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr>
+<tr><td><code>io.ZAEHLER.value()</code></td><td>last value (NAN without a valid value)</td></tr>
+<tr><td><code>io.ZAEHLER.ok()</code></td><td>true while the device answers</td></tr>
+<tr><td><code>io.ZAEHLER.isOn()</code></td><td>coil/discrete input is on</td></tr>
+<tr><td><code>io.ZAEHLER.exception()</code></td><td>last Modbus exception (2 = no such register, 0 = none)</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>With the <strong>HA</strong> checkbox (and the block <a href="block-ha.html">ha</a> switched on) Sketchyard creates these entities on the device – no code needed:</p>
+<div class="tablewrap"><table><tr><th>Entity</th><th>Name</th><th>Key (part of the unique_id)</th></tr>
+<tr><td><code>sensor</code> – sensor – measured value</td><td>Meter</td><td><code>zaehler</code></td></tr>
+</table></div>
+<h2 id="example">Example</h2>
+<p>The row in the device file (pins for an ESP32-C3 – the app fills in the pins of your board):</p>
+<pre><code class="lang-yaml">io:
+  - name: ZAEHLER
+    pin: 6
+    pin2: 7
+    type: modbus_rtu
+    pins: [object Object]
+    label: Meter
+    ha: true
+</code></pre>
+<p>A complete sketch using it:</p>
+<pre><code class="lang-cpp">// Modbus RTU meter from the pin table: logs the value every 10 s, or why it is missing.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  static uint32_t last = 0;
+  if (millis() - last &lt; 10000) return;
+  last = millis();
+  if (io.ZAEHLER.ok()) node.log(SyLevel::Info, "Meter %.1f", io.ZAEHLER.value());
+  else node.log(SyLevel::Warn, "Meter: no value (exception %u)", io.ZAEHLER.exception());
+}
+</code></pre>
+<details class="gen"><summary>What Sketchyard generates</summary><p><code>sketchyard_io.h</code> is created at every build from the pin table and included by <code>sketchyard_config.h</code>. You never edit it – it is shown here so nothing is hidden.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+#include &lt;SketchyardModbusRtu.h&gt;
+
+static constexpr uint8_t ZAEHLER =  6;  // Modbus RTU – Meter
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // ZAEHLER
+  SyModbusRtu ZAEHLER{sy_uart0, 9600, SyUart::C8N1, 4, 1, SyModbusTable::Holding, 0, SyModbusType::U16, false, 1, 1000, 200, "ZAEHLER"};
+#if SY_HA
+  struct {
+    HaSensor zaehler{"zaehler"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.zaehler.setName("Meter");
+    ZAEHLER.attach(ha.zaehler);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">This page is generated from the Sketchyard sources (app texts, pin table generator, device library).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

@@ -404,6 +404,20 @@ test('UART-Zuteilung (A23c): je Familie, Code-Nutzung, zu viele, geteilter Bus',
   } finally {
     setOwnModules([]);
   }
+
+  // Modbus RTU: Zeilen am selben RX/TX teilen Bus und DE-Pin; anderer Rahmen oder DE-Pin = Fehler
+  const rtu = (name: string, de?: number, extra: Record<string, unknown> = {}): IoItem => ({ name, pin: 16, pin2: 17, type: 'modbus_rtu', ...(de !== undefined ? { pins: { de } } : {}), ...extra }) as IoItem;
+  assert.deepEqual(bus([rtu('A', 4), rtu('B', 4, { reg: 3 })], 'esp32'), { b: ['sy_uart0:HW1:16/17:0+1'], e: [], w: [] });
+  assert.deepEqual(bus([rtu('A', 4), rtu('B', 4, { frame: '8E1' })], 'esp32').e, [1]);
+  assert.deepEqual(bus([rtu('A', 4), rtu('B', 4, { frame: '8N1', baud: 9600 })], 'esp32').e, [], 'Vorgaben = gleich');
+  assert.deepEqual(bus([rtu('A', 4), rtu('B', 5)], 'esp32').e, [1]);
+  assert.deepEqual(bus([rtu('A', 4), rtu('B')], 'esp32').e, [1]);
+  const s3 = { board: boardPins('esp32', 'esp32dev') };
+  assert.deepEqual(codes([rtu('A', 4), rtu('B', 4)], s3).filter((c) => !c.endsWith(':pinwarn')), [], 'DE am selben Bus: nicht doppelt');
+  assert.ok(codes([rtu('A', 4), { name: 'L', type: 'output', pin: 4 } as IoItem], s3).includes('1:error:double'), 'DE-Pin von anderer Zeile belegt');
+  const hr = ioHeader(def, [rtu('ZAEHLER', 4, { unit_id: 3, table: 'input', reg: 12, datatype: 'f32', frame: '8E1' })], { withLib: true, ha: false, family: 'esp32' });
+  assert.match(hr, /#include <SketchyardModbusRtu\.h>/);
+  assert.match(hr, /SyModbusRtu ZAEHLER\{sy_uart0, 9600, SyUart::C8E1, 4, 3, SyModbusTable::Input, 12, SyModbusType::F32, false, 1, 1000, 200, "ZAEHLER"\};/);
 });
 
 test('Pin-Dateien: jeder Hinweistext hat eine deutsche Übersetzung', async () => {

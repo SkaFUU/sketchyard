@@ -455,6 +455,37 @@ export const COMPONENTS: DocComponent[] = [
 `,
   },
   {
+    type: 'modbus_rtu',
+    row: { name: 'ZAEHLER', type: 'modbus_rtu', pin: { esp32: 26, esp32c3: 6, esp8266: 14, rp2040: 1 }, pin2: { esp32: 25, esp32c3: 7, esp8266: 12, rp2040: 0 }, pins: { de: 4 }, label: 'Meter', ha: true },
+    wiring: {
+      en: 'RS485 converter (e.g. MAX485 module): *RO* to the *RX* pin, *DI* to the *TX* pin, *DE* and *RE* bridged to the *DE* pin (converters with automatic direction need no DE pin). Blue MAX485 modules run on 5 V: then *RO* through a voltage divider (1 kΩ from RO, 2 kΩ to GND) to the 3.3 V board; DI and DE take 3.3 V directly. *A* to A and *B* to B of the device (twisted pair), GND along if the devices have no common ground. Long lines: 120 Ω between A and B at both ends of the bus. Several rows on the same RX/TX pins share the bus (one converter, up to 32 devices): same baud rate, frame and DE pin.',
+      de: 'RS485-Wandler (z. B. MAX485-Modul): *RO* an den *RX*-Pin, *DI* an den *TX*-Pin, *DE* und *RE* gebrückt an den *DE*-Pin (Wandler mit automatischer Richtung brauchen keinen DE-Pin). Blaue MAX485-Module laufen mit 5 V: dann *RO* über einen Spannungsteiler (1 kΩ von RO, 2 kΩ nach GND) ans 3,3-V-Board; DI und DE vertragen 3,3 V direkt. *A* an A und *B* an B des Geräts (verdrillte Leitung), GND mitführen, wenn die Geräte keine gemeinsame Masse haben. Lange Leitungen: 120 Ω zwischen A und B an beiden Enden des Busses. Mehrere Zeilen an denselben RX/TX-Pins teilen sich den Bus (ein Wandler, bis 32 Geräte): gleiche Baudrate, gleicher Rahmen und DE-Pin.',
+    },
+    note: {
+      en: 'One value per row, read only (FC1–4); *Table*, *Register*, *Data type*, *Word order* and *Factor* work like Modbus TCP. The rows of a bus ask one after the other, never two at once, and `loop()` never waits. At 9600 baud one query takes up to about 8 ms plus the device\'s answer time – with many rows choose a larger interval. A single lost frame is normal on RS485: the value only becomes *unavailable* after 3 failed queries in a row (no answer, CRC error or Modbus exception); the log says why once. ESP8266: SoftwareSerial, keep 9600 baud.',
+      de: 'Ein Wert je Zeile, nur lesen (FC1–4); *Tabelle*, *Register*, *Datentyp*, *Wortfolge* und *Faktor* wie bei Modbus TCP. Die Zeilen eines Busses fragen nacheinander, nie zwei gleichzeitig, und `loop()` wartet nie. Bei 9600 Baud dauert eine Abfrage bis etwa 8 ms plus Antwortzeit des Geräts – bei vielen Zeilen den Abstand größer wählen. Ein einzelner verlorener Rahmen ist auf RS485 normal: Der Wert wird erst nach 3 Fehlern hintereinander *nicht verfügbar* (keine Antwort, CRC-Fehler oder Modbus-Ausnahme); das Log sagt einmal, warum. ESP8266: SoftwareSerial, bei 9600 Baud bleiben.',
+    },
+    options: [
+      { key: 'pin2', label: 'tx', def: '–' },
+      { key: 'de' as never, label: 'DE', def: '–' },
+      { key: 'baud', label: 'baud', def: '9600', ctor: 9600 },
+      { key: 'frame' as never, label: 'frame', def: '8N1', ctor: '8N1' },
+      { key: 'unit_id' as never, label: 'unit_id', def: '1', ctor: 1 },
+      { key: 'table' as never, label: 'table', def: 'holding', ctor: 'holding' },
+      { key: 'reg' as never, label: 'reg', def: '0', ctor: 0 },
+      { key: 'datatype' as never, label: 'datatype', def: 'u16', ctor: 'u16' },
+      { key: 'timeout_ms' as never, label: 'timeout_ms', def: '200', ctor: 200 },
+    ],
+    sketch: `${head('Modbus RTU meter from the pin table: logs the value every 10 s, or why it is missing.')}
+  static uint32_t last = 0;
+  if (millis() - last < 10000) return;
+  last = millis();
+  if (io.ZAEHLER.ok()) node.log(SyLevel::Info, "Meter %.1f", io.ZAEHLER.value());
+  else node.log(SyLevel::Warn, "Meter: no value (exception %u)", io.ZAEHLER.exception());
+}
+`,
+  },
+  {
     type: 'st7735',
     esp32Only: true,
     row: { name: 'TFT', type: 'st7735', pin: { esp32: 5, esp32c3: 7, esp8266: 0, rp2040: 0 }, pins: { dc: 2, rst: 3, sclk: 4, mosi: 6 }, panel: 'greentab', rotation: 1, label: 'Display' },

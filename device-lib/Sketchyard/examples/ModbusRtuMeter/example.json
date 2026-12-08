@@ -1,0 +1,18 @@
+{
+  "title": "Energy meter over Modbus RTU (RS485)",
+  "category": "Energy",
+  "description": "Reads power and energy from an energy meter on the RS485 bus (Modbus RTU) and sends both to Home Assistant. Both rows share one RS485 converter.",
+  "hardware": ["RS485 converter (e.g. MAX485 module) – 5 V modules with a voltage divider 1 kΩ/2 kΩ on RO", "Modbus RTU device, e.g. energy meter with RS485 (9600 baud, 8N1, unit 1)", "twisted pair for A/B, 120 Ω at both ends of long lines"],
+  "de": {
+    "title": "Energiezähler über Modbus RTU (RS485)",
+    "description": "Liest Leistung und Energie eines Energiezählers am RS485-Bus (Modbus RTU) und schickt beides an Home Assistant. Beide Zeilen teilen sich einen RS485-Wandler.",
+    "hardware": ["RS485-Wandler (z. B. MAX485-Modul) – 5-V-Module mit Spannungsteiler 1 kΩ/2 kΩ an RO", "Modbus-RTU-Gerät, z. B. Energiezähler mit RS485 (9600 Baud, 8N1, Unit 1)", "verdrillte Leitung für A/B, 120 Ω an beiden Enden langer Leitungen"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 84,
+  "io": [
+    { "name": "LEISTUNG", "type": "modbus_rtu", "pin": { "esp32": 26, "esp32c3": 6, "esp8266": 14, "rp2040": 1 }, "pin2": { "esp32": 25, "esp32c3": 7, "esp8266": 12, "rp2040": 0 }, "pins": { "de": { "esp32": 27, "esp32c3": 3, "esp8266": 13, "rp2040": 2 } }, "table": "input", "reg": 12, "datatype": "f32", "unit": "W", "precision": 0, "device_class": "power", "ha": true, "label": "Leistung" },
+    { "name": "ENERGIE", "type": "modbus_rtu", "pin": { "esp32": 26, "esp32c3": 6, "esp8266": 14, "rp2040": 1 }, "pin2": { "esp32": 25, "esp32c3": 7, "esp8266": 12, "rp2040": 0 }, "pins": { "de": { "esp32": 27, "esp32c3": 3, "esp8266": 13, "rp2040": 2 } }, "table": "input", "reg": 342, "datatype": "f32", "interval_ms": 10000, "unit": "kWh", "precision": 2, "device_class": "energy", "ha": true, "label": "Energie" }
+  ]
+}

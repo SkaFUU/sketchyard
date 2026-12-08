@@ -303,6 +303,7 @@ const de: Record<string, string> = {
   "Only one I2C bus possible – put all I2C sensors on the same SDA/SCL pins": "Nur ein I2C-Bus möglich – alle I2C-Sensoren an dieselben SDA/SCL-Pins hängen",
   "Only two I2C buses possible – put all I2C sensors on the same SDA/SCL pins": "Nur zwei I2C-Busse möglich – alle I2C-Sensoren an dieselben SDA/SCL-Pins hängen",
   "Same UART bus as {name} – baud rate and frame must be the same ({set})": "Gleicher UART-Bus wie {name} – Baudrate und Rahmen müssen gleich sein ({set})",
+  "Same UART bus as {name} – the other pins must be the same too ({set})": "Gleicher UART-Bus wie {name} – auch die übrigen Pins müssen gleich sein ({set})",
   "No UART left on this board (at most {n}: {list})": "Kein UART mehr frei auf diesem Board (höchstens {n}: {list})",
   "The code uses Serial{n} – the pin table needs it for this row": "Der Code nutzt Serial{n} – die Pin-Tabelle braucht ihn für diese Zeile",
   "RX on GPIO16 does not work (no interrupt) – choose another pin": "RX an GPIO16 geht nicht (kein Interrupt) – anderen Pin wählen",

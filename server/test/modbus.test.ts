@@ -95,3 +95,10 @@ test('modulesForWeb: Familien, Kernfelder, mitgeliefert', () => {
   assert.deepEqual(w.families, ['esp32', 'esp32c3', 'esp32s3', 'esp8266', 'rp2040']);
   assert.ok(w.core?.includes('interval_ms'));
 });
+
+test('Modbus TCP: Fallback-Kopie SyModbusPdu.h = sy/modbus_pdu.h der Geräte-Bibliothek (byte-gleich)', () => {
+  const root = path.join(import.meta.dirname, '..', '..', 'device-lib');
+  const a = fs.readFileSync(path.join(root, 'Sketchyard', 'src', 'sy', 'modbus_pdu.h'));
+  const b = fs.readFileSync(path.join(root, 'modules', 'modbus_tcp', 'src', 'SyModbusPdu.h'));
+  assert.ok(a.equals(b), 'device-lib/modules/modbus_tcp/src/SyModbusPdu.h nach Änderungen an sy/modbus_pdu.h neu kopieren');
+});

@@ -22,6 +22,11 @@
 #endif
 #endif
 #include <string.h>
+#if __has_include(<sy/modbus_pdu.h>)
+#include <sy/modbus_pdu.h>
+#else
+#include "SyModbusPdu.h"
+#endif
 
 #ifndef SY_MODBUS_TIMEOUT_MS
 #define SY_MODBUS_TIMEOUT_MS 1000
@@ -80,11 +85,7 @@ public:
     q[4] = 0;
     q[5] = 6;  // Länge: Unit + PDU
     q[6] = unit;
-    q[7] = fc;
-    q[8] = addr >> 8;
-    q[9] = addr & 0xFF;
-    q[10] = qty >> 8;
-    q[11] = qty & 0xFF;
+    mb::readPdu(q + 7, fc, addr, qty);
     while (client_.available()) client_.read();  // Reste einer abgebrochenen Antwort weg
     if (client_.write(q, sizeof(q)) != sizeof(q)) {
       fail(now);
@@ -119,7 +120,7 @@ public:
           return Failed;  // Ausnahme: Gerät antwortet, Register/Funktion abgelehnt
         }
         if (buf_[7] != fc_) return broken(now);
-        uint8_t want = fc_ <= 2 ? (uint8_t)((qty_ + 7) / 8) : (uint8_t)(qty_ * 2);
+        uint8_t want = mb::dataBytes(fc_, qty_);
         if (buf_[8] != want || len != 3u + want) return broken(now);
         exc_ = 0;
         backoff_ = 0;

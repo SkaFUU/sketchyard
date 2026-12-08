@@ -1,0 +1,85 @@
+{
+  "id": "modbus_rtu",
+  "text": "Modbus RTU",
+  "title": { "en": "Modbus RTU (read, RS485)", "de": "Modbus RTU (lesen, RS485)" },
+  "help": {
+    "en": "Reads one value per row from a device on the RS485 bus (meter, inverter, sensor). RS485 converter: RO to RX, DI to TX, DE+RE together to the DE pin (converters with automatic direction: no DE pin). 5 V converters: RO through a voltage divider (e.g. 1 kΩ/2 kΩ) to the 3.3 V board. Rows on the same RX/TX pins share the bus: same baud rate, frame and DE pin. A/B to the device, 120 Ω at both ends of long lines. Read only – writing comes later.",
+    "de": "Liest je Zeile einen Wert aus einem Gerät am RS485-Bus (Zähler, Wechselrichter, Sensor). RS485-Wandler: RO an RX, DI an TX, DE+RE zusammen an den DE-Pin (Wandler mit automatischer Richtung: kein DE-Pin). 5-V-Wandler: RO über einen Spannungsteiler (z. B. 1 kΩ/2 kΩ) ans 3,3-V-Board. Zeilen an denselben RX/TX-Pins teilen sich den Bus: gleiche Baudrate, gleicher Rahmen und DE-Pin. A/B zum Gerät, bei langen Leitungen 120 Ω an beiden Enden. Nur lesen – Schreiben kommt später."
+  },
+  "group": "sensor",
+  "class": "SyModbusRtu",
+  "include": "SketchyardModbusRtu.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040", "rp2350"],
+  "check": "kind",
+  "uart": { "share": true },
+  "pins": [
+    { "key": "pin", "role": "RX", "need": "in" },
+    { "key": "pin2", "role": "TX", "need": "out", "required": true },
+    { "key": "pins.de", "role": "DE", "need": "out" }
+  ],
+  "params": {
+    "frame": {
+      "type": "enum",
+      "values": ["8N1", "8E1", "8O1", "8N2"],
+      "title": { "en": "Frame", "de": "Rahmen" },
+      "help": { "en": "Data bits, parity, stop bits as set in the device (8N1 = no parity, 8E1 = even parity)", "de": "Datenbits, Parität, Stoppbits wie im Gerät eingestellt (8N1 = ohne Parität, 8E1 = gerade Parität)" }
+    },
+    "unit_id": { "type": "int", "min": 1, "max": 247, "title": { "en": "Unit ID", "de": "Unit-ID" }, "help": { "en": "Slave address of the device (1–247)", "de": "Slave-Adresse des Geräts (1–247)" } },
+    "table": {
+      "type": "enum",
+      "values": ["holding", "input", "coil", "discrete"],
+      "title": { "en": "Table", "de": "Tabelle" },
+      "help": { "en": "holding = holding register (FC3), input = input register (FC4), coil (FC1), discrete = discrete input (FC2)", "de": "holding = Halteregister (FC3), input = Eingangsregister (FC4), coil (FC1), discrete = Digitaleingang (FC2)" }
+    },
+    "reg": { "type": "int", "min": 0, "max": 65535, "title": { "en": "Register", "de": "Register" }, "help": { "en": "Address as sent (starts at 0; 40001 in a manual is often 0)", "de": "Adresse wie gesendet (beginnt bei 0; 40001 im Handbuch ist oft 0)" } },
+    "datatype": {
+      "type": "enum",
+      "values": ["u16", "s16", "u32", "s32", "f32"],
+      "title": { "en": "Data type", "de": "Datentyp" },
+      "help": { "en": "u16/s16 = one register, u32/s32/f32 = two registers (not for coil/discrete)", "de": "u16/s16 = ein Register, u32/s32/f32 = zwei Register (nicht bei coil/discrete)" }
+    },
+    "word_order": {
+      "type": "enum",
+      "values": ["abcd", "cdab"],
+      "title": { "en": "Word order", "de": "Wortfolge" },
+      "help": { "en": "Only for two registers: abcd = high word first, cdab = low word first", "de": "Nur bei zwei Registern: abcd = hohes Wort zuerst, cdab = niedriges zuerst" }
+    },
+    "gain": { "type": "number", "min": -1000000, "max": 1000000, "title": { "en": "Factor", "de": "Faktor" }, "help": { "en": "Value = raw value × factor (e.g. 0.1)", "de": "Wert = Rohwert × Faktor (z. B. 0,1)" } },
+    "timeout_ms": { "type": "int", "min": 20, "max": 2000, "title": { "en": "Timeout (ms)", "de": "Zeitlimit (ms)" }, "help": { "en": "Wait this long for the answer (default 200). Unavailable after 3 failed queries in a row.", "de": "So lange auf die Antwort warten (Standard 200). Nicht verfügbar nach 3 Fehlern hintereinander." } }
+  },
+  "maps": {
+    "frame": { "8N1": "SyUart::C8N1", "8E1": "SyUart::C8E1", "8O1": "SyUart::C8O1", "8N2": "SyUart::C8N2" },
+    "table": { "holding": "SyModbusTable::Holding", "input": "SyModbusTable::Input", "coil": "SyModbusTable::Coil", "discrete": "SyModbusTable::Discrete" },
+    "datatype": { "u16": "SyModbusType::U16", "s16": "SyModbusType::S16", "u32": "SyModbusType::U32", "s32": "SyModbusType::S32", "f32": "SyModbusType::F32" }
+  },
+  "ctor": [
+    "{@uart}",
+    "{baud=9600}",
+    "{frame=8N1|map}",
+    "{pins.de=SyModbusRtu::NO_PIN}",
+    "{unit_id=1}",
+    "{table=holding|map}",
+    "{reg=0}",
+    "{datatype=u16|map}",
+    "{word_order=abcd|is:cdab}",
+    "{gain=1|f}",
+    "{interval_ms=1000}",
+    "{timeout_ms=200}",
+    "{name|str}"
+  ],
+  "ha": {
+    "entity": "HaSensor",
+    "unit": true,
+    "precision": true,
+    "variants": [
+      { "if": { "table": "coil" }, "entity": "HaBinarySensor" },
+      { "if": { "table": "discrete" }, "entity": "HaBinarySensor" }
+    ]
+  },
+  "calls": [
+    { "code": ".value()", "text": { "en": "last value (NAN without a valid value)", "de": "letzter Wert (NAN ohne gültigen Wert)" } },
+    { "code": ".ok()", "text": { "en": "true while the device answers", "de": "true, solange das Gerät antwortet" } },
+    { "code": ".isOn()", "text": { "en": "coil/discrete input is on", "de": "Coil/Digitaleingang ist an" } },
+    { "code": ".exception()", "text": { "en": "last Modbus exception (2 = no such register, 0 = none)", "de": "letzte Modbus-Ausnahme (2 = Register gibt es nicht, 0 = keine)" } }
+  ]
+}

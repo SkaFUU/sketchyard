@@ -13,10 +13,14 @@
 // Nach 3 Fehlern hintereinander: ok() = false, value() = NAN, HA-Entität „nicht verfügbar“ – nie 0.
 #include <SketchyardIO.h>
 #include <math.h>
+// SyModbusTable, SyModbusType, Lesen/Werte – gemeinsam mit Modbus RTU aus der Geräte-Bibliothek; ältere
+// Bibliotheken (vor 0.18) haben sy/modbus_pdu.h nicht: dann die gleiche Kopie dieses Moduls.
+#if __has_include(<sy/modbus_pdu.h>)
+#include <sy/modbus_pdu.h>
+#else
+#include "SyModbusPdu.h"
+#endif
 #include "SyModbusClient.h"
-
-enum class SyModbusTable : uint8_t { Holding, Input, Coil, Discrete };
-enum class SyModbusType : uint8_t { U16, S16, U32, S32, F32 };
 
 class SyModbusTcp : public sy::IoItem {
 public:
@@ -26,14 +30,14 @@ public:
         every_(intervalMs < MIN_INTERVAL_MS ? MIN_INTERVAL_MS : intervalMs) {}
 
   /** Letzter gültiger Wert (Rohwert × gain), NAN ohne gültigen Wert */
-  float value() const { return v_; }
-  operator float() const { return v_; }
+  float value() const { return r_.v; }
+  operator float() const { return r_.v; }
   /** Coil/Discrete (oder Register ≠ 0) */
-  bool isOn() const { return ok_ && v_ != 0; }
+  bool isOn() const { return r_.ok && r_.v != 0; }
   /** Letzte Abfragen gültig? (false nach 3 Fehlern hintereinander) */
-  bool ok() const { return ok_; }
+  bool ok() const { return r_.ok; }
   /** Fehler hintereinander */
-  uint8_t errors() const { return fails_; }
+  uint8_t errors() const { return r_.fails; }
   /** Code der letzten Modbus-Ausnahme dieser Zeile (2 = Register gibt es nicht …), 0 = keine */
   uint8_t exception() const { return exc_; }
   void setInterval(uint32_t ms) { every_ = ms < MIN_INTERVAL_MS ? MIN_INTERVAL_MS : ms; }
@@ -61,7 +65,7 @@ public:
       waiting_ = false;
       if (r == sy::ModbusConn::Done) {
         exc_ = 0;
-        float v = decode(conn_->data());
+        float v = sy::mb::decode(conn_->data(), table_, type_, swap_, gain_);
         if (isfinite(v)) good(v);
         else bad();
       } else {
@@ -70,9 +74,9 @@ public:
       }
       return;
     }
-    uint32_t wait = fails_ && every_ > RETRY_MS ? RETRY_MS : every_;
+    uint32_t wait = r_.fails && every_ > RETRY_MS ? RETRY_MS : every_;
     if (started_ && now - at_ < wait) return;
-    sy::ModbusConn::Send s = conn_->request(this, now, unit_, fc(), reg_, qty());
+    sy::ModbusConn::Send s = conn_->request(this, now, unit_, sy::mb::fcOf(table_), reg_, sy::mb::qtyOf(table_, type_));
     if (s == sy::ModbusConn::Later) return;  // eine andere Zeile fragt gerade – im nächsten Zyklus
     started_ = true;
     at_ = now;
@@ -83,39 +87,10 @@ public:
   static constexpr uint32_t MIN_INTERVAL_MS = 100;
 
 private:
-  static constexpr uint8_t FAIL_LIMIT = 3;
   static constexpr uint32_t RETRY_MS = 2500;
 
-  bool bits() const { return table_ == SyModbusTable::Coil || table_ == SyModbusTable::Discrete; }
-  uint8_t fc() const {
-    switch (table_) {
-      case SyModbusTable::Coil: return 1;
-      case SyModbusTable::Discrete: return 2;
-      case SyModbusTable::Input: return 4;
-      default: return 3;
-    }
-  }
-  uint16_t qty() const {
-    if (bits()) return 1;
-    return type_ == SyModbusType::U16 || type_ == SyModbusType::S16 ? 1 : 2;
-  }
-  float decode(const uint8_t* d) const {
-    if (bits()) return (d[0] & 1) ? 1.0f : 0.0f;
-    uint16_t w0 = (uint16_t)(d[0] << 8 | d[1]);
-    if (type_ == SyModbusType::U16) return (float)w0 * gain_;
-    if (type_ == SyModbusType::S16) return (float)(int16_t)w0 * gain_;
-    uint16_t w1 = (uint16_t)(d[2] << 8 | d[3]);
-    uint32_t raw = swap_ ? ((uint32_t)w1 << 16 | w0) : ((uint32_t)w0 << 16 | w1);
-    if (type_ == SyModbusType::U32) return (float)((double)raw * gain_);
-    if (type_ == SyModbusType::S32) return (float)((double)(int32_t)raw * gain_);
-    float f;
-    memcpy(&f, &raw, sizeof(f));
-    return f * gain_;
-  }
   void good(float v) {
-    fails_ = 0;
-    ok_ = true;
-    v_ = v;
+    r_.good(v);
 #if SY_HA
     if (haS_) {
       if (!haS_->isAvailable()) haS_->setAvailability(true);
@@ -128,10 +103,7 @@ private:
 #endif
   }
   void bad() {
-    if (fails_ < 255) fails_++;
-    if (fails_ == FAIL_LIMIT) {
-      ok_ = false;
-      v_ = NAN;
+    if (r_.bad()) {
 #if SY_HA
       if (haS_) haS_->setAvailability(false);
       if (haB_) haB_->setAvailability(false);
@@ -149,9 +121,9 @@ private:
   float gain_;
   uint32_t every_, at_ = 0;
   sy::ModbusConn* conn_ = nullptr;
-  float v_ = NAN;
-  uint8_t fails_ = 0, exc_ = 0;
-  bool ok_ = false, waiting_ = false, started_ = false;
+  sy::mb::Reading r_;
+  uint8_t exc_ = 0;
+  bool waiting_ = false, started_ = false;
 #if SY_HA
   HaSensor* haS_ = nullptr;
   HaBinarySensor* haB_ = nullptr;

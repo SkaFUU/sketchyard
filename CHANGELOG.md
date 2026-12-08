@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Modbus RTU (RS485, read):** a new row type reads one value per row from a device on the RS485 bus –
+  holding/input registers (u16, s16, u32, s32, f32, word order, factor) and coils/discrete inputs, like Modbus
+  TCP. Rows on the same RX/TX pins share one RS485 converter and ask one after the other; `loop()` never
+  waits. Baud rate, frame (8N1/8E1/8O1/8N2), unit ID 1–247, timeout (default 200 ms) and an optional DE pin
+  for the direction (ESP32 by hardware, ESP8266 and Pico in the library). Rows on one bus with a different
+  baud rate, frame or DE pin are an error. A value becomes *unavailable* only after 3 failed queries in a
+  row (no answer, CRC error, Modbus exception), the log says why once. ESP32, ESP32-C3/S3, ESP8266,
+  Raspberry Pi Pico/Pico 2. New example *Energy meter over Modbus RTU*. Needs the device library from this
+  version.
 - **Arduino AVR (Uno, Nano, Mega): the device library no longer claims AVR.** It has not compiled there since
   the library rework; `library.properties` now lists only rp2040, esp32 and esp8266, so the Library Manager no
   longer offers it for AVR. In the pin table every row except the basic types (input, button, output, relay,

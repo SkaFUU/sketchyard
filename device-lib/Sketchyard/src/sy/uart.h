@@ -36,9 +36,16 @@ public:
   Kind kind() const { return kind_; }
   bool running() const { return users_ > 0 && s_; }
 
+  /** RS485: Pin für DE/RE (Senderichtung, high = senden) – vor begin(). Umschalten:
+   *  ESP32/S3/C3 Hardware-Halbduplex (RTS = DE, blockiert nicht), ESP8266 SoftwareSerial selbst,
+   *  RP2040/RP2350 send(): DE high → schreiben → flush() → DE low (blockiert für die Dauer des Sendens). */
+  void setDe(uint8_t de) { de_ = de; }
+  uint8_t de() const { return de_; }
+
   /** Starten (beim ersten Nutzer). rxBuf: Empfangspuffer in Byte. false = UART gibt es nicht. */
   bool begin(uint32_t baud, Config cfg = C8N1, uint16_t rxBuf = 256) {
     if (users_++ > 0) return s_ != nullptr;
+    baud_ = baud;
 #if defined(ESP32)
     HardwareSerial* h = nullptr;
 #if SOC_UART_NUM > 1
@@ -51,6 +58,10 @@ public:
     static const uint32_t C[] = {SERIAL_8N1, SERIAL_8E1, SERIAL_8O1, SERIAL_8N2};
     h->setRxBufferSize(rxBuf);
     h->begin(baud, C[cfg & 3], rx_, tx_ == NO_PIN ? -1 : tx_);
+    if (de_ != NO_PIN) {
+      h->setPins(rx_, tx_ == NO_PIN ? -1 : tx_, -1, de_);  // RTS = DE
+      h->setMode(UART_MODE_RS485_HALF_DUPLEX);
+    }
     s_ = h;
 #elif defined(ESP8266)
     static const EspSoftwareSerial::Config C[] = {SWSERIAL_8N1, SWSERIAL_8E1, SWSERIAL_8O1, SWSERIAL_8N2};
@@ -64,9 +75,14 @@ public:
     if (isr < 128) isr = 128;
     if (isr > (uint32_t)rxBuf * 10) isr = (uint32_t)rxBuf * 10;
     soft_.begin(baud, C[cfg & 3], rx_, tx_ == NO_PIN ? -1 : (int8_t)tx_, false, rxBuf, (int)isr);
+    if (de_ != NO_PIN) soft_.setTransmitEnablePin(de_);
     s_ = &soft_;
 #else
     static const uint16_t C[] = {SERIAL_8N1, SERIAL_8E1, SERIAL_8O1, SERIAL_8N2};
+    if (de_ != NO_PIN) {
+      digitalWrite(de_, LOW);  // empfangen
+      pinMode(de_, OUTPUT);
+    }
     if (kind_ == HW) {
       SerialUART& u = num_ == 0 ? Serial1 : Serial2;
       // ungültige Pins würden im Core anhalten – die App teilt nur passende Paare als HW zu
@@ -101,6 +117,22 @@ public:
   int read() { return s_ ? s_->read() : -1; }
   size_t write(uint8_t b) { return s_ ? s_->write(b) : 0; }
   size_t write(const uint8_t* d, size_t n) { return s_ ? s_->write(d, n) : 0; }
+  /** Senden mit RS485-Richtung (ohne DE-Pin wie write()). RP2040/RP2350 mit DE: blockiert bis alles draußen ist. */
+  size_t send(const uint8_t* d, size_t n) {
+    if (!s_) return 0;
+#if defined(ARDUINO_ARCH_RP2040)
+    if (de_ != NO_PIN) {
+      digitalWrite(de_, HIGH);
+      size_t w = s_->write(d, n);
+      s_->flush();
+      // PIO: flush() wartet nur auf den leeren FIFO – noch ein Zeichen Zeit für das letzte Byte
+      if (kind_ == PIO) delayMicroseconds((uint32_t)(12000000UL / (baud_ ? baud_ : 9600)));
+      digitalWrite(de_, LOW);
+      return w;
+    }
+#endif
+    return s_->write(d, n);
+  }
   /** Wartet, bis alles gesendet ist (RS485: danach Senderichtung abschalten). */
   void flush() {
     if (s_) s_->flush();
@@ -111,7 +143,9 @@ public:
 private:
   Kind kind_;
   uint8_t num_, rx_, tx_;
+  uint8_t de_ = NO_PIN;
   uint8_t users_ = 0;
+  uint32_t baud_ = 0;
   Stream* s_ = nullptr;
 #if defined(ESP8266)
   /** Längste Pause zwischen zwei loop()-Durchläufen, die der ISR-Puffer überbrückt (siehe begin). */

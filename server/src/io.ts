@@ -567,7 +567,15 @@ export function rowPins(it: IoItem): { gpio: number; role: string; need: 'in' | 
     if (gpio === undefined || gpio === null) continue;
     // cap nur bei check kind (Interrupt-Eingang, z. B. Echo des HC-SR04); basic prüft pwm/irq selbst
     // UART-Bus (uart.share, z. B. Modbus RTU): Zeilen am selben RX/TX-Paar dürfen sich die Pins teilen
-    const share = p.share === 'i2c' ? `i2c:${it.pin}/${it.pin2}` : m?.uart?.share && (p.key === 'pin' || p.key === 'pin2') ? `uart:${it.pin}/${it.pin2 ?? '-'}` : (p.share ?? 'row');
+    // (weitere Pins wie DE der Bus-Zeilen: gleicher Pin am selben Bus erlaubt)
+    const share =
+      p.share === 'i2c'
+        ? `i2c:${it.pin}/${it.pin2}`
+        : m?.uart?.share
+          ? p.key === 'pin' || p.key === 'pin2'
+            ? `uart:${it.pin}/${it.pin2 ?? '-'}`
+            : `uart:${it.pin}/${it.pin2 ?? '-'}:${p.role ?? p.key}`
+          : (p.share ?? 'row');
     out.push({ gpio, role: p.role ?? '', need: p.need, share, ...(m?.check === 'kind' && p.cap === 'irq' ? { cap: 'irq' as const } : {}) });
   }
   return out;
@@ -870,7 +878,17 @@ function uartSetting(it: IoItem): string {
     for (const a of m?.ctor ?? []) for (const t of a.matchAll(TOKEN_RE)) if (t[1] === k && t[2]) return t[2];
     return '';
   };
-  return ['baud', 'parity', 'stop'].map((k) => String(it[k] ?? dflt(k))).join('/');
+  return ['baud', 'parity', 'stop', 'frame']
+    .map((k) => String(it[k] ?? dflt(k)))
+    .filter((s, i) => i === 0 || s)
+    .join('/');
+}
+/** Weitere Pins einer Bus-Zeile (z. B. DE bei Modbus RTU) – am selben Bus überall gleich */
+function uartExtraPins(it: IoItem): string {
+  return (moduleOf(it.type)?.pins ?? [])
+    .filter((p) => p.key !== 'pin' && p.key !== 'pin2')
+    .map((p) => `${p.role ?? p.key} ${pinValue(it, p.key) ?? '-'}`)
+    .join(', ');
 }
 const uartBaud = (it: IoItem) => Number(uartSetting(it).split('/')[0]) || 0;
 
@@ -896,6 +914,7 @@ export function uartBuses(items: IoItem[], family: string, codeBuses: Set<string
     if (g) {
       const first = items[g.rows[0]];
       if (uartSetting(first) !== uartSetting(it)) errors.push({ row: i, text: tr('Same UART bus as {name} – baud rate and frame must be the same ({set})', { name: first.name, set: uartSetting(first).replace(/\/+$/, '') }) });
+      else if (uartExtraPins(first) !== uartExtraPins(it)) errors.push({ row: i, text: tr('Same UART bus as {name} – the other pins must be the same too ({set})', { name: first.name, set: uartExtraPins(first) }) });
       g.rows.push(i);
     } else groups.push({ rx: it.pin, tx: it.pin2, rows: [i] });
   }
