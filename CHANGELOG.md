@@ -16,8 +16,16 @@
   has a **Forget** button for devices with a derived key: it frees the learn slot (after a confirmation; old
   recordings of the device stay rejected). Devices from the list cannot be forgotten. Without a network key the
   build option *Clear block list* empties the gateway's block list once when you flash a build with it; the app
-  switches the option off once such a build is flashed or downloaded (tab *Firmware* marks these builds). Devices with `network:` always get the HA device ID
-  `sketchyard_<name>` (the gateway enforces it); the app shows the field as fixed and refuses a different one
+  switches the option off once such a build is flashed or downloaded (tab *Firmware* marks these builds).
+  Devices with `network:` always get the HA device ID `sketchyard_<name>` (the gateway enforces it); the app
+  shows the field as fixed and refuses a different one
+- **LoRa gateway: devices per gateway depend on the chip.** All slots are reserved in memory, so the app checks
+  the list against the board's chip when saving and building: ESP32-S3/C3 up to 18 devices (8 learned + 10 in
+  the list), ESP32 9 (4 + 5), ESP32-S2 6 (3 + 3); without a network key 16/9/6. Too many list devices: switch
+  them to `network: <gateway>`. ESP32 and ESP32-S2 are built, not tested on a device
+- **New page “LoRa” on the website (`/lora/`, EN/DE) and a LoRa section in the README:** how the gateway
+  works, tested boards, limits per chip, a comparison. [TODO A29: tested boards – after the HW test with the device library 0.17.0.]
+- [TODO A26b: H2 + H3 – entry follows.]
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 
