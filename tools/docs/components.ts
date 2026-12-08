@@ -551,6 +551,31 @@ void loop() {
 }
 `,
   },
+  {
+    type: 'lcd',
+    row: { name: 'LCD', type: 'lcd', pin: I2C_PINS.sda, pin2: I2C_PINS.scl, label: 'Display', ha: true } as DocRow,
+    wiring: {
+      en: 'Text LCD 1602 or 2004 with I2C backpack (PCF8574, e.g. HW-061/FC-113): **VCC to 5 V** – at 3.3 V there is hardly any contrast. The backpack then expects at least 3.5 V as high, more than ESP and Pico give. **Recommended:** SDA and SCL through a 4-channel level shifter with BSS138 (LV to 3.3 V, HV to 5 V, GND common). Arduino Uno/Nano/Mega need no shifter. *Without shifter* (outside the specification, usually works): remove the two 4.7 kΩ pull-ups on the backpack and put pull-ups to 3.3 V on SDA/SCL. Contrast: turn the blue potentiometer on the backpack – with a new display often nothing is visible at first. Address 0x27 (PCF8574T) or 0x3F (PCF8574AT).',
+      de: 'Text-LCD 1602 oder 2004 mit I2C-Rucksack (PCF8574, z. B. HW-061/FC-113): **VCC an 5 V** – bei 3,3 V kaum Kontrast. Der Rucksack erwartet dann mindestens 3,5 V als High, mehr als ESP und Pico liefern. **Empfohlen:** SDA und SCL über einen 4-Kanal-Pegelwandler mit BSS138 (LV an 3,3 V, HV an 5 V, GND gemeinsam). Arduino Uno/Nano/Mega brauchen keinen Wandler. *Ohne Wandler* (außerhalb der Spezifikation, funktioniert meist): die zwei 4,7-kΩ-Pull-ups auf dem Rucksack entfernen und Pull-ups nach 3,3 V an SDA/SCL setzen. Kontrast: das blaue Poti auf dem Rucksack drehen – bei einem neuen Display ist anfangs oft nichts zu sehen. Adresse 0x27 (PCF8574T) oder 0x3F (PCF8574AT).',
+    },
+    note: {
+      en: '`print(row, "Temp %d", t)` writes a whole line (cut to the width, rest blank), `print(row, col, …)` only the given characters. Nothing waits for the display: `print()` fills a buffer, `node.loop()` sends only changed characters (at most about 2 ms per pass) – printing every pass does not flicker. Umlauts, ß, ° and µ are converted; *Character ROM* a00 fits almost all displays, a02 is the European ROM. Text stays empty although the display answers: *Backpack wiring* = alt (older mjkdz backpacks). If the display does not answer, the log says so once; plugged in again it is set up anew and shows the current text. In Home Assistant every line is a text (typing writes the line) and the backlight a switch. On Uno/Nano `printf` knows no `%f` – use `dtostrf()`.',
+      de: '`print(zeile, "Temp %d", t)` schreibt eine ganze Zeile (auf die Breite gekürzt, Rest leer), `print(zeile, spalte, …)` nur die angegebenen Zeichen. Nichts wartet auf das Display: `print()` füllt einen Puffer, `node.loop()` schickt nur geänderte Zeichen (je Durchlauf höchstens etwa 2 ms) – jede Runde drucken flackert nicht. Umlaute, ß, ° und µ werden umgesetzt; *Zeichensatz (ROM)* a00 passt für fast alle Displays, a02 ist das europäische ROM. Bleibt der Text leer, obwohl das Display antwortet: *Rucksack-Belegung* = alt (ältere mjkdz-Rucksäcke). Antwortet das Display nicht, steht das einmal im Log; wieder angesteckt wird es neu eingerichtet und zeigt den aktuellen Text. In Home Assistant ist jede Zeile ein Text (Eintippen schreibt die Zeile) und die Beleuchtung ein Schalter. Auf Uno/Nano kennt `printf` kein `%f` – dafür `dtostrf()` nehmen.',
+    },
+    options: [
+      { key: 'address', label: 'address', def: '0x27', ctor: 0x27 },
+      { key: 'size' as never, label: 'size', def: '16x2', ctor: '16x2' },
+      { key: 'pinmap' as never, label: 'pinmap', def: 'standard', ctor: 'standard' },
+      { key: 'backlight' as never, label: 'backlight', def: 'high', ctor: 'high' },
+      { key: 'charset' as never, label: 'charset', def: 'a00', ctor: 'a00' },
+    ],
+    sketch: `${head('Text LCD from the pin table: uptime in line 0, Wi-Fi state in line 1.')}
+  uint32_t s = millis() / 1000;
+  io.LCD.print(0, "Up %lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));  // only changes are sent
+  io.LCD.print(1, "%s", node.mqttConnected() ? "MQTT ok" : "no MQTT");
+}
+`,
+  },
 ];
 /** Zeile mit den Pins einer Familie (wie exampleIo im Server). */
 export function rowFor(r: DocRow, family: keyof PinByFamily): IoItem {

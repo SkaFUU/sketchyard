@@ -47,8 +47,8 @@ test('Galerie: Pin-Tabelle des Beispiels je Pin-Familie, gültig für jede Famil
         // gegen das Board geprüft: keine Fehler, keine Hinweise
         const board = boardPins(f, 'x');
         assert.ok(board, `Pin-Daten für ${f}`);
-        // vcc33 = fester Versorgungshinweis bei jedem Port-Expander an 3,3-V-Boards (kein Pin-Problem)
-        const iss = checkIo(items!, { board, wifi: f !== 'rp2040' && f !== 'rp2350', ha: true, buses: new Set<string>() } as never).filter((i) => i.code !== 'vcc33');
+        // vcc33 / lcdlevel = feste Versorgungs-/Pegelhinweise bei Port-Expander bzw. LCD an 3,3-V-Boards (kein Pin-Problem)
+        const iss = checkIo(items!, { board, wifi: f !== 'rp2040' && f !== 'rp2350', ha: true, buses: new Set<string>() } as never).filter((i) => i.code !== 'vcc33' && i.code !== 'lcdlevel');
         assert.deepEqual(iss, [], `${e.id} (${f}): ${iss.map((i) => i.text).join(' · ')}`);
       }
   }

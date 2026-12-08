@@ -1,0 +1,72 @@
+{
+  "id": "lcd",
+  "text": "Text-LCD (I2C)",
+  "title": { "en": "Text LCD 16x2/20x4 (I2C)", "de": "Text-LCD 16x2/20x4 (I2C)" },
+  "help": {
+    "en": "HD44780 display with I2C backpack (PCF8574, HW-061/FC-113). Write lines with print(row, \"Text %d\", value); umlauts and ° are converted. The backpack needs 5 V: on ESP/Pico connect SDA/SCL through a level shifter (BSS138). Contrast: blue potentiometer on the backpack. In Home Assistant one text per line and a backlight switch.",
+    "de": "HD44780-Display mit I2C-Rucksack (PCF8574, HW-061/FC-113). Zeilen schreiben mit print(zeile, \"Text %d\", wert); Umlaute und ° werden umgesetzt. Der Rucksack braucht 5 V: an ESP/Pico SDA/SCL über einen Pegelwandler (BSS138) anschließen. Kontrast: blaues Poti auf dem Rucksack. In Home Assistant ein Text je Zeile und ein Schalter für die Beleuchtung."
+  },
+  "group": "hardware",
+  "class": "SyLcd",
+  "include": "SketchyardLCD.h",
+  "check": "kind",
+  "pins": [
+    { "key": "pin", "role": "SDA", "need": "i2c", "share": "i2c" },
+    { "key": "pin2", "role": "SCL", "need": "i2c", "share": "i2c" }
+  ],
+  "i2c": { "addresses": ["0x27", "0x3f", "0x20", "0x21", "0x22", "0x23", "0x24", "0x25", "0x26", "0x38", "0x39", "0x3a", "0x3b", "0x3c", "0x3d", "0x3e"] },
+  "params": {
+    "size": {
+      "type": "enum",
+      "values": ["16x2", "20x4"],
+      "title": { "en": "Size", "de": "Größe" },
+      "help": { "en": "Characters x lines (1602 or 2004 display).", "de": "Zeichen x Zeilen (Display 1602 oder 2004)." }
+    },
+    "pinmap": {
+      "type": "enum",
+      "values": ["standard", "alt"],
+      "title": { "en": "Backpack wiring", "de": "Rucksack-Belegung" },
+      "help": {
+        "en": "standard = HW-061/FC-113 and almost all blue backpacks. alt = older mjkdz backpacks (text stays empty with standard).",
+        "de": "standard = HW-061/FC-113 und fast alle blauen Rucksäcke. alt = ältere mjkdz-Rucksäcke (Text bleibt mit standard leer)."
+      }
+    },
+    "backlight": {
+      "type": "enum",
+      "values": ["high", "low"],
+      "title": { "en": "Backlight active", "de": "Beleuchtung aktiv" },
+      "help": { "en": "low only for backpacks whose light is on when the sketch switches it off.", "de": "low nur bei Rucksäcken, deren Licht leuchtet, wenn der Sketch es ausschaltet." }
+    },
+    "charset": {
+      "type": "enum",
+      "values": ["a00", "a02"],
+      "title": { "en": "Character ROM", "de": "Zeichensatz (ROM)" },
+      "help": {
+        "en": "a00 = Japanese ROM (almost all displays; ä ö ü ß ° µ, capital umlauts as small ones). a02 = European ROM (Latin-1). Wrong umlauts: try the other one.",
+        "de": "a00 = japanisches ROM (fast alle Displays; ä ö ü ß ° µ, große Umlaute als kleine). a02 = europäisches ROM (Latin-1). Falsche Umlaute: das andere probieren."
+      }
+    }
+  },
+  "ctor": ["{@wire}", "{pin}", "{pin2}", "{@addr}", "{size=16x2|map}", "{pinmap=standard|map}", "{backlight=high|is:low}", "{charset=a00|map}"],
+  "maps": {
+    "size": { "16x2": "SyLcd::S16x2", "20x4": "SyLcd::S20x4" },
+    "pinmap": { "standard": "SyLcd::STANDARD", "alt": "SyLcd::ALT" },
+    "charset": { "a00": "SyLcd::A00", "a02": "SyLcd::A02" }
+  },
+  "ha": {
+    "entities": [
+      { "suffix": "_l1", "name": { "en": "Line 1", "de": "Zeile 1" }, "cls": "HaText", "attach": "attachL1" },
+      { "suffix": "_l2", "name": { "en": "Line 2", "de": "Zeile 2" }, "cls": "HaText", "attach": "attachL2" },
+      { "suffix": "_l3", "name": { "en": "Line 3", "de": "Zeile 3" }, "cls": "HaText", "attach": "attachL3", "if": { "size": "20x4" } },
+      { "suffix": "_l4", "name": { "en": "Line 4", "de": "Zeile 4" }, "cls": "HaText", "attach": "attachL4", "if": { "size": "20x4" } },
+      { "suffix": "_bl", "name": { "en": "Backlight", "de": "Beleuchtung" }, "cls": "HaSwitch", "attach": "attachBacklight" }
+    ]
+  },
+  "calls": [
+    { "code": ".print(0, \"Temp %d\", 21)", "text": { "en": "whole line 0 (printf; cut to the width, rest blank)", "de": "ganze Zeile 0 (printf; auf die Breite gekürzt, Rest leer)" }, "action": true },
+    { "code": ".print(1, 12, \"%4d\", n)", "text": { "en": "from column 12 of line 1, only these characters", "de": "ab Spalte 12 der Zeile 1, nur diese Zeichen" }, "action": true },
+    { "code": ".clear()", "text": { "en": "all blank", "de": "alles leer" }, "action": true },
+    { "code": ".backlight(false)", "text": { "en": "backlight off/on", "de": "Beleuchtung aus/an" }, "action": true },
+    { "code": ".online()", "text": { "en": "display answers and is set up", "de": "Display antwortet und ist eingerichtet" } }
+  ]
+}

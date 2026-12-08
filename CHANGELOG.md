@@ -42,6 +42,19 @@
   ESP8266 cannot hold a pin – there an external 10 kΩ pull-up from SCK to 3.3 V does it (not on
   GPIO15/D8). New example *Scale with HX711*.
   Needs the device library from this version.
+- **Text LCD 1602/2004 with I2C backpack (HW-061/FC-113):** a new row type with size 16x2 or 20x4,
+  address, backpack wiring (standard, or *alt* for older mjkdz backpacks), backlight active high/low and
+  character ROM (A00 Japanese, almost all displays, or A02 European). In code
+  `io.LCD.print(row, "Temp %d", t)` writes a line, `print(row, col, …)` only some characters; umlauts,
+  ß, ° and µ are converted. Nothing waits for the display: `print()` fills a buffer and the loop sends
+  only changed characters, at most about 2 ms per pass – no flicker even when printing every pass. If the
+  display stops answering the log says so once; plugged in again it is set up anew and shows the current
+  text. In Home Assistant one text per line (16x2: two, 20x4: four) and a backlight switch. On ESP and
+  Pico the app warns that SDA/SCL need a level shifter (the backpack runs on 5 V). New example
+  *Text LCD 16x2 (I2C)*. Needs the device library from this version.
+- **Module manifests:** an entity can carry `"if": {"field": "value"}` and is then only created when an
+  own enum field of the row has that value (the LCD uses it for lines 3 and 4). The loader accepts only
+  known enum fields and values.
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 

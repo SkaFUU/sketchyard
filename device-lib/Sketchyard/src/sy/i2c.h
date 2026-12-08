@@ -42,6 +42,69 @@ inline int i2cReadReg(TwoWire& w, uint8_t addr, uint8_t reg) {
   return w.read();
 }
 
+/**
+ * I2C-Gerät ohne Register (PCF8574, LCD-Rucksack): Bytes schreiben/lesen; ein Ausfall kommt genau einmal
+ * ins Log ("<name> 0x27: no answer - wiring/address?"), retryDue() erlaubt alle 5 s einen neuen Versuch,
+ * back() meldet "answers again" (nur nach einem Ausfall). Was nach der Wiederkehr neu geschrieben werden
+ * muss, entscheidet das Modul.
+ */
+class I2cByteDev {
+public:
+  static constexpr uint32_t RETRY_MS = 5000;
+  I2cByteDev(TwoWire& w, uint8_t addr, const char* name) : w_(w), addr_(addr), name_(name) {}
+  uint8_t address() const { return addr_; }
+  TwoWire& wire() { return w_; }
+  bool online() const { return ok_; }
+  /** n Bytes in einer Übertragung; false = keine Antwort (dann offline). */
+  bool write(const uint8_t* b, uint8_t n) {
+    w_.beginTransmission(addr_);
+    for (uint8_t i = 0; i < n; i++) w_.write(b[i]);
+    if (w_.endTransmission() == 0) return true;
+    fail();
+    return false;
+  }
+  bool write1(uint8_t b) { return write(&b, 1); }
+  /** Ein Byte lesen; -1 = keine Antwort (dann offline). */
+  int read1() {
+    if (w_.requestFrom(addr_, (uint8_t)1) != 1) {
+      fail();
+      return -1;
+    }
+    return w_.read();
+  }
+  /** Offline: Zeit für den nächsten Versuch? (merkt sich den Versuch) */
+  bool retryDue(uint32_t now) {
+    if (now - retryAt_ < RETRY_MS) return false;
+    retryAt_ = now;
+    return true;
+  }
+  /** Gerät arbeitet (wieder): online, nach einem Ausfall einmal "answers again". */
+  void back() {
+    if (!ok_ && said_) note("answers again");
+    ok_ = true;
+    said_ = false;
+  }
+  void fail() {
+    ok_ = false;
+    retryAt_ = millis();
+    if (said_) return;
+    said_ = true;
+    note("no answer - wiring/address?");
+  }
+  void note(const char* what) {
+    char m[72];
+    snprintf(m, sizeof(m), "%s 0x%02X: %s", name_, addr_, what);
+    ioNoteSend(m);
+  }
+
+private:
+  TwoWire& w_;
+  uint8_t addr_;
+  const char* name_;
+  uint32_t retryAt_ = 0;
+  bool ok_ = false, said_ = false;
+};
+
 /** Name zur Chip-ID der Bosch-Drucksensoren (Register 0xD0). */
 inline const char* boschChipName(int id) {
   if (id == 0x60) return "BME280";

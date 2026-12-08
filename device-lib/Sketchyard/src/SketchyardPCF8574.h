@@ -23,8 +23,8 @@ class SyPcf8574 : public sy::Expander {
 public:
   static constexpr uint8_t NO_PIN = 255;
   SyPcf8574(TwoWire& wire, uint8_t sda, uint8_t scl, uint8_t address = 0x20, uint8_t intPin = NO_PIN)
-      : Expander(8), w_(wire), sda_(sda), scl_(scl), addr_(address), int_(intPin) {}
-  uint8_t address() const { return addr_; }
+      : Expander(8), w_(wire), dev_(wire, address, "PCF8574"), sda_(sda), scl_(scl), int_(intPin) {}
+  uint8_t address() const { return dev_.address(); }
   /** Zuletzt gelesenes Port-Byte (Bit 0 = P0). */
   uint8_t port() const { return (uint8_t)in_; }
 
@@ -36,8 +36,7 @@ public:
   }
   void poll(uint32_t now) override {
     if (!ok_) {
-      if (now - retryAt_ < RETRY_MS) return;
-      retryAt_ = now;
+      if (!dev_.retryDue(now)) return;
       if (!hello()) return;  // wieder da (oder neu gesteckt): ganzes Byte neu geschrieben, dann gelesen
       readAt_ = now;
     }
@@ -56,11 +55,11 @@ protected:
   }
 
 private:
-  static constexpr uint32_t POLL_MS = 20, INT_MAX_MS = 1000, RETRY_MS = 5000;
+  static constexpr uint32_t POLL_MS = 20, INT_MAX_MS = 1000;
   TwoWire& w_;
-  uint8_t sda_, scl_, addr_, int_;
-  uint32_t readAt_ = 0, retryAt_ = 0;
-  bool said_ = false;
+  sy::I2cByteDev dev_;  // Ausfall/Wiederkehr ins Log, alle 5 s neuer Versuch
+  uint8_t sda_, scl_, int_;
+  uint32_t readAt_ = 0;
 
   /** Port-Byte aus dem Schattenspeicher: Eingänge und Ausgänge „high“ = 1. */
   uint8_t portByte() const {
@@ -70,13 +69,9 @@ private:
     return b;
   }
   bool send() {
-    w_.beginTransmission(addr_);
-    w_.write(portByte());
-    if (w_.endTransmission() != 0) {
-      fail();
-      return false;
-    }
-    return true;
+    if (dev_.write1(portByte())) return true;
+    ok_ = false;
+    return false;
   }
   /** Erster Kontakt (Start, Wiederkehr): ganzes Byte schreiben, DANACH lesen. Nach dem Umflashen
    *  hält der Chip noch die Latches der alten Firmware – ein dort low geschriebener Kanal, der jetzt
@@ -88,26 +83,14 @@ private:
   }
 
   bool readPort() {
-    if (w_.requestFrom(addr_, (uint8_t)1) != 1) {
-      fail();
+    int v = dev_.read1();
+    if (v < 0) {
+      ok_ = false;
       return false;
     }
-    in_ = 0xFF00 | (uint8_t)w_.read();
-    if (!ok_ && said_) note("answers again");
+    in_ = 0xFF00 | (uint8_t)v;
+    dev_.back();
     ok_ = true;
-    said_ = false;
     return true;
-  }
-  void fail() {
-    ok_ = false;
-    retryAt_ = millis();
-    if (said_) return;
-    said_ = true;
-    note("no answer - wiring/address?");
-  }
-  void note(const char* what) {
-    char m[64];
-    snprintf(m, sizeof(m), "PCF8574 0x%02X: %s", addr_, what);
-    sy::ioNoteSend(m);
   }
 };

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text LCD 16x2/20x4 (I2C) – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/component-lcd.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-lcd.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-lcd.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/component-lcd.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="docker.html">Installation with Docker</a><a href="your-code.html">Your code</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="own-modules.html">Own modules</a><a href="module-wizard.html">Own module in 10 minutes</a><a href="modbus-tcp.html">Modbus TCP (read)</a><a href="sensor-modules.html">Sensor modules</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a><a href="component-pcf8574.html">PCF8574</a><a href="component-hx711.html">HX711 load cell</a><a href="component-lcd.html" aria-current="page">Text LCD 16x2/20x4 (I2C)</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-esp01.html">ESP-01 / ESP-01S</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="mcp.html">AI interface (MCP)</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="phone-flash.html">Flashing from the phone</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Text LCD 16x2/20x4 (I2C) <small>lcd</small></h1>
+<p class="lead">HD44780 display with I2C backpack (PCF8574, HW-061/FC-113). Write lines with print(row, "Text %d", value); umlauts and ° are converted. The backpack needs 5 V: on ESP/Pico connect SDA/SCL through a level shifter (BSS138). Contrast: blue potentiometer on the backpack. In Home Assistant one text per line and a backlight switch.</p>
+<h2 id="wiring">Wiring</h2>
+<p>Text LCD 1602 or 2004 with I2C backpack (PCF8574, e.g. HW-061/FC-113): <strong>VCC to 5 V</strong> – at 3.3 V there is hardly any contrast. The backpack then expects at least 3.5 V as high, more than ESP and Pico give. <strong>Recommended:</strong> SDA and SCL through a 4-channel level shifter with BSS138 (LV to 3.3 V, HV to 5 V, GND common). Arduino Uno/Nano/Mega need no shifter. <em>Without shifter</em> (outside the specification, usually works): remove the two 4.7 kΩ pull-ups on the backpack and put pull-ups to 3.3 V on SDA/SCL. Contrast: turn the blue potentiometer on the backpack – with a new display often nothing is visible at first. Address 0x27 (PCF8574T) or 0x3F (PCF8574AT).</p>
+<h2 id="pin-table">In the pin table</h2>
+<p>Device panel → tab <strong>I/O</strong> → <strong>+ Row</strong>: name, pin, type and the <strong>HA</strong> checkbox. Everything else is under <strong>Options</strong>. The app only offers pins that can do this type and warns about boot pins and conflicts.</p>
+<h3 id="options">Options</h3>
+<div class="tablewrap"><table><tr><th>Field in the app</th><th>Key in the device file</th><th>Default</th><th>Example</th></tr>
+<tr><td>Display name</td><td><code>label</code></td><td>like name</td><td><code>Display</code></td></tr>
+<tr><td>I2C address</td><td><code>address</code></td><td><code>0x27</code></td><td></td></tr>
+<tr><td>Size</td><td><code>size</code></td><td><code>16x2</code></td><td></td></tr>
+<tr><td>Backpack wiring</td><td><code>pinmap</code></td><td><code>standard</code></td><td></td></tr>
+<tr><td>Backlight active</td><td><code>backlight</code></td><td><code>high</code></td><td></td></tr>
+<tr><td>Character ROM</td><td><code>charset</code></td><td><code>a00</code></td><td></td></tr>
+</table></div>
+<div class="callout"><p><code>print(row, "Temp %d", t)</code> writes a whole line (cut to the width, rest blank), <code>print(row, col, …)</code> only the given characters. Nothing waits for the display: <code>print()</code> fills a buffer, <code>node.loop()</code> sends only changed characters (at most about 2 ms per pass) – printing every pass does not flicker. Umlauts, ß, ° and µ are converted; <em>Character ROM</em> a00 fits almost all displays, a02 is the European ROM. Text stays empty although the display answers: <em>Backpack wiring</em> = alt (older mjkdz backpacks). If the display does not answer, the log says so once; plugged in again it is set up anew and shows the current text. In Home Assistant every line is a text (typing writes the line) and the backlight a switch. On Uno/Nano <code>printf</code> knows no <code>%f</code> – use <code>dtostrf()</code>.</p></div>
+<h2 id="code">In your code</h2>
+<p>The row becomes an object <code>io.LCD</code> and a constant <code>LCD</code> (the GPIO number). The calls also appear in the editor palette (tab I/O next to the files).</p>
+<div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr>
+<tr><td><code>io.LCD.print(0, "Temp %d", 21);</code></td><td>whole line 0 (printf; cut to the width, rest blank)</td></tr>
+<tr><td><code>io.LCD.print(1, 12, "%4d", n);</code></td><td>from column 12 of line 1, only these characters</td></tr>
+<tr><td><code>io.LCD.clear();</code></td><td>all blank</td></tr>
+<tr><td><code>io.LCD.backlight(false);</code></td><td>backlight off/on</td></tr>
+<tr><td><code>io.LCD.online()</code></td><td>display answers and is set up</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>With the <strong>HA</strong> checkbox (and the block <a href="block-ha.html">ha</a> switched on) Sketchyard creates these entities on the device – no code needed:</p>
+<div class="tablewrap"><table><tr><th>Entity</th><th>Name</th><th>Key (part of the unique_id)</th></tr>
+<tr><td><code>HaText</code> – </td><td>Display Line 1</td><td><code>lcd_l1</code></td></tr>
+<tr><td><code>HaText</code> – </td><td>Display Line 2</td><td><code>lcd_l2</code></td></tr>
+<tr><td><code>switch</code> – switch – on/off from HA, shows the real state</td><td>Display Backlight</td><td><code>lcd_bl</code></td></tr>
+</table></div>
+<h2 id="example">Example</h2>
+<p>The row in the device file (pins for an ESP32-C3 – the app fills in the pins of your board):</p>
+<pre><code class="lang-yaml">io:
+  - name: LCD
+    pin: 6
+    pin2: 7
+    type: lcd
+    label: Display
+    ha: true
+</code></pre>
+<p>A complete sketch using it:</p>
+<pre><code class="lang-cpp">// Text LCD from the pin table: uptime in line 0, Wi-Fi state in line 1.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  uint32_t s = millis() / 1000;
+  io.LCD.print(0, "Up %lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));  // only changes are sent
+  io.LCD.print(1, "%s", node.mqttConnected() ? "MQTT ok" : "no MQTT");
+}
+</code></pre>
+<details class="gen"><summary>What Sketchyard generates</summary><p><code>sketchyard_io.h</code> is created at every build from the pin table and included by <code>sketchyard_config.h</code>. You never edit it – it is shown here so nothing is hidden.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+#include &lt;SketchyardLCD.h&gt;
+
+static constexpr uint8_t LCD =  6;  // Text-LCD (I2C) SDA (SCL 7) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 6, 7, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Line 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Line 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Backlight");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">This page is generated from the Sketchyard sources (app texts, pin table generator, device library).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

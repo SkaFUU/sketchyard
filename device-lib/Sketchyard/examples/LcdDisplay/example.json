@@ -1,0 +1,17 @@
+{
+  "title": "Text LCD 16x2 (I2C)",
+  "category": "Hardware",
+  "description": "A 1602 display with I2C backpack: the sketch writes the uptime into line 1, line 2 shows a value from Home Assistant (block ha_values) or a counter. In HA every line is a text and the backlight a switch.",
+  "hardware": ["LCD 1602 with I2C backpack (HW-061/FC-113), VCC at 5 V", "on ESP/Pico: 4-channel level shifter BSS138 for SDA/SCL (LV 3.3 V, HV 5 V)"],
+  "de": {
+    "title": "Text-LCD 16x2 (I2C)",
+    "description": "Ein 1602-Display mit I2C-Rucksack: Der Sketch schreibt die Laufzeit in Zeile 1, Zeile 2 zeigt einen Wert aus Home Assistant (Baustein ha_values) oder einen Zähler. In HA ist jede Zeile ein Text und die Beleuchtung ein Schalter.",
+    "hardware": ["LCD 1602 mit I2C-Rucksack (HW-061/FC-113), VCC an 5 V", "an ESP/Pico: 4-Kanal-Pegelwandler BSS138 für SDA/SCL (LV 3,3 V, HV 5 V)"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 82,
+  "io": [
+    { "name": "LCD", "type": "lcd", "pin": { "esp32": 21, "esp32c3": 6, "esp8266": 4, "rp2040": 4 }, "pin2": { "esp32": 22, "esp32c3": 7, "esp8266": 5, "rp2040": 5 }, "address": 39, "size": "16x2", "ha": true, "label": "Display" }
+  ]
+}

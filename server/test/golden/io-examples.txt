@@ -9154,3 +9154,730 @@ static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – 
 
 === example PortExpander @ avr328: keine Pins
 === example PortExpander @ avr2560: keine Pins
+=== example LcdDisplay @ esp32/esp32
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] LCD: [{"gpio":21,"role":"SDA","need":"i2c","share":"i2c:21/22"},{"gpio":22,"role":"SCL","need":"i2c","share":"i2c:21/22"}]
+  issues de {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 21/SCL 22)
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD = 21;  // Text-LCD (I2C) SDA (SCL 22) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 21, 22, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Zeile 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Zeile 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Beleuchtung");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD = 21;  // Text-LCD (I2C) SDA (SCL 22) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 21, 22, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD = 21;  // Text-LCD (I2C) SDA (SCL 22) – Display
+
+  entities de LCD: [{"key":"lcd_l1","name":"Display Zeile 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Zeile 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Beleuchtung","cls":"HaSwitch","attach":"attachBacklight"}]
+  issues en {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 21/SCL 22)
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD = 21;  // Text-LCD (I2C) SDA (SCL 22) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 21, 22, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Line 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Line 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Backlight");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD = 21;  // Text-LCD (I2C) SDA (SCL 22) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 21, 22, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD = 21;  // Text-LCD (I2C) SDA (SCL 22) – Display
+
+  entities en LCD: [{"key":"lcd_l1","name":"Display Line 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Line 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Backlight","cls":"HaSwitch","attach":"attachBacklight"}]
+=== example LcdDisplay @ esp32c3/nologo_esp32c3_super_mini
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] LCD: [{"gpio":6,"role":"SDA","need":"i2c","share":"i2c:6/7"},{"gpio":7,"role":"SCL","need":"i2c","share":"i2c:6/7"}]
+  issues de {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: SDA GPIO6: der Code nutzt SPI – Standard-Pin SPI MOSI
+    0 warn bus: SCL GPIO7: der Code nutzt SPI – Standard-Pin SPI CS
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 6/SCL 7)
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  6;  // Text-LCD (I2C) SDA (SCL 7) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 6, 7, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Zeile 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Zeile 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Beleuchtung");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  6;  // Text-LCD (I2C) SDA (SCL 7) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 6, 7, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD =  6;  // Text-LCD (I2C) SDA (SCL 7) – Display
+
+  entities de LCD: [{"key":"lcd_l1","name":"Display Zeile 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Zeile 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Beleuchtung","cls":"HaSwitch","attach":"attachBacklight"}]
+  issues en {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: SDA GPIO6: the code uses SPI – default pin SPI MOSI
+    0 warn bus: SCL GPIO7: the code uses SPI – default pin SPI CS
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 6/SCL 7)
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  6;  // Text-LCD (I2C) SDA (SCL 7) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 6, 7, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Line 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Line 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Backlight");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  6;  // Text-LCD (I2C) SDA (SCL 7) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 6, 7, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD =  6;  // Text-LCD (I2C) SDA (SCL 7) – Display
+
+  entities en LCD: [{"key":"lcd_l1","name":"Display Line 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Line 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Backlight","cls":"HaSwitch","attach":"attachBacklight"}]
+=== example LcdDisplay @ esp32s3: keine Pins
+=== example LcdDisplay @ esp8266/nodemcuv2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] LCD: [{"gpio":4,"role":"SDA","need":"i2c","share":"i2c:4/5"},{"gpio":5,"role":"SCL","need":"i2c","share":"i2c:4/5"}]
+  issues de {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 4/SCL 5)
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Zeile 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Zeile 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Beleuchtung");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+  entities de LCD: [{"key":"lcd_l1","name":"Display Zeile 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Zeile 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Beleuchtung","cls":"HaSwitch","attach":"attachBacklight"}]
+  issues en {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 4/SCL 5)
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Line 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Line 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Backlight");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+  entities en LCD: [{"key":"lcd_l1","name":"Display Line 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Line 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Backlight","cls":"HaSwitch","attach":"attachBacklight"}]
+=== example LcdDisplay @ rp2040/rpipico
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] LCD: [{"gpio":4,"role":"SDA","need":"i2c","share":"i2c:4/5"},{"gpio":5,"role":"SCL","need":"i2c","share":"i2c:4/5"}]
+  issues de {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 4/SCL 5)
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Zeile 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Zeile 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Beleuchtung");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+  entities de LCD: [{"key":"lcd_l1","name":"Display Zeile 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Zeile 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Beleuchtung","cls":"HaSwitch","attach":"attachBacklight"}]
+  issues en {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 4/SCL 5)
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Line 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Line 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Backlight");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+  entities en LCD: [{"key":"lcd_l1","name":"Display Line 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Line 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Backlight","cls":"HaSwitch","attach":"attachBacklight"}]
+=== example LcdDisplay @ rp2350/wiznet_5500_evb_pico2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] LCD: [{"gpio":4,"role":"SDA","need":"i2c","share":"i2c:4/5"},{"gpio":5,"role":"SCL","need":"i2c","share":"i2c:4/5"}]
+  issues de {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 4/SCL 5)
+    0 warn lcdlevel: Pegelwandler nötig: Der LCD-Rucksack läuft mit 5 V und erwartet 3,5 V als High – SDA/SCL über einen Pegelwandler (BSS138) anschließen
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Zeile 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Zeile 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Beleuchtung");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+  entities de LCD: [{"key":"lcd_l1","name":"Display Zeile 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Zeile 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Beleuchtung","cls":"HaSwitch","attach":"attachBacklight"}]
+  issues en {"ha":true,"wifi":true}:
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 4/SCL 5)
+    0 warn lcdlevel: Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+#if SY_HA
+  struct {
+    HaText lcd_l1{"lcd_l1"};
+    HaText lcd_l2{"lcd_l2"};
+    HaSwitch lcd_bl{"lcd_bl"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.lcd_l1.setName("Display Line 1");
+    LCD.attachL1(ha.lcd_l1);
+    ha.lcd_l2.setName("Display Line 2");
+    LCD.attachL2(ha.lcd_l2);
+    ha.lcd_bl.setName("Display Backlight");
+    LCD.attachBacklight(ha.lcd_bl);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLCD.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+struct SyIoTable : SyIoControl {
+  SyLcd LCD{Wire, 4, 5, 0x27, SyLcd::S16x2, SyLcd::STANDARD, false, SyLcd::A00};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t LCD =  4;  // Text-LCD (I2C) SDA (SCL 5) – Display
+
+  entities en LCD: [{"key":"lcd_l1","name":"Display Line 1","cls":"HaText","attach":"attachL1"},{"key":"lcd_l2","name":"Display Line 2","cls":"HaText","attach":"attachL2"},{"key":"lcd_bl","name":"Display Backlight","cls":"HaSwitch","attach":"attachBacklight"}]
+=== example LcdDisplay @ avr328: keine Pins
+=== example LcdDisplay @ avr2560: keine Pins

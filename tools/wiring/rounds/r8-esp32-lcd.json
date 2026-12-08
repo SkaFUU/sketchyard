@@ -1,0 +1,27 @@
+{
+  "id": "r8-esp32-lcd",
+  "title": "Runde 8 – ESP32 DevKit V1: Text-LCD 1602/2004 (HW-061) über Pegelwandler BSS138 an GPIO21/22",
+  "board": "esp32",
+  "variant": "esp32doit-devkit-v1",
+  "parts": [
+    { "id": "pw", "type": "bss138", "label": "PW" },
+    { "id": "lcd", "type": "hw061", "label": "LCD", "addr": "0x27" }
+  ],
+  "wires": [
+    "pw.LV-3V3", "pw.HV-VIN", "pw.GND-GND", "pw.LV1-21", "pw.LV2-22",
+    "lcd.VCC-VIN", "lcd.GND-GND", "lcd.SDA-pw.HV1", "lcd.SCL-pw.HV2"
+  ],
+  "table": [
+    { "name": "LCD", "type": "lcd", "pins": "SDA GPIO21, SCL GPIO22, Größe 16x2, Belegung standard, Beleuchtung high, Zeichensatz a00", "address": "0x27", "expect": "Zeile 1 „Up 0:00:05“ zählt; Log ohne „no answer“; HA: Texte Zeile 1/2, Schalter Beleuchtung; Warnung „Pegelwandler nötig“ in der Pin-Tabelle ist erwartet" },
+    { "name": "LCD", "type": "lcd", "pins": "wie oben, Größe 20x4 (zweites Display 2004 statt 1602)", "address": "0x27", "expect": "HA: zusätzlich Zeile 3/4; Text an Spalte 20 abgeschnitten" },
+    { "name": "NEG1", "type": "lcd", "pins": "SDA GPIO21, SCL GPIO22, Adresse 0x3f", "address": "0x3f", "expect": "Negativtest am selben Draht: Log einmal „LCD 0x3F: no answer - wiring/address?“; danach Zeile löschen" }
+  ],
+  "notes": [
+    "VCC von LCD und HV des Wandlers an VIN (5 V aus USB), LV an 3V3, GND alles gemeinsam.",
+    "Je Kanal: LV1/LV2 zum ESP32 (GPIO21 SDA, GPIO22 SCL), HV1/HV2 zum Rucksack. Nie umgekehrt.",
+    "Kontrast: blaues Poti am Rucksack drehen, bis die Zeichen sichtbar sind (Kästchen in Zeile 1 = zu viel Kontrast, nichts = zu wenig).",
+    "1602 und 2004 nacheinander am selben Rucksack-Typ testen – die Verdrahtung ist gleich, nur Größe in der Pin-Tabelle umstellen.",
+    "Adresse: Aufdruck PCF8574T = 0x27, PCF8574AT = 0x3F. Bleibt die Anzeige leer, obwohl das Log kein „no answer“ zeigt: Belegung alt probieren bzw. Kontrast.",
+    "Variante B ohne Wandler (nur Hinweis, außerhalb der Spezifikation): Pull-ups R5/R6 (4,7 kΩ) am Rucksack auslöten, SDA/SCL direkt an GPIO21/22, je 4,7 kΩ nach 3V3."
+  ]
+}

@@ -156,6 +156,10 @@ Several entities (sensors, battery, GPS):
   checks the entry exists) or `{ "en": …, "de": … }`.
 - `cls`: HA class, default `HaSensor`. `attach`: method of the module class. `icon: true`: the row's icon applies
   to this entity. `v`: value id for the sensors (`t`, `h`, `p`).
+- `if` (optional, A23c LCD): the entity exists only when all named fields have these values, e.g.
+  `{ "suffix": "_l3", …, "if": { "size": "20x4" } }`. Only own `enum` fields (`params`) with one of their
+  `values`; plain string comparison, no expression. Without a value in the row the default from `ctor`
+  (`{size=16x2|map}`) applies, else the first enum value (`entityActive()` in `modules.ts`).
 
 **Key length:** the device library keeps HA keys in buffers of 42 characters. The key is the row name
 (max. 32 characters: `[A-Z][A-Z0-9_]{0,31}`, in lower case) plus the suffix (max. 8), so at most 40.
@@ -184,7 +188,8 @@ duplicate id, missing texts, library format or header differing between modules,
 module with more than one pin, I2C without the SDA/SCL pair or without addresses, unknown placeholder or helper,
 `|map` without `maps`, `pins.*` in `ctor` that is not in `pins`, `@addr` without `i2c`, `@power` without `refs`,
 `@uart` without `uart`, `uart` without `check: "kind"`/RX on `pin`/`{@uart}` in `ctor`,
-too long or duplicate suffix, `params` named like a core field, malformed `calls`.
+too long or duplicate suffix, entity `if` with a field that is no own `enum` field or with an unknown value,
+`params` named like a core field, malformed `calls`.
 
 ## Own modules (1b, A23)
 

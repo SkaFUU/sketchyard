@@ -64,6 +64,7 @@ const table = (p: Pins) => [
   { name: 'DRUCK_AUSSEN', pin: p.sda, pin2: p.scl, type: 'bmp280', address: 0x77, ha: true },
   { name: 'RAUM', pin: p.sda, pin2: p.scl, type: 'sht3x', ha: true },
   { name: 'EXP', pin: p.sda, pin2: p.scl, type: 'pcf8574', address: 0x20 },
+  { name: 'LCD', pin: p.sda, pin2: p.scl, type: 'lcd', size: '20x4', charset: 'a02', address: 0x3f, ha: true },
   { name: 'EXP_REL', exp: 'EXP', pin: 0, type: 'relay', max_on_s: 60, ha: true },
   { name: 'EXP_TASTER', exp: 'EXP', pin: 3, type: 'button', ha: true },
   { name: 'VORLAUF', pin: p.ow, type: 'ds18b20', ha: true, precision: 2 },
@@ -116,6 +117,9 @@ void modulUpdate() {
   (void)io.ZAEHLER.restoredFrom();
   char rom[17];
   io.VORLAUF.romText(rom, sizeof(rom));
+  io.LCD.print(0, "Vorlauf %d°C", (int)io.VORLAUF.temperature());
+  io.LCD.print(3, 15, "%5lu", (unsigned long)(millis() / 1000));
+  if (!io.LCD.online()) io.LCD.clear();
 }
 `;
 const INO_RAW = `// Testbau Pin-Tabelle ohne Bausteine

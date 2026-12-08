@@ -27,8 +27,9 @@ import st7735 from './modules/st7735.json' with { type: 'json' };
 import ssd1306 from './modules/ssd1306.json' with { type: 'json' };
 import pcf8574 from './modules/pcf8574.json' with { type: 'json' };
 import hx711 from './modules/hx711.json' with { type: 'json' };
+import lcd from './modules/lcd.json' with { type: 'json' };
 
-const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711];
+const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd];
 
 export type Text = { en: string; de: string };
 export type PinNeed = 'in' | 'out' | 'adc' | 'i2c';
@@ -57,6 +58,8 @@ export interface EntitySpec {
   attach: string;
   /** Symbol (Feld icon) gilt für diese Entität */
   icon?: boolean;
+  /** Entität nur, wenn alle Felder diese Werte haben (eigene enum-Felder; ohne Wert gilt der Standard aus ctor) */
+  if?: Record<string, string>;
 }
 export interface HaSpec {
   /** Eine Entität: HA-Klasse */
@@ -275,6 +278,14 @@ export function loadModules(list: unknown[]): ModuleDef[] {
           if (e.cls !== undefined && !/^Ha[A-Za-z]+$/.test(e.cls)) fail('ha.entities: cls = HA class');
           if (e.name !== undefined && (typeof e.name !== 'string' || !e.name) && !isText(e.name)) fail('ha.entities: name = text or {en, de}');
           if (e.v !== undefined && (typeof e.v !== 'string' || !/^[a-z]{1,4}$/.test(e.v))) fail('ha.entities: v = a-z, max. 4');
+          if (e.if !== undefined) {
+            if (!e.if || typeof e.if !== 'object' || Array.isArray(e.if) || !Object.keys(e.if).length) fail(`ha.entities ${e.suffix}: if = {field: value}`);
+            for (const [k, val] of Object.entries(e.if)) {
+              const ps = m.params?.[k];
+              if (ps?.type !== 'enum' || !Array.isArray(ps.values)) fail(`ha.entities ${e.suffix}: if ${k}: only own enum fields (params)`);
+              if (typeof val !== 'string' || !ps!.values!.includes(val)) fail(`ha.entities ${e.suffix}: if ${k}: one of ${ps!.values!.join(', ')}`);
+            }
+          }
         }
         if (h.entities.length > 1 && sfx.has('') && h.entities.filter((e) => e.suffix === '').length > 1) fail('ha.entities: only one entity without suffix');
       }
@@ -367,3 +378,14 @@ function coreFields(m: ModuleDef): string[] {
   if (m.ha?.precision) out.add('precision');
   return [...out];
 }
+
+/** Wert eines eigenen Feldes einer Zeile: Zeile, sonst Standard aus ctor ({size=16x2|map}), sonst erster enum-Wert. */
+export function paramValue(m: ModuleDef, row: Record<string, unknown>, key: string): unknown {
+  if (row[key] !== undefined) return row[key];
+  for (const a of m.ctor) for (const t of a.matchAll(TOKEN_RE)) if (t[1] === key && t[2] !== undefined && t[2] !== '') return t[2];
+  return m.params?.[key]?.values?.[0];
+}
+
+/** Entität mit `if` nur, wenn alle Felder passen (String-Vergleich, kein freier Ausdruck). */
+export const entityActive = (m: ModuleDef, e: EntitySpec, row: Record<string, unknown>): boolean =>
+  !e.if || Object.entries(e.if).every(([k, v]) => String(paramValue(m, row, k)) === v);

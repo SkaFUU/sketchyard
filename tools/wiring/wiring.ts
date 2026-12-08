@@ -24,6 +24,10 @@ export interface CatPin {
   pullup?: boolean;
   /** Kleinste erlaubte Last am Ausgang in Ohm (ACS712: RLOAD ≥ 4,7 kΩ) – gegen Teiler, Widerstände und A0-Teiler des Boards */
   minLoadOhm?: number;
+  /** Pegelwandler: Pin auf der anderen Seite desselben Kanals (LV1 ↔ HV1) – die Prüfung folgt dem Signal hindurch */
+  shift?: string;
+  /** Pegelwandler: Pin der Hochvolt-Seite (Kanal oder Versorgung HV) */
+  hv?: boolean;
   hint?: string;
 }
 export interface CatPart {
@@ -346,6 +350,19 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
   };
   const hasGnd = (n: Net | undefined) => !!n && boards(n).some((p) => p.kind === 'gnd');
   const { pinName } = r;
+  /** GPIO eines Signal-Netzes – direkt oder durch einen Pegelwandler-Kanal (LV1 ↔ HV1) */
+  const gpioOf = (n: Net | undefined): BPos | undefined => {
+    if (!n) return undefined;
+    const g = boards(n).find((x) => x.kind === 'gpio');
+    if (g) return g;
+    for (const e of partEnds(n)) {
+      if (!e.pin.shift) continue;
+      const o = netOf(e.part, e.pin.shift);
+      const og = o && boards(o).find((x) => x.kind === 'gpio');
+      if (og) return og;
+    }
+    return undefined;
+  };
 
   // Netz-Regeln: Kurzschluss, zwei GPIOs, GPIO an Strom, Doppelbelegung
   for (const n of nets.values()) {
@@ -417,9 +434,13 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       if (!n) continue;
       const g = boards(n).find((x) => x.kind === 'gpio');
       if (g) {
-        issues.push({ level: 'warn', text: `${L}.${pin.n} gibt ${fmtV(v)} direkt an ${pinName(g)} (${fmtV(logicV)}-Board) – Spannungsteiler nötig (z. B. 1 kΩ in Reihe, 2 kΩ nach GND – ohne 2 kΩ: 2 × 1 kΩ in Reihe, r2 "1k+1k")`, wires: n.wires, gpio: g.gpio });
+        const bus = pin.role === 'sda' || pin.role === 'scl';
+        issues.push({ level: 'warn', text: `${L}.${pin.n} gibt ${fmtV(v)} direkt an ${pinName(g)} (${fmtV(logicV)}-Board) – ${bus ? 'Pegelwandler nötig (BSS138, LV an 3V3, HV an die Versorgung des Bauteils)' : 'Spannungsteiler nötig (z. B. 1 kΩ in Reihe, 2 kΩ nach GND – ohne 2 kΩ: 2 × 1 kΩ in Reihe, r2 "1k+1k")'}`, wires: n.wires, gpio: g.gpio });
         continue;
       }
+      const sh = partEnds(n).find((e) => e.pin.shift && e.pin.hv);
+      const sg = sh && gpioOf(n);
+      if (sh && sg) issues.push({ level: 'info', text: `${L}.${pin.n} ${fmtV(v)} über ${label(sh.part)} ${sh.pin.n}→${sh.pin.shift} an ${pinName(sg)}`, wires: n.wires });
       for (const d of partEnds(n).filter((e) => e.cat.look === 'divider' && norm(e.pin.n) === 'IN')) {
         const r1 = ohm(d.part.r1, 1000);
         const r2 = ohm(d.part.r2, 2000);
@@ -494,11 +515,23 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
         else issues.push({ level: 'info', text: `${label(u.part)}: Pull-up ${u.part.r ?? '10k'} von ${L}.${pin.n} nach ${fmtV(u.v)}`, wires: u.wires });
       }
     }
+    // Pegelwandler: HV an der höheren Spannung, die HV-Seite nie an einem GPIO des (niedrigeren) Boards
+    const hvPin = c.pins.find((x) => x.role === 'vcc' && x.hv);
+    if (hvPin) {
+      const hv = netV(netOf(p, hvPin.n));
+      if (hv !== undefined && v !== undefined && hv < v) issues.push({ level: 'error', text: `${L}: ${hvPin.n} (${fmtV(hv)}) muss an die höhere Spannung, ${vccPin!.n} (${fmtV(v)}) an die niedrigere`, wires: netOf(p, hvPin.n)!.wires });
+      for (const pin of c.pins) {
+        if (!pin.shift || !pin.hv || hv === undefined || hv <= logicV + 0.3) continue;
+        const n = netOf(p, pin.n);
+        const g = n && boards(n).find((x) => x.kind === 'gpio');
+        if (g) issues.push({ level: 'error', text: `${L}.${pin.n} (${fmtV(hv)}-Seite) an ${pinName(g)} – Seiten vertauscht: GPIO an ${pin.shift}, Bauteil an ${pin.n}`, wires: n!.wires, gpio: g.gpio });
+      }
+    }
     if (!c.i2c) continue;
     const sda =netOf(p, c.pins.find((x) => x.role === 'sda')!.n);
     const scl = netOf(p, c.pins.find((x) => x.role === 'scl')!.n);
-    const gs = sda && boards(sda).find((x) => x.kind === 'gpio');
-    const gc = scl && boards(scl).find((x) => x.kind === 'gpio');
+    const gs = gpioOf(sda);
+    const gc = gpioOf(scl);
     if (!gs || !gc) {
       if (sda && scl) issues.push({ level: 'error', text: `${L}: SDA und SCL müssen an GPIOs des Boards` });
       continue;

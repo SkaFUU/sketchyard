@@ -21,7 +21,7 @@ import avr2560 from './pins/avr2560.json' with { type: 'json' };
 import { UserError } from './util.js';
 import { curLang, deviceLang, tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
-import { MODULES, moduleOf, hasFeature, parseAddr, onModulesChanged, ownUnavailable, TOKEN_RE, isHost, type ModuleDef, type EntitySpec } from './modules.js';
+import { MODULES, moduleOf, hasFeature, parseAddr, onModulesChanged, ownUnavailable, TOKEN_RE, isHost, entityActive, type ModuleDef, type EntitySpec } from './modules.js';
 
 // ---------- Datenmodell ----------
 
@@ -760,6 +760,11 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     if (other !== undefined) add(i, 'error', 'owdouble', tr('Same sensor as {name} (pin {pin}, {which}) – enter another number or ROM address', { name: items[other].name, pin: it.pin, which: it.rom ? `ROM ${it.rom}` : tr('number {n}', { n: it.index ?? 0 }) }));
     else ow.set(k, i);
   });
+  // Text-LCD: Rucksack an 5 V (PCF8574 erwartet dann High ≥ 3,5 V) – an 3,3-V-Boards Pegelwandler
+  items.forEach((it, i) => {
+    if (it.type === 'lcd' && !b.family.startsWith('avr'))
+      add(i, 'warn', 'lcdlevel', tr('Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)'));
+  });
   // Port-Expander: jeder Kanal nur einmal; Versorgung 3,3 V bei 3,3-V-Boards
   const expUse = new Map<string, number>();
   items.forEach((it, i) => {
@@ -957,7 +962,8 @@ const entityName = (n: NonNullable<EntitySpec['name']>) => (typeof n === 'string
  * Nur eine Entität im Manifest: Schlüssel ohne Endung, Name ohne Zusatz.
  */
 export function rowEntities(it: IoItem): { key: string; name: string; cls: string; attach: string; v?: string }[] {
-  const es = moduleOf(it.type)?.ha?.entities;
+  const m = moduleOf(it.type);
+  const es = m?.ha?.entities?.filter((e) => entityActive(m, e, it as unknown as Record<string, unknown>));
   if (!es) return [];
   const base = it.label ?? defaultLabel(it.name);
   const k = haKey(it.name);
@@ -1099,7 +1105,8 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
     L.push('#if SY_HA');
     for (const it of ha) {
       if (isMulti(it.type)) {
-        const specs = mod(it.type).ha!.entities!;
+        const m = mod(it.type);
+        const specs = m.ha!.entities!.filter((e) => entityActive(m, e, it as unknown as Record<string, unknown>));
         for (const [j, s] of rowEntities(it).entries()) {
           const v = `ha.${haVar(s.key)}`;
           L.push(`    ${v}.setName(${cStr(s.name)});`);

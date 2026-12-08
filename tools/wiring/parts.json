@@ -245,6 +245,50 @@
       "Leitungen zur Wägezelle kurz halten, Modul nicht neben WLAN-Antenne oder Schaltnetzteil."
     ]
   },
+  "hw061": {
+    "title": "Text-LCD 1602/2004 mit I2C-Rucksack (HW-061/FC-113)",
+    "look": "breakout",
+    "pcb": "#1f5fa8",
+    "chip": "PCF8574T",
+    "vcc": { "min": 4.5, "max": 5.5 },
+    "i2c": { "addrs": ["0x27", "0x20", "0x21", "0x22", "0x23", "0x24", "0x25", "0x26", "0x3f", "0x38", "0x39", "0x3a", "0x3b", "0x3c", "0x3d", "0x3e"] },
+    "pins": [
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "VCC", "role": "vcc", "req": true, "hint": "5 V – bei 3,3 V kaum Kontrast" },
+      { "n": "SDA", "role": "sda", "req": true, "level": "vcc", "hint": "Pull-up 4,7 kΩ auf dem Rucksack nach VCC" },
+      { "n": "SCL", "role": "scl", "req": true, "level": "vcc", "hint": "Pull-up 4,7 kΩ auf dem Rucksack nach VCC" }
+    ],
+    "notes": [
+      "Adresse: Brücken A0–A2 offen = 0x27 (PCF8574T) bzw. 0x3F (PCF8574AT) – Aufdruck am Chip lesen, der Log zeigt „no answer“ bei falscher Adresse.",
+      "Kontrast mit dem blauen Poti einstellen – bei einem neuen Display ist anfangs oft nichts zu sehen. Steckbrücke LED = Beleuchtung (gesteckt lassen).",
+      "VCC an 5 V: SDA/SCL liegen über die Pull-ups des Rucksacks auf 5 V – an ESP/Pico nur über einen Pegelwandler (BSS138)."
+    ]
+  },
+  "bss138": {
+    "title": "Pegelwandler 4 Kanäle (BSS138, I2C-tauglich)",
+    "look": "breakout",
+    "pcb": "#c62828",
+    "chip": "BSS138 ×4",
+    "vcc": { "min": 1.6, "max": 3.6 },
+    "pins": [
+      { "n": "LV", "role": "vcc", "req": true, "hint": "Niedrige Seite: 3,3 V des Boards" },
+      { "n": "HV", "role": "vcc", "req": true, "hv": true, "hint": "Hohe Seite: 5 V (Versorgung des 5-V-Bauteils)" },
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "LV1", "role": "sda", "shift": "HV1", "hint": "Kanal 1 niedrig – hier SDA des Boards" },
+      { "n": "LV2", "role": "scl", "shift": "HV2", "hint": "Kanal 2 niedrig – hier SCL des Boards" },
+      { "n": "LV3", "role": "in", "shift": "HV3", "hint": "Kanal 3 – frei" },
+      { "n": "LV4", "role": "in", "shift": "HV4", "hint": "Kanal 4 – frei" },
+      { "n": "HV1", "role": "sda", "shift": "LV1", "hv": true, "hint": "Kanal 1 hoch – SDA des 5-V-Bauteils" },
+      { "n": "HV2", "role": "scl", "shift": "LV2", "hv": true, "hint": "Kanal 2 hoch – SCL des 5-V-Bauteils" },
+      { "n": "HV3", "role": "in", "shift": "LV3", "hv": true },
+      { "n": "HV4", "role": "in", "shift": "LV4", "hv": true }
+    ],
+    "notes": [
+      "LV an 3V3, HV an 5V, GND gemeinsam. Je Kanal: LVx zum Board, HVx zum 5-V-Bauteil – nie vertauschen.",
+      "Die Kanäle sind bidirektional und haben eigene 10-kΩ-Pull-ups auf beiden Seiten – für I2C geeignet (bis 400 kHz).",
+      "Nicht verwechseln mit 8-Kanal-Wandlern mit TXB0108 – die sind für I2C ungeeignet."
+    ]
+  },
   "loadcell": {
     "title": "Wägezelle (Balken, 4 Adern)",
     "look": "breakout",

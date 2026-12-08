@@ -1,11 +1,11 @@
-IO_TYPES ["input","button","output","relay","pwm","analog","pulse","ds18b20","dht22","bme280","bmp280","sht3x","power","battery","gnss","st7735","ssd1306","pcf8574","hx711"]
+IO_TYPES ["input","button","output","relay","pwm","analog","pulse","ds18b20","dht22","bme280","bmp280","sht3x","power","battery","gnss","st7735","ssd1306","pcf8574","hx711","lcd"]
 SENSOR_TYPES ["ds18b20","dht22","bme280","bmp280","sht3x"]
-I2C_TYPES ["bme280","bmp280","sht3x","ssd1306","pcf8574"]
+I2C_TYPES ["bme280","bmp280","sht3x","ssd1306","pcf8574","lcd"]
 DISPLAY_TYPES ["st7735","ssd1306"]
 OUTPUT_TYPES ["output","relay","pwm"]
 INPUT_TYPES ["input","button","pulse"]
 SENSOR_VALUES {"ds18b20":["t"],"dht22":["t","h"],"bme280":["t","h","p"],"bmp280":["t","p"],"sht3x":["t","h"]}
-I2C_ADDR {"bme280":[118,119],"bmp280":[118,119],"sht3x":[68,69],"ssd1306":[60,61],"pcf8574":[32,33,34,35,36,37,38,39,56,57,58,59,60,61,62,63]}
+I2C_ADDR {"bme280":[118,119],"bmp280":[118,119],"sht3x":[68,69],"ssd1306":[60,61],"pcf8574":[32,33,34,35,36,37,38,39,56,57,58,59,60,61,62,63],"lcd":[39,63,32,33,34,35,36,37,38,56,57,58,59,60,61,62]}
 ST7735_PANELS ["mini160x80_plugin","mini160x80","greentab","redtab","blacktab","greentab128"]
 EXTRA_PINS {"gnss":["rst"],"st7735":["dc","rst","sclk","mosi","bl"],"ssd1306":["rst"],"pcf8574":["int"]}
 SENSOR_LIBS {"ds18b20":["OneWire@2.3.8","DallasTemperature@4.0.6"],"dht22":["DHT sensor library@1.4.7","Adafruit Unified Sensor@1.1.15"],"bme280":["Adafruit BME280 Library@2.3.0","Adafruit Unified Sensor@1.1.15","Adafruit BusIO@1.17.4"],"bmp280":["Adafruit BMP280 Library@3.0.0","Adafruit Unified Sensor@1.1.15","Adafruit BusIO@1.17.4"],"sht3x":["Adafruit SHT31 Library@2.2.2","Adafruit BusIO@1.17.4"],"st7735":["Adafruit ST7735 and ST7789 Library@1.12.0","Adafruit GFX Library@2.0.0","Adafruit BusIO@1.17.4"],"ssd1306":["Adafruit SSD1306@2.5.18","Adafruit GFX Library@2.0.0","Adafruit BusIO@1.17.4"]}
@@ -29,6 +29,7 @@ text st7735: TFT ST7735
 text ssd1306: OLED SSD1306
 text pcf8574: Port-Expander PCF8574
 text hx711: Waage HX711
+text lcd: Text-LCD (I2C)
 key RETURN: return return_ Return
 key CLASS: class class_ Class
 key PUMPE_1: pumpe_1 pumpe_1 Pumpe 1

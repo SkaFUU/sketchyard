@@ -248,3 +248,29 @@ test('R9 HX711 mit Wägezelle: sauber; VCC an 5 V → Achtung DT; Kanal B frei l
   const miss = resolve({ ...r9, wires: r9.wires.filter((w) => w !== 'hx.A+-zelle.grün') }, cat);
   assert.ok(lv(miss, 'error', /SCALE\.A\+ nicht angeschlossen/));
 });
+test('R8 LCD (HW-061) über Pegelwandler: sauber, I2C durch den Wandler; ohne Wandler → Achtung Pegelwandler; Seiten vertauscht / HV an 3V3 → Fehler', () => {
+  const r8 = JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r8-esp32-lcd.json'), 'utf8')) as Round;
+  const res = resolve(r8, cat);
+  assert.deepEqual(res.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
+  assert.ok(lv(res, 'info', /LCD\.SDA 5,00 V über PW HV1→LV1 an GPIO21/), JSON.stringify(res.issues));
+  assert.ok(lv(res, 'info', /LCD: geplant 0x27/));
+  const html = render(res);
+  for (const l of ['LCD · Text-LCD', 'PW · Pegelwandler']) assert.ok(html.includes(l), l);
+  // ohne Wandler direkt an GPIO21/22 mit 5 V
+  const direct = resolve({ ...r8, parts: r8.parts.filter((p) => p.id !== 'pw'), wires: ['lcd.VCC-VIN', 'lcd.GND-GND', 'lcd.SDA-21', 'lcd.SCL-22'] }, cat);
+  assert.ok(lv(direct, 'warn', /LCD\.SDA gibt 5,00 V direkt an GPIO21 .* Pegelwandler nötig/), JSON.stringify(direct.issues));
+  assert.deepEqual(errors(direct), []);
+  // an 3V3 ohne Wandler: zu wenig Spannung
+  const at3 = resolve({ ...r8, parts: r8.parts.filter((p) => p.id !== 'pw'), wires: ['lcd.VCC-3V3', 'lcd.GND-GND', 'lcd.SDA-21', 'lcd.SCL-22'] }, cat);
+  assert.ok(lv(at3, 'warn', /LCD: braucht mindestens 4,50 V/), JSON.stringify(at3.issues));
+  // Seiten vertauscht
+  const swap = { 'pw.LV1-21': 'pw.HV1-21', 'pw.LV2-22': 'pw.HV2-22', 'lcd.SDA-pw.HV1': 'lcd.SDA-pw.LV1', 'lcd.SCL-pw.HV2': 'lcd.SCL-pw.LV2' } as Record<string, string>;
+  const sw = resolve({ ...r8, wires: r8.wires.map((w) => swap[w] ?? w) }, cat);
+  assert.ok(lv(sw, 'error', /PW\.HV1 \(5,00 V-Seite\) an GPIO21 – Seiten vertauscht/), JSON.stringify(sw.issues));
+  // HV und LV vertauscht
+  const pv = resolve({ ...r8, wires: r8.wires.map((w) => (w === 'pw.LV-3V3' ? 'pw.LV-VIN' : w === 'pw.HV-VIN' ? 'pw.HV-3V3' : w)) }, cat);
+  assert.ok(lv(pv, 'error', /PW: HV \(3,30 V\) muss an die höhere Spannung/), JSON.stringify(pv.issues));
+  // Kanal nicht angeschlossen → I2C nicht am Board
+  const open = resolve({ ...r8, wires: r8.wires.filter((w) => w !== 'pw.LV1-21') }, cat);
+  assert.ok(lv(open, 'error', /LCD: SDA und SCL müssen an GPIOs des Boards/), JSON.stringify(open.issues));
+});
