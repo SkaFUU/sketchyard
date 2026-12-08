@@ -36,6 +36,8 @@
     files: string[];
     flashed?: boolean;
     problems: string[];
+    /** A31: diese Firmware leert die Sperrliste des Gateways einmal */
+    clearBlocks?: boolean;
   }
   export type Tab = 'def' | 'params' | 'io' | 'blocks' | 'libs' | 'fw';
   export interface BlocksRaw {
@@ -822,7 +824,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                   <p class="muted small">{t('Only the gateway knows the network key; each device gets its own key derived from it. A new network key means: flash the gateway and all these devices again.')}</p>
                 {:else if dev.blocksRaw?.lora_gateway}
                   <label class="switch"><input type="checkbox" bind:checked={bf.gwClear} /><span>{@html t('<strong>Clear block list</strong> – once: the next build gets the option; when you flash it, the gateway empties its block list at the first start')}</span></label>
-                  {#if bf.gwClear}<p class="warn-text small">{t('Takes effect only when you flash the next build. Then all blocked radio devices are accepted again – also a lost or stolen one. Without a network key this is the only way to unblock. After a successful build the app switches the option off again.')}</p>{/if}
+                  {#if bf.gwClear}<p class="warn-text small">{t('Takes effect only when you flash a build with this option. Then all blocked radio devices are accepted again – also a lost or stolen one. Without a network key this is the only way to unblock. Once such a build is flashed or downloaded, the app switches the option off again; tab Firmware marks the builds that carry it.')}</p>{/if}
                 {/if}
                 {#if dev.blocksRaw?.lora_gateway && loraNet}
                   <div class="loranet">
@@ -1066,6 +1068,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             <strong>{fwDate(f.id)}</strong>
             {#if f.version}<span class="mono">v{f.version}</span>{/if}
             {#if f.flashed}<span class="badge ok">{t('last flashed')}</span>{/if}
+            {#if f.clearBlocks}<span class="badge warn" title={t('This firmware empties the gateway’s block list once at its first start.')}>{t('clears block list')}</span>{/if}
             <span class="grow"></span>
             {#if dev.ota}
               {#if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>{t('not via OTA')}</span>
@@ -1076,7 +1079,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
           </div>
           <div class="muted small">
             {fmtBytes(f.flashBytes)}{f.flashMax ? ` (${Math.round((100 * (f.flashBytes ?? 0)) / f.flashMax)} %)` : ''} · RAM {fmtBytes(f.ramBytes)} · Core {f.core.split('@')[1]} ·
-            {#each f.files.filter((x) => !x.endsWith('.elf')) as file (file)}<a href="api/devices/{enc(name)}/firmware/{f.id}/{file}" download>{file.replace('firmware', '')}</a>{' '}{/each}
+            {#each f.files.filter((x) => !x.endsWith('.elf')) as file (file)}<a href="api/devices/{enc(name)}/firmware/{f.id}/{file}?dl=1" download>{file.replace('firmware', '')}</a>{' '}{/each}
           </div>
         </div>
       {/each}

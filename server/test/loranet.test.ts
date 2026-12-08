@@ -98,6 +98,30 @@ test('Gateway mit Netzschlüssel: SY_LORA_GW_NETKEY, ab Bibliothek 0.17.0', asyn
   assert.throws(() => store.validateDevice(dev('Dach', { network: wifi, ha: true, lora_gateway: {} })), /net_key/);
 });
 
+test('A31 „Sperrliste leeren“: erst nach Flash/Download einer Firmware damit aus, nicht schon nach dem Bau', async () => {
+  const build = await import('../src/build.js');
+  await store.createDevice(dev('Tor', { version: V, network: wifi, ha: true, lora_gateway: { devices: [{ name: 'Fremd', key: new store.Secret('lora_test') }], clear_blocks: true } }));
+  const fw = (id: string, clearBlocks: boolean) => {
+    const dir = path.join(build.firmwareDir('Tor'), id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'firmware.bin'), 'x');
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ id, device: 'Tor', project: 'p', core: 'esp32:esp32@3.0.0', fqbn: TR, builtAt: '', files: ['firmware.bin'], sha256: '', md5: '', ...(clearBlocks ? { clearBlocks } : {}) }));
+  };
+  fw('20261208-100000', false);
+  fw('20261208-110000', true);
+  const flag = async () => (await store.loadDevice('Tor'))?.sketchyard?.lora_gateway?.clear_blocks;
+  const log: string[] = [];
+  // ältere Firmware ohne die Option ausgeliefert → Option bleibt an
+  assert.equal(await build.clearBlocksDelivered('Tor', '20261208-100000', (s) => log.push(s)), false);
+  assert.equal(await flag(), true);
+  assert.equal(await build.clearBlocksDelivered('Tor', 'gibtsnicht'), false);
+  // Firmware mit der Option ausgeliefert → Option aus, einmalig
+  assert.equal(await build.clearBlocksDelivered('Tor', '20261208-110000', (s) => log.push(s)), true);
+  assert.equal(await flag(), undefined);
+  assert.match(log.join('\n'), /20261208-110000/);
+  assert.equal(await build.clearBlocksDelivered('Tor', '20261208-110000'), false);
+});
+
 test('A31: Listengrenze je Chip aus loragw_radio.h (SLOTS_MAX, DYN_DEFAULT), nicht doppelt gepflegt', async () => {
   // fehlt eine der Zeilen in der Lib, schlägt dieser Test fehl
   const { slots, dyn } = await blocks.loraGwSlots();

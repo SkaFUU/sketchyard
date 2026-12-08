@@ -66,7 +66,7 @@ If a radio device is lost or stolen, it can be blocked at the gateway (device li
 
 App and gateway reject radio IDs with uppercase letters.
 
-**Without a network key** unblocking is impossible. Then only the build option *Clear block list* helps (tab **Blocks** of the gateway): it takes effect when you flash the next build – the gateway then empties the block list once at its first start (warning in the log). After a successful build the app switches the option off again by itself.
+**Without a network key** unblocking is impossible. Then only the build option *Clear block list* helps (tab **Blocks** of the gateway): it takes effect when you flash a build with it – the gateway then empties the block list once at its first start (warning in the log). The option stays on until such a build is flashed (OTA, USB, browser) or downloaded; then the app switches it off. Tab **Firmware** marks these builds with *clears block list*. If you flash such an older firmware again later, it empties the block list once more.
 
 ## Learned devices
 

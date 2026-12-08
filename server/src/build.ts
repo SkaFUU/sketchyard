@@ -47,6 +47,8 @@ export interface FirmwareMeta {
   commit?: string;
   /** Baustein sleep, mit dem gebaut wurde (OTA richtet das Wecken nach der installierten Firmware) */
   sleep?: NonNullable<NonNullable<DeviceDef['sketchyard']>['sleep']>;
+  /** A31: diese Firmware leert die Sperrliste des Gateways einmal (SY_LORA_GW_CLEAR_BLOCKS) */
+  clearBlocks?: boolean;
 }
 
 /** Baustein sleep: Hinweise im Build-Log zum Sketch (Kommentare zählen nicht). */
@@ -358,11 +360,8 @@ export function startBuild(device: string, trial?: { core: string; title: string
     const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes }, snap.tree);
     ctx.log((meta.version ? tr('Firmware {id} saved (version {v}): {files}', { id: meta.id, v: meta.version, files: meta.files.join(', ') }) : tr('Firmware {id} saved: {files}', { id: meta.id, files: meta.files.join(', ') })));
     await updateState(device, (s) => (s.lastBuild = { id: meta.id, at: Date.now(), ok: true, version: meta.version }));
-    // A31: „Sperrliste leeren“ gilt nur für diesen einen Bau – die Firmware trägt es, die Definition nicht mehr
-    if (def.sketchyard?.lora_gateway?.clear_blocks) {
-      await patchDevice(device, (doc) => void doc.deleteIn(['sketchyard', 'lora_gateway', 'clear_blocks']));
-      ctx.log(tr('Clear block list: this firmware empties the block list once at its first start – it takes effect when you flash it. The option is switched off again for the next build.'));
-    }
+    // A31: „Sperrliste leeren“ bleibt an, bis eine Firmware damit geflasht oder heruntergeladen ist (clearBlocksDelivered)
+    if (meta.clearBlocks) ctx.log(tr('Clear block list: firmware {id} empties the block list once at its first start – it takes effect when you flash it. The option stays on until a firmware with it is flashed or downloaded.', { id: meta.id }));
     return { diags, firmware: meta };
   });
 }
@@ -410,10 +409,30 @@ async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashByte
     md5: await hashFile(main, 'md5'),
     ...(tree ? { tree } : {}),
     ...(def.sketchyard?.sleep ? { sleep: def.sketchyard.sleep } : {}),
+    // loraGatewayDefines lehnt clear_blocks mit net_key ab – hier also gleichbedeutend mit SY_LORA_GW_CLEAR_BLOCKS
+    ...(def.sketchyard?.lora_gateway?.clear_blocks ? { clearBlocks: true } : {}),
   };
   await writeJson(path.join(dir, 'meta.json'), meta);
   await pruneFirmware(def.name);
   return meta;
+}
+
+/**
+ * A31 (N1): „Sperrliste leeren“ erst ausschalten, wenn eine Firmware damit geflasht (OTA, USB, Browser) oder
+ * heruntergeladen wurde – ein Probe-Bau allein schaltet nichts aus. Nie ein Fehler für den Flash/Download.
+ */
+export async function clearBlocksDelivered(device: string, fwId: string, log?: (s: string) => void): Promise<boolean> {
+  try {
+    const meta = (await listFirmware(device)).find((f) => f.id === fwId);
+    if (!meta?.clearBlocks) return false;
+    if (!(await loadDevice(device))?.sketchyard?.lora_gateway?.clear_blocks) return false;
+    await patchDevice(device, (doc) => void doc.deleteIn(['sketchyard', 'lora_gateway', 'clear_blocks']));
+    log?.(tr('Clear block list: firmware {id} with this option was handed over – the option is switched off for the next build.', { id: fwId }));
+    return true;
+  } catch (e) {
+    log?.(`${tr('Clear block list:')} ${(e as Error).message.split('\n')[0]}`);
+    return false;
+  }
 }
 
 export async function listFirmware(device: string): Promise<FirmwareMeta[]> {

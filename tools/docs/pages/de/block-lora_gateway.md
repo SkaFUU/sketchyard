@@ -66,7 +66,7 @@ Geht ein Funkgerät verloren oder wird es gestohlen, lässt es sich am Gateway s
 
 Funk-IDs mit Großbuchstaben lehnen App und Gateway ab.
 
-**Ohne Netzschlüssel** lässt sich nicht entsperren. Dann hilft nur die Bau-Option *Sperrliste leeren* (Reiter **Bausteine** beim Gateway): Sie wirkt, wenn du den nächsten Bau flashst – das Gateway leert dann beim ersten Start einmal die Sperrliste (Warnung im Log). Nach einem erfolgreichen Bau schaltet die App die Option selbst wieder aus.
+**Ohne Netzschlüssel** lässt sich nicht entsperren. Dann hilft nur die Bau-Option *Sperrliste leeren* (Reiter **Bausteine** beim Gateway): Sie wirkt, wenn du einen Bau damit flashst – das Gateway leert dann beim ersten Start einmal die Sperrliste (Warnung im Log). Die Option bleibt an, bis so ein Bau geflasht (OTA, USB, Browser) oder heruntergeladen ist; dann schaltet die App sie aus. Im Reiter **Firmware** sind diese Builds mit *leert Sperrliste* markiert. Flashst du so eine ältere Firmware später noch einmal, leert sie die Sperrliste erneut.
 
 ## Gelernte Geräte
 

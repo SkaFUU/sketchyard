@@ -13,7 +13,7 @@ import { jobs, type Job } from './jobs.js';
 import * as store from './store.js';
 import * as pk from './packages.js';
 import * as libs from './libraries.js';
-import { firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
+import { clearBlocksDelivered, firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
 import * as bulk from './bulk.js';
 import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
@@ -1034,10 +1034,13 @@ app.get<{ Params: { name: string } }>('/api/devices/:name/firmware', async (req)
   return (await listFirmware(req.params.name)).map((f) => ({ ...f, flashed: store.installedOf(st)?.id === f.id, problems: preFlashChecks(def, f) }));
 });
 
-app.get<{ Params: { name: string; id: string; file: string } }>('/api/devices/:name/firmware/:id/:file', async (req, reply) => {
+app.get<{ Params: { name: string; id: string; file: string }; Querystring: { dl?: string } }>('/api/devices/:name/firmware/:id/:file', async (req, reply) => {
   const dir = safeJoin(firmwareDir(store.checkDeviceName(req.params.name)), req.params.id);
   const f = safeJoin(dir, req.params.file);
   const fw = (await listFirmware(req.params.name)).find((x) => x.id === req.params.id);
+  // A31 (N1): nur der Download-Link der Oberfläche (?dl=1) zählt als „ausgeliefert“ – der Browser-Flash holt
+  // dieselben Dateien und zählt erst nach erfolgreichem Flashen (historyAfterFlash)
+  if (fw && req.query.dl === '1' && (await fs.promises.stat(f).then((s) => s.isFile(), () => false))) await clearBlocksDelivered(req.params.name, fw.id);
   const ext = path.extname(f);
   const nice = `${req.params.name}${fw?.version ? '-' + fw.version : ''}-${req.params.id}${req.params.file.replace(/^firmware/, '').replace(ext, '')}${ext}`;
   reply.header('content-disposition', `attachment; filename="${nice}"`);
