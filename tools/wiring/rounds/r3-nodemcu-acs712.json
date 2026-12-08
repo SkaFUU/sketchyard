@@ -5,23 +5,24 @@
   "variant": "nodemcuv2",
   "parts": [
     { "id": "strom", "type": "acs712", "label": "STROM" },
-    { "id": "teiler1", "type": "divider", "label": "TEILER1", "r1": "1k", "r2": "1k+1k" },
+    { "id": "teiler1", "type": "divider", "label": "TEILER1", "r1": "10k", "r2": "10k+10k" },
     { "id": "abst", "type": "hc_sr04", "label": "ABST" },
     { "id": "teiler2", "type": "divider", "label": "TEILER2", "r1": "1k", "r2": "1k+1k" }
   ],
   "wires": [
-    "strom.VCC-VIN", "strom.GND-GND", "strom.OUT-teiler1.IN", "teiler1.OUT-A0", "teiler1.GND-GND",
-    "abst.VCC-VIN", "abst.Gnd-GND", "abst.Trig-12", "abst.Echo-teiler2.IN", "teiler2.OUT-14", "teiler2.GND-GND"
+    "strom.VCC-VU", "strom.GND-GND", "strom.OUT-teiler1.IN", "teiler1.OUT-A0", "teiler1.GND-GND",
+    "abst.VCC-VU", "abst.Gnd-GND", "abst.Trig-12", "abst.Echo-teiler2.IN", "teiler2.OUT-14", "teiler2.GND-GND"
   ],
   "table": [
-    { "name": "STROM", "type": "analog", "pins": "A0", "expect": "ohne Last ≈ halbe Versorgung hinter dem Teiler (≈ 1,67 V)" },
+    { "name": "STROM", "type": "analog", "pins": "A0", "expect": "ohne Last ≈ halbe Versorgung hinter dem Teiler (≈ 1,6 V)" },
     { "name": "ABST", "type": "hc_sr04", "pins": "TRIG D6 (GPIO12), ECHO D5 (GPIO14)", "expect": "Hand in 20 cm Abstand: ≈ 20 cm" },
     { "name": "NEG", "type": "hc_sr04", "pins": "TRIG D7 (GPIO13), ECHO D0 (GPIO16)", "expect": "Negativtest, NICHT verdrahten: Fehler „kann keinen Interrupt“ mit Liste; danach Zeile löschen" }
   ],
   "notes": [
-    "VIN führt mit USB-Versorgung etwa 5 V – ACS712 und HC-SR04 brauchen sie.",
-    "A0 der NodeMCU hat schon einen Teiler auf der Platine (Vollausschlag 3,2 V). Der ACS712-Ausgang geht bis 4,5 V, deshalb davor R1 1 kΩ und nach GND 2 × 1 kΩ in Reihe (= 2 kΩ): höchstens ≈ 3 V.",
-    "Beide Teiler: R2 = zwei 1-kΩ in Reihe (2 kΩ). Nicht 2,2 kΩ – beim Echo des HC-SR04 gäbe das 3,44 V an D5.",
+    "5 V für ACS712 und HC-SR04 von VU (USB 5 V). VIN ist bei dieser NodeMCU nur ein Eingang (Diode, als Ausgang ≈ 2 V) – nicht als Versorgung nehmen. Bei Boards ohne VU: 5 V extern (Netzteil, GND gemeinsam).",
+    "ACS712 braucht am Ausgang mindestens 4,7 kΩ Last (Datenblatt). Teiler 1 kΩ / 2 kΩ ist zu niederohmig – OUT sackt ab (gemessen 0,88 V statt 2,5 V).",
+    "TEILER1 (ACS712 → A0): R1 10 kΩ in Reihe, nach GND R2a + R2b je 10 kΩ in Reihe (= 20 kΩ). Zusammen mit dem Teiler auf der NodeMCU (220k/100k vor A0) höchstens ≈ 2,9 V an A0 – unter dem Vollausschlag 3,2 V.",
+    "TEILER2 (Echo des HC-SR04, digital): 1 kΩ / 2 × 1 kΩ bleibt. Nicht 2,2 kΩ – das gäbe 3,44 V an D5.",
     "ACS712 5 A / 20 A / 30 A: 185 / 100 / 66 mV pro A, 0 A = halbe Versorgung. Last nur über die Klemme IP+/IP−, nie über das Steckbrett.",
     "GPIO16 (D0) kann keinen Interrupt – genau das prüft die Zeile NEG in der Pin-Tabelle."
   ]

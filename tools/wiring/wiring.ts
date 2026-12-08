@@ -22,6 +22,8 @@ export interface CatPin {
   span?: number;
   /** Braucht einen externen Pull-up (Widerstand-Bauteil) nach der Versorgung – z. B. DATA des nackten DHT22 */
   pullup?: boolean;
+  /** Kleinste erlaubte Last am Ausgang in Ohm (ACS712: RLOAD ≥ 4,7 kΩ) – gegen Teiler, Widerstände und A0-Teiler des Boards */
+  minLoadOhm?: number;
   hint?: string;
 }
 export interface CatPart {
@@ -81,8 +83,20 @@ interface BPos {
   x: number;
   y: number;
   left: boolean;
+  /** Versorgungs-Pin, der nur Eingang ist (z. B. VIN der NodeMCU hinter einer Diode) – Grund für Menschen */
+  inOnly?: string;
 }
-const norm = (s: string) => s.toUpperCase().replace(/\s/g, '');
+/**
+ * Versorgung je Board, wo der Aufdruck allein nicht reicht (nur hier im Schaltplan-Werkzeug, die Pin-Tabelle der App bleibt).
+ * NodeMCU v3 (LoLin): 5 V aus USB liegen an VU; VIN geht über eine Diode und liefert als Ausgang nur ≈ 2 V.
+ */
+const POWER: Record<string, { out?: Record<string, string>; inOnly?: Record<string, string> }> = {
+  nodemcuv2: {
+    out: { 'RSV/VU': 'VU' },
+    inOnly: { VIN: 'VIN ist nur Eingang (Diode, als Ausgang ≈ 2 V) – 5 V aus USB an VU; bei Boards ohne VU: 5 V extern' },
+  },
+};
+const norm =(s: string) => s.toUpperCase().replace(/\s/g, '');
 /** Spannung eines Versorgungs-Pins nach Aufdruck (USB-Versorgung) */
 function supplyV(silk: string): number | undefined {
   const s = norm(silk);
@@ -106,6 +120,10 @@ export function ohm(s: string | undefined, def: number): number {
   return Number(`${m[1]}.${frac || 0}`) * mul;
 }
 const fmtV = (v: number) => `${v.toFixed(2).replace('.', ',')} V`;
+const fmtOhm = (o: number) => (o >= 1000 ? `${(o / 1000).toFixed(o >= 1e5 ? 0 : 1).replace('.', ',')} kΩ` : `${Math.round(o)} Ω`);
+/** Teiler auf dem Board vor A0 (NodeMCU/D1 mini: 220 kΩ + 100 kΩ nach GND) */
+const A0_BOARD_OHM = 320e3;
+const par = (a: number, b: number) => (a * b) / (a + b);
 
 // ---------- Prüfen + Auflösen ----------
 type End = { kind: 'board'; pos: BPos } | { kind: 'part'; part: RoundPart; cat: CatPart; pin: CatPin };
@@ -141,7 +159,14 @@ export function resolve(round: Round, cat: Record<string, CatPart>): Resolved {
       compact: true,
       marks,
       titles: Object.fromEntries(bp.pins.map((p) => [p.gpio, p.label])),
-      onPin: collect ? ({ pin, x, y, left }) => pos.push({ idx: pos.length, silk: pin.silk, kind: pin.kind, gpio: pin.gpio, x, y, left }) : undefined,
+      onPin: collect
+        ? ({ pin, x, y, left }) => {
+            const pw = POWER[round.variant];
+            const out = pw?.out?.[pin.silk];
+            const inOnly = pw?.inOnly?.[pin.silk];
+            pos.push({ idx: pos.length, silk: out ?? pin.silk, kind: out ? 'pwr' : pin.kind, gpio: pin.gpio, x, y, left, ...(inOnly ? { inOnly } : {}) });
+          }
+        : undefined,
     });
     const vb = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)!;
     return { svg, w: Number(vb[1]), h: Number(vb[2]) };
@@ -312,7 +337,11 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
   const partEnds = (n: Net) => n.ends.filter((e): e is Extract<End, { kind: 'part' }> => e.kind === 'part');
   const netV = (n: Net | undefined) => {
     if (!n) return undefined;
-    const v = boards(n).map((p) => supplyV(p.silk)).filter((x): x is number => x !== undefined);
+    // ein reiner Eingang (VIN hinter Diode) versorgt nichts
+    const v = boards(n)
+      .filter((p) => !p.inOnly)
+      .map((p) => supplyV(p.silk))
+      .filter((x): x is number => x !== undefined);
     return v.length ? Math.max(...v) : undefined;
   };
   const hasGnd = (n: Net | undefined) => !!n && boards(n).some((p) => p.kind === 'gnd');
@@ -327,7 +356,9 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
     if (gnd && volts.size) issues.push({ level: 'error', text: `Kurzschluss: ${[...new Set(b.map(pinName))].join(' + ')} in einem Netz`, wires: n.wires });
     if (volts.size > 1) issues.push({ level: 'error', text: `3,3 V und 5 V verbunden (${[...new Set(b.map(pinName))].join(' + ')})`, wires: n.wires });
     if (new Set(gpios.map((p) => p.gpio)).size > 1) issues.push({ level: 'error', text: `Zwei GPIOs direkt verbunden: ${gpios.map(pinName).join(' + ')}`, wires: n.wires });
-    if (gpios.length && (gnd || volts.size)) issues.push({ level: 'error', text: `${pinName(gpios[0])} direkt an ${gnd ? 'GND' : 'Versorgung'}`, wires: n.wires, gpio: gpios[0].gpio });
+    const io = b.find((p) => p.inOnly);
+    if (io && partEnds(n).length) issues.push({ level: 'error', text: `${partEnds(n).map((e) => `${label(e.part)}.${e.pin.n}`).join(', ')} an ${io.silk}: ${io.inOnly}`, wires: n.wires });
+    if (gpios.length && (gnd || volts.size))issues.push({ level: 'error', text: `${pinName(gpios[0])} direkt an ${gnd ? 'GND' : 'Versorgung'}`, wires: n.wires, gpio: gpios[0].gpio });
     if (gpios.length) {
       // ein Widerstand (Pull-up) am GPIO belegt ihn nicht
       const sig = partEnds(n).filter((e) => e.pin.role !== 'vcc' && e.pin.role !== 'gnd' && e.cat.look !== 'resistor');
@@ -417,6 +448,27 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
           else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} höchstens ${fmtV(vm)} an ${pinName(og)} (Messbereich ${fmtV(use)})`, wires: on!.wires });
         }
       }
+    }
+    // Mindestlast am Ausgang (ACS712: RLOAD ≥ 4,7 kΩ): Teiler, Widerstände und der A0-Teiler des Boards parallel
+    for (const pin of c.pins) {
+      if (!pin.minLoadOhm) continue;
+      const n = netOf(p, pin.n);
+      if (!n) continue;
+      const a0Board = (q: BPos | undefined) => r.family === 'esp8266' && q?.gpio === 17 && (r.a0Max ?? 0) >= 3;
+      const loads: number[] = [];
+      for (const e of partEnds(n)) {
+        if (e.part === p) continue;
+        if (e.cat.look === 'divider' && norm(e.pin.n) === 'IN') {
+          const on = netOf(e.part, 'OUT');
+          const r2 = ohm(e.part.r2, 2000);
+          loads.push(ohm(e.part.r1, 1000) + (on && boards(on).some(a0Board) ? par(r2, A0_BOARD_OHM) : r2));
+        } else if (e.cat.look === 'resistor') loads.push(ohm(e.part.r, 10000));
+      }
+      if (boards(n).some(a0Board)) loads.push(A0_BOARD_OHM);
+      if (!loads.length) continue;
+      const total = 1 / loads.reduce((s, x) => s + 1 / x, 0);
+      if (total < pin.minLoadOhm) issues.push({ level: 'error', text: `${L}.${pin.n}: Last ${fmtOhm(total)} – braucht mindestens ${fmtOhm(pin.minLoadOhm)} (Datenblatt), sonst sackt der Ausgang ab; Teiler hochohmiger wählen (z. B. 10k / 2 × 10k)`, wires: n.wires });
+      else issues.push({ level: 'info', text: `${L}.${pin.n}: Last ${fmtOhm(total)} (mindestens ${fmtOhm(pin.minLoadOhm)})`, wires: n.wires });
     }
     // Pull-up nötig (nackter DHT22): ein Widerstand-Bauteil vom Signal-Netz zur Versorgung
     for (const pin of c.pins) {
@@ -751,7 +803,7 @@ export function render(r: Resolved): string {
   // Steckbrett-Schienen: Board-Pin mit mehreren Drähten → ein Draht vom Board zur Schiene, die Bauteile an die Schiene
   let pal = 0;
   const railKey = (e: End) =>
-    e.kind !== 'board' ? undefined : e.pos.kind === 'gnd' ? 'GND' : e.pos.kind === 'pwr' ? `V${supplyV(e.pos.silk) ?? norm(e.pos.silk)}` : e.pos.kind === 'gpio' ? `G${e.pos.gpio}` : undefined;
+    e.kind !== 'board' ? undefined : e.pos.kind === 'gnd' ? 'GND' : e.pos.kind === 'pwr' ? (e.pos.inOnly ? `I${norm(e.pos.silk)}` : `V${supplyV(e.pos.silk) ?? norm(e.pos.silk)}`) : e.pos.kind === 'gpio' ? `G${e.pos.gpio}` : undefined;
   const byKey = new Map<string, (typeof wires)[number][]>();
   for (const w of wires)
     for (const e of [w.a, w.b]) {

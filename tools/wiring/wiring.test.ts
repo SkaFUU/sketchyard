@@ -175,9 +175,42 @@ test('C3: ACS712 hinter dem Teiler gegen den ADC-Messbereich 2,5 V (1k/2k zu vie
   assert.ok(!e.issues.some((i) => /Messbereich/.test(i.text)), JSON.stringify(e.issues));
 });
 
+const nodemcu = (parts: Round['parts'], wires: string[]) => resolve({ id: 't', title: 't', board: 'esp8266', variant: 'nodemcuv2', parts, wires } as Round, cat);
+test('R3: ACS712 an VU mit Teiler 10k / 2 × 10k → Last ok, keine Fehler; VIN nicht benutzt', () => {
+  const r3 = JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r3-nodemcu-acs712.json'), 'utf8')) as Round;
+  const res = resolve(r3, cat);
+  assert.deepEqual(errors(res), []);
+  assert.ok(!r3.wires.some((w) => /-VIN$/.test(w)), 'keine Versorgung aus VIN');
+  assert.ok(lv(res, 'info', /STROM\.OUT: Last 28,8 kΩ \(mindestens 4,7 kΩ\)/), JSON.stringify(res.issues));
+  assert.ok(lv(res, 'info', /höchstens 2,9\d V an A0/), JSON.stringify(res.issues));
+  assert.match(render(res), /\+VU/);
+});
+
+test('ACS712: Teiler 1k / 2 × 1k ist zu niederohmig (< 4,7 kΩ) → Fehler; HC-SR04-Echo mit 1k/2k bleibt ok', () => {
+  const s = nodemcu(
+    [{ id: 's', type: 'acs712', label: 'S' }, { id: 't1', type: 'divider', label: 'T', r1: '1k', r2: '1k+1k' }],
+    ['s.VCC-VU', 's.GND-GND', 's.OUT-t1.IN', 't1.OUT-A0', 't1.GND-GND'],
+  );
+  assert.ok(errors(s).some((t) => /S\.OUT: Last 3,0 kΩ – braucht mindestens 4,7 kΩ/.test(t)), JSON.stringify(s.issues));
+  const e = nodemcu(
+    [{ id: 'a', type: 'hc_sr04' }, { id: 't2', type: 'divider', r1: '1k', r2: '1k+1k' }],
+    ['a.VCC-VU', 'a.Gnd-GND', 'a.Trig-12', 'a.Echo-t2.IN', 't2.OUT-14', 't2.GND-GND'],
+  );
+  assert.deepEqual(errors(e), []);
+  assert.ok(!e.issues.some((i) => /Last/.test(i.text)));
+});
+
+test('NodeMCU: VIN ist nur Eingang → Versorgung daraus ist ein Fehler, VU liefert 5 V', () => {
+  const res = nodemcu([{ id: 'a', type: 'hc_sr04', label: 'A' }], ['a.VCC-VIN', 'a.Gnd-GND', 'a.Trig-12', 'a.Echo-13']);
+  assert.ok(errors(res).some((t) => /A\.VCC an VIN: VIN ist nur Eingang.*bei Boards ohne VU: 5 V extern/.test(t)), JSON.stringify(res.issues));
+  const vu = nodemcu([{ id: 'a', type: 'hc_sr04', label: 'A' }], ['a.VCC-VU', 'a.Gnd-GND', 'a.Trig-12', 'a.Echo-13']);
+  assert.ok(!errors(vu).some((t) => /VIN|VU/.test(t)), JSON.stringify(vu.issues));
+  assert.ok(lv(vu, 'warn', /A\.Echo gibt 5,00 V/), 'VU zählt als 5 V');
+});
+
 test('NodeMCU-A0: ACS712 hinter dem Teiler gegen den Vollausschlag 3,2 V', () => {
   const r = (r1: string, r2: string) =>
-    resolve({ id: 't', title: 't', board: 'esp8266', variant: 'nodemcuv2', parts: [{ id: 's', type: 'acs712', label: 'S' }, { id: 't1', type: 'divider', label: 'T', r1, r2 }], wires: ['s.VCC-VIN', 's.GND-GND', 's.OUT-t1.IN', 't1.OUT-A0', 't1.GND-GND'] } as Round, cat);
+    resolve({ id: 't', title: 't', board: 'esp8266', variant: 'nodemcuv2', parts: [{ id: 's', type: 'acs712', label: 'S' }, { id: 't1', type: 'divider', label: 'T', r1, r2 }], wires: ['s.VCC-VU', 's.GND-GND', 's.OUT-t1.IN', 't1.OUT-A0', 't1.GND-GND'] } as Round, cat);
   // 1k/2k: 4,5 V · 0,665 ≈ 2,99 V – passt
   const ok = r('1k', '2k');
   assert.equal(ok.a0Max, 3.2);
