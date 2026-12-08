@@ -58,7 +58,7 @@ public:
     // nimmt EspSoftwareSerial rxBuf × 10 Einträge = bei 256 Byte gut 10 KB Heap je UART – zu viel
     // neben WLAN+MQTT. Er muss nur die Flanken bis zum nächsten available()/read() im loop() halten:
     // Baud × höchste Loop-Pause (ISR_GAP_MS) Flanken, mindestens 128.
-    // 9600 Bd → 480 Einträge ≈ 1,9 KB; 19200 Bd → 960 ≈ 3,8 KB. Längere Pausen (z. B. WLAN-Aufbau)
+    // 9600 Bd → 9 × 50 = 450 Einträge ≈ 1,8 KB; 19200 Bd → 19 × 50 = 950 ≈ 3,8 KB. Längere Pausen (z. B. WLAN-Aufbau)
     // verlieren Zeichen; NMEA/Prüfsummen verwerfen den Satz dann sauber.
     uint32_t isr = baud / 1000 * ISR_GAP_MS;
     if (isr < 128) isr = 128;

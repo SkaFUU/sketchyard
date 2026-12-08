@@ -123,6 +123,10 @@ public:
     started_ = false;
     if (asked_ && power_) power_->release();
     asked_ = false;
+#if SY_HA
+    // OTA/Safe-Mode: kein „Fix an“ stehen lassen (HA hält den letzten Zustand)
+    if (haF_) haF_->setState(false);
+#endif
   }
 
 private:

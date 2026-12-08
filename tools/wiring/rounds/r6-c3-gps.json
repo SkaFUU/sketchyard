@@ -12,6 +12,7 @@
   ],
   "notes": [
     "GPIO20/21 sind beim C3 die Pins des UART0 – Sketchyard nutzt dafür Serial1 mit umgelegten Pins; das USB-Log (USB-CDC) bleibt frei. Die „Achtung“ zu GPIO20/21 ist hier erwartet: Die Startmeldungen des Bootloaders auf GPIO21 gehen an den RX des GPS und stören es nicht.",
+    "Board-Option „USB CDC On Boot“ muss an sein. Ist sie aus, ist Serial der UART0 auf GPIO20/21: Das Log geht verloren und stört das GPS.",
     "GPS-Modul am Fenster oder draußen – im Haus oft kein Fix."
   ]
 }
