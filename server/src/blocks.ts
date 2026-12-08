@@ -498,6 +498,33 @@ function loraRadio(lo: Omit<NonNullable<Blocks['lora']>, 'key'>, bad: (m: string
 
 /** Höchstens so viele Funkgeräte je Gateway (Speicher: je Gerät ein Puffer für HA-Discovery). */
 export const LORA_GW_MAX = 16;
+
+/**
+ * A31: Geräteplätze je Chip aus der gebündelten Lib (loragw_radio.h), nicht doppelt gepflegt.
+ * Zeilen `#define SY_LORA_GW_SLOTS_MAX <n>  // ESP32-S3, ESP32-C3` → { esp32s3: n, esp32c3: n },
+ * ebenso die Lernplätze mit Netzschlüssel aus `#define SY_LORA_GW_DYN_DEFAULT <n>  // <Chips>`.
+ */
+export async function loraGwSlots(): Promise<{ slots: Record<string, number>; dyn: Record<string, number> }> {
+  const src = await fsp.readFile(path.join(BUNDLED_DIR, 'src', 'sy', 'loragw_radio.h'), 'utf8');
+  const perChip = (name: string) => {
+    const r: Record<string, number> = {};
+    for (const m of src.matchAll(new RegExp(`^\\s*#define\\s+${name}\\s+(\\d+)\\s*//\\s*(.+)$`, 'gm')))
+      for (const c of m[2].split(',')) r[c.trim().toLowerCase().replace(/-/g, '')] = Number(m[1]);
+    if (!Object.keys(r).length) throw new Error(`loragw_radio.h: ${name} not found`);
+    return r;
+  };
+  return { slots: perChip('SY_LORA_GW_SLOTS_MAX'), dyn: perChip('SY_LORA_GW_DYN_DEFAULT') };
+}
+
+/** Höchstzahl Listengeräte für diesen Chip (build.mcu); null = Chip unbekannt (dann prüft nur die Lib beim Kompilieren). */
+export async function loraGwListMax(chip: string | undefined, netKey: boolean): Promise<{ max: number; slots: number; dyn: number } | null> {
+  const { slots, dyn } = await loraGwSlots();
+  const c = chip?.toLowerCase();
+  const s = c ? slots[c] : undefined;
+  if (s === undefined) return null;
+  const d = netKey ? (dyn[c!] ?? 0) : 0;
+  return { max: Math.min(LORA_GW_MAX, s - d), slots: s, dyn: d };
+}
 const RADIO_SAME = ['SY_LORA_FREQ_HZ', 'SY_LORA_BW_HZ', 'SY_LORA_SF', 'SY_LORA_CR', 'SY_LORA_SYNC'];
 
 /**
@@ -529,6 +556,13 @@ export async function loraGatewayDefines(def: DeviceDef, pending: Record<string,
     out.SY_LORA_GW_NETKEY = master;
     if (g.clear_blocks) throw bad(tr('“clear block list” is only for gateways without network key – with it, unblock the devices in the app'));
   } else if (g.clear_blocks) out.SY_LORA_GW_CLEAR_BLOCKS = 1;
+  // A31: Speicher des Chips – Listengeräte + Lernplätze (Werte aus der Lib, siehe loraGwSlots)
+  const net = out.SY_LORA_GW_NETKEY !== undefined;
+  const lim = await loraGwListMax(await boardChip(def).catch(() => undefined), net);
+  if (lim && devs.length > lim.max)
+    throw bad(net
+      ? tr('{n} devices in the list are too many for this board: with network key it holds at most {max} (plus {dyn} learn slots). Switch devices to “derived from gateway” (network:) – they need no list entry.', { n: devs.length, max: lim.max, dyn: lim.dyn })
+      : tr('{n} devices in the list are too many for this board: at most {max}.', { n: devs.length, max: lim.max }));
   // gespeicherten Stand des Gateways durch diesen ersetzen (beim Speichern ist die Datei noch alt)
   loraNetCheck(def, all.filter((e) => !(e.def && objectId(e.def.name) === objectId(def.name))), bad);
   for (const [i, d] of devs.entries()) {

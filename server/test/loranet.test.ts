@@ -98,6 +98,20 @@ test('Gateway mit Netzschlüssel: SY_LORA_GW_NETKEY, ab Bibliothek 0.17.0', asyn
   assert.throws(() => store.validateDevice(dev('Dach', { network: wifi, ha: true, lora_gateway: {} })), /net_key/);
 });
 
+test('A31: Listengrenze je Chip aus loragw_radio.h (SLOTS_MAX, DYN_DEFAULT), nicht doppelt gepflegt', async () => {
+  // fehlt eine der Zeilen in der Lib, schlägt dieser Test fehl
+  const { slots, dyn } = await blocks.loraGwSlots();
+  for (const c of ['esp32', 'esp32s2', 'esp32s3', 'esp32c3']) {
+    assert.ok(Number.isInteger(slots[c]), `SLOTS_MAX ${c}`);
+    assert.ok(Number.isInteger(dyn[c]) && dyn[c] < slots[c], `DYN_DEFAULT ${c}`);
+  }
+  const max = async (chip: string, net: boolean) => (await blocks.loraGwListMax(chip, net))!.max;
+  assert.deepEqual([await max('esp32s3', true), await max('esp32c3', true), await max('esp32', true), await max('esp32s2', true)], [10, 10, 5, 3]);
+  assert.deepEqual([await max('esp32s3', false), await max('esp32', false), await max('esp32s2', false)], [16, 9, 6]);
+  assert.equal(await blocks.loraGwListMax('rp2040', true), null);
+  assert.equal(await blocks.loraGwListMax(undefined, true), null);
+});
+
 test('Gerät mit network: abgeleiteter Schlüssel, Funkwerte vom Gateway, Hauptschlüssel nie im Gerätebuild', async () => {
   await store.createDevice(gwDef({ frequency: 868.1, spreading_factor: 9 }));
   const boje = vectors.kdf.vectors.find((v) => v.master_hex === MASTER && v.id === 'boje')!;
