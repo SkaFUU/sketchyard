@@ -270,6 +270,13 @@ int main() {
   ha.asDevice([&] { mirror.setState(true); });
   CHECK(!Peek::local(mirror));
 
+  // A26b/F1: nach fehlgeschlagenem drain genau einmal neu verbinden – nicht ohne Broker, nicht erzwungen
+  CHECK(sy::sleepRetry(false, true, true, false));
+  CHECK(!sy::sleepRetry(true, true, true, false));   // Broker hat bestätigt
+  CHECK(!sy::sleepRetry(false, false, true, false));  // war nicht verbunden: nichts zu wiederholen
+  CHECK(!sy::sleepRetry(false, true, false, false));  // Wachzeit-Grenze: schlafen
+  CHECK(!sy::sleepRetry(false, true, true, true));    // schon einmal wiederholt
+
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

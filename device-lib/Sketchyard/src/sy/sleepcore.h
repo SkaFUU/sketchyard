@@ -56,6 +56,11 @@ inline SleepGo sleepDecide(const SleepIn& s) {
   return SleepGo::Yes;
 }
 
+/** A26b/F1: Vor dem Schlaf kam die Bestätigung des Brokers nicht (drain). Einmal neu verbinden und alles
+ *  erneut senden – nur wenn die Verbindung vorher stand (ohne Broker gibt es nichts zu wiederholen), nicht
+ *  beim erzwungenen Schlaf (Wachzeit-Grenze) und höchstens einmal je Aufwachen. */
+inline bool sleepRetry(bool drained, bool wasUp, bool mayRetry, bool retried) { return !drained && wasUp && mayRetry && !retried; }
+
 /** Automatisches expire_after für Sensoren: zwei verpasste Meldungen + 1 min Reserve (max. 65535 s). */
 inline uint16_t autoExpire(uint32_t intervalS) {
   if (!intervalS) return 0;  // nur Weck-Pin: kein festes Intervall

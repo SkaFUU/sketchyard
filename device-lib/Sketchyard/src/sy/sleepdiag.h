@@ -39,7 +39,8 @@ enum : uint8_t {
   F_FORCED = 8,        // Wachzeit-Grenze: Schlaf erzwungen
   F_NET_LOST = 16,     // WLAN war da und fiel weg
   F_BROKER_LOST = 32,  // Broker war verbunden und fiel weg
-  F_DRAIN_FAIL = 64,   // letzte Bestätigung (PINGRESP) vor dem Schlaf kam nicht
+  F_DRAIN_FAIL = 64,   // letzte Bestätigung (PINGRESP) vor dem Schlaf kam nicht (beim ersten Versuch)
+  F_RETRY = 128,       // deshalb einmal neu verbunden und alles erneut gesendet
 };
 
 struct Rec {
@@ -49,7 +50,7 @@ struct Rec {
   uint16_t msSync;           // ms bis zum Ende des Abgleichs (Marke oder Zeitablauf)
   uint16_t awake10;          // Wachzeit bis zum Schlafengehen in 10 ms
   uint8_t flags, pubs;       // F_*, gesendete PUBLISH (bis 255)
-  uint8_t conns, drainMs;    // Broker-Verbindungen, Dauer drain() in ms (bis 255)
+  uint8_t conns, drain10;    // Broker-Verbindungen, Dauer des letzten drain() in 10 ms (bis 2,55 s)
 };
 static_assert(sizeof(Rec) == 16, "Rec 16 Bytes");
 
@@ -64,6 +65,8 @@ struct Ring {
 
 inline uint16_t ms16(uint32_t ms) { return ms >= NEVER ? (uint16_t)(NEVER - 1) : (uint16_t)ms; }
 inline uint8_t u8(uint32_t v) { return v > 255 ? 255 : (uint8_t)v; }
+/** ms → 10-ms-Schritte, aufgerundet (1 ms → 1, nicht 0), höchstens 255. */
+inline uint8_t ten(uint32_t ms) { return u8((ms + 9) / 10); }
 /** Zeitpunkt nur beim ersten Mal merken. */
 inline void at(uint16_t& f, uint32_t ms) {
   if (f == NEVER) f = ms16(ms);
@@ -105,20 +108,20 @@ inline void msText(char* b, size_t n, uint16_t v) {
   else
     snprintf(b, n, "%u", (unsigned)v);
 }
-/** Eine Zeile, z. B. "[I] diag w12 rst8 wk4 net812 mqtt901 sync1040 awake1.37s pub9 conn1 drain3 S". */
+/** Eine Zeile, z. B. "[I] diag w12 rst8 wk4 net812 mqtt901 sync1040 awake1.37s pub9 conn1 drain30 S". */
 inline int format(const Rec& e, char* b, size_t n) {
   char net[8], brk[8], syn[8], fl[8];
   msText(net, sizeof net, e.msNet);
   msText(brk, sizeof brk, e.msBroker);
   msText(syn, sizeof syn, e.msSync);
-  const char* L = "OSTFNBD";  // F_OPEN … F_DRAIN_FAIL
+  const char* L = "OSTFNBDR";  // F_OPEN … F_RETRY
   size_t k = 0;
-  for (int i = 0; i < 7; i++)
+  for (int i = 0; i < 8; i++)
     if (e.flags & (1 << i)) fl[k++] = L[i];
   fl[k] = 0;
   return snprintf(b, n, "[I] diag w%u rst%u wk%u net%s mqtt%s sync%s awake%u.%02us pub%u conn%u drain%u %s", (unsigned)e.wake, (unsigned)e.reset,
                   (unsigned)e.cause, net, brk, syn, (unsigned)(e.awake10 / 100), (unsigned)(e.awake10 % 100), (unsigned)e.pubs, (unsigned)e.conns,
-                  (unsigned)e.drainMs, fl);
+                  (unsigned)e.drain10 * 10, fl);
 }
 /** Ganzer Ring, ältester zuerst (out: println(const char*)). */
 template <class Out>

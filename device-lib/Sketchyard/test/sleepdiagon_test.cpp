@@ -46,12 +46,21 @@ int main() {
   a.awake10 = 137;
   a.pubs = u8(9);
   a.conns = 1;
-  a.drainMs = u8(3);
+  a.drain10 = ten(25);
   CHECK(u8(300) == 255 && ms16(5) == 5);
+  CHECK(ten(0) == 0 && ten(1) == 1 && ten(10) == 1 && ten(2000) == 200 && ten(9000) == 255);
 
   char b[128];
   format(a, b, sizeof b);
-  CHECK(std::string(b) == "[I] diag w0 rst1 wk0 net812 mqtt65534 sync- awake1.37s pub9 conn1 drain3 S");
+  CHECK(std::string(b) == "[I] diag w0 rst1 wk0 net812 mqtt65534 sync- awake1.37s pub9 conn1 drain30 S");
+  // alle Merker (R = Wiederholung nach fehlgeschlagenem drain)
+  {
+    Rec x = a;
+    x.flags = 0xFF;
+    format(x, b, sizeof b);
+    std::string s(b);
+    CHECK(s.compare(s.size() - 9, 9, " OSTFNBDR") == 0);
+  }
 
   // Aufwachen 1..70: Ring läuft über, ältester zuerst, Platz N
   for (uint16_t w = 1; w <= 70; w++) {

@@ -251,6 +251,11 @@ RTC_NOINIT_ATTR static sy::lora::SleepBlock syLoraRtc_;
 #endif
 // LoRa schläft ohne Abgleich-Marke und ohne „Wach bleiben“ (beides bräuchte retained Nachrichten am Broker)
 #define SY_SLEEP_SYNC (SY_SLEEP && SY_MQTT && !SY_LORA)
+// A26b/F1: vor dem Schlaf so lange auf die Bestätigung des Brokers warten (TCP-Wiederholung abwarten;
+// 200 ms verlor am C3 etwa jedes dritte Aufwachen). Kommt sie nicht: einmal neu verbinden, alles erneut senden.
+#ifndef SY_SLEEP_DRAIN_MS
+#define SY_SLEEP_DRAIN_MS 2000
+#endif
 #include <stdarg.h>
 
 /** Stelle im eigenen Code merken – nach einem Watchdog-Reset zeigt der Reset-Grund sie an.
@@ -664,7 +669,9 @@ private:
   uint16_t discSafe_ = 0;  // A26b: Entitäten mit sicher gesendeter Discovery (für das Fortsetzen)
 #if SY_SLEEP_SYNC
   bool synced_ = false, syncPending_ = false, stayAck_ = false;
-  uint32_t syncNonce_ = 0, syncUntil_ = 0;
+  bool syncRetried_ = false;   // A26b/F2: Marke je Verbindung einmal wiederholt
+  bool sleepRetried_ = false;  // A26b/F1: nach fehlgeschlagenem drain einmal neu verbunden
+  uint32_t syncNonce_ = 0, syncPrev_ = 0, syncUntil_ = 0;
   char awakeTopic_[72] = "", syncTopic_[72] = "";
 #else
   const bool synced_ = true;
@@ -702,6 +709,7 @@ private:
 #if SY_SLEEP_SYNC
   /** Marke an sich selbst: kommt sie zurück, sind alle retained Nachrichten dieser Verbindung da. */
   void syncSend() {
+    syncPrev_ = syncPending_ ? syncNonce_ : 0;  // Wiederholung: die erste Marke kann noch verspätet kommen
     syncNonce_ = (millis() ^ (wakes_ << 12) ^ sy::fwTag()) | 1;
     char b[12];
     snprintf(b, sizeof(b), "%lu", (unsigned long)syncNonce_);
@@ -739,7 +747,12 @@ private:
 #if SY_SLEEP_SYNC
     if (syncPending_ && (int32_t)(millis() - syncUntil_) >= 0) {  // Marke kam nicht
       SY_DIAG(sy::diag::rec().flags |= sy::diag::F_SYNC_TIMEOUT);
-      syncDone();
+      if (!syncRetried_ && mqtt_.connected()) {
+        syncRetried_ = true;  // A26b/F2: einmal erneut (TCP-Wiederholung kann länger dauern als 2,5 s)
+        syncSend();
+      } else {
+        syncDone();
+      }
     }
     if (stayAck_ && mqtt_.connected()) {
       stayAck_ = false;
@@ -813,14 +826,17 @@ private:
       case sy::SleepGo::Forced:
         log(SyLevel::Warn, "Sleep: awake for %lu s - sleeping although not everything is done%s", (unsigned long)(in.capMs / 1000), in.netUp ? "" : " (no broker)");
         SY_DIAG(sy::diag::rec().flags |= sy::diag::F_FORCED);
-        goSleep();
+        goSleep(false);
         break;
-      case sy::SleepGo::Yes: goSleep(); break;
+      case sy::SleepGo::Yes: goSleep(true); break;  // kehrt nur zurück, wenn es einmal neu verbindet (F1)
       default: break;
     }
   }
 
-  [[noreturn]] void goSleep() {
+  /** Schlafen. Ohne LoRa: bestätigt der Broker das zuletzt Gesendete nicht, einmal neu verbinden und alles
+   *  erneut senden (A26b/F1, mayRetry) – dann kehrt goSleep zurück; nach dem neuen Abgleich schläft das Gerät. */
+  void goSleep(bool mayRetry) {
+    (void)mayRetry;
     uint32_t s = sleepWanted_ ? sleepFor_ : SY_SLEEP_S;
     log(SyLevel::Debug, "Sleep %lu s", (unsigned long)s);
     mark("sy:sleep");
@@ -849,14 +865,23 @@ private:
 #if SY_MQTT
     flushLogs();
 #if !SY_LORA
+    bool wasUp = mqtt_.connected();
 #if SY_SLEEP_DIAG
     uint32_t dg0 = millis();
-    if (!mqtt_.drain(200)) sy::diag::rec().flags |= sy::diag::F_DRAIN_FAIL;
-    sy::diag::rec().drainMs = sy::diag::u8(millis() - dg0);
-    sy::diag::rec().pubs = sy::diag::u8(mqtt_.diagPubs);
-#else
-    mqtt_.drain(200);  // letzte Werte/Logzeilen sicher beim Broker, bevor der Funk aus ist (höchstens 200 ms)
 #endif
+    bool drained = mqtt_.drain(SY_SLEEP_DRAIN_MS);  // letzte Werte/Logzeilen sicher beim Broker, bevor der Funk aus ist
+#if SY_SLEEP_DIAG
+    if (!drained) sy::diag::rec().flags |= sy::diag::F_DRAIN_FAIL;
+    sy::diag::rec().drain10 = sy::diag::ten(millis() - dg0);
+    sy::diag::rec().pubs = sy::diag::u8(mqtt_.diagPubs);
+#endif
+    if (sy::sleepRetry(drained, wasUp, mayRetry, sleepRetried_)) {
+      sleepRetried_ = true;
+      SY_DIAG(sy::diag::rec().flags |= sy::diag::F_RETRY);
+      mqtt_.disconnect();              // mqttLoop verbindet neu: Abos, Abgleich-Marke, Zustände erneut
+      mqttTry_ = millis() - mqttWait_;  // sofort, nicht erst nach der Wartezeit
+      return;
+    }
 #else
     // laufenden Stop-and-wait zu Ende bringen (Wiederholungen nur in den ersten SY_LORA_SLEEP_FINISH_MS)
     for (uint32_t t0 = millis(); mqtt_.finishStep(millis() - t0 < SY_LORA_SLEEP_FINISH_MS);) {
@@ -1342,6 +1367,8 @@ private:
       mqtt_.subscribe(syncTopic_);
       synced_ = false;
       syncPending_ = false;
+      syncRetried_ = false;
+      syncPrev_ = 0;
 #endif
 #if SY_TIME
       mqtt_.subscribe("sketchyard/time");  // Ersatz für NTP: die App sendet die Zeit jede Minute
@@ -1431,7 +1458,8 @@ private:
 #endif
 #if SY_SLEEP_SYNC
     if (!strcmp(topic, syncTopic_)) {
-      if (syncPending_ && strtoul(payload, nullptr, 10) == syncNonce_) {
+      uint32_t n = strtoul(payload, nullptr, 10);
+      if (syncPending_ && (n == syncNonce_ || (syncPrev_ && n == syncPrev_))) {
         SY_DIAG(sy::diag::rec().flags |= sy::diag::F_SYNC_OK);
         syncDone();
       }
