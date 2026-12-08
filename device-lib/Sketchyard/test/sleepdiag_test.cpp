@@ -87,7 +87,7 @@ int main() {
   // 3) App, Server, Werkzeuge setzen SY_SLEEP_DIAG nie (nur die Bibliothek selbst kennt es)
   FILE* g = popen(
       "grep -rIl --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=site SY_SLEEP_DIAG ../../.. 2>/dev/null | grep -v '/device-lib/Sketchyard/src/' | grep -v "
-      "'/device-lib/Sketchyard/test/' | grep -v 'CHANGELOG.md'",
+      "'/device-lib/Sketchyard/test/' | grep -v '\\.md$'",  // Doku (README, CHANGELOG, Seiten) nennt es nur
       "r");
   CHECK(g != nullptr);
   if (g) {

@@ -91,6 +91,20 @@ often caused by the poorly matched antenna, not by distance. Only then try `tx_p
 (Sendeleistung 8,5 dBm) and compare – on some boards it helps, on others the connection gets
 worse (slower reconnects after deep sleep). Keep the default otherwise.
 
+## Deep sleep over WLAN: reconnect and sending (from 0.17.0)
+
+Defines for the block `sleep` (normally leave them at the default):
+
+| Define | Meaning | Default |
+|---|---|---|
+| `SY_WIFI_FAST` | ESP32 only: after deep sleep connect straight to the last access point (channel and BSSID only in RTC memory, never in flash or the log). If that fails, the next wake-up searches normally; after 2 failures in a row the fast way is skipped for 20 wake-ups. New firmware or power-on starts over | 1 with `SY_SLEEP` on ESP32, else 0 |
+| `SY_WIFI_FAST_MS` | how long to wait for the direct connection before searching normally | 3000 |
+| `SY_SLEEP_DRAIN_MS` | before sleeping, wait this long for the broker to confirm everything sent. Without confirmation the device reconnects **once** and sends everything again (not when the awake limit is reached) | 2000 |
+| `SY_SLEEP_DIAG` | measuring aid, off in every release: a ring in RTC memory with one line per wake-up (times to WLAN/broker/sync, awake time, flags), printed as `[I] diag …` on the next start with Serial connected. No SSID, BSSID, MAC or IP in it. ESP32 only; set it by hand (`defines:`), the app never does | 0 |
+
+On that retry your code keeps running and may publish values again: design events (counters, button
+presses, "door opened") to be idempotent, e.g. send a state or a running number instead of "+1".
+
 ## Clock (block `time`)
 
 ```cpp

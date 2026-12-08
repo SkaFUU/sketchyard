@@ -26,7 +26,23 @@
 - **New page “LoRa” on the website (`/lora/`, EN/DE) and a LoRa section in the README:** how the gateway
   works, tested boards (Heltec Wireless Tracker with 0.17.0 as gateway and radio device; WiFi LoRa 32 V3 only
   with 0.16.0), limits per chip, a comparison.
-- [TODO A26b: H2 + H3 – entry follows.]
+- **Deep sleep over WiFi: no more silent wake-ups (device library 0.17.0).** On an ESP32-C3 about one wake-up in
+  three sent nothing: the broker's confirmation before sleeping (200 ms) often came too late. Now the device
+  waits up to 2 s (`SY_SLEEP_DRAIN_MS`); without confirmation it reconnects once and sends everything again
+  (your code may publish again then – keep events idempotent). The sync marker is repeated once if it gets
+  no answer. The Home Assistant discovery only counts as delivered after the broker confirmed it
+- **Deep sleep: fast WiFi reconnect (ESP32, `SY_WIFI_FAST`).** After deep sleep the device connects straight
+  to the last access point (channel and BSSID only in RTC memory, never in flash or the log; dropped on
+  power-on, new firmware or a broken entry). On failure the next wake-up searches normally; after 2 failures
+  in a row the fast way pauses for 20 wake-ups. Test board (ESP32-C3): 1.2 s instead of 6.1 s to WiFi, about
+  2.3 s awake per wake-up, no silent wake-up in 54 and 32 wake-ups
+- **Deep sleep: discovery on the first start.** The longer start limit (`SY_SLEEP_START_S`) now holds until
+  the network was there and the whole discovery is sent (over LoRa it often takes longer than *Awake at
+  most*); a discovery cut off by sleep continues on the next wake-up where it stopped
+- **Transmit power hint softened:** 8.5 dBm (ESP32-C3 SuperMini) is only something to try on WiFi problems –
+  on the test board it made reconnects after deep sleep slower. The default stays at full power
+- `SY_SLEEP_DIAG` (device library, set by hand, never by the app): measuring aid for deep sleep with one line
+  per wake-up in RTC memory, printed on the next start; no network names or addresses in it
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 

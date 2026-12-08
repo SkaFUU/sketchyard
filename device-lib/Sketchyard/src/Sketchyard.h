@@ -841,14 +841,8 @@ private:
     log(SyLevel::Debug, "Sleep %lu s", (unsigned long)s);
     mark("sy:sleep");
 #if SY_HA
-    if (sy::Ha::get().configsSent()) {
-      srtc_.discTag = sy::fwTag();  // beim Aufwachen keine Discovery
-      srtc_.discDone = 0;
-    } else if (discSafe_ > srtc_.discDone) {
-      srtc_.discDone = discSafe_;  // A26b: beim nächsten Aufwachen ab hier weiter
-    }
+    bool discOk = true;  // A26b/N3: ohne LoRa erst nach bestätigtem drain
 #endif
-    sy::sleepWrite(srtc_);
     // geänderte Persist-Variablen in den Flash (RAM ist nach dem Schlaf weg). Zählerstände (SyKeep)
     // liegen im RTC-Speicher; nach dem Aufwachen schreibt SyKeep den Flash einmal je Aufwachen mit
     // Änderung (gut gegen Stromausfall, Verschleiß bei NVS/LittleFS unkritisch)
@@ -882,6 +876,9 @@ private:
       mqttTry_ = millis() - mqttWait_;  // sofort, nicht erst nach der Wartezeit
       return;
     }
+#if SY_HA
+    discOk = drained;  // nicht bestätigt: Discovery gilt nicht als sicher, nächstes Aufwachen sendet erneut
+#endif
 #else
     // laufenden Stop-and-wait zu Ende bringen (Wiederholungen nur in den ersten SY_LORA_SLEEP_FINISH_MS)
     for (uint32_t t0 = millis(); mqtt_.finishStep(millis() - t0 < SY_LORA_SLEEP_FINISH_MS);) {
@@ -891,6 +888,11 @@ private:
 #endif
     mqtt_.disconnect();
 #endif
+#if SY_HA
+    // ganz gesendet → beim Aufwachen keine Discovery; sonst A26b: beim nächsten Aufwachen ab hier weiter
+    sy::discCommit(srtc_.discTag, srtc_.discDone, discOk, sy::Ha::get().configsSent(), discSafe_, sy::fwTag());
+#endif
+    sy::sleepWrite(srtc_);
 #if SY_LORA
     // Stand für das stille Aufwachen (noch unbestätigter Rahmen und wartende Werte gelten als verloren), Funkchip schlafen legen
     mqtt_.toSleep(syLoraRtc_);

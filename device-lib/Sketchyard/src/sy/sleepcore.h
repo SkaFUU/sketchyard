@@ -79,4 +79,18 @@ inline uint32_t awakeCapS(Wake w, bool netSeen, bool discPending, uint32_t start
   return w == Wake::Start && (!netSeen || discPending) ? startS : awakeS;
 }
 
+/** A26b/N3: Discovery-Fortschritt vor dem Schlaf ins RTC übernehmen – nur wenn der Broker alles bestätigt
+ *  hat (ohne LoRa: drain/Pong ok; LoRa: Warteschlange abgearbeitet). Sonst bleibt der alte Stand und das
+ *  nächste Aufwachen sendet ab dort erneut. allSent: alle Discovery-Nachrichten gesendet → Firmware merken
+ *  (tag = fw) und Zwischenstand löschen; sonst Zwischenstand nur vorwärts (safe = sicher gesendete Anzahl). */
+inline void discCommit(uint32_t& tag, uint32_t& done, bool confirmed, bool allSent, uint32_t safe, uint32_t fw) {
+  if (!confirmed) return;
+  if (allSent) {
+    tag = fw;
+    done = 0;
+  } else if (safe > done) {
+    done = safe;
+  }
+}
+
 }  // namespace sy

@@ -277,6 +277,29 @@ int main() {
   CHECK(!sy::sleepRetry(false, true, false, false));  // Wachzeit-Grenze: schlafen
   CHECK(!sy::sleepRetry(false, true, true, true));    // schon einmal wiederholt
 
+  // A26b/N3: Discovery-Fortschritt nur nach bestätigtem drain (erzwungener Schlaf mit Fehlschlag: alter Stand)
+  {
+    const uint32_t fwN = 0x5A5A0000u, oldTag = 0x11110000u;
+    uint32_t tag = oldTag, done = 3;
+    sy::discCommit(tag, done, false, false, 7, fwN);  // drain fehlgeschlagen, Teilstand 7
+    CHECK(tag == oldTag && done == 3);
+    sy::discCommit(tag, done, false, true, 9, fwN);   // drain fehlgeschlagen, alles gesendet → nicht „fertig“
+    CHECK(tag == oldTag && done == 3);
+    sy::discCommit(tag, done, true, false, 7, fwN);   // bestätigt: Teilstand vorwärts
+    CHECK(tag == oldTag && done == 7);
+    sy::discCommit(tag, done, true, false, 5, fwN);   // nie rückwärts
+    CHECK(done == 7);
+    sy::discCommit(tag, done, true, true, 9, fwN);    // bestätigt + alles gesendet → Firmware gemerkt
+    CHECK(tag == fwN && done == 0);
+    // Ablauf wie in goSleep: erzwungener Schlaf (mayRetry=false), drain fehlgeschlagen → kein Retry, kein Commit
+    uint32_t t2 = oldTag, d2 = 0;
+    bool drained = false;
+    CHECK(!sy::sleepRetry(drained, true, false, false));
+    sy::discCommit(t2, d2, drained, true, 9, fwN);
+    CHECK(t2 == oldTag && d2 == 0);
+    CHECK(sy::needDiscovery(Wake::Timer, t2, fwN));  // nächstes Aufwachen sendet die Discovery erneut
+  }
+
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }
