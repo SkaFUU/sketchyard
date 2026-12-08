@@ -8,7 +8,7 @@ import { projectDir, type DeviceDef } from './store.js';
 import { boardPins, checkIo, ioHeader, ioLibs, rowPins, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
 import { exists, UserError } from './util.js';
 import { MODULES, onModulesChanged } from './modules.js';
-import { getProfile } from './profiles.js';
+import { getProfile, type Profile } from './profiles.js';
 import { tr } from './i18n.js';
 import type { Ctx } from './jobs.js';
 
@@ -79,13 +79,22 @@ export async function devicePins(def: DeviceDef, ctx?: Ctx): Promise<{ chip: str
   const chip = await boardChip(def);
   const prof = getProfile(def.profile);
   const board = boardPins(chip, def.board.fqbn.split(':')[2], def.board.options ?? {}, prof?.layout);
-  // Hardware-Profil: fest verbaute und nicht herausgeführte Pins zeigen (Auswahl, Bild)
-  if (board && prof)
-    for (const p of board.pins) {
-      if (prof.fixed[p.gpio]) p.fixed = prof.fixed[p.gpio];
-      if (prof.absent[p.gpio]) p.absent = prof.absent[p.gpio];
-    }
+  if (board && prof) applyProfilePins(board, prof);
   return { chip, board };
+}
+
+/** Hardware-Profil auf die Board-Pins: fest verbaute und nicht herausgeführte Pins zeigen (Auswahl, Bild),
+ *  eigene Pin-Hinweise ersetzen die des Chips (Strapping-Hinweis, sonst Warnung). */
+export function applyProfilePins(board: BoardPins, prof: Profile) {
+  for (const p of board.pins) {
+    if (prof.fixed[p.gpio]) p.fixed = prof.fixed[p.gpio];
+    if (prof.absent[p.gpio]) p.absent = prof.absent[p.gpio];
+    const note = prof.notes[p.gpio];
+    if (note) {
+      if (p.strap) p.strap = note;
+      else p.warn = note;
+    }
+  }
 }
 
 export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & { chip: string }> {

@@ -365,11 +365,12 @@ export function startBuild(device: string, trial?: { core: string; title: string
   });
 }
 
-/** ESP8266: Sektor-gerundete Größe – laufende (gleich groß angenommen) + neue Firmware müssen vor das Dateisystem passen. */
-export function esp8266OtaTooBig(fw: Pick<FirmwareMeta, 'otaSpace' | 'binBytes'>): boolean {
+/** ESP8266: Sektor-gerundete Größe – laufende + neue Firmware müssen vor das Dateisystem passen.
+ *  running = Größe der Firmware auf dem Gerät (bekannt aus dem letzten Flash), sonst gleich groß wie die neue angenommen. */
+export function esp8266OtaTooBig(fw: Pick<FirmwareMeta, 'otaSpace' | 'binBytes'>, running?: number): boolean {
   if (!fw.otaSpace || !fw.binBytes) return false;
-  const r = Math.ceil(fw.binBytes / 4096) * 4096;
-  return 2 * r > fw.otaSpace;
+  const sec = (n: number) => Math.ceil(n / 4096) * 4096;
+  return sec(running || fw.binBytes) + sec(fw.binBytes) > fw.otaSpace;
 }
 export function esp8266OtaText(fw: Pick<FirmwareMeta, 'otaSpace' | 'binBytes'>): string {
   return tr('ESP8266: firmware ({fw} KB) is too large for OTA with this flash layout – the running and the new firmware must fit together into {space} KB in front of the file system. Flash via USB, or choose a flash size option with a smaller file system.', {

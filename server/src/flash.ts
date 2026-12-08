@@ -20,7 +20,7 @@ import { historyAfterFlash } from './history.js';
  * Prüfungen vor dem Flash. Lehrgeld 2026-11-30: Build mit „no FS“ lief, danach ging kein OTA
  * mehr (arduino-pico braucht das Dateisystem für das Update) → USB nötig.
  */
-export function preFlashChecks(def: DeviceDef, fw: FirmwareMeta): string[] {
+export function preFlashChecks(def: DeviceDef, fw: FirmwareMeta, running?: number): string[] {
   const problems: string[] = [];
   if (fw.fqbn !== fqbnFull(def))
     problems.push(tr('Firmware was built with different board options ({built}) than set now ({now}). Please build again.', { built: fw.fqbn, now: fqbnFull(def) }));
@@ -41,12 +41,17 @@ export function preFlashChecks(def: DeviceDef, fw: FirmwareMeta): string[] {
     if (/no_?ota|huge_app|rainmaker_\dMB_no_ota/i.test(ps))
       problems.push(tr('ESP32: partition scheme “{ps}” has no OTA area – flashing via USB only. Please choose a scheme with OTA.', { ps }));
   }
-  if (esp8266OtaTooBig(fw)) problems.push(esp8266OtaText(fw));
+  if (esp8266OtaTooBig(fw, running)) problems.push(esp8266OtaText(fw));
   if (otaMethod(def) === 'http' && fw.flashMax && (fw.binBytes ?? 0) > fw.flashMax / 2)
     problems.push(
       tr('Firmware ({fw} KB) is larger than half the flash ({half} KB). ArduinoOTA stores it there temporarily – OTA not possible, USB only.', { fw: Math.round((fw.binBytes ?? 0) / 1024), half: Math.round(fw.flashMax / 2048) }),
     );
   return problems;
+}
+
+/** Größe der Firmware, die laut letztem Flash auf dem Gerät läuft (undefined = unbekannt). */
+export function runningBytes(list: FirmwareMeta[], installedId: string | undefined): number | undefined {
+  return installedId ? list.find((f) => f.id === installedId)?.binBytes : undefined;
 }
 
 /**
@@ -204,12 +209,13 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     const list = await listFirmware(device);
     const fw = fwId ? list.find((f) => f.id === fwId) : list[0];
     if (!fw) throw new UserError(tr('No firmware available – build first'));
-    const problems = preFlashChecks(def, fw);
+    const installedId = installedOf((await getState())[device])?.id;
+    const problems = preFlashChecks(def, fw, runningBytes(list, installedId));
     if (problems.length) throw new UserError(problems.join('\n'));
     const port = ota.port ?? defaultOtaPort(def);
     // Baustein sleep: Gerät erst wach halten (Merker über MQTT), der Merker wird danach immer gelöscht.
     // Entscheidend ist die Firmware AUF dem Gerät, nicht die aktuelle Konfiguration (Umstellung auf/weg von sleep).
-    const sleep = otaSleep(list, installedOf((await getState())[device])?.id, runtime.get(device)?.report);
+    const sleep = otaSleep(list, installedId, runtime.get(device)?.report);
     const stay = sleep ? await import('./mqtt.js') : undefined;
     try {
       if (stay && sleep) await waitAwake(device, sleep, stay.setStayAwake, ctx.log);

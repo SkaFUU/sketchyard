@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { preFlashChecks } from '../src/flash.js';
+import { preFlashChecks, runningBytes } from '../src/flash.js';
 import { configHeader, profileYaml, fqbnFull } from '../src/build.js';
 import type { DeviceDef } from '../src/store.js';
 import type { FirmwareMeta } from '../src/build.js';
@@ -46,6 +46,16 @@ test('ESP8266 1M64: OTA-Platz reicht für 368 KB, nicht für 480 KB', () => {
   assert.match(p[0], /zu groß.*940 KB/);
   // ohne otaSpace (alte Firmware) keine Prüfung
   assert.deepEqual(preFlashChecks(d, { ...fw(d), binBytes: 900 * 1024 }), []);
+  // laufende Firmware bekannt: kleine laufende (300 KB) + neue 600 KB passen, große laufende (600 KB) + neue 368 KB nicht
+  assert.deepEqual(preFlashChecks(d, { ...fw(d), binBytes: 600 * 1024, otaSpace: space }, 300 * 1024), []);
+  assert.equal(preFlashChecks(d, { ...fw(d), binBytes: 368 * 1024, otaSpace: space }, 600 * 1024).length, 1);
+});
+
+test('runningBytes: Größe der laufenden Firmware aus der Liste', () => {
+  const list = [{ ...fw({ name: 'e', project: 'p', board: { core: 'x', fqbn: 'a:b:c' } }), id: 'f1', binBytes: 1234 }];
+  assert.equal(runningBytes(list, 'f1'), 1234);
+  assert.equal(runningBytes(list, 'f2'), undefined);
+  assert.equal(runningBytes(list, undefined), undefined);
 });
 
 test('sketchyard_config.h: Strings, Zahlen, bool, Escape', () => {

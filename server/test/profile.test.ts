@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { boardPins, checkIo, ioHeader, ioLibs, rowPins, validateIo, type IoItem } from '../src/io.js';
 import { getProfile, listProfiles } from '../src/profiles.js';
+import { applyProfilePins } from '../src/iotable.js';
 import { validateDevice, type DeviceDef } from '../src/store.js';
 import de from '../src/i18n/de.js';
 
@@ -135,10 +136,16 @@ test('Hardware-Profil ESP-01: 1 MB DOUT, nur GPIO0–3 an der Leiste, Rest gespe
   assert.equal(p.levels, 'docs');
   assert.match(p.flash!, /GPIO0 beim Einschalten oder Reset an GND/);
   assert.deepEqual(Object.keys(p.absent).map(Number), [4, 5, 12, 13, 14, 15, 16, 17]);
-  const ctx = { board: boardPins(p.chip, 'generic', {}, p.layout), absent: p.absent };
+  const board = boardPins(p.chip, 'generic', {}, p.layout)!;
+  applyProfilePins(board, p);
+  const ctx = { board, absent: p.absent };
   const c = (items: IoItem[]) => checkIo(items, ctx).map((i) => `${i.row}:${i.level}:${i.code}`);
   // GPIO2: Strapping-Hinweis; GPIO1/3: Serial-Hinweis; als GPIO nutzbar
   assert.deepEqual(c([{ name: 'LED', pin: 2, type: 'output' }]), ['0:warn:strap']);
+  // Pin-Hinweise des Profils: GPIO0 ohne FLASH-Taster, GPIO2 mit LED je nach Version
+  assert.doesNotMatch(board.pins.find((x) => x.gpio === 0)!.strap!, /FLASH/);
+  assert.match(checkIo([{ name: 'LED', pin: 2, type: 'output' }], ctx)[0].text, /LED je nach Version an TX \(ESP-01\) oder GPIO2 \(ESP-01S\)/);
+  assert.equal(p.absent[17], 'nicht an der ESP-01-Leiste (A0)');
   assert.deepEqual(c([{ name: 'RELAIS', pin: 1, type: 'relay' }]), ['0:warn:pinwarn']);
   assert.deepEqual(c([{ name: 'EIN', pin: 3, type: 'input' }]), ['0:warn:pinwarn']);
   // nicht herausgeführt: Fehler mit Grund, übersteuert nur Hinweis
@@ -151,7 +158,7 @@ test('Hardware-Profil ESP-01: 1 MB DOUT, nur GPIO0–3 an der Leiste, Rest gespe
 });
 
 test('Hardware-Profile: jeder Text hat eine deutsche Übersetzung', async () => {
-  const raw = JSON.parse(await readFile(new URL('../src/profiles.json', import.meta.url), 'utf8')) as Record<string, { hardware: string[]; io: IoItem[]; fixed: Record<string, string>; absent?: Record<string, string>; flash?: string }>;
-  const texts = Object.values(raw).flatMap((p) => [...p.hardware, ...p.io.flatMap((r) => (r.label ? [r.label] : [])), ...Object.values(p.fixed), ...Object.values(p.absent ?? {}), ...(p.flash ? [p.flash] : [])]);
+  const raw = JSON.parse(await readFile(new URL('../src/profiles.json', import.meta.url), 'utf8')) as Record<string, { hardware: string[]; io: IoItem[]; fixed: Record<string, string>; absent?: Record<string, string>; notes?: Record<string, string>; flash?: string }>;
+  const texts = Object.values(raw).flatMap((p) => [...p.hardware, ...p.io.flatMap((r) => (r.label ? [r.label] : [])), ...Object.values(p.fixed), ...Object.values(p.absent ?? {}), ...Object.values(p.notes ?? {}), ...(p.flash ? [p.flash] : [])]);
   assert.deepEqual([...new Set(texts.filter((t) => !de[t]))], []);
 });

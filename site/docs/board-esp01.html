@@ -46,8 +46,8 @@
 <tr class="muted"><td>L3</td><td><code>RST</code></td><td></td><td></td><td></td></tr>
 <tr class="muted"><td>L4</td><td><code>3V3</code></td><td></td><td></td><td></td></tr>
 <tr class="muted"><td>R1</td><td><code>GND</code></td><td></td><td></td><td></td></tr>
-<tr><td>R2</td><td><code>IO2</code></td><td>2</td><td>PWM</td><td>Strapping pin: must be HIGH at start; onboard LED (active LOW)</td></tr>
-<tr><td>R3</td><td><code>IO0</code></td><td>0</td><td>PWM</td><td>Strapping pin: must be HIGH at start, LOW = flash mode (FLASH button)</td></tr>
+<tr><td>R2</td><td><code>IO2</code></td><td>2</td><td>PWM</td><td>Strapping pin: must be HIGH at start; LED depending on the version on TX (ESP-01) or GPIO2 (ESP-01S)</td></tr>
+<tr><td>R3</td><td><code>IO0</code></td><td>0</td><td>PWM</td><td>Strapping pin: must be HIGH at start, LOW = flash mode</td></tr>
 <tr><td>R4</td><td><code>RX</code></td><td>3</td><td>Serial RX · PWM</td><td>Serial RX – USB monitor runs over it</td></tr>
 </table></div>
 <p class="muted small">Source: Ai-Thinker ESP-01/ESP-01S module documentation (2×4 header); schematic top view, antenna at the top, the two header rows drawn as columns and spread apart for the labels (GND opposite TX, RX opposite 3V3). Only with the hardware profile ESP-01 (the board itself is the generic ESP8266 module) · esp8266 3.1.2 variants/nodemcu + generic/common.h, cores/esp8266/core_esp8266_wiring_digital.cpp (GPIO16 without pull-up/interrupt, pull-down only GPIO16) <em>Orientation from the manufacturer documents, not checked on a real board.</em></p>

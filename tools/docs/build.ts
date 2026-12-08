@@ -305,6 +305,15 @@ function boardPage(chip: string, id: string, l: Lang): { title: string; body: st
   const boardId = Object.keys(lay.boards)[0];
   const b = boardPins(chip, boardId, {}, id)!;
   const ly = b.layouts.find((x) => x.id === id)!;
+  // Bild eines Hardware-Profils auf generischem Board (ESP-01): Profil, Flash-Hinweis und eigene Pin-Hinweise
+  const prof = listProfiles().find((p) => p.layout === id);
+  for (const p of b.pins) {
+    const n = prof?.notes[p.gpio];
+    if (n) {
+      if (p.strap) p.strap = n;
+      else p.warn = n;
+    }
+  }
   const titles = Object.fromEntries(b.pins.map((p) => [p.gpio, [p.label, pinFunctions(p)].filter(Boolean).join(' · ')]));
   const pins = (s: typeof ly.left) => s.filter((p) => p.kind !== 'gap');
   const rows = [...pins(ly.left).map((p, i) => ({ p, pos: `L${i + 1}` })), ...pins(ly.right).map((p, i) => ({ p, pos: `R${i + 1}` }))].map(({ p, pos }) => {
@@ -313,8 +322,6 @@ function boardPage(chip: string, id: string, l: Lang): { title: string; body: st
     return `<tr${p.kind !== 'gpio' ? ' class="muted"' : ''}><td>${pos}</td><td><code>${esc(p.silk)}</code></td><td>${p.gpio ?? ''}</td><td>${f ? esc(pinFunctions(f)) : ''}</td><td>${esc(note)}</td></tr>`;
   });
   const absent = Object.entries(ly.absent).filter(([g]) => pinState(b.pins.find((p) => p.gpio === Number(g))) !== 'off');
-  // Bild eines Hardware-Profils auf generischem Board (ESP-01): Profil und Flash-Hinweis nennen
-  const prof = listProfiles().find((p) => p.layout === id);
   const P = [
     `<h1>Pinout: ${esc(ly.title)}</h1>`,
     `<p class="lead">${bt('inArduino', l)}: ${Object.values(ly.boards).map((n) => `<b>${esc(n)}</b>`).join(', ')}${prof ? ` + ${bt('profile', l)} <b>${esc(prof.title)}</b>` : ''} · Chip ${esc(b.title)}</p>`,

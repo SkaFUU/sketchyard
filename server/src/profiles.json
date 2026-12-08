@@ -50,7 +50,11 @@
     "fixed": {},
     "absent": {
       "4": "not on the ESP-01 header", "5": "not on the ESP-01 header", "12": "not on the ESP-01 header", "13": "not on the ESP-01 header",
-      "14": "not on the ESP-01 header", "15": "not on the ESP-01 header", "16": "not on the ESP-01 header", "17": "not on the ESP-01 header"
+      "14": "not on the ESP-01 header", "15": "not on the ESP-01 header", "16": "not on the ESP-01 header", "17": "not on the ESP-01 header (A0)"
+    },
+    "notes": {
+      "0": "Strapping pin: must be HIGH at start, LOW = flash mode",
+      "2": "Strapping pin: must be HIGH at start; LED depending on the version on TX (ESP-01) or GPIO2 (ESP-01S)"
     }
   }
 }

@@ -23,6 +23,7 @@ interface ProfileJson {
   layout?: string;
   flash?: string;
   absent?: Record<string, string>;
+  notes?: Record<string, string>;
 }
 const PROFILES = data as Record<string, ProfileJson>;
 
@@ -48,6 +49,8 @@ export interface Profile {
   flash?: string;
   /** GPIO → warum er auf diesem Modul nicht herausgeführt ist */
   absent: Record<number, string>;
+  /** GPIO → eigener Pin-Hinweis, ersetzt den Strapping-Hinweis bzw. die Warnung des Chips */
+  notes: Record<number, string>;
 }
 
 export function getProfile(id: string | undefined): Profile | undefined {
@@ -67,6 +70,7 @@ export function getProfile(id: string | undefined): Profile | undefined {
     ...(p.layout ? { layout: p.layout } : {}),
     ...(p.flash ? { flash: tr(p.flash) } : {}),
     absent: Object.fromEntries(Object.entries(p.absent ?? {}).map(([g, why]) => [Number(g), tr(why)])),
+    notes: Object.fromEntries(Object.entries(p.notes ?? {}).map(([g, n]) => [Number(g), tr(n)])),
   };
 }
 

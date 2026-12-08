@@ -15,7 +15,7 @@ import * as pk from './packages.js';
 import * as libs from './libraries.js';
 import { firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
 import * as bulk from './bulk.js';
-import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, startFlash, startUsbFlash } from './flash.js';
+import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, runningBytes, startFlash, startUsbFlash } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
 import { importProject, importZip, previewImport, previewZip, stageZip, type ImportOptions } from './importer.js';
 
@@ -976,7 +976,9 @@ app.post<{ Params: { name: string }; Body: { cmd: 'restart' | 'normal' | 'safe' 
 app.get<{ Params: { name: string } }>('/api/devices/:name/firmware', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const st = (await store.getState())[req.params.name] ?? {};
-  return (await listFirmware(req.params.name)).map((f) => ({ ...f, flashed: store.installedOf(st)?.id === f.id, problems: preFlashChecks(def, f) }));
+  const list = await listFirmware(req.params.name);
+  const running = runningBytes(list, store.installedOf(st)?.id);
+  return list.map((f) => ({ ...f, flashed: store.installedOf(st)?.id === f.id, problems: preFlashChecks(def, f, running) }));
 });
 
 app.get<{ Params: { name: string; id: string; file: string } }>('/api/devices/:name/firmware/:id/:file', async (req, reply) => {

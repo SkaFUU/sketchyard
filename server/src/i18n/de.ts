@@ -159,6 +159,8 @@ const de: Record<string, string> = {
   "Flash with a 3.3 V USB-serial adapter or an ESP-01 USB programmer: GPIO0 to GND while powering up or resetting, CH_PD to 3.3 V. Never 5 V. Over the air after the first flash.": "Flashen mit einem USB-Seriell-Adapter (3,3 V) oder einem ESP-01-USB-Programmer: GPIO0 beim Einschalten oder Reset an GND, CH_PD an 3,3 V. Nie 5 V. Nach dem ersten Flashen über WLAN (OTA).",
   "not on the ESP-01 header": "nicht an der ESP-01-Leiste",
   "not on the ESP-01 header (A0)": "nicht an der ESP-01-Leiste (A0)",
+  "Strapping pin: must be HIGH at start, LOW = flash mode": "Strapping-Pin: muss beim Start HIGH sein, LOW = Flash-Modus",
+  "Strapping pin: must be HIGH at start; LED depending on the version on TX (ESP-01) or GPIO2 (ESP-01S)": "Strapping-Pin: muss beim Start HIGH sein; LED je nach Version an TX (ESP-01) oder GPIO2 (ESP-01S)",
   "not on the header of this board: {what} – overridden": "nicht herausgeführt: {what} – übersteuert",
   "not on the header of this board: {what} (hardware profile) – choose another pin or override": "nicht herausgeführt: {what} (Hardware-Profil) – anderen Pin wählen oder übersteuern",
   "ESP8266: firmware ({fw} KB) is too large for OTA with this flash layout – the running and the new firmware must fit together into {space} KB in front of the file system. Flash via USB, or choose a flash size option with a smaller file system.": "ESP8266: Firmware ({fw} KB) ist für OTA mit dieser Flash-Aufteilung zu groß – laufende und neue Firmware müssen zusammen in {space} KB vor dem Dateisystem passen. Per USB flashen oder eine Flash-Option mit kleinerem Dateisystem wählen.",
