@@ -174,6 +174,14 @@ public:
   /** Ausgänge sofort in den Ruhepegel (OTA-Update, Safe-Mode). */
   virtual void idle() {}
   virtual bool isOutput() const { return false; }
+  /** GPIOs, die im Tiefschlaf ihren Pegel halten sollen (ESP32 gpio_hold; ESP8266 kann das nicht).
+   *  Schreibt höchstens 4 Pins nach p und liefert die Anzahl. Standard: der Pin eines Ausgangs
+   *  (Expander-Kanäle hält der Chip selbst); Module mit Steuer-Pins (HX711: SCK) überschreiben. */
+  virtual uint8_t holdPins(uint8_t* p) const {
+    if (!isOutput() || ex_) return 0;
+    p[0] = pin_;
+    return 1;
+  }
   virtual ::SyPwm* asPwm() { return nullptr; }
   /** Werte sichern (vor OTA-Update und Neustart). */
   virtual void save() {}

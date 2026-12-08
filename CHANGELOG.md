@@ -35,8 +35,12 @@
   (device class *weight* for g/kg), the buttons *Tare* and *Calibrate* (with the *calibration weight* of
   the row on the scale) and the *calibration factor* as a number. Tare and factor survive restart and
   update. The device never waits for the chip: it reads a value only when one is ready and clocks it out
-  in a few microseconds. Missing data and values at the limit (load cell wrongly wired or overloaded)
-  are logged once; before deep sleep the HX711 is switched off. New example *Scale with HX711*.
+  in a few microseconds. DOUT has a pull-up, so an unplugged data wire is reported as missing data;
+  missing data and values at the limit (load cell wrongly wired or overloaded) are logged once. After
+  start, wake-up and a gap of more than 0.5 s the first 4 values are dropped, the first report to Home
+  Assistant comes after that. In deep sleep the ESP32 holds SCK high, so the HX711 stays off; the
+  ESP8266 cannot hold a pin – there an external 10 kΩ pull-up from SCK to 3.3 V does it (not on
+  GPIO15/D8). New example *Scale with HX711*.
   Needs the device library from this version.
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates

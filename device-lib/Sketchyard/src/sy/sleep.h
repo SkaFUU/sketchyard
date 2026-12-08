@@ -68,8 +68,10 @@ inline Wake wakeCause(Reset r) {
  *  (ioBeginAll hat den Pegel schon gesetzt). */
 inline void sleepHoldRelease(int wakePin = -1) {
 #if defined(ESP32)
-  for (IoItem* i = IoItem::first(); i; i = i->next())
-    if (i->isOutput() && !i->expander()) gpio_hold_dis((gpio_num_t)i->pin());  // Expander halten selbst
+  for (IoItem* i = IoItem::first(); i; i = i->next()) {
+    uint8_t hp[4];
+    for (uint8_t k = 0, n = i->holdPins(hp); k < n; k++) gpio_hold_dis((gpio_num_t)hp[k]);  // Expander halten selbst
+  }
 #if !SOC_PM_SUPPORT_EXT0_WAKEUP && SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
   if (wakePin >= 0) gpio_hold_dis((gpio_num_t)wakePin);
 #else
@@ -88,8 +90,10 @@ inline void sleepHoldRelease(int wakePin = -1) {
 [[noreturn]] inline void deepSleep(uint32_t s, int pin, int level) {
   ioIdleAll();
 #if defined(ESP32)
-  for (IoItem* i = IoItem::first(); i; i = i->next())
-    if (i->isOutput() && !i->expander()) gpio_hold_en((gpio_num_t)i->pin());  // Expander-Kanäle: Chip hält den Pegel
+  for (IoItem* i = IoItem::first(); i; i = i->next()) {
+    uint8_t hp[4];  // Ausgänge und Steuer-Pins (HX711 SCK high = aus); Expander-Kanäle: Chip hält den Pegel
+    for (uint8_t k = 0, n = i->holdPins(hp); k < n; k++) gpio_hold_en((gpio_num_t)hp[k]);
+  }
 #if !SOC_GPIO_SUPPORT_HOLD_SINGLE_IO_IN_DSLP
   gpio_deep_sleep_hold_en();
 #endif

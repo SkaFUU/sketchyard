@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 // Host-Test HX711: Kern (sy/hx711.h) und SyHx711 an einem simulierten Chip (fakeWriteHook).
 //   g++ -std=gnu++17 -Wall -Wextra -Ifake -I../src hx711_test.cpp -o hx711_test && ./hx711_test
+// Mit HA (erster Bericht erst nach dem Einschwingen):
+//   g++ -std=gnu++17 -Wall -Wextra -Ifakeha -I../src -DSY_HA=1 hx711_test.cpp -o hx711_ha && ./hx711_ha
 #include <Arduino.h>
 #include <math.h>
 #include <string>
@@ -110,6 +112,8 @@ static void feed(int32_t v, int count = 1) {
     sy::ioLoopAll();
   }
 }
+// die ersten 4 Werte nach Start/Aufwachen/Lücke werden verworfen
+static void settle() { feed(0, 4); }
 
 static void testRead() {
   fresh();
@@ -117,6 +121,7 @@ static void testRead() {
   sy::ioBeginAll();
   CHECK(fakePins[SCK].mode == OUTPUT && fakePins[SCK].out == LOW);
   CHECK(isnan(w.weight()) && !w.ok());
+  settle();
   feed(1234);
   CHECK(w.raw() == 1234 && w.ok() && near(w.weight(), 1234));
   CHECK(chip.lastClocks == 25);           // Verstärkung 128 = 1 Zusatztakt
@@ -157,6 +162,7 @@ static void testTareCalibrate() {
   fresh();
   SyHx711 w{DOUT, SCK, 128, 4, 1000, "g", 1, 1000, "W2"};
   sy::ioBeginAll();
+  settle();
   feed(800, 4);
   w.tare();
   feed(1000, 3);  // erst 3 frische Werte: noch nicht
@@ -188,6 +194,7 @@ static void testSaturationAndLoss() {
   fresh();
   SyHx711 w{DOUT, SCK, 128, 2, 0, "g", 1, 1000, "W3"};
   sy::ioBeginAll();
+  settle();
   feed(100, 2);
   feed(0x7FFFFF, 3);
   CHECK(!w.ok());
@@ -208,8 +215,95 @@ static void testSaturationAndLoss() {
   n = 0;
   for (size_t p = 0; (p = notes.find("no data", p)) != std::string::npos; p++) n++;
   CHECK(n == 1);
+  feed(200, 4);  // nach der Lücke: 4 Werte verworfen
+  CHECK(!w.ok());
   feed(200);
   CHECK(w.ok() && notes.find("data again") != std::string::npos);
+}
+
+// N1: erste 4 Werte nach Start, Aufwachen (idle → begin) und Lücke > 0,5 s verworfen; HA-Bericht erst danach
+static void testSettle() {
+  fresh();
+  SyHx711 w{DOUT, SCK, 128, 2, 0, "g", 1, 1000, "S1"};
+  sy::ioBeginAll();
+  CHECK(w.settling() == 4);
+  feed(9999, 3);  // Einschwingwerte (falsch) – zählen nicht
+  CHECK(w.settling() == 1 && isnan(w.weight()) && !w.ok());
+  CHECK(w.raw() == 9999);  // Rohwert ist trotzdem sichtbar
+  feed(9999);
+  CHECK(w.settling() == 0 && isnan(w.weight()) && !w.ok());  // HA-Bericht braucht Werte im Mittel und ok()
+  feed(500, 2);
+  CHECK(w.ok() && near(w.weight(), 500));
+  // Lücke 0,4 s: kein Neustart des Einschwingens
+  fakePins[DOUT].in = HIGH;
+  fakeNow += 300;
+  sy::ioLoopAll();
+  feed(500);
+  CHECK(w.settling() == 0 && w.ok());
+  // Lücke 0,6 s: alte Werte gelten nicht mehr, 4 Werte verwerfen, ok() erst danach
+  fakeNow += 600;
+  sy::ioLoopAll();
+  feed(7000, 4);
+  CHECK(!w.ok() && isnan(w.weight()));
+  feed(800, 2);
+  CHECK(w.ok() && near(w.weight(), 800));
+  // Aufwachen/OTA-Abbruch: idle() und begin() → wieder einschwingen
+  sy::ioIdleAll();
+  w.begin();
+  CHECK(w.settling() == 4 && !w.ok());
+  feed(800, 4);
+  CHECK(!w.ok());
+  feed(800);
+  CHECK(w.ok());
+}
+
+// M2: DOUT mit Pull-up – abgezogene DT-Leitung liest high, kein Takt, "no data" nach 1 s
+static void testPullup() {
+  fresh();
+  SyHx711 w{DOUT, SCK, 128, 2, 0, "g", 1, 1000, "P1"};
+  sy::ioBeginAll();
+  CHECK(fakePins[DOUT].mode == INPUT_PULLUP);
+  fakePins[DOUT].open = true;  // ohne Pull-up läse die offene Leitung low = "fertig" → Zufallswerte
+  for (int i = 0; i < 15; i++) {
+    fakeNow += 100;
+    sy::ioLoopAll();
+  }
+  CHECK(chip.lastClocks == 0 && !w.ok());
+  CHECK(notes.find("no data") != std::string::npos);
+}
+
+#if SY_HA
+// N1: erster HA-Bericht erst nach den verworfenen Werten (Build mit -Ifakeha -DSY_HA=1)
+static void testHaFirstReport() {
+  fresh();
+  SyHx711 w{DOUT, SCK, 128, 2, 0, "g", 1, 100, "H1"};
+  HaSensor s{"h1"};
+  w.attachWeight(s);
+  sy::ioBeginAll();
+  feed(9999, 4);
+  CHECK(!*s.getValue());  // Einschwingwerte nie an HA
+  feed(500);
+  CHECK(!strcmp(s.getValue(), "500.0"));
+  // nach einer Lücke wieder erst nach 4 verworfenen Werten
+  fakeNow += 600;
+  sy::ioLoopAll();
+  feed(7777, 4);
+  CHECK(!strcmp(s.getValue(), "500.0"));
+  feed(800);
+  CHECK(!strcmp(s.getValue(), "800.0"));
+}
+#endif
+
+// M1: Tiefschlaf hält SCK (HX711 aus), Ausgänge ihren Pin, Eingänge nichts
+static void testHoldPins() {
+  fresh();
+  SyHx711 w{DOUT, SCK};
+  SyOutput o{5};
+  SyInput in{6};
+  uint8_t p[4] = {0, 0, 0, 0};
+  CHECK(w.holdPins(p) == 1 && p[0] == SCK);
+  CHECK(o.holdPins(p) == 1 && p[0] == 5);
+  CHECK(in.holdPins(p) == 0);
 }
 
 static void testIdle() {
@@ -229,6 +323,12 @@ int main() {
   testTareCalibrate();
   testSaturationAndLoss();
   testIdle();
+  testSettle();
+  testPullup();
+  testHoldPins();
+#if SY_HA
+  testHaFirstReport();
+#endif
   printf("hx711_test: %d/%d ok\n", checks - fails, checks);
   return fails ? 1 : 0;
 }

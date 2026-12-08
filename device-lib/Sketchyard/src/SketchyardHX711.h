@@ -14,6 +14,11 @@
 // tare()/calibrate() dürfen auch aus loop1()/einem anderen Kern kommen: sie setzen nur eine Anforderung,
 // gerechnet wird in loop() mit den nächsten frischen Werten.
 // Versorgung: VCC (und VDD bei getrennten Anschlüssen) an 3,3 V bei ESP/RP – DOUT folgt VCC.
+// DOUT mit internem Pull-up: abgezogene DT-Leitung liest high = "no data" statt Zufallswerten.
+// Die ersten 4 Werte nach dem Start, nach dem Aufwachen und nach einer Lücke > 0,5 s werden verworfen
+// (Einschwingen); der erste HA-Bericht kommt erst danach.
+// Tiefschlaf: ESP32 hält SCK high (HX711 aus, holdPins). ESP8266 kann das nicht – dort hält ein externer
+// Pull-up 10 kΩ von SCK nach 3,3 V den HX711 im Schlaf aus (SCK nicht an GPIO15/D8: Boot-Pin, muss low sein).
 #include "SketchyardIO.h"
 #include "sy/hx711.h"
 #include <math.h>
@@ -47,8 +52,9 @@ public:
   int32_t raw() const { return last_; }
   /** Mittelwert der Rohwerte. */
   float average() const { return avg_.mean(); }
-  /** Liefert Werte (letzter vor < 1 s) und nicht am Rand des Messbereichs. */
-  bool ok() const { return got_ && millis() - at_ < 1000 && !sat_; }
+  /** Liefert Werte (letzter vor < 1 s), eingeschwungen und nicht am Rand des Messbereichs.
+   *  Der HA-Bericht kommt nur, wenn ok() – also nie aus den verworfenen ersten Werten. */
+  bool ok() const { return got_ && !skip_ && millis() - at_ < 1000 && !sat_; }
   /** Nullpunkt = Mittelwert der nächsten samples Werte (Waage leer). */
   void tare() { want_ = TARE; }
   /** Faktor aus einem bekannten Gewicht (in der Einheit der Zeile), das jetzt auf der Waage liegt. */
@@ -95,9 +101,10 @@ public:
 #endif
 
   void begin() override {
-    pinMode(pin_, INPUT);
+    pinMode(pin_, INPUT_PULLUP);       // DT abgezogen → high → "no data"
     sy::outputWithLevel(sck_, false);  // SCK low = HX711 läuft
     seenAt_ = millis();
+    settleAgain();  // Start und Aufwachen (Tiefschlaf = Neustart)
 #if SY_HA
     if (haF_) haF_->setCurrentState(factor_.get());
 #endif
@@ -123,10 +130,22 @@ public:
 #endif
   }
   /** Abschalten (OTA/Safe-Mode/Schlaf): SCK > 60 µs high → HX711 aus; begin() startet neu. */
-  void idle() override { digitalWrite(sck_, HIGH); }
+  void idle() override {
+    digitalWrite(sck_, HIGH);
+    settleAgain();  // nach dem Wiedereinschalten
+  }
+  /** Tiefschlaf (ESP32): SCK high halten, sonst läuft der HX711 mit ca. 1,5 mA weiter. */
+  uint8_t holdPins(uint8_t* p) const override {
+    p[0] = sck_;
+    return 1;
+  }
+  /** Werte, die noch verworfen werden (Einschwingen). */
+  uint8_t settling() const { return skip_; }
 
 private:
   enum Want : uint8_t { NONE = 0, TARE = 1, CAL = 2 };
+  static constexpr uint8_t SKIP = 4;       // verworfene Werte nach Start/Aufwachen/Lücke
+  static constexpr uint32_t GAP_MS = 500;  // Lücke: so lange kein Wert (10 Hz = alle 100 ms)
   uint8_t sck_;
   uint16_t gain_;
   float calW_;
@@ -142,6 +161,7 @@ private:
   volatile uint8_t want_ = NONE;
   volatile float calNow_ = 0;
   bool started_ = false;  // Anforderung läuft, Mittel seither neu
+  uint8_t skip_ = SKIP;
   SyHx711* nextHx_;
 #if SY_HA
   HaSensor* haW_ = nullptr;
@@ -158,6 +178,13 @@ private:
     return buf;
   }
 
+  /** Neu einschwingen: die nächsten SKIP Werte verwerfen, alte Werte gelten nicht mehr
+   *  (weight() = NAN, ok() = false, kein HA-Bericht bis zum ersten frischen Wert). */
+  void settleAgain() {
+    skip_ = SKIP;
+    avg_.clear();
+    got_ = false;
+  }
   void read(uint32_t now) {
 #if defined(ESP32)
     static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
@@ -182,7 +209,13 @@ private:
       return bit;
     });
     last_ = sy::hx711Signed(v);
-    at_ = seenAt_ = now;
+    if (now - seenAt_ > GAP_MS) settleAgain();  // Lücke (Leitung weg, abgeschaltet)
+    seenAt_ = now;
+    if (skip_) {
+      skip_--;
+      return;
+    }
+    at_ = now;
     got_ = true;
     if (lost_) {
       lost_ = false;

@@ -22,6 +22,7 @@ struct FakePin {
   int pwm = -1;      // letzter analogWrite-Wert
   int adc = 0;
   int mv = 0;        // analogReadMilliVolts (ESP32, werkskalibriert)
+  bool open = false;  // Leitung offen (abgezogen): liest mit Pull-up high, sonst low (schlimmster Fall)
   int glitches = 0;  // wie oft der Pin als Ausgang einen anderen Pegel trieb als den zuletzt verlangten Ruhepegel
 };
 inline FakePin fakePins[40];
@@ -61,7 +62,9 @@ inline void digitalWrite(uint8_t pin, int v) {
 }
 inline int digitalRead(uint8_t pin) {
   const FakePin& p = fakePins[pin];
-  return p.mode == OUTPUT ? p.out : p.in;
+  if (p.mode == OUTPUT) return p.out;
+  if (p.open) return p.mode == INPUT_PULLUP ? HIGH : LOW;
+  return p.in;
 }
 inline void analogWrite(uint8_t pin, int v) { fakePins[pin].pwm = v; }
 inline int analogRead(uint8_t pin) { return fakePins[pin].adc; }
