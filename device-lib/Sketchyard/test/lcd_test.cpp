@@ -30,8 +30,16 @@ struct FakeLcd : FakeI2cDev {
   uint32_t nibAt[8] = {};
   int nibs = 0;
   std::string inits;  // Halbbytes im 8-Bit-Modus (Einrichten)
+  uint8_t latch = 0xFF;  // Ausgänge des PCF8574 (nach dem Einschalten alle high)
+  bool blReadsLow = true;  // Beleuchtungs-Pin hängt an einer Transistor-Basis: liest LOW
+  int reads = 0;
+  void onRead(uint8_t r) override {
+    reads++;
+    reg[r] = blReadsLow ? (uint8_t)(latch & ~(1u << m.bl)) : latch;
+  }
   void reset() {
     memset(ddram, '#', sizeof(ddram));  // Reste der alten Firmware
+    latch = 0xFF;
     mode8 = true;
     half = false;
     on = false;
@@ -47,6 +55,7 @@ struct FakeLcd : FakeI2cDev {
       bool eWas = last & (1u << m.en), eNow = b & (1u << m.en);
       if (eWas && !eNow) nibble((last >> m.d4) & 0x0F, last & (1u << m.rs));
       last = b;
+      latch = b;
     }
     return true;
   }
@@ -173,7 +182,7 @@ static void testInit() {
   tick(30);
   CHECK(lcd.online() && chip.inits == "3332" && !chip.mode8);
   CHECK(chip.nibAt[1] - chip.nibAt[0] >= 5);  // ≥ 4,1 ms zwischen dem 1. und 2. 0x3
-  CHECK(chip.nibAt[2] - chip.nibAt[1] >= 1);
+  CHECK(chip.nibAt[2] - chip.nibAt[1] >= 2);  // Uhr ≥ 2 ms = sicher ≥ 1 ms (≥ 100 µs nötig)
   CHECK(chip.on && chip.clears == 0 && chip.rw == 0 && chip.bl);
   tick(20);
   CHECK(chip.row(0, 16) == pad("", 16) && chip.row(1, 16) == pad("", 16));  // Reste überschrieben
@@ -304,6 +313,61 @@ static void testOffline() {
   CHECK(chip.row(0, 16) == pad("da", 16) && chip.row(1, 16) == pad("weg", 16));
 }
 
+// ---- M1: neu gesteckt mit unverändertem Inhalt (kein Schreibfehler): Rücklesen 1×/s erkennt es ----
+static void testReplug() {
+  for (uint8_t pinmap = 0; pinmap < 2; pinmap++) {
+    FakeLcd chip(pinmap);
+    fresh(chip);
+    SyLcd lcd{Wire, 21, 22, 0x27, SyLcd::S16x2, (SyLcd::Pinmap)pinmap, pinmap == 1};
+    sy::ioBeginAll();
+    tick(100);
+    lcd.print(0, "Temp 21");
+    lcd.print(1, "ok");
+    tick(20);
+    CHECK(lcd.online() && chip.row(0, 16) == pad("Temp 21", 16));
+    // Ruhe: Rücklesen findet das geschriebene Byte (Beleuchtungs-Bit liest LOW) → nichts neu
+    int r0 = chip.reads, c0 = chip.chars;
+    tick(5000);
+    CHECK(chip.reads - r0 >= 4 && chip.reads - r0 <= 6);  // ≈ 1×/s
+    CHECK(chip.chars == c0 && chip.inits == "3332" && notes.empty());
+    // abgezogen und sofort wieder gesteckt: PCF 0xFF, HD44780 im 8-Bit-Modus mit Müll
+    chip.reset();
+    tick(1100);
+    CHECK(lcd.online() && chip.inits == "3332" && !chip.mode8);
+    tick(20);
+    CHECK(chip.row(0, 16) == pad("Temp 21", 16) && chip.row(1, 16) == pad("ok", 16));
+    CHECK(notes == "LCD 0x27: plugged in again - set up anew\n");
+    // abgezogen ohne Schreiben: Lesen ohne Antwort → offline, einmal ins Log
+    notes.clear();
+    chip.present = false;
+    tick(1100);
+    CHECK(!lcd.online() && notes == "LCD 0x27: no answer - wiring/address?\n");
+    chip.reset();
+    chip.present = true;
+    tick(5200);
+    tick(20);
+    CHECK(lcd.online() && chip.row(0, 16) == pad("Temp 21", 16) && chip.row(1, 16) == pad("ok", 16));
+  }
+  // Beleuchtungs-Pin liest high (anderer Rucksack): genauso still
+  FakeLcd chip;
+  chip.blReadsLow = false;
+  fresh(chip);
+  SyLcd lcd{Wire, 21, 22, 0x27};
+  sy::ioBeginAll();
+  tick(100);
+  int r0 = chip.reads;
+  tick(3000);
+  CHECK(chip.reads > r0 && notes.empty() && lcd.online());
+  // anderes Bit als geschrieben (Störung am Port): neu einrichten wie nach dem Stecken
+  lcd.print(0, "x");
+  tick(20);
+  int c1 = chip.chars;
+  chip.latch ^= 0x10;
+  tick(1100);
+  tick(20);
+  CHECK(lcd.online() && chip.chars - c1 == 32 && notes == "LCD 0x27: plugged in again - set up anew\n");
+}
+
 #if SY_HA
 struct TText : HaText {
   using HaText::HaText;
@@ -357,6 +421,7 @@ int main() {
   testCharset();
   testAltBacklight();
   testOffline();
+  testReplug();
 #if SY_HA
   testHa();
 #endif

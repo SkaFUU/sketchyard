@@ -27,6 +27,16 @@ test('HX711: SCK fehlt = Fehler, DOUT braucht Eingang, SCK Ausgang', () => {
   assert.ok(miss.some((i) => i.code === 'pinmissing' && /SCK/.test(i.text)), JSON.stringify(miss));
 });
 
+test('HX711: DOUT ohne internen Pull-up (ESP32 GPIO34–39, ESP8266 GPIO16) → Hinweis auf externen Widerstand', () => {
+  const ctxOf = (fam: string) => ({ board: boardPins(fam, 'x')!, wifi: true, ha: true, buses: new Set<string>() }) as never;
+  const codes = (fam: string, dout: number, sck: number) => checkIo([hx({ pin: dout, pin2: sck })], ctxOf(fam)).map((i) => `${i.level}:${i.code}`);
+  for (const g of [34, 35, 36, 39]) assert.ok(codes('esp32', g, 33).includes('warn:doutpu'), `GPIO${g}`);
+  assert.ok(!codes('esp32', 32, 33).includes('warn:doutpu'));
+  assert.ok(codes('esp8266', 16, 14).includes('warn:doutpu'));
+  assert.ok(!codes('esp8266', 12, 14).includes('warn:doutpu'));
+  assert.ok(!codes('esp32c3', 4, 5).includes('warn:doutpu'));
+});
+
 test('HX711: sketchyard_io.h – Konstruktor mit Standardwerten, Name für die Schlüssel, vier HA-Entitäten', () => {
   const items = [hx({ ha: true })];
   validateIo(items);

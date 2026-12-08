@@ -36,7 +36,7 @@
 <h1>Wägezelle HX711 <small>hx711</small></h1>
 <p class="lead">24-Bit-Wandler für Wägezellen (Waagen). DOUT und SCK an zwei beliebigen GPIOs. Tara und Kalibrierfaktor überleben Neustart und Update; in Home Assistant gibt es die Taster Tara und Kalibrieren (mit dem Gewicht aus „Kalibriergewicht“ auf der Waage) und den Faktor als Zahl. An ESP/Pico das Modul mit 3,3 V versorgen.</p>
 <h2 id="wiring">Anschluss</h2>
-<p>HX711-Modul: <strong>VCC (und VDD, falls die Platine beide hat) an 3,3 V</strong> bei ESP und Pico, GND, DT/DOUT und SCK an zwei freie GPIOs. Wägezelle: rot E+, schwarz E−, weiß A−, grün A+ (Farben je nach Hersteller). Wird das Gewicht beim Belasten negativ, A+ und A− tauschen – oder lassen, ein negativer Faktor geht auch. Kurze Leitungen zur Wägezelle; Modul nicht direkt neben WLAN-Antenne oder Schaltnetzteil.</p>
+<p>HX711-Modul: <strong>VCC (und VDD, falls die Platine beide hat) an 3,3 V</strong> bei ESP und Pico, GND, DT/DOUT und SCK an zwei freie GPIOs. Wägezelle: rot E+, schwarz E−, weiß A−, grün A+ (Farben je nach Hersteller). Wird das Gewicht beim Belasten negativ, A+ und A− tauschen – oder lassen, ein negativer Faktor geht auch. Kurze Leitungen zur Wägezelle; Modul nicht direkt neben WLAN-Antenne oder Schaltnetzteil. DOUT nutzt den internen Pull-up – ESP32 GPIO34–39 und ESP8266 GPIO16 haben keinen: dort 10 kΩ von DOUT nach 3,3 V setzen (die App warnt).</p>
 <h2 id="pin-table">In der Pin-Tabelle</h2>
 <p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
 <h3 id="options">Optionen</h3>

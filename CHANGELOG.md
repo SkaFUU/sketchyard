@@ -35,7 +35,8 @@
   (device class *weight* for g/kg), the buttons *Tare* and *Calibrate* (with the *calibration weight* of
   the row on the scale) and the *calibration factor* as a number. Tare and factor survive restart and
   update. The device never waits for the chip: it reads a value only when one is ready and clocks it out
-  in a few microseconds. DOUT has a pull-up, so an unplugged data wire is reported as missing data;
+  in a few microseconds. DOUT has a pull-up, so an unplugged data wire is reported as missing data
+  (ESP32 GPIO34–39 and ESP8266 GPIO16 have none – the app warns: 10 kΩ from DOUT to 3.3 V);
   missing data and values at the limit (load cell wrongly wired or overloaded) are logged once. After
   start, wake-up and a gap of more than 0.5 s the first 4 values are dropped, the first report to Home
   Assistant comes after that. In deep sleep the ESP32 holds SCK high, so the HX711 stays off; the
@@ -47,9 +48,10 @@
   character ROM (A00 Japanese, almost all displays, or A02 European). In code
   `io.LCD.print(row, "Temp %d", t)` writes a line, `print(row, col, …)` only some characters; umlauts,
   ß, ° and µ are converted. Nothing waits for the display: `print()` fills a buffer and the loop sends
-  only changed characters, at most about 2 ms per pass – no flicker even when printing every pass. If the
-  display stops answering the log says so once; plugged in again it is set up anew and shows the current
-  text. In Home Assistant one text per line (16x2: two, 20x4: four) and a backlight switch. On ESP and
+  only changed characters (about 0.4 ms each at 100 kHz, a pass up to about 2.9 ms) – no flicker even when
+  printing every pass. If the display stops answering the log says so once; plugged in again it is set up
+  anew and shows the current text – also when it was swapped without anything being written (the port is
+  read back once a second). In Home Assistant one text per line (16x2: two, 20x4: four) and a backlight switch. On ESP and
   Pico the app warns that SDA/SCL need a level shifter (the backpack runs on 5 V). New example
   *Text LCD 16x2 (I2C)*. Needs the device library from this version.
 - **Module manifests:** an entity can carry `"if": {"field": "value"}` and is then only created when an

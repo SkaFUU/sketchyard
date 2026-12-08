@@ -764,6 +764,12 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
   items.forEach((it, i) => {
     if (it.type === 'lcd' && !b.family.startsWith('avr'))
       add(i, 'warn', 'lcdlevel', tr('Level shifter needed: the LCD backpack runs on 5 V and expects 3.5 V as high – connect SDA/SCL through a level shifter (BSS138)'));
+    // HX711: DOUT braucht den Pull-up (ohne Modul/abgesteckt sonst schwebend statt HIGH = „nicht bereit“)
+    if (it.type === 'hx711') {
+      const dp = b.pins.find((x) => x.gpio === it.pin);
+      if (dp && !dp.error && dp.caps.includes('in') && !dp.caps.includes('pu'))
+        add(i, 'warn', 'doutpu', `DOUT ${dp.label}: ${tr('no internal pull-up – put 10 kΩ from DOUT to 3.3 V')}`);
+    }
   });
   // Port-Expander: jeder Kanal nur einmal; Versorgung 3,3 V bei 3,3-V-Boards
   const expUse = new Map<string, number>();

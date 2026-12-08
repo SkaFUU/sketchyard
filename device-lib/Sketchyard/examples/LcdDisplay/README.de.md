@@ -26,7 +26,7 @@ Entität (z. B. `sensor.outdoor_temperature`) mit dem Namen `outside` hinzufüge
 zählt Zeile 2.
 
 Das Display wird ohne Warten beschrieben: `print()` füllt nur einen Puffer, `node.loop()` schickt die
-geänderten Zeichen (je Durchlauf höchstens etwa 2 ms). Jede Runde drucken flackert nicht. Umlaute,
+geänderten Zeichen (je Zeichen bei 100 kHz etwa 0,4 ms, ein Durchlauf bis ca. 2,9 ms). Jede Runde drucken flackert nicht. Umlaute,
 `°` und `µ` werden umgesetzt (Feld *Zeichensatz (ROM)*).
 
 Im Code: `io.LCD.print(0, "Temp %d", t)`, `io.LCD.print(1, 12, "%4d", n)`, `io.LCD.clear()`,

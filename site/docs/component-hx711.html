@@ -36,7 +36,7 @@
 <h1>HX711 load cell <small>hx711</small></h1>
 <p class="lead">24-bit converter for load cells (scales). DOUT and SCK on any two GPIOs. Tare and calibration factor survive a restart and an update; in Home Assistant there are the buttons Tare and Calibrate (with the weight in “Calibration weight” on the scale) and the factor as a number. On ESP/Pico power the module with 3.3 V.</p>
 <h2 id="wiring">Wiring</h2>
-<p>HX711 module: <strong>VCC (and VDD, if the board has both) to 3.3 V</strong> on ESP and Pico, GND, DT/DOUT and SCK to two free GPIOs. Load cell: red E+, black E−, white A−, green A+ (colours vary by maker). If the weight goes negative when loaded, swap A+ and A− – or keep it, a negative factor works too. Short wires to the load cell; keep the module away from Wi-Fi antennas and switching supplies.</p>
+<p>HX711 module: <strong>VCC (and VDD, if the board has both) to 3.3 V</strong> on ESP and Pico, GND, DT/DOUT and SCK to two free GPIOs. Load cell: red E+, black E−, white A−, green A+ (colours vary by maker). If the weight goes negative when loaded, swap A+ and A− – or keep it, a negative factor works too. Short wires to the load cell; keep the module away from Wi-Fi antennas and switching supplies. DOUT uses the internal pull-up – ESP32 GPIO34–39 and ESP8266 GPIO16 have none: there put 10 kΩ from DOUT to 3.3 V (the app warns).</p>
 <h2 id="pin-table">In the pin table</h2>
 <p>Device panel → tab <strong>I/O</strong> → <strong>+ Row</strong>: name, pin, type and the <strong>HA</strong> checkbox. Everything else is under <strong>Options</strong>. The app only offers pins that can do this type and warns about boot pins and conflicts.</p>
 <h3 id="options">Options</h3>

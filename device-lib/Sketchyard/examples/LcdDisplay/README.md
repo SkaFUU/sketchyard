@@ -25,7 +25,7 @@ backpacks).
 entity (e.g. `sensor.outdoor_temperature`) with the name `outside`. Without the block line 2 counts.
 
 The display is written without waiting: `print()` only fills a buffer, `node.loop()` sends the
-changed characters (at most about 2 ms per pass). Printing every pass does not flicker. Umlauts,
+changed characters (about 0.4 ms per character at 100 kHz, a pass up to about 2.9 ms). Printing every pass does not flicker. Umlauts,
 `°` and `µ` are converted (field *Character ROM*).
 
 In code: `io.LCD.print(0, "Temp %d", t)`, `io.LCD.print(1, 12, "%4d", n)`, `io.LCD.clear()`,
