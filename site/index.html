@@ -235,7 +235,14 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
-    <h3>0.15.0</h3>
+    <h3>0.16.0</h3>
+    <ul>
+      <li>Flashing from the phone: with Chrome for Android over HTTPS, <em>Flash via USB</em> works with the phone and a USB-OTG cable. Flashing via USB never guesses the board: after a restart Sketchyard only continues by itself when it is sure it is the same board.</li>
+      <li>Security: only Sketchyard's own page may change things – requests from other pages are refused (CSRF protection).</li>
+      <li>New types in the pin table: sensor modules BMP180, ADS1115, MPU-6050 and HC-SR04, Modbus TCP (read), own modules from a folder and the assistant <em>New module</em> for I2C sensors. BME280/BMP280: the device log says which chip really answers.</li>
+      <li>Analog templates ACS712 and voltage divider fill in scaling, unit and class; ESP32 reads calibrated mV (device library 0.16.0). ACS712: never put OUT directly on A0 while load current flows – always via the divider with at least 4.7 kΩ load (the template suggests 10 kΩ / 20 kΩ and warns below 4.7 kΩ).</li>
+      <li>Generate secrets randomly (LoRa key, OTA password). LoRa gateway (ESP32): back to the previous firmware if the new one does not work. ESP32 builds in DIO flash mode, so OTA from ESPHome/Tasmota works with any bootloader. Heltec WiFi LoRa 32 (V3): battery measurement as a pin table row.</li>
+    </ul>    <h3>0.15.0</h3>
     <ul>
       <li>LoRa confirmation: the gateway confirms every packet, the device repeats unconfirmed packets (at most 3 sends, within the airtime budget). Commands from Home Assistant stay at the gateway until the device confirms them. New diagnostics for repeated and lost packets. Works with 0.14 devices and gateways (then without confirmation). Needs device library 0.15.0 on both sides.</li>
       <li>Deep sleep with LoRa: the blocks <em>sleep</em> and <em>lora</em> work together. On waking the device sends at once; the gateway keeps commands – also button presses – until the device wakes. The build log shows the airtime per value.</li>

@@ -7,7 +7,7 @@
 # Without HTTPS only in the home network – from outside only via reverse proxy with HTTPS or VPN.
 services:
   sketchyard:
-    # latest = newest release; a fixed version instead: ghcr.io/skafuu/sketchyard:0.15.0
+    # latest = newest release; a fixed version instead: ghcr.io/skafuu/sketchyard:0.16.0
     image: ghcr.io/skafuu/sketchyard:latest
     container_name: sketchyard
     restart: unless-stopped

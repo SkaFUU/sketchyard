@@ -236,7 +236,14 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
-    <h3>0.15.0</h3>
+    <h3>0.16.0</h3>
+    <ul>
+      <li>Flashen vom Handy: Mit Chrome für Android über HTTPS geht <em>Per USB flashen</em> mit dem Handy und einem USB-OTG-Kabel. Flashen per USB rät nie das Board: Nach einem Neustart macht Sketchyard nur von selbst weiter, wenn sicher dasselbe Board dran ist.</li>
+      <li>Sicherheit: Nur die eigene Seite von Sketchyard darf etwas ändern – Anfragen anderer Seiten werden abgelehnt (CSRF-Schutz).</li>
+      <li>Neue Typen in der Pin-Tabelle: Sensor-Module BMP180, ADS1115, MPU-6050 und HC-SR04, Modbus TCP (lesen), eigene Module aus einem Ordner und der Assistent <em>Neues Modul</em> für I2C-Sensoren. BME280/BMP280: Das Geräte-Protokoll sagt, welcher Chip wirklich antwortet.</li>
+      <li>Analog-Vorlagen ACS712 und Spannungsteiler füllen Skalierung, Einheit und Klasse aus; ESP32 liest kalibrierte mV (Geräte-Bibliothek 0.16.0). ACS712: OUT nie direkt an A0, wenn Laststrom fließt – immer über den Teiler mit mindestens 4,7 kΩ Last (die Vorlage schlägt 10 kΩ / 20 kΩ vor und warnt unter 4,7 kΩ).</li>
+      <li>Geheimnisse zufällig erzeugen (LoRa-Schlüssel, OTA-Passwort). LoRa-Gateway (ESP32): zurück zur vorigen Firmware, wenn die neue nicht läuft. ESP32-Builds im Flash-Modus DIO, damit OTA aus ESPHome/Tasmota mit jedem Bootloader geht. Heltec WiFi LoRa 32 (V3): Akkumessung als Zeile der Pin-Tabelle.</li>
+    </ul>    <h3>0.15.0</h3>
     <ul>
       <li>LoRa-Bestätigung: Das Gateway bestätigt jedes Paket, das Gerät wiederholt unbestätigte Pakete (höchstens 3 Sendungen, im Rahmen der Sendezeit). Befehle aus Home Assistant bleiben am Gateway, bis das Gerät sie bestätigt. Neue Diagnosewerte für wiederholte und verlorene Pakete. Läuft mit Geräten und Gateways mit 0.14 zusammen (dann ohne Bestätigung). Braucht die Geräte-Bibliothek 0.15.0 auf beiden Seiten.</li>
       <li>Tiefschlaf mit LoRa: Die Bausteine <em>sleep</em> und <em>lora</em> arbeiten zusammen. Beim Aufwachen sendet das Gerät sofort; das Gateway hält Befehle – auch Tastendrücke – bis das Gerät aufwacht. Das Build-Protokoll zeigt die Sendezeit je Wert.</li>

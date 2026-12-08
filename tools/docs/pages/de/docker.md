@@ -96,7 +96,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Die Daten im Ordner `./data` bleiben. Eine bestimmte Version statt `latest`: `image: ghcr.io/skafuu/sketchyard:0.15.0`. Vor großen Sprüngen *Einstellungen → Sicherung → Exportieren* machen.
+Die Daten im Ordner `./data` bleiben. Eine bestimmte Version statt `latest`: `image: ghcr.io/skafuu/sketchyard:0.16.0`. Vor großen Sprüngen *Einstellungen → Sicherung → Exportieren* machen.
 
 ## 7. Umzug von der Home-Assistant-App {#move}
 

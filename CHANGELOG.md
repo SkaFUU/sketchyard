@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
+
 - **Hardware profile Heltec WiFi LoRa 32 (V3): battery measurement** as a pin table row (GPIO1, divider
   switched by GPIO37, VBAT = reading × 4.9 – measured on a real board), with battery voltage and charge
   level in Home Assistant; GPIO1 and GPIO37 are no longer locked
