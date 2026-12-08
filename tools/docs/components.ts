@@ -500,6 +500,28 @@ void loop() {
 }
 `,
   },
+  {
+    type: 'pcf8574',
+    row: { name: 'EXP', type: 'pcf8574', pin: I2C_PINS.sda, pin2: I2C_PINS.scl, label: 'Port expander' },
+    wiring: {
+      en: 'PCF8574 module (e.g. HW-171) on the I2C bus: SDA, SCL, GND and **VCC to 3.3 V** on ESP and Pico – at 5 V the module pull-ups would put 5 V on SDA/SCL. Address with the jumpers A0–A2: 0x20–0x27 (PCF8574) or 0x38–0x3F (PCF8574A). INT is optional: connected to a free GPIO with pull-up, inputs are read only after a change instead of every 20 ms.',
+      de: 'PCF8574-Modul (z. B. HW-171) am I2C-Bus: SDA, SCL, GND und **VCC an 3,3 V** bei ESP und Pico – bei 5 V lägen SDA/SCL über die Pull-ups des Moduls auf 5 V. Adresse mit den Brücken A0–A2: 0x20–0x27 (PCF8574) oder 0x38–0x3F (PCF8574A). INT ist optional: an einem freien GPIO mit Pull-up werden die Eingänge nur nach einer Änderung gelesen statt alle 20 ms.',
+    },
+    note: {
+      en: 'The expander gives 8 extra pins: in the rows *Input*, *Button*, *Output* and *Relay* choose `EXP.0`–`EXP.7` as the pin. A pin is either an input (weak pull-up, a contact to GND switches it) or an output that pulls **low** with up to 25 mA – high only gives about 0.1 mA. So connect LEDs and relay modules against VCC and leave the output *active LOW* (the default). No pull-down, no PWM, no counter on expander pins. If the chip does not answer, the log says so once, inputs keep their last state, and outputs are written again as soon as it is back.',
+      de: 'Der Expander bringt 8 zusätzliche Pins: In den Zeilen *Eingang*, *Taster*, *Ausgang* und *Relais* als Pin `EXP.0`–`EXP.7` wählen. Ein Pin ist entweder Eingang (schwacher Pull-up, ein Kontakt nach GND schaltet ihn) oder Ausgang, der mit bis zu 25 mA nach **Low** zieht – High liefert nur etwa 0,1 mA. LEDs und Relaismodule darum gegen VCC anschließen und den Ausgang *aktiv LOW* lassen (Standard). Kein Pull-down, kein PWM, kein Zähler an Expander-Pins. Antwortet der Chip nicht, steht das einmal im Log, Eingänge behalten ihren letzten Stand, und die Ausgänge werden neu geschrieben, sobald er wieder da ist.',
+    },
+    options: [{ key: 'address', label: 'address', def: '0x20', ctor: 0x20 }],
+    sketch: `${head('Port expander EXP from the pin table: report when the chip stops or starts answering.')}
+  // Rows with pin EXP.0 … EXP.7 (input, button, output, relay) work like any other row: io.NAME.on() …
+  static bool was = true;
+  if (io.EXP.online() != was) {
+    was = io.EXP.online();
+    node.log(was ? SyLevel::Info : SyLevel::Warn, "PCF8574 %s, port 0x%02X", was ? "online" : "offline", io.EXP.port());
+  }
+}
+`,
+  },
 ];
 
 /** Zeile mit den Pins einer Familie (wie exampleIo im Server). */

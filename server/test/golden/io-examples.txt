@@ -7616,3 +7616,800 @@ static constexpr uint8_t LAMP  = 14;  // Ausgang – Warning lamp
 
 === example PlcBlocks @ avr328: keine Pins
 === example PlcBlocks @ avr2560: keine Pins
+=== example PortExpander @ esp32/esp32
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] EXP: [{"gpio":21,"role":"SDA","need":"i2c","share":"i2c:21/22"},{"gpio":22,"role":"SCL","need":"i2c","share":"i2c:21/22"}]
+  pins[1] LED: []
+  pins[2] BUTTON: []
+  issues de {"ha":true,"wifi":true}:
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    1 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 21/SCL 22)
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    = 21;  // Port-Expander PCF8574 SDA (SCL 22) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 21, 22, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    = 21;  // Port-Expander PCF8574 SDA (SCL 22) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 21, 22, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    = 21;  // Port-Expander PCF8574 SDA (SCL 22) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+  issues en {"ha":true,"wifi":true}:
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    1 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 21/SCL 22)
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    = 21;  // Port-Expander PCF8574 SDA (SCL 22) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 21, 22, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    = 21;  // Port-Expander PCF8574 SDA (SCL 22) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 21, 22, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    = 21;  // Port-Expander PCF8574 SDA (SCL 22) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+=== example PortExpander @ esp32c3/nologo_esp32c3_super_mini
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] EXP: [{"gpio":6,"role":"SDA","need":"i2c","share":"i2c:6/7"},{"gpio":7,"role":"SCL","need":"i2c","share":"i2c:6/7"}]
+  pins[1] LED: []
+  pins[2] BUTTON: []
+  issues de {"ha":true,"wifi":true}:
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: SDA GPIO6: der Code nutzt SPI – Standard-Pin SPI MOSI
+    0 warn bus: SCL GPIO7: der Code nutzt SPI – Standard-Pin SPI CS
+    1 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 6/SCL 7)
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  6;  // Port-Expander PCF8574 SDA (SCL 7) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 6, 7, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  6;  // Port-Expander PCF8574 SDA (SCL 7) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 6, 7, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    =  6;  // Port-Expander PCF8574 SDA (SCL 7) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+  issues en {"ha":true,"wifi":true}:
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: SDA GPIO6: the code uses SPI – default pin SPI MOSI
+    0 warn bus: SCL GPIO7: the code uses SPI – default pin SPI CS
+    1 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 6/SCL 7)
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  6;  // Port-Expander PCF8574 SDA (SCL 7) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 6, 7, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  6;  // Port-Expander PCF8574 SDA (SCL 7) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 6, 7, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    =  6;  // Port-Expander PCF8574 SDA (SCL 7) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+=== example PortExpander @ esp32s3: keine Pins
+=== example PortExpander @ esp8266/nodemcuv2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] EXP: [{"gpio":4,"role":"SDA","need":"i2c","share":"i2c:4/5"},{"gpio":5,"role":"SCL","need":"i2c","share":"i2c:4/5"}]
+  pins[1] LED: []
+  pins[2] BUTTON: []
+  issues de {"ha":true,"wifi":true}:
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    1 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 4/SCL 5)
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+  issues en {"ha":true,"wifi":true}:
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    1 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 4/SCL 5)
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+=== example PortExpander @ rp2040/rpipico
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] EXP: [{"gpio":4,"role":"SDA","need":"i2c","share":"i2c:4/5"},{"gpio":5,"role":"SCL","need":"i2c","share":"i2c:4/5"}]
+  pins[1] LED: []
+  pins[2] BUTTON: []
+  issues de {"ha":true,"wifi":true}:
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    1 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 4/SCL 5)
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+  issues en {"ha":true,"wifi":true}:
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    1 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 4/SCL 5)
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+=== example PortExpander @ rp2350/wiznet_5500_evb_pico2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] EXP: [{"gpio":4,"role":"SDA","need":"i2c","share":"i2c:4/5"},{"gpio":5,"role":"SCL","need":"i2c","share":"i2c:4/5"}]
+  pins[1] LED: []
+  pins[2] BUTTON: []
+  issues de {"ha":true,"wifi":true}:
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    1 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    -1 warn wire: Der Code nutzt Wire – die Pin-Tabelle startet Wire mit ihren Pins (Wire: SDA 4/SCL 5)
+    0 warn vcc33: Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+  issues en {"ha":true,"wifi":true}:
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    1 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    -1 warn wire: The code uses Wire – the pin table starts Wire with its pins (Wire: SDA 4/SCL 5)
+    0 warn vcc33: Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+#if SY_HA
+  struct {
+    HaSwitch led{"led"};
+  } ha;
+#endif
+  SyIoTable() {
+    LED.setName("LED");
+#if SY_HA
+    ha.led.setName("LED");
+    ha.led.setIcon("mdi:led-on");
+    LED.attach(ha.led);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardPCF8574.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 4, 5, 0x20, SyPcf8574::NO_PIN};
+  SyOutput LED{SyPin(&EXP, 0), false, SyStart::Off};
+  SyButton BUTTON{SyPin(&EXP, 3), SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    LED.setName("LED");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t EXP    =  4;  // Port-Expander PCF8574 SDA (SCL 5) – Expander
+// LED      EXP.0  // Ausgang on the port expander – only via io.LED – LED
+// BUTTON   EXP.3  // Taster on the port expander – only via io.BUTTON – Button
+
+=== example PortExpander @ avr328: keine Pins
+=== example PortExpander @ avr2560: keine Pins

@@ -87,9 +87,11 @@ export function ioLibs(items: IoItem[]): string[] {
 
 export interface IoItem {
   name: string;
-  /** GPIO; bei I2C-Sensoren SDA */
+  /** GPIO; bei I2C-Sensoren SDA; mit exp: Kanal des Port-Expanders */
   pin: number;
   type: IoType;
+  /** Port-Expander: Name der Expander-Zeile (PCF8574 …), pin ist dann dessen Kanal */
+  exp?: string;
   /** I2C-Sensoren: SCL */
   pin2?: number;
   /** I2C-Adresse */
@@ -300,6 +302,17 @@ export function validateIo(list: unknown, defines: string[] = []) {
     };
     ref('power', 'power', ids((m) => m.refs?.includes('power')));
     ref('button', 'button', DISPLAY_TYPES);
+  }
+  // Port-Expander: exp = Name einer Expander-Zeile, pin = Kanal
+  for (const it of items) {
+    if (it.exp === undefined) continue;
+    if (typeof it.exp !== 'string' || !it.exp) throw new UserError(`io ${it.name}: ${tr('“{key}” = name of another row', { key: 'exp' })}`);
+    if (!hasFeature(it.type, 'expander')) throw new UserError(`io ${it.name}: ${tr('“exp” only for {list}', { list: ids((m) => !!m.features?.includes('expander')).join(', ') })}`);
+    const x = items.find((r) => r.name === it.exp);
+    const ch = x ? moduleOf(String(x.type))?.expander?.channels : undefined;
+    if (!x || !ch) throw new UserError(`io ${it.name}: ${tr('“exp” must name a port expander row – “{name}” is none', { name: it.exp })}`);
+    if (it.pin >= ch) throw new UserError(`io ${it.name}: ${tr('{name} has channels 0–{max}', { name: it.exp, max: ch - 1 })}`);
+    if (it.pull === 'down') throw new UserError(`io ${it.name}: ${tr('pull-down is not possible on a port expander – use pull “up” (contact to GND)')}`);
   }
   // Verriegelung: Partner muss ein Ausgang sein und darf nicht schon mit einem dritten verriegelt sein
   for (const it of items) {
@@ -546,6 +559,8 @@ const pinValue = (it: IoItem, key: string): number | undefined => (key === 'pin'
  */
 export function rowPins(it: IoItem): { gpio: number; role: string; need: 'in' | 'out' | 'adc' | 'i2c'; share: string; cap?: 'irq' }[] {
   const out: ReturnType<typeof rowPins> = [];
+  // Kanal eines Port-Expanders: belegt keinen GPIO
+  if (it.exp) return out;
   const m = moduleOf(it.type);
   for (const p of m?.pins ?? []) {
     const gpio = pinValue(it, p.key);
@@ -632,6 +647,10 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     else if (m.check === 'net') {
       if (ctx.lora) add(i, 'error', 'nonet', tr('{type} needs WiFi or Ethernet – a LoRa device has no network', { type: m.text }));
       else if (!(ctx.net ?? (ctx.wifi || ctx.ethernetCs !== undefined))) add(i, 'error', 'nonet', tr('{type} needs a network connection – choose WiFi or Ethernet in the tab Blocks', { type: m.text }));
+    } else if (it.exp) {
+      // Kanal eines Port-Expanders: keine GPIO-Prüfung (Boot-Pin, fehlend/gesperrt, doppelt, ADC …) – pin ist der Kanal
+      if (it.active === 'high' && isOut(it.type) && moduleOf(String(items.find((x) => x.name === it.exp)?.type))?.expander?.weakHigh)
+        add(i, 'warn', 'expweak', tr('{name}.{ch}: high gives only about 0.1 mA on this expander – connect the load against VCC and use “active low”', { name: it.exp, ch: it.pin }));
     } else if (m.check === 'sensor') checkSensorPins(i, it, m);
     else if (m.check === 'kind') checkKindPins(i, it, m);
     else if (!checkBasicPin(i, it, m)) return;
@@ -740,6 +759,21 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     const other = ow.get(k);
     if (other !== undefined) add(i, 'error', 'owdouble', tr('Same sensor as {name} (pin {pin}, {which}) – enter another number or ROM address', { name: items[other].name, pin: it.pin, which: it.rom ? `ROM ${it.rom}` : tr('number {n}', { n: it.index ?? 0 }) }));
     else ow.set(k, i);
+  });
+  // Port-Expander: jeder Kanal nur einmal; Versorgung 3,3 V bei 3,3-V-Boards
+  const expUse = new Map<string, number>();
+  items.forEach((it, i) => {
+    if (it.exp) {
+      const k = `${it.exp}.${it.pin}`;
+      const other = expUse.get(k);
+      if (other !== undefined) add(i, 'error', 'expdouble', tr('{pin} used twice ({list})', { pin: k, list: `${items[other].name}, ${it.name}` }));
+      else expUse.set(k, i);
+    }
+    if (!moduleOf(it.type)?.expander) return;
+    if (!b.family.startsWith('avr')) add(i, 'warn', 'vcc33', tr('Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board'));
+    // INT ist Open-Drain: braucht den internen Pull-up (oder einen Widerstand)
+    const ip = it.pins?.int !== undefined ? b.pins.find((x) => x.gpio === it.pins!.int) : undefined;
+    if (ip && !ip.error && ip.caps.includes('in') && !ip.caps.includes('pu')) add(i, 'warn', 'intpu', `INT ${ip.label}: ${tr('no internal pull-up – put 10 kΩ from INT to 3.3 V')}`);
   });
   if (owPins.size > 4) add(-1, 'error', 'owpins', tr('DS18B20 on at most 4 different pins – put several sensors on one pin'));
   if (pwmFreqs.size > 1 && (b.family === 'rp2040' || b.family === 'rp2350' || b.family === 'esp8266'))
@@ -978,6 +1012,8 @@ function ctorArgs(it: IoItem, wire?: string, uart?: string): string {
     .map((arg) =>
       arg.replace(TOKEN_RE, (_t, key: string, dflt: string | undefined, filter: string | undefined) => {
         if (key.startsWith('@')) return helper(key.slice(1));
+        // Kanal eines Port-Expanders statt GPIO
+        if (key === 'pin' && it.exp) return `SyPin(&${it.exp}, ${it.pin})`;
         const raw = field(key);
         const v = raw ?? (dflt === undefined ? undefined : filter === 'f' && /^-?[\d.]+$/.test(dflt) ? Number(dflt) : dflt);
         if (filter === 'f') return num(v as number);
@@ -1011,7 +1047,8 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
   L.push('');
   const w = Math.max(...items.map((i) => i.name.length));
   for (const it of items)
-    if (it.pin === undefined) L.push(`// ${it.name.padEnd(w)}   (no pin)  // ${ioTypeText(it.type)}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
+    if (it.exp) L.push(`// ${it.name.padEnd(w)}   ${`${it.exp}.${it.pin}`}  // ${ioTypeText(it.type)} on the port expander – only via io.${it.name}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
+    else if (it.pin === undefined) L.push(`// ${it.name.padEnd(w)}   (no pin)  // ${ioTypeText(it.type)}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
     else L.push(`static constexpr uint8_t ${it.name.padEnd(w)} = ${String(it.pin).padStart(2)};  // ${ioTypeText(it.type)}${isI2c(it.type) ? ` SDA (SCL ${it.pin2})` : ''}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
   if (!opts.withLib) return L.join('\n') + '\n';
 
@@ -1025,7 +1062,9 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
   L.push('', 'struct SyIoTable : SyIoControl {');
   // UARTs vor den Zeilen (Mitglieder werden in dieser Reihenfolge gebaut)
   for (const u of uarts.buses) L.push(`  SyUart ${u.name}{SyUart::${u.kind}, ${u.num}, ${u.rx}${u.tx !== undefined ? `, ${u.tx}` : ''}};  // ${u.rows.map((r) => items[r].name).join(', ')}`);
-  items.forEach((it, i) => L.push(`  ${mod(it.type).class} ${it.name}{${ctorArgs(it, wires.get(i), uarts.rowUart.get(i))}};`));
+  // Port-Expander vor ihren Kanälen (Lesbarkeit; die Kanäle halten nur einen Zeiger)
+  const order = [...items.keys()].sort((a, b) => Number(!moduleOf(items[a].type)?.expander) - Number(!moduleOf(items[b].type)?.expander));
+  for (const i of order) L.push(`  ${mod(items[i].type).class} ${items[i].name}{${ctorArgs(items[i], wires.get(i), uarts.rowUart.get(i))}};`);
   const ha = opts.ha ? items.filter((i) => haEntity(i)) : [];
   if (ha.length) {
     L.push('#if SY_HA', '  struct {');

@@ -69,7 +69,7 @@ inline Wake wakeCause(Reset r) {
 inline void sleepHoldRelease(int wakePin = -1) {
 #if defined(ESP32)
   for (IoItem* i = IoItem::first(); i; i = i->next())
-    if (i->isOutput()) gpio_hold_dis((gpio_num_t)i->pin());
+    if (i->isOutput() && !i->expander()) gpio_hold_dis((gpio_num_t)i->pin());  // Expander halten selbst
 #if !SOC_PM_SUPPORT_EXT0_WAKEUP && SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
   if (wakePin >= 0) gpio_hold_dis((gpio_num_t)wakePin);
 #else
@@ -89,7 +89,7 @@ inline void sleepHoldRelease(int wakePin = -1) {
   ioIdleAll();
 #if defined(ESP32)
   for (IoItem* i = IoItem::first(); i; i = i->next())
-    if (i->isOutput()) gpio_hold_en((gpio_num_t)i->pin());
+    if (i->isOutput() && !i->expander()) gpio_hold_en((gpio_num_t)i->pin());  // Expander-Kanäle: Chip hält den Pegel
 #if !SOC_GPIO_SUPPORT_HOLD_SINGLE_IO_IN_DSLP
   gpio_deep_sleep_hold_en();
 #endif

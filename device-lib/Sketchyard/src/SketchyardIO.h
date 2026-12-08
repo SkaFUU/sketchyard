@@ -56,6 +56,101 @@ class SyPwm;
 
 namespace sy {
 
+/**
+ * Port-Expander (PCF8574 …): stellt Kanäle für Eingänge, Taster, Ausgänge und Relais bereit.
+ * Eigene Liste (kein IoItem); ioBeginAll/ioLoopAll/ioIdleAll rufen start/poll/flush.
+ *
+ * Für E1 (A32) – Regel für alle Expander-Typen:
+ *   io.X.set()/on()/off() auf einem Expander-Kanal schreibt NUR den Pegel des Kanals in den
+ *   Schattenspeicher (ein Byte je Kanal, atomar) und setzt das Dirty-Flag. Es läuft dabei KEIN I2C.
+ *   Der Bus wird ausschließlich aus loop()/setup() bedient: ioLoopAll → poll() (schreibt, wenn
+ *   dirty, dann liest es), ioBeginAll und ioIdleAll → flush(). Darum darf set() auch aus einem
+ *   anderen Kontext kommen (Timer-Callback, zweiter Kern), ohne den Bus zu stören; geschrieben
+ *   wird dann im nächsten loop(). Kein I2C in einer ISR, auch nicht in abgeleiteten Klassen.
+ *   Kein Lese-Ändern-Schreiben auf einem gemeinsamen Byte: jeder Kanal hat sein eigenes Byte,
+ *   loop() setzt erst dirty zurück und baut dann das Port-Byte – ein set() dazwischen setzt
+ *   dirty erneut und geht nicht verloren.
+ * Neue Typen (MCP23017, PCF8575 …): von Expander ableiten, start/poll/writePort umsetzen; der
+ * Code der Zeilen (SyOutput, SyInput …) bleibt unverändert.
+ */
+class Expander {
+public:
+  static constexpr uint8_t MAX_CH = 16;
+  explicit Expander(uint8_t channels) : n_(channels > MAX_CH ? MAX_CH : channels) {
+    for (uint8_t i = 0; i < MAX_CH; i++) lvl_[i] = 1;
+    next_ = first();
+    first() = this;
+  }
+  static Expander*& first() {
+    static Expander* f = nullptr;
+    return f;
+  }
+  Expander* next() const { return next_; }
+  uint8_t channels() const { return n_; }
+
+  /** Kanal als Ausgang mit Startpegel (ab dem nächsten flush). */
+  void chOutput(uint8_t ch, bool high) {
+    if (ch >= n_) return;
+    out_ |= (uint16_t)1 << ch;
+    chWrite(ch, high);
+  }
+  /** Kanal als Eingang (Pull-up des Expanders, falls er einen hat). */
+  void chInput(uint8_t ch) {
+    if (ch >= n_) return;
+    out_ &= (uint16_t)~((uint16_t)1 << ch);
+    chWrite(ch, true);
+  }
+  /** Pegel eines Ausgangs-Kanals: nur Schattenspeicher + dirty, kein I2C (siehe oben). */
+  void chWrite(uint8_t ch, bool high) {
+    if (ch >= n_) return;
+    __atomic_store_n(&lvl_[ch], (uint8_t)(high ? 1 : 0), __ATOMIC_RELAXED);
+    __atomic_store_n(&dirty_, (uint8_t)1, __ATOMIC_RELEASE);
+  }
+  /** Zuletzt gelesener Pegel am Kanal (aus poll()). */
+  bool chRead(uint8_t ch) const { return ch < n_ && ((in_ >> ch) & 1); }
+  /** Antwortet der Chip (letzter Zugriff ok)? */
+  bool online() const { return ok_; }
+
+  /** Bus und Chip einrichten, Eingänge erstmals lesen (ioBeginAll, vor den Zeilen). */
+  virtual void start() = 0;
+  /** Jeder Zyklus (ioLoopAll, vor den Zeilen): schreiben, wenn dirty; Eingänge lesen. */
+  virtual void poll(uint32_t now) = 0;
+  /** Geänderte Ausgänge sofort schreiben (nach begin/idle der Zeilen). Nur aus setup()/loop(). */
+  void flush() {
+    if (!__atomic_load_n(&dirty_, __ATOMIC_ACQUIRE)) return;
+    __atomic_store_n(&dirty_, (uint8_t)0, __ATOMIC_RELAXED);  // zuerst zurücksetzen (siehe oben)
+    if (!writePort()) __atomic_store_n(&dirty_, (uint8_t)1, __ATOMIC_RELAXED);  // später erneut
+  }
+
+protected:
+  /** Port schreiben (aus level()/isOut()); false = Chip antwortet nicht. */
+  virtual bool writePort() = 0;
+  bool level(uint8_t ch) const { return __atomic_load_n(&lvl_[ch], __ATOMIC_ACQUIRE) != 0; }
+  bool isOut(uint8_t ch) const { return (out_ >> ch) & 1; }
+  void markDirty() { __atomic_store_n(&dirty_, (uint8_t)1, __ATOMIC_RELEASE); }
+  uint8_t n_;
+  uint16_t out_ = 0, in_ = 0xFFFF;
+  bool ok_ = false;
+
+private:
+  uint8_t lvl_[MAX_CH];
+  uint8_t dirty_ = 0;
+  Expander* next_;
+};
+
+}  // namespace sy
+
+/** Pin einer Zeile: GPIO (wie bisher, z. B. SyOutput led(2)) oder Kanal eines Port-Expanders
+ *  (SyOutput led(SyPin(&exp, 0))). */
+struct SyPin {
+  constexpr SyPin(uint8_t gpio) : ex(nullptr), n(gpio) {}
+  constexpr SyPin(sy::Expander* e, uint8_t ch) : ex(e), n(ch) {}
+  sy::Expander* ex;
+  uint8_t n;
+};
+
+namespace sy {
+
 /** Gemeinsame Basis aller Pins der Tabelle. Jedes Objekt meldet sich selbst an (statische Liste). */
 class IoItem {
 public:
@@ -63,12 +158,15 @@ public:
     next_ = first();
     first() = this;
   }
+  explicit IoItem(SyPin p) : IoItem(p.n) { ex_ = p.ex; }
   static IoItem*& first() {
     static IoItem* f = nullptr;
     return f;
   }
   IoItem* next() const { return next_; }
+  /** GPIO – bei einem Expander-Kanal (expander() != nullptr) die Kanalnummer. */
   uint8_t pin() const { return pin_; }
+  Expander* expander() const { return ex_; }
   /** Pin einrichten – Ausgänge zuerst mit Ruhepegel. */
   virtual void begin() = 0;
   /** Einmal pro Zyklus (node.loop()/io.loop()), vor dem eigenen Code. */
@@ -82,6 +180,16 @@ public:
 
 protected:
   uint8_t pin_;
+  Expander* ex_ = nullptr;
+
+  // Digitale Ein-/Ausgänge: GPIO oder Expander-Kanal (Zeilen-Code bleibt gleich)
+  void pinOutput(bool high);
+  void pinInput(uint8_t pull);
+  void pinWrite(bool high) {
+    if (ex_) ex_->chWrite(pin_, high);
+    else digitalWrite(pin_, high ? HIGH : LOW);
+  }
+  bool pinRead() const { return ex_ ? ex_->chRead(pin_) : digitalRead(pin_) == HIGH; }
 
 private:
   IoItem* next_;
@@ -105,16 +213,22 @@ inline void ioBeginAll() {
   if (ioStarted()) return;
   ioStarted() = true;
   persistBeginAll();  // dauerhafte Variablen vor dem ersten Zyklus lesen
+  // Expander zuerst (Eingänge lesen), dann die Zeilen, dann deren Ruhepegel in einem Zug schreiben
+  for (Expander* e = Expander::first(); e; e = e->next()) e->start();
   for (IoItem* i = IoItem::first(); i; i = i->next()) i->begin();
+  for (Expander* e = Expander::first(); e; e = e->next()) e->flush();
 }
 inline void ioLoopAll() {
   if (!ioStarted()) return;
   uint32_t now = millis();
+  for (Expander* e = Expander::first(); e; e = e->next()) e->poll(now);
   for (IoItem* i = IoItem::first(); i; i = i->next()) i->update(now);
   persistLoopAll(now);
 }
 inline void ioIdleAll() {
   for (IoItem* i = IoItem::first(); i; i = i->next()) i->idle();
+  if (ioStarted())
+    for (Expander* e = Expander::first(); e; e = e->next()) e->flush();
 }
 inline void ioSaveAll() {
   persistSaveAll();  // geänderte dauerhafte Variablen sofort in den Flash
@@ -151,6 +265,15 @@ inline void inputWithPull(uint8_t pin, uint8_t pull) {
 #endif
 }
 
+inline void IoItem::pinOutput(bool high) {
+  if (ex_) ex_->chOutput(pin_, high);
+  else outputWithLevel(pin_, high);
+}
+inline void IoItem::pinInput(uint8_t pull) {
+  if (ex_) ex_->chInput(pin_);  // Pull-up des Expanders; Pull-down gibt es dort nicht (prüft die App)
+  else inputWithPull(pin_, pull);
+}
+
 }  // namespace sy
 
 enum class SyPull : uint8_t { None = 0, Up = 1, Down = 2 };
@@ -161,7 +284,8 @@ enum class SyStart : uint8_t { Off = 0, On = 1, Restore = 2 };
 /** Digitalausgang (Schütz, Ventil, LED …). activeHigh=false: „an“ = LOW (die meisten Relaismodule). */
 class SyOutput : public sy::IoItem {
 public:
-  SyOutput(uint8_t pin, bool activeHigh = false, SyStart start = SyStart::Off) : IoItem(pin), high_(activeHigh), start_(start) {}
+  /** pin: GPIO oder Expander-Kanal (SyPin(&exp, 0)). */
+  SyOutput(SyPin pin, bool activeHigh = false, SyStart start = SyStart::Off) : IoItem(pin), high_(activeHigh), start_(start) {}
 
   void on() { set(true); }
   void off() { set(false); }
@@ -217,7 +341,7 @@ public:
 
   void begin() override {
     bool v = start_ == SyStart::On;
-    sy::outputWithLevel(pin_, level(v));
+    pinOutput(level(v));
     on_ = v;
     onAt_ = millis();
     offAt_ = millis() - 0x10000UL;  // Pause gilt beim Start als abgelaufen
@@ -268,7 +392,7 @@ protected:
     } else
       offAt_ = millis();
     on_ = v;
-    digitalWrite(pin_, level(v) ? HIGH : LOW);
+    pinWrite(level(v));
 #if SY_HA
     if (ha_) ha_->setState(on_);
 #endif
@@ -425,7 +549,8 @@ public:
 /** Digitaleingang, entprellt, mit Flanken. invert=true: „ein“ bei LOW (Kontakt gegen GND). */
 class SyInput : public sy::IoItem {
 public:
-  SyInput(uint8_t pin, SyPull pull = SyPull::Up, bool invert = true, uint16_t debounceMs = 30) : IoItem(pin), pull_(pull), inv_(invert), deb_(debounceMs) {}
+  /** pin: GPIO oder Expander-Kanal (SyPin(&exp, 3)). */
+  SyInput(SyPin pin, SyPull pull = SyPull::Up, bool invert = true, uint16_t debounceMs = 30) : IoItem(pin), pull_(pull), inv_(invert), deb_(debounceMs) {}
 
   /** Entprellter Zustand (true = ein/gedrückt). */
   bool isOn() const { return st_; }
@@ -435,8 +560,8 @@ public:
   /** Einen Zyklus lang true nach dem Einschalten / Ausschalten (wie R_TRIG / F_TRIG). */
   bool rose() const { return rose_; }
   bool fell() const { return fell_; }
-  /** Unentprellt, direkt vom Pin. */
-  bool raw() const { return (digitalRead(pin_) == HIGH) != inv_; }
+  /** Unentprellt, direkt vom Pin (Expander: Stand des letzten Lesens im Zyklus). */
+  bool raw() const { return pinRead() != inv_; }
   /** Wie lange schon im aktuellen Zustand (ms). */
   uint32_t stateTime() const { return millis() - since_; }
 
@@ -445,7 +570,7 @@ public:
 #endif
 
   void begin() override {
-    sy::inputWithPull(pin_, (uint8_t)pull_);
+    pinInput((uint8_t)pull_);
     rawSt_ = st_ = raw();
     rawAt_ = since_ = millis();
 #if SY_HA
@@ -484,7 +609,7 @@ protected:
 /** Taster: kurz, lang, doppelt. Ereignisse sind genau einen Zyklus lang true. */
 class SyButton : public SyInput {
 public:
-  SyButton(uint8_t pin, SyPull pull = SyPull::Up, bool invert = true, uint16_t debounceMs = 30, uint16_t longMs = 500, uint16_t multiMs = 400)
+  SyButton(SyPin pin, SyPull pull = SyPull::Up, bool invert = true, uint16_t debounceMs = 30, uint16_t longMs = 500, uint16_t multiMs = 400)
       : SyInput(pin, pull, invert, debounceMs), long_(longMs), multi_(multiMs) {}
 
   /** Kurzer Druck (einfach), kommt nach dem Loslassen + Wartezeit auf einen zweiten Druck. */

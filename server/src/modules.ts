@@ -25,8 +25,9 @@ import battery from './modules/battery.json' with { type: 'json' };
 import gnss from './modules/gnss.json' with { type: 'json' };
 import st7735 from './modules/st7735.json' with { type: 'json' };
 import ssd1306 from './modules/ssd1306.json' with { type: 'json' };
+import pcf8574 from './modules/pcf8574.json' with { type: 'json' };
 
-const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306];
+const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574];
 
 export type Text = { en: string; de: string };
 export type PinNeed = 'in' | 'out' | 'adc' | 'i2c';
@@ -93,10 +94,14 @@ export interface ModuleDef {
   /** Pin-Prüfung: basic (ein Pin, Fähigkeit nach need/cap), sensor (bidirektional, Pull-up), kind (alle Pins nach need),
    *  net (keine Pins, braucht Netzwerk – z. B. Modbus TCP) */
   check: 'basic' | 'sensor' | 'kind' | 'net';
-  features?: ('switch' | 'precision' | 'offset' | 'keep' | 'rom')[];
+  /** expander: die Zeile kann statt eines GPIO einen Kanal eines Port-Expanders nutzen (exp + pin = Kanal) */
+  features?: ('switch' | 'precision' | 'offset' | 'keep' | 'rom' | 'expander')[];
   refs?: ('power' | 'button')[];
   pins: PinSpec[];
   i2c?: { addresses: string[] };
+  /** Port-Expander (PCF8574 …): stellt channels Kanäle für Zeilen mit feature expander bereit (exp = Name dieser Zeile).
+   *  weakHigh: High ist nur ein schwacher Strom (quasi-bidirektional) – Hinweis bei Ausgängen „aktiv high“. */
+  expander?: { channels: number; weakHigh?: boolean };
   /** UART-Modul: pin = RX (Board empfängt), pin2 = TX (optional). Die App teilt einen UART zu ({@uart}).
    *  share: Zeilen am selben RX/TX-Paar teilen sich den UART (Bus, z. B. Modbus RTU). */
   uart?: { share?: boolean };
@@ -128,7 +133,7 @@ export function isHost(v: unknown): boolean {
   return v.split('.').every((l) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(l)) && /[A-Za-z]/.test(v);
 }
 const NEEDS = ['in', 'out', 'adc', 'i2c'];
-const FEATURES = ['switch', 'precision', 'offset', 'keep', 'rom'];
+const FEATURES = ['switch', 'precision', 'offset', 'keep', 'rom', 'expander'];
 const REFS = ['power', 'button'];
 const PARAM_TYPES = ['int', 'number', 'enum', 'bool', 'text', 'host'];
 /** Hilfs-Platzhalter im Konstruktor ({@name}) */
@@ -139,7 +144,7 @@ export const TOKEN_RE = /\{(@?[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?)(?:=([^|}]*)
 export const MAX_SUFFIX = 8;
 /** Grundfelder einer Zeile – eigene params dürfen sie nicht neu belegen */
 const CORE_KEYS = new Set(
-  'name pin type pin2 address index rom offset label pull invert debounce_ms long_ms multi_ms active start interlock pause_ms max_on_s freq scale filter interval_ms unit precision per_unit lockout_ms keep save_min override settle_ms factor baud power pins panel rotation text_size width height button ha ha_as device_class icon'.split(' '),
+  'name pin type exp pin2 address index rom offset label pull invert debounce_ms long_ms multi_ms active start interlock pause_ms max_on_s freq scale filter interval_ms unit precision per_unit lockout_ms keep save_min override settle_ms factor baud power pins panel rotation text_size width height button ha ha_as device_class icon'.split(' '),
 );
 
 const isText = (v: unknown): v is Text => !!v && typeof v === 'object' && typeof (v as Text).en === 'string' && typeof (v as Text).de === 'string' && !!(v as Text).en && !!(v as Text).de;
@@ -208,6 +213,14 @@ export function loadModules(list: unknown[]): ModuleDef[] {
       if (i2cPins.join() !== 'pin,pin2') fail('I2C: pin = SDA and pin2 = SCL, both with share i2c');
       if (!m.i2c || !Array.isArray(m.i2c.addresses) || !m.i2c.addresses.length) fail('i2c.addresses: at least one address');
       for (const a of m.i2c!.addresses) if (typeof a !== 'string' || !/^0x[0-7][0-9a-f]$/.test(a)) fail(`i2c.addresses: 0x08-0x77, lower case (${String(a)})`);
+    }
+    if (m.features?.includes('expander') && (m.check !== 'basic' || m.pins[0].cap || (m.pins[0].need !== 'in' && m.pins[0].need !== 'out'))) fail('features expander: only check basic with need in | out, no cap');
+    if (m.expander !== undefined) {
+      const e = m.expander;
+      if (!e || typeof e !== 'object' || Array.isArray(e) || Object.keys(e).some((k) => k !== 'channels' && k !== 'weakHigh')) fail('expander: {channels, weakHigh?}');
+      if (!Number.isInteger(e.channels) || e.channels < 1 || e.channels > 16) fail('expander.channels: 1-16');
+      if (e.weakHigh !== undefined && typeof e.weakHigh !== 'boolean') fail('expander.weakHigh: true/false');
+      if (!m.i2c || m.check !== 'kind' || m.ha) fail('expander: needs i2c, check kind and no ha');
     }
     if (m.uart !== undefined) {
       if (!m.uart || typeof m.uart !== 'object' || Array.isArray(m.uart) || Object.keys(m.uart).some((k) => k !== 'share') || (m.uart.share !== undefined && typeof m.uart.share !== 'boolean')) fail('uart: {share?: true/false}');
@@ -318,6 +331,8 @@ export function modulesForWeb() {
     check: m.check,
     ha: !!m.ha,
     ...(m.features?.includes('switch') ? { switch: true } : {}),
+    ...(m.features?.includes('expander') ? { onExp: true } : {}),
+    ...(m.expander ? { expander: m.expander.channels } : {}),
     pins: m.pins.map((p) => ({ key: p.key, ...(p.role ? { role: p.role } : {}), need: p.need, ...(p.share ? { share: p.share } : {}), ...(p.cap ? { cap: p.cap } : {}), ...(p.required ? { required: true } : {}) })),
     ...(m.i2c ? { addresses: m.i2c.addresses.map(parseAddr) } : {}),
     ...(m.refs ? { refs: m.refs } : {}),

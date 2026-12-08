@@ -192,6 +192,50 @@
     ],
     "notes": ["TX des Moduls sendet mit 3,3 V (NEO-6M), auch bei 5 V Versorgung – direkt an den RX-Pin des Boards, ohne Teiler.", "Antenne (Keramik-Patch) nach oben, freie Sicht zum Himmel – im Haus oft kein Fix. Erster Fix (Kaltstart) 1–5 min; die LED am Modul blinkt im Sekundentakt, sobald es einen Fix hat.", "9600 Baud ist die Werkseinstellung."]
   },
+  "hw171": {
+    "title": "PCF8574-Modul (HW-171)",
+    "look": "breakout",
+    "pcb": "#1f5fa8",
+    "chip": "PCF8574",
+    "vcc": { "min": 2.5, "max": 6.0 },
+    "i2c": { "addrs": ["0x20", "0x21", "0x22", "0x23", "0x24", "0x25", "0x26", "0x27", "0x38", "0x39", "0x3a", "0x3b", "0x3c", "0x3d", "0x3e", "0x3f"] },
+    "pins": [
+      { "n": "VCC", "role": "vcc", "req": true },
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "SDA", "role": "sda", "req": true, "level": "vcc" },
+      { "n": "SCL", "role": "scl", "req": true, "level": "vcc" },
+      { "n": "INT", "role": "out", "level": "vcc", "hint": "optional – open drain, low bei Änderung; GPIO mit Pull-up" },
+      { "n": "P0", "role": "in", "hint": "Kanal 0 – Eingang (schwacher Pull-up) oder Ausgang aktiv low" },
+      { "n": "P1", "role": "in" },
+      { "n": "P2", "role": "in" },
+      { "n": "P3", "role": "in" },
+      { "n": "P4", "role": "in" },
+      { "n": "P5", "role": "in" },
+      { "n": "P6", "role": "in" },
+      { "n": "P7", "role": "in" }
+    ],
+    "notes": [
+      "Adresse mit den Brücken A0–A2: alle an GND = 0x20 (PCF8574) bzw. 0x38 (PCF8574A) – Aufdruck am Chip lesen, der I2C-Scan zeigt es.",
+      "VCC an 3,3 V bei ESP/Pico: die Pull-ups auf dem Modul legen SDA/SCL auf VCC.",
+      "Kanäle sind quasi-bidirektional: High nur ≈ 0,1 mA, Low bis 25 mA – LEDs und Relaismodule gegen VCC, aktiv low."
+    ]
+  },
+  "led": {
+    "title": "LED",
+    "look": "led",
+    "pins": [
+      { "n": "A", "role": "in", "req": true, "hint": "Anode (langes Bein)" },
+      { "n": "K", "role": "in", "req": true, "hint": "Kathode (kurzes Bein, abgeflachte Seite)" }
+    ]
+  },
+  "button": {
+    "title": "Taster",
+    "look": "button",
+    "pins": [
+      { "n": "1", "role": "in", "req": true },
+      { "n": "2", "role": "in", "req": true }
+    ]
+  },
   "divider": {
     "title": "Spannungsteiler",
     "look": "divider",

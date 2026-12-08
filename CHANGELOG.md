@@ -20,6 +20,13 @@
 - **GPS in Home Assistant: HDOP and Fix.** Besides position, altitude and satellites a GPS row now
   reports the HDOP (quality of the satellite geometry) and a *Fix* binary sensor that is on while the
   position is valid. The documentation describes the GY-GPS6MV2 (NEO-6M) board and the serial port per board.
+- **Port expander PCF8574 / PCF8574A:** a new row type gives 8 extra pins over I2C. Input, button, output
+  and relay rows can pick `EXP.0`–`EXP.7` as their pin and work as before (`io.NAME.on()` …, Home
+  Assistant). The checks know the chip: no GPIO rules on expander pins (so also on the ESP-01), channel
+  used twice, no pull-down, a warning for *active HIGH* outputs (high gives only about 0.1 mA) and a note
+  to power the module with 3.3 V on ESP/Pico. INT is optional – with it inputs are read only after a
+  change, without it every 20 ms. If the chip stops answering the log says so once and the outputs are
+  written again when it is back. Needs the device library from this version.
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 

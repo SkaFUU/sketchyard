@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCF8574 – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/component-pcf8574.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-pcf8574.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-pcf8574.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/component-pcf8574.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="docker.html">Installation mit Docker</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="own-modules.html">Eigene Module</a><a href="module-wizard.html">Eigenes Modul in 10 Minuten</a><a href="modbus-tcp.html">Modbus TCP (lesen)</a><a href="sensor-modules.html">Sensor-Module</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a><a href="component-pcf8574.html" aria-current="page">PCF8574</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-esp01.html">ESP-01 / ESP-01S</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="mcp.html">KI-Schnittstelle (MCP)</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="phone-flash.html">Flashen vom Handy</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>PCF8574</h1>
+<p class="lead">Port-Expander: 8 zusätzliche Pins über I2C für Eingänge, Taster, Ausgänge und Relais (als Pin NAME.0–7 wählen)</p>
+<h2 id="wiring">Anschluss</h2>
+<p>PCF8574-Modul (z. B. HW-171) am I2C-Bus: SDA, SCL, GND und <strong>VCC an 3,3 V</strong> bei ESP und Pico – bei 5 V lägen SDA/SCL über die Pull-ups des Moduls auf 5 V. Adresse mit den Brücken A0–A2: 0x20–0x27 (PCF8574) oder 0x38–0x3F (PCF8574A). INT ist optional: an einem freien GPIO mit Pull-up werden die Eingänge nur nach einer Änderung gelesen statt alle 20 ms.</p>
+<h2 id="pin-table">In der Pin-Tabelle</h2>
+<p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
+<h3 id="options">Optionen</h3>
+<div class="tablewrap"><table><tr><th>Feld in der App</th><th>Schlüssel in der Gerätedatei</th><th>Standard</th><th>Beispiel</th></tr>
+<tr><td>Anzeigename</td><td><code>label</code></td><td>wie Name</td><td><code>Port expander</code></td></tr>
+<tr><td>I2C-Adresse</td><td><code>address</code></td><td><code>0x20</code></td><td></td></tr>
+</table></div>
+<div class="callout"><p>Der Expander bringt 8 zusätzliche Pins: In den Zeilen <em>Eingang</em>, <em>Taster</em>, <em>Ausgang</em> und <em>Relais</em> als Pin <code>EXP.0</code>–<code>EXP.7</code> wählen. Ein Pin ist entweder Eingang (schwacher Pull-up, ein Kontakt nach GND schaltet ihn) oder Ausgang, der mit bis zu 25 mA nach <strong>Low</strong> zieht – High liefert nur etwa 0,1 mA. LEDs und Relaismodule darum gegen VCC anschließen und den Ausgang <em>aktiv LOW</em> lassen (Standard). Kein Pull-down, kein PWM, kein Zähler an Expander-Pins. Antwortet der Chip nicht, steht das einmal im Log, Eingänge behalten ihren letzten Stand, und die Ausgänge werden neu geschrieben, sobald er wieder da ist.</p></div>
+<h2 id="code">Im Code</h2>
+<p>Aus der Zeile wird ein Objekt <code>io.EXP</code> und eine Konstante <code>EXP</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
+<tr><td><code>io.EXP.online()</code></td><td>Chip antwortet am Bus?</td></tr>
+<tr><td><code>io.EXP.port()</code></td><td>zuletzt gelesenes Port-Byte (Bit 0 = P0)</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>Mit dem Häkchen <strong>HA</strong> (und eingeschaltetem Baustein <a href="block-ha.html">ha</a>) legt Sketchyard diese Entitäten am Gerät an – ohne Code:</p>
+<div class="tablewrap"><table><tr><th>Entität</th><th>Name</th><th>Schlüssel (Teil der unique_id)</th></tr>
+</table></div>
+<h2 id="example">Beispiel</h2>
+<p>Die Zeile in der Gerätedatei (Pins für einen ESP32-C3 – die App trägt die Pins deines Boards ein):</p>
+<pre><code class="lang-yaml">io:
+  - name: EXP
+    pin: 6
+    pin2: 7
+    type: pcf8574
+    label: "Port expander"
+</code></pre>
+<p>Ein vollständiger Sketch damit:</p>
+<pre><code class="lang-cpp">// Port expander EXP from the pin table: report when the chip stops or starts answering.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  // Rows with pin EXP.0 … EXP.7 (input, button, output, relay) work like any other row: io.NAME.on() …
+  static bool was = true;
+  if (io.EXP.online() != was) {
+    was = io.EXP.online();
+    node.log(was ? SyLevel::Info : SyLevel::Warn, "PCF8574 %s, port 0x%02X", was ? "online" : "offline", io.EXP.port());
+  }
+}
+</code></pre>
+<details class="gen"><summary>Was Sketchyard erzeugt</summary><p><code>sketchyard_io.h</code> entsteht bei jedem Bauen aus der Pin-Tabelle und wird von <code>sketchyard_config.h</code> eingebunden. Du bearbeitest sie nie – sie steht hier, damit nichts versteckt ist.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+#include &lt;SketchyardPCF8574.h&gt;
+
+static constexpr uint8_t EXP =  6;  // Port-Expander PCF8574 SDA (SCL 7) – Port expander
+
+struct SyIoTable : SyIoControl {
+  SyPcf8574 EXP{Wire, 6, 7, 0x20, SyPcf8574::NO_PIN};
+  SyIoTable() {
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">Diese Seite ist aus den Quellen von Sketchyard erzeugt (Texte der App, Generator der Pin-Tabelle, Geräte-Bibliothek).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

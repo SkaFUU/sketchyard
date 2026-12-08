@@ -221,3 +221,15 @@ test('NodeMCU-A0: ACS712 hinter dem Teiler gegen den Vollausschlag 3,2 V', () =>
   assert.ok(lv(hi, 'warn', /über dem Vollausschlag \(3,20 V\)/), JSON.stringify(hi.issues));
   assert.deepEqual(errors(hi), []);
 });
+
+test('R7 PCF8574 (HW-171): LED/Taster an Kanälen, VCC an 5 V → Achtung SDA/SCL', () => {
+  const r7 = JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r7-nodemcu-pcf8574.json'), 'utf8')) as Round;
+  const res = resolve(r7, cat);
+  assert.deepEqual(res.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
+  const html = render(res);
+  for (const l of ['LED · LED', 'TASTER · Taster', 'RV · Widerstand · 330']) assert.ok(html.includes(l), l);
+  // Modul an VU (5 V): SDA/SCL/INT führen 5 V an 3,3-V-GPIOs
+  const at5 = resolve({ ...r7, wires: r7.wires.map((w) => (w === 'exp.VCC-3V3' ? 'exp.VCC-VU' : w)) }, cat);
+  assert.ok(lv(at5, 'warn', /EXP\.SDA gibt 5,00 V/));
+  assert.ok(lv(at5, 'warn', /EXP\.INT gibt 5,00 V/));
+});

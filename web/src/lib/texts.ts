@@ -27,6 +27,7 @@ export const ioCalls: Record<string, [string, string][]> = {
   gnss: [['.valid()', 'valid'], ['.lat()', 'lat'], ['.lon()', 'lon'], ['.altitude()', 'altitude'], ['.satellites()', 'satellites'], ['.speedKmh()', 'speed'], ['.alive()', 'alive']],
   st7735: DISPLAY_CALLS(),
   ssd1306: DISPLAY_CALLS(),
+  pcf8574: [['.online()', 'online'], ['.port()', 'port']],
 };
 function DISPLAY_CALLS(): [string, string][] {
   return [['.line(0, "Text %d", 1)', 'line'], ['.value(1, "Temp", 21.5, 1, "°C")', 'dvalue'], ['.clear()', 'clear'], ['.nextPage()', 'nextPage'], ['.setPage(0)', 'setPage'], ['.page()', 'page']];
@@ -93,6 +94,8 @@ export const paletteText = {
     get nextPage() { return t('next page'); },
     get setPage() { return t('show page'); },
     get page() { return t('current page (0 = first)'); },
+    get online() { return t('chip answers on the bus?'); },
+    get port() { return t('last read port byte (bit 0 = P0)'); },
   } as Record<string, string>,
 };
 
@@ -152,6 +155,7 @@ export const ioText = {
     gnss: 'GPS',
     st7735: 'TFT ST7735',
     ssd1306: 'OLED SSD1306',
+    pcf8574: 'PCF8574',
   } as Record<string, string>,
   get hwGroup() { return t('Power, GPS, display'); },
   typeHelp: {
@@ -160,6 +164,7 @@ export const ioText = {
     get gnss() { return t('GPS/GNSS receiver on the UART (NMEA) – in HA location, altitude, satellites'); },
     get st7735() { return t('Colour TFT on SPI as a text display: lines and values, pages with a button'); },
     get ssd1306() { return t('OLED on I2C as a text display: lines and values, pages with a button'); },
+    get pcf8574() { return t('Port expander: 8 extra pins over I2C for inputs, buttons, outputs and relays (pick NAME.0–7 as pin)'); },
     get input() { return t('Contact, switch, sensor with switching output – debounced, with edges'); },
     get button() { return t('Button: short, double, long – in HA as a button event'); },
     get output() { return t('Switching output (LED, valve, contactor)'); },

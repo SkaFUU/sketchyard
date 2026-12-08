@@ -314,7 +314,7 @@ export async function sleepDefines(def: DeviceDef, chip?: string): Promise<Recor
     if (sec > 0) {
       // Brücke GPIO16 (D0) → RST weckt: GPIO16 darf nicht in der Pin-Tabelle stehen
       // alle Pins der Zeile (auch pins.*, z. B. Reset eines Displays), nicht nur pin/pin2
-      const used = (def.io ?? []).find((i) => i.pin === 16 || i.pin2 === 16 || Object.values(i.pins ?? {}).includes(16));
+      const used = (def.io ?? []).find((i) => (i.pin === 16 && !i.exp) || i.pin2 === 16 || Object.values(i.pins ?? {}).includes(16));
       if (used) throw bad(tr('GPIO16 (D0) is the wake bridge to RST – move “{name}” to another pin', { name: used.name }));
     }
   } else {

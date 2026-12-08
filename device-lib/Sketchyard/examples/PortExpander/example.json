@@ -1,0 +1,19 @@
+{
+  "title": "Port expander PCF8574",
+  "category": "Hardware",
+  "description": "8 extra pins over I2C: an LED and a push button on a PCF8574 module, the LED a switch in HA. Channels are picked as EXP.0–7 in the pin table.",
+  "hardware": ["PCF8574 module (e.g. HW-171) on I2C, VCC at 3.3 V", "LED with 330 Ω against 3.3 V at P0", "push button to GND at P3"],
+  "de": {
+    "title": "Port-Expander PCF8574",
+    "description": "8 zusätzliche Pins über I2C: eine LED und ein Taster an einem PCF8574-Modul, die LED als Schalter in HA. Kanäle werden in der Pin-Tabelle als EXP.0–7 gewählt.",
+    "hardware": ["PCF8574-Modul (z. B. HW-171) an I2C, VCC an 3,3 V", "LED mit 330 Ω gegen 3,3 V an P0", "Taster gegen GND an P3"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": ["ha"],
+  "order": 80,
+  "io": [
+    { "name": "EXP", "type": "pcf8574", "pin": { "esp32": 21, "esp32c3": 6, "esp8266": 4, "rp2040": 4 }, "pin2": { "esp32": 22, "esp32c3": 7, "esp8266": 5, "rp2040": 5 }, "address": 32, "label": "Expander" },
+    { "name": "LED", "type": "output", "exp": "EXP", "pin": 0, "active": "low", "ha": true, "label": "LED", "icon": "mdi:led-on" },
+    { "name": "BUTTON", "type": "button", "exp": "EXP", "pin": 3, "label": "Button" }
+  ]
+}

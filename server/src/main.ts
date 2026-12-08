@@ -519,6 +519,8 @@ app.post<{
       const own = def.io ?? [];
       const taken = new Set(prof.io.flatMap((p) => rowPins(p).map((x) => x.gpio)));
       def.io = [...prof.io.map((r) => ({ ...r })), ...own.filter((r) => !prof.io.some((p) => p.name === r.name) && !rowPins(r).some((x) => taken.has(x.gpio)))];
+      // Expander-Kanäle, deren Expander-Zeile wegfiel, fallen mit weg
+      def.io = def.io.filter((r) => !r.exp || def.io!.some((x) => x.name === r.exp && !x.exp));
       validateIo(def.io, Object.keys(def.defines ?? {}));
       // Display-Bibliotheken der Profil-Zeilen
       def.libraries = [...new Set([...(def.libraries ?? []), ...ioLibs(def.io)])];

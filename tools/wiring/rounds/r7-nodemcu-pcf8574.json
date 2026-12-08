@@ -1,0 +1,31 @@
+{
+  "id": "r7-nodemcu-pcf8574",
+  "title": "Runde 7 – NodeMCU (ESP8266): Port-Expander PCF8574 (HW-171) mit LED an P0 und Taster an P3",
+  "board": "esp8266",
+  "variant": "nodemcuv2",
+  "parts": [
+    { "id": "exp", "type": "hw171", "label": "EXP", "addr": "0x20" },
+    { "id": "rv", "type": "resistor", "label": "RV", "r": "330" },
+    { "id": "led", "type": "led", "label": "LED" },
+    { "id": "taster", "type": "button", "label": "TASTER" }
+  ],
+  "wires": [
+    "exp.VCC-3V3", "exp.GND-GND", "exp.SDA-4", "exp.SCL-5", "exp.INT-14",
+    "rv.1-3V3", "rv.2-led.A", "led.K-exp.P0",
+    "taster.1-exp.P3", "taster.2-GND"
+  ],
+  "table": [
+    { "name": "EXP", "type": "pcf8574", "pins": "SDA D2 (GPIO4), SCL D1 (GPIO5), INT D5 (GPIO14)", "address": "0x20", "expect": "Log ohne „no answer“; HA: keine eigene Entität" },
+    { "name": "LED", "type": "output", "pins": "EXP.0 (aktiv LOW, Standard)", "expect": "HA-Schalter ein → LED leuchtet; aus → dunkel" },
+    { "name": "TASTER", "type": "button", "pins": "EXP.3", "expect": "kurz/doppelt/lang drücken → Ereignisse in HA" },
+    { "name": "NEG1", "type": "relay", "pins": "EXP.0", "expect": "Negativtest, NICHT verdrahten: Fehler „EXP.0 doppelt belegt“; danach Zeile löschen" },
+    { "name": "NEG2", "type": "output", "pins": "EXP.1, aktiv HIGH", "expect": "Negativtest, NICHT verdrahten: Warnung „High nur ≈ 0,1 mA“; danach Zeile löschen" }
+  ],
+  "notes": [
+    "VCC des Moduls an 3V3 – nicht an VU/VIN: die Pull-ups des Moduls legen SDA/SCL auf VCC.",
+    "LED gegen VCC: 3V3 → 330 Ω → Anode, Kathode → P0. Der Ausgang zieht nach Low (aktiv LOW, Standard in der Pin-Tabelle).",
+    "Taster zwischen P3 und GND – kein Widerstand, der Kanal hat einen schwachen Pull-up.",
+    "INT (D5) ist optional: einmal mit und einmal ohne Draht testen (ohne: Abfrage alle 20 ms).",
+    "Adresse: Brücken A0–A2 alle an GND = 0x20. Zeigt der Scan 0x38, ist es ein PCF8574A – Adresse in der Pin-Tabelle anpassen."
+  ]
+}

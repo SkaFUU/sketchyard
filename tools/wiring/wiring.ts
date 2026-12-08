@@ -28,7 +28,7 @@ export interface CatPin {
 }
 export interface CatPart {
   title: string;
-  look: 'breakout' | 'hcsr04' | 'dht' | 'acs712' | 'divider' | 'resistor';
+  look: 'breakout' | 'hcsr04' | 'dht' | 'acs712' | 'divider' | 'resistor' | 'led' | 'button';
   pcb?: string;
   chip?: string;
   vcc?: { min: number; max: number };
@@ -578,9 +578,11 @@ const LOOK: Record<CatPart['look'], { w: number; minH: number }> = {
   acs712: { w: 170, minH: 120 },
   divider: { w: 120, minH: 90 },
   resistor: { w: 110, minH: 60 },
+  led: { w: 110, minH: 60 },
+  button: { w: 110, minH: 60 },
 };
 /** Streifen mit Widerständen (Teiler, einzelner Widerstand): hell, ohne Befestigungslöcher */
-const strip = (c: CatPart) => c.look === 'divider' || c.look === 'resistor';
+const strip = (c: CatPart) => c.look === 'divider' || c.look === 'resistor' || c.look === 'led' || c.look === 'button';
 
 interface Box {
   part: RoundPart;
@@ -702,6 +704,18 @@ function partSvg(b: Box, used: Set<string>): string {
     o.push(`<rect x="${rx - 6}" y="${my - 9}" width="12" height="18" rx="5" fill="#d9b77e" stroke="#8a6d3b"/>`);
     o.push(`<path d="M${rx - 6} ${my - 4}h12M${rx - 6} ${my}h12M${rx - 6} ${my + 4}h12" stroke="#7a3b1f" stroke-width="1.6"/>`);
     o.push(`<text x="${right ? rx + 10 : rx - 10}" y="${my + 4}" font-size="10" fill="#333" text-anchor="${right ? 'start' : 'end'}">${esc(p.r ?? '10k')}</text>`);
+  } else if (c.look === 'led' || c.look === 'button') {
+    // LED (Anode oben) bzw. Taster zwischen den beiden Stiften
+    const px = right ? x + 40 : x + w - 40;
+    const rx = right ? x + 62 : x + w - 62;
+    const [y0, y1] = b.head.map((q) => partPinXY(b, q).y);
+    const my = (y0 + y1) / 2;
+    o.push(`<path d="M${px} ${y0}H${rx}V${y1}H${px}" stroke="#9a8a5c" stroke-width="2" fill="none"/>`);
+    if (c.look === 'led') {
+      o.push(`<circle cx="${rx}" cy="${my}" r="8" fill="#e53935" stroke="#8e1b1b" stroke-width="1.5"/><path d="M${rx - 4} ${my - 3}L${rx + 4} ${my - 3}L${rx} ${my + 3}ZM${rx - 4} ${my + 3}H${rx + 4}" stroke="#fff" stroke-width="1.2" fill="#fff"/>`);
+    } else {
+      o.push(`<rect x="${rx - 10}" y="${my - 10}" width="20" height="20" rx="2" fill="#555" stroke="#222"/><circle cx="${rx}" cy="${my}" r="6" fill="#222"/>`);
+    }
   }
   // Stiftleiste: dunkle Schrift auf hellen Streifen/Gehäusen
   const silk = strip(c) || /^#[c-f]/i.test(pcb) ? '#333' : '#fff';

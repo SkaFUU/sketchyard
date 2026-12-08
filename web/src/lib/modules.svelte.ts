@@ -35,6 +35,10 @@ export interface WebModule {
   check: 'basic' | 'sensor' | 'kind' | 'net';
   ha: boolean;
   switch?: boolean;
+  /** Zeile kann einen Expander-Kanal statt GPIO nutzen */
+  onExp?: boolean;
+  /** Port-Expander: Anzahl Kanäle */
+  expander?: number;
   pins: ModPin[];
   addresses?: number[];
   refs?: ('power' | 'button')[];

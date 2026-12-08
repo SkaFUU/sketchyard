@@ -808,5 +808,13 @@ const de: Record<string, string> = {
   '{type} needs WiFi or Ethernet – a LoRa device has no network': '{type} braucht WLAN oder Ethernet – ein LoRa-Gerät hat kein Netzwerk',
   "Gateway is still checking the last update, please wait up to 5 min": "Gateway prüft noch das letzte Update, bitte bis zu 5 min warten",
   "Only LoRa keys and OTA passwords can be generated": "Erzeugen geht nur für LoRa-Schlüssel und OTA-Passwörter",
+  "“exp” only for {list}": "„exp“ nur bei {list}",
+  "“exp” must name a port expander row – “{name}” is none": "„exp“ muss eine Port-Expander-Zeile nennen – „{name}“ ist keine",
+  "{name} has channels 0–{max}": "{name} hat die Kanäle 0–{max}",
+  "pull-down is not possible on a port expander – use pull “up” (contact to GND)": "Pull-down geht am Port-Expander nicht – Pull „up“ nehmen (Kontakt gegen GND)",
+  "{name}.{ch}: high gives only about 0.1 mA on this expander – connect the load against VCC and use “active low”": "{name}.{ch}: High liefert an diesem Expander nur etwa 0,1 mA – Last gegen VCC anschließen und „aktiv low“ wählen",
+  "{pin} used twice ({list})": "{pin} doppelt belegt ({list})",
+  "no internal pull-up – put 10 kΩ from INT to 3.3 V": "kein interner Pull-up – 10 kΩ von INT nach 3,3 V setzen",
+  "Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board": "Expander mit 3,3 V versorgen – bei 5 V legen seine Pull-ups SDA/SCL auf 5 V, zu viel für dieses Board",
 };
 export default de;

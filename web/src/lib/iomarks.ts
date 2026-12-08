@@ -17,6 +17,8 @@ export interface MarkRow {
   pin2?: number;
   pins?: Record<string, number | undefined>;
   type: string;
+  /** Port-Expander: Name der Expander-Zeile, pin ist dann dessen Kanal (kein GPIO) */
+  exp?: string;
   ha?: boolean;
 }
 export interface MarkIssue {
@@ -55,6 +57,8 @@ const kindOf = (type: string, key: string) => {
 /** Alle Pins einer Zeile: [GPIO, Aufgabe, Art für fits()] */
 export function rowPinList(r: MarkRow): [number, string, string][] {
   const out: [number, string, string][] = [];
+  // Expander-Kanal: belegt keinen GPIO (keine Markierung im Bild, keine Doppelbelegung)
+  if (r.exp) return out;
   if (r.pin !== null && r.pin !== undefined) out.push([r.pin, pinSpec(r.type, 'pin')?.role ?? '', r.type]);
   if (r.pin2 !== undefined && r.pin2 !== null) out.push([r.pin2, PIN2_LABEL[r.type] ?? pinSpec(r.type, 'pin2')?.role ?? '', kindOf(r.type, 'pin2')]);
   for (const k of extraPins(r.type)) {

@@ -50,6 +50,8 @@
     width?: number;
     height?: number;
     button?: string;
+    /** Port-Expander-Kanal: Name der Expander-Zeile, pin = Kanal (0–7) statt GPIO */
+    exp?: string;
   }
   export interface BoardPin {
     gpio: number;
@@ -110,7 +112,8 @@
   const OUT = ['output', 'relay'];
   const QUICK = ['relay', 'button', 'ds18b20'];
   /** Arten mit eigenem Formular und Texten; alle anderen bekommen das allgemeine Formular aus dem Manifest */
-  const KNOWN = new Set(Object.keys(T.types));
+  // PCF8574: Titel/Hinweis/Aufrufe in texts.ts (Doku-Seite), Felder aber aus dem Manifest
+  const KNOWN = new Set(Object.keys(T.types).filter((x) => x !== 'pcf8574'));
   // „(eigenes Modul)“ nur bei lokal/Git; mitgelieferte (device-lib/modules) heißen wie eingebaute
   const typeTitle = (ty: string) => T.types[ty] ?? (txt(modOf(ty)?.title) || ty) + (modOf(ty)?.own === true ? ' ' + t('(own module)') : '');
   /** Art läuft auf diesem Board nicht (Manifest families) – in der Auswahl „Hinzufügen“ gesperrt */
@@ -170,6 +173,7 @@
       gnss: 'GPS',
       st7735: 'DISPLAY',
       ssd1306: 'DISPLAY',
+      pcf8574: 'EXP',
     };
     return p[type] ?? (SENSORS.includes(type) ? 'TEMP' : type.toUpperCase().replace(/[^A-Z0-9_]/g, ''));
   }
@@ -221,6 +225,32 @@
     const tags = [p.adc, adc2, p.onboard ? `${T.pinHint.busy}: ${p.onboard}` : '', p.fixed ? `${t('built in')}: ${p.fixed}` : '', p.absent ?? '', used >= 0 ? `${T.pinHint.busy}: ${rows[used].name || '?'}` : '', p.strap ? T.pinHint.strap : '', p.error ?? ''].filter(Boolean);
     return `${p.label}${tags.length ? ` – ${tags.join(', ')}` : ''}`;
   }
+  // ---- Port-Expander (PCF8574): Kanäle als weitere Pins für Ein-/Ausgang, Taster, Relais
+  const expRows = $derived(rows.filter((x) => !!modOf(x.type)?.expander && NAME_RE.test(x.name)));
+  const onExp = (ty: string) => !!modOf(ty)?.onExp;
+  /** Wert der Pin-Auswahl: GPIO-Nummer oder „EXP.3“ */
+  const pinValue = (r: IoRow) => (r.exp ? `${r.exp}.${r.pin}` : r.pin === null ? '' : String(r.pin));
+  function expText(e: IoRow, ch: number, row: number): string {
+    const used = rows.findIndex((x, i) => i !== row && x.exp === e.name && x.pin === ch);
+    return `${e.name}.${ch}${used >= 0 ? ` – ${T.pinHint.busy}: ${rows[used].name || '?'}` : ''}`;
+  }
+  function setPin(r: IoRow, v: string) {
+    const m = /^([A-Z][A-Z0-9_]*)\.(\d+)$/.exec(v);
+    if (m) {
+      r.exp = m[1];
+      r.pin = Number(m[2]);
+      if (r.pull === 'down') delete r.pull;
+    } else {
+      delete r.exp;
+      r.pin = Number(v);
+    }
+  }
+  /** Expander-Zeile umbenannt: Kanäle folgen */
+  function rename(r: IoRow, v: string) {
+    const old = r.name;
+    r.name = v;
+    if (old && modOf(r.type)?.expander) for (const x of rows) if (x.exp === old) x.exp = v;
+  }
   function freePin(type: string, not?: number | null): number | null {
     const p = pins.find((x) => fits(x, type) && x.gpio !== not && !x.strap && !x.warn && !x.onboard && !x.fixed && !x.absent && !rows.some((r) => rowUses(r, x.gpio)));
     return p?.gpio ?? null;
@@ -245,17 +275,38 @@
     const n = rows[i].name;
     rows.splice(i, 1);
     for (const r of rows) if (r.interlock === n) delete r.interlock;
+    // Expander entfernt: seine Kanäle brauchen einen neuen Pin
+    for (const r of rows)
+      if (r.exp === n) {
+        delete r.exp;
+        r.pin = null;
+      }
     open = {};
   }
   function setType(r: IoRow, t: string) {
     // Vorgabename der alten Art folgt der neuen Art (RELAIS1 → TASTER1); eigene Namen bleiben
     if (r.type !== t && new RegExp(`^${prefix(r.type)}\\d+$`).test(r.name)) r.name = uniqueName(t, r);
+    const wasExp = !!modOf(r.type)?.expander;
     r.type = t;
+    // Kanal am Expander nur bei Arten, die das können; sonst wieder ein GPIO
+    if (r.exp && !onExp(t)) {
+      delete r.exp;
+      r.pin = null;
+    }
+    // war Expander, ist es nicht mehr: seine Kanäle brauchen einen neuen Pin
+    if (wasExp && !modOf(t)?.expander)
+      for (const x of rows)
+        if (x.exp === r.name) {
+          delete x.exp;
+          x.pin = freePin(x.type);
+        }
     const p = pinOf(r.pin);
     // Netz-Module (Modbus TCP …): kein Pin
     if (isPinless(t)) {
       r.pin = null;
       delete r.pin2;
+    } else if (r.exp) {
+      // Kanal bleibt
     } else if (!p || !fits(p, t)) r.pin = freePin(t);
     if (!OUT.includes(t)) {
       delete r.interlock;
@@ -401,7 +452,9 @@
     else bag(r)[k] = v;
   };
   const codeHint = (r: IoRow) =>
-    !KNOWN.has(r.type)
+    r.type === 'pcf8574'
+      ? `io.${r.name}.online()  .port()  –  ${T.colPin}: ${r.name}.0–${(modOf(r.type)?.expander ?? 8) - 1}`
+      : !KNOWN.has(r.type)
       ? callsHint(r)
       : r.type === 'power'
       ? `io.${r.name}.on()  .off()  .ready()`
@@ -448,19 +501,27 @@
   {#if !rows.length}<p class="muted small">{T.empty}</p>{/if}
   <div class="io">
     {#each rows as r, i (i)}
-      {@const p = pinOf(r.pin)}
+      {@const p = r.exp ? undefined : pinOf(r.pin)}
       {@const iss = issuesFor(i)}
+      {@const hov = () => (sel = r.exp ? null : (r.pin ?? null))}
       <!-- svelte-ignore a11y_no_static_element_interactions (Hover hebt nur den Pin im Bild hervor) -->
-      <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && rowUses(r, sel)} onfocusin={() => (sel = r.pin ?? null)} onmouseenter={() => (sel = r.pin ?? null)}>
+      <div class="iorow" id="io-row-{device}-{i}" class:bad={iss.some((x) => x.level === 'error')} class:sel={sel !== null && rowUses(r, sel)} onfocusin={hov} onmouseenter={hov}>
         <div class="line">
-          <input class="mono name" class:ferr={fieldErr?.row === i && fieldErr.field === 'name'} bind:value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={() => ((r.name = r.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_')), fieldErr?.row === i && (fieldErr = null))} />
+          <input class="mono name" class:ferr={fieldErr?.row === i && fieldErr.field === 'name'} value={r.name} placeholder={T.namePh} aria-label={T.colName} oninput={(e) => (rename(r, (e.target as HTMLInputElement).value.toUpperCase().replace(/[^A-Z0-9_]/g, '_')), fieldErr?.row === i && (fieldErr = null))} />
           {#if isPinless(r.type)}
             <div class="pin nopin muted small" title={t('Reads its values over the network – no pin')}>{t('network, no pin')}</div>
           {:else}
           <div class="pin" class:two={isI2c(r.type)}>
-            <select class:ferr={fieldErr?.row === i && fieldErr.field === 'pin'} value={r.pin ?? ''} aria-label={isI2c(r.type) ? T.f.sda : T.colPin} title={isI2c(r.type) ? T.f.sda : undefined} onchange={(e) => ((r.pin = Number((e.target as HTMLSelectElement).value)), fieldErr?.row === i && (fieldErr = null))}>
+            <select class:ferr={fieldErr?.row === i && fieldErr.field === 'pin'} value={pinValue(r)} aria-label={isI2c(r.type) ? T.f.sda : T.colPin} title={isI2c(r.type) ? T.f.sda : undefined} onchange={(e) => (setPin(r, (e.target as HTMLSelectElement).value), fieldErr?.row === i && (fieldErr = null))}>
               <option value="" disabled>{isI2c(r.type) ? T.f.sdaChoose : T.pinChoose}</option>
-              {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, r.type)}>{isI2c(r.type) ? 'SDA ' : ''}{pinText(bp, i)}</option>{/each}
+              {#each pins as bp (bp.gpio)}<option value={String(bp.gpio)} disabled={!fits(bp, r.type)}>{isI2c(r.type) ? 'SDA ' : ''}{pinText(bp, i)}</option>{/each}
+              {#if onExp(r.type)}
+                {#each expRows as e (e.name)}
+                  <optgroup label={`${t('Port expander')} ${e.name}`}>
+                    {#each Array.from({ length: modOf(e.type)?.expander ?? 0 }, (_, ch) => ch) as ch (ch)}<option value={`${e.name}.${ch}`}>{expText(e, ch, i)}</option>{/each}
+                  </optgroup>
+                {/each}
+              {/if}
             </select>
             {#if isI2c(r.type)}
               <select value={r.pin2 ?? ''} aria-label={T.f.scl} title={T.f.scl} onchange={(e) => (r.pin2 = Number((e.target as HTMLSelectElement).value))}>
@@ -496,7 +557,7 @@
               <label class="field">{T.f.pull}
                 <select bind:value={r.pull}>
                   <option value={undefined}>{T.f.pullUp}</option>
-                  <option value="down">{T.f.pullDown}</option>
+                  {#if !r.exp}<option value="down">{T.f.pullDown}</option>{/if}
                   <option value="none">{T.f.pullNone}</option>
                 </select>
               </label>

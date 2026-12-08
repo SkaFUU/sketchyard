@@ -5,7 +5,7 @@
   "group": "basic",
   "class": "SyRelay",
   "check": "basic",
-  "features": ["switch"],
+  "features": ["switch", "expander"],
   "pins": [{ "key": "pin", "need": "out" }],
   "ctor": ["{pin}", "{active=low|is:high}", "{start=off|map}"],
   "maps": { "start": { "off": "SyStart::Off", "on": "SyStart::On", "restore": "SyStart::Restore" } },

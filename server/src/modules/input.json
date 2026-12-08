@@ -5,6 +5,7 @@
   "group": "basic",
   "class": "SyInput",
   "check": "basic",
+  "features": ["expander"],
   "pins": [{ "key": "pin", "need": "in" }],
   "ctor": ["{pin}", "{pull=up|map}", "{@invert}", "{debounce_ms=30}"],
   "maps": { "pull": { "up": "SyPull::Up", "down": "SyPull::Down", "none": "SyPull::None" } },
