@@ -1,6 +1,7 @@
 {
   "id": "dfplayer",
   "text": "MP3 DFPlayer",
+  "minLib": "0.18.0",
   "title": { "en": "DFPlayer Mini (MP3)", "de": "DFPlayer Mini (MP3)" },
   "help": {
     "en": "Plays MP3 files from a micro SD card (UART 9600). Board TX to module RX through a 1 kΩ resistor, module TX to board RX directly, speaker (max. 3 W) at SPK1/SPK2. Power with 5 V and put 100–470 µF at VCC. BUSY (optional) tells reliably whether it plays. Files: /mp3/0001.mp3 … for play(n), or /01/001.mp3 … for playFolder(1, 1). Volume and EQ survive a restart; in Home Assistant Track, Folder, Play, Stop, Pause, Next, Volume, EQ and Playing.",

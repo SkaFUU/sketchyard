@@ -9,7 +9,7 @@ import { boardPins, checkIo, ioHeader, ioLibs, rowPins, usedBuses, type BoardPin
 import { exists, UserError } from './util.js';
 import { MODULES, onModulesChanged } from './modules.js';
 import { getProfile, type Profile } from './profiles.js';
-import { tr } from './i18n.js';
+import { curLang, tr } from './i18n.js';
 import type { Ctx } from './jobs.js';
 
 /** Ab dieser Version hat die Geräte-Bibliothek die Pin-Tabelle (SketchyardIO.h). */
@@ -128,6 +128,20 @@ export async function ioIssues(def: DeviceDef, ctx?: Ctx): Promise<IoIssue[]> {
 export function mvLibIssues(items: IoItem[], libVersion: string): IoIssue[] {
   if (!verLess(libVersion, ANALOG_MV_MIN_LIB)) return [];
   return items.flatMap((it, row) => (it.type === 'analog' && it.mv ? [{ row, level: 'error' as const, code: 'mvlib', text: tr('Read in mV needs the device library {v} or newer – update it in the tab Blocks or switch mV off', { v: ANALOG_MV_MIN_LIB }) }] : []));
+}
+
+/**
+ * Mindestversion je Modul (Manifest minLib): eine ältere Geräte-Bibliothek kennt die Klasse nicht – klarer Fehler je Zeile
+ * statt eines Kompilierfehlers. Die mitgelieferte Bibliothek (bundled) hat jedes eingebaute Modul, auch auf einem
+ * Entwicklungsstand, dessen library.properties noch die alte Nummer trägt.
+ */
+export function minLibIssues(items: IoItem[], libVersion: string, bundled: string): IoIssue[] {
+  if (libVersion === bundled) return [];
+  return items.flatMap((it, row) => {
+    const m = MODULES.find((x) => x.id === it.type);
+    if (!m?.minLib || !verLess(libVersion, m.minLib)) return [];
+    return [{ row, level: 'error' as const, code: 'minlib', text: tr('Module {m} needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { m: m.title[curLang()], v: m.minLib, cur: libVersion }) }];
+  });
 }
 
 /**

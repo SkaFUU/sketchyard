@@ -121,6 +121,9 @@ export interface ModuleDef {
   format?: number;
   version?: string;
   license?: string;
+  /** Kleinste Geräte-Bibliothek (x.y.z), die das Modul kennt – ältere ergeben in der Pin-Tabelle einen klaren Fehler
+   *  statt eines Kompilierfehlers (z. B. "0.18.0" für Modbus RTU) */
+  minLib?: string;
   /** Vom Loader gesetzt, nicht im Manifest: Ordner des eigenen Moduls (wird beim Bauen dir:-Bibliothek) */
   own?: { dir: string; source: string };
 }
@@ -306,6 +309,7 @@ export function loadModules(list: unknown[]): ModuleDef[] {
     }
     if (m.format !== undefined && m.format !== 1) fail('format: 1');
     if (m.version !== undefined && (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version))) fail('version: x.y.z');
+    if (m.minLib !== undefined && (typeof m.minLib !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.minLib))) fail('minLib: x.y.z');
     if (m.license !== undefined && (typeof m.license !== 'string' || !/^[A-Za-z0-9.+\-() ]{1,64}$/.test(m.license))) fail('license: SPDX name, e.g. MIT');
     for (const c of m.calls ?? []) if (typeof c?.code !== 'string' || !isText(c.text) || (c.action !== undefined && typeof c.action !== 'boolean') || !/^\.[A-Za-z_][A-Za-z0-9_]*\(/.test(c.code)) fail('calls: {code ".name(…)", text {en, de}, action?: true}');
     out.push(m);

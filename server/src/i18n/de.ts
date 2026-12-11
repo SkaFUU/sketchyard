@@ -214,6 +214,7 @@ const de: Record<string, string> = {
   "pins missing: {list}": "Pins fehlen: {list}",
   "{type} works only on ESP32 boards so far": "{type} gibt es bisher nur für ESP32-Boards",
   "Read in mV works only on ESP32 boards – switch it off (the value is then 0–{max})": "Lesen in mV gibt es nur auf ESP32-Boards – ausschalten (der Wert ist dann 0–{max})",
+  "Module {m} needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks": "Modul {m} braucht die Geräte-Bibliothek ab {v} (dieses Gerät: {cur}) – im Reiter Bausteine aktualisieren",
   "Read in mV needs the device library {v} or newer – update it in the tab Blocks or switch mV off": "Lesen in mV braucht die Geräte-Bibliothek ab {v} – im Reiter Bausteine aktualisieren oder mV ausschalten",
   "“pins” = additional pins, e.g. {dc: 40, rst: 39}": "„pins“ = weitere Pins, z. B. {dc: 40, rst: 39}",
   "“pins.{key}” does not exist for this type": "„pins.{key}“ gibt es bei dieser Art nicht",

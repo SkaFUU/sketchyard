@@ -11,6 +11,10 @@
   row (no answer, CRC error, Modbus exception), the log says why once. ESP32, ESP32-C3/S3, ESP8266,
   Raspberry Pi Pico/Pico 2. New example *Energy meter over Modbus RTU*. Needs the device library from this
   version.
+- **Minimum device library per module:** a device fixed to an older device library gets a clear error in the
+  pin table, e.g. *Module Modbus RTU needs the device library 0.18.0 or newer*, instead of a compile error.
+  Applies to Modbus RTU, DFPlayer, PCF8574, HX711, text LCD and GPS. Own modules can set the same with the
+  manifest field `minLib`.
 - **Arduino AVR (Uno, Nano, Mega): what the device library offers there is now stated exactly.** AVR: only
   Home Assistant (`SketchyardHA.h`, e.g. Mega + Ethernet shield) and PLC helpers (`SketchyardPLC.h`);
   IO/persist/modules not (`Sketchyard.h` and `SketchyardIO.h` do not compile there). `library.properties`

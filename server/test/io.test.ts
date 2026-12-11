@@ -457,3 +457,28 @@ test('Heltec (ESP32-S3): Onboard-Hardware als Hinweis, Bus-Pins des Board-Kerns'
   assert.deepEqual(dk.spi, { miso: 13, sck: 12, mosi: 11 });
   assert.equal(p(dk, 8).bus, 'Wire SDA');
 });
+
+test('minLib je Modul (A23c): ältere Geräte-Bibliothek → klarer Fehler statt Kompilierfehler', async () => {
+  const { minLibIssues } = await import('../src/iotable.js');
+  const { MODULES, loadModules } = await import('../src/modules.js');
+  for (const id of ['modbus_rtu', 'dfplayer', 'pcf8574', 'hx711', 'lcd', 'gnss']) assert.equal(MODULES.find((m) => m.id === id)?.minLib, '0.18.0', id);
+  assert.equal(MODULES.find((m) => m.id === 'relay')?.minLib, undefined);
+  const rows: IoItem[] = [
+    { name: 'RELAIS', pin: 4, type: 'relay' },
+    { name: 'ZAEHLER', pin: 26, type: 'modbus_rtu' } as IoItem,
+  ];
+  const old = minLibIssues(rows, '0.17.0', '0.18.0');
+  assert.equal(old.length, 1);
+  assert.equal(old[0].row, 1);
+  assert.equal(old[0].level, 'error');
+  assert.equal(old[0].code, 'minlib');
+  assert.match(old[0].text, /Modbus RTU.*0\.18\.0.*0\.17\.0/);
+  assert.deepEqual(minLibIssues(rows, '0.18.0', '0.18.0'), []);
+  assert.deepEqual(minLibIssues(rows, '0.18.1', '0.18.1'), []);
+  assert.deepEqual(minLibIssues(rows, '0.19.0', '0.19.0'), []);
+  // die mitgelieferte Bibliothek hat jedes eingebaute Modul (Entwicklungsstand mit alter Nummer)
+  assert.deepEqual(minLibIssues(rows, '0.16.0', '0.16.0'), []);
+  // Manifest-Prüfung
+  const base = MODULES.find((m) => m.id === 'relay')!;
+  assert.throws(() => loadModules([{ ...base, id: 'x_test', minLib: '0.18' }]), /minLib: x\.y\.z/);
+});

@@ -1,6 +1,7 @@
 {
   "id": "modbus_rtu",
   "text": "Modbus RTU",
+  "minLib": "0.18.0",
   "title": { "en": "Modbus RTU (read, RS485)", "de": "Modbus RTU (lesen, RS485)" },
   "help": {
     "en": "Reads one value per row from a device on the RS485 bus (meter, inverter, sensor). RS485 converter: RO to RX, DI to TX, DE+RE together to the DE pin (converters with automatic direction: no DE pin). 5 V converters: RO through a voltage divider (e.g. 1 kΩ/2 kΩ) to the 3.3 V board. Rows on the same RX/TX pins share the bus: same baud rate, frame and DE pin. A/B to the device, 120 Ω at both ends of long lines. Read only – writing comes later.",

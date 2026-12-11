@@ -1,6 +1,7 @@
 {
   "id": "lcd",
   "text": "Text-LCD (I2C)",
+  "minLib": "0.18.0",
   "title": { "en": "Text LCD 16x2/20x4 (I2C)", "de": "Text-LCD 16x2/20x4 (I2C)" },
   "help": {
     "en": "HD44780 display with I2C backpack (PCF8574, HW-061/FC-113). Write lines with print(row, \"Text %d\", value); umlauts and ° are converted. The backpack needs 5 V: on ESP/Pico connect SDA/SCL through a level shifter (BSS138). Contrast: blue potentiometer on the backpack. In Home Assistant one text per line and a backlight switch.",
