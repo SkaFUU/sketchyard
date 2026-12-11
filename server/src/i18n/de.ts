@@ -619,7 +619,7 @@ const de: Record<string, string> = {
   "Network block (Ethernet)": "Baustein Netzwerk (Ethernet)",
   "not on the ESP8266 – use WiFi": "nicht am ESP8266 – nimm WLAN",
   "on the ESP32 only the LAN8720 (e.g. WT32-ETH01) – choose chip LAN8720 or use WiFi": "am ESP32 nur der LAN8720 (z. B. WT32-ETH01) – wähle den Chip LAN8720 oder nimm WLAN",
-  "LAN8720 currently only for the WT32-ETH01": "LAN8720 derzeit nur für WT32-ETH01",
+  "Ethernet on the ESP32 currently only with the board WT32-ETH01 – use WiFi": "Ethernet am ESP32 derzeit nur mit dem Board WT32-ETH01 – nimm WLAN",
   "LAN8720 only on the classic ESP32 – not on {chip}":"LAN8720 nur am klassischen ESP32 – nicht am {chip}",
   "LAN8720 only on the classic ESP32 (e.g. WT32-ETH01) – on the Pico use W5500, W5100S or ENC28J60": "LAN8720 nur am klassischen ESP32 (z. B. WT32-ETH01) – am Pico W5500, W5100S oder ENC28J60",
   "together with LoRa it needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks": "zusammen mit LoRa braucht es die Geräte-Bibliothek {v} oder neuer (dieses Gerät: {cur}) – im Reiter Bausteine aktualisieren",

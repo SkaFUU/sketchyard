@@ -28,7 +28,7 @@ export function usbKind(dev: DevInfo): UsbKind {
   if (chip) return { kind: 'bootsel', chip };
   if (dev.vendorId === 0x1a86) {
     // CH343/CH9102 melden sich als USB-CDC (ACM) – dann wie der USB-JTAG über die Polyfill (nicht HW-geprüft)
-    if (dev.productId === 0x55d3 || dev.productId === 0x55d4) return hasCdc(dev) ? { kind: 'cdc' } : { kind: 'unsupported', reason: t('This board has no serial USB port that the phone can use.') };
+    if (dev.productId === 0x55d3 || dev.productId === 0x55d4) return hasCdc(dev) ? { kind: 'cdc' } : { kind: 'unsupported', reason: t('This board has no serial USB port that the phone can use. Please flash from a computer.') };
     return { kind: 'ch34x' };
   }
   if (dev.vendorId === 0x10c4 || dev.vendorId === 0x0403)

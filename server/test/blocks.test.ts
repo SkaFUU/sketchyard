@@ -41,8 +41,9 @@ test('WT32-ETH01 (LAN8720): Vorschlag Ethernet, SY_ETH_CHIP 8720 ohne CS, Prüfu
   // W5500 am ESP32, LAN8720 am Pico, Ethernet am ESP8266: klarer Fehler statt Fehler beim Kompilieren
   await assert.rejects(blocks.blockDefines({ ...wt, sketchyard: { network: { type: 'ethernet', chip: 'w5500', cs: 5 } } }), /am ESP32 nur der LAN8720/);
   await assert.rejects(blocks.blockDefines(dev('rp2040:rp2040:wiznet_5500_evb_pico2', { sketchyard: { network: lan } })), /LAN8720 nur am klassischen ESP32/);
-  // N1: LAN8720 vorerst nur am WT32-ETH01 (andere Belegungen ungetestet, keine Pin-Sperren)
-  await assert.rejects(blocks.blockDefines(dev('esp32:esp32:esp32', { sketchyard: { network: lan } })), /derzeit nur für WT32-ETH01/);
+  // N1/N3: Ethernet am ESP32 vorerst nur am WT32-ETH01 – Board-Prüfung vor der Chip-Prüfung (kein Rat im Kreis)
+  await assert.rejects(blocks.blockDefines(dev('esp32:esp32:esp32', { sketchyard: { network: lan } })), /derzeit nur mit dem Board WT32-ETH01 – nimm WLAN/);
+  await assert.rejects(blocks.blockDefines(dev('esp32:esp32:esp32', { sketchyard: { network: { type: 'ethernet', chip: 'w5500', cs: 5 } } })), /derzeit nur mit dem Board WT32-ETH01 – nimm WLAN/);
   await assert.rejects(blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: { type: 'ethernet' } } })), /nicht am ESP8266/);
   // ältere Bibliothek kann es nicht; die mitgelieferte immer
   await assert.rejects(blocks.blockDefines({ ...wt, sketchyard: { version: '0.17.0', network: lan } }), /0\.18\.0 oder neuer/);
