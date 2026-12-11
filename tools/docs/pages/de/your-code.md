@@ -116,4 +116,4 @@ Geräte-Panel → Reiter **Bibliotheken**: Bibliotheken aus dem Arduino-Biblioth
 
 ## Ohne die Bausteine
 
-Die Geräte-Bibliothek geht auch ohne die Bausteine – z. B. auf einem Board ohne Netzwerk-Unterstützung von Sketchyard oder mit eigenem Netzwerk-Code. Dann für die Pin-Tabelle `io.begin()` in `setup()` und `io.loop()` am Anfang von `loop()` aufrufen. Die [SPS-Bausteine](plc.html) laufen auf jedem Board. Ein Arduino Mega mit Ethernet-Shield bekommt Home-Assistant-Entitäten mit `SketchyardHA.h` – siehe [Umstieg von ArduinoHA](migrate-arduinoha.html#mega).
+Die Geräte-Bibliothek geht auch ohne die Bausteine – z. B. auf einem Board ohne Netzwerk-Unterstützung von Sketchyard oder mit eigenem Netzwerk-Code. Dann für die Pin-Tabelle `io.begin()` in `setup()` und `io.loop()` am Anfang von `loop()` aufrufen. Die [SPS-Bausteine](plc.html) laufen auf jedem Board. Ein Arduino Mega mit Ethernet-Shield bekommt Home-Assistant-Entitäten mit `SketchyardHA.h`. AVR (Uno, Nano, Mega): nur Home Assistant (`SketchyardHA.h`) und SPS-Bausteine (`SketchyardPLC.h`); Pin-Tabelle (`io`), SyKeep und Module nicht – siehe [Umstieg von ArduinoHA](migrate-arduinoha.html#mega).

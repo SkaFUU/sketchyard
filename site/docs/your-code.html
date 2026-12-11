@@ -94,7 +94,7 @@ void loop() {
 <h2 id="libraries">Libraries</h2>
 <p>Device panel → tab <strong>Libraries</strong>: libraries from the Arduino library manager, a ZIP file or a Git repository, each in a fixed version. The libraries a board package brings (WiFi, Ethernet, Wire, SPI …) are always there. Sensors of the pin table add their libraries themselves.</p>
 <h2 id="without-the-blocks">Without the blocks</h2>
-<p>The device library also works without the blocks – e.g. on a board that has no Sketchyard network support, or with your own network code. Then call <code>io.begin()</code> in <code>setup()</code> and <code>io.loop()</code> at the start of <code>loop()</code> for the pin table. The <a href="plc.html">PLC helpers</a> work on every board. An Arduino Mega with an Ethernet shield gets Home Assistant entities with <code>SketchyardHA.h</code> – see <a href="migrate-arduinoha.html#mega">Switching from ArduinoHA</a>.</p>
+<p>The device library also works without the blocks – e.g. on a board that has no Sketchyard network support, or with your own network code. Then call <code>io.begin()</code> in <code>setup()</code> and <code>io.loop()</code> at the start of <code>loop()</code> for the pin table. The <a href="plc.html">PLC helpers</a> work on every board. An Arduino Mega with an Ethernet shield gets Home Assistant entities with <code>SketchyardHA.h</code>. AVR (Uno, Nano, Mega): only Home Assistant (<code>SketchyardHA.h</code>) and PLC helpers (<code>SketchyardPLC.h</code>); pin table (<code>io</code>), SyKeep and modules not – see <a href="migrate-arduinoha.html#mega">Switching from ArduinoHA</a>.</p>
 </main>
 </div>
 <footer>

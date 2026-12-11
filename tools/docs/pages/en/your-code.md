@@ -116,4 +116,4 @@ Device panel → tab **Libraries**: libraries from the Arduino library manager, 
 
 ## Without the blocks
 
-The device library also works without the blocks – e.g. on a board that has no Sketchyard network support, or with your own network code. Then call `io.begin()` in `setup()` and `io.loop()` at the start of `loop()` for the pin table. The [PLC helpers](plc.html) work on every board. An Arduino Mega with an Ethernet shield gets Home Assistant entities with `SketchyardHA.h` – see [Switching from ArduinoHA](migrate-arduinoha.html#mega).
+The device library also works without the blocks – e.g. on a board that has no Sketchyard network support, or with your own network code. Then call `io.begin()` in `setup()` and `io.loop()` at the start of `loop()` for the pin table. The [PLC helpers](plc.html) work on every board. An Arduino Mega with an Ethernet shield gets Home Assistant entities with `SketchyardHA.h`. AVR (Uno, Nano, Mega): only Home Assistant (`SketchyardHA.h`) and PLC helpers (`SketchyardPLC.h`); pin table (`io`), SyKeep and modules not – see [Switching from ArduinoHA](migrate-arduinoha.html#mega).

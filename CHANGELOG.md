@@ -11,9 +11,10 @@
   row (no answer, CRC error, Modbus exception), the log says why once. ESP32, ESP32-C3/S3, ESP8266,
   Raspberry Pi Pico/Pico 2. New example *Energy meter over Modbus RTU*. Needs the device library from this
   version.
-- **Arduino AVR (Uno, Nano, Mega): the device library no longer claims AVR.** It has not compiled there since
-  the library rework; `library.properties` now lists only rp2040, esp32 and esp8266, so the Library Manager no
-  longer offers it for AVR. In the pin table every row except the basic types (input, button, output, relay,
+- **Arduino AVR (Uno, Nano, Mega): what the device library offers there is now stated exactly.** AVR: only
+  Home Assistant (`SketchyardHA.h`, e.g. Mega + Ethernet shield) and PLC helpers (`SketchyardPLC.h`);
+  IO/persist/modules not (`Sketchyard.h` and `SketchyardIO.h` do not compile there). `library.properties`
+  keeps `avr`. In the pin table every row except the basic types (input, button, output, relay,
   PWM, analog, pulse) gets a hint on AVR boards: only the pin constant is generated, the code for the module is
   your own.
 - **Hardware profile ESP-01 / ESP-01S** (ESP8266, 1 MB): creates the device as *Generic ESP8266 Module*

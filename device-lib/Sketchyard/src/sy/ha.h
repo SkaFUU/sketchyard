@@ -14,7 +14,8 @@
 //              setExtendedUniqueIds(false) → nur <schlüssel>; setUniqueId() je Entität frei)
 //   Zustände   sketchyard/<id>/ha/<schlüssel>/s/<was>   Befehle …/c/<was>
 // Discovery-JSON wird gestreamt (Länge zählen, dann schreiben) – braucht keinen RAM-Puffer.
-// Braucht kein platform.h (AVR ist nicht mehr Ziel der Bibliothek, siehe library.properties).
+// Braucht kein platform.h: läuft auch auf AVR (Mega + Ethernet). AVR: nur Home Assistant (SketchyardHA.h)
+// und SPS-Bausteine (SketchyardPLC.h); IO/persist/Module nicht.
 #include <Arduino.h>
 #include <Client.h>
 #include <math.h>

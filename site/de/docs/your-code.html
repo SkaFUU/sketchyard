@@ -94,7 +94,7 @@ void loop() {
 <h2 id="bibliotheken">Bibliotheken</h2>
 <p>Geräte-Panel → Reiter <strong>Bibliotheken</strong>: Bibliotheken aus dem Arduino-Bibliotheksverwalter, als ZIP-Datei oder aus einem Git-Repository, jede in fester Version. Was das Board-Paket mitbringt (WiFi, Ethernet, Wire, SPI …), ist immer da. Sensoren der Pin-Tabelle tragen ihre Bibliotheken selbst ein.</p>
 <h2 id="ohne-die-bausteine">Ohne die Bausteine</h2>
-<p>Die Geräte-Bibliothek geht auch ohne die Bausteine – z. B. auf einem Board ohne Netzwerk-Unterstützung von Sketchyard oder mit eigenem Netzwerk-Code. Dann für die Pin-Tabelle <code>io.begin()</code> in <code>setup()</code> und <code>io.loop()</code> am Anfang von <code>loop()</code> aufrufen. Die <a href="plc.html">SPS-Bausteine</a> laufen auf jedem Board. Ein Arduino Mega mit Ethernet-Shield bekommt Home-Assistant-Entitäten mit <code>SketchyardHA.h</code> – siehe <a href="migrate-arduinoha.html#mega">Umstieg von ArduinoHA</a>.</p>
+<p>Die Geräte-Bibliothek geht auch ohne die Bausteine – z. B. auf einem Board ohne Netzwerk-Unterstützung von Sketchyard oder mit eigenem Netzwerk-Code. Dann für die Pin-Tabelle <code>io.begin()</code> in <code>setup()</code> und <code>io.loop()</code> am Anfang von <code>loop()</code> aufrufen. Die <a href="plc.html">SPS-Bausteine</a> laufen auf jedem Board. Ein Arduino Mega mit Ethernet-Shield bekommt Home-Assistant-Entitäten mit <code>SketchyardHA.h</code>. AVR (Uno, Nano, Mega): nur Home Assistant (<code>SketchyardHA.h</code>) und SPS-Bausteine (<code>SketchyardPLC.h</code>); Pin-Tabelle (<code>io</code>), SyKeep und Module nicht – siehe <a href="migrate-arduinoha.html#mega">Umstieg von ArduinoHA</a>.</p>
 </main>
 </div>
 <footer>
