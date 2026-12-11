@@ -13,7 +13,8 @@
     { "name": "RADAR", "type": "ld2410", "pins": "RX GPIO16, TX GPIO17, OUT GPIO18, Intervall 1 s", "expect": "Anwesend an, solange jemand im Raum ist (auch still sitzend); Bewegt/Ruhend und Entfernungen in cm folgen; Haltezeit und Max. Tor erscheinen etwa 1,5 s nach dem Start mit den Werten aus dem Radar" },
     { "name": "RADAR (Einstellung)", "type": "ld2410", "pins": "HA: Haltezeit 30 s, Max. Tor 4", "expect": "Log ohne „setting not accepted“; nach Neustart zeigt HA wieder 30 s / 4 (im Radar gespeichert); bei Tor 4 endet die Erkennung bei ≈ 3 m" },
     { "name": "NEG1", "type": "ld2410", "pins": "TX/RX am Radar vertauscht", "expect": "Negativtest: Log einmal „no data – wiring (TX/RX crossed?), 5 V, 256000 baud?“, Anwesend folgt nur noch OUT, Entfernungen nicht verfügbar; zurückstecken → Daten kommen wieder" },
-    { "name": "NEG2", "type": "ld2410", "pins": "OUT-Pin in der Zeile leer lassen", "expect": "Anwesend folgt den seriellen Daten (gleiches Verhalten, etwas später)" }
+    { "name": "NEG2", "type": "ld2410", "pins": "OUT-Pin in der Zeile leer lassen", "expect": "Anwesend folgt den seriellen Daten (gleiches Verhalten, etwas später)" },
+    { "name": "NEG3", "type": "ld2410", "pins": "im Betrieb TX-Draht des Radars 90 s abziehen, dann wieder anstecken", "expect": "Log einmal „data stopped – sending config mode off“, nach ≈ 18 s einmal „still no data – trying config mode off every 60 s“; Bewegt/Ruhend/Entfernungen in HA nicht verfügbar (Anwesend ohne OUT-Pin ebenso); nach dem Anstecken binnen ≈ 1 s wieder Daten, ohne Neustart" }
   ],
   "notes": [
     "VCC des Radars an 5V (Aufdruck am Board ggf. VCC) – an 3V3 läuft das LD2410C nicht zuverlässig.",
