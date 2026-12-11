@@ -2,6 +2,8 @@
 
 ## Unreleased – 0.19.0
 
+<!-- minLib: dfplayer, gnss, hx711, lcd, ld2410, modbus_rtu, pcf8574, ETH_ESP32_MIN_LIB -->
+
 - **OTA without an entered address.** If a device has no OTA address but reports its IP over MQTT while online,
   flashing from the app offers that IP as *Address from status*. The question says that the device reports
   this address itself; you confirm exactly this IP, or save it as the fixed address with one click. If the
@@ -167,6 +169,8 @@
 
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 
+<!-- minLib: ANALOG_MV_MIN_LIB -->
+
 - **Hardware profile Heltec WiFi LoRa 32 (V3): battery measurement** as a pin table row (GPIO1, divider
   switched by GPIO37, VBAT = reading × 4.9 – measured on a real board), with battery voltage and charge
   level in Home Assistant; GPIO1 and GPIO37 are no longer locked
@@ -253,6 +257,8 @@
 
 ## 0.15.0 – LoRa confirmation, LoRa with deep sleep, WiFi commands with QoS 1
 
+<!-- minLib: LORA_SLEEP_MIN_LIB -->
+
 - **LoRa confirmation and repeat:** the gateway confirms every packet; without confirmation the device sends
   the same packet again (at most 3 sends, only within the airtime budget). Commands from Home Assistant stay
   at the gateway until the device confirms them (at most 5 sends). New diagnostics on the device *LoRa repeated
@@ -280,6 +286,8 @@
 
 ## 0.14.0 – values from Home Assistant, AI interface
 
+<!-- minLib: HA_VALUES_MIN_LIB -->
+
 - **Values from Home Assistant on the device (block *ha_values*):** device → Blocks → *Values from
   Home Assistant*: pick entities by search (state or one attribute), use them in the sketch with
   `HaValue`. The app reads Home Assistant (read only) and sends the values retained over MQTT – at most
@@ -298,6 +306,8 @@
   documentation page *AI interface*
 
 ## 0.13.0 – deep sleep
+
+<!-- minLib: SLEEP_MIN_LIB -->
 
 - **Deep sleep for battery devices (block *sleep*):** device → Blocks → *Deep sleep*. The
   device wakes on a timer (ESP32: also on a wake pin), connects, reports, takes the retained commands
@@ -423,6 +433,8 @@
 - Device library **0.10.0**
 
 ## 0.9.0 – LoRa + gateway, hardware profiles
+
+<!-- minLib: LORA_MIN_LIB -->
 
 - **LoRa** (new blocks, EU868, ESP32 with SX1262, RadioLib 8.0.0):
   - **`lora`**: the device sends its values over LoRa instead of Wi-Fi – encrypted (AES-128-CCM, one key
@@ -587,6 +599,8 @@
   blocks, update it in the device tab *Bausteine*
 
 ## 0.6.0 – components
+
+<!-- minLib: IO_MIN_LIB -->
 
 - **Pin table** per device (tab *I/O*), like a PLC I/O list: name, pin, type (input, push button,
   output, relay, PWM, analog, pulse), options, HA tick. The app generates constants and

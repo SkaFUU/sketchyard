@@ -8,7 +8,6 @@
     attribute: string;
   }
   export const HA_VALUES_MAX = 16;
-  export const HA_VALUES_MIN_LIB = '0.14.0';
 </script>
 
 <script lang="ts">
@@ -16,6 +15,7 @@
   import { get } from '../lib/api';
   import { tryDo } from '../lib/toast.svelte';
   import { t } from '../lib/i18n.svelte';
+  import { HA_VALUES_MIN_LIB } from '../lib/minlib';
 
   let { values = $bindable(), device, libVersion }: { values: HaValueRow[]; device: string; libVersion: string } = $props();
 

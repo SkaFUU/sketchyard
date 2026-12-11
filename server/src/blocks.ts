@@ -11,6 +11,7 @@ import { deviceLang, tr } from './i18n.js';
 import { posixTz } from './tz.js';
 import { boardChip } from './packages.js';
 import { checkHaValues } from './havalues.js';
+import { HA_VALUES_MIN_LIB } from './shared/minlib.js';
 
 /*
  * Bausteine der Geräte-Bibliothek „Sketchyard“ (device-lib/Sketchyard, mit der App ausgeliefert).
@@ -286,8 +287,8 @@ export async function ethernetDefines(def: DeviceDef): Promise<Record<string, un
   return { SY_ETH_CHIP: n.chip === 'w5100s' ? 5100 : n.chip === 'enc28j60' ? 28 : 5500, SY_ETH_CS: n.cs ?? 17 };
 }
 
-/** Ab dieser Version kann die Geräte-Bibliothek Werte aus HA empfangen (A24, HaValue). */
-export const HA_VALUES_MIN_LIB = '0.14.0';
+// HA_VALUES_MIN_LIB liegt in shared/minlib.ts (die Oberfläche braucht ihn auch)
+export { HA_VALUES_MIN_LIB };
 
 /** Baustein ha_values prüfen (Speichern und Bauen): Regeln + Mindest-Bibliothek. Liefert die Anzahl. */
 export async function haValuesCheck(def: DeviceDef): Promise<number> {
