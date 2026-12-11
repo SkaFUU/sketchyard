@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Präsenzradar LD2410C – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/component-ld2410.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-ld2410.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-ld2410.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/component-ld2410.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="docker.html">Installation mit Docker</a><a href="your-code.html">Dein Code</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="own-modules.html">Eigene Module</a><a href="module-wizard.html">Eigenes Modul in 10 Minuten</a><a href="modbus-tcp.html">Modbus TCP (lesen)</a><a href="sensor-modules.html">Sensor-Module</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a><a href="component-pcf8574.html">PCF8574</a><a href="component-hx711.html">Wägezelle HX711</a><a href="component-lcd.html">Text-LCD 16x2/20x4 (I2C)</a><a href="component-dfplayer.html">DFPlayer Mini (MP3)</a><a href="component-modbus_rtu.html">Modbus RTU (lesen, RS485)</a><a href="component-ld2410.html" aria-current="page">Präsenzradar LD2410C</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-d1mini32.html">WEMOS D1 MINI ESP32</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-esp01.html">ESP-01 / ESP-01S</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="mcp.html">KI-Schnittstelle (MCP)</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="phone-flash.html">Flashen vom Handy</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Präsenzradar LD2410C <small>ld2410</small></h1>
+<p class="lead">24-GHz-Radar: erkennt Menschen auch, wenn sie still sitzen (UART 256000). Radar-TX an Board-RX, Radar-RX an Board-TX, VCC 5 V, GND. OUT (optional) meldet Anwesenheit direkt als Pin. Braucht einen Hardware-UART – nicht am ESP8266 (SoftwareSerial ist für 256000 Baud zu langsam). In Home Assistant: Anwesend, Bewegt, Ruhend, Entfernungen, Haltezeit und Max. Tor (2–8, je 0,75 m); beide Einstellungen speichert das Radar selbst.</p>
+<h2 id="wiring">Anschluss</h2>
+<p>Präsenzradar HLK-LD2410C: VCC an <strong>5 V</strong> (von USB/VIN; das Modul braucht 4,5–5,5 V und zieht bis etwa 80 mA), GND, <strong>TX</strong> des Moduls an den <em>RX</em>-Pin, <strong>RX</strong> des Moduls an den <em>TX</em>-Pin. TX und OUT des Moduls sind 3,3-V-Signale und gehen direkt ans Board. OUT (optional) an einen freien GPIO: HIGH, solange jemand da ist – schneller und unabhängig von den seriellen Daten. Das Modul mit der flachen Seite nach vorne in den Raum richten, kein Metall davor. Nicht für ESP8266: Das Modul spricht mit 256000 Baud, SoftwareSerial ist zu langsam. Den seriellen Anschluss wählt die App selbst: ESP32 Serial1/Serial2, C3 Serial1, Raspberry Pi Pico ein Hardware-UART, wenn die Pins passen, sonst ein PIO-UART.</p>
+<h2 id="pin-table">In der Pin-Tabelle</h2>
+<p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
+<h3 id="options">Optionen</h3>
+<div class="tablewrap"><table><tr><th>Feld in der App</th><th>Schlüssel in der Gerätedatei</th><th>Standard</th><th>Beispiel</th></tr>
+<tr><td>Anzeigename</td><td><code>label</code></td><td>wie Name</td><td><code>Presence</code></td></tr>
+<tr><td>TX (zum GPS, optional)</td><td><code>pin2</code></td><td>–</td><td><code>7</code></td></tr>
+<tr><td>OUT</td><td><code>out</code></td><td>–</td><td></td></tr>
+<tr><td>Messen alle ms</td><td><code>interval_ms</code></td><td><code>1000</code></td><td></td></tr>
+</table></div>
+<div class="callout"><p>Sketchyard spricht das LD2410-Protokoll selbst (keine zusätzliche Bibliothek). In Home Assistant: der Anwesenheits-Sensor (occupancy), <strong>Bewegt</strong> und <strong>Ruhend</strong> (bei Änderung), <strong>Entfernung bewegt</strong> und <strong>Entfernung ruhend</strong> in cm (alle <em>Intervall</em>) und zwei Einstellungen des Moduls: <strong>Haltezeit</strong> 0–3600 s (wie lange Anwesend nach der letzten Erkennung an bleibt) und <strong>Max. Tor</strong> 2–8 (Reichweite, ein Tor = 0,75 m). Die Einstellungen liegen im Modul selbst; das Gerät liest sie etwa 1,5 s nach dem Start und zeigt sie in Home Assistant. Mit OUT-Pin folgt <em>Anwesend</em> diesem Pin. Kommen 3 s lang keine Daten, steht das einmal im Log (meist TX/RX falsch gekreuzt oder keine 5 V); eine Einstellung, die das Modul nicht bestätigt, ebenfalls.</p></div>
+<h2 id="code">Im Code</h2>
+<p>Aus der Zeile wird ein Objekt <code>io.RADAR</code> und eine Konstante <code>RADAR</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
+<tr><td><code>io.RADAR.present()</code></td><td>jemand ist da (bewegt oder ruhend)</td></tr>
+<tr><td><code>io.RADAR.moving()</code></td><td>bewegtes Ziel</td></tr>
+<tr><td><code>io.RADAR.still()</code></td><td>ruhendes Ziel (sitzt, liegt)</td></tr>
+<tr><td><code>io.RADAR.movingCm()</code></td><td>Entfernung des bewegten Ziels in cm</td></tr>
+<tr><td><code>io.RADAR.stillCm()</code></td><td>Entfernung des ruhenden Ziels in cm</td></tr>
+<tr><td><code>io.RADAR.setHold(10);</code></td><td>Haltezeit in s (im Radar gespeichert)</td></tr>
+<tr><td><code>io.RADAR.setMaxGate(4);</code></td><td>max. Entfernung 2–8 × 0,75 m (im Radar gespeichert)</td></tr>
+<tr><td><code>io.RADAR.ok()</code></td><td>Radar liefert Daten</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>Mit dem Häkchen <strong>HA</strong> (und eingeschaltetem Baustein <a href="block-ha.html">ha</a>) legt Sketchyard diese Entitäten am Gerät an – ohne Code:</p>
+<div class="tablewrap"><table><tr><th>Entität</th><th>Name</th><th>Schlüssel (Teil der unique_id)</th></tr>
+<tr><td><code>binary_sensor</code> – Binärsensor – an/aus</td><td>Presence</td><td><code>radar</code></td></tr>
+<tr><td><code>binary_sensor</code> – Binärsensor – an/aus</td><td>Presence Bewegt</td><td><code>radar_mov</code></td></tr>
+<tr><td><code>binary_sensor</code> – Binärsensor – an/aus</td><td>Presence Ruhend</td><td><code>radar_still</code></td></tr>
+<tr><td><code>sensor</code> – Sensor – Messwert</td><td>Presence Entfernung bewegt</td><td><code>radar_movcm</code></td></tr>
+<tr><td><code>sensor</code> – Sensor – Messwert</td><td>Presence Entfernung ruhend</td><td><code>radar_stillcm</code></td></tr>
+<tr><td><code>number</code> – Zahl 0–100 %</td><td>Presence Haltezeit</td><td><code>radar_hold</code></td></tr>
+<tr><td><code>number</code> – Zahl 0–100 %</td><td>Presence Max. Tor</td><td><code>radar_gate</code></td></tr>
+</table></div>
+<h2 id="example">Beispiel</h2>
+<p>Die Zeile in der Gerätedatei (Pins für einen ESP32-C3 – die App trägt die Pins deines Boards ein):</p>
+<pre><code class="lang-yaml">io:
+  - name: RADAR
+    pin: 6
+    pin2: 7
+    type: ld2410
+    pins: [object Object]
+    label: Presence
+    ha: true
+</code></pre>
+<p>Ein vollständiger Sketch damit:</p>
+<pre><code class="lang-cpp">// Presence radar from the pin table: logs when someone comes or goes, with the distance.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  static bool was = false;
+  if (io.RADAR.present() != was) {
+    was = io.RADAR.present();
+    if (was) node.log(SyLevel::Info, "Someone there, %u cm", io.RADAR.detectCm());
+    else node.log(SyLevel::Info, "Room empty");
+  }
+}
+</code></pre>
+<details class="gen"><summary>Was Sketchyard erzeugt</summary><p><code>sketchyard_io.h</code> entsteht bei jedem Bauen aus der Pin-Tabelle und wird von <code>sketchyard_config.h</code> eingebunden. Du bearbeitest sie nie – sie steht hier, damit nichts versteckt ist.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+#include &lt;SketchyardLD2410.h&gt;
+
+static constexpr uint8_t RADAR =  6;  // LD2410C – Presence
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 5, 1000, "RADAR"};
+#if SY_HA
+  struct {
+    HaBinarySensor radar{"radar"};
+    HaBinarySensor radar_mov{"radar_mov"};
+    HaBinarySensor radar_still{"radar_still"};
+    HaSensor radar_movcm{"radar_movcm"};
+    HaSensor radar_stillcm{"radar_stillcm"};
+    HaNumber radar_hold{"radar_hold"};
+    HaNumber radar_gate{"radar_gate"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.radar.setName("Presence");
+    RADAR.attachPresence(ha.radar);
+    ha.radar_mov.setName("Presence Bewegt");
+    RADAR.attachMoving(ha.radar_mov);
+    ha.radar_still.setName("Presence Ruhend");
+    RADAR.attachStill(ha.radar_still);
+    ha.radar_movcm.setName("Presence Entfernung bewegt");
+    RADAR.attachMovingCm(ha.radar_movcm);
+    ha.radar_stillcm.setName("Presence Entfernung ruhend");
+    RADAR.attachStillCm(ha.radar_stillcm);
+    ha.radar_hold.setName("Presence Haltezeit");
+    RADAR.attachHold(ha.radar_hold);
+    ha.radar_gate.setName("Presence Max. Tor");
+    RADAR.attachGate(ha.radar_gate);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">Diese Seite ist aus den Quellen von Sketchyard erzeugt (Texte der App, Generator der Pin-Tabelle, Geräte-Bibliothek).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

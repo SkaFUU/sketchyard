@@ -420,6 +420,24 @@ test('UART-Zuteilung (A23c): je Familie, Code-Nutzung, zu viele, geteilter Bus',
   assert.match(hr, /SyModbusRtu ZAEHLER\{sy_uart0, 9600, SyUart::C8E1, 4, 3, SyModbusTable::Input, 12, SyModbusType::F32, false, 1, 1000, 200, "ZAEHLER"\};/);
 });
 
+test('LD2410C (A23d): HW-UART, OUT optional, kein ESP8266, HA-Entitäten', () => {
+  const ld = (extra: Record<string, unknown> = {}): IoItem => ({ name: 'RADAR', pin: 16, pin2: 17, type: 'ld2410', ...extra }) as IoItem;
+  const d1 = { board: boardPins('esp32', 'd1_mini32') };
+  // Plan r13: TX → IO16, RX ← IO17, OUT → IO18
+  assert.deepEqual(codes([ld({ pins: { out: 18 } })], d1), []);
+  assert.deepEqual(codes([ld({ pin: 20, pin2: 21 })], { board: boardPins('esp32c3', 'esp32c3') }).filter((c) => !c.endsWith(':pinwarn')), []);
+  // ESP8266: nur SoftwareSerial → 256000 Baud geht nicht
+  assert.deepEqual(codes([{ name: 'RADAR', pin: 13, pin2: 15, type: 'ld2410' } as IoItem], { board: boardPins('esp8266', 'd1_mini') }), ['0:error:family']);
+  // TX fehlt: Einstellungen gehen nicht → Fehler
+  assert.ok(codes([{ name: 'RADAR', pin: 16, type: 'ld2410' } as IoItem], d1).some((c) => c.startsWith('0:error')));
+  const h = ioHeader(def, [ld({ pins: { out: 18 }, ha: true })], { withLib: true, ha: true, family: 'esp32' });
+  assert.match(h, /#include <SketchyardLD2410\.h>/);
+  assert.match(h, /SyUart sy_uart0\{SyUart::HW, 1, 16, 17\};  \/\/ RADAR\n  SyLd2410 RADAR\{sy_uart0, 18, 1000, "RADAR"\};/);
+  for (const a of ['attachPresence', 'attachMoving', 'attachStill', 'attachMovingCm', 'attachStillCm', 'attachHold', 'attachGate']) assert.match(h, new RegExp(`RADAR\\.${a}\\(`), a);
+  const h2 = ioHeader(def, [ld()], { withLib: true, ha: false, family: 'esp32' });
+  assert.match(h2, /SyLd2410 RADAR\{sy_uart0, SyLd2410::NO_PIN, 1000, "RADAR"\};/);
+});
+
 test('Pin-Dateien: jeder Hinweistext hat eine deutsche Übersetzung', async () => {
   const { readdir, readFile } = await import('node:fs/promises');
   const { default: de } = await import('../src/i18n/de.js');
@@ -429,7 +447,7 @@ test('Pin-Dateien: jeder Hinweistext hat eine deutsche Übersetzung', async () =
   const missing: string[] = [];
   const walk = (v: unknown, key = '') => {
     if (typeof v === 'string') {
-      if (keys.has(key) && !de[v]) missing.push(v);
+      if (keys.has(key) && v && !de[v]) missing.push(v);
     } else if (Array.isArray(v)) v.forEach((x) => walk(x, key));
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, keys.has(key) && !keys.has(k) ? key : k);
   };
@@ -461,7 +479,7 @@ test('Heltec (ESP32-S3): Onboard-Hardware als Hinweis, Bus-Pins des Board-Kerns'
 test('minLib je Modul (A23c): ältere Geräte-Bibliothek → klarer Fehler statt Kompilierfehler', async () => {
   const { minLibIssues } = await import('../src/iotable.js');
   const { MODULES, loadModules } = await import('../src/modules.js');
-  for (const id of ['modbus_rtu', 'dfplayer', 'pcf8574', 'hx711', 'lcd', 'gnss']) assert.equal(MODULES.find((m) => m.id === id)?.minLib, '0.18.0', id);
+  for (const id of ['modbus_rtu', 'dfplayer', 'pcf8574', 'hx711', 'lcd', 'gnss', 'ld2410']) assert.equal(MODULES.find((m) => m.id === id)?.minLib, '0.18.0', id);
   assert.equal(MODULES.find((m) => m.id === 'relay')?.minLib, undefined);
   const rows: IoItem[] = [
     { name: 'RELAIS', pin: 4, type: 'relay' },

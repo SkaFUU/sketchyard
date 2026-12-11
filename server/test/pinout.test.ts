@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allLayouts, boardPins } from '../src/io.js';
-import { boardSvg } from '../../web/src/lib/pinsvg.js';
+import { boardSvg, pinFunctions } from '../../web/src/lib/pinsvg.js';
 
 const layouts = allLayouts();
 
@@ -53,6 +53,12 @@ for (const { family, chip, layout } of layouts) {
     assert.ok(358 / w >= 0.8, `${layout.id}: ${w} px breit`);
   });
 }
+
+test('Funktionsspalte: gesperrte Pins (Flash 6–11) ohne PWM/in', () => {
+  const b = boardPins('esp32', 'esp32')!;
+  for (const g of [6, 7, 8, 9, 10, 11]) assert.equal(pinFunctions(b.pins.find((p) => p.gpio === g)!), '', `GPIO${g}`);
+  assert.equal(pinFunctions(b.pins.find((p) => p.gpio === 4)!), 'ADC2_0 · PWM');
+});
 
 test('Board ohne Bild: Vorschlag „Board genauer wählen“ aus derselben Familie', () => {
   const c3 = boardPins('esp32c3', 'esp32c3')!;

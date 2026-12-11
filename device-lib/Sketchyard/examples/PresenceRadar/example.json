@@ -1,0 +1,18 @@
+{
+  "title": "Presence with LD2410C radar",
+  "category": "Hardware",
+  "description": "An HLK-LD2410C 24 GHz radar notices people even when they sit still. Home Assistant gets presence, moving/still, both distances and the radar's hold time and range; the LED shows presence.",
+  "hardware": ["HLK-LD2410C presence radar (5 V, UART 256000 baud)", "LED with resistor (or the board LED)"],
+  "de": {
+    "title": "Anwesenheit mit LD2410C-Radar",
+    "description": "Ein 24-GHz-Radar HLK-LD2410C erkennt Menschen auch, wenn sie still sitzen. Home Assistant bekommt Anwesenheit, bewegt/ruhend, beide Entfernungen sowie Haltezeit und Reichweite des Radars; die LED zeigt die Anwesenheit.",
+    "hardware": ["Präsenzradar HLK-LD2410C (5 V, UART 256000 Baud)", "LED mit Vorwiderstand (oder die LED am Board)"]
+  },
+  "boards": ["esp32", "rp2040"],
+  "blocks": ["ha"],
+  "order": 85,
+  "io": [
+    { "name": "RADAR", "type": "ld2410", "pin": { "esp32": 26, "esp32c3": 6, "rp2040": 1 }, "pin2": { "esp32": 25, "esp32c3": 7, "rp2040": 0 }, "pins": { "out": { "esp32": 27, "esp32c3": 5, "rp2040": 2 } }, "ha": true, "label": "Presence" },
+    { "name": "LED", "type": "output", "pin": { "esp32": 4, "esp32c3": 10, "rp2040": 25 }, "active": "high", "ha": false }
+  ]
+}

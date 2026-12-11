@@ -263,6 +263,8 @@ export function pinFunctions(p: PinFacts): string {
   const f: string[] = [];
   if (p.adc) f.push(p.adc);
   if (p.bus) f.push(p.bus);
+  // gesperrte Pins (Flash, intern belegt): keine Funktionen anbieten, die es dort nicht gibt
+  if (p.error) return f.join(' · ');
   if (p.caps.includes('pwm')) f.push('PWM');
   if (!p.caps.includes('out') && p.caps.includes('in')) f.push('in');
   return f.join(' · ');

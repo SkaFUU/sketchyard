@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Presence radar HLK-LD2410C:** a new row type on RX/TX (256000 baud, serial port assigned like GPS) with an
+  optional OUT pin. It notices people even when they sit still. In Home Assistant: presence (occupancy),
+  *Moving* and *Still*, *Moving distance* and *Still distance* in cm, and the radar's own settings *Hold time*
+  (0–3600 s) and *Max. gate* (2–8, 0.75 m each): the device reads them after start and writes changes into the
+  radar. Sketchyard speaks the protocol itself (no extra library); `loop()` never waits. If no data arrive for
+  3 s, or the radar does not confirm a setting, the log says so once. ESP32, ESP32-C3/S3, Raspberry Pi
+  Pico/Pico 2 – not ESP8266 (SoftwareSerial is too slow). New example *Presence with LD2410C radar*. Needs the
+  device library from this version.
+- **Board picture WEMOS D1 MINI ESP32:** both double rows (inner rows = D1 mini layout, outer rows = extra
+  GPIOs). GPIO16/17 no longer show the PSRAM note there (WROOM-32 without PSRAM).
+- **Pin picture:** the flash pins GPIO6–11 of the ESP32 family no longer list *PWM* in the function column.
 - **Modbus RTU (RS485, read):** a new row type reads one value per row from a device on the RS485 bus –
   holding/input registers (u16, s16, u32, s32, f32, word order, factor) and coils/discrete inputs, like Modbus
   TCP. Rows on the same RX/TX pins share one RS485 converter and ask one after the other; `loop()` never

@@ -161,6 +161,7 @@ if (BAUEN) {
     n++;
     for (const b of BOARDS) {
       if (b.family !== 'esp32c3' && u.io.some((t) => COMPONENTS.find((x) => x.type === t)?.esp32Only)) continue;  // nur ESP32
+      if (b.family === 'esp8266' && u.io.some((t) => COMPONENTS.find((x) => x.type === t)?.noEsp8266)) continue;
       total++;
       const name = `doc-${n}-${b.family}`;
       const t0 = Date.now();

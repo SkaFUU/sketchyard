@@ -29,9 +29,10 @@ import pcf8574 from './modules/pcf8574.json' with { type: 'json' };
 import hx711 from './modules/hx711.json' with { type: 'json' };
 import lcd from './modules/lcd.json' with { type: 'json' };
 import dfplayer from './modules/dfplayer.json' with { type: 'json' };
+import ld2410 from './modules/ld2410.json' with { type: 'json' };
 import modbusRtu from './modules/modbus_rtu.json' with { type: 'json' };
 
-const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbusRtu];
+const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbusRtu, ld2410];
 
 export type Text = { en: string; de: string };
 export type PinNeed = 'in' | 'out' | 'adc' | 'i2c';

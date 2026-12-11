@@ -29,6 +29,8 @@ export interface DocComponent {
   type: IoType;
   /** Nur ESP32-Familie (docs-check --voll baut den Sketch nicht für ESP8266/Pico) */
   esp32Only?: boolean;
+  /** Nicht auf ESP8266 (docs-check --voll baut den Sketch dort nicht) */
+  noEsp8266?: boolean;
   row: DocRow;
   wiring?: L;
   /** Zusätzlicher Hinweis unter den Optionen */
@@ -451,6 +453,33 @@ export const COMPONENTS: DocComponent[] = [
   if (io.MP3.doneCount() != done) {
     done = io.MP3.doneCount();
     node.log(SyLevel::Info, "Track %u finished", io.MP3.lastDone());
+  }
+}
+`,
+  },
+  {
+    type: 'ld2410',
+    noEsp8266: true,
+    row: { name: 'RADAR', type: 'ld2410', pin: { esp32: 16, esp32c3: 6, esp8266: 14, rp2040: 1 }, pin2: { esp32: 17, esp32c3: 7, esp8266: 12, rp2040: 0 }, pins: { out: 5 }, label: 'Presence', ha: true },
+    wiring: {
+      en: 'HLK-LD2410C presence radar: VCC to **5 V** (from USB/VIN; the module needs 4.5–5.5 V and draws up to about 80 mA), GND, module **TX** to the *RX* pin, module **RX** to the *TX* pin. TX and OUT of the module are 3.3 V signals, they go straight to the board. OUT (optional) to a free GPIO: HIGH while someone is there – faster and independent of the serial data. Point the module flat side forward into the room, nothing metal in front of it. Not for ESP8266: the module talks at 256000 baud, SoftwareSerial is too slow. The app picks the serial port itself: ESP32 Serial1/Serial2, C3 Serial1, Raspberry Pi Pico a hardware UART when the pins fit, otherwise a PIO UART.',
+      de: 'Präsenzradar HLK-LD2410C: VCC an **5 V** (von USB/VIN; das Modul braucht 4,5–5,5 V und zieht bis etwa 80 mA), GND, **TX** des Moduls an den *RX*-Pin, **RX** des Moduls an den *TX*-Pin. TX und OUT des Moduls sind 3,3-V-Signale und gehen direkt ans Board. OUT (optional) an einen freien GPIO: HIGH, solange jemand da ist – schneller und unabhängig von den seriellen Daten. Das Modul mit der flachen Seite nach vorne in den Raum richten, kein Metall davor. Nicht für ESP8266: Das Modul spricht mit 256000 Baud, SoftwareSerial ist zu langsam. Den seriellen Anschluss wählt die App selbst: ESP32 Serial1/Serial2, C3 Serial1, Raspberry Pi Pico ein Hardware-UART, wenn die Pins passen, sonst ein PIO-UART.',
+    },
+    note: {
+      en: 'Sketchyard speaks the LD2410 protocol itself (no extra library). In Home Assistant: the presence sensor (occupancy), **Moving** and **Still** (on change), **Moving distance** and **Still distance** in cm (every *interval*), and two settings of the module: **Hold time** 0–3600 s (how long presence stays on after the last detection) and **Max. gate** 2–8 (range, one gate = 0.75 m). The settings live in the module itself; the device reads them about 1.5 s after start and shows them in Home Assistant. With an OUT pin, *Presence* follows that pin. If no data arrive for 3 s, the log says so once (usually TX/RX crossed the wrong way or no 5 V); a setting the module does not confirm is logged as well.',
+      de: 'Sketchyard spricht das LD2410-Protokoll selbst (keine zusätzliche Bibliothek). In Home Assistant: der Anwesenheits-Sensor (occupancy), **Bewegt** und **Ruhend** (bei Änderung), **Entfernung bewegt** und **Entfernung ruhend** in cm (alle *Intervall*) und zwei Einstellungen des Moduls: **Haltezeit** 0–3600 s (wie lange Anwesend nach der letzten Erkennung an bleibt) und **Max. Tor** 2–8 (Reichweite, ein Tor = 0,75 m). Die Einstellungen liegen im Modul selbst; das Gerät liest sie etwa 1,5 s nach dem Start und zeigt sie in Home Assistant. Mit OUT-Pin folgt *Anwesend* diesem Pin. Kommen 3 s lang keine Daten, steht das einmal im Log (meist TX/RX falsch gekreuzt oder keine 5 V); eine Einstellung, die das Modul nicht bestätigt, ebenfalls.',
+    },
+    options: [
+      { key: 'pin2', label: 'tx', def: '–' },
+      { key: 'out' as never, label: 'OUT', def: '–' },
+      { key: 'interval_ms', label: 'interval', def: '1000', ctor: 1000 },
+    ],
+    sketch: `${head('Presence radar from the pin table: logs when someone comes or goes, with the distance.')}
+  static bool was = false;
+  if (io.RADAR.present() != was) {
+    was = io.RADAR.present();
+    if (was) node.log(SyLevel::Info, "Someone there, %u cm", io.RADAR.detectCm());
+    else node.log(SyLevel::Info, "Room empty");
   }
 }
 `,

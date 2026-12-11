@@ -349,6 +349,26 @@
       "microSD FAT32, Dateien /mp3/0001.mp3 … (play) oder /01/001.mp3 … (playFolder)."
     ]
   },
+  "ld2410c": {
+    "title": "HLK-LD2410C (Präsenzradar 24 GHz)",
+    "look": "breakout",
+    "pcb": "#1d1d1d",
+    "chip": "LD2410C",
+    "vcc": { "min": 4.5, "max": 5.5 },
+    "pins": [
+      { "n": "TX", "role": "out", "req": true, "level": "3v3", "hint": "zum Board-RX, direkt (256000 Baud)" },
+      { "n": "RX", "role": "in", "req": true, "hint": "vom Board-TX, direkt (verträgt 3,3 V)" },
+      { "n": "OUT", "role": "out", "level": "3v3", "hint": "HIGH = jemand da (optional)" },
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "VCC", "role": "vcc", "req": true, "hint": "5 V (4,5–5,5 V), bis ≈ 80 mA" }
+    ],
+    "notes": [
+      "Reihenfolge der Stiftleiste laut Aufdruck auf der Platine prüfen (TX, RX, OUT, GND, VCC) – Nachbauten tauschen manchmal.",
+      "VCC an 5 V (USB): an 3,3 V läuft das Modul nicht zuverlässig. TX und OUT geben 3,3 V, auch bei 5 V Versorgung – direkt an den ESP32.",
+      "TX des Radars an RX des Boards, RX des Radars an TX des Boards (gekreuzt). Kommen 3 s keine Daten, steht „no data“ im Log.",
+      "Flache Seite (Antenne) nach vorne in den Raum, kein Metall davor."
+    ]
+  },
   "speaker": {
     "title": "Lautsprecher",
     "look": "breakout",

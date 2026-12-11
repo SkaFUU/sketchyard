@@ -1,0 +1,43 @@
+{
+  "id": "ld2410",
+  "text": "LD2410C",
+  "minLib": "0.18.0",
+  "title": { "en": "Presence radar LD2410C", "de": "Präsenzradar LD2410C" },
+  "help": {
+    "en": "24 GHz radar: notices people even when they sit still (UART 256000). Radar TX to board RX, radar RX to board TX, VCC 5 V, GND. OUT (optional) reports presence directly as a pin. Needs a hardware UART – not on the ESP8266 (SoftwareSerial is too slow for 256000 baud). In Home Assistant: Presence, Moving, Still, distances, Hold time and Max. gate (2–8, 0.75 m each); the radar stores both settings itself.",
+    "de": "24-GHz-Radar: erkennt Menschen auch, wenn sie still sitzen (UART 256000). Radar-TX an Board-RX, Radar-RX an Board-TX, VCC 5 V, GND. OUT (optional) meldet Anwesenheit direkt als Pin. Braucht einen Hardware-UART – nicht am ESP8266 (SoftwareSerial ist für 256000 Baud zu langsam). In Home Assistant: Anwesend, Bewegt, Ruhend, Entfernungen, Haltezeit und Max. Tor (2–8, je 0,75 m); beide Einstellungen speichert das Radar selbst."
+  },
+  "group": "sensor",
+  "class": "SyLd2410",
+  "include": "SketchyardLD2410.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "rp2040", "rp2350"],
+  "check": "kind",
+  "uart": {},
+  "pins": [
+    { "key": "pin", "role": "RX", "need": "in" },
+    { "key": "pin2", "role": "TX", "need": "out", "required": true },
+    { "key": "pins.out", "role": "OUT", "need": "in" }
+  ],
+  "ctor": ["{@uart}", "{pins.out=SyLd2410::NO_PIN}", "{interval_ms=1000}", "{name|str}"],
+  "ha": {
+    "entities": [
+      { "suffix": "", "cls": "HaBinarySensor", "attach": "attachPresence", "icon": true },
+      { "suffix": "_mov", "name": { "en": "Moving", "de": "Bewegt" }, "cls": "HaBinarySensor", "attach": "attachMoving" },
+      { "suffix": "_still", "name": { "en": "Still", "de": "Ruhend" }, "cls": "HaBinarySensor", "attach": "attachStill" },
+      { "suffix": "_movcm", "name": { "en": "Moving distance", "de": "Entfernung bewegt" }, "attach": "attachMovingCm" },
+      { "suffix": "_stillcm", "name": { "en": "Still distance", "de": "Entfernung ruhend" }, "attach": "attachStillCm" },
+      { "suffix": "_hold", "name": { "en": "Hold time", "de": "Haltezeit" }, "cls": "HaNumber", "attach": "attachHold" },
+      { "suffix": "_gate", "name": { "en": "Max. gate", "de": "Max. Tor" }, "cls": "HaNumber", "attach": "attachGate" }
+    ]
+  },
+  "calls": [
+    { "code": ".present()", "text": { "en": "someone is there (moving or still)", "de": "jemand ist da (bewegt oder ruhend)" } },
+    { "code": ".moving()", "text": { "en": "moving target", "de": "bewegtes Ziel" } },
+    { "code": ".still()", "text": { "en": "still target (sits, lies)", "de": "ruhendes Ziel (sitzt, liegt)" } },
+    { "code": ".movingCm()", "text": { "en": "distance of the moving target in cm", "de": "Entfernung des bewegten Ziels in cm" } },
+    { "code": ".stillCm()", "text": { "en": "distance of the still target in cm", "de": "Entfernung des ruhenden Ziels in cm" } },
+    { "code": ".setHold(10)", "text": { "en": "hold time in s (stored in the radar)", "de": "Haltezeit in s (im Radar gespeichert)" }, "action": true },
+    { "code": ".setMaxGate(4)", "text": { "en": "max. distance 2–8 × 0.75 m (stored in the radar)", "de": "max. Entfernung 2–8 × 0,75 m (im Radar gespeichert)" }, "action": true },
+    { "code": ".ok()", "text": { "en": "radar delivers data", "de": "Radar liefert Daten" } }
+  ]
+}

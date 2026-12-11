@@ -344,3 +344,14 @@ test('Katalog-Regeln: parts.json sauber; falsches level/series/with wird gemelde
   assert.deepEqual(gps.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
   assert.ok(lv(gps, 'info', /GPS\.TX gibt 3,30 V \(auch bei 5,00 V Versorgung\) – direkt an GPIO4/), JSON.stringify(gps.issues));
 });
+
+test('R13 LD2410C (D1 Mini ESP32): sauber (TX/OUT 3,3 V direkt); an 3V3 → Versorgung zu niedrig', () => {
+  const r13 = JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r13-d1mini32-ld2410.json'), 'utf8')) as Round;
+  const res = resolve(r13, cat);
+  assert.deepEqual(res.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
+  assert.ok(lv(res, 'info', /RADAR\.TX gibt 3,30 V \(auch bei 5,00 V Versorgung\) – direkt an D4 \(GPIO16\)/), JSON.stringify(res.issues));
+  assert.ok(render(res).includes('RADAR · HLK-LD2410C'));
+  // 3,3 V reicht dem Radar nicht (4,5–5,5 V)
+  const at3 = resolve({ ...r13, wires: r13.wires.map((w) => (w === 'radar.VCC-5V' ? 'radar.VCC-3V3' : w)) }, cat);
+  assert.ok(at3.issues.some((i) => i.level !== 'info' && /RADAR/.test(i.text)), JSON.stringify(at3.issues));
+});

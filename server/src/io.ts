@@ -498,7 +498,8 @@ export function boardPins(chip: string, boardId: string, options: Record<string,
       ...(bus ? { bus } : {}),
       // Hinweise aus den Pin-Dateien (englisch) in der Sprache der Anfrage
       ...(p.strap ? { strap: tr(p.strap) } : {}),
-      ...(p.warn || v?.warn?.[g] ? { warn: tr((v?.warn?.[g] ?? p.warn)!) } : {}),
+      // Variante: eigener Hinweis, "" = Familienhinweis gilt hier nicht (z. B. GPIO16/17 ohne PSRAM)
+      ...((v?.warn?.[g] ?? p.warn) ? { warn: tr((v?.warn?.[g] ?? p.warn)!) } : {}),
       ...(p.error || v?.error?.[g] || (opi && p.opi) ? { error: tr((v?.error?.[g] ?? p.error ?? p.opi)!) } : {}),
       ...(p.note ? { note: tr(p.note) } : {}),
       ...(v?.onboard?.[g] ? { onboard: tr(v.onboard[g]) } : {}),

@@ -1,0 +1,24 @@
+{
+  "id": "r13-d1mini32-ld2410",
+  "title": "Runde 13 – WEMOS D1 MINI ESP32: Präsenzradar LD2410C (RX IO16, TX IO17, OUT IO18)",
+  "board": "esp32",
+  "variant": "d1_mini32",
+  "parts": [
+    { "id": "radar", "type": "ld2410c", "label": "RADAR" }
+  ],
+  "wires": [
+    "radar.VCC-5V", "radar.GND-GND", "radar.TX-16", "radar.RX-17", "radar.OUT-18"
+  ],
+  "table": [
+    { "name": "RADAR", "type": "ld2410", "pins": "RX GPIO16, TX GPIO17, OUT GPIO18, Intervall 1 s", "expect": "Anwesend an, solange jemand im Raum ist (auch still sitzend); Bewegt/Ruhend und Entfernungen in cm folgen; Haltezeit und Max. Tor erscheinen etwa 1,5 s nach dem Start mit den Werten aus dem Radar" },
+    { "name": "RADAR (Einstellung)", "type": "ld2410", "pins": "HA: Haltezeit 30 s, Max. Tor 4", "expect": "Log ohne „setting not accepted“; nach Neustart zeigt HA wieder 30 s / 4 (im Radar gespeichert); bei Tor 4 endet die Erkennung bei ≈ 3 m" },
+    { "name": "NEG1", "type": "ld2410", "pins": "TX/RX am Radar vertauscht", "expect": "Negativtest: Log einmal „no data – wiring (TX/RX crossed?), 5 V, 256000 baud?“, Anwesend folgt nur noch OUT, Entfernungen nicht verfügbar; zurückstecken → Daten kommen wieder" },
+    { "name": "NEG2", "type": "ld2410", "pins": "OUT-Pin in der Zeile leer lassen", "expect": "Anwesend folgt den seriellen Daten (gleiches Verhalten, etwas später)" }
+  ],
+  "notes": [
+    "VCC des Radars an 5V (Aufdruck am Board ggf. VCC) – an 3V3 läuft das LD2410C nicht zuverlässig.",
+    "TX des Radars an IO16 (RX des Boards), RX des Radars an IO17 (TX des Boards) – gekreuzt. TX und OUT geben 3,3 V, kein Teiler nötig.",
+    "Kein Bluetooth-Werkzeug des Herstellers nötig: Haltezeit und Max. Tor stellt HA direkt im Radar ein.",
+    "Radar mit der flachen Seite in den Raum richten, nicht auf den Tisch neben den PC legen (Lüfter = Bewegung)."
+  ]
+}
