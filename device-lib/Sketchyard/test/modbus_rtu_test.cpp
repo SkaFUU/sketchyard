@@ -316,6 +316,66 @@ static void testReset() {
   CHECK(r.done == 0 && bus.junk() == 7);
 }
 
+static void testBusyNoise() {
+  printf("Bus belegt/Störung: 10 s lang 1 Byte/ms → keine Anfrage, aber Fehler RTU_BUSY (3-Fehler-Regel)\n");
+  FakePort p;
+  RtuBusCore<FakePort> bus(p);
+  Row a(1, 3, 0, 1, 1000);
+  Row b(2, 3, 0, 1, 5000, 100);
+  bus.add(&a);
+  bus.add(&b);
+  mb::Reading rd;
+  rd.good(1);
+  int seen = 0;
+  for (int i = 0; i < 10000; i++) {
+    p.rx.push_back(0x55);
+    step(bus);
+    if (i == 1100) CHECK(a.failed == 0);  // vor everyMs + timeoutMs kein Fehler
+    while (seen < a.failed) {
+      seen++;
+      rd.bad();
+    }
+  }
+  CHECK(p.sent.empty() && bus.requests() == 0);
+  CHECK(a.failed == 8 && a.lastErr == RTU_BUSY);  // alle 1,2 s
+  CHECK(b.failed == 1 && b.lastErr == RTU_BUSY);  // alle 5,1 s
+  CHECK(bus.busyFails() == 9);
+  CHECK(!rd.ok && isnan(rd.v));
+  // Ruhe: nach Abstand + everyMs wieder gefragt, Antwort gilt
+  step(bus, 1000);
+  CHECK(p.sent.size() == 1 && p.sent[0][0] == 1);
+  p.push(FakePort::frame({1, 3, 2, 0, 9}));
+  step(bus);
+  CHECK(a.done == 1 && a.data[1] == 9);
+  // kurze Störung (< timeoutMs) zählt nicht
+  FakePort p2;
+  RtuBusCore<FakePort> b2(p2);
+  Row c(1, 3, 0, 1, 10);
+  b2.add(&c);
+  for (int i = 0; i < 150; i++) {
+    p2.rx.push_back(0x55);
+    step(b2);
+  }
+  CHECK(c.failed == 0);
+}
+
+static void testBusyDrain() {
+  printf("Verwerfen nach CRC-Fehler dauert länger als timeoutMs → RTU_BUSY\n");
+  FakePort p;
+  RtuBusCore<FakePort> bus(p);
+  Row r(1, 3, 0, 1, 10);
+  bus.add(&r);
+  step(bus);
+  p.push(FakePort::frame({1, 3, 2, 0, 42}, true));
+  step(bus);
+  CHECK(r.failed == 1 && r.lastErr == RTU_CRC);
+  for (int i = 0; i < 250; i++) {
+    p.rx.push_back(0x55);
+    step(bus);
+  }
+  CHECK(p.sent.size() == 1 && r.failed == 2 && r.lastErr == RTU_BUSY);
+}
+
 int main() {
   testCrcAndFrame();
   testPieces();
@@ -328,6 +388,8 @@ int main() {
   testGap();
   testBitsAndValues();
   testReset();
+  testBusyNoise();
+  testBusyDrain();
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

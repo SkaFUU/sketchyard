@@ -10,7 +10,7 @@
 //
 // Alle Zeilen am selben UART teilen sich den Bus (gleiche Baudrate, Rahmen, DE-Pin): sie fragen reihum, nie zwei
 // Anfragen gleichzeitig, nie ein Warten in loop() (sy/modbus_rtu.h). Tabellen, Datentypen, Faktor wie Modbus TCP.
-// Nach 3 Fehlern hintereinander (keine Antwort, CRC, Ausnahme): ok() = false, value() = NAN, HA „nicht verfügbar“.
+// Nach 3 Fehlern hintereinander (keine Antwort, CRC, Ausnahme, Bus belegt/Störung): ok() = false, value() = NAN, HA „nicht verfügbar“.
 // Bei 9600 Bd dauert eine Abfrage bis etwa 8 ms + Antwortzeit des Geräts; viele Zeilen → Abstand großzügig wählen.
 #include "SketchyardIO.h"
 #include "sy/modbus_pdu.h"
@@ -163,6 +163,7 @@ private:
     char m[72];
     if (code == sy::RTU_TIMEOUT) snprintf(m, sizeof(m), "unit %u: no answer (wiring A/B, baud, unit id?)", (unsigned)unit);
     else if (code == sy::RTU_CRC) snprintf(m, sizeof(m), "unit %u: CRC errors (baud/frame, termination?)", (unsigned)unit);
+    else if (code == sy::RTU_BUSY) snprintf(m, sizeof(m), "unit %u: bus busy/noise (2nd master, open A/B?)", (unsigned)unit);
     else if (code & 0x80 && code != 0xFF) snprintf(m, sizeof(m), "unit %u: exception %u%s", (unsigned)unit, (unsigned)(code & 0x7F), (code & 0x7F) == 2 ? " (no such register)" : "");
     else snprintf(m, sizeof(m), "unit %u: invalid value", (unsigned)unit);
     note(m);

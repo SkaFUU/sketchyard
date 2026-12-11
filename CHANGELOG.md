@@ -8,7 +8,9 @@
   waits. Baud rate, frame (8N1/8E1/8O1/8N2), unit ID 1–247, timeout (default 200 ms) and an optional DE pin
   for the direction (ESP32 by hardware, ESP8266 and Pico in the library). Rows on one bus with a different
   baud rate, frame or DE pin are an error. A value becomes *unavailable* only after 3 failed queries in a
-  row (no answer, CRC error, Modbus exception), the log says why once. ESP32, ESP32-C3/S3, ESP8266,
+  row (no answer, CRC error, Modbus exception, bus busy/noise), the log says why once. *Bus busy/noise*:
+  if foreign bytes keep the bus busy (noise, open A/B line, second master) so that a row cannot be asked
+  for its interval plus timeout, that counts as a failed query – the value does not stay *available*. ESP32, ESP32-C3/S3, ESP8266,
   Raspberry Pi Pico/Pico 2. New example *Energy meter over Modbus RTU*. Needs the device library from this
   version.
 - **Minimum device library per module:** a device fixed to an older device library gets a clear error in the

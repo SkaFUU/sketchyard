@@ -12,6 +12,9 @@
 // Führende Bytes, die nicht zu Unit/Funktion/Byte-Zahl passen (z. B. 0x00 beim Umschalten der Richtung), werden
 // einzeln verworfen. CRC falsch → Antwort verworfen, Bytes verwerfen bis t3,5 Ruhe, Fehler.
 // Keine Antwort bis timeoutMs (Standard 200) → Fehler.
+// Bus belegt/Störung: kommen dauernd fremde Bytes (Rauschen, offene A/B-Leitung, zweiter Master), wird nie
+// gefragt. Ist der Bus seit ≥ timeoutMs so belegt (kein Ruhe-Abstand, Verwerfen nach CRC-Fehler dauert an) und
+// eine Zeile seit everyMs + timeoutMs nicht gefragt, bekommt sie den Fehler RTU_BUSY (zählt wie jeder Fehler).
 #include <stddef.h>
 #include <stdint.h>
 #include "modbus_pdu.h"
@@ -39,7 +42,7 @@ inline size_t rtuReadFrame(uint8_t* f, uint8_t unit, uint8_t fc, uint16_t addr, 
 }
 
 /** Fehlerart einer Abfrage */
-enum RtuErr : uint8_t { RTU_OK = 0, RTU_TIMEOUT = 1, RTU_EXCEPTION = 2, RTU_CRC = 3 };
+enum RtuErr : uint8_t { RTU_OK = 0, RTU_TIMEOUT = 1, RTU_EXCEPTION = 2, RTU_CRC = 3, RTU_BUSY = 4 };
 
 /** Eine Zeile am Bus: Anfrage + Ergebnis-Rückrufe */
 class RtuNode {
@@ -99,6 +102,8 @@ public:
   uint32_t junk() const { return junk_; }
   /** Gesendete Anfragen seit dem Start */
   uint32_t requests() const { return requests_; }
+  /** Fehler „Bus belegt/Störung“ seit dem Start */
+  uint32_t busyFails() const { return busyFails_; }
 
   /** Lesen, Zeitgrenze prüfen, nächste fällige Zeile fragen. Je Aufruf höchstens eine neue Anfrage. */
   void poll(uint32_t nowMs, uint32_t nowUs) {
@@ -112,8 +117,19 @@ public:
     }
     if (state_ == WAIT && nowMs - sentMs_ >= cur_->timeoutMs) finish(RTU_TIMEOUT, 0, nullptr);
     if (state_ == DRAIN && nowUs - lastRxUs_ >= t35Us_) state_ = IDLE;
+    if (!started_) {
+      started_ = true;
+      startMs_ = nowMs;
+    }
+    // durch fremde Bytes belegt: Verwerfen läuft oder kein Ruhe-Abstand seit dem letzten Byte
+    bool noisy = state_ == DRAIN || (state_ == IDLE && heard_ && nowUs - lastRxUs_ < gapUs_);
+    if (!noisy) noisy_ = false;
+    else if (!noisy_) {
+      noisy_ = true;
+      noisyMs_ = nowMs;
+    } else busyCheck(nowMs);
     if (state_ != IDLE || !first_) return;
-    if (heard_ && nowUs - lastRxUs_ < gapUs_) return;
+    if (noisy) return;
     if (sentAny_ && nowUs - sentUs_ < gapUs_) return;
     // reihum: ab der Zeile nach der zuletzt gefragten die erste fällige
     RtuNode* n = cursor_ ? cursor_ : first_;
@@ -129,6 +145,18 @@ public:
 
 private:
   enum State : uint8_t { IDLE, WAIT, DRAIN };
+
+  /** Bus belegt: jede Zeile, die seit everyMs + timeoutMs nicht gefragt wurde, bekommt RTU_BUSY (gilt als Versuch) */
+  void busyCheck(uint32_t nowMs) {
+    for (RtuNode* n = first_; n; n = n->nextNode_) {
+      uint32_t ref = n->asked_ ? n->lastMs_ : startMs_;
+      if (nowMs - noisyMs_ < n->timeoutMs || nowMs - ref < n->everyMs + n->timeoutMs) continue;
+      n->asked_ = true;
+      n->lastMs_ = nowMs;
+      busyFails_++;
+      n->rtuFail(RTU_BUSY, 0);
+    }
+  }
 
   void ask(RtuNode* n, uint32_t nowMs, uint32_t nowUs) {
     uint8_t f[8];
@@ -207,7 +235,9 @@ private:
   uint32_t t35Us_ = 0, gapUs_ = MIN_GAP_US;
   uint32_t sentMs_ = 0, sentUs_ = 0, lastRxUs_ = 0;
   bool heard_ = false, sentAny_ = false;
-  uint32_t junk_ = 0, requests_ = 0;
+  uint32_t junk_ = 0, requests_ = 0, busyFails_ = 0;
+  uint32_t startMs_ = 0, noisyMs_ = 0;
+  bool started_ = false, noisy_ = false;
 };
 
 }  // namespace sy
