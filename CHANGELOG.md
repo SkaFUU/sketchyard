@@ -7,7 +7,9 @@
   *Moving* and *Still*, *Moving distance* and *Still distance* in cm, and the radar's own settings *Hold time*
   (0–3600 s) and *Max. gate* (2–8, 0.75 m each): the device reads them after start and writes changes into the
   radar. Sketchyard speaks the protocol itself (no extra library); `loop()` never waits. If no data arrive for
-  3 s, or the radar does not confirm a setting, the log says so once. ESP32, ESP32-C3/S3, Raspberry Pi
+  3 s, or the radar does not confirm a setting, the log says so once. If data stop, the device keeps sending
+  *config mode off* (every 60 s after 5 quick tries) and Home Assistant shows the radar values as *unavailable*
+  until data return. ESP32, ESP32-C3/S3, Raspberry Pi
   Pico/Pico 2 – not ESP8266 (SoftwareSerial is too slow). New example *Presence with LD2410C radar*. Needs the
   device library from this version.
 - **Ethernet on the WT32-ETH01 (ESP32 with LAN8720):** the block *network* gets the chip *LAN8720* (no CS

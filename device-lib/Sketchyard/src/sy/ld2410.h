@@ -175,7 +175,8 @@ private:
  * Lesen oder Schreiben. 0060 schreibt beide Werte – fehlt einer und ist der Stand des Radars noch unbekannt, wird
  * zuerst gelesen (sonst landete das Standard-Tor 8 im Radar).
  * Bleiben im Leerlauf DATA_MS lang die Daten aus (z. B. beide „Konfig aus“ verloren, Neustart mitten in einer
- * Folge), schickt der Kern „Konfig aus“ erneut – höchstens RESCUE_MAX-mal je Ausfall, im Abstand DATA_MS.
+ * Folge), schickt der Kern „Konfig aus“ erneut – RESCUE_MAX-mal im Abstand DATA_MS,
+ * danach alle RESCUE_SLOW_MS, bis wieder Daten kommen (z. B. nach einer losen TX-Leitung).
  */
 class LdCore {
 public:
@@ -187,6 +188,8 @@ public:
   static constexpr uint32_t READ_AFTER_MS = 1500;
   /** „Konfig aus“ bei ausbleibenden Daten höchstens so oft je Ausfall. */
   static constexpr uint8_t RESCUE_MAX = 5;
+  /** Danach weiter „Konfig aus“ in diesem Abstand (12 Byte, unschädlich), bis wieder Daten kommen. */
+  static constexpr uint32_t RESCUE_SLOW_MS = 60000;
 
   void start(uint32_t now) {
     startAt_ = now;
@@ -274,8 +277,9 @@ public:
       } else {
         // Leerlauf ohne Daten: Radar hängt vielleicht im Konfig-Modus → „Konfig aus“ (begrenzt)
         const uint32_t ref = dataAt_ ? dataAt_ : startAt_;
-        if (now - ref < DATA_MS || rescues_ >= RESCUE_MAX || (rescueAt_ && now - rescueAt_ < DATA_MS)) return false;
-        rescues_++;
+        const uint32_t gap = rescues_ >= RESCUE_MAX ? RESCUE_SLOW_MS : DATA_MS;  // erst schnell, dann langsam, nie aufgeben
+        if (now - ref < DATA_MS || (rescueAt_ && now - rescueAt_ < gap)) return false;
+        if (rescues_ < 255) rescues_++;
         rescueSent_++;
         rescueAt_ = now ? now : 1;
         write(f, ldCmdFrame(f, ld::CFG_OFF));
@@ -336,6 +340,8 @@ public:
   uint32_t dropped() const { return dropped_; }
   /** „Konfig aus“ wegen ausbleibender Daten gesendet (gesamt). */
   uint32_t rescues() const { return rescueSent_; }
+  /** Schnelle Versuche dieses Ausfalls verbraucht: nur noch alle RESCUE_SLOW_MS. */
+  bool rescueSlow() const { return rescues_ >= RESCUE_MAX; }
 
 private:
   enum Step : uint8_t { IDLE, CFG_ON, CMD, CFG_OFF };

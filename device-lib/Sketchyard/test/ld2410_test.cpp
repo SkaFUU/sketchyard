@@ -250,14 +250,23 @@ static void testCore() {
     s.run(20);
     CHECK((s.sent == std::vector<uint16_t>{ld::CFG_OFF}) && s.c.stalled(s.now) && s.c.rescues() == 1 && !s.c.busy());
     s.run(2970);
-    CHECK(s.sent.size() == 1);  // Abstand DATA_MS
+    CHECK(s.sent.size() == 1 && !s.c.rescueSlow());  // Abstand DATA_MS
     s.run(40);
     CHECK(s.sent.size() == 2);
     s.run(30000);
-    CHECK(s.sent.size() == LdCore::RESCUE_MAX && s.c.rescues() == LdCore::RESCUE_MAX);  // dann Schluss
-    // Daten wieder da: neuer Ausfall darf wieder retten
+    CHECK(s.sent.size() == LdCore::RESCUE_MAX && s.c.rescues() == LdCore::RESCUE_MAX && s.c.rescueSlow());
+    // R1: danach nicht aufgeben, sondern alle RESCUE_SLOW_MS (5. Versuch bei ca. 17 s → 6. bei ca. 77 s)
+    s.run(38000);  // bis ca. 76 s
+    CHECK(s.sent.size() == LdCore::RESCUE_MAX);
+    s.run(2000);
+    CHECK(s.sent.size() == LdCore::RESCUE_MAX + 1 && s.sent.back() == ld::CFG_OFF && !s.c.busy());
+    s.run(58000);
+    CHECK(s.sent.size() == LdCore::RESCUE_MAX + 1);
+    s.run(2000);
+    CHECK(s.sent.size() == LdCore::RESCUE_MAX + 2 && s.c.rescues() == LdCore::RESCUE_MAX + 2);
+    // Daten wieder da: neuer Ausfall darf wieder schnell retten
     s.c.onData(t, s.now);
-    CHECK(!s.c.stalled(s.now));
+    CHECK(!s.c.stalled(s.now) && !s.c.rescueSlow());
     s.sent.clear();
     s.run(3010);
     CHECK((s.sent == std::vector<uint16_t>{ld::CFG_OFF}));

@@ -62,16 +62,20 @@ public:
   void attachPresence(HaBinarySensor& b) {
     haP_ = &b;
     b.setDeviceClass("occupancy");
+    if (out_ == NO_PIN) b.setAvailability(false);  // mit OUT-Pin geht Anwesenheit auch ohne UART
   }
   void attachMoving(HaBinarySensor& b) {
     haM_ = &b;
     b.setDeviceClass("motion");
+    b.setAvailability(false);
   }
   void attachStill(HaBinarySensor& b) {
     haS_ = &b;
     b.setDeviceClass("occupancy");
     b.setIcon("mdi:account-clock");
+    b.setAvailability(false);
   }
+  // Ohne Datenrahmen (Radar fehlt, hängt, TX lose) zeigt HA die Werte als „nicht verfügbar“.
   void attachMovingCm(HaSensor& s) { dist(haMd_ = &s, "mdi:signal-distance-variant"); }
   void attachStillCm(HaSensor& s) { dist(haSd_ = &s, "mdi:signal-distance-variant"); }
   void attachHold(HaNumber& n) {
@@ -102,7 +106,7 @@ public:
     uart_.begin(BAUD, SyUart::C8N1, 256);
     core_.start(millis());
     started_ = true;
-    noDataSaid_ = stallSaid_ = false;
+    noDataSaid_ = stallSaid_ = slowSaid_ = false;
     shown_ = 0;
   }
   void update(uint32_t now) override {
@@ -118,6 +122,13 @@ public:
     core_.tick(now, [this](const uint8_t* f, size_t len) { uart_.write(f, len); });
     report(now);
 #if SY_HA
+    // ohne Daten „nicht verfügbar“ (Anwesenheit mit OUT-Pin bleibt verfügbar)
+    const bool av = alive();
+    if (out_ == NO_PIN) avail(haP_, av);
+    avail(haM_, av);
+    avail(haS_, av);
+    avail(haMd_, av);
+    avail(haSd_, av);
     // An/aus sofort (nur bei Wechsel), Entfernungen höchstens alle intervalMs
     if (haP_) haP_->setState(present());
     if (haM_) haM_->setState(moving());
@@ -161,7 +172,7 @@ private:
   const char* name_;
   sy::LdParser parser_;
   sy::LdCore core_;
-  bool started_ = false, noDataSaid_ = false, stallSaid_ = false, holdSaid_ = false;
+  bool started_ = false, noDataSaid_ = false, stallSaid_ = false, slowSaid_ = false, holdSaid_ = false;
   uint32_t shown_ = 0, failSaid_ = 0, timeoutSaid_ = 0, droppedSaid_ = 0, distAt_ = 0;
   SyLd2410* next_;
   static constexpr uint16_t HA_HOLD_MAX = 3600;
@@ -189,6 +200,10 @@ private:
       if (!stallSaid_) note("data stopped - sending config mode off (radar stuck in config mode?)");
       stallSaid_ = true;
     } else stallSaid_ = false;
+    if (core_.rescueSlow()) {
+      if (!slowSaid_) note("still no data - trying config mode off every 60 s");
+      slowSaid_ = true;
+    } else slowSaid_ = false;
     if (core_.timeouts() != timeoutSaid_) {
       timeoutSaid_ = core_.timeouts();
       note("setting not accepted (no answer)");
@@ -214,6 +229,10 @@ private:
     s->setStateClass("measurement");
     s->setPrecision(0);
     s->setIcon(icon);
+    s->setAvailability(false);
+  }
+  static void avail(HaEntity* e, bool on) {
+    if (e && e->isAvailable() != on) e->setAvailability(on);
   }
   static SyLd2410* find(const void* e) {
     for (SyLd2410* d = first(); d; d = d->next_)
