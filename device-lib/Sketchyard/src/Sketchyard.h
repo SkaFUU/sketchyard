@@ -294,6 +294,11 @@ public:
 #else
     if (safe_) log(SyLevel::Error, "Safe mode: %lu failed starts – only network, status and OTA run", (unsigned long)boots_ - 1);
 #endif
+#if defined(SY_CORE1_RP)
+    // RP: Kern 1 läuft schon (setup1/loop1) – im Safe-Mode anhalten (ESP32: Task startet erst am Ende)
+    if (safe_ && sy::core1::used())
+      log(SyLevel::Warn, sy::core1::halt() ? "Safe mode: loop1 stopped (core 1 reset)" : "Safe mode: loop1 stopped");
+#endif
 #if SY_KEEP && !defined(ESP32)
     // Zählerstände (Impuls mit „behalten“): ohne Dateisystem nur im RAM – nach Update/Stromausfall weg
     if (sy::keepFsState() == 0)
@@ -441,21 +446,26 @@ public:
 #if defined(ESP32) && (defined(CONFIG_FREERTOS_UNICORE) || portNUM_PROCESSORS < 2)
       log(SyLevel::Info, "loop1: one core - loop1 runs alternately with loop, not in parallel");
 #endif
-      sy::core1::start();  // ESP32: Task loop1 (RP2040/RP2350: Kern 1 läuft schon, parallel zu setup)
+      if (!sy::core1::start())  // ESP32: Task loop1 (RP2040/RP2350: Kern 1 läuft schon, wartet in node.loop1())
+        log(SyLevel::Error, "loop1: task could not be created (%u bytes stack) - loop1 does not run", (unsigned)SY_LOOP1_STACK);
     }
 #endif
     mark("setup");
   }
 
-  /** Als erste Zeile von loop1():  if (!node.loop1()) return;
+  /** Als erste Zeile von loop1():  node.loop1();
    *  Lebenszeichen für den Watchdog – läuft loop1 SY_LOOP1_WDT_S Sekunden nicht, startet das Gerät neu
-   *  (Reset-Grund: sy:loop1-haengt). false = loop1 soll noch nichts tun: RP2040/RP2350 starten Kern 1
-   *  schon vor setup(), also auch im OTA-Fenster und im Safe-Mode (wartet dann 10 ms). */
-  bool loop1() {
+   *  (Reset-Grund: sy:loop1-haengt). RP2040/RP2350 starten Kern 1 schon vor setup(): node.loop1()
+   *  wartet hier, bis node.begin() fertig ist (OTA-Fenster), im Safe-Mode bleibt Kern 1 hier stehen. */
+  void loop1() {
     sy::core1::beat();
-    if (sy::core1::running()) return true;
-    delay(10);
-    return false;
+    while (!sy::core1::running()) {
+#if defined(SY_CORE1_RP)
+      if (sy::core1::halted()) sy::core1::park();
+#endif
+      delay(10);
+      sy::core1::beat();
+    }
   }
 
   /** Am Anfang von loop() aufrufen. Dauert nur wenige Millisekunden. */
@@ -1580,7 +1590,7 @@ private:
 
   // ---------- loop1 (zwei Kerne): Logs ausgeben, Watchdog-Kopplung ----------
 #if SY_DUAL
-  uint32_t loop1Lost_ = 0, loop1Drops_ = 0, loop1Events_ = 0;
+  uint32_t loop1Lost_ = 0, loop1Drops_ = 0, loop1Events_ = 0, loop1DropsAt_ = 0, loop1EventsAt_ = 0;
   bool loop1Hint_ = false;
   void loop1Service() {
     sy::core1::LogLine l;
@@ -1593,15 +1603,18 @@ private:
       emitLog('W', m);
     }
     uint32_t drops = sy::core1::load(sy::core1::textDrops());
-    if (drops != loop1Drops_) {  // loop lief zu selten (oder kein Speicher): Werte aus loop1 verworfen
+    // loop lief zu selten (oder kein Speicher): Werte aus loop1 verworfen – höchstens alle 10 s eine Zeile
+    if (drops != loop1Drops_ && (!loop1DropsAt_ || millis() - loop1DropsAt_ >= 10000UL)) {
       snprintf(m, sizeof(m), "loop1: %lu HA values dropped", (unsigned long)(drops - loop1Drops_));
       loop1Drops_ = drops;
+      loop1DropsAt_ = millis() | 1;
       emitLog('W', m);
     }
     uint32_t ev = sy::core1::load(sy::core1::eventDrops());
-    if (ev != loop1Events_) {  // HaEvent/Trigger/Tag aus loop1: nur aus loop senden (SyQueue)
+    if (ev != loop1Events_ && (!loop1EventsAt_ || millis() - loop1EventsAt_ >= 10000UL)) {  // HaEvent/Trigger/Tag aus loop1: nur aus loop senden (SyQueue)
       snprintf(m, sizeof(m), "loop1: %lu HA events not sent - send events from loop", (unsigned long)(ev - loop1Events_));
       loop1Events_ = ev;
+      loop1EventsAt_ = millis() | 1;
       emitLog('W', m);
     }
 #if defined(SY_CORE1_RP) && SY_LOOP1_WDT_S

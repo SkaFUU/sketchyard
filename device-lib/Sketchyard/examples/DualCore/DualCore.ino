@@ -3,7 +3,7 @@
 // alternately with loop. Not available on ESP8266 and AVR (compile error).
 //
 // Rules for loop1():
-//  - first line: if (!node.loop1()) return;   (watchdog sign of life; false = not yet / safe mode)
+//  - first line: node.loop1();   (watchdog sign of life; RP2040/RP2350: waits until node.begin() is done)
 //  - hand values to loop with SyShared (one value) or SyQueue (events, several values)
 //  - HA values may be set from loop1 (sent by the next node.loop()); HA events/buttons: from loop
 //  - no WiFi/MQTT/Serial from loop1 – node.log() is fine (printed by loop)
@@ -47,13 +47,13 @@ void loop() {
 }
 
 // ---------- second core ----------
-// RP2040/RP2350: runs before setup() already; ESP32: after node.begin().
+// RP2040/RP2350: setup1() runs before setup() already (keep it short); ESP32: after node.begin().
 void setup1() {
   analogReadResolution(12);  // 0 … 4095
 }
 
 void loop1() {
-  if (!node.loop1()) return;
+  node.loop1();
   static uint32_t last = micros(), second = millis(), sum = 0, n = 0;
   if (micros() - last < SAMPLE_US) return;
   last += SAMPLE_US;

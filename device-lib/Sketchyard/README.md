@@ -243,24 +243,28 @@ alternately with loop. ESP8266/AVR: compile error `redefinition of 'void loop1()
 ```cpp
 SyShared<float> level;                 // one value, never half-written
 void loop1() {
-  if (!node.loop1()) return;           // first line: watchdog sign of life, false = not yet / safe mode
+  node.loop1();                        // first line: watchdog sign of life, waits for node.begin()
   level.set(analogRead(A0) / 40.95f);
 }
 void loop() { node.loop(); /* … */ sensor.setValue(level.get()); }
 ```
 
 - `SyShared<T>` (`set`, `get`, `update(f)`) for one value or struct; `SyQueue<T, N>` (`push` in
-  loop1, `pop` in loop, `dropped()`) for several values or events in order.
+  loop1, `pop` in loop, `dropped()`) for several values or events in order. Inside `update(f)` set no
+  entity and switch no output (deadlock on RP2040/RP2350).
 - HA values from loop1 are sent by the next `node.loop()` (max. 16 text changes per loop pass,
   more are dropped and logged). HA events (`HaEvent`, `HaDeviceTrigger`, `HaTagScanner`) only from
   loop – from loop1 they are counted in the log, not sent. `node.log()` from loop1 is printed by loop.
-- Outputs of the pin table may be switched from loop1; with interlocking loop applies the request,
-  "off" takes effect at once.
+- Outputs of the pin table may be switched from loop1; with interlocking or `setMaxOn` loop applies
+  the request, "off" takes effect at once.
 - Watchdog: if loop1 does not call `node.loop1()` for `SY_LOOP1_WDT_S` (30 s), the device restarts
   (reset reason `sy:loop1-haengt`). On RP2040/RP2350 without `node.loop1()` the log says once that
   this watchdog is inactive.
-- Safe mode: ESP32 does not start loop1. RP2040/RP2350 keep core 1 running, but `node.loop1()`
-  returns `false` and outputs/HA requests from loop1 are dropped – start loop1 with that line.
+- RP2040/RP2350 start core 1 before `setup()`: `node.loop1()` waits until `node.begin()` has finished
+  (also during the OTA window); outputs/HA requests from loop1 before that are dropped.
+- Safe mode stops loop1: ESP32 does not start it, RP2040/RP2350 park core 1 (in `node.loop1()`, or
+  by a core reset after 0.1 s); OTA keeps working. Remaining risk: on RP2040/RP2350 `setup1()` runs
+  before the safe-mode decision, a crash there is not caught – keep it short.
 
 Example: `examples/DualCore`.
 

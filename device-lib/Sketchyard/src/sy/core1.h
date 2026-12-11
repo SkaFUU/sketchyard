@@ -32,6 +32,7 @@
 #define SY_CORE1_ESP32 1
 #elif defined(ARDUINO_ARCH_RP2040)
 #include <pico/critical_section.h>
+#include <pico/multicore.h>
 #define SY_CORE1_RP 1
 #elif !defined(ARDUINO)
 #define SY_CORE1_HOST 1  // Host-Tests (test/core1_test.cpp)
@@ -105,9 +106,14 @@ inline uint32_t load(const volatile uint32_t& x) { return __atomic_load_n(&x, __
 inline void store(volatile uint32_t& x, uint32_t v) { __atomic_store_n(&x, v, __ATOMIC_RELEASE); }
 /** Wert holen und auf 0 setzen in einem Schritt (Wunsch aus loop1 geht nicht verloren). */
 inline uint8_t take(volatile uint8_t& x) { return __atomic_exchange_n(&x, (uint8_t)0, __ATOMIC_ACQ_REL); }
+/** Wort/Zeiger lesen, den der andere Kern schreibt (Flags, Text-Zeiger). */
+template <class T>
+inline T acquire(const T& x) { return __atomic_load_n(&x, __ATOMIC_ACQUIRE); }
 #else
 inline uint32_t load(const volatile uint32_t& x) { return x; }
 inline void store(volatile uint32_t& x, uint32_t v) { x = v; }
+template <class T>
+inline T acquire(const T& x) { return x; }
 inline uint8_t take(volatile uint8_t& x) {
   uint8_t v = x;
   x = 0;
@@ -179,8 +185,8 @@ inline uint32_t sinceBeat(uint32_t now) {
 
 // ---------- Freigabe: loop1 darf schalten/melden ----------
 // Erst am Ende von node.begin() gesetzt, im Safe-Mode nie (RP2040/RP2350: Kern 1 läuft schon vor
-// setup(), auch im OTA-Fenster und im Safe-Mode). Vorher verwirft die Bibliothek Ausgabe-Wünsche
-// aus loop1 (SyOutput an, HA-Entitäten).
+// setup(); node.loop1() wartet bis hierher, im Safe-Mode wird Kern 1 angehalten). Vorher verwirft
+// die Bibliothek Ausgabe-Wünsche aus loop1 (SyOutput an, HA-Entitäten).
 inline volatile uint32_t& runningRef() {
   static volatile uint32_t r = 0;
   return r;
@@ -214,21 +220,66 @@ inline void run(void*) {
     }
   }
 }
-/** Am Ende von node.begin(): Task starten, wenn der Sketch setup1() oder loop1() hat. */
-inline void start() {
-  if ((!setup1 && !loop1) || task()) return;
+/** Am Ende von node.begin(): Task starten, wenn der Sketch setup1() oder loop1() hat.
+ *  false = Task ließ sich nicht anlegen (kein Speicher). */
+inline bool start() {
+  if ((!setup1 && !loop1) || task()) return true;
+  BaseType_t ok;
 #if !defined(CONFIG_FREERTOS_UNICORE) && defined(portNUM_PROCESSORS) && portNUM_PROCESSORS > 1
-  xTaskCreatePinnedToCore(run, "loop1", SY_LOOP1_STACK, nullptr, 1, &task(), 0);
+  ok = xTaskCreatePinnedToCore(run, "loop1", SY_LOOP1_STACK, nullptr, 1, &task(), 0);
 #else
-  xTaskCreate(run, "loop1", SY_LOOP1_STACK, nullptr, 1, &task());  // ein Kern: abwechselnd mit loop
+  ok = xTaskCreate(run, "loop1", SY_LOOP1_STACK, nullptr, 1, &task());  // ein Kern: abwechselnd mit loop
 #endif
+  return ok == pdPASS;
 }
 inline bool used() { return setup1 || loop1; }
 #elif defined(SY_CORE1_RP)
-inline void start() {}  // arduino-pico startet Kern 1 selbst
+inline bool start() { return true; }  // arduino-pico startet Kern 1 selbst (vor setup())
 inline bool used() { return setup1 || loop1; }
+
+// ---------- RP: Kern 1 im Safe-Mode anhalten ----------
+// Kern 1 läuft schon vor setup(). Im Safe-Mode muss er stehen, sonst wird ein Absturz in loop1 zum
+// Boot-Loop. Nicht einfach multicore_reset_core1(): arduino-pico hält beim Flash-Schreiben (OTA,
+// EEPROM, LittleFS) den anderen Kern über die FIFO-/Doorbell-IRQ an und wartet, bis er steht – ein
+// Kern im Reset antwortet nie, OTA hinge. Darum parkt Kern 1 mit aktiver IRQ.
+inline volatile uint32_t& haltRef() {
+  static volatile uint32_t h = 0;
+  return h;
+}
+inline volatile uint32_t& parkedRef() {
+  static volatile uint32_t p = 0;
+  return p;
+}
+/** Kern 1 bleibt hier stehen; die IRQ (Flash-Schreiben auf Kern 0) wird weiter bedient. */
+[[noreturn]] inline void park() {
+  store(parkedRef(), 1);
+  for (;;) __wfi();
+}
+[[noreturn]] inline void parkEntry() {
+  rp2040.fifo.registerCore();  // wie main1() in arduino-pico: IRQ für idleOtherCore()
+  park();
+}
+/** Safe-Mode (Kern 0, in begin()): erst höflich – node.loop1() parkt selbst –, nach waitMs hart:
+ *  Reset und Neustart von Kern 1 in park(). true = Kern 1 musste hart angehalten werden. */
+inline bool halt(uint32_t waitMs = 100) {
+  if (!used()) return false;
+  store(haltRef(), 1);
+  uint32_t t = millis();
+  while (!load(parkedRef()) && millis() - t < waitMs) delay(1);
+  if (load(parkedRef())) return false;
+  {
+    Lock l;  // Kern 1 steckt so sicher nicht in unserem kritischen Abschnitt
+    multicore_reset_core1();
+  }
+  rp2040.fifo.clear();
+  multicore_launch_core1(parkEntry);
+  t = millis();
+  while (!load(parkedRef()) && millis() - t < 100) delay(1);
+  return true;
+}
+inline bool halted() { return load(haltRef()) != 0; }
 #else
-inline void start() {}
+inline bool start() { return true; }
 inline bool used() { return false; }
 #endif
 

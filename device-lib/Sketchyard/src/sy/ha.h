@@ -481,7 +481,7 @@ protected:
     F_LOCAL = 16384,   // Sketch hat den Wert seit dem letzten Abgleich selbst geändert (sleep)
     F_NOREST = 32768,  // setRestore(false) ausdrücklich (sleep: sonst Wiederherstellen als Standard)
   };
-  bool has(uint16_t f) const { return flags_ & f; }
+  bool has(uint16_t f) const { return sy::core1::acquire(flags_) & f; }  // loop1 setzt Bits (unter Lock)
   void flag(uint16_t f, bool on) { sy::core1::bits<uint16_t>(flags_, f, on); }  // loop1 setzt F_STATE mit
   /** Aus loop1: nicht senden (Netz gehört loop), sondern vormerken – node.loop() sendet. */
   bool deferFromLoop1(uint16_t f) {
@@ -633,7 +633,7 @@ protected:
     if (forceUpd_) o.kb("force_update", true);
   }
   void states() override {
-    if (val_) pub("st", val_);
+    if (const char* v = sy::core1::acquire(val_)) pub("st", v);  // loop1 tauscht den Zeiger
   }
 };
 
@@ -926,7 +926,7 @@ protected:
     common(o);
   }
   void states() override {
-    if (val_) pub("st", val_);
+    if (const char* v = sy::core1::acquire(val_)) pub("st", v);  // loop1 tauscht den Zeiger
   }
   void command(const char* what, const char* p, bool restore) override {
     if (strcmp(what, "st") || !restoreOk(restore)) return;

@@ -160,6 +160,30 @@ static void testInterlockLoop1() {
   CHECK(frei.isOn());
 }
 
+// Laufzeitgrenze: Einschalten aus loop1 läuft über loop (Einschaltzeit/Grenze nur dort)
+static void testMaxOnLoop1() {
+  fresh();
+  SyOutput pumpe(12, true);
+  pumpe.setMaxOn(2000);
+  sy::ioBeginAll();
+  sy::core1::store(sy::core1::runningRef(), 1);
+  onLoop1([&] { pumpe.on(); });
+  CHECK(!pumpe.isOn());  // vorgemerkt
+  tick(1);
+  CHECK(pumpe.isOn() && fakePins[12].out == HIGH);
+  tick(1999);
+  CHECK(pumpe.isOn() && !pumpe.timedOut());
+  tick(1);
+  CHECK(!pumpe.isOn() && pumpe.timedOut());  // Grenze ab dem Einschalten in loop
+  onLoop1([&] { pumpe.on(); });
+  tick(1);
+  CHECK(pumpe.isOn() && !pumpe.timedOut());
+  onLoop1([&] { pumpe.off(); });
+  CHECK(!pumpe.isOn() && fakePins[12].out == LOW);  // aus: sofort am Pin
+  tick(1);
+  CHECK(!pumpe.isOn());
+}
+
 static void testMaxOn() {
   fresh();
   SyOutput pumpe(12, true);
@@ -457,6 +481,7 @@ int main() {
   testOnOff();
   testInterlock();
   testInterlockLoop1();
+  testMaxOnLoop1();
   testMaxOn();
   testInput();
   testButton();

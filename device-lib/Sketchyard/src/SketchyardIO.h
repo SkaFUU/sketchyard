@@ -170,8 +170,9 @@ public:
   /** Schalten. Mit Verriegelung geht der Partner sofort aus; dieser Ausgang kommt nach der Pause. */
   void set(bool v) {
     if (sy::core1::inLoop1() && !sy::core1::running()) return;  // vor begin()-Ende / Safe-Mode: verworfen
-    if (lock_ && sy::core1::inLoop1()) {
-      // Verriegelung nur in loop: Wunsch vormerken, node.loop() schaltet (aus: sofort und dort noch einmal)
+    if ((lock_ || maxOn_) && sy::core1::inLoop1()) {
+      // Verriegelung/Laufzeitgrenze nur in loop: Wunsch vormerken, node.loop() schaltet (aus: sofort
+      // und dort noch einmal) – so stimmen Pause und Einschaltzeit für die Grenze
       req1_ = v ? 1 : 2;
       if (!v) write(false);
       return;
@@ -250,7 +251,7 @@ protected:
   bool high_;
   SyStart start_;
   bool on_ = false, pending_ = false, timedOut_ = false;
-  volatile uint8_t req1_ = 0;  // Wunsch aus loop1 bei Verriegelung: 1 an, 2 aus
+  volatile uint8_t req1_ = 0;  // Wunsch aus loop1 bei Verriegelung/Laufzeitgrenze: 1 an, 2 aus
   uint16_t pause_ = 0;
   uint32_t onAt_ = 0, offAt_ = 0, maxOn_ = 0;
   SyOutput* lock_ = nullptr;
