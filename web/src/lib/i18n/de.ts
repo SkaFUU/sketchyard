@@ -921,6 +921,7 @@ const de: Record<string, string> = {
   "Port expander: 8 extra pins over I2C for inputs, buttons, outputs and relays (pick NAME.0–7 as pin)": "Port-Expander: 8 zusätzliche Pins über I2C für Eingänge, Taster, Ausgänge und Relais (als Pin NAME.0–7 wählen)",
   "click a pin to select or add it": "Pin anklicken zum Auswählen oder Hinzufügen",
   "L = left, R = right header, counted from the top": "L = linke, R = rechte Stiftleiste, von oben gezählt",
+  "double header: L/R = outer row, Li/Ri = inner row": "doppelte Stiftleiste: L/R = äußere Reihe, Li/Ri = innere Reihe",
   "Print": "Drucken",
   "No pin data for this board.": "Für dieses Board gibt es keine Pin-Daten.",
   "Pinout": "Pinout",

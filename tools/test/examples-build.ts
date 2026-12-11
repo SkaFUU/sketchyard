@@ -39,6 +39,7 @@ const BOARDS: Board[] = [
     ? [
         { family: 'esp32', label: 'ESP32', core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32', options: {} },
         { family: 'esp8266', label: 'D1 mini', core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:d1_mini', options: {} },
+        { family: 'esp32', label: 'D1 Mini ESP32', core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:d1_mini32', options: {} },
       ]
     : []),
 ];

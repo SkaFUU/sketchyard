@@ -18,7 +18,7 @@ for (const { family, chip, layout } of layouts) {
       const b = boardPins(chip, boardId, {}, layout.id)!;
       assert.ok(b.layouts.some((l) => l.id === layout.id), `${boardId} zeigt ${layout.id} nicht`);
       const l = b.layouts.find((x) => x.id === layout.id)!;
-      const all = [...l.left, ...l.right];
+      const all = [...l.left, ...l.right, ...(l.leftIn ?? []), ...(l.rightIn ?? [])];
       const gpios = all.filter((p) => p.kind === 'gpio').map((p) => p.gpio!);
       // kein Pin doppelt
       const dup = gpios.filter((g, i) => gpios.indexOf(g) !== i);
@@ -36,6 +36,8 @@ for (const { family, chip, layout } of layouts) {
       }
       // beide Seiten etwa gleich lang (Stiftleisten)
       assert.ok(Math.abs(l.left.length - l.right.length) <= 1, `${boardId}: Leisten ${l.left.length}/${l.right.length}`);
+      // doppelte Leiste: beide inneren Reihen gleich lang wie die äußeren
+      if (l.leftIn || l.rightIn) assert.deepEqual([l.leftIn?.length, l.rightIn?.length], [l.left.length, l.right.length], `${boardId}: innere Reihen`);
     }
   });
 
@@ -44,7 +46,7 @@ for (const { family, chip, layout } of layouts) {
     const svg = boardSvg(layout, b.pins, { interactive: true, marks: { [b.pins[0].gpio]: { name: 'TEST<&>', level: 'ok' } } });
     const ids = [...svg.matchAll(/data-gpio="(\d+)"/g)].map((m) => Number(m[1]));
     assert.equal(new Set(ids).size, ids.length);
-    assert.equal(ids.length, [...layout.left, ...layout.right].filter((p) => p.kind === 'gpio').length);
+    assert.equal(ids.length, [...layout.left, ...layout.right, ...(layout.leftIn ?? []), ...(layout.rightIn ?? [])].filter((p) => p.kind === 'gpio').length);
     assert.ok(!svg.includes('TEST<&>'), 'Namen werden maskiert');
     // Handy: schmale Fassung passt ohne Seitenspalten in 390 px Breite bei lesbarer Schrift (Faktor ≥ 0,8)
     const w = Number(/viewBox="0 0 (\d+)/.exec(boardSvg(layout, b.pins, { compact: true }))![1]);
@@ -73,7 +75,15 @@ test('Board ohne Bild: Vorschlag „Board genauer wählen“ aus derselben Famil
  * Quelle der Pin-Datei: links/rechts jeweils von oben nach unten, als Aufdruck. Eine Änderung an
  * der Pin-Datei muss hier bewusst mitgezogen werden (A14-3: SuperMini war gespiegelt).
  */
-const SOLL: Record<string, { view: string; left: string; right: string }> = {
+const SOLL: Record<string, { view: string; left: string; right: string; leftIn?: string; rightIn?: string }> = {
+  // D1 Mini ESP32: innere Reihen = ESP8266-D1-mini (gleiche Lage), äußere Reihen = zusätzliche GPIOs
+  d1mini32: {
+    view: 'antenna top, USB bottom, outer + inner rows',
+    left: 'GND NC SVN IO35 IO33 IO34 IO14 NC SD2 CMD',
+    leftIn: 'RST SVP D0 D5 D6 D7 D8 3V3 IO13 SD3',
+    rightIn: 'TX RX D1 D2 D3 D4 GND 5V IO15 SD0',
+    right: 'GND IO27 IO25 IO32 IO12 IO4 IO0 IO2 SD1 CLK',
+  },
   devkitc38: { view: 'antenna top', left: '3V3 EN VP VN 34 35 32 33 25 26 27 14 12 GND 13 SD2 SD3 CMD 5V', right: 'GND 23 22 TX RX 21 GND 19 18 5 17 16 4 0 2 15 SD1 SD0 CLK' },
   devkit30: { view: 'antenna top', left: 'EN VP VN D34 D35 D32 D33 D25 D26 D27 D14 D12 D13 GND VIN', right: 'D23 D22 TX0 RX0 D21 D19 D18 D5 TX2 RX2 D4 D2 D15 GND 3V3' },
   supermini: { view: 'USB-C top (checked on a real board)', left: '5 6 7 8 9 10 20 21', right: '5V GND 3V3 4 3 2 1 0' },
@@ -97,7 +107,7 @@ test('Board-Bilder: Prüfstufe je Bild (echtes Board / Wokwi-Abgleich / Herstell
   assert.deepEqual(level, {
     nano: 'real', nodemcu: 'real', 'pico2-w5500': 'real', supermini: 'real',
     pico: 'wokwi', 'pico-w5500': 'wokwi', pico2: 'wokwi', devkitc38: 'wokwi', devkitc1: 'wokwi', devkit30: 'wokwi',
-    d1mini: 'docs', esp01: 'docs', 'heltec-lora32-v3': 'docs', 'heltec-tracker': 'docs',
+    d1mini: 'docs', d1mini32: 'docs', esp01: 'docs', 'heltec-lora32-v3': 'docs', 'heltec-tracker': 'docs',
   });
   for (const { layout } of layouts) {
     if (layout.checked === 'real') assert.match(layout.source, /real board/, `${layout.id}: Quelle nennt die Prüfung`);
@@ -113,6 +123,8 @@ test('Board-Bilder: Belegung links/rechts von oben wie festgelegt (Ansicht von o
     const silk = (p: { kind: string; silk: string }) => (p.kind === 'gap' ? '|' : p.silk);
     assert.equal(l.left.map(silk).join(' '), s.left, `${layout.id} links (${s.view})`);
     assert.equal(l.right.map(silk).join(' '), s.right, `${layout.id} rechts (${s.view})`);
+    assert.equal(l.leftIn?.map(silk).join(' '), s.leftIn, `${layout.id} links innen (${s.view})`);
+    assert.equal(l.rightIn?.map(silk).join(' '), s.rightIn, `${layout.id} rechts innen (${s.view})`);
     assert.match(layout.source, /top view/, `${layout.id}: Quelle nennt die Ansicht`);
   }
 });

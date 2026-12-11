@@ -41,7 +41,21 @@
     { "gpio": 36, "adc": "ADC1_0", "caps": ["in", "irq"], "note": "input only (VP), no internal pull-up/-down" },
     { "gpio": 39, "adc": "ADC1_3", "caps": ["in", "irq"], "note": "input only (VN), no internal pull-up/-down" }
   ],
+  "variants": {
+    "d1_mini32": { "labels": { "26": "D0", "22": "D1", "21": "D2", "17": "D3", "16": "D4", "18": "D5", "19": "D6", "23": "D7", "5": "D8", "3": "RX", "1": "TX" } }
+  },
   "boards": {
+    "d1mini32": {
+      "title": "WEMOS D1 MINI ESP32",
+      "checked": "docs",
+      "for": { "d1_mini32": "WEMOS D1 MINI ESP32" },
+      "source": "esp32 3.3.12 variants/d1_mini32 (D0–D8), pinout of the WEMOS D1 MINI ESP32 (espboards.dev, from the ESP32 datasheet); top view, antenna at the top, USB at the bottom like the ESP8266 D1 mini; two double rows: inner rows = D1 mini (RST top left, TX top right), outer rows = extra GPIOs",
+      "look": "esp", "usb": "bottom", "gap": 11, "silk": "IO{n}",
+      "left": ["GND", "NC", [39, "SVN"], 35, 33, 34, 14, "NC", [9, "SD2"], [11, "CMD"]],
+      "leftIn": ["RST", [36, "SVP"], 26, 18, 19, 23, 5, "3V3", 13, [10, "SD3"]],
+      "rightIn": [1, 3, 22, 21, 17, 16, "GND", "5V", 15, [7, "SD0"]],
+      "right": ["GND", 27, 25, 32, 12, 4, 0, 2, [8, "SD1"], [6, "CLK"]]
+    },
     "devkitc38": {
       "title": "ESP32-DevKitC (38 pins)",
       "checked": "wokwi",

@@ -382,6 +382,9 @@ interface LayoutJson {
   /** null = Lücke zwischen zwei Stiftleisten */
   left: (number | string | [number, string] | null)[];
   right: (number | string | [number, string] | null)[];
+  /** Doppelte Stiftleiste (D1 Mini ESP32): innere Reihen, gleich lang wie left/right; left/right sind dann die äußeren */
+  leftIn?: (number | string | [number, string] | null)[];
+  rightIn?: (number | string | [number, string] | null)[];
   absent?: Record<string, string>;
   /** Bild nur mit Hardware-Profil (layout im Profil), nicht für jedes Gerät mit diesem Board */
   profile?: boolean;
@@ -408,6 +411,9 @@ export interface BoardLayout {
   gap: number;
   left: LayoutPin[];
   right: LayoutPin[];
+  /** Doppelte Stiftleiste: innere Reihen (left/right = äußere) */
+  leftIn?: LayoutPin[];
+  rightIn?: LayoutPin[];
   /** GPIOs, die nicht an der Stiftleiste liegen (mit Grund) */
   absent: Record<string, string>;
 }
@@ -424,7 +430,7 @@ function layoutPin(f: FamilyJson, l: LayoutJson, boardId: string | undefined, e:
 function boardLayout(f: FamilyJson, id: string, l: LayoutJson, boardId?: string): BoardLayout {
   const side = (s: LayoutJson['left']) => s.map((e) => layoutPin(f, l, boardId && Object.hasOwn(l.for, boardId) ? boardId : undefined, e));
   const absent = Object.fromEntries(Object.entries(l.absent ?? {}).map(([k, v]) => [k, tr(v)]));
-  return { id, title: l.title, boards: l.for, source: l.source, checked: l.checked === 'real' || l.checked === 'wokwi' ? l.checked : 'docs', look: l.look, usb: l.usb, gap: l.gap, left: side(l.left), right: side(l.right), absent };
+  return { id, title: l.title, boards: l.for, source: l.source, checked: l.checked === 'real' || l.checked === 'wokwi' ? l.checked : 'docs', look: l.look, usb: l.usb, gap: l.gap, left: side(l.left), right: side(l.right), ...(l.leftIn && l.rightIn ? { leftIn: side(l.leftIn), rightIn: side(l.rightIn) } : {}), absent };
 }
 
 /** Alle Board-Bilder (für Doku, Webseite und Tests). */

@@ -36,6 +36,9 @@
     layout
       ? [
           ...layout.left.filter((p) => p.kind !== 'gap').map((p, i) => ({ p, side: 'L', n: i + 1 })),
+          // doppelte Leiste (D1 Mini ESP32): innere Reihen Li/Ri
+          ...(layout.leftIn ?? []).filter((p) => p.kind !== 'gap').map((p, i) => ({ p, side: 'Li', n: i + 1 })),
+          ...(layout.rightIn ?? []).filter((p) => p.kind !== 'gap').map((p, i) => ({ p, side: 'Ri', n: i + 1 })),
           ...layout.right.filter((p) => p.kind !== 'gap').map((p, i) => ({ p, side: 'R', n: i + 1 })),
         ]
       : [],
@@ -53,7 +56,7 @@
   {#if data && !data.board}<div class="notice">{t('No pin data for this board.')}</div>{/if}
   {#if data?.board}
     <h1>{t('Pinout')}: {layout?.title ?? data.board.title}{#if data.title}{' – '}{data.title}{/if}</h1>
-    <p class="muted small">{t('L = left, R = right header, counted from the top')} · FQBN <code>{data.fqbn}</code> · {t('Chip')}: {data.board.title} · {t('top view')}</p>
+    <p class="muted small">{t('L = left, R = right header, counted from the top')}{#if layout?.leftIn} · {t('double header: L/R = outer row, Li/Ri = inner row')}{/if} · FQBN <code>{data.fqbn}</code> · {t('Chip')}: {data.board.title} · {t('top view')}</p>
     <div class="img">
       <BoardImage board={data.board} {marks} big />
     </div>

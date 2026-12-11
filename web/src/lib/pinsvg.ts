@@ -21,6 +21,9 @@ export interface BoardLayout {
   gap: number;
   left: LayoutPin[];
   right: LayoutPin[];
+  /** Doppelte Stiftleiste (D1 Mini ESP32): innere Reihen; left/right sind dann die äußeren */
+  leftIn?: LayoutPin[];
+  rightIn?: LayoutPin[];
   absent: Record<string, string>;
 }
 /** Was das Bild über einen Board-Pin wissen muss (Teil von BoardPin der Pin-Tabelle) */
@@ -99,7 +102,9 @@ const C = {
 };
 
 export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): string {
-  const n = Math.max(l.left.length, l.right.length);
+  // Doppelte Leiste: äußere Reihe beschriftet außen (Aufdruck), innere Reihe innen (Aufdruck + Name)
+  const dbl = !!(l.leftIn && l.rightIn);
+  const n = Math.max(l.left.length, l.right.length, l.leftIn?.length ?? 0, l.rightIn?.length ?? 0);
   const look = l.look;
   const usbTop = l.usb === 'top';
   // Platz vor/nach den Stiftreihen: Modul mit Antenne (ESP), RJ45 (W5500), USB
@@ -115,6 +120,7 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
 
   // außen: GPIO-Name (bzw. Tag) und belegter Name
   const tagOf = (lp: LayoutPin) => {
+    if (dbl && !o.thumb && lp.kind !== 'gap') return lp.gpio !== undefined && o.tags?.[lp.gpio] ? `${lp.silk} · ${o.tags[lp.gpio]}` : lp.silk;
     if (lp.kind !== 'gpio' || lp.gpio === undefined || o.thumb) return '';
     if (byPin.get(lp.gpio)?.label === lp.silk && !o.tags?.[lp.gpio]) return '';
     // Arduino-Pinname, wo es keine GPIO-Nummern gibt (AVR: D0, A4 …)
@@ -189,7 +195,7 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
   }
 
   // Stifte
-  const pinSvg = (lp: LayoutPin, x: number, y: number, left: boolean) => {
+  const pinSvg = (lp: LayoutPin, x: number, y: number, left: boolean, inner = false) => {
     o.onPin?.({ pin: lp, x, y, left });
     const g = lp.gpio;
     const facts = g !== undefined ? byPin.get(g) : undefined;
@@ -201,18 +207,29 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
     const parts: string[] = [];
     // Trefferfläche: ganze Zeile vom Rand bis zur Platinenmitte (Finger am Handy)
     if (o.interactive && g !== undefined) {
-      const x0 = left ? (o.thumb ? x - P / 2 : margin) : x - (l.gap * P) / 2;
-      const x1 = left ? x + (l.gap * P) / 2 : o.thumb ? x + P / 2 : W - margin;
+      const x0 = dbl ? (inner ? (left ? x - P / 2 : cx) : left ? (o.thumb ? x - P / 2 : margin) : x - P / 2) : left ? (o.thumb ? x - P / 2 : margin) : x - (l.gap * P) / 2;
+      const x1 = dbl ? (inner ? (left ? cx : x + P / 2) : left ? x + P / 2 : o.thumb ? x + P / 2 : W - margin) : left ? x + (l.gap * P) / 2 : o.thumb ? x + P / 2 : W - margin;
       parts.push(`<rect x="${x0}" y="${y - P / 2}" width="${x1 - x0}" height="${P}" fill="transparent"/>`);
     }
     if (g !== undefined && o.sel === g) parts.push(`<circle cx="${x}" cy="${y}" r="${r + 4.5}" fill="none" stroke="${C.sel}" stroke-width="2.5"/>`);
     parts.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${ring}" stroke-width="${st === 'care' && !mk ? 2.5 : 2}"/>`);
     if (lp.kind === 'pwr' && !o.thumb) parts.push(`<path d="M${x - 3} ${y}H${x + 3}M${x} ${y - 3}V${y + 3}" stroke="#fff" stroke-width="1.6"/>`);
     if (st === 'off' && !o.thumb) parts.push(`<path d="M${x - 3} ${y - 3}L${x + 3} ${y + 3}M${x + 3} ${y - 3}L${x - 3} ${y + 3}" stroke="#777" stroke-width="1.2"/>`);
-    if (!o.thumb) {
-      // Aufdruck innen
+    if (!o.thumb && dbl && inner) {
+      // innere Reihe: Aufdruck und belegter Name zur Platinenmitte hin
       const ix = left ? x + 0.55 * P : x - 0.55 * P;
       parts.push(`<text x="${ix}" y="${y + 3.5}" font-size="9.5" fill="${C.silk}" text-anchor="${left ? 'start' : 'end'}" font-family="ui-monospace, Consolas, monospace">${esc(lp.silk)}</text>`);
+      const nm = g !== undefined && marks[g] ? cut(marks[g].name, 7) : '';
+      if (nm && mk) {
+        const w = nw(nm, 10) + 8;
+        const nx = left ? ix + tw(lp.silk, 9.5) + 5 : ix - tw(lp.silk, 9.5) - 5 - w;
+        parts.push(`<rect x="${nx}" y="${y - 7}" width="${w}" height="14" rx="3" fill="${C[mk.level]}"/>`);
+        parts.push(`<text x="${nx + 4}" y="${y + 3.5}" font-size="10" fill="#fff" font-weight="600">${esc(nm)}</text>`);
+      }
+    } else if (!o.thumb) {
+      // Aufdruck innen (doppelte Leiste: äußere Reihe nur außen beschriftet)
+      const ix = left ? x + 0.55 * P : x - 0.55 * P;
+      if (!dbl) parts.push(`<text x="${ix}" y="${y + 3.5}" font-size="9.5" fill="${C.silk}" text-anchor="${left ? 'start' : 'end'}" font-family="ui-monospace, Consolas, monospace">${esc(lp.silk)}</text>`);
       // außen: GPIO/Tag, dann belegter Name
       const tag = tagOf(lp);
       const sd = left ? sl : sr;
@@ -235,6 +252,8 @@ export function boardSvg(l: BoardLayout, pins: PinFacts[], o: SvgOptions = {}): 
   // gap = Lücke zwischen zwei Stiftleisten: kein Stift
   l.left.forEach((lp, i) => lp.kind !== 'gap' && out.push(pinSvg(lp, lx, y0 + i * P, true)));
   l.right.forEach((lp, i) => lp.kind !== 'gap' && out.push(pinSvg(lp, rx, y0 + i * P, false)));
+  l.leftIn?.forEach((lp, i) => lp.kind !== 'gap' && out.push(pinSvg(lp, lx + P, y0 + i * P, true, true)));
+  l.rightIn?.forEach((lp, i) => lp.kind !== 'gap' && out.push(pinSvg(lp, rx - P, y0 + i * P, false, true)));
   out.push('</svg>');
   return out.join('');
 }

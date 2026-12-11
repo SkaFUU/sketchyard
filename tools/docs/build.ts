@@ -300,6 +300,7 @@ const BT: Record<string, L> = {
   pwr: { en: 'supply (+)', de: 'Versorgung (+)' },
   absent: { en: 'Not on the header', de: 'Nicht an der Stiftleiste' },
   pos: { en: 'L = left, R = right header, counted from the top.', de: 'L = linke, R = rechte Stiftleiste, von oben gezählt.' },
+  posIn: { en: 'Double header: L/R = outer row, Li/Ri = inner row.', de: 'Doppelte Stiftleiste: L/R = äußere Reihe, Li/Ri = innere Reihe.' },
   source: { en: 'Source', de: 'Quelle' },
   unchecked: { en: 'Orientation from the manufacturer documents, not checked on a real board.', de: 'Ausrichtung nach Herstellerunterlagen, nicht am echten Board geprüft.' },
   wokwi: { en: 'Orientation from the manufacturer documents, cross-checked with Wokwi data; not checked on a real board.', de: 'Ausrichtung nach Herstellerunterlagen, mit Wokwi-Daten abgeglichen; nicht am echten Board geprüft.' },
@@ -323,7 +324,9 @@ function boardPage(chip: string, id: string, l: Lang): { title: string; body: st
   }
   const titles = Object.fromEntries(b.pins.map((p) => [p.gpio, [p.label, pinFunctions(p)].filter(Boolean).join(' · ')]));
   const pins = (s: typeof ly.left) => s.filter((p) => p.kind !== 'gap');
-  const rows = [...pins(ly.left).map((p, i) => ({ p, pos: `L${i + 1}` })), ...pins(ly.right).map((p, i) => ({ p, pos: `R${i + 1}` }))].map(({ p, pos }) => {
+  // doppelte Leiste (D1 Mini ESP32): außen L/R, innen Li/Ri
+  const side = (s: typeof ly.left | undefined, k: string) => pins(s ?? []).map((p, i) => ({ p, pos: `${k}${i + 1}` }));
+  const rows = [...side(ly.left, 'L'), ...side(ly.leftIn, 'Li'), ...side(ly.rightIn, 'Ri'), ...side(ly.right, 'R')].map(({ p, pos }) => {
     const f = p.gpio !== undefined ? b.pins.find((x) => x.gpio === p.gpio) : undefined;
     const note = f ? (f.error ?? f.onboard ?? f.strap ?? f.warn ?? f.note ?? '') : '';
     return `<tr${p.kind !== 'gpio' ? ' class="muted"' : ''}><td>${pos}</td><td><code>${esc(p.silk)}</code></td><td>${p.gpio ?? ''}</td><td>${f ? esc(pinFunctions(f)) : ''}</td><td>${esc(note)}</td></tr>`;
@@ -336,7 +339,7 @@ function boardPage(chip: string, id: string, l: Lang): { title: string; body: st
     `<div class="pinimg">${boardSvg(ly, b.pins, { titles })}</div>`,
     `<p class="pinlegend small"><span><i class="ring"></i>${bt('care', l)}</span> <span><i class="off"></i>${bt('off', l)}</span> <span><i class="pwr"></i>${bt('pwr', l)}</span> <span><i class="gnd"></i>GND</span></p>`,
     absent.length ? `<p class="small">${bt('absent', l)}: ${absent.map(([g, w]) => `GPIO${g} – ${esc(w)}`).join('; ')}</p>` : '',
-    `<p class="small muted">${bt('pos', l)} ${bt('printHint', l)}</p>`,
+    `<p class="small muted">${bt('pos', l)} ${ly.leftIn ? `${bt('posIn', l)} ` : ''}${bt('printHint', l)}</p>`,
     `<div class="tablewrap"><table class="pintab"><tr><th>${bt('pin', l)}</th><th>${bt('print', l)}</th><th>GPIO</th><th>${bt('fn', l)}</th><th>${bt('note', l)}</th></tr>`,
     ...rows,
     '</table></div>',
