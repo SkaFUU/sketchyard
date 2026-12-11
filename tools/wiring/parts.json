@@ -374,7 +374,7 @@
     "look": "breakout",
     "pcb": "#1f5fa8",
     "chip": "MAX485",
-    "vcc": { "min": 4.75, "max": 5.25 },
+    "vcc": { "min": 4.5, "max": 5.25 },
     "pins": [
       { "n": "RO", "role": "out", "req": true, "level": "vcc", "hint": "Empfangene Daten, 5 V – über Teiler an den RX-Pin" },
       { "n": "RE", "role": "in", "req": true, "with": "DE", "hint": "Empfang ein bei LOW – mit DE an denselben GPIO" },
@@ -386,7 +386,7 @@
       { "n": "GND", "role": "gnd", "req": true, "hint": "auch mit GND der anderen Teilnehmer verbinden" }
     ],
     "notes": [
-      "Der MAX485 braucht 5 V. RO gibt dann 5 V aus – am ESP/Pico nur über einen Teiler (1 kΩ / 2 kΩ) an den RX-Pin. DI und DE verstehen 3,3 V vom Board.",
+      "Der MAX485 braucht 5 V (Datenblatt 4,75–5,25 V). Er läuft an VIN (~4,7 V hinter der Diode, z. B. DOIT DevKit) in der Praxis; deshalb gilt hier 4,5 V als Untergrenze. RO gibt dann 5 V aus – am ESP/Pico nur über einen Teiler (1 kΩ / 2 kΩ) an den RX-Pin. DI und DE verstehen 3,3 V vom Board.",
       "RE und DE zusammen an einen GPIO (DE-Pin der Zeile): LOW = empfangen, HIGH = senden.",
       "Bus: A an A, B an B (verdrillt). Auf dem Modul sitzt meist schon ein 120-Ω-Abschluss (R7) und je ein Vorspann-Widerstand; bei kurzen Leitungen auf dem Tisch stört das nicht. GND aller Teilnehmer verbinden.",
       "3,3-V-Module (MAX3485, SP3485) brauchen keinen Teiler – dann VCC an 3V3."

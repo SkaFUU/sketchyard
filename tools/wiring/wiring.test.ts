@@ -319,7 +319,7 @@ test('R11 Modbus RTU (MAX485): sauber mit Teiler an RO, RE+DE an einem GPIO; RO 
   // Bus-Leitung am GPIO, Versorgung 3,3 V
   const bad = resolve({ ...r11, wires: [...r11.wires.map((w) => (w === 'rs.VCC-VIN' ? 'rs.VCC-3V3' : w)), 'rs.A-4'] }, cat);
   assert.ok(lv(bad, 'error', /RS485\.A ist Lastkreis – nie ans Board/), JSON.stringify(bad.issues));
-  assert.ok(lv(bad, 'warn', /RS485: braucht mindestens 4,75 V an VCC/));
+  assert.ok(lv(bad, 'warn', /RS485: braucht mindestens 4,50 V an VCC/));
 });
 
 test('Katalog-Regeln: parts.json sauber; falsches level/series/with wird gemeldet; GPS-TX 3,3 V an 5 V → Hinweis, kein Teiler', () => {
