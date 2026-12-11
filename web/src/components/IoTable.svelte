@@ -91,7 +91,7 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
-  import { get, put, enc } from '../lib/api';
+  import { get, put, enc, wiringUrl } from '../lib/api';
   import { toast, tryDo } from '../lib/toast.svelte';
   import { ioText as T } from '../lib/texts';
   import BoardImage from './BoardImage.svelte';
@@ -838,6 +838,13 @@
       </optgroup>
     </select>
     <span class="grow"></span>
+    <!-- A35: Schaltplan der gespeicherten Tabelle in einem neuen Tab (eigene HTML-Seite, offline, druckbar) -->
+    <button
+      class="flat small"
+      disabled={dirty || !data.items.length}
+      title={dirty ? t('Save first – the wiring shows the saved pin table') : t('Wiring plan for these rows, to print or to plug in step by step')}
+      onclick={() => window.open(wiringUrl(device), '_blank', 'noopener')}>{t('Wiring')}</button
+    >
     <button class="flat small" disabled={!dirty} onclick={load}>{T.discard}</button>
     <button class="small" disabled={!dirty} onclick={saveClick}>{T.save}</button>
   </div>

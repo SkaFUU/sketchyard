@@ -6,7 +6,15 @@
   (relay, button, DS18B20, BME280, GPS, display …, with a count). Sketchyard suggests free pins that pass the
   pin check (no strapping or ADC2 pins with WiFi, I2C on the board's bus, hardware UART pairs on the Pico) and
   fills the pin table on *Create*. Whatever cannot be placed safely is listed with a reason instead of being
-  forced. Existing devices are never rearranged.
+  forced. Existing devices are never rearranged. The suggestions only use pins that are on the board's header.
+
+- **Wiring plan from the pin table.** The button *Wiring* in the I/O tab (and *View wiring* in the setup list)
+  opens a plan of the saved pin table in a new tab, in German or English: the board picture with numbered,
+  coloured wires and a list to tick off, for plugging in step by step or printing. It works offline and through
+  Home Assistant Ingress. Outputs are drawn as LED + resistor, relays as a relay module (IN/VCC/GND, with a hint
+  about 5 V modules on 3.3 V pins); parts not yet checked on hardware have a dashed frame. If the pin table has
+  errors, the plan lists only those. Boards without a picture get the wires as a list; analog rows and types
+  without a drawing are named in the notes.
 
 - **WT32-ETH01:** Ethernet with the LAN8720 is for now only offered for this board; the docs explain the
   occasional hang at power-up and its remedy.

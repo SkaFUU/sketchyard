@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setBackgroundLang } from '../../server/src/i18n.js';
-import { loadCatalog, render, resolve, type Round } from './wiring.js';
+import { loadCatalog, render, resolve, type Round } from '../../server/src/wiring/wiring.js';
 
 setBackgroundLang('de');
 const here = path.dirname(fileURLToPath(import.meta.url));

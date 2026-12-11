@@ -3,7 +3,7 @@
 // Analog-Vorlagen (Pin-Tabelle): ACS712 und Spannungsteiler – Rechnung der Weboberfläche.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acs712, acsLoad, acsSuggest, adcSpec, ACS712_MIN_LOAD, esp32Range, divider, dividerOwn, divK, ohm, parseOhm, verLess, ANALOG_MV_MIN_LIB, E12 } from '../../web/src/lib/analogcalc.js';
+import { acs712, acsLoad, acsSuggest, adcSpec, ACS712_MIN_LOAD, esp32Range, divider, dividerOwn, divK, ohm, parseOhm, verLess, ANALOG_MV_MIN_LIB, E12 } from '../src/shared/analogcalc.js';
 import { ANALOG_MV_MIN_LIB as SERVER_MV } from '../src/iotable.js';
 
 const near = (a: number, b: number, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${a} ≈ ${b}`);

@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { setBackgroundLang } from '../../server/src/i18n.js';
-import { checkCatalog, loadCatalog, render, resolve, type CatPart, type Round } from './wiring.js';
+import { setBackgroundLang, withLang } from '../../server/src/i18n.js';
+import { checkCatalog, checkCatalogEn, loadCatalog, render, resolve, type CatPart, type Round } from '../../server/src/wiring/wiring.js';
 
 setBackgroundLang('de');
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -339,7 +339,7 @@ test('Katalog-Regeln: parts.json sauber; falsches level/series/with wird gemelde
     },
   };
   const msg = checkCatalog(bad).join('\n');
-  for (const re of [/x\.A: level „5v“/, /x\.B: level nur an Ausgängen/, /x\.C: series "1k"/, /x\.D: series nur an Eingängen/, /x\.E: with „Z“ – Pin gibt es/, /x\.F: with „A“ hat Rolle out/, /x\.F: Pin doppelt/]) assert.match(msg, re);
+  for (const re of [/x\.A: level "5v"/, /x\.B: level only on outputs/, /x\.C: series "1k"/, /x\.D: series only on inputs/, /x\.E: with "Z" – no such pin/, /x\.F: with "A" has role out/, /x\.F: duplicate pin/]) assert.match(msg, re);
   const gps = run({ parts: [{ id: 'g', type: 'gy_gps6mv2', label: 'GPS' }], wires: ['g.VCC-5V', 'g.GND-GND', 'g.TX-4'] });
   assert.deepEqual(gps.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
   assert.ok(lv(gps, 'info', /GPS\.TX gibt 3,30 V \(auch bei 5,00 V Versorgung\) – direkt an GPIO4/), JSON.stringify(gps.issues));
@@ -354,4 +354,29 @@ test('R13 LD2410C (D1 Mini ESP32): sauber (TX/OUT 3,3 V direkt); an 3V3 → Vers
   // 3,3 V reicht dem Radar nicht (4,5–5,5 V)
   const at3 = resolve({ ...r13, wires: r13.wires.map((w) => (w === 'radar.VCC-5V' ? 'radar.VCC-3V3' : w)) }, cat);
   assert.ok(at3.issues.some((i) => i.level !== 'info' && /RADAR/.test(i.text)), JSON.stringify(at3.issues));
+});
+test('Englisch: Katalog vollständig übersetzt; Plan auf Englisch ohne deutsche Reste; nicht HW-geprüfte Bauteile markiert', () => {
+  assert.deepEqual(checkCatalogEn(), []);
+  // Titel, Tabelle und Notizen der Runde sind deutscher Autorentext – für die Sprachprüfung weg
+  const r14: Round = { ...(JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r14-c3-assistent.json'), 'utf8')) as Round), title: 'R14', table: undefined, notes: undefined };
+  // deutsch: Warnung oben + gestrichelter Rahmen an DS18B20 und OLED
+  const de = render(resolve(r14, cat));
+  assert.match(de, /Noch nicht an echter Hardware geprüft: [^<]*DS18B20/);
+  assert.match(de, /nicht HW-geprüft/);
+  // R1 hat nur geprüfte Teile → keine Warnung
+  assert.doesNotMatch(render(resolve(R1(), cat)), /class="unchk"/);
+  const en = withLang('en', () => {
+    const c = loadCatalog();
+    return render(resolve(r14, c));
+  });
+  assert.match(en, /<html lang="en"/);
+  assert.match(en, /Unplug the board from USB while wiring/);
+  assert.match(en, /Not checked on real hardware yet: [^<]*DS18B20 \(TO-92, 3 legs\)/);
+  assert.match(en, /Flat side towards you/);
+  for (const w of ['Fehler', 'Achtung', 'Hinweis', 'Drähte', 'Versorgung', 'Taster', 'Widerstand', ' nicht ', ' frei ']) assert.ok(!en.includes(w), `deutscher Rest „${w}“`);
+  // Aufschrift am Bauteil: kein deutsches Wort im englischen Katalog
+  const cEn = withLang('en', () => loadCatalog());
+  for (const [k, c] of Object.entries(cEn)) assert.ok(!/^(Relais|DMS)$/.test(c.chip ?? ''), `${k}: chip „${c.chip}“ deutsch`);
+  assert.equal(cEn.relay_module.chip, 'Relay');
+  assert.equal(cat.relay_module.chip, 'Relais');
 });

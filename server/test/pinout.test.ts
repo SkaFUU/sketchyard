@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allLayouts, boardPins } from '../src/io.js';
-import { boardSvg, pinFunctions } from '../../web/src/lib/pinsvg.js';
+import { boardSvg, pinFunctions } from '../src/shared/pinsvg.js';
 
 const layouts = allLayouts();
 

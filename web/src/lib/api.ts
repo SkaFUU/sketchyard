@@ -31,6 +31,8 @@ export const put = <T = any>(u: string, b?: unknown) => call<T>('PUT', u, b);
 export const patch = <T = any>(u: string, b?: unknown) => call<T>('PATCH', u, b);
 export const del = <T = any>(u: string, b?: unknown) => call<T>('DELETE', u, b);
 export const enc = encodeURIComponent;
+/** Schaltplan eines Geräts (A35) – neuer Tab schickt kein x-sy-lang, darum die Sprache in der Adresse */
+export const wiringUrl = (device: string) => `api/devices/${enc(device)}/wiring?lang=${lang()}`;
 
 export function fmtBytes(n?: number) {
   if (n === undefined || n === null) return '–';

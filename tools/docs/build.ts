@@ -19,12 +19,12 @@ import { COMPONENTS, rowFor, type DocComponent, type DocOption, type L } from '.
 import { allLayouts, boardPins, ioHeader, IO_TYPES, SENSOR_LIBS, type IoItem } from '../../server/src/io.js';
 import { listProfiles } from '../../server/src/profiles.js';
 import { moduleOf } from '../../server/src/modules.js';
-import { boardSvg, pinFunctions, pinState } from '../../web/src/lib/pinsvg.js';
+import { boardSvg, pinFunctions, pinState } from '../../server/src/shared/pinsvg.js';
 import { setBackgroundLang } from '../../server/src/i18n.js';
 import type { DeviceDef } from '../../server/src/store.js';
 import { setLangSource } from '../../web/src/lib/i18n.js';
 import { ioActions, ioCalls, ioText, paletteText } from '../../web/src/lib/texts.js';
-import { ANALOG_MV_MIN_LIB } from '../../web/src/lib/analogcalc.js';
+import { ANALOG_MV_MIN_LIB } from '../../server/src/shared/analogcalc.js';
 
 export type Lang = 'en' | 'de';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');

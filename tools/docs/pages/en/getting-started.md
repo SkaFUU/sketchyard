@@ -37,7 +37,7 @@ The app follows your Home Assistant language; *Settings → Language* changes it
 2. *Name*: e.g. `temp-garden` (letters, digits, `-` and `_`). This is also the network name of the device.
 3. *Project (code)*: **New project (named like the device)**, **With template (recommended)**.
 4. *Board*: choose the board package (e.g. *esp32*, *esp8266* or *rp2040*) and your board (e.g. *ESP32C3 Dev Module*, *NodeMCU 1.0*, *Raspberry Pi Pico W*). A missing board package is downloaded now – only the parts this board needs.
-5. *Modules (optional)*: tick what you connect (e.g. *DS18B20* with count 1), for several of the same kind set the count. Sketchyard suggests free pins that pass the [pin check](components.html) (no strapping, ADC2 or used pins) and shows them under *Suggested pins*. Whatever does not fit safely is listed under *Not placed* – add it by hand later. On *Create* the rows go into the pin table; everything stays changeable afterwards. Step 6 below is then not needed.
+5. *Modules (optional)*: tick what you connect (e.g. *DS18B20* with count 1), for several of the same kind set the count. Sketchyard suggests free pins that pass the [pin check](components.html) (no strapping, ADC2 or used pins) and shows them under *Suggested pins*. Whatever does not fit safely is listed under *Not placed* – add it by hand later. On *Create* the rows go into the pin table; everything stays changeable afterwards. Step 6 below is then not needed – the [wiring plan](#wiring) shows how to plug it in.
 6. *OTA*: address `temp-garden.local`, password = the value of `ota_password`. You can also enter this later.
 7. **Create**.
 
@@ -67,6 +67,10 @@ Then device panel → tab **I/O** → **+ Row**:
 - under **Options**, *Display name*: `Temperature`
 
 **Save**. The app adds the libraries *OneWire* and *DallasTemperature* to the device in a fixed version. You do not need to write any code: the pin table creates the sensor object and the Home Assistant entity. Details: [DS18B20](component-ds18b20.html).
+
+### Wiring plan {#wiring}
+
+Tab **I/O** → **Wiring** (or *View wiring* in the setup list at the top) opens a plan of the saved pin table in a new tab: the board picture with numbered, coloured wires and a list to tick off, step by step, also for printing. The page needs no internet. Outputs are drawn as an LED with a series resistor (for testing), relays as a relay module with IN/VCC/GND. Parts not yet checked on real hardware have a dashed frame and are named at the top – compare the pin labels on your own module there. If the pin table has errors, the plan shows only those errors; fix them in the pin table first. Boards without a picture (e.g. WT32-ETH01, Arduino Uno/Mega) get the wires as a list. Analog rows and types without a drawing are listed under the notes.
 
 ## 7. First flash over USB {#usb}
 

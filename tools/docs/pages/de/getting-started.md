@@ -37,7 +37,7 @@ Die App folgt der Sprache von Home Assistant; *Einstellungen → Sprache* änder
 2. *Name*: z. B. `temp-garten` (Buchstaben, Ziffern, `-` und `_`). Das ist auch der Netzwerkname des Geräts.
 3. *Projekt (Code)*: **Neues Projekt (heißt wie das Gerät)**, **Mit Vorlage (empfohlen)**.
 4. *Board*: das Board-Paket wählen (z. B. *esp32*, *esp8266* oder *rp2040*) und dein Board (z. B. *ESP32C3 Dev Module*, *NodeMCU 1.0*, *Raspberry Pi Pico W*). Ein fehlendes Board-Paket wird jetzt geladen – nur die Teile, die dieses Board braucht.
-5. *Module (optional)*: ankreuzen, was du anschließt (z. B. *DS18B20* mit Anzahl 1), bei mehreren gleichen die Anzahl. Sketchyard schlägt freie Pins vor, die die [Pin-Prüfung](components.html) bestehen (keine Strapping-, ADC2- oder belegten Pins), und zeigt sie unter *Vorgeschlagene Pins*. Was nicht sicher passt, steht unter *Nicht platziert* – das trägst du später von Hand ein. Beim Anlegen kommen die Zeilen in die Pin-Tabelle; alles bleibt danach änderbar. Schritt 6 unten entfällt dann.
+5. *Module (optional)*: ankreuzen, was du anschließt (z. B. *DS18B20* mit Anzahl 1), bei mehreren gleichen die Anzahl. Sketchyard schlägt freie Pins vor, die die [Pin-Prüfung](components.html) bestehen (keine Strapping-, ADC2- oder belegten Pins), und zeigt sie unter *Vorgeschlagene Pins*. Was nicht sicher passt, steht unter *Nicht platziert* – das trägst du später von Hand ein. Beim Anlegen kommen die Zeilen in die Pin-Tabelle; alles bleibt danach änderbar. Schritt 6 unten entfällt dann – wie du steckst, zeigt der [Schaltplan](#wiring).
 6. *OTA*: Adresse `temp-garten.local`, Passwort = der Wert von `ota_password`. Geht auch später.
 7. **Anlegen**.
 
@@ -67,6 +67,10 @@ Dann Geräte-Panel → Reiter **E/A** → **+ Zeile**:
 - unter **Optionen**, *Anzeigename*: `Temperatur`
 
 **Speichern**. Die App trägt die Bibliotheken *OneWire* und *DallasTemperature* in fester Version beim Gerät ein. Code musst du keinen schreiben: Die Pin-Tabelle legt das Sensor-Objekt und die Home-Assistant-Entität an. Details: [DS18B20](component-ds18b20.html).
+
+### Schaltplan {#wiring}
+
+Reiter **E/A** → **Schaltplan** (oder in der Einrichtungs-Liste oben *Schaltplan ansehen*) öffnet einen Plan der gespeicherten Pin-Tabelle in einem neuen Tab: Board-Bild mit nummerierten, farbigen Drähten und eine Liste zum Abhaken, Schritt für Schritt, auch zum Ausdrucken. Die Seite braucht kein Internet. Ausgänge zeichnet er als LED mit Vorwiderstand (zum Testen), Relais als Relaismodul mit IN/VCC/GND. Bauteile, die noch nicht an echter Hardware geprüft sind, sind gestrichelt umrandet und oben genannt – dort die Pin-Beschriftung am eigenen Modul vergleichen. Hat die Pin-Tabelle Fehler, zeigt der Plan nur diese Fehler; erst in der Pin-Tabelle beheben. Für Boards ohne Bild (z. B. WT32-ETH01, Arduino Uno/Mega) kommen die Drähte als Liste. Analog-Zeilen und Arten ohne Zeichnung stehen unter den Hinweisen.
 
 ## 7. Erstes Flashen per USB {#usb}
 

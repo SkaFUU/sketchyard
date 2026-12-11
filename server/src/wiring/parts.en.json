@@ -1,0 +1,238 @@
+{
+  "bmp180": { "title": "BMP180 (GY-68)" },
+  "bmp180_gy68": {
+    "title": "BMP180 (GY-68, 5 pins)",
+    "hints": { "3.3": "Output of the voltage regulator on the board – leave unconnected, not to 3V3 of the board" },
+    "notes": ["Supply at VCC (3V3 of the board). Pin 3.3 is the regulator output – leave it unconnected."]
+  },
+  "ads1115": {
+    "title": "ADS1115 (16 bit, 4 channels)",
+    "openHint": "ADDR open: 0x48 only with a pull-down on the board – better tie it to GND",
+    "hints": {
+      "ADDR": "GND = 0x48, VDD = 0x49, SDA = 0x4a, SCL = 0x4b",
+      "ALRT": "Alert/ready – not used by Sketchyard",
+      "A0": "Analog input 0 – at most VDD",
+      "A1": "Analog input 1 – at most VDD",
+      "A2": "Analog input 2 – at most VDD",
+      "A3": "Analog input 3 – at most VDD"
+    }
+  },
+  "mpu6050": {
+    "title": "MPU-6050 (GY-521)",
+    "openHint": "AD0 open = 0x68 (pull-down on the GY-521), to VCC = 0x69",
+    "hints": {
+      "XDA": "Auxiliary I2C for an extra sensor – leave unconnected",
+      "XCL": "Auxiliary I2C for an extra sensor – leave unconnected",
+      "AD0": "open = 0x68, to VCC = 0x69",
+      "INT": "Interrupt – not used by Sketchyard"
+    }
+  },
+  "bmx280": {
+    "title": "BME280/BMP280 (6 pins, 3.3 V only)",
+    "openHint": "SDO open: the address depends on the board (0x76 or 0x77) – if the scan shows 0x77: SDO → GND",
+    "hints": { "CSB": "to 3.3 V = I2C mode (datasheet)", "SDO": "GND = 0x76, VCC = 0x77" }
+  },
+  "bmx280_4": {
+    "title": "BME280/BMP280 (4 pins, 3.3 V only)",
+    "notes": ["CSB and SDO are wired on the board (I2C). Address usually 0x76, 0x77 on some boards – only the scan shows it; change it only with a solder bridge."]
+  },
+  "ssd1306_4": {
+    "title": "OLED SSD1306 128×64 (I2C, 4 pins)",
+    "notes": ["The pin order is printed on the board – some modules have VCC and GND swapped, read it before plugging in. Address usually 0x3C."]
+  },
+  "ds18b20": {
+    "title": "DS18B20 (TO-92, 3 legs)",
+    "hints": { "GND": "left, flat side towards you", "DQ": "middle – needs a 4.7 kΩ pull-up to VDD", "VDD": "right" },
+    "notes": [
+      "Flat side towards you, legs down: left GND, middle DQ, right VDD. The wrong way round it gets hot – unplug it at once.",
+      "Waterproof cable version: black GND, yellow (or white) DQ, red VDD."
+    ]
+  },
+  "hc_sr04": { "title": "HC-SR04 (ultrasonic, 5 V)" },
+  "dht22": {
+    "title": "DHT22/AM2302 (module, 3 pins)",
+    "notes": ["The order of the three pins differs between sellers – plug by the printed labels, not by position."]
+  },
+  "dht22_4": {
+    "title": "DHT22/AM2302 (bare sensor, 4 pins)",
+    "hints": { "VCC": "Pin 1", "DATA": "Pin 2 – needs a 10 kΩ pull-up to VCC", "NC": "Pin 3 – not connected, leave free", "GND": "Pin 4" },
+    "notes": [
+      "Pins 1–4 from the left: grille to the front, legs down. 1 VCC, 2 DATA, 3 free, 4 GND.",
+      "No built-in pull-up (only the 3-pin board has one): 10 kΩ (4.7 kΩ works too) from DATA to VCC."
+    ]
+  },
+  "resistor": { "title": "Resistor" },
+  "acs712": {
+    "title": "ACS712 (current, 5 V)",
+    "hints": {
+      "OUT": "Load at least 4.7 kΩ (datasheet RLOAD) – divider e.g. 10k / 2 × 10k",
+      "IP+": "Load circuit (terminal) – never connect to the board",
+      "IP-": "Load circuit (terminal) – never connect to the board"
+    },
+    "notes": [
+      "Never connect OUT directly to A0/an ADC pin once load current flows – always through the divider, load ≥ 4.7 kΩ (e.g. 10k / 2 × 10k). Directly at the pin only without current, for testing.",
+      "Optionally 100 nF from the ADC pin to GND with long wires."
+    ]
+  },
+  "gy_gps6mv2": {
+    "title": "GPS GY-GPS6MV2 (u-blox NEO-6M)",
+    "hints": { "RX": "Board TX – optional, only for configuring the module" },
+    "notes": [
+      "The module's TX sends at 3.3 V (NEO-6M), even with a 5 V supply – directly to the RX pin of the board, no divider.",
+      "Antenna (ceramic patch) facing up, clear view of the sky – indoors there is often no fix. First fix (cold start) 1–5 min; the LED on the module blinks once per second as soon as it has a fix.",
+      "9600 baud is the factory setting."
+    ]
+  },
+  "hw171": {
+    "title": "PCF8574 module (HW-171)",
+    "hints": {
+      "INT": "optional – open drain, low on change; GPIO with pull-up",
+      "P0": "Channel 0 – input (weak pull-up) or output active low"
+    },
+    "notes": [
+      "Address with the jumpers A0–A2: all to GND = 0x20 (PCF8574) or 0x38 (PCF8574A) – read the print on the chip, the I2C scan shows it.",
+      "VCC to 3.3 V with ESP/Pico: the pull-ups on the module put SDA/SCL at VCC.",
+      "Channels are quasi-bidirectional: high only ≈ 0.1 mA, low up to 25 mA – LEDs and relay modules against VCC, active low."
+    ]
+  },
+  "hx711": {
+    "title": "HX711 module (load cell converter)",
+    "hints": {
+      "DT": "DOUT – data to the board",
+      "SCK": "Clock from the board",
+      "E+": "Load cell red (bridge excitation +)",
+      "E-": "Load cell black (bridge excitation −)",
+      "A-": "Load cell white (signal −)",
+      "A+": "Load cell green (signal +)",
+      "B-": "Channel B – leave unconnected",
+      "B+": "Channel B – leave unconnected"
+    },
+    "notes": [
+      "VCC to 3.3 V with ESP/Pico: DT outputs the level of the supply. If the board has VCC and VDD separate (red SparkFun style), both to 3.3 V.",
+      "E+/E-/A-/A+ only go to the load cell, never to the board. Usual colours: red E+, black E-, white A-, green A+ – differs by maker.",
+      "Wrong sign (weight goes negative under load) → swap A+/A- or keep the factor negative.",
+      "Keep the wires to the load cell short, do not place the module next to a Wi-Fi antenna or switching power supply."
+    ]
+  },
+  "hw061": {
+    "title": "Text LCD 1602/2004 with I2C backpack (HW-061/FC-113)",
+    "hints": {
+      "VCC": "5 V – at 3.3 V there is hardly any contrast",
+      "SDA": "4.7 kΩ pull-up on the backpack to VCC",
+      "SCL": "4.7 kΩ pull-up on the backpack to VCC"
+    },
+    "notes": [
+      "Address: jumpers A0–A2 open = 0x27 (PCF8574T) or 0x3F (PCF8574AT) – read the print on the chip, the log shows “no answer” with a wrong address.",
+      "Set the contrast with the blue trimmer – a new display often shows nothing at first. Jumper LED = backlight (leave it on).",
+      "VCC to 5 V: SDA/SCL are pulled to 5 V by the backpack's pull-ups – with ESP/Pico only through a level shifter (BSS138)."
+    ]
+  },
+  "bss138": {
+    "title": "Level shifter 4 channels (BSS138, I2C capable)",
+    "hints": {
+      "LV": "Low side: 3.3 V of the board",
+      "HV": "High side: 5 V (supply of the 5 V part)",
+      "LV1": "Channel 1 low – SDA of the board here",
+      "LV2": "Channel 2 low – SCL of the board here",
+      "LV3": "Channel 3 – free",
+      "LV4": "Channel 4 – free",
+      "HV1": "Channel 1 high – SDA of the 5 V part",
+      "HV2": "Channel 2 high – SCL of the 5 V part"
+    },
+    "notes": [
+      "LV to 3V3, HV to 5V, common GND. Per channel: LVx to the board, HVx to the 5 V part – never swap them.",
+      "The channels are bidirectional and have their own 10 kΩ pull-ups on both sides – suitable for I2C (up to 400 kHz).",
+      "Do not confuse with 8-channel shifters with TXB0108 – those are not suitable for I2C."
+    ]
+  },
+  "loadcell": {
+    "title": "Load cell (bar, 4 wires)",
+    "chip": "Load cell",
+    "hints": { "rot": "E+ (red)", "schwarz": "E- (black)", "weiß": "A- (white)", "grün": "A+ (green)" },
+    "notes": ["The arrow on the bar shows the direction of force: one end fixed to the base plate, the other carries the pan."]
+  },
+  "led": {
+    "title": "LED",
+    "hints": { "A": "Anode (long leg)", "K": "Cathode (short leg, flat side)" }
+  },
+  "button": { "title": "Push button" },
+  "dfplayer_mini": {
+    "title": "DFPlayer Mini (MP3, microSD)",
+    "hints": {
+      "VCC": "5 V, 100–470 µF capacitor directly at VCC/GND",
+      "RX": "from board TX, against hum and cross current",
+      "TX": "to board RX, direct",
+      "DAC_R": "Line output right – only to an amplifier",
+      "DAC_L": "Line output left – only to an amplifier",
+      "SPK_1": "Speaker (4–8 Ω, max. 3 W)",
+      "SPK_2": "Speaker (4–8 Ω, max. 3 W)",
+      "IO_1": "Button to GND: short = previous track, long = quieter (optional)",
+      "GND2": "second GND (pin 10), connected internally",
+      "IO_2": "Button to GND: short = next track, long = louder (optional)",
+      "ADKEY_1": "Key resistor ladder – not used",
+      "ADKEY_2": "Key resistor ladder – not used",
+      "USB+": "USB stick/PC – not used",
+      "USB-": "USB stick/PC – not used",
+      "BUSY": "LOW = playing (optional)"
+    },
+    "notes": [
+      "Pin 1 (VCC) is at the corner with the notch or dot; the microSD slot points up.",
+      "RX through 1 kΩ to the TX pin of the board; TX directly to the RX pin of the board. TX and BUSY output 3.3 V, even with a 5 V supply.",
+      "VCC to 5 V (USB): at 3.3 V it gets quiet and the module resets on loud passages. 100–470 µF capacitor close to VCC/GND.",
+      "Speaker only to SPK_1/SPK_2, never to GND (bridge amplifier). DAC_R/DAC_L are for an external amplifier.",
+      "microSD FAT32, files /mp3/0001.mp3 … (play) or /01/001.mp3 … (playFolder)."
+    ]
+  },
+  "ld2410c": {
+    "title": "HLK-LD2410C (24 GHz presence radar)",
+    "hints": {
+      "TX": "to board RX, direct (256000 baud)",
+      "RX": "from board TX, direct (takes 3.3 V)",
+      "OUT": "HIGH = someone present (optional)",
+      "VCC": "5 V (4.5–5.5 V), up to ≈ 80 mA"
+    },
+    "notes": [
+      "Check the order of the header against the print on the board (TX, RX, OUT, GND, VCC) – clones sometimes swap it.",
+      "VCC to 5 V (USB): at 3.3 V the module does not run reliably. TX and OUT output 3.3 V, even with a 5 V supply – directly to the ESP32.",
+      "Radar TX to board RX, radar RX to board TX (crossed). If no data arrives for 3 s, the log shows “no data”.",
+      "Flat side (antenna) facing into the room, no metal in front of it."
+    ]
+  },
+  "speaker": {
+    "title": "Speaker",
+    "notes": ["4–8 Ω, at most 3 W. Polarity does not matter; with two speakers do not go below 4 Ω in parallel."]
+  },
+  "divider": { "title": "Voltage divider" },
+  "max485": {
+    "title": "RS485 module MAX485 (5 V)",
+    "hints": {
+      "RO": "Received data, 5 V – through a divider to the RX pin",
+      "RE": "Receive on at LOW – to the same GPIO as DE",
+      "DE": "Transmit on at HIGH – the DE pin of the row",
+      "DI": "Data to send – from the TX pin, 3.3 V is enough",
+      "VCC": "5 V",
+      "B": "Bus B (−) – to B of the other stations, never to the board",
+      "A": "Bus A (+) – to A of the other stations, never to the board",
+      "GND": "also connect to GND of the other stations"
+    },
+    "notes": [
+      "The MAX485 needs 5 V (datasheet 4.75–5.25 V). In practice it runs at VIN (~4.7 V behind the diode, e.g. DOIT DevKit); that is why 4.5 V counts as the lower limit here. RO then outputs 5 V – with ESP/Pico only through a divider (1 kΩ / 2 kΩ) to the RX pin. DI and DE understand 3.3 V from the board.",
+      "RE and DE together on one GPIO (DE pin of the row): LOW = receive, HIGH = transmit.",
+      "Bus: A to A, B to B (twisted). The module usually already has a 120 Ω terminator (R7) and bias resistors; with short wires on the desk that does no harm. Connect GND of all stations.",
+      "3.3 V modules (MAX3485, SP3485) need no divider – then VCC to 3V3."
+    ]
+  },
+  "relay_module": {
+    "title": "Relay module (IN/VCC/GND)",
+    "chip": "Relay",
+    "hints": {
+      "IN": "Control input from the GPIO – many modules switch at LOW (active low)",
+      "VCC": "Voltage as printed on the relay (SRD-05VDC = 5 V, SRD-03VDC = 3.3 V)"
+    },
+    "notes": [
+      "5 V modules on a 3.3 V pin often switch unreliably: HIGH (3.3 V) does not switch them off safely, or LOW not on safely. Better use a 3.3 V module or one with a transistor input (high-level trigger) – otherwise try whether it switches reliably.",
+      "Many modules are active low (the relay pulls in at LOW): then choose “active low” in the pin table, otherwise the relay is on after start-up.",
+      "Load side (COM/NO/NC) only with suitable fusing; have 230 V connected by a qualified person only."
+    ]
+  }
+}

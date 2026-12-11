@@ -30,7 +30,8 @@ import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioContext, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
 import { assignPins, assistModules, checkAssistBoard, checkPicks, type AssistPick } from './assign.js';
-import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
+import { checkIo, ioLibs, rowPins, validateIo, type IoItem } from './io.js';
+import { wiringPage } from './wiring/page.js';
 import { getProfile, listProfiles } from './profiles.js';
 import { modulesForWeb } from './modules.js';
 import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, modulesWhere, ownModules, ownModuleZip, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
@@ -843,6 +844,24 @@ app.get<{ Params: { name: string } }>('/api/devices/:name/io', async (req) => {
   // libVersion: Geräte-Bibliothek dieses Geräts (Analog in mV erst ab ANALOG_MV_MIN_LIB)
   const libVersion = def.sketchyard ? String(def.sketchyard.version ?? (await bundledVersion())) : null;
   return { items: def.io ?? [], chip, board, issues: await ioIssues(def), ha: !!def.sketchyard?.ha, withLib: blocksSupported(def.board.fqbn), blocks: hasBlocks(def), libVersion };
+});
+
+/** Schaltplan aus der Pin-Tabelle (A35): eine HTML-Seite ohne externe Quellen, nur lesend. Öffnet in einem
+ *  neuen Tab – der schickt kein x-sy-lang, darum ?lang=de|en (sonst Accept-Language). Lädt keinen Core. */
+app.get<{ Params: { name: string }; Querystring: { lang?: string } }>('/api/devices/:name/wiring', async (req, reply) => {
+  const q = req.query?.lang;
+  const page = async () => {
+    const def = await store.loadDevice(req.params.name);
+    const items = def.io ?? [];
+    const variant = def.board.fqbn.split(':')[2] ?? '';
+    if (!(await pk.hasCoreDefs(def.board.core).catch(() => false)))
+      return wiringPage({ device: def.name, items, chip: '', variant, board: null, errors: [{ row: -1, level: 'error', code: 'core', text: tr('Core {core} is not loaded yet – load it first via the board selection', { core: def.board.core }) }] });
+    const ctx = await ioContext(def);
+    const errors = checkIo(items, ctx).filter((i) => i.level === 'error');
+    return wiringPage({ device: def.name, items, chip: ctx.chip, variant, board: ctx.board, errors });
+  };
+  const html = q === 'de' || q === 'en' ? await withLang(q, page) : await page();
+  return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
 });
 
 app.put<{ Params: { name: string }; Body: { io: IoItem[] } }>('/api/devices/:name/io', async (req) => {

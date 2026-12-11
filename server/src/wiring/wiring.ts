@@ -6,11 +6,12 @@
  * Drähte, Prüfung (Pin da, Doppelbelegung, I2C-Adresse, 5-V-Signal, Versorgung) und Abhakliste.
  */
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { boardPins } from '../../server/src/io.js';
-import { boardSvg, type LayoutPin, type PinMark, type PinFacts } from '../../web/src/lib/pinsvg.js';
-import { esp32Range } from '../../web/src/lib/analogcalc.js';
+import partsJson from './parts.json' with { type: 'json' };
+import partsEn from './parts.en.json' with { type: 'json' };
+import { boardPins, type BoardPins } from '../io.js';
+import { curLang, tr } from '../i18n.js';
+import { boardSvg, type LayoutPin, type PinMark, type PinFacts } from '../shared/pinsvg.js';
+import { esp32Range } from '../shared/analogcalc.js';
 
 // ---------- Eingabe ----------
 export interface CatPin {
@@ -45,6 +46,17 @@ export interface CatPart {
   i2c?: { addrs: string[]; addrPin?: string; map?: Record<string, string>; open?: string[]; openHint?: string; openWarn?: boolean };
   pins: CatPin[];
   notes?: string[];
+  /** An echter Hardware geprüft – Runde, in der es gesteckt und gemessen wurde (z. B. "r7"); fehlt = ungeprüft (gestrichelt) */
+  hw?: string;
+}
+/** Englische Texte je Bauteil (parts.en.json): gleiche Schlüssel, gleiche Anzahl Notizen, Hinweise je Pin-Name */
+export interface CatPartEn {
+  title: string;
+  notes?: string[];
+  hints?: Record<string, string>;
+  openHint?: string;
+  /** Aufschrift am Bauteil, nur wenn sie deutsch ist (Relais, DMS) */
+  chip?: string;
 }
 export interface RoundPart {
   id: string;
@@ -78,13 +90,46 @@ export interface Issue {
   gpio?: number;
 }
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-export function loadCatalog(file = path.join(HERE, 'parts.json')): Record<string, CatPart> {
-  const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, CatPart | string>;
+/** Katalog: eingebaut (parts.json) oder – für Werkzeuge – aus einer Datei; Texte in der aktuellen Sprache (Englisch aus parts.en.json) */
+export function loadCatalog(file?: string): Record<string, CatPart> {
+  const raw = (file ? JSON.parse(fs.readFileSync(file, 'utf8')) : structuredClone(partsJson)) as Record<string, CatPart | string>;
   const cat = Object.fromEntries(Object.entries(raw).filter(([k]) => !k.startsWith('_'))) as Record<string, CatPart>;
   const bad = checkCatalog(cat);
-  if (bad.length) throw new Error(`${path.basename(file)}:\n  ${bad.join('\n  ')}`);
+  if (bad.length) throw new Error(`${file ?? 'parts.json'}:\n  ${bad.join('\n  ')}`);
+  if (curLang() !== 'de') applyEn(cat, partsEn as Record<string, CatPartEn>);
   return cat;
+}
+function applyEn(cat: Record<string, CatPart>, en: Record<string, CatPartEn>) {
+  for (const [k, c] of Object.entries(cat)) {
+    const e = en[k];
+    if (!e) continue;
+    c.title = e.title;
+    if (c.chip && e.chip) c.chip = e.chip;
+    if (c.notes && e.notes?.length === c.notes.length) c.notes = e.notes;
+    if (c.i2c?.openHint && e.openHint) c.i2c.openHint = e.openHint;
+    for (const p of c.pins) if (p.hint && e.hints?.[p.n]) p.hint = e.hints[p.n];
+  }
+}
+/** Englische Texte vollständig? Jedes Bauteil, jede Notiz, jeder Pin-Hinweis, openHint – leere Liste = in Ordnung */
+export function checkCatalogEn(cat: Record<string, CatPart> = loadCatalogRaw(), en: Record<string, CatPartEn> = partsEn as Record<string, CatPartEn>): string[] {
+  const out: string[] = [];
+  for (const [k, c] of Object.entries(cat)) {
+    const e = en[k];
+    if (!e?.title) {
+      out.push(`${k}: en.title missing`);
+      continue;
+    }
+    if ((c.notes?.length ?? 0) !== (e.notes?.length ?? 0)) out.push(`${k}: ${c.notes?.length ?? 0} notes, en ${e.notes?.length ?? 0}`);
+    if (c.i2c?.openHint && !e.openHint) out.push(`${k}: en.openHint missing`);
+    for (const p of c.pins) if (p.hint && !e.hints?.[p.n]) out.push(`${k}.${p.n}: en.hints missing`);
+    if (e.chip && !c.chip) out.push(`${k}: en.chip without chip`);
+    for (const h of Object.keys(e.hints ?? {})) if (!c.pins.some((p) => p.n === h && p.hint)) out.push(`${k}: en.hints.${h} without pin/hint`);
+  }
+  for (const k of Object.keys(en)) if (!cat[k]) out.push(`en: ${k} not in the catalog`);
+  return out;
+}
+function loadCatalogRaw(): Record<string, CatPart> {
+  return Object.fromEntries(Object.entries(structuredClone(partsJson) as Record<string, CatPart | string>).filter(([k]) => !k.startsWith('_'))) as Record<string, CatPart>;
 }
 
 /** Pin-Regeln im Katalog prüfen (Tippfehler fallen sonst still durch): level, series, with. Leere Liste = in Ordnung. */
@@ -94,21 +139,21 @@ export function checkCatalog(cat: Record<string, CatPart>): string[] {
     const names = new Set<string>();
     for (const pin of c.pins) {
       const at = `${k}.${pin.n}`;
-      if (names.has(pin.n)) out.push(`${at}: Pin doppelt`);
+      if (names.has(pin.n)) out.push(`${at}: duplicate pin`);
       names.add(pin.n);
       if (pin.level !== undefined) {
-        if (pin.level !== 'vcc' && pin.level !== '3v3') out.push(`${at}: level „${pin.level}“ – erlaubt: vcc, 3v3`);
-        else if (!['out', 'sda', 'scl'].includes(pin.role)) out.push(`${at}: level nur an Ausgängen (out, sda, scl), hier ${pin.role}`);
+        if (pin.level !== 'vcc' && pin.level !== '3v3') out.push(`${at}: level "${pin.level}" – allowed: vcc, 3v3`);
+        else if (!['out', 'sda', 'scl'].includes(pin.role)) out.push(`${at}: level only on outputs (out, sda, scl), here ${pin.role}`);
       }
       if (pin.series !== undefined) {
-        if (typeof pin.series !== 'number' || !(pin.series >= 10 && pin.series <= 1e6)) out.push(`${at}: series ${JSON.stringify(pin.series)} – Ohm als Zahl, 10 … 1000000`);
-        else if (pin.role !== 'in') out.push(`${at}: series nur an Eingängen (in), hier ${pin.role}`);
+        if (typeof pin.series !== 'number' || !(pin.series >= 10 && pin.series <= 1e6)) out.push(`${at}: series ${JSON.stringify(pin.series)} – ohms as a number, 10 … 1000000`);
+        else if (pin.role !== 'in') out.push(`${at}: series only on inputs (in), here ${pin.role}`);
       }
       if (pin.with !== undefined) {
         const w = c.pins.find((q) => q.n === pin.with);
-        if (!w) out.push(`${at}: with „${pin.with}“ – Pin gibt es an ${k} nicht`);
-        else if (w === pin) out.push(`${at}: with zeigt auf sich selbst`);
-        else if (w.role !== pin.role) out.push(`${at}: with „${pin.with}“ hat Rolle ${w.role}, ${pin.n} hat ${pin.role}`);
+        if (!w) out.push(`${at}: with "${pin.with}" – no such pin on ${k}`);
+        else if (w === pin) out.push(`${at}: with points to itself`);
+        else if (w.role !== pin.role) out.push(`${at}: with "${pin.with}" has role ${w.role}, ${pin.n} has ${pin.role}`);
       }
     }
   }
@@ -131,12 +176,27 @@ interface BPos {
  * Versorgung je Board, wo der Aufdruck allein nicht reicht (nur hier im Schaltplan-Werkzeug, die Pin-Tabelle der App bleibt).
  * NodeMCU v3 (LoLin): 5 V aus USB liegen an VU; VIN geht über eine Diode und liefert als Ausgang nur ≈ 2 V.
  */
-const POWER: Record<string, { out?: Record<string, string>; inOnly?: Record<string, string> }> = {
+const power = (): Record<string, { out?: Record<string, string>; inOnly?: Record<string, string> }> => ({
   nodemcuv2: {
     out: { 'RSV/VU': 'VU' },
-    inOnly: { VIN: 'VIN ist nur Eingang (Diode, als Ausgang ≈ 2 V) – 5 V aus USB an VU; bei Boards ohne VU: 5 V extern' },
+    inOnly: { VIN: tr('VIN is input only (diode, as an output ≈ 2 V) – 5 V from USB at VU; on boards without VU: 5 V from outside') },
   },
-};
+});
+/** 5-V-Ausgang des Boards (nach Aufdruck, mit den Korrekturen aus power()): 5V, VIN, VU, VBUS …; fehlt = Board ohne 5-V-Pin */
+export function fiveVoltPin(bp: BoardPins, variant: string): string | undefined {
+  const pw = power()[variant];
+  const l = bp.layouts[0];
+  const silks = (l ? [...l.left, ...l.right, ...(l.leftIn ?? []), ...(l.rightIn ?? [])] : []).filter((p) => p.kind === 'pwr').map((p) => pw?.out?.[p.silk] ?? p.silk);
+  const ok = silks.filter((s) => supplyV(s) === 5 && !pw?.inOnly?.[s]);
+  // Reihenfolge: eindeutiger Name zuerst (VBUS = USB-5V am Pico, VSYS liegt hinter einer Diode)
+  for (const want of ['5V', 'VU', 'VBUS', 'VIN', 'VSYS']) {
+    const hit = ok.find((s) => norm(s) === want);
+    if (hit) return hit;
+  }
+  return ok[0];
+}
+/** Dezimaltrenner der Sprache */
+const dec = (s: string) => (curLang() === 'de' ? s.replace('.', ',') : s);
 const norm =(s: string) => s.toUpperCase().replace(/\s/g, '');
 /** Spannung eines Versorgungs-Pins nach Aufdruck (USB-Versorgung) */
 function supplyV(silk: string): number | undefined {
@@ -160,8 +220,8 @@ export function ohm(s: string | undefined, def: number): number {
   const frac = m[2] ?? m[4] ?? '';
   return Number(`${m[1]}.${frac || 0}`) * mul;
 }
-const fmtV = (v: number) => `${v.toFixed(2).replace('.', ',')} V`;
-const fmtOhm = (o: number) => (o >= 1000 ? `${(o / 1000).toFixed(o >= 1e5 ? 0 : 1).replace('.', ',')} kΩ` : `${Math.round(o)} Ω`);
+const fmtV = (v: number) => `${dec(v.toFixed(2))} V`;
+const fmtOhm = (o: number) => (o >= 1000 ? `${dec((o / 1000).toFixed(o >= 1e5 ? 0 : 1))} kΩ` : `${Math.round(o)} Ω`);
 /** Teiler auf dem Board vor A0 (NodeMCU/D1 mini: 220 kΩ + 100 kΩ nach GND) */
 const A0_BOARD_OHM = 320e3;
 const par = (a: number, b: number) => (a * b) / (a + b);
@@ -188,12 +248,13 @@ export interface Resolved {
   pinName: (p: BPos) => string;
 }
 
-export function resolve(round: Round, cat: Record<string, CatPart>): Resolved {
+/** board: fertige Pins des Geräts (Optionen, Profil-Pins, gewähltes Bild) – sonst aus round.board/variant */
+export function resolve(round: Round, cat: Record<string, CatPart>, board?: BoardPins): Resolved {
   const issues: Issue[] = [];
-  const bp = boardPins(round.board, round.variant);
-  if (!bp) throw new Error(`${round.id}: Board ${round.board}/${round.variant} unbekannt`);
+  const bp = board ?? boardPins(round.board, round.variant);
+  if (!bp) throw new Error(tr('{id}: board {board}/{variant} unknown', { id: round.id, board: round.board, variant: round.variant }));
   const layout = bp.layouts[0];
-  if (!layout) throw new Error(`${round.id}: Board ${round.variant} hat kein Bild`);
+  if (!layout) throw new Error(tr('{id}: board {variant} has no picture', { id: round.id, variant: round.variant }));
   const pos: BPos[] = [];
   const draw = (marks: Record<number, PinMark>, collect: boolean) => {
     const svg = boardSvg(layout, bp.pins, {
@@ -202,7 +263,7 @@ export function resolve(round: Round, cat: Record<string, CatPart>): Resolved {
       titles: Object.fromEntries(bp.pins.map((p) => [p.gpio, p.label])),
       onPin: collect
         ? ({ pin, x, y, left }) => {
-            const pw = POWER[round.variant];
+            const pw = power()[round.variant];
             const out = pw?.out?.[pin.silk];
             const inOnly = pw?.inOnly?.[pin.silk];
             pos.push({ idx: pos.length, silk: out ?? pin.silk, kind: out ? 'pwr' : pin.kind, gpio: pin.gpio, x, y, left, ...(inOnly ? { inOnly } : {}) });
@@ -220,8 +281,8 @@ export function resolve(round: Round, cat: Record<string, CatPart>): Resolved {
   // Bauteile
   const parts = new Map<string, RoundPart>();
   for (const p of round.parts) {
-    if (parts.has(p.id)) issues.push({ level: 'error', text: `Bauteil „${p.id}“ doppelt` });
-    if (!cat[p.type]) issues.push({ level: 'error', text: `${p.id}: Bauteil-Art „${p.type}“ nicht im Katalog (tools/wiring/parts.json)` });
+    if (parts.has(p.id)) issues.push({ level: 'error', text: tr('Part “{id}” twice', { id: p.id }) });
+    if (!cat[p.type]) issues.push({ level: 'error', text: tr('{id}: part type “{type}” not in the catalog (server/src/wiring/parts.json)', { id: p.id, type: p.type }) });
     else parts.set(p.id, p);
   }
   const label = (p: RoundPart) => p.label ?? p.id;
@@ -241,7 +302,7 @@ export function resolve(round: Round, cat: Record<string, CatPart>): Resolved {
     const at = cuts.length === 1 ? cuts[0] : spec.indexOf('-');
     const bits = at > 0 ? [spec.slice(0, at), spec.slice(at + 1)] : [];
     if (cuts.length > 1 || bits.length !== 2 || !bits[0].trim() || !bits[1].trim()) {
-      issues.push({ level: 'error', text: `Draht ${n} „${spec}“: Form „teil.PIN-ziel“` });
+      issues.push({ level: 'error', text: tr('Wire {n} “{spec}”: form “part.PIN-target”', { n, spec }) });
       return;
     }
     const ends: Raw['ends'] = [];
@@ -253,12 +314,12 @@ export function resolve(round: Round, cat: Record<string, CatPart>): Resolved {
         const pn = b.slice(dot + 1);
         const pin = cat[part.type].pins.find((x) => norm(x.n) === norm(pn));
         if (!pin) {
-          issues.push({ level: 'error', text: `Draht ${n}: ${label(part)} hat keinen Pin „${pn}“ (${cat[part.type].pins.map((x) => x.n).join(', ')})`, wires: [n] });
+          issues.push({ level: 'error', text: tr('Wire {n}: {part} has no pin “{pin}” ({pins})', { n, part: label(part), pin: pn, pins: cat[part.type].pins.map((x) => x.n).join(', ') }), wires: [n] });
           return;
         }
         ends.push({ part, pin });
       } else if (dot > 0 && !/^\d+(\.\d+)?V?$/i.test(b)) {
-        issues.push({ level: 'error', text: `Draht ${n}: Bauteil „${pid}“ gibt es in dieser Runde nicht`, wires: [n] });
+        issues.push({ level: 'error', text: tr('Wire {n}: there is no part “{id}” in this plan', { n, id: pid }), wires: [n] });
         return;
       } else ends.push({ token: b });
     }
@@ -322,8 +383,8 @@ export function resolve(round: Round, cat: Record<string, CatPart>): Resolved {
         ok = false;
         if (/^\d+$/.test(e.token)) {
           const f = facts.get(Number(e.token));
-          issues.push({ level: 'error', text: f ? `Draht ${r.n}: ${f.label} ist auf diesem Board nicht herausgeführt` : `Draht ${r.n}: GPIO${e.token} gibt es auf diesem Board nicht`, wires: [r.n] });
-        } else issues.push({ level: 'error', text: `Draht ${r.n}: Pin „${e.token}“ gibt es auf ${layout.title} nicht`, wires: [r.n] });
+          issues.push({ level: 'error', text: f ? tr('Wire {n}: {pin} is not brought out on this board', { n: r.n, pin: f.label }) : tr('Wire {n}: GPIO{gpio} does not exist on this board', { n: r.n, gpio: e.token }), wires: [r.n] });
+        } else issues.push({ level: 'error', text: tr('Wire {n}: there is no pin “{pin}” on {board}', { n: r.n, pin: e.token, board: layout.title }), wires: [r.n] });
         continue;
       }
       const other = r.ends.find((x) => x !== e);
@@ -407,12 +468,13 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
     const volts = new Set(b.map((p) => supplyV(p.silk)).filter((x) => x !== undefined));
     const gnd = b.some((p) => p.kind === 'gnd');
     const gpios = b.filter((p) => p.kind === 'gpio');
-    if (gnd && volts.size) issues.push({ level: 'error', text: `Kurzschluss: ${[...new Set(b.map(pinName))].join(' + ')} in einem Netz`, wires: n.wires });
-    if (volts.size > 1) issues.push({ level: 'error', text: `3,3 V und 5 V verbunden (${[...new Set(b.map(pinName))].join(' + ')})`, wires: n.wires });
-    if (new Set(gpios.map((p) => p.gpio)).size > 1) issues.push({ level: 'error', text: `Zwei GPIOs direkt verbunden: ${gpios.map(pinName).join(' + ')}`, wires: n.wires });
+    if (gnd && volts.size) issues.push({ level: 'error', text: tr('Short circuit: {pins} in one net', { pins: [...new Set(b.map(pinName))].join(' + ') }), wires: n.wires });
+    if (volts.size > 1) issues.push({ level: 'error', text: tr('3.3 V and 5 V connected ({pins})', { pins: [...new Set(b.map(pinName))].join(' + ') }), wires: n.wires });
+    if (new Set(gpios.map((p) => p.gpio)).size > 1) issues.push({ level: 'error', text: tr('Two GPIOs connected directly: {pins}', { pins: gpios.map(pinName).join(' + ') }), wires: n.wires });
     const io = b.find((p) => p.inOnly);
-    if (io && partEnds(n).length) issues.push({ level: 'error', text: `${partEnds(n).map((e) => `${label(e.part)}.${e.pin.n}`).join(', ')} an ${io.silk}: ${io.inOnly}`, wires: n.wires });
-    if (gpios.length && (gnd || volts.size))issues.push({ level: 'error', text: `${pinName(gpios[0])} direkt an ${gnd ? 'GND' : 'Versorgung'}`, wires: n.wires, gpio: gpios[0].gpio });
+    if (io && partEnds(n).length) issues.push({ level: 'error', text: tr('{pins} at {pin}: {why}', { pins: partEnds(n).map((e) => `${label(e.part)}.${e.pin.n}`).join(', '), pin: io.silk, why: io.inOnly! }), wires: n.wires });
+    if (gpios.length && (gnd || volts.size))
+      issues.push({ level: 'error', text: gnd ? tr('{pin} connected directly to GND', { pin: pinName(gpios[0]) }) : tr('{pin} connected directly to the supply', { pin: pinName(gpios[0]) }), wires: n.wires, gpio: gpios[0].gpio });
     if (gpios.length) {
       // ein Widerstand (Pull-up) am GPIO belegt ihn nicht
       // Pins mit „with“ (MAX485 RE + DE) zählen zusammen einmal
@@ -426,11 +488,11 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       );
       const roles = new Set(sig.map((e) => (e.pin.role === 'addr' ? null : e.pin.role)).filter(Boolean));
       const bus = roles.size === 1 && (roles.has('sda') || roles.has('scl'));
-      if (sig.length > 1 && !bus) issues.push({ level: 'error', text: `${pinName(gpios[0])} doppelt belegt: ${sig.map((e) => `${label(e.part)}.${e.pin.n}`).join(', ')}`, wires: n.wires, gpio: gpios[0].gpio });
-      for (const e of sig) if (e.pin.role === 'load') issues.push({ level: 'error', text: `${label(e.part)}.${e.pin.n} ist Lastkreis – nie ans Board`, wires: n.wires });
+      if (sig.length > 1 && !bus) issues.push({ level: 'error', text: tr('{pin} used twice: {pins}', { pin: pinName(gpios[0]), pins: sig.map((e) => `${label(e.part)}.${e.pin.n}`).join(', ') }), wires: n.wires, gpio: gpios[0].gpio });
+      for (const e of sig) if (e.pin.role === 'load') issues.push({ level: 'error', text: tr('{pin} is the load circuit – never to the board', { pin: `${label(e.part)}.${e.pin.n}` }), wires: n.wires });
     }
     // „frei lassen“-Pins (z. B. Reglerausgang 3.3 am GY-68): jeder Draht daran ist falsch
-    for (const e of partEnds(n)) if (e.pin.role === 'nc') issues.push({ level: 'error', text: `${label(e.part)}.${e.pin.n} frei lassen${e.pin.hint ? ` (${e.pin.hint})` : ''}`, wires: n.wires });
+    for (const e of partEnds(n)) if (e.pin.role === 'nc') issues.push({ level: 'error', text: `${tr('{pin} leave unconnected', { pin: `${label(e.part)}.${e.pin.n}` })}${e.pin.hint ? ` (${e.pin.hint})` : ''}`, wires: n.wires });
   }
 
   // Board-Pins: nutzbar? Strapping, Hinweise
@@ -447,7 +509,7 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
         // I2C an einem Strapping-Pin: die Pull-ups der Module halten ihn HIGH – das ist der gewünschte Zustand
         const roles = wires.filter((x) => ws.includes(x.n)).flatMap((x) => [x.a, x.b]).flatMap((y) => (y.kind === 'part' ? [y.pin.role] : []));
         const bus = roles.length > 0 && roles.every((x) => x === 'sda' || x === 'scl');
-        if (bus) issues.push({ level: 'info', text: `${pinName(e.pos)}: Strapping-Pin – ok: I2C-Pull-ups halten ihn HIGH; flasht er nicht, I2C-Drähte abziehen`, wires: ws, gpio: g });
+        if (bus) issues.push({ level: 'info', text: tr('{pin}: strapping pin – ok: the I2C pull-ups keep it HIGH; if it does not flash, unplug the I2C wires', { pin: pinName(e.pos) }), wires: ws, gpio: g });
         else issues.push({ level: 'warn', text: `${pinName(e.pos)}: ${f.strap}`, wires: ws, gpio: g });
       }
       if (f?.warn) issues.push({ level: 'warn', text: `${pinName(e.pos)}: ${f.warn}`, wires: ws, gpio: g });
@@ -460,23 +522,23 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
     const c = r.cat[p.type];
     const L = label(p);
     for (const pin of c.pins)
-      if (pin.req && !netOf(p, pin.n)) issues.push({ level: 'error', text: `${L}.${pin.n} nicht angeschlossen` });
+      if (pin.req && !netOf(p, pin.n)) issues.push({ level: 'error', text: tr('{pin} not connected', { pin: `${L}.${pin.n}` }) });
     for (const pin of c.pins) {
       if (!pin.with) continue;
       const a = netOf(p, pin.n);
       const b = netOf(p, pin.with);
-      if (a && b && a !== b) issues.push({ level: 'warn', text: `${L}.${pin.n} und ${L}.${pin.with} gehören zusammen an denselben GPIO`, wires: [...a.wires, ...b.wires] });
+      if (a && b && a !== b) issues.push({ level: 'warn', text: tr('{a} and {b} belong together on the same GPIO', { a: `${L}.${pin.n}`, b: `${L}.${pin.with}` }), wires: [...a.wires, ...b.wires] });
     }
     const vccPin = c.pins.find((x) => x.role === 'vcc');
     const gndPin = c.pins.find((x) => x.role === 'gnd');
     const vNet = vccPin ? netOf(p, vccPin.n) : undefined;
     const v = netV(vNet);
-    if (vNet && hasGnd(vNet)) issues.push({ level: 'error', text: `${L}.${vccPin!.n} an GND`, wires: vNet.wires });
-    if (gndPin && netOf(p, gndPin.n) && netV(netOf(p, gndPin.n))) issues.push({ level: 'error', text: `${L}.${gndPin.n} an Versorgung`, wires: netOf(p, gndPin.n)!.wires });
-    if (gndPin && netOf(p, gndPin.n) && !hasGnd(netOf(p, gndPin.n)!) && p.type !== 'divider') issues.push({ level: 'error', text: `${L}.${gndPin.n} nicht mit GND des Boards verbunden`, wires: netOf(p, gndPin.n)!.wires });
+    if (vNet && hasGnd(vNet)) issues.push({ level: 'error', text: tr('{pin} at GND', { pin: `${L}.${vccPin!.n}` }), wires: vNet.wires });
+    if (gndPin && netOf(p, gndPin.n) && netV(netOf(p, gndPin.n))) issues.push({ level: 'error', text: tr('{pin} at the supply', { pin: `${L}.${gndPin.n}` }), wires: netOf(p, gndPin.n)!.wires });
+    if (gndPin && netOf(p, gndPin.n) && !hasGnd(netOf(p, gndPin.n)!) && p.type !== 'divider') issues.push({ level: 'error', text: tr('{pin} not connected to GND of the board', { pin: `${L}.${gndPin.n}` }), wires: netOf(p, gndPin.n)!.wires });
     if (c.vcc && v !== undefined) {
-      if (v > c.vcc.max) issues.push({ level: 'error', text: `${L}: ${fmtV(v)} an ${vccPin!.n} – verträgt höchstens ${fmtV(c.vcc.max)} (an 3V3 anschließen)`, wires: vNet!.wires });
-      else if (v < c.vcc.min) issues.push({ level: 'warn', text: `${L}: braucht mindestens ${fmtV(c.vcc.min)} an ${vccPin!.n}, hier ${fmtV(v)}`, wires: vNet!.wires });
+      if (v > c.vcc.max) issues.push({ level: 'error', text: tr('{part}: {v} at {pin} – takes at most {max} (connect to 3V3)', { part: L, v: fmtV(v), pin: vccPin!.n, max: fmtV(c.vcc.max) }), wires: vNet!.wires });
+      else if (v < c.vcc.min) issues.push({ level: 'warn', text: tr('{part}: needs at least {min} at {pin}, here {v}', { part: L, min: fmtV(c.vcc.min), pin: vccPin!.n, v: fmtV(v) }), wires: vNet!.wires });
     }
     // Pegel: Signal mit der Versorgung des Bauteils (5 V) an einem 3,3-V-Board
     for (const pin of c.pins) {
@@ -486,12 +548,15 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       const g = boards(n).find((x) => x.kind === 'gpio');
       if (g) {
         const bus = pin.role === 'sda' || pin.role === 'scl';
-        issues.push({ level: 'warn', text: `${L}.${pin.n} gibt ${fmtV(v)} direkt an ${pinName(g)} (${fmtV(logicV)}-Board) – ${bus ? 'Pegelwandler nötig (BSS138, LV an 3V3, HV an die Versorgung des Bauteils)' : 'Spannungsteiler nötig (z. B. 1 kΩ in Reihe, 2 kΩ nach GND – ohne 2 kΩ: 2 × 1 kΩ in Reihe, r2 "1k+1k")'}`, wires: n.wires, gpio: g.gpio });
+        const fix = bus
+          ? tr('level shifter needed (BSS138, LV to 3V3, HV to the supply of the part)')
+          : tr('voltage divider needed (e.g. 1 kΩ in series, 2 kΩ to GND – without 2 kΩ: 2 × 1 kΩ in series, r2 "1k+1k")');
+        issues.push({ level: 'warn', text: tr('{pin} puts {v} directly on {gpio} ({logic} board) – {fix}', { pin: `${L}.${pin.n}`, v: fmtV(v), gpio: pinName(g), logic: fmtV(logicV), fix }), wires: n.wires, gpio: g.gpio });
         continue;
       }
       const sh = partEnds(n).find((e) => e.pin.shift && e.pin.hv);
       const sg = sh && gpioOf(n);
-      if (sh && sg) issues.push({ level: 'info', text: `${L}.${pin.n} ${fmtV(v)} über ${label(sh.part)} ${sh.pin.n}→${sh.pin.shift} an ${pinName(sg)}`, wires: n.wires });
+      if (sh && sg) issues.push({ level: 'info', text: tr('{pin} {v} via {via} to {gpio}', { pin: `${L}.${pin.n}`, v: fmtV(v), via: `${label(sh.part)} ${sh.pin.n}→${sh.pin.shift}`, gpio: pinName(sg) }), wires: n.wires });
       for (const d of partEnds(n).filter((e) => e.cat.look === 'divider' && norm(e.pin.n) === 'IN')) {
         const r1 = ohm(d.part.r1, 1000);
         const r2 = ohm(d.part.r2, 2000);
@@ -499,25 +564,29 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
         const on = netOf(d.part, 'OUT');
         const og = on && boards(on).find((x) => x.kind === 'gpio');
         if (!og) continue;
-        if (vo > logicV + 0.3) issues.push({ level: 'warn', text: `${label(d.part)}: ${fmtV(v)} → ${fmtV(vo)} an ${pinName(og)} – noch zu hoch, R2 kleiner wählen`, wires: on!.wires, gpio: og.gpio });
+        const dv = { part: label(d.part), pin: `${L}.${pin.n}`, v: fmtV(v), vo: fmtV(vo), gpio: pinName(og), logic: fmtV(logicV) };
+        if (vo > logicV + 0.3) issues.push({ level: 'warn', text: tr('{part}: {v} → {vo} at {gpio} – still too high, choose a smaller R2', dv), wires: on!.wires, gpio: og.gpio });
         // über der Versorgung, aber unter dem Grenzwert (VDD + 0,3 V): geht, ist aber kein Zustand für Dauerbetrieb
-        else if (vo > logicV + 0.05) issues.push({ level: 'warn', text: `${label(d.part)}: ${fmtV(v)} → ${fmtV(vo)} an ${pinName(og)} – über ${fmtV(logicV)}, nur im Grenzbereich, R2 kleiner wählen (z. B. 2 × 1 kΩ in Reihe statt 2,2 kΩ)`, wires: on!.wires, gpio: og.gpio });
-        else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} ${fmtV(v)} → ${fmtV(vo)} an ${pinName(og)}`, wires: on!.wires });
+        else if (vo > logicV + 0.05)
+          issues.push({ level: 'warn', text: tr('{part}: {v} → {vo} at {gpio} – above {logic}, only at the limit, choose a smaller R2 (e.g. 2 × 1 kΩ in series instead of 2.2 kΩ)', dv), wires: on!.wires, gpio: og.gpio });
+        else issues.push({ level: 'info', text: tr('{part}: {pin} {v} → {vo} at {gpio}', dv), wires: on!.wires });
         // Bereich am ESP8266-A0: höchster Ausgang des Bauteils hinter dem Teiler (Board-Teiler 220k + 100k parallel zu R2) gegen den Vollausschlag
         const a0 = r.family === 'esp8266' && og.gpio === 17 ? r.a0Max : undefined;
         if (a0 !== undefined && vo <= logicV + 0.3) {
           const r2e = a0 >= 3 ? (r2 * 320e3) / (r2 + 320e3) : r2;
           const vm = (v * (pin.span ?? 1) * r2e) / (r1 + r2e);
-          if (a0 < 3 && vm > a0 + 0.005) issues.push({ level: 'error', text: `${label(d.part)}: bis ${fmtV(vm)} an A0 – dieses Board hat keinen Teiler, A0 verträgt nur ${fmtV(a0)}`, wires: on!.wires, gpio: og.gpio });
-          else if (vm > a0 + 0.005) issues.push({ level: 'warn', text: `${label(d.part)}: bis ${fmtV(vm)} an A0 – über dem Vollausschlag (${fmtV(a0)}): das obere Ende des Messbereichs fehlt, R2 kleiner wählen`, wires: on!.wires, gpio: og.gpio });
-          else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} höchstens ${fmtV(vm)} an A0 (Vollausschlag ${fmtV(a0)})`, wires: on!.wires });
+          const av = { ...dv, vm: fmtV(vm), max: fmtV(a0) };
+          if (a0 < 3 && vm > a0 + 0.005) issues.push({ level: 'error', text: tr('{part}: up to {vm} at A0 – this board has no divider, A0 takes only {max}', av), wires: on!.wires, gpio: og.gpio });
+          else if (vm > a0 + 0.005) issues.push({ level: 'warn', text: tr('{part}: up to {vm} at A0 – above full scale ({max}): the top of the range is lost, choose a smaller R2', av), wires: on!.wires, gpio: og.gpio });
+          else issues.push({ level: 'info', text: tr('{part}: {pin} at most {vm} at A0 (full scale {max})', av), wires: on!.wires });
         }
         // Analog-Ausgang (span) an einem ESP32: gegen den Messbereich der Familie (wie die Vorlage, z. B. C3 2,5 V)
         if (r.family.startsWith('esp32') && pin.span !== undefined && vo <= logicV + 0.3) {
           const use = esp32Range(r.family);
           const vm = (v * pin.span * r2) / (r1 + r2);
-          if (vm > use + 0.005) issues.push({ level: 'warn', text: `${label(d.part)}: bis ${fmtV(vm)} an ${pinName(og)} – über dem Messbereich des ADC (${fmtV(use)}): das obere Ende fehlt, R2 kleiner wählen (z. B. 1 kΩ / 1 kΩ)`, wires: on!.wires, gpio: og.gpio });
-          else issues.push({ level: 'info', text: `${label(d.part)}: ${L}.${pin.n} höchstens ${fmtV(vm)} an ${pinName(og)} (Messbereich ${fmtV(use)})`, wires: on!.wires });
+          const av = { ...dv, vm: fmtV(vm), max: fmtV(use) };
+          if (vm > use + 0.005) issues.push({ level: 'warn', text: tr('{part}: up to {vm} at {gpio} – above the ADC range ({max}): the top is lost, choose a smaller R2 (e.g. 1 kΩ / 1 kΩ)', av), wires: on!.wires, gpio: og.gpio });
+          else issues.push({ level: 'info', text: tr('{part}: {pin} at most {vm} at {gpio} (range {max})', av), wires: on!.wires });
         }
       }
     }
@@ -526,7 +595,7 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       if (pin.level !== '3v3' || v === undefined || v <= logicV + 0.3) continue;
       const n = netOf(p, pin.n);
       const g = n && boards(n).find((x) => x.kind === 'gpio');
-      if (g) issues.push({ level: 'info', text: `${L}.${pin.n} gibt 3,30 V (auch bei ${fmtV(v)} Versorgung) – direkt an ${pinName(g)} ohne Teiler`, wires: n!.wires });
+      if (g) issues.push({ level: 'info', text: tr('{pin} puts out {v3} (even with {v} supply) – directly to {gpio} without a divider', { pin: `${L}.${pin.n}`, v3: fmtV(3.3), v: fmtV(v), gpio: pinName(g) }), wires: n!.wires });
     }
     // Widerstand in Reihe nötig (DFPlayer RX): GPIO direkt am Pin → Achtung; über ein Widerstand-Bauteil → Wert prüfen
     for (const pin of c.pins) {
@@ -536,7 +605,7 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       const want = fmtOhm(pin.series);
       const g = boards(n).find((x) => x.kind === 'gpio');
       if (g) {
-        issues.push({ level: 'warn', text: `${L}.${pin.n} direkt an ${pinName(g)} – ${want} in Reihe nötig${pin.hint ? ` (${pin.hint})` : ''}`, wires: n.wires, gpio: g.gpio });
+        issues.push({ level: 'warn', text: `${tr('{pin} directly at {gpio} – {r} in series needed', { pin: `${L}.${pin.n}`, gpio: pinName(g), r: want })}${pin.hint ? ` (${pin.hint})` : ''}`, wires: n.wires, gpio: g.gpio });
         continue;
       }
       for (const e of partEnds(n).filter((x) => x.cat.look === 'resistor')) {
@@ -545,8 +614,9 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
         const og = on && boards(on).find((x) => x.kind === 'gpio');
         if (!og) continue;
         const rv = ohm(e.part.r, 10000);
-        if (rv < pin.series * 0.5 || rv > pin.series * 2.2) issues.push({ level: 'warn', text: `${label(e.part)}: ${fmtOhm(rv)} in Reihe vor ${L}.${pin.n} – vorgesehen ${want}`, wires: on!.wires, gpio: og.gpio });
-        else issues.push({ level: 'info', text: `${label(e.part)}: ${fmtOhm(rv)} in Reihe von ${pinName(og)} zu ${L}.${pin.n}`, wires: on!.wires });
+        const sv = { part: label(e.part), r: fmtOhm(rv), pin: `${L}.${pin.n}`, want, gpio: pinName(og) };
+        if (rv < pin.series * 0.5 || rv > pin.series * 2.2) issues.push({ level: 'warn', text: tr('{part}: {r} in series before {pin} – intended {want}', sv), wires: on!.wires, gpio: og.gpio });
+        else issues.push({ level: 'info', text: tr('{part}: {r} in series from {gpio} to {pin}', sv), wires: on!.wires });
       }
     }
     // Mindestlast am Ausgang (ACS712: RLOAD ≥ 4,7 kΩ): Teiler, Widerstände und der A0-Teiler des Boards parallel
@@ -567,8 +637,9 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       if (boards(n).some(a0Board)) loads.push(A0_BOARD_OHM);
       if (!loads.length) continue;
       const total = 1 / loads.reduce((s, x) => s + 1 / x, 0);
-      if (total < pin.minLoadOhm) issues.push({ level: 'error', text: `${L}.${pin.n}: Last ${fmtOhm(total)} – braucht mindestens ${fmtOhm(pin.minLoadOhm)} (Datenblatt), sonst sackt der Ausgang ab; Teiler hochohmiger wählen (z. B. 10k / 2 × 10k)`, wires: n.wires });
-      else issues.push({ level: 'info', text: `${L}.${pin.n}: Last ${fmtOhm(total)} (mindestens ${fmtOhm(pin.minLoadOhm)})`, wires: n.wires });
+      const lv = { pin: `${L}.${pin.n}`, r: fmtOhm(total), min: fmtOhm(pin.minLoadOhm) };
+      if (total < pin.minLoadOhm) issues.push({ level: 'error', text: tr('{pin}: load {r} – needs at least {min} (datasheet), otherwise the output sags; choose a higher-resistance divider (e.g. 10k / 2 × 10k)', lv), wires: n.wires });
+      else issues.push({ level: 'info', text: tr('{pin}: load {r} (at least {min})', lv), wires: n.wires });
     }
     // Pull-up nötig (nackter DHT22): ein Widerstand-Bauteil vom Signal-Netz zur Versorgung
     for (const pin of c.pins) {
@@ -583,27 +654,28 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
           const ov = netV(on);
           return ov !== undefined ? [{ part: e.part, v: ov, wires: on!.wires }] : [];
         });
-      const want = `Pull-up 10 kΩ (4,7 kΩ geht auch) von ${pin.n} nach ${v !== undefined && v > logicV + 0.3 ? fmtV(logicV) : 'VCC'}`;
+      const want = tr('pull-up 10 kΩ (4.7 kΩ works too) from {from} to {to}', { from: pin.n, to: v !== undefined && v > logicV + 0.3 ? fmtV(logicV) : 'VCC' });
       if (!ups.length) {
-        issues.push({ level: 'warn', text: `${L}.${pin.n} braucht einen ${want} – ohne ihn liest der Sensor nichts`, wires: n.wires });
+        issues.push({ level: 'warn', text: tr('{pin} needs a {want} – without it the sensor reads nothing', { pin: `${L}.${pin.n}`, want }), wires: n.wires });
         continue;
       }
       const g = boards(n).find((x) => x.kind === 'gpio');
       for (const u of ups) {
-        if (g && u.v > logicV + 0.3) issues.push({ level: 'warn', text: `${label(u.part)}: Pull-up an ${fmtV(u.v)} zieht ${pinName(g)} über ${fmtV(logicV)} – an 3V3 anschließen`, wires: u.wires, gpio: g.gpio });
-        else issues.push({ level: 'info', text: `${label(u.part)}: Pull-up ${u.part.r ?? '10k'} von ${L}.${pin.n} nach ${fmtV(u.v)}`, wires: u.wires });
+        if (g && u.v > logicV + 0.3) issues.push({ level: 'warn', text: tr('{part}: pull-up to {v} pulls {gpio} above {logic} – connect to 3V3', { part: label(u.part), v: fmtV(u.v), gpio: pinName(g), logic: fmtV(logicV) }), wires: u.wires, gpio: g.gpio });
+        else issues.push({ level: 'info', text: tr('{part}: pull-up {r} from {pin} to {v}', { part: label(u.part), r: u.part.r ?? '10k', pin: `${L}.${pin.n}`, v: fmtV(u.v) }), wires: u.wires });
       }
     }
     // Pegelwandler: HV an der höheren Spannung, die HV-Seite nie an einem GPIO des (niedrigeren) Boards
     const hvPin = c.pins.find((x) => x.role === 'vcc' && x.hv);
     if (hvPin) {
       const hv = netV(netOf(p, hvPin.n));
-      if (hv !== undefined && v !== undefined && hv < v) issues.push({ level: 'error', text: `${L}: ${hvPin.n} (${fmtV(hv)}) muss an die höhere Spannung, ${vccPin!.n} (${fmtV(v)}) an die niedrigere`, wires: netOf(p, hvPin.n)!.wires });
+      if (hv !== undefined && v !== undefined && hv < v)
+        issues.push({ level: 'error', text: tr('{part}: {hv} ({hvV}) must go to the higher voltage, {lv} ({lvV}) to the lower one', { part: L, hv: hvPin.n, hvV: fmtV(hv), lv: vccPin!.n, lvV: fmtV(v) }), wires: netOf(p, hvPin.n)!.wires });
       for (const pin of c.pins) {
         if (!pin.shift || !pin.hv || hv === undefined || hv <= logicV + 0.3) continue;
         const n = netOf(p, pin.n);
         const g = n && boards(n).find((x) => x.kind === 'gpio');
-        if (g) issues.push({ level: 'error', text: `${L}.${pin.n} (${fmtV(hv)}-Seite) an ${pinName(g)} – Seiten vertauscht: GPIO an ${pin.shift}, Bauteil an ${pin.n}`, wires: n!.wires, gpio: g.gpio });
+        if (g) issues.push({ level: 'error', text: tr('{pin} ({v} side) at {gpio} – sides swapped: GPIO to {low}, part to {high}', { pin: `${L}.${pin.n}`, v: fmtV(hv), gpio: pinName(g), low: pin.shift, high: pin.n }), wires: n!.wires, gpio: g.gpio });
       }
     }
     if (!c.i2c) continue;
@@ -612,7 +684,7 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
     const gs = gpioOf(sda);
     const gc = gpioOf(scl);
     if (!gs || !gc) {
-      if (sda && scl) issues.push({ level: 'error', text: `${L}: SDA und SCL müssen an GPIOs des Boards` });
+      if (sda && scl) issues.push({ level: 'error', text: tr('{part}: SDA and SCL must go to GPIOs of the board', { part: L }) });
       continue;
     }
     // Adresse aus der Verdrahtung des Adress-Pins
@@ -628,7 +700,7 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       else if (an === sda) k = 'SDA';
       else if (an === scl) k = 'SCL';
       const m = k ? c.i2c.map?.[k] : undefined;
-      if (an && !m) issues.push({ level: 'error', text: `${L}.${c.i2c.addrPin}: an ${k ?? 'diesem Netz'} ergibt keine Adresse` });
+      if (an && !m) issues.push({ level: 'error', text: tr('{pin}: at {net} gives no address', { pin: `${L}.${c.i2c.addrPin}`, net: k ?? tr('this net') }) });
       if (m) {
         set = [parseHex(m)];
         sure = true;
@@ -636,15 +708,15 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       } else if (!an) {
         set = (c.i2c.open ?? c.i2c.addrs).map(parseHex);
         sure = set.length === 1;
-        how = `${c.i2c.addrPin} offen`;
-        if (c.i2c.openWarn || !sure) issues.push({ level: c.i2c.openWarn ? 'warn' : 'info', text: `${L}: ${c.i2c.openHint ?? `${c.i2c.addrPin} offen`}` });
+        how = tr('{pin} open', { pin: c.i2c.addrPin });
+        if (c.i2c.openWarn || !sure) issues.push({ level: c.i2c.openWarn ? 'warn' : 'info', text: `${L}: ${c.i2c.openHint ?? how}` });
       }
     }
     if (p.addr !== undefined) {
       const want = parseHex(p.addr);
-      if (!c.i2c.addrs.map(parseHex).includes(want)) issues.push({ level: 'error', text: `${L}: Adresse ${p.addr} gibt es nicht (${c.i2c.addrs.join(', ')})` });
-      else if (!set.includes(want)) issues.push({ level: 'error', text: `${L}: Adresse ${p.addr} passt nicht zur Verdrahtung (${how} = ${set.map(hex).join('/')})` });
-      else if (!sure) issues.push({ level: 'info', text: `${L}: geplant ${p.addr}, möglich ${set.map(hex).join(' oder ')} – erst der Scan zeigt es` });
+      if (!c.i2c.addrs.map(parseHex).includes(want)) issues.push({ level: 'error', text: tr('{part}: address {addr} does not exist ({addrs})', { part: L, addr: p.addr, addrs: c.i2c.addrs.join(', ') }) });
+      else if (!set.includes(want)) issues.push({ level: 'error', text: tr('{part}: address {addr} does not match the wiring ({how} = {set})', { part: L, addr: p.addr, how, set: set.map(hex).join('/') }) });
+      else if (!sure) issues.push({ level: 'info', text: tr('{part}: planned {addr}, possible {set} – only the scan shows it', { part: L, addr: p.addr, set: set.map(hex).join(tr(' or ')) }) });
     }
     i2c.push({ part: p, bus: `${gs.gpio}/${gc.gpio}`, set, sure });
   }
@@ -660,28 +732,28 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
       issues.push({
         level: sure ? 'error' : 'warn',
         text: sure
-          ? `I2C-Adresse ${both.map(hex).join('/')} doppelt am Bus (${label(a.part)}, ${label(b.part)}) – Adress-Pin umstecken`
-          : `I2C: ${label(a.part)} und ${label(b.part)} können beide ${both.map(hex).join('/')} haben – Scan prüfen`,
+          ? tr('I2C address {addr} twice on the bus ({a}, {b}) – move the address pin', { addr: both.map(hex).join('/'), a: label(a.part), b: label(b.part) })
+          : tr('I2C: {a} and {b} can both have {addr} – check the scan', { addr: both.map(hex).join('/'), a: label(a.part), b: label(b.part) }),
       });
     }
 }
 
 // ---------- Zeichnen ----------
 const P = 20;
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const COLORS: Record<string, [string, string]> = {
-  vcc: ['#d32f2f', 'Rot'],
-  gnd: ['#212121', 'Schwarz'],
-  sda: ['#1e63d6', 'Blau'],
-  scl: ['#f2c200', 'Gelb'],
-};
-const PALETTE: [string, string][] = [
-  ['#2e9d43', 'Grün'],
-  ['#ef7d00', 'Orange'],
-  ['#8e44ad', 'Lila'],
-  ['#f5f5f5', 'Weiß'],
-  ['#8d5a2b', 'Braun'],
-  ['#0097a7', 'Türkis'],
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colors = (): Record<string, [string, string]> => ({
+  vcc: ['#d32f2f', tr('Red')],
+  gnd: ['#212121', tr('Black')],
+  sda: ['#1e63d6', tr('Blue')],
+  scl: ['#f2c200', tr('Yellow')],
+});
+const palette = (): [string, string][] => [
+  ['#2e9d43', tr('Green')],
+  ['#ef7d00', tr('Orange')],
+  ['#8e44ad', tr('Purple')],
+  ['#f5f5f5', tr('White')],
+  ['#8d5a2b', tr('Brown')],
+  ['#0097a7', tr('Turquoise')],
 ];
 const LOOK: Record<CatPart['look'], { w: number; minH: number }> = {
   breakout: { w: 150, minH: 100 },
@@ -742,6 +814,11 @@ function partSvg(b: Box, used: Set<string>): string {
   o.push(`<text x="${right ? x : x + w}" y="${y - 6}" font-size="11" font-weight="600" text-anchor="${right ? 'start' : 'end'}" fill="#222">${esc(title)}</text>`);
   if (strip(c)) o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#efe4c8" stroke="#b9a77a"/>`);
   else o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${pcb}" stroke="#0005"/>`);
+  // Bauteil noch an keiner echten Schaltung geprüft: gestrichelter Rahmen + Vermerk unter dem Bauteil
+  if (!c.hw) {
+    o.push(`<rect class="unchecked" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="8" fill="none" stroke="#e65100" stroke-width="1.5" stroke-dasharray="6 4"/>`);
+    o.push(`<text x="${right ? x : x + w}" y="${y + h + 16}" font-size="10" font-style="italic" text-anchor="${right ? 'start' : 'end'}" fill="#c25100">${esc(tr('not hardware-checked'))}</text>`);
+  }
   // Befestigungslöcher auf der Seite gegenüber der Stiftleiste
   if (!strip(c)) {
     const hx = right ? x + w - 11 : x + 11;
@@ -836,7 +913,7 @@ function partSvg(b: Box, used: Set<string>): string {
     const on = used.has(`${p.id}.${q.n}`);
     o.push(`<g opacity="${on ? 1 : 0.4}"><rect x="${pt.x - 6}" y="${pt.y - 6}" width="12" height="12" rx="1.5" fill="${on ? '#d4af37' : '#999'}" stroke="#0006"/><circle cx="${pt.x}" cy="${pt.y}" r="2.6" fill="#333"/>`);
     o.push(`<text x="${right ? pt.x + 12 : pt.x - 12}" y="${pt.y + 3.5}" font-size="10" fill="${silk}" text-anchor="${right ? 'start' : 'end'}" font-family="ui-monospace, Consolas, monospace">${esc(q.n)}</text>`);
-    if (!on) o.push(`<title>${esc(`${q.n}: nicht angeschlossen${q.hint ? ` – ${q.hint}` : ''}`)}</title>`);
+    if (!on) o.push(`<title>${esc(`${tr('{pin}: not connected', { pin: q.n })}${q.hint ? ` – ${q.hint}` : ''}`)}</title>`);
     o.push('</g>');
   }
   return o.join('');
@@ -882,6 +959,8 @@ function orderLanes(ws: LaneWire[]): LaneWire[] {
 export function render(r: Resolved): string {
   const { round, wires, issues, cat, used } = r;
   const { pinName } = r;
+  const COLORS = colors();
+  const PALETTE = palette();
   // Markierung der Board-Pins nach Prüfergebnis
   const marks: Record<number, PinMark> = {};
   for (const w of wires)
@@ -1045,7 +1124,7 @@ export function render(r: Resolved): string {
   const drawn: string[] = [];
   const badges: string[] = [];
   const rows: { n: number; group: number; color: [string, string]; from: string; to: string }[] = [];
-  const endName = (e: PEnd) => (e.kind === 'rail' ? `Schiene ${e.rail.label}` : e.kind === 'board' ? pinName(e.pos) : `${e.part.label ?? e.part.id} ${e.pin.n}`);
+  const endName = (e: PEnd) => (e.kind === 'rail' ? tr('Rail {rail}', { rail: e.rail.label }) :e.kind === 'board' ? pinName(e.pos) : `${e.part.label ?? e.part.id} ${e.pin.n}`);
   for (const p of plans) {
     const n = disp.get(p.id)!;
     const col = colorOf(p);
@@ -1110,14 +1189,16 @@ export function render(r: Resolved): string {
     for (const n of c.notes ?? []) free.push(`<li><b>${esc(p.label ?? p.id)}</b>: ${esc(n)}</li>`);
   }
   const row = (w: (typeof rows)[number]) =>
-    `<tr data-n="${w.n}"><td class="c"><input type="checkbox" data-n="${w.n}" aria-label="Draht ${w.n} gesteckt"></td><td>${w.n}</td><td><i class="sw" style="background:${w.color[0]}"></i>${esc(w.color[1])}</td><td>${esc(w.from)}</td><td>${esc(w.to)}</td></tr>`;
-  const lvName = { error: 'Fehler', warn: 'Achtung', info: 'Hinweis' };
+    `<tr data-n="${w.n}"><td class="c"><input type="checkbox" data-n="${w.n}" aria-label="${esc(tr('Wire {n} plugged in', { n: w.n }))}"></td><td>${w.n}</td><td><i class="sw" style="background:${w.color[0]}"></i>${esc(w.color[1])}</td><td>${esc(w.from)}</td><td>${esc(w.to)}</td></tr>`;
+  const lvName = { error: tr('Error'), warn: tr('Caution'), info: tr('Note') };
+  const unchecked = round.parts.filter((p) => cat[p.type] && !cat[p.type].hw);
+  const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
   const order = { error: 0, warn: 1, info: 2 };
   const iss = [...issues].sort((a, b) => order[a.level] - order[b.level]);
   const cnt = (l: Issue['level']) => issues.filter((i) => i.level === l).length;
   const used5 = [...new Set(wires.flatMap((w) => [w.a, w.b]).filter((e) => e.kind === 'board' && e.pos.kind === 'pwr').map((e) => (e as { pos: BPos }).pos.silk))];
   return `<!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="${curLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(round.title)}</title>
 <style>
 :root{color-scheme:light}
@@ -1136,17 +1217,19 @@ input[type=checkbox]{width:18px;height:18px}
 tr.done td{background:#eef7ee}
 tr.grp th{background:#e8eef6;text-align:left}
 .usb{font-weight:700;color:#b71c1c;margin:4px 0 8px}
+.unchk{font-weight:600;color:#c25100;margin:4px 0 8px;padding:4px 8px;border:1.5px dashed #e65100;border-radius:6px}
 @media print{body{margin:0;max-width:none}button{display:none}.plan{border:none;background:#fff}h2{break-after:avoid}table,ul{break-inside:auto}tr{break-inside:avoid}@page{size:A4 landscape;margin:10mm}}
 </style></head><body>
 <h1>${esc(round.title)}</h1>
-<p class="usb">Board vom USB trennen beim Stecken.</p>
-<p class="sub">${esc(r.layoutTitle)} · ${plans.length} Drähte${railList.length ? ` (${railList.length} ${railList.length === 1 ? 'Schiene' : 'Schienen'})` : ''} · ${cnt('error') ? `<b class="error">${cnt('error')} Fehler</b> · ` : ''}${cnt('warn')} Achtung · ${cnt('info')} ${cnt('info') === 1 ? 'Hinweis' : 'Hinweise'} · Versorgung: ${used5.map(esc).join(', ') || '–'}</p>
-<p class="legend"><span><i class="sw" style="background:${COLORS.vcc[0]}"></i>VCC</span><span><i class="sw" style="background:${COLORS.gnd[0]}"></i>GND</span><span><i class="sw" style="background:${COLORS.sda[0]}"></i>SDA</span><span><i class="sw" style="background:${COLORS.scl[0]}"></i>SCL</span><span>andere: Signal · Leiste = Steckbrett-Schiene · gestrichelt = Fehler · graue Pins = frei lassen</span></p>
+<p class="usb">${esc(tr('Unplug the board from USB while wiring.'))}</p>
+${unchecked.length ? `<p class="unchk">${esc(tr('Not checked on real hardware yet: {parts} – check the pin labels on your module before plugging in.', { parts: [...new Set(unchecked.map((p) => cat[p.type].title))].join(', ') }))}</p>
+` : ''}<p class="sub">${esc(r.layoutTitle)} · ${esc(tr('{n} wires', { n: plans.length }))}${railList.length ? ` (${esc(plural(railList.length, tr('{n} rail', { n: 1 }), tr('{n} rails', { n: railList.length })))})` : ''} · ${cnt('error') ? `<b class="error">${esc(plural(cnt('error'), tr('{n} error', { n: 1 }), tr('{n} errors', { n: cnt('error') })))}</b> · ` : ''}${esc(plural(cnt('warn'), tr('{n} caution', { n: 1 }), tr('{n} cautions', { n: cnt('warn') })))} · ${esc(plural(cnt('info'), tr('{n} note', { n: 1 }), tr('{n} notes', { n: cnt('info') })))} · ${esc(tr('Supply'))}: ${used5.map(esc).join(', ') || '–'}</p>
+<p class="legend"><span><i class="sw" style="background:${COLORS.vcc[0]}"></i>VCC</span><span><i class="sw" style="background:${COLORS.gnd[0]}"></i>GND</span><span><i class="sw" style="background:${COLORS.sda[0]}"></i>SDA</span><span><i class="sw" style="background:${COLORS.scl[0]}"></i>SCL</span><span>${esc(tr('others: signal · bar = breadboard rail · dashed = error · grey pins = leave unconnected'))}</span></p>
 ${svg}
-<h2>Prüfung</h2>
-${iss.length ? `<ul class="iss">${iss.map((i) => `<li class="${i.level}"><b class="${i.level}">${lvName[i.level]}:</b> ${esc(i.text)}${i.wires?.length ? ` <span class="dim">(Draht ${[...new Set(i.wires.map(dispOf))].sort((x, y) => x - y).join(', ')})</span>` : ''}</li>`).join('')}</ul>` : '<p class="info">Alles in Ordnung.</p>'}
-<h2>Drähte <button type="button" id="clr">Häkchen löschen</button></h2>
-<table><thead><tr><th>✓</th><th>Nr.</th><th>Farbe</th><th>Von (Bauteil)</th><th>Nach</th></tr></thead><tbody>
+<h2>${esc(tr('Check'))}</h2>
+${iss.length ? `<ul class="iss">${iss.map((i) => `<li class="${i.level}"><b class="${i.level}">${esc(lvName[i.level])}:</b> ${esc(i.text)}${i.wires?.length ? ` <span class="dim">(${esc(tr('wire {list}', { list: [...new Set(i.wires.map(dispOf))].sort((x, y) => x - y).join(', ') }))})</span>` : ''}</li>`).join('')}</ul>` : `<p class="info">${esc(tr('All fine.'))}</p>`}
+<h2>${esc(tr('Wires'))} <button type="button" id="clr">${esc(tr('Clear ticks'))}</button></h2>
+<table><thead><tr><th>✓</th><th>${esc(tr('No.'))}</th><th>${esc(tr('Colour'))}</th><th>${esc(tr('From (part)'))}</th><th>${esc(tr('To'))}</th></tr></thead><tbody>
 ${rows
   .sort((a, b) => a.n - b.n)
   .map((w, i, all) => {
@@ -1155,16 +1238,16 @@ ${rows
     const k = [...new Set(all.slice(0, i + 1).map((x) => x.group))].length;
     const cntG = all.filter((x) => x.group === w.group).length;
     const part = round.parts[w.group];
-    const name = w.group < 0 ? 'Schienen (Steckbrett)' : `${part.label ?? part.id} · ${cat[part.type]?.title ?? part.type}`;
-    return `<tr class="grp"><th colspan="5">${k}. ${esc(name)} (${cntG} ${cntG === 1 ? 'Draht' : 'Drähte'})</th></tr>\n${row(w)}`;
+    const name = w.group < 0 ? tr('Rails (breadboard)') : `${part.label ?? part.id} · ${cat[part.type]?.title ?? part.type}`;
+    return `<tr class="grp"><th colspan="5">${k}. ${esc(name)} (${esc(plural(cntG, tr('{n} wire', { n: 1 }), tr('{n} wires', { n: cntG })))})</th></tr>\n${row(w)}`;
   })
   .join('\n')}
 </tbody></table>
-${free.length ? `<h2>Nicht angeschlossen / zu beachten</h2><ul>${free.join('')}</ul>` : ''}
-${round.table?.length ? `<h2>Sketchyard-Pin-Tabelle</h2><table><thead><tr><th>Name</th><th>Art</th><th>Pins</th><th>Adresse</th><th>Erwartung</th></tr></thead><tbody>${round.table.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.type)}</td><td>${esc(t.pins)}</td><td>${esc(t.address ?? '')}</td><td>${esc(t.expect ?? '')}</td></tr>`).join('')}</tbody></table>` : ''}
-${round.notes?.length ? `<h2>Notizen</h2><ul>${round.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+${free.length ? `<h2>${esc(tr('Not connected / to note'))}</h2><ul>${free.join('')}</ul>` : ''}
+${round.table?.length ? `<h2>${esc(tr('Sketchyard pin table'))}</h2><table><thead><tr><th>${esc(tr('Name'))}</th><th>${esc(tr('Kind'))}</th><th>${esc(tr('Pins'))}</th><th>${esc(tr('Address'))}</th><th>${esc(tr('Expected'))}</th></tr></thead><tbody>${round.table.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.type)}</td><td>${esc(t.pins)}</td><td>${esc(t.address ?? '')}</td><td>${esc(t.expect ?? '')}</td></tr>`).join('')}</tbody></table>` : ''}
+${round.notes?.length ? `<h2>${esc(tr('Notes'))}</h2><ul>${round.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
 <script>
-(()=>{const k=${JSON.stringify(`sy-wiring:${round.id}:`)};
+(()=>{const k=${JSON.stringify(`sy-wiring:${round.id}:`).replace(/</g, '\\u003c')};
 const sync=(c)=>c.closest('tr').classList.toggle('done',c.checked);
 document.querySelectorAll('input[type=checkbox][data-n]').forEach(c=>{try{c.checked=localStorage.getItem(k+c.dataset.n)==='1'}catch(e){}sync(c);
 c.addEventListener('change',()=>{try{c.checked?localStorage.setItem(k+c.dataset.n,'1'):localStorage.removeItem(k+c.dataset.n)}catch(e){}sync(c)})});

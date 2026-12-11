@@ -127,7 +127,11 @@ export function assignPins(picks: AssistPick[], ctx: IoContext, existing: IoItem
 
   // Pins, die ein neuer Pin nie sein darf (Vorsicht-Pins, Board/Profil, schon belegt)
   const used = (g: number) => rows.some((r) => rowPins(r).some((x) => x.gpio === g));
-  const clean = (p: BoardPin) => !p.error && !p.strap && !p.warn && !p.onboard && !p.fixed && !p.absent;
+  // Board mit Bild: nur Pins, die auf der Stiftleiste liegen (sonst nicht verdrahtbar – Heltec V3 ohne Profil: GPIO8, 12–18)
+  const lay = b.layouts[0];
+  const header = lay ? new Set([...lay.left, ...lay.right, ...(lay.leftIn ?? []), ...(lay.rightIn ?? [])].flatMap((x) => (x.kind === 'gpio' && x.gpio !== undefined ? [x.gpio] : []))) : null;
+  const shown = (p: BoardPin) => !header || header.has(p.gpio);
+  const clean = (p: BoardPin) => !p.error && !p.strap && !p.warn && !p.onboard && !p.fixed && !p.absent && shown(p);
   const capOk = (p: BoardPin, need: string, cap?: string) => {
     if (need === 'adc') return !!p.adc && !(p.adc2 && ctx.wifi);
     if (need === 'i2c') return p.caps.includes('in') && p.caps.includes('out') && p.caps.includes('pu');
@@ -204,7 +208,7 @@ export function assignPins(picks: AssistPick[], ctx: IoContext, existing: IoItem
       else {
         const sda = b.pins.find((p) => p.bus?.startsWith('Wire SDA'));
         const scl = b.pins.find((p) => p.bus?.startsWith('Wire SCL'));
-        const okDef = (p?: BoardPin) => !!p && !p.error && !p.fixed && !p.absent && !p.onboard && !used(p.gpio) && capOk(p, 'i2c');
+        const okDef = (p?: BoardPin) => !!p && !p.error && !p.fixed && !p.absent && !p.onboard && shown(p) && !used(p.gpio) && capOk(p, 'i2c');
         if (okDef(sda) && okDef(scl)) pairs.push([sda!.gpio, scl!.gpio]);
         const c = candidates('i2c');
         // RP2040/RP2350: SDA gerade, SCL = SDA + 1 (gleicher Controller); sonst die nächsten zwei freien

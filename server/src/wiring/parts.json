@@ -1,5 +1,5 @@
 {
-  "_info": "Bauteil-Katalog für tools/wiring. pins = Stiftleiste in der üblichen Reihenfolge, Namen wie aufgedruckt. role: vcc, gnd, sda, scl, out (Signal vom Bauteil), in (Signal zum Bauteil), addr (Adress-Pin), load (Lastkreis, nie ans Board). level vcc = Pegel folgt der Versorgung des Bauteils; level 3v3 = Ausgang immer 3,3 V, auch bei 5 V Versorgung (direkt an den GPIO). series = verlangter Widerstand in Ohm in Reihe zum GPIO (z. B. 1000). with = gehört mit diesem Pin desselben Bauteils an denselben GPIO. vcc = erlaubte Versorgung in Volt.",
+  "_info": "Bauteil-Katalog für tools/wiring. pins = Stiftleiste in der üblichen Reihenfolge, Namen wie aufgedruckt. role: vcc, gnd, sda, scl, out (Signal vom Bauteil), in (Signal zum Bauteil), addr (Adress-Pin), load (Lastkreis, nie ans Board). level vcc = Pegel folgt der Versorgung des Bauteils; level 3v3 = Ausgang immer 3,3 V, auch bei 5 V Versorgung (direkt an den GPIO). series = verlangter Widerstand in Ohm in Reihe zum GPIO (z. B. 1000). with = gehört mit diesem Pin desselben Bauteils an denselben GPIO. vcc = erlaubte Versorgung in Volt. hw = Runde (tools/wiring/rounds), in der das Bauteil an echter Hardware gesteckt und geprüft wurde; fehlt = im Schaltplan gestrichelt als „nicht HW-geprüft“. Englische Texte in parts.en.json (gleiche Schlüssel, Prüfung checkCatalogEn).",
   "bmp180": {
     "title": "BMP180 (GY-68)",
     "look": "breakout",
@@ -16,6 +16,7 @@
   },
   "bmp180_gy68": {
     "title": "BMP180 (GY-68, 5 Pins)",
+    "hw": "r1",
     "look": "breakout",
     "pcb": "#1f5fa8",
     "chip": "BMP180",
@@ -32,6 +33,7 @@
   },
   "ads1115": {
     "title": "ADS1115 (16 Bit, 4 Kanäle)",
+    "hw": "r1",
     "look": "breakout",
     "pcb": "#1f5fa8",
     "chip": "ADS1115",
@@ -59,6 +61,7 @@
   },
   "mpu6050": {
     "title": "MPU-6050 (GY-521)",
+    "hw": "r1",
     "look": "breakout",
     "pcb": "#1f5fa8",
     "chip": "MPU-6050",
@@ -105,6 +108,7 @@
   },
   "bmx280_4": {
     "title": "BME280/BMP280 (4 Pins, nur 3,3 V)",
+    "hw": "r1",
     "look": "breakout",
     "pcb": "#6a2c91",
     "chip": "BMx280",
@@ -148,6 +152,7 @@
   },
   "hc_sr04": {
     "title": "HC-SR04 (Ultraschall, 5 V)",
+    "hw": "r2",
     "look": "hcsr04",
     "pcb": "#1f5fa8",
     "vcc": { "min": 4.5, "max": 5.5 },
@@ -172,6 +177,7 @@
   },
   "dht22_4": {
     "title": "DHT22/AM2302 (nackter Sensor, 4 Pins)",
+    "hw": "r2",
     "look": "dht",
     "pcb": "#e9e9e4",
     "vcc": { "min": 3.3, "max": 5.5 },
@@ -185,6 +191,7 @@
   },
   "resistor": {
     "title": "Widerstand",
+    "hw": "r2",
     "look": "resistor",
     "pins": [
       { "n": "1", "role": "in", "req": true },
@@ -193,6 +200,7 @@
   },
   "acs712": {
     "title": "ACS712 (Strom, 5 V)",
+    "hw": "r3",
     "look": "acs712",
     "pcb": "#c62828",
     "chip": "ACS712",
@@ -208,6 +216,7 @@
   },
   "gy_gps6mv2": {
     "title": "GPS GY-GPS6MV2 (u-blox NEO-6M)",
+    "hw": "r4",
     "look": "breakout",
     "pcb": "#1f5fa8",
     "chip": "NEO-6M",
@@ -222,6 +231,7 @@
   },
   "hw171": {
     "title": "PCF8574-Modul (HW-171)",
+    "hw": "r7",
     "look": "breakout",
     "pcb": "#1f5fa8",
     "chip": "PCF8574",
@@ -250,6 +260,7 @@
   },
   "hx711": {
     "title": "HX711-Modul (Wägezellen-Wandler)",
+    "hw": "r9",
     "look": "breakout",
     "pcb": "#2e7d32",
     "chip": "HX711",
@@ -275,6 +286,7 @@
   },
   "hw061": {
     "title": "Text-LCD 1602/2004 mit I2C-Rucksack (HW-061/FC-113)",
+    "hw": "r8",
     "look": "breakout",
     "pcb": "#1f5fa8",
     "chip": "PCF8574T",
@@ -294,6 +306,7 @@
   },
   "bss138": {
     "title": "Pegelwandler 4 Kanäle (BSS138, I2C-tauglich)",
+    "hw": "r8",
     "look": "breakout",
     "pcb": "#c62828",
     "chip": "BSS138 ×4",
@@ -319,6 +332,7 @@
   },
   "loadcell": {
     "title": "Wägezelle (Balken, 4 Adern)",
+    "hw": "r9",
     "look": "breakout",
     "pcb": "#9ea7ad",
     "chip": "DMS",
@@ -329,8 +343,10 @@
       { "n": "grün", "role": "in", "req": true, "hint": "A+" }
     ],
     "notes": ["Pfeil auf dem Balken zeigt die Kraftrichtung: ein Ende fest auf die Grundplatte, das andere trägt die Waagschale."]
-  },  "led": {
+  },
+  "led": {
     "title": "LED",
+    "hw": "r7",
     "look": "led",
     "pins": [
       { "n": "A", "role": "in", "req": true, "hint": "Anode (langes Bein)" },
@@ -339,6 +355,7 @@
   },
   "button": {
     "title": "Taster",
+    "hw": "r7",
     "look": "button",
     "pins": [
       { "n": "1", "role": "in", "req": true },
@@ -347,6 +364,7 @@
   },
   "dfplayer_mini": {
     "title": "DFPlayer Mini (MP3, microSD)",
+    "hw": "r10",
     "look": "breakout",
     "pcb": "#1f5fa8",
     "chip": "MP3-TF-16P",
@@ -379,6 +397,7 @@
   },
   "ld2410c": {
     "title": "HLK-LD2410C (Präsenzradar 24 GHz)",
+    "hw": "r13",
     "look": "breakout",
     "pcb": "#1d1d1d",
     "chip": "LD2410C",
@@ -399,6 +418,7 @@
   },
   "speaker": {
     "title": "Lautsprecher",
+    "hw": "r10",
     "look": "breakout",
     "pcb": "#333333",
     "chip": "8 Ω",
@@ -410,6 +430,7 @@
   },
   "divider": {
     "title": "Spannungsteiler",
+    "hw": "r2",
     "look": "divider",
     "pins": [
       { "n": "IN", "role": "in", "req": true },
@@ -419,6 +440,7 @@
   },
   "max485": {
     "title": "RS485-Modul MAX485 (5 V)",
+    "hw": "r11",
     "look": "breakout",
     "pcb": "#1f5fa8",
     "chip": "MAX485",
@@ -438,6 +460,23 @@
       "RE und DE zusammen an einen GPIO (DE-Pin der Zeile): LOW = empfangen, HIGH = senden.",
       "Bus: A an A, B an B (verdrillt). Auf dem Modul sitzt meist schon ein 120-Ω-Abschluss (R7) und je ein Vorspann-Widerstand; bei kurzen Leitungen auf dem Tisch stört das nicht. GND aller Teilnehmer verbinden.",
       "3,3-V-Module (MAX3485, SP3485) brauchen keinen Teiler – dann VCC an 3V3."
+    ]
+  },
+  "relay_module": {
+    "title": "Relaismodul (IN/VCC/GND)",
+    "look": "breakout",
+    "pcb": "#1f5fa8",
+    "chip": "Relais",
+    "vcc": { "min": 3.0, "max": 5.5 },
+    "pins": [
+      { "n": "IN", "role": "in", "req": true, "hint": "Steuereingang vom GPIO – viele Module schalten bei LOW (aktiv low)" },
+      { "n": "VCC", "role": "vcc", "req": true, "hint": "Spannung laut Aufdruck am Relais (SRD-05VDC = 5 V, SRD-03VDC = 3,3 V)" },
+      { "n": "GND", "role": "gnd", "req": true }
+    ],
+    "notes": [
+      "5-V-Module an einem 3,3-V-Pin schalten oft unzuverlässig: HIGH (3,3 V) schaltet sie nicht sicher ab bzw. LOW nicht sicher ein. Besser ein Modul für 3,3 V oder eines mit Transistor-Eingang (High-Level-Trigger) – sonst ausprobieren, ob es zuverlässig schaltet.",
+      "Viele Module sind aktiv low (Relais zieht bei LOW an): dann in der Pin-Tabelle „aktiv low“ wählen, sonst ist das Relais nach dem Start an.",
+      "Lastseite (COM/NO/NC) nur mit passender Absicherung; 230 V nur von Fachleuten anschließen lassen."
     ]
   }
 }

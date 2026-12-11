@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  import { put, enc } from '../lib/api';
+  import { put, enc, wiringUrl } from '../lib/api';
   import { tryDo } from '../lib/toast.svelte';
   import { live } from '../lib/live.svelte';
   import { fmtAgo } from '../lib/types';
@@ -104,6 +104,9 @@
               <span class="txt">{i.text}</span>
               {#if i.act}<span class="act">{i.act} →</span>{/if}
             </button>
+            {#if i.n === 4 && s.io > 0}
+              <a class="wl small" href={wiringUrl(dev.name)} target="_blank" rel="noopener" title={t('Wiring plan for these rows, to print or to plug in step by step')}>{t('View wiring')} ↗</a>
+            {/if}
             {#if i.n === 2 && wifiOpen}
               <form class="wifi" onsubmit={(e) => (e.preventDefault(), saveWifi())}>
                 <label class="field">{t('WiFi name')}<input bind:value={ssid} autocomplete="off" /></label>
@@ -213,6 +216,11 @@
   .act {
     color: var(--primary);
     white-space: nowrap;
+  }
+  .wl {
+    display: inline-block;
+    padding: 0 6px 4px 36px;
+    color: var(--primary);
   }
   .wifi {
     display: flex;
