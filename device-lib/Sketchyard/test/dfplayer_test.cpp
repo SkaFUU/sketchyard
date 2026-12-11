@@ -244,12 +244,49 @@ static void testWarmRestart() {
   CHECK(q == 1);
 }
 
+/** D2: doppeltes 3D zählt einmal. */
+static void testDoubleDone() {
+  DfCore c;
+  auto none = [](const uint8_t*, size_t) {};
+  c.start(0);
+  c.onFrame(df::READY, 2, 10);
+  c.push(df::PLAY, 4);
+  c.tick(100, none);
+  c.onFrame(df::DONE, 4, 5000);
+  c.onFrame(df::DONE, 4, 5030);  // zweite Meldung desselben Endes
+  CHECK(c.doneCount() == 1 && c.lastDone() == 4);
+  c.onFrame(df::DONE, 4, 5000 + DfCore::DONE_DUP_MS - 1);
+  CHECK(c.doneCount() == 1);
+  // ohne neuen Start, aber nach der Sperrzeit: zählt (Modul meldet z. B. Wiederholung)
+  c.onFrame(df::DONE, 4, 5000 + DfCore::DONE_DUP_MS + 10);
+  CHECK(c.doneCount() == 2);
+  // andere Nummer direkt danach zählt
+  c.onFrame(df::DONE, 5, 5000 + DfCore::DONE_DUP_MS + 40);
+  CHECK(c.doneCount() == 3 && c.lastDone() == 5);
+  // kurzer Track neu gestartet und nach 300 ms fertig: zählt trotz gleicher Nummer
+  c.push(df::PLAY, 5);
+  c.tick(6000, none);
+  c.onFrame(df::DONE, 5, 6300);
+  c.onFrame(df::DONE, 5, 6320);  // Doppel davon nicht
+  CHECK(c.doneCount() == 4);
+  // millis()-Überlauf zwischen den beiden Meldungen
+  DfCore o;
+  o.start(0xFFFFFE00u);
+  o.onFrame(df::READY, 2, 0xFFFFFE10u);
+  o.push(df::PLAY, 7);
+  o.tick(0xFFFFFE80u, none);
+  o.onFrame(df::DONE, 7, 0xFFFFFFF0u);
+  o.onFrame(df::DONE, 7, 0x00000020u);
+  CHECK(o.doneCount() == 1);
+}
+
 int main() {
   testFrame();
   testParser();
   testQueue();
   testCore();
   testWarmRestart();
+  testDoubleDone();
   printf("dfplayer: %d Pruefungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

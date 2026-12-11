@@ -71,7 +71,8 @@
   *Text LCD 16x2 (I2C)*. Needs the device library from this version.
 - **MP3 player DFPlayer Mini:** a new row type on RX/TX (serial port assigned like GPS) and an optional
   BUSY pin, with start volume and EQ. In code `io.MP3.play(3)`, `playFolder(2, 15)`, `stop()`, `toggle()`,
-  `next()`, `volume(20)`, `playing()`, `doneCount()`; commands are queued and nothing waits for the module.
+  `next()`, `volume(20)`, `playing()`, `doneCount()` (a doubled end message counts once); commands are queued
+  and nothing waits for the module.
   Volume and EQ survive a restart. In Home Assistant track, folder, play/stop/pause/next, volume, EQ and
   *playing*. After a board restart without power loss (OTA, crash, wake-up) the module is already running and
   sends no start message; the device then asks it once after 0.7 s and carries on as soon as any answer comes.

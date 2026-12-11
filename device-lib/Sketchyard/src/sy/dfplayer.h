@@ -180,6 +180,8 @@ public:
   static constexpr uint32_t PROBE_MS = 700;
   /** BUSY folgt einem Startbefehl erst nach ca. 100–300 ms – so lange gilt der Befehl. */
   static constexpr uint32_t BUSY_LAG_MS = 500;
+  /** Doppeltes 3D (gleiche Nummer) innerhalb dieser Zeit zählt nur einmal. */
+  static constexpr uint32_t DONE_DUP_MS = 500;
 
   /** Start (Einschalten/Aufwachen): Zeit merken, Warteschlange leeren. */
   void start(uint32_t now) {
@@ -232,6 +234,7 @@ public:
     if (starts(i.cmd)) {
       playing_ = true;
       startAt_ = now ? now : 1;
+      doneAt_ = 0;  // neuer Start: das nächste 3D zählt wieder
       err_ = 0;
     } else if (i.cmd == df::STOP || i.cmd == df::PAUSE) {
       playing_ = false;
@@ -249,9 +252,12 @@ public:
         break;
       case df::DONE:
         if (startAt_ && now - startAt_ < 100) break;  // altes „fertig“ direkt nach neuem Start
+        // Viele Module schicken 3D zweimal kurz hintereinander: gleiche Nummer innerhalb DONE_DUP_MS zählt einmal
+        if (doneAt_ && param == done_ && now - doneAt_ < DONE_DUP_MS) break;
         playing_ = false;
         startAt_ = 0;
         done_ = param;
+        doneAt_ = now ? now : 1;
         doneCount_++;
         break;
       case df::ERROR:
@@ -304,7 +310,7 @@ public:
 
 private:
   DfQueue<6> q_;
-  uint32_t bootAt_ = 0, sentAt_ = 0, startAt_ = 0, seenAt_ = 0, doneCount_ = 0;
+  uint32_t bootAt_ = 0, sentAt_ = 0, startAt_ = 0, seenAt_ = 0, doneAt_ = 0, doneCount_ = 0;
   bool ready_ = false, timeout_ = false, probed_ = false, playing_ = false, card_ = true;
   uint8_t lastCmd_ = 0;
   uint16_t err_ = 0, media_ = 0, done_ = 0;
