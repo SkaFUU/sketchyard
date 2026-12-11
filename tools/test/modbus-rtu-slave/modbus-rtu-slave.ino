@@ -8,6 +8,8 @@
  * Bus A an A, B an B, GND mit dem Master verbinden.
  * MAX485 an D8/D9 (SoftwareSerial), Hochladen ohne Umstecken. Der USB-Monitor (115200 Baud) zeigt jede Anfrage.
  * Poti (10 kΩ) an A0, Taster D4 → GND. Brücke D5 → GND: Antworten mit falscher CRC (Test „CRC errors“).
+ * Brücke D6 → GND: Störung – sendet dauernd 0x55 (etwa 1 Byte/ms, wie ein zweiter Master), antwortet nicht
+ * (Test „bus busy/noise“).
  *
  * 9600 8N1, Gerät 1. Andere Geräte-Nummern bleiben still (Test „no answer“).
  *   Input-Register 12/13   float32 ABCD  Leistung W = analogRead(A0) (0–1023)
@@ -29,6 +31,7 @@ static const uint8_t PIN_TX = 9;  // DI
 static const uint8_t PIN_DE = 2;
 static const uint8_t PIN_KEY = 4;
 static const uint8_t PIN_BADCRC = 5;
+static const uint8_t PIN_NOISE = 6;
 static const uint8_t PIN_LED = 13;
 static const uint32_t BAUD = 9600;
 // Rahmenende: 3,5 Zeichen Pause (bei 9600 Baud ≈ 4 ms)
@@ -141,6 +144,7 @@ void setup() {
   digitalWrite(PIN_DE, LOW);  // empfangen
   pinMode(PIN_KEY, INPUT_PULLUP);
   pinMode(PIN_BADCRC, INPUT_PULLUP);
+  pinMode(PIN_NOISE, INPUT_PULLUP);
   pinMode(PIN_LED, OUTPUT);
   Serial.begin(115200);  // nur Log
   bus.begin(BAUD);       // 8N1
@@ -149,6 +153,18 @@ void setup() {
 }
 
 void loop() {
+  if (digitalRead(PIN_NOISE) == LOW) {
+    // Störung: Bus dauernd belegt, Anfragen werden verworfen
+    static uint32_t lastNoiseMs = 0;
+    if (millis() != lastNoiseMs) {
+      lastNoiseMs = millis();
+      digitalWrite(PIN_DE, HIGH);
+      bus.write((uint8_t)0x55);
+    }
+    rxN = 0;
+    return;
+  }
+  digitalWrite(PIN_DE, LOW);
   while (bus.available()) {
     uint8_t b = (uint8_t)bus.read();
     if (rxN < sizeof(rx)) rx[rxN++] = b;
