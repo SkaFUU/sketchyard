@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **OTA without an entered address.** If a device has no OTA address but reports its IP over MQTT while online,
+  Sketchyard uses that IP for flashing over WiFi and shows it as *Address from status* (also in the flash log).
+  An entered address always wins; the IP is never stored. *Update all* still needs an entered address.
+- **Setup list: app without MQTT.** For devices with the block ha, the setup list now warns when Sketchyard
+  itself has no MQTT connection: then Home Assistant gets no update/diagnostic entries and the app sees no
+  online status (the device's own entities still arrive).
+
 - **New device: pick modules, get pins.** With *New project* and *With template* you can tick what you connect
   (relay, button, DS18B20, BME280, GPS, display …, with a count). Sketchyard suggests free pins that pass the
   pin check (no strapping or ADC2 pins with WiFi, I2C on the board's bus, hardware UART pairs on the Pico) and

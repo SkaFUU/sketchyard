@@ -381,6 +381,8 @@ const de: Record<string, string> = {
   "USB flash failed (see log)": "USB-Flash fehlgeschlagen (Log beachten)",
   "This device has no OTA – flash via USB only": "Für dieses Gerät gibt es kein OTA – nur per USB flashen",
   "ota: host missing in the device definition": "ota: host fehlt in der Gerätedefinition",
+  "The device reports no IP via MQTT either.": "Das Gerät meldet auch keine IP über MQTT.",
+  "Address from status: {ip} (ota.host empty)": "Adresse aus Status: {ip} (ota.host leer)",
   "{host} cannot be resolved": "{host} nicht auflösbar",
   "Flash successful": "Flash erfolgreich",
   "OTA login rejected – wrong password?": "OTA-Anmeldung abgelehnt – Passwort falsch?",

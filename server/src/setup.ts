@@ -10,17 +10,21 @@ export type SetupState = {
   network: 'ok' | 'missing' | 'none' | 'ethernet' | 'lora' | 'off';
   ha: boolean;
   broker: boolean;
+  /** Die App selbst hat MQTT (Einstellungen oder Mosquitto-Dienst der HA-App) – sonst fehlen ihre HA-Einträge und der Online-Status */
+  appMqtt: boolean;
   io: number;
   ioHa: number;
   otaPassword: 'ok' | 'missing' | 'plain' | 'none';
 };
 
 /** Was beim Einrichten noch fehlt – für die Checkliste oben im Gerät. Werte von Secrets nie, nur ob es sie gibt. */
-export async function setupState(d: store.DeviceDef): Promise<SetupState> {
+export async function setupState(d: store.DeviceDef, appConnected = false): Promise<SetupState> {
   const secrets = await store.loadSecrets();
   const b = d.sketchyard;
   const sec = (v: unknown) => (v instanceof store.Secret ? (v.name in secrets && String(secrets[v.name] ?? '') !== '' ? 'ok' : 'missing') : v ? 'plain' : 'none');
-  const broker = !!(await store.getSettings()).deviceMqtt?.host;
+  const settings = await store.getSettings();
+  const broker = !!settings.deviceMqtt?.host;
+  const appMqtt = appConnected || !!settings.mqtt?.url?.trim();
   let network: SetupState['network'];
   if (!b?.network) network = b?.lora ? 'lora' : 'off';
   else if (b.network.type === 'ethernet') network = 'ethernet';
@@ -33,6 +37,7 @@ export async function setupState(d: store.DeviceDef): Promise<SetupState> {
     network,
     ha: !!b?.ha,
     broker,
+    appMqtt,
     io: (d.io ?? []).length,
     ioHa: (d.io ?? []).filter((r) => r.ha).length,
     otaPassword: sec(d.ota?.password),

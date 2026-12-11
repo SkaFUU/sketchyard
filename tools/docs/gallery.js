@@ -14,6 +14,7 @@
   function base(s) {
     s = String(s == null ? '' : s).trim();
     if (!s || s.length > 300) return null;
+    if (/^[\/\\]{2}/.test(s)) return null; // //host bzw. \\host (protokollrelativ, Windows-Freigabe)
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) {
       if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(s)) return null;  // javascript:, data: … (aber host:port geht)
       s = 'http://' + s;

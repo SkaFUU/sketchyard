@@ -6,7 +6,7 @@
   import { live, onJobFinished } from '../lib/live.svelte';
   import { tryDo } from '../lib/toast.svelte';
   import { go } from '../lib/router.svelte';
-  import { buildDevice, flashOta } from '../lib/actions';
+  import { buildDevice, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
   import { fmtAgo, fmtUptime, resetText, type DeviceSummary } from '../lib/types';
   import MoreMenu from '../components/MoreMenu.svelte';
@@ -51,7 +51,7 @@
   /** Warum „Flashen“ nicht geht – steht sichtbar neben dem Knopf */
   function flashBlock(d: DeviceSummary): string {
     if (d.error) return '';
-    if (!d.host) return t('OTA address missing');
+    if (!otaAddr(d)) return t('OTA address missing');
     if (!d.latestFirmware) return t('build first');
     return '';
   }
@@ -186,7 +186,7 @@
               <dd>{r.report.wake === 'timer' ? t('woke by timer') : r.report.wake === 'pin' ? t('woke by pin') : t('power-on/reset')}{#if r.report.wakes}&nbsp;<span class="muted small">({t('{n}× since power-on', { n: r.report.wakes })})</span>{/if}{#if r.report.stay_awake}&nbsp;<span class="badge warn">{t('stays awake')}</span>{/if}</dd>
             {/if}
             <dt>{t('Address')}</dt>
-            <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else}<span class="muted">{t('not set')}</span>{/if}</dd>
+            <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else if d.hostState}{stateAddrText(d.hostState)}{:else}<span class="muted">{t('not set')}</span>{/if}</dd>
             {#if d.knownBad}<dt>Core</dt><dd><span class="badge warn" title={d.knownBad}>⚠ {t('core problem')}</span></dd>{/if}
           </dl>
         {/if}

@@ -21,8 +21,8 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
-import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
-import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
+import { mqttInfo, mqttState, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
+import { clearLogs, devEvents, getLogs, runningVersion, runtime, statusIp } from './devstate.js';
 import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
@@ -307,6 +307,8 @@ async function deviceSummary(e: store.DeviceEntry) {
     fqbn: d ? fqbnFull(d) : undefined,
     board: d?.board.fqbn.split(':')[2],
     host: d?.ota?.host,
+    // ota.host leer: IP, die das Gerät gerade per MQTT meldet – die Oberfläche zeigt sie als „Adresse aus Status“
+    hostState: d && !d.ota?.host?.trim() ? statusIp(name) : undefined,
     port: d ? (d.ota?.port ?? defaultOtaPort(d)) : undefined,
     ota: d ? otaPossible(d) : false,
     method: d ? otaMethod(d) : undefined,
@@ -375,7 +377,7 @@ app.get<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
       : null,
     blocksSupported: d ? blocksSupported(d.board.fqbn) : false,
     libBundled: await bundledVersion(),
-    setup: d ? await setupState(d) : undefined,
+    setup: d ? await setupState(d, !!mqttState.source) : undefined,
     defines: Object.entries(d?.defines ?? {}).map(([key, v]) =>
       v instanceof store.Secret ? { key, type: 'secret', secret: v.name } : { key, type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'bool' : 'text', value: v === null || v === undefined ? '' : v },
     ),

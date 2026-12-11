@@ -42,6 +42,8 @@
     L.push({ n: 2, label: t('Network'), ok: nOk, text: nText, go: nOk === false ? () => (wifiOpen = !wifiOpen) : () => ontab('blocks'), act: nOk === false ? t('enter now') : undefined });
     if (!s.ha) L.push({ n: 3, label: 'Home Assistant', ok: false, text: t('off'), go: () => onfix('haOn'), act: t('switch on') });
     else if (!s.broker) L.push({ n: 3, label: 'Home Assistant', ok: false, text: t('MQTT broker missing'), go: () => (location.hash = '#/settings'), act: t('to the settings') });
+    // Firmware-Broker ok, aber die App selbst ohne MQTT: Warnung (gelb), kein Fehler
+    else if (!s.appMqtt) L.push({ n: 3, label: 'Home Assistant', ok: null, text: t('App without MQTT: no update/diagnostic entries in Home Assistant, no online status'), go: () => (location.hash = '#/settings'), act: t('to the settings') });
     else L.push({ n: 3, label: 'Home Assistant', ok: true, text: 'MQTT', go: () => ontab('blocks') });
     L.push({
       n: 4,

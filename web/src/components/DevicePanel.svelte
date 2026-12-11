@@ -21,6 +21,7 @@
     network: 'ok' | 'missing' | 'none' | 'ethernet' | 'lora' | 'off';
     ha: boolean;
     broker: boolean;
+    appMqtt: boolean;
     io: number;
     ioHa: number;
     otaPassword: 'ok' | 'missing' | 'plain' | 'none';
@@ -58,7 +59,7 @@
   import { get, post, put, patch, del, enc, fmtBytes, fwDate } from '../lib/api';
   import { toast, tryDo } from '../lib/toast.svelte';
   import { confirmBox, confirmProtected } from '../lib/dialog.svelte';
-  import { flashOta, flashUsb } from '../lib/actions';
+  import { flashOta, flashUsb, otaAddr, stateAddrText } from '../lib/actions';
   import { go } from '../lib/router.svelte';
   import CodeBox from './CodeBox.svelte';
   import BoardPicker from './BoardPicker.svelte';
@@ -608,7 +609,8 @@
         <section>
           <h3>OTA</h3>
           {#if !dev.ota}<div class="notice small">{t('There is no OTA for this board – flashing via USB only (tab Firmware).')}</div>{/if}
-          <label class="field">{t('Address (IP or name.local)')}<input bind:value={host} placeholder={t('e.g. 192.168.1.50 or device.local')} /></label>
+          <label class="field">{t('Address (IP or name.local)')}<input bind:value={host} placeholder={!dev.host && dev.hostState ? stateAddrText(dev.hostState) : t('e.g. 192.168.1.50 or device.local')} /></label>
+          {#if !dev.host && dev.hostState}<p class="muted small">{t('Used for OTA as long as no address is entered here.')}</p>{/if}
           <div class="two">
             <label class="field">Port<input bind:value={port} inputmode="numeric" placeholder={t('default {port}', { port: dev.port ?? '' })} /></label>
             <label class="field">{t('Method')}
@@ -958,7 +960,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             <span class="grow"></span>
             {#if dev.ota}
               {#if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>{t('not via OTA')}</span>
-              {:else}<button class="small flat" onclick={() => ota(f)} disabled={!dev.host || busyFlash} title={f.flashed ? '' : t('Flash this version (also rollback)')}>OTA</button>{/if}
+              {:else}<button class="small flat" onclick={() => ota(f)} disabled={!otaAddr(dev) || busyFlash} title={f.flashed ? '' : t('Flash this version (also rollback)')}>OTA</button>{/if}
             {/if}
             {#if usbOpen && usbWay === 'server'}<button class="small flat" onclick={() => usb(f)} disabled={!usbPort || busyFlash}>USB</button>
             {:else}<button class="small flat" onclick={() => (usbFwId = f.id === fws[0]?.id ? undefined : f.id)} title={t('This version via USB (below)')}>USB</button>{/if}

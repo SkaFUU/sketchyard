@@ -104,7 +104,7 @@ const G: Record<string, L> = {
   blocks: { en: 'Blocks switched on', de: 'Eingeschaltete Bausteine' },
   pins: { en: 'Pin table', de: 'Pin-Tabelle' },
   pinsIntro: { en: 'Prefilled when the device is created; you can change every pin afterwards.', de: 'Wird beim Anlegen eingetragen; jeden Pin kannst du danach ändern.' },
-  noPins: { en: 'This example has no pin table – nothing to wire.', de: 'Dieses Beispiel hat keine Pin-Tabelle – nichts zu verdrahten.' },
+  noPins: { en: 'No plan – for the wiring see Hardware.', de: 'Kein Plan – Verdrahtung siehe Hardware.' },
   name: { en: 'Name', de: 'Name' },
   type: { en: 'Type', de: 'Art' },
   wiring: { en: 'Wiring plans', de: 'Schaltpläne' },

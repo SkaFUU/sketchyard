@@ -140,6 +140,19 @@ export async function clearLogs(name: string) {
   await fsp.rm(logFile(name), { force: true });
 }
 
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+/**
+ * IP, die das Gerät gerade selbst meldet (dev/state), als Ersatz für ein leeres ota.host. Nur eine gültige
+ * IPv4 (kein Hostname aus MQTT) und nur, solange das Gerät online ist – ein gehaltener alter Status zählt nicht.
+ * Wird nie gespeichert.
+ */
+export function statusIp(name: string): string | undefined {
+  const r = runtime.get(name);
+  const ip = r?.report?.ip;
+  return r?.online === true && typeof ip === 'string' && IPV4.test(ip) && !/^(0|127)\./.test(ip) ? ip : undefined;
+}
+
 /**
  * „läuft“: nur was das Gerät selbst meldet (MQTT-Status oder mDNS). Sonst weiß die App nur, was
  * sie zuletzt geflasht hat.

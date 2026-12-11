@@ -77,3 +77,32 @@ test('setupState: WLAN ok / fehlt / aus, HA, Pins, OTA-Passwort', async () => {
   st = await setupState(base({ sketchyard: { network: net } }));
   assert.equal(st.broker, true);
 });
+
+test('setupState.appMqtt: leere mqtt.url → false (Warnung), gesetzt oder verbunden → true', async () => {
+  const d = base({ sketchyard: { ha: true } });
+  await store.saveSettings({ ...(await store.getSettings()), mqtt: { url: '  ' } });
+  assert.equal((await setupState(d)).appMqtt, false);
+  // HA-App: Mosquitto-Dienst des Supervisors, ohne mqtt.url
+  assert.equal((await setupState(d, true)).appMqtt, true);
+  await store.saveSettings({ ...(await store.getSettings()), mqtt: { url: 'mqtt://192.0.2.1:1883' } });
+  assert.equal((await setupState(d)).appMqtt, true);
+});
+
+test('otaTarget: ota.host hat Vorrang, sonst gemeldete IP nur gültig und online', async () => {
+  const { otaTarget } = await import('../src/flash.js');
+  const { setAvail, setReport } = await import('../src/devstate.js');
+  const n = 'ipersatz';
+  assert.equal(otaTarget(base(), n), undefined);
+  setReport(n, { ip: '192.0.2.44' });
+  assert.deepEqual(otaTarget(base(), n), { host: '192.0.2.44', from: 'state' });
+  assert.deepEqual(otaTarget(base({ ota: { host: ' dev.local ' } }), n), { host: 'dev.local', from: 'def' });
+  setAvail(n, false);
+  assert.equal(otaTarget(base(), n), undefined, 'offline: kein Ersatz (gehaltener alter Status)');
+  setAvail(n, true);
+  for (const bad of ['evil.example', '192.0.2.300', '0.0.0.0', '127.0.0.1', '192.0.2.1;x', '']) {
+    setReport(n, { ip: bad });
+    assert.equal(otaTarget(base(), n), undefined, bad);
+  }
+  setReport(n, { ip: 5 as never });
+  assert.equal(otaTarget(base(), n), undefined);
+});

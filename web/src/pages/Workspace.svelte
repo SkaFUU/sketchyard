@@ -7,7 +7,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { route, go } from '../lib/router.svelte';
   import { askText, confirmBox } from '../lib/dialog.svelte';
-  import { buildDevice, deviceCommand, flashOta } from '../lib/actions';
+  import { buildDevice, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import { fmtUptime, resetText } from '../lib/types';
   import DevLog from '../components/DevLog.svelte';
   import { monaco, themeName, baseOptions, langFor } from '../lib/monaco';
@@ -497,7 +497,7 @@
               · {t('running')} v{runningV}{#if rt?.report?.uptime !== undefined}&nbsp;{t('for {time}', { time: fmtUptime(rt.report.uptime) })}{/if}
               {#if rt?.report?.reset} · {t('Start')}: <span title={t('Reason of the last start, reported by the device')}>{resetText(rt.report.reset)}{rt.report.at ? ` (${rt.report.at})` : ''}</span>{/if}
             {:else if dev.installed} · {t('flashed')} {dev.installed.version ? `v${dev.installed.version}` : `(${t('no version')})`} ({fwDate(dev.installed.id)}){/if}
-            {#if dev.host} · {dev.host}{#if st?.ip && st.ip !== dev.host}&nbsp;({st.ip}){/if}{/if}
+            {#if dev.host} · {dev.host}{#if st?.ip && st.ip !== dev.host}&nbsp;({st.ip}){/if}{:else if dev.hostState} · {stateAddrText(dev.hostState)}{/if}
           {:else}
             {t('Project without device – to build:')} <a href="#/new?project={enc(project)}">{t('Add device')}</a>
           {/if}
@@ -518,7 +518,7 @@
         <MoreMenu
           items={[
             { label: `${t('Build only (check)')}  Ctrl+B`, run: build, disabled: busy('build') },
-            dev.ota ? { label: t('Flash newest over WiFi'), run: flash, disabled: !fws.length || !dev.host || busy('flash'), title: !dev.host ? t('OTA address missing (definition)') : undefined } : null,
+            dev.ota ? { label: t('Flash newest over WiFi'), run: flash, disabled: !fws.length || !otaAddr(dev) || busy('flash'), title: !otaAddr(dev) ? t('OTA address missing (definition)') : undefined } : null,
             { label: t('Firmware versions and USB …'), run: async () => { if (panelTab === 'io' && !(await leaveOk())) return; panelTab = 'fw'; panelOpen = true; pane = 'device'; } },
             dev.blocks?.status && !rt?.report?.safe_mode ? { label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
           ].filter((x) => x)}

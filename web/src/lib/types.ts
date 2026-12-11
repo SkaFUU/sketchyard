@@ -16,6 +16,8 @@ export interface DeviceSummary {
   fqbn?: string;
   board?: string;
   host?: string;
+  /** ota.host leer: IP, die das Gerät gerade per MQTT meldet */
+  hostState?: string;
   port?: number;
   ota: boolean;
   method?: 'espota' | 'http' | 'none';

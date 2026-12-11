@@ -153,7 +153,7 @@ console.log(`Interne Links geprüft: ${nLinks}`);
     ['  HTTP://Example.org  ', 'http://example.org'],
   ];
   for (const [inp, want] of good) ok(G.base(inp) === want, `gallery.js: ${JSON.stringify(inp)} → ${G.base(inp)} statt ${want}`);
-  const bad = ['javascript:alert(1)', 'JavaScript://x%0aalert(1)', 'data:text/html,<b>x</b>', 'file:///C:/x', 'ftp://x', 'http://user:pw@host', 'http://host/?a=1', 'http://host/#x', '', null, 'x'.repeat(400)];
+  const bad = ['javascript:alert(1)', 'JavaScript://x%0aalert(1)', 'data:text/html,<b>x</b>', 'file:///C:/x', 'ftp://x', 'http://user:pw@host', 'http://host/?a=1', 'http://host/#x', '//evil.example', '\\\\evil\\share', '/\\evil.example', '', null, 'x'.repeat(400)];
   for (const b of bad) ok(G.base(b) === null, `gallery.js: ${JSON.stringify(b)} nicht abgelehnt (${G.base(b)})`);
   const evil = G.base('http://host/"><script>x</script>');
   ok(!evil || !/[<>"]/.test(evil), `gallery.js: Sonderzeichen nicht maskiert: ${evil}`);

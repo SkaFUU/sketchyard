@@ -3,7 +3,7 @@
 <!-- A15 „Installieren“: bauen und dann übers WLAN (OTA) oder – beim ersten Mal / offline – per USB-Kabel. -->
 <script lang="ts">
   import { live } from '../lib/live.svelte';
-  import { buildDevice, flashOta } from '../lib/actions';
+  import { buildDevice, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import UsbFlash from './UsbFlash.svelte';
   import { usbSupport } from '../lib/usb/support';
   import type { Detail, Fw } from './DevicePanel.svelte';
@@ -24,7 +24,7 @@
   const online = $derived(!!rt?.online || !!st?.online);
   const installed = $derived(!!dev.installed || !!rt?.report?.version || !!rt?.mdnsVersion);
   // Warum USB: zuerst das, was OTA unmöglich macht (sichtbar, nicht nur als Tooltip – B2)
-  const otaBlock = $derived(!dev.ota ? t('This board has no OTA – install via USB cable.') : !dev.host ? t('No network address yet – the first install goes via USB cable.') : '');
+  const otaBlock = $derived(!dev.ota ? t('This board has no OTA – install via USB cable.') : !otaAddr(dev) ? t('No network address yet – the first install goes via USB cable.') : '');
   const autoUsb = $derived(!!otaBlock || !installed || !online);
   let way = $state<'ota' | 'usb'>('ota');
   let wayChosen = false;
@@ -142,6 +142,7 @@
       <button role="radio" aria-checked={way === 'usb'} class:on={way === 'usb'} disabled={step !== 'start'} onclick={() => ((way = 'usb'), (wayChosen = true))}>{t('Via USB cable')}</button>
     </div>
     {#if why && way === 'usb'}<p class="small why">{why}</p>{/if}
+    {#if way === 'ota' && !dev.host && dev.hostState}<p class="small why">{stateAddrText(dev.hostState)}</p>{/if}
 
     <ol class="steps small">
       <li class:now={step === 'build'} class:done={step !== 'start' && step !== 'build' && !(step === 'fail' && !flashJob && way === 'ota' && buildJob)}>

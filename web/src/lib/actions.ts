@@ -9,8 +9,15 @@ import { t } from './i18n.svelte';
 export interface DevRef {
   name: string;
   host?: string;
+  /** ota.host leer: IP, die das Gerät gerade per MQTT meldet (Ersatz, sichtbar als „Adresse aus Status“) */
+  hostState?: string;
   protected: boolean;
 }
+
+/** Adresse fürs OTA: ota.host, sonst die gemeldete IP. */
+export const otaAddr = (d: { host?: string; hostState?: string }) => d.host || d.hostState || '';
+/** Anzeige der Ersatzadresse */
+export const stateAddrText = (ip: string) => t('Address from status: {ip}', { ip });
 export interface FwRef {
   id: string;
   version?: string;
@@ -32,7 +39,7 @@ async function confirmFlash(d: DevRef, title: string, text: string): Promise<{ c
 }
 
 export async function flashOta(d: DevRef, fw?: FwRef) {
-  const c = await confirmFlash(d, t('Flash over the air'), t('Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.', { what: what(fw), device: d.name, host: d.host ?? '' }));
+  const c = await confirmFlash(d, t('Flash over the air'), t('Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.', { what: what(fw), device: d.name, host: d.host || (d.hostState ? stateAddrText(d.hostState) : '') }));
   if (!c) return;
   return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, ...c })))?.job;
 }

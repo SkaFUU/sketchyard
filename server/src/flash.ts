@@ -5,7 +5,7 @@ import path from 'node:path';
 import { esp8266OtaText, esp8266OtaTooBig, firmwareDir, fqbnFull, listFirmware, stage, type FirmwareMeta } from './build.js';
 import { cli } from './cli.js';
 import { P } from './config.js';
-import { devEvents, runtime, type DevReport } from './devstate.js';
+import { devEvents, runtime, statusIp, type DevReport } from './devstate.js';
 import { resolveHost } from './discovery.js';
 import { espota } from './espota.js';
 import { HTTP_OTA_PORT, httpOta } from './httpota.js';
@@ -113,6 +113,14 @@ export function otaPossible(def: DeviceDef): boolean {
   return otaMethod(def) !== 'none';
 }
 
+/** OTA-Ziel: ota.host hat immer Vorrang; leer → die IP, die das Gerät gerade per MQTT meldet (sichtbar, nie gespeichert). */
+export function otaTarget(def: DeviceDef, name: string): { host: string; from: 'def' | 'state' } | undefined {
+  const h = def.ota?.host?.trim();
+  if (h) return { host: h, from: 'def' };
+  const ip = statusIp(name);
+  return ip ? { host: ip, from: 'state' } : undefined;
+}
+
 export interface SerialPort {
   address: string;
   label: string;
@@ -205,7 +213,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     checkProtection(def, auth);
     const ota = def.ota ?? {};
     if (!otaPossible(def)) throw new UserError(tr('This device has no OTA – flash via USB only'));
-    if (!ota.host) throw new UserError(tr('ota: host missing in the device definition'));
+    const noHost = () => new UserError(`${tr('ota: host missing in the device definition')}\n${tr('The device reports no IP via MQTT either.')}`);
     const list = await listFirmware(device);
     const fw = fwId ? list.find((f) => f.id === fwId) : list[0];
     if (!fw) throw new UserError(tr('No firmware available – build first'));
@@ -216,18 +224,24 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     // Baustein sleep: Gerät erst wach halten (Merker über MQTT), der Merker wird danach immer gelöscht.
     // Entscheidend ist die Firmware AUF dem Gerät, nicht die aktuelle Konfiguration (Umstellung auf/weg von sleep).
     const sleep = otaSleep(list, installedId, runtime.get(device)?.report);
+    // ohne Adresse und ohne gemeldete IP gleich abbrechen (schlafende Geräte melden die IP erst nach dem Aufwachen)
+    if (!sleep && !otaTarget(def, device)) throw noHost();
     const stay = sleep ? await import('./mqtt.js') : undefined;
     try {
       if (stay && sleep) await waitAwake(device, sleep, stay.setStayAwake, ctx.log);
+      const target = otaTarget(def, device);
+      if (!target) throw noHost();
+      const host = target.host;
+      if (target.from === 'state') ctx.log(tr('Address from status: {ip} (ota.host empty)', { ip: host }));
       const prev = (await getState())[device]?.lastFlash;
-      const ip = await resolveHost(ota.host);
+      const ip = await resolveHost(host);
       if (!ip) {
         // Gateway nach Update: bis zur Bestätigung auch per mDNS unsichtbar
         const hint = gatewayVerifyHint(def, prev);
-        throw new UserError(tr('{host} cannot be resolved', { host: ota.host }) + (hint ? `\n${hint}` : ''));
+        throw new UserError(tr('{host} cannot be resolved', { host }) + (hint ? `\n${hint}` : ''));
       }
       const data = await fsp.readFile(path.join(firmwareDir(device), fw.id, 'firmware.bin'));
-      ctx.log(`Firmware ${fw.id}${fw.version ? ` (Version ${fw.version})` : ''} → ${ota.host}${ip !== ota.host ? ` (${ip})` : ''}:${port}`);
+      ctx.log(`Firmware ${fw.id}${fw.version ? ` (Version ${fw.version})` : ''} → ${host}${ip !== host ? ` (${ip})` : ''}:${port}`);
       const opts = {
         host: ip,
         port,
