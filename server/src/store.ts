@@ -53,7 +53,7 @@ export interface DeviceDef {
 
 export interface Blocks {
   version?: string;
-  network?: { type: 'wifi' | 'ethernet'; chip?: 'w5500' | 'w5100s' | 'enc28j60'; cs?: number; ssid?: unknown; password?: unknown; restart_s?: number; tx_power?: number; hotspot?: { after_min?: number; password?: unknown }; improv?: boolean };
+  network?: { type: 'wifi' | 'ethernet'; chip?: 'w5500' | 'w5100s' | 'enc28j60' | 'lan8720'; cs?: number; ssid?: unknown; password?: unknown; restart_s?: number; tx_power?: number; hotspot?: { after_min?: number; password?: unknown }; improv?: boolean };
   ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
   status?: boolean;
   logs?: boolean | { level?: 'debug' | 'info' | 'warn' | 'error' };
@@ -133,7 +133,7 @@ export function validateDevice(d: DeviceDef) {
   if (b !== undefined && b !== null) {
     if (typeof b !== 'object') throw new UserError(tr('“sketchyard” must be a mapping of the blocks'));
     if (b.network && !['wifi', 'ethernet'].includes(b.network.type)) throw new UserError(tr('sketchyard.network.type: wifi or ethernet'));
-    if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60'].includes(b.network.chip)) throw new UserError(tr('sketchyard.network.chip: w5500, w5100s or enc28j60'));
+    if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60', 'lan8720'].includes(b.network.chip)) throw new UserError(tr('sketchyard.network.chip: w5500, w5100s, enc28j60 or lan8720'));
     if (b.version !== undefined && !/^\d+\.\d+\.\d+$/.test(String(b.version))) throw new UserError(tr('sketchyard.version: e.g. 0.3.0'));
     if (b.lora !== undefined && b.lora !== null && (typeof b.lora !== 'object' || Array.isArray(b.lora))) throw new UserError(tr('sketchyard.lora must be a mapping (at least key: !secret …)'));
     if (b.sleep !== undefined && b.sleep !== null && typeof b.sleep !== 'boolean' && (typeof b.sleep !== 'object' || Array.isArray(b.sleep)))

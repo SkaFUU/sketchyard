@@ -438,6 +438,25 @@ test('LD2410C (A23d): HW-UART, OUT optional, kein ESP8266, HA-Entitäten', () =>
   assert.match(h2, /SyLd2410 RADAR\{sy_uart0, SyLd2410::NO_PIN, 1000, "RADAR"\};/);
 });
 
+test('WT32-ETH01 (A23d): Ethernet-Pins gesperrt, Aufdruck CFG/485_EN, SPI 12/14/15, I2C 33/32', () => {
+  const b = boardPins('esp32', 'wt32-eth01')!;
+  const pin = (g: number) => b.pins.find((p) => p.gpio === g)!;
+  for (const g of [0, 16, 18, 19, 21, 22, 23, 25, 26, 27]) assert.match(pin(g).error ?? '', /Ethernet-Chip/, `IO${g}`);
+  for (const g of [13, 34]) assert.match(pin(g).error ?? '', /nicht auf der Stiftleiste/, `IO${g}`);
+  assert.equal(pin(32).label, 'CFG (GPIO32)');
+  assert.equal(pin(33).label, '485_EN (GPIO33)');
+  assert.equal(pin(17).warn, undefined, 'kein WROVER/PSRAM');
+  assert.deepEqual(b.spi, { miso: 15, sck: 12, mosi: 14 });
+  assert.equal(pin(33).bus, 'Wire SDA');
+  assert.equal(pin(5).bus, undefined);
+  assert.deepEqual(b.layouts, []);
+  assert.deepEqual(b.suggest, [], 'kein „Board genauer wählen“ mit fremden Bildern');
+  const wt = { board: b };
+  // freie Pins ohne Fehler (IO4 Taster, IO32 Relais); Ethernet-Pin = Fehler
+  assert.deepEqual(codes([{ name: 'TASTER', type: 'input', pin: 4 } as IoItem, { name: 'RELAIS', type: 'output', pin: 32 } as IoItem], wt), []);
+  assert.ok(codes([{ name: 'L', type: 'output', pin: 18 } as IoItem], wt).some((c) => c.startsWith('0:error')));
+});
+
 test('Pin-Dateien: jeder Hinweistext hat eine deutsche Übersetzung', async () => {
   const { readdir, readFile } = await import('node:fs/promises');
   const { default: de } = await import('../src/i18n/de.js');

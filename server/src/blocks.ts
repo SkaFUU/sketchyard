@@ -124,7 +124,12 @@ export async function ensureLibrary(version: string): Promise<string> {
   throw new UserError(tr('Device library Sketchyard {v} is not available (this app brings {bv}) – update to {bv} in the tab Blocks', { v: version, bv }));
 }
 
-const WIFI_BOARD = (fqbn: string) => /^esp(8266|32):/.test(fqbn) || /^rp2040:rp2040:rpipico2?w$/.test(fqbn);
+/** Boards mit eingebautem Ethernet (LAN8720 am klassischen ESP32): Vorschlag Ethernet statt WLAN. */
+const LAN8720_BOARD = (fqbn: string) => /^esp32:esp32:wt32-eth01(:|$)/.test(fqbn);
+const WIFI_BOARD = (fqbn: string) => (/^esp(8266|32):/.test(fqbn) && !LAN8720_BOARD(fqbn)) || /^rp2040:rp2040:rpipico2?w$/.test(fqbn);
+
+/** Ab dieser Version kann die Geräte-Bibliothek Ethernet am ESP32 (LAN8720, WT32-ETH01). */
+export const ETH_ESP32_MIN_LIB = '0.18.0';
 
 /** Vorschlag je Board, wenn man die Bausteine einschaltet. */
 export async function defaultBlocks(def: DeviceDef): Promise<Blocks> {
@@ -132,7 +137,9 @@ export async function defaultBlocks(def: DeviceDef): Promise<Blocks> {
   const secrets = await loadSecrets();
   const network: NonNullable<Blocks['network']> = WIFI_BOARD(fqbn)
     ? { type: 'wifi', improv: true, ...('wifi_ssid' in secrets ? { ssid: new Secret('wifi_ssid') } : {}), ...('wifi_password' in secrets ? { password: new Secret('wifi_password') } : {}) }
-    : { type: 'ethernet', chip: /5100s/.test(fqbn) ? 'w5100s' : 'w5500', cs: 17 };
+    : LAN8720_BOARD(fqbn)
+      ? { type: 'ethernet', chip: 'lan8720' }
+      : { type: 'ethernet', chip: /5100s/.test(fqbn) ? 'w5100s' : 'w5500', cs: 17 };
   return { version: await bundledVersion(), network, ota: true, status: true, logs: true };
 }
 
@@ -187,8 +194,7 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
         out.SY_AP_PASSWORD = pw;
       }
     } else {
-      out.SY_ETH_CHIP = n.chip === 'w5100s' ? 5100 : n.chip === 'enc28j60' ? 28 : 5500;
-      out.SY_ETH_CS = n.cs ?? 17;
+      Object.assign(out, await ethernetDefines(def));
     }
     if (n.restart_s !== undefined) out.SY_NET_RESTART_S = n.restart_s;
   }
@@ -252,6 +258,31 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
   return out;
 }
 
+/**
+ * Baustein network als Ethernet prüfen (Speichern und Bauen gleich) und SY_ETH_* liefern: am ESP32 nur der
+ * eingebaute LAN8720 des klassischen ESP32 (WT32-ETH01), am Pico W5500/W5100S/ENC28J60 per SPI.
+ */
+export async function ethernetDefines(def: DeviceDef): Promise<Record<string, unknown>> {
+  const b = def.sketchyard!;
+  const n = b.network!;
+  const fqbn = def.board.fqbn;
+  const bad = (msg: string) => new UserError(`${tr('Network block (Ethernet)')}: ${msg}`);
+  if (/^esp8266:/.test(fqbn)) throw bad(tr('not on the ESP8266 – use WiFi'));
+  if (/^esp32:/.test(fqbn)) {
+    if (n.chip !== 'lan8720') throw bad(tr('on the ESP32 only the LAN8720 (e.g. WT32-ETH01) – choose chip LAN8720 or use WiFi'));
+    const chip = await boardChip(def).catch(() => undefined);
+    if (chip && chip !== 'esp32') throw bad(tr('LAN8720 only on the classic ESP32 – not on {chip}', { chip }));
+    // mitgelieferte Bibliothek kann es immer (wie minLib der Module: Version steigt erst bei der Veröffentlichung)
+    const bundled = await bundledVersion();
+    const ver = String(b.version ?? bundled);
+    if (ver !== bundled && compareVersions(ver, ETH_ESP32_MIN_LIB) < 0)
+      throw bad(tr('needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: ETH_ESP32_MIN_LIB, cur: ver }));
+    return { SY_ETH_CHIP: 8720 };
+  }
+  if (n.chip === 'lan8720') throw bad(tr('LAN8720 only on the classic ESP32 (e.g. WT32-ETH01) – on the Pico use W5500, W5100S or ENC28J60'));
+  return { SY_ETH_CHIP: n.chip === 'w5100s' ? 5100 : n.chip === 'enc28j60' ? 28 : 5500, SY_ETH_CS: n.cs ?? 17 };
+}
+
 /** Ab dieser Version kann die Geräte-Bibliothek Werte aus HA empfangen (A24, HaValue). */
 export const HA_VALUES_MIN_LIB = '0.14.0';
 
@@ -295,6 +326,7 @@ export async function sleepDefines(def: DeviceDef, chip?: string): Promise<Recor
   const ver = String(b.version ?? (await bundledVersion()));
   if (compareVersions(ver, SLEEP_MIN_LIB) < 0) throw bad(tr('needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: SLEEP_MIN_LIB, cur: ver }));
   if (b.lora_gateway) throw bad(tr('not for a LoRa gateway (it must listen all the time)'));
+  if (b.network?.type === 'ethernet') throw bad(tr('not with Ethernet (the network chip stays powered) – use WiFi or switch sleep off'));
   if (b.lora) {
     if (compareVersions(ver, LORA_SLEEP_MIN_LIB) < 0) throw bad(tr('together with LoRa it needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: LORA_SLEEP_MIN_LIB, cur: ver }));
   } else if (!b.network) throw bad(tr('needs the block network (the device reports and fetches commands on each wake)'));

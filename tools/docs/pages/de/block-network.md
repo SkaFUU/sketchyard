@@ -1,6 +1,6 @@
 # Baustein network
 
-Verbindet das Gerät mit deinem Netz: **WLAN** auf ESP32, ESP8266 und Pico W / Pico 2 W, **Ethernet** auf RP2040/RP2350-Boards mit WIZnet W5500, W5100S oder ENC28J60. DHCP, der Gerätename als Hostname, Neuverbindung von selbst.
+Verbindet das Gerät mit deinem Netz: **WLAN** auf ESP32, ESP8266 und Pico W / Pico 2 W, **Ethernet** auf RP2040/RP2350-Boards mit WIZnet W5500, W5100S oder ENC28J60 und auf dem WT32-ETH01 (ESP32 mit LAN8720). DHCP, der Gerätename als Hostname, Neuverbindung von selbst.
 
 Geräte-Panel → Reiter **Bausteine** → *Netzwerk*. Neue Geräte haben ihn eingeschaltet.
 
@@ -27,6 +27,12 @@ Mehrere Access-Points mit gleichem Namen (Mesh, Repeater): Das Gerät probiert d
 | CS-Pin | Chip-Select am SPI-Bus | 17 (WIZnet W5500-EVB-Pico/-Pico2) |
 
 Feste MAC-Adresse (die DHCP-Reservierung bleibt, wenn du das Board tauschst): Geräte-Panel → Reiter **Parameter**, `SY_ETH_MAC` = `"02:00:00:00:00:01"`.
+
+## Ethernet am ESP32 (WT32-ETH01)
+
+Board **WT32-ETH01** wählen: Die Bausteine schlagen dann *Ethernet* mit dem Chip **LAN8720** vor (kein CS-Pin, der Chip hängt fest am ESP32). Geht nur am klassischen ESP32 – nicht am C3/S3 – und braucht die Geräte-Bibliothek 0.18.0 oder neuer. Die vom Ethernet belegten Pins (IO0, 16, 18, 19, 21, 22, 23, 25, 26, 27) sperrt die Pin-Tabelle; frei sind IO2, 4, 5, 12, 14, 15, 17, 32 und 33, dazu 35, 36, 39 nur als Eingang. IO2, 12 und 15 sind Strapping-Pins, IO1/IO3 die serielle Schnittstelle. Der Baustein *sleep* geht mit Ethernet nicht (der Netzwerk-Chip bleibt an). Die MAC-Adresse kommt fest aus dem ESP32.
+
+Das Board hat kein USB: Das **erste Flashen** geht über einen USB-Seriell-Adapter mit **3,3 V** (TX→RXD0, RX→TXD0, GND, 3V3) – IO0 beim Einschalten auf GND legen, danach IO0 wieder lösen. Danach flasht du per OTA übers Netz. Flashen am Handy geht mit diesem Board nicht.
 
 ## Lange ohne Netz
 

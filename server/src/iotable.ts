@@ -106,7 +106,8 @@ export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & 
     ...(prof ? { fixed: prof.fixed, absent: prof.absent, profileRows: prof.io.flatMap((r) => rowPins(r).map((x) => ({ pin: x.gpio, type: r.type }))) } : {}),
     chip,
     board,
-    ethernetCs: n?.type === 'ethernet' ? (n.cs ?? 17) : undefined,
+    // LAN8720 (WT32-ETH01) hängt nicht am SPI: seine Pins sperrt das Board-Profil
+    ethernetCs: n?.type === 'ethernet' && n.chip !== 'lan8720' ? (n.cs ?? 17) : undefined,
     wifi: n?.type === 'wifi' || (!n && /^esp/.test(def.board.fqbn)),
     // Netz aus dem Baustein network (nicht die ESP-Vermutung oben: die gilt für ADC2, wenn der Sketch selbst WLAN nutzt)
     net: !!n && !def.sketchyard?.lora,

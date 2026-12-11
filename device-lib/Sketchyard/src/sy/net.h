@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 // Baustein network: WLAN (ESP8266, ESP32, Pico W) oder Ethernet über lwIP (arduino-pico:
-// W5500, W5100S, ENC28J60). DHCP, Hostname, Neuverbindung, Neustart nach SY_NET_RESTART_S ohne Link.
+// W5500, W5100S, ENC28J60; ESP32: LAN8720 über RMII, z. B. WT32-ETH01). DHCP, Hostname, Neuverbindung,
+// Neustart nach SY_NET_RESTART_S ohne Link.
 // WLAN mit mehreren Access-Points gleichen Namens: stärksten zuerst, dann einzeln durchprobieren
 // (manche APs lehnen ESP8266 ab – Befund 2026-12-01).
 // WLAN-Notfall (SY_AP_AFTER_S): nach so vielen Sekunden ohne WLAN Hotspot „<gerät>-setup“ mit
@@ -70,8 +71,44 @@ static_assert(sizeof(SY_AP_PASSWORD) >= 9 && sizeof(SY_AP_PASSWORD) <= 64, "Sket
 #define SY_WIFI_STORE 0
 #undef SY_IMPROV
 #define SY_IMPROV 0  // nur WLAN
+#if SY_SLEEP
+#error "Sketchyard network: no deep sleep with Ethernet (the PHY stays powered) - use WiFi or switch sleep off"
+#endif
+#if defined(ESP32)
+// ESP32 mit LAN8720 (RMII). Pins und Takt aus der Board-Variante (WT32-ETH01: Adresse 1, MDC 23,
+// MDIO 18, Power 16, Takt GPIO0 als Eingang); ohne Variante die WT32-ETH01-Werte.
+#ifndef SY_ETH_CHIP
+#define SY_ETH_CHIP 8720
+#endif
+#if SY_ETH_CHIP != 8720
+#error "Sketchyard network: on the ESP32 only the LAN8720 (chip lan8720); W5500, W5100S and ENC28J60 only on the Raspberry Pi Pico"
+#endif
+#if !defined(CONFIG_IDF_TARGET_ESP32)
+#error "Sketchyard network: LAN8720 (RMII) only on the classic ESP32 - not on C3/S3"
+#endif
+#include <ETH.h>
+#include <WiFi.h>  // WiFiClient läuft über jede Netzwerk-Schnittstelle
+#ifndef ETH_PHY_TYPE
+#define ETH_PHY_TYPE ETH_PHY_LAN8720
+#endif
+#ifndef ETH_PHY_ADDR
+#define ETH_PHY_ADDR 1
+#endif
+#ifndef ETH_PHY_MDC
+#define ETH_PHY_MDC 23
+#endif
+#ifndef ETH_PHY_MDIO
+#define ETH_PHY_MDIO 18
+#endif
+#ifndef ETH_PHY_POWER
+#define ETH_PHY_POWER 16
+#endif
+#ifndef ETH_CLK_MODE
+#define ETH_CLK_MODE ETH_CLOCK_GPIO0_IN
+#endif
+#else
 #if !defined(ARDUINO_ARCH_RP2040)
-#error "Sketchyard network: Ethernet is only available for arduino-pico (RP2040/RP2350) in this version"
+#error "Sketchyard network: Ethernet only on the Raspberry Pi Pico (W5500, W5100S, ENC28J60) and the ESP32 (LAN8720)"
 #endif
 #ifndef SY_ETH_CHIP
 #define SY_ETH_CHIP 5500
@@ -93,6 +130,7 @@ static_assert(sizeof(SY_AP_PASSWORD) >= 9 && sizeof(SY_AP_PASSWORD) <= 64, "Sket
 #else
 #error "Sketchyard network: SY_ETH_CHIP 5500, 5100 or 28"
 #endif
+#endif  // ESP32 / arduino-pico
 #endif
 
 namespace sy {
@@ -114,6 +152,9 @@ public:
     WiFi.setSleep(false);  // Stromsparen machte den C3 zeitweise unerreichbar
 #endif
     startScan();
+#elif defined(ESP32)
+    Network.setHostname(host_);  // vor begin: gilt für die neue Schnittstelle
+    if (!ETH.begin(ETH_PHY_TYPE, ETH_PHY_ADDR, ETH_PHY_MDC, ETH_PHY_MDIO, ETH_PHY_POWER, ETH_CLK_MODE)) hwError_ = true;
 #else
     pico_unique_board_id_t id;
     pico_get_unique_board_id(&id);
@@ -184,6 +225,8 @@ public:
     if (apOn_) return false;  // Pico W meldet im Hotspot-Betrieb WL_CONNECTED
 #endif
     return WiFi.status() == WL_CONNECTED;
+#elif defined(ESP32)
+    return !hwError_ && ETH.linkUp() && ETH.hasIP();
 #else
     return !hwError_ && eth_.connected();
 #endif
@@ -191,6 +234,8 @@ public:
   IPAddress ip() {
 #if SY_NETWORK == 1
     return WiFi.localIP();
+#elif defined(ESP32)
+    return ETH.localIP();
 #else
     return eth_.localIP();
 #endif
@@ -646,7 +691,7 @@ private:
     if (!restartAt_) restartAt_ = 1;
   }
 #endif
-#else
+#elif !defined(ESP32)
   SY_ETH_CLASS eth_{SY_ETH_CS};
 #endif
 };

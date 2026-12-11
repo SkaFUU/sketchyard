@@ -10,6 +10,13 @@
   3 s, or the radar does not confirm a setting, the log says so once. ESP32, ESP32-C3/S3, Raspberry Pi
   Pico/Pico 2 – not ESP8266 (SoftwareSerial is too slow). New example *Presence with LD2410C radar*. Needs the
   device library from this version.
+- **Ethernet on the WT32-ETH01 (ESP32 with LAN8720):** the block *network* gets the chip *LAN8720* (no CS
+  pin). For the board WT32-ETH01 the blocks suggest Ethernet instead of WiFi. The pin table locks the pins
+  wired to the Ethernet chip (IO0, 16, 18, 19, 21, 22, 23, 25, 26, 27) and shows the printed names (CFG,
+  485_EN, RXD/TXD, RXD0/TXD0); SPI on 12/14/15 and I2C on 33/32 as in the board core. Only on the classic
+  ESP32; a W5500/W5100S/ENC28J60 on an ESP32, a LAN8720 on the Pico, Ethernet on the ESP8266 and *sleep*
+  together with Ethernet are now clear errors when saving instead of compile errors. First flash via a 3.3 V
+  USB-serial adapter, then OTA. Needs the device library from this version. No board picture yet.
 - **Board picture WEMOS D1 MINI ESP32:** both double rows (inner rows = D1 mini layout, outer rows = extra
   GPIOs). GPIO16/17 no longer show the PSRAM note there (WROOM-32 without PSRAM).
 - **Pin picture:** the flash pins GPIO6–11 of the ESP32 family no longer list *PWM* in the function column.

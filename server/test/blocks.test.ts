@@ -30,6 +30,26 @@ test('Vorschlag je Board: ESP → WLAN mit Secrets, W5500-Pico → Ethernet', as
   assert.equal(picow.network?.type, 'wifi');
 });
 
+test('WT32-ETH01 (LAN8720): Vorschlag Ethernet, SY_ETH_CHIP 8720 ohne CS, Prüfungen', async () => {
+  const wt = dev('esp32:esp32:wt32-eth01');
+  assert.deepEqual((await blocks.defaultBlocks(wt)).network, { type: 'ethernet', chip: 'lan8720' });
+  const lan = { type: 'ethernet' as const, chip: 'lan8720' as const };
+  const v = await blocks.blockDefines({ ...wt, sketchyard: { network: lan } });
+  assert.equal(v.SY_NETWORK, 2);
+  assert.equal(v.SY_ETH_CHIP, 8720);
+  assert.equal(v.SY_ETH_CS, undefined);
+  // W5500 am ESP32, LAN8720 am Pico, Ethernet am ESP8266: klarer Fehler statt Fehler beim Kompilieren
+  await assert.rejects(blocks.blockDefines({ ...wt, sketchyard: { network: { type: 'ethernet', chip: 'w5500', cs: 5 } } }), /am ESP32 nur der LAN8720/);
+  await assert.rejects(blocks.blockDefines(dev('rp2040:rp2040:wiznet_5500_evb_pico2', { sketchyard: { network: lan } })), /LAN8720 nur am klassischen ESP32/);
+  await assert.rejects(blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: { type: 'ethernet' } } })), /nicht am ESP8266/);
+  // ältere Bibliothek kann es nicht; die mitgelieferte immer
+  await assert.rejects(blocks.blockDefines({ ...wt, sketchyard: { version: '0.17.0', network: lan } }), /0\.18\.0 oder neuer/);
+  // kein Tiefschlaf mit Ethernet (PHY bleibt an)
+  await assert.rejects(blocks.sleepDefines({ ...wt, sketchyard: { network: lan, sleep: true } }, 'esp32'), /nicht mit Ethernet/);
+  assert.equal(store.validateDevice(dev('esp32:esp32:wt32-eth01', { sketchyard: { network: lan } })), undefined);
+  assert.throws(() => store.validateDevice(dev('esp32:esp32:wt32-eth01', { sketchyard: { network: { type: 'ethernet', chip: 'lan9999' as 'lan8720' } } })), /oder lan8720/);
+});
+
 test('SY_*-Werte: Secrets aufgelöst, Geräte-Broker aus den Einstellungen', async () => {
   const d = dev('esp32:esp32:esp32c3', { sketchyard: { network: { type: 'wifi', ssid: new store.Secret('wifi_ssid'), password: new store.Secret('wifi_password') }, ota: { window_s: 10 }, status: true, logs: { level: 'debug' } } });
   await assert.rejects(blocks.blockDefines(d), /MQTT für Geräte/);

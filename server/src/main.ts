@@ -23,7 +23,7 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, objectId, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
@@ -625,7 +625,9 @@ app.put<{
     next.network =
       n.type === 'wifi'
         ? { type: 'wifi', ...(b.network ? { ssid: ref(b.network.ssid as SecretRef, tr('WiFi name')), password: ref(b.network.password as SecretRef, tr('WiFi password')) } : { ssid: n.ssid, password: n.password }) }
-        : { type: 'ethernet', chip: (n.chip as 'w5500') ?? 'w5500', cs: n.cs ?? 17 };
+        : n.chip === 'lan8720'
+          ? { type: 'ethernet', chip: 'lan8720' }
+          : { type: 'ethernet', chip: (n.chip as 'w5500') ?? 'w5500', cs: n.cs ?? 17 };
     if (n.restart_s !== undefined && n.restart_s !== null) next.network.restart_s = Number(n.restart_s);
     if (next.network.type === 'wifi') {
       // Sendeleistung: aus dem Formular (null = Standard), sonst bisheriger Wert
@@ -649,7 +651,7 @@ app.put<{
       if (b.network ? b.network.improv : n.improv) next.network.improv = true;
       if (!next.network.ssid) delete next.network.ssid;
       if (!next.network.password) delete next.network.password;
-    }
+    } else await ethernetDefines({ ...def, sketchyard: next }); // gleiche Prüfung wie beim Bauen: Chip passt zum Board
   }
   const pick = <K extends 'ota' | 'status' | 'logs' | 'ha'>(k: K) => (b[k] === undefined ? cur[k] : b[k]);
   const ota = pick('ota');

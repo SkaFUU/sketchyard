@@ -745,9 +745,9 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
               {:else}
                 <div class="two">
                   <label class="field">Chip
-                    <select bind:value={bf.chip}><option value="w5500">W5500</option><option value="w5100s">W5100S</option><option value="enc28j60">ENC28J60</option></select>
+                    <select bind:value={bf.chip}><option value="w5500">W5500</option><option value="w5100s">W5100S</option><option value="enc28j60">ENC28J60</option><option value="lan8720">LAN8720 (WT32-ETH01)</option></select>
                   </label>
-                  <label class="field">{t('CS pin')}<input type="number" min="0" bind:value={bf.cs} /></label>
+                  {#if bf.chip !== 'lan8720'}<label class="field">{t('CS pin')}<input type="number" min="0" bind:value={bf.cs} /></label>{/if}
                 </div>
               {/if}
             {/if}

@@ -42,8 +42,29 @@
     { "gpio": 39, "adc": "ADC1_3", "caps": ["in", "irq"], "note": "input only (VN), no internal pull-up/-down" }
   ],
   "variants": {
-    "d1_mini32": { "warn": { "16": "", "17": "" }, "labels": { "26": "D0", "22": "D1", "21": "D2", "17": "D3", "16": "D4", "18": "D5", "19": "D6", "23": "D7", "5": "D8", "3": "RX", "1": "TX" } }
+    "d1_mini32": { "warn": { "16": "", "17": "" }, "labels": { "26": "D0", "22": "D1", "21": "D2", "17": "D3", "16": "D4", "18": "D5", "19": "D6", "23": "D7", "5": "D8", "3": "RX", "1": "TX" } },
+    "wt32-eth01": {
+      "warn": { "17": "" },
+      "labels": { "1": "TXD0", "3": "RXD0", "5": "RXD", "17": "TXD", "32": "CFG", "33": "485_EN" },
+      "error": {
+        "0": "WT32-ETH01: 50 MHz clock input of the Ethernet chip (LAN8720) – not usable",
+        "16": "WT32-ETH01: switches the clock of the Ethernet chip on – not usable",
+        "18": "WT32-ETH01: wired to the Ethernet chip (LAN8720) – not usable",
+        "19": "WT32-ETH01: wired to the Ethernet chip (LAN8720) – not usable",
+        "21": "WT32-ETH01: wired to the Ethernet chip (LAN8720) – not usable",
+        "22": "WT32-ETH01: wired to the Ethernet chip (LAN8720) – not usable",
+        "23": "WT32-ETH01: wired to the Ethernet chip (LAN8720) – not usable",
+        "25": "WT32-ETH01: wired to the Ethernet chip (LAN8720) – not usable",
+        "26": "WT32-ETH01: wired to the Ethernet chip (LAN8720) – not usable",
+        "27": "WT32-ETH01: wired to the Ethernet chip (LAN8720) – not usable",
+        "13": "WT32-ETH01: not on the pin header",
+        "34": "WT32-ETH01: not on the pin header"
+      },
+      "bus": { "5": "", "18": "", "19": "", "21": "", "22": "", "23": "", "12": "SPI SCK", "14": "SPI MOSI", "15": "SPI MISO", "33": "Wire SDA", "32": "Wire SCL" },
+      "spi": { "miso": 15, "sck": 12, "mosi": 14 }
+    }
   },
+  "nopicture": ["wt32-eth01"],
   "boards": {
     "d1mini32": {
       "title": "WEMOS D1 MINI ESP32",
