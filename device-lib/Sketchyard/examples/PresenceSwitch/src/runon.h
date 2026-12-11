@@ -1,32 +1,44 @@
 #pragma once
 // Presence switch logic: on while someone is there, off after the run-on time.
+// Pure logic without Arduino - host test in the library: test/runon_test.cpp
 #include <stdint.h>
 
 class RunOn {
 public:
   enum Mode : uint8_t { AUTO = 0, ON = 1, OFF = 2 };  // same order as the HA select "Auto;On;Off"
-  Mode mode = AUTO;
   uint32_t runOnS = 60;
 
+  Mode mode() const { return mode_; }
+  void setMode(Mode m) {
+    if (m == OFF) seen_ = false;  // Off forgets the last presence: back to Auto only switches on with someone there
+    mode_ = m;
+  }
+
   // someone: presence right now (false when there is no presence data at all).
+  // waiting: the stored mode from Home Assistant has not arrived yet - Auto keeps the output off.
   // Returns whether the output should be on.
-  bool update(bool someone, uint32_t nowMs) {
+  bool update(bool someone, uint32_t nowMs, bool waiting = false) {
     if (someone) {
       seen_ = true;
       lastMs_ = nowMs;
+    } else if (seen_ && nowMs - lastMs_ >= runOnS * 1000UL) {
+      // run-on over: forget at once (in every mode) - otherwise nowMs - lastMs_ wraps after 49.7 days
+      // and the output would come on again without anyone there
+      seen_ = false;
     }
-    if (mode == ON) return true;
-    if (mode == OFF) return false;
-    return seen_ && nowMs - lastMs_ < runOnS * 1000UL;
+    if (mode_ == ON) return true;
+    if (mode_ == OFF || waiting) return false;
+    return seen_;
   }
-  // seconds left until off in Auto (0 = off or someone there right now)
+  // seconds left until off in Auto (0 = off)
   uint32_t leftS(uint32_t nowMs) const {
-    if (mode != AUTO || !seen_) return 0;
+    if (mode_ != AUTO || !seen_) return 0;
     uint32_t gone = nowMs - lastMs_, all = runOnS * 1000UL;
     return gone < all ? (all - gone + 999) / 1000 : 0;
   }
 
 private:
+  Mode mode_ = AUTO;
   bool seen_ = false;
   uint32_t lastMs_ = 0;
 };

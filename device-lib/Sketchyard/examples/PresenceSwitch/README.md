@@ -16,8 +16,10 @@ The relay has no switch of its own in Home Assistant: it follows the mode (see b
 **Wiring:** the button *Wiring* in the I/O tab draws the plan for your board. In short:
 
 - Radar: VCC to **5 V** (USB/VIN), GND to GND. Radar TX → board RX, radar RX → board TX (crossed),
-  OUT → OUT pin. TX and OUT give 3.3 V – no divider, no level shifter.
-- Relay module: VCC to 5 V, GND to GND, IN to the pin of the row LIGHT. A 5 V module does not always
+  OUT → OUT pin. TX and OUT give 3.3 V – no divider, no level shifter. On ESP32 and RP2040/RP2350 the
+  OUT pin gets the internal pull-down; on other chips add 10 kΩ to GND – a loose OUT wire without a
+  pull-down floats and switches the light at random.
+- Relay module (prefer one with JD-VCC separation or a 3.3 V module): VCC to 5 V, GND to GND, IN to the pin of the row LIGHT. A 5 V module does not always
   switch reliably from a 3.3 V pin – try it: mode *On* must pull in reliably, *Off* must release
   reliably. Otherwise use a module with a 3.3 V input (high-level trigger, row set to *active high*).
   For trying out, an LED with 330 Ω works too (row as output, active high).
@@ -30,8 +32,9 @@ The relay has no switch of its own in Home Assistant: it follows the mode (see b
 - *Light* – shows whether the relay is on.
 - From the pin table: presence, Moving, Still, both distances, *Hold time* and *Max. gate* of the radar.
 
-Run-on time and mode are kept across a restart (the device fetches them from the broker). Until they
-have arrived – and without any network – the start values from `src/config.h` apply (60 s, Auto). The
+Run-on time and mode are kept across a restart (the device fetches them from the broker). After a
+restart *Auto* waits for the stored mode – at most 10 s – so a light set to *Off* stays off. If nothing
+has arrived by then (no network, no broker), the start values from `src/config.h` apply (60 s, Auto). The
 radar's *Hold time* comes before the run-on time: the run-on starts only when the radar reports
 "nobody there". For short times keep the hold time small (e.g. 5 s).
 

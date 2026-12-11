@@ -16,8 +16,10 @@ Das Relais hat keinen eigenen Schalter in Home Assistant: Es folgt der Betriebsa
 **Verdrahtung:** Der Knopf *Schaltplan* im Reiter E/A zeichnet den Plan für dein Board. Kurz:
 
 - Radar: VCC an **5 V** (USB/VIN), GND an GND. TX des Radars → RX des Boards, RX des Radars → TX des
-  Boards (gekreuzt), OUT → OUT-Pin. TX und OUT liefern 3,3 V – kein Teiler, kein Pegelwandler.
-- Relaismodul: VCC an 5 V, GND an GND, IN an den Pin der Zeile LIGHT. Ein 5-V-Modul schaltet an einem
+  Boards (gekreuzt), OUT → OUT-Pin. TX und OUT liefern 3,3 V – kein Teiler, kein Pegelwandler. Bei ESP32
+  und RP2040/RP2350 bekommt der OUT-Pin den internen Pull-down; bei anderen Chips 10 kΩ nach GND setzen –
+  ein abgefallener OUT-Draht ohne Pull-down schwebt und schaltet das Licht zufällig.
+- Relaismodul (am besten mit JD-VCC-Trennung oder ein 3,3-V-Modul): VCC an 5 V, GND an GND, IN an den Pin der Zeile LIGHT. Ein 5-V-Modul schaltet an einem
   3,3-V-Pin nicht immer sicher – ausprobieren: Betriebsart *On* muss sicher anziehen, *Off* sicher
   abfallen. Sonst ein Modul mit 3,3-V-Eingang (High-Level-Trigger, Zeile auf *aktiv high*) nehmen.
   Zum Ausprobieren geht auch eine LED mit 330 Ω (Zeile als Ausgang, aktiv high).
@@ -30,8 +32,10 @@ Das Relais hat keinen eigenen Schalter in Home Assistant: Es folgt der Betriebsa
 - *Light* – zeigt, ob das Relais an ist.
 - Aus der Pin-Tabelle: Anwesend, Bewegt, Ruhend, beide Entfernungen, *Haltezeit* und *Max. Tor* des Radars.
 
-Nachlaufzeit und Betriebsart bleiben über einen Neustart erhalten (das Gerät holt sie vom Broker). Bis
-sie da sind – und ganz ohne Netzwerk – gelten die Startwerte aus `src/config.h` (60 s, Auto). Die
+Nachlaufzeit und Betriebsart bleiben über einen Neustart erhalten (das Gerät holt sie vom Broker). Nach
+einem Neustart wartet *Auto* auf die gespeicherte Betriebsart – höchstens 10 s –, damit ein auf *Off*
+gestelltes Licht aus bleibt. Ist bis dahin nichts da (kein Netzwerk, kein Broker), gelten die Startwerte
+aus `src/config.h` (60 s, Auto). Die
 *Haltezeit* des Radars kommt vor der Nachlaufzeit dazu: Erst wenn das Radar „niemand da“ meldet,
 beginnt der Nachlauf. Für kurze Zeiten die Haltezeit klein lassen (z. B. 5 s).
 

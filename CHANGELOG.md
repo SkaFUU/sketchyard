@@ -37,7 +37,9 @@
   someone is there, also sitting still, and goes off after a run-on time. Run-on time (5–1800 s) and mode
   (Auto/On/Off) are set in Home Assistant and kept across restarts; *Light* shows the relay. If only the
   radar's serial data fail, Auto keeps switching via the OUT pin; without any presence data the relay goes
-  off after the run-on time. Both cases are logged once. Device library: `hasOut()` for the LD2410C row.
+  off after the run-on time. Both cases are logged once. After a restart Auto waits up to 10 s for the
+  stored mode, so a light set to Off stays off. Device library: `hasOut()` for the LD2410C row; the OUT pin
+  now uses the internal pull-down (ESP32 family, RP2040/RP2350), so a loose OUT wire no longer floats.
 
 - **Example gallery on the website** (Docs → Examples, English and German): one page per example with its
   hardware, pin table per board family and static wiring plans drawn by the same generator as the app.

@@ -5,6 +5,8 @@
 //   LIGHT  relay module (or LED), on while someone is there plus the run-on time
 // In Home Assistant: "Run-on time" (5-1800 s) and "Mode" (Auto / On / Off) - both are kept across
 // restarts; until HA has sent them the start values from src/config.h apply. "Light" shows the relay.
+// After a restart Auto waits for the stored mode (at most 10 s), so the relay does not switch on with
+// the start value when the mode is Off. Without network or broker the start values apply after 10 s.
 // From the pin table: presence, Moving, Still, both distances, Hold time and Max. gate of the radar.
 //
 // If the radar's serial data stop but OUT is connected, Auto keeps switching via OUT. Without any
@@ -25,11 +27,14 @@ enum Source : uint8_t { DATA, OUT_ONLY, NONE };
 Source source = DATA;
 uint32_t sourceSince = 0;
 bool lastOn = false, lastSomeone = false;
+bool modeKnown = false;  // HA has sent the mode (restore or change)
+
+const uint32_t MODE_WAIT_MS = 10000;  // at most this long after the start
 
 void setup() {
   node.begin();
   runOn.runOnS = START_RUN_ON_S;
-  runOn.mode = (RunOn::Mode)START_MODE;
+  runOn.setMode((RunOn::Mode)START_MODE);
 
   runOnHa.setName("Run-on time");
   runOnHa.setUnit("s");
@@ -51,7 +56,10 @@ void setup() {
   modeHa.setRestore(true);
   modeHa.setCurrentState(START_MODE);
   modeHa.onCommand([](int8_t i, HaSelect*) {
-    if (i >= 0 && i <= 2) runOn.mode = (RunOn::Mode)i;
+    if (i >= 0 && i <= 2) {
+      runOn.setMode((RunOn::Mode)i);
+      modeKnown = true;
+    }
   });
 
   lightHa.setName("Light");
@@ -86,7 +94,9 @@ void loop() {
   // present() reads OUT when it is connected (works without serial data), otherwise the data frames;
   // without data and OUT it is false - Auto then switches off after the run-on time
   bool someone = io.RADAR.present();
-  bool on = runOn.update(someone, now);
+  // after the start Auto stays off until the stored mode is there (at most MODE_WAIT_MS)
+  bool waiting = !modeKnown && now < MODE_WAIT_MS;
+  bool on = runOn.update(someone, now, waiting);
   io.LIGHT.set(on);
   if (on != lastOn) {
     lastOn = on;
@@ -96,7 +106,7 @@ void loop() {
   if (someone != lastSomeone) {  // log arrivals and departures
     lastSomeone = someone;
     if (someone) node.log(SyLevel::Info, "someone there, %u cm", (unsigned)io.RADAR.detectCm());
-    else if (runOn.mode == RunOn::AUTO && on) node.log(SyLevel::Info, "nobody there - off in %lu s", (unsigned long)runOn.leftS(now));
+    else if (runOn.mode() == RunOn::AUTO && on) node.log(SyLevel::Info, "nobody there - off in %lu s", (unsigned long)runOn.leftS(now));
     else node.log(SyLevel::Info, "nobody there");
   }
 }

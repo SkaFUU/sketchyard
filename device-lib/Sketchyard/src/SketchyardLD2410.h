@@ -13,7 +13,8 @@
 // Max. Entfernung (Tor 2–8, je 0,75 m) und Haltezeit (s) speichert das Radar selbst; die Klasse liest sie nach
 // dem Start und schreibt sie bei Änderung (Konfig-Modus: währenddessen kommen kurz keine Daten). Der Befehl 0060
 // setzt Tor bewegt = ruhend: abweichende Werte aus der HLK-App werden dabei angeglichen.
-// Verdrahtung: VCC 5 V (4,5–5,5 V, ca. 80 mA), GND, Radar-TX → Board-RX, Radar-RX ← Board-TX, OUT → GPIO (3,3 V).
+// Verdrahtung: VCC 5 V (4,5–5,5 V, ca. 80 mA), GND, Radar-TX → Board-RX, Radar-RX ← Board-TX, OUT → GPIO (3,3 V,
+// interner Pull-down, wo der Chip einen hat: ESP32-Familie, RP2040/RP2350).
 #include "SketchyardIO.h"
 #include "sy/ld2410.h"
 #include "sy/uart.h"
@@ -104,7 +105,8 @@ public:
 #endif
 
   void begin() override {
-    if (out_ != NO_PIN) pinMode(out_, INPUT);
+    // Pull-down, wo der Chip ihn hat: ein abgefallener OUT-Draht liest dann „niemand da“ statt zu flattern
+    if (out_ != NO_PIN) sy::inputWithPull(out_, 2);
     uart_.begin(BAUD, SyUart::C8N1, 256);
     core_.start(millis());
     started_ = true;
