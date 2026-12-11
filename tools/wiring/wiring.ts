@@ -81,7 +81,38 @@ export interface Issue {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export function loadCatalog(file = path.join(HERE, 'parts.json')): Record<string, CatPart> {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, CatPart | string>;
-  return Object.fromEntries(Object.entries(raw).filter(([k]) => !k.startsWith('_'))) as Record<string, CatPart>;
+  const cat = Object.fromEntries(Object.entries(raw).filter(([k]) => !k.startsWith('_'))) as Record<string, CatPart>;
+  const bad = checkCatalog(cat);
+  if (bad.length) throw new Error(`${path.basename(file)}:\n  ${bad.join('\n  ')}`);
+  return cat;
+}
+
+/** Pin-Regeln im Katalog prüfen (Tippfehler fallen sonst still durch): level, series, with. Leere Liste = in Ordnung. */
+export function checkCatalog(cat: Record<string, CatPart>): string[] {
+  const out: string[] = [];
+  for (const [k, c] of Object.entries(cat)) {
+    const names = new Set<string>();
+    for (const pin of c.pins) {
+      const at = `${k}.${pin.n}`;
+      if (names.has(pin.n)) out.push(`${at}: Pin doppelt`);
+      names.add(pin.n);
+      if (pin.level !== undefined) {
+        if (pin.level !== 'vcc' && pin.level !== '3v3') out.push(`${at}: level „${pin.level}“ – erlaubt: vcc, 3v3`);
+        else if (!['out', 'sda', 'scl'].includes(pin.role)) out.push(`${at}: level nur an Ausgängen (out, sda, scl), hier ${pin.role}`);
+      }
+      if (pin.series !== undefined) {
+        if (typeof pin.series !== 'number' || !(pin.series >= 10 && pin.series <= 1e6)) out.push(`${at}: series ${JSON.stringify(pin.series)} – Ohm als Zahl, 10 … 1000000`);
+        else if (pin.role !== 'in') out.push(`${at}: series nur an Eingängen (in), hier ${pin.role}`);
+      }
+      if (pin.with !== undefined) {
+        const w = c.pins.find((q) => q.n === pin.with);
+        if (!w) out.push(`${at}: with „${pin.with}“ – Pin gibt es an ${k} nicht`);
+        else if (w === pin) out.push(`${at}: with zeigt auf sich selbst`);
+        else if (w.role !== pin.role) out.push(`${at}: with „${pin.with}“ hat Rolle ${w.role}, ${pin.n} hat ${pin.role}`);
+      }
+    }
+  }
+  return out;
 }
 
 // ---------- Board ----------

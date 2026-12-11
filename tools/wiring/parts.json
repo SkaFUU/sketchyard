@@ -1,5 +1,5 @@
 {
-  "_info": "Bauteil-Katalog für tools/wiring. pins = Stiftleiste in der üblichen Reihenfolge, Namen wie aufgedruckt. role: vcc, gnd, sda, scl, out (Signal vom Bauteil), in (Signal zum Bauteil), addr (Adress-Pin), load (Lastkreis, nie ans Board). level vcc = Pegel folgt der Versorgung des Bauteils. with = gehört mit diesem Pin desselben Bauteils an denselben GPIO. vcc = erlaubte Versorgung in Volt.",
+  "_info": "Bauteil-Katalog für tools/wiring. pins = Stiftleiste in der üblichen Reihenfolge, Namen wie aufgedruckt. role: vcc, gnd, sda, scl, out (Signal vom Bauteil), in (Signal zum Bauteil), addr (Adress-Pin), load (Lastkreis, nie ans Board). level vcc = Pegel folgt der Versorgung des Bauteils; level 3v3 = Ausgang immer 3,3 V, auch bei 5 V Versorgung (direkt an den GPIO). series = verlangter Widerstand in Ohm in Reihe zum GPIO (z. B. 1000). with = gehört mit diesem Pin desselben Bauteils an denselben GPIO. vcc = erlaubte Versorgung in Volt.",
   "bmp180": {
     "title": "BMP180 (GY-68)",
     "look": "breakout",
@@ -187,7 +187,7 @@
     "pins": [
       { "n": "VCC", "role": "vcc", "req": true },
       { "n": "RX", "role": "in", "hint": "Board-TX – optional, nur zum Einstellen des Moduls" },
-      { "n": "TX", "role": "out", "req": true },
+      { "n": "TX", "role": "out", "req": true, "level": "3v3" },
       { "n": "GND", "role": "gnd", "req": true }
     ],
     "notes": ["TX des Moduls sendet mit 3,3 V (NEO-6M), auch bei 5 V Versorgung – direkt an den RX-Pin des Boards, ohne Teiler.", "Antenne (Keramik-Patch) nach oben, freie Sicht zum Himmel – im Haus oft kein Fix. Erster Fix (Kaltstart) 1–5 min; die LED am Modul blinkt im Sekundentakt, sobald es einen Fix hat.", "9600 Baud ist die Werkseinstellung."]

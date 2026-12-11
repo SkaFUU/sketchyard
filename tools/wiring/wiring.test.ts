@@ -9,7 +9,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { setBackgroundLang } from '../../server/src/i18n.js';
-import { loadCatalog, render, resolve, type Round } from './wiring.js';
+import { checkCatalog, loadCatalog, render, resolve, type CatPart, type Round } from './wiring.js';
 
 setBackgroundLang('de');
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -320,4 +320,27 @@ test('R11 Modbus RTU (MAX485): sauber mit Teiler an RO, RE+DE an einem GPIO; RO 
   const bad = resolve({ ...r11, wires: [...r11.wires.map((w) => (w === 'rs.VCC-VIN' ? 'rs.VCC-3V3' : w)), 'rs.A-4'] }, cat);
   assert.ok(lv(bad, 'error', /RS485\.A ist Lastkreis – nie ans Board/), JSON.stringify(bad.issues));
   assert.ok(lv(bad, 'warn', /RS485: braucht mindestens 4,75 V an VCC/));
+});
+
+test('Katalog-Regeln: parts.json sauber; falsches level/series/with wird gemeldet; GPS-TX 3,3 V an 5 V → Hinweis, kein Teiler', () => {
+  assert.deepEqual(checkCatalog(cat), []);
+  const bad: Record<string, CatPart> = {
+    x: {
+      title: 'x', look: 'breakout',
+      pins: [
+        { n: 'A', role: 'out', level: '5v' as never },
+        { n: 'B', role: 'in', level: '3v3' },
+        { n: 'C', role: 'in', series: '1k' as never },
+        { n: 'D', role: 'out', series: 1000 },
+        { n: 'E', role: 'in', with: 'Z' },
+        { n: 'F', role: 'in', with: 'A' },
+        { n: 'F', role: 'gnd' },
+      ],
+    },
+  };
+  const msg = checkCatalog(bad).join('\n');
+  for (const re of [/x\.A: level „5v“/, /x\.B: level nur an Ausgängen/, /x\.C: series "1k"/, /x\.D: series nur an Eingängen/, /x\.E: with „Z“ – Pin gibt es/, /x\.F: with „A“ hat Rolle out/, /x\.F: Pin doppelt/]) assert.match(msg, re);
+  const gps = run({ parts: [{ id: 'g', type: 'gy_gps6mv2', label: 'GPS' }], wires: ['g.VCC-5V', 'g.GND-GND', 'g.TX-4'] });
+  assert.deepEqual(gps.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
+  assert.ok(lv(gps, 'info', /GPS\.TX gibt 3,30 V \(auch bei 5,00 V Versorgung\) – direkt an GPIO4/), JSON.stringify(gps.issues));
 });

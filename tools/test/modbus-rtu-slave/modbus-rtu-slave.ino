@@ -6,9 +6,7 @@
  *
  * MAX485 direkt an 5 V: RO → D8 (RX), DI → D9 (TX), RE + DE → D2, VCC → 5V, GND → GND.
  * Bus A an A, B an B, GND mit dem Master verbinden.
- * Der Bus läuft über SoftwareSerial (D8/D9), nicht über D0/D1: Hochladen geht ohne Umstecken, und
- * der USB-Monitor (115200 Baud) zeigt jede Anfrage. NICHT an D0/D1 anschließen – RO würde beim
- * Hochladen gegen den USB-Wandler treiben (dann RO von D0 trennen oder Modul abziehen, dann flashen).
+ * MAX485 an D8/D9 (SoftwareSerial), Hochladen ohne Umstecken. Der USB-Monitor (115200 Baud) zeigt jede Anfrage.
  * Poti (10 kΩ) an A0, Taster D4 → GND. Brücke D5 → GND: Antworten mit falscher CRC (Test „CRC errors“).
  *
  * 9600 8N1, Gerät 1. Andere Geräte-Nummern bleiben still (Test „no answer“).
