@@ -8,6 +8,7 @@
   import { go, route } from '../lib/router.svelte';
   import BoardPicker from '../components/BoardPicker.svelte';
   import ExamplePicker from '../components/ExamplePicker.svelte';
+  import ModulePicker from '../components/ModulePicker.svelte';
   import type { BoardValue } from '../lib/types';
 
   // Vorbelegung aus „Im Netzwerk gefunden“: ?from=1&name=…&host=…&port=…&board=…&auth=yes&method=http
@@ -42,6 +43,8 @@
   let showWifiPw = $state(false);
   let broker = $state(false);
   let ha = $state(true);
+  // Assistent (A35): gewählte Module mit Anzahl – Pins schlägt der Server vor
+  let picks = $state<Record<string, number>>({});
 
   // Hardware-Profil: Board + fest verbaute Hardware (Funk, Display, GPS, Akku, LED, Taster) – füllt nur vor
   interface Profile {
@@ -132,6 +135,7 @@
           // Neuling-Weg: OTA-Passwort erzeugen, HA nur abschalten, wenn ausdrücklich gewählt
           otaAuto: true,
           ha: withLib ? (ha ? undefined : false) : undefined,
+          modules: project === '__new' && template === 'modules' && withLib ? Object.entries(picks).filter(([, n]) => n > 0).map(([type, count]) => ({ type, count })) : undefined,
           wifi: !withLib || !wifiBoard ? undefined : wifiMode === 'later' ? false : wifiMode === 'new' && wifiSsid.trim() ? { ssid: wifiSsid.trim(), password: wifiPw || undefined } : undefined,
         }),
       t('Device “{name}” created', { name }),
@@ -235,6 +239,9 @@
     {/if}
     {#if kind === 'board' || profile}
       {#key profileId + kind}<BoardPicker bind:value={board} simple={!fromScan} />{/key}
+    {/if}
+    {#if project === '__new' && template === 'modules' && withLib && board.fqbn && !profileOff}
+      <ModulePicker {board} profile={profile?.id} bind:picks />
     {/if}
     {#if project === '__new' && template === 'example'}
       <h2>{t('Example')}</h2>

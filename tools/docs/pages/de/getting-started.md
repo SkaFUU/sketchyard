@@ -37,8 +37,9 @@ Die App folgt der Sprache von Home Assistant; *Einstellungen → Sprache* änder
 2. *Name*: z. B. `temp-garten` (Buchstaben, Ziffern, `-` und `_`). Das ist auch der Netzwerkname des Geräts.
 3. *Projekt (Code)*: **Neues Projekt (heißt wie das Gerät)**, **Mit Vorlage (empfohlen)**.
 4. *Board*: das Board-Paket wählen (z. B. *esp32*, *esp8266* oder *rp2040*) und dein Board (z. B. *ESP32C3 Dev Module*, *NodeMCU 1.0*, *Raspberry Pi Pico W*). Ein fehlendes Board-Paket wird jetzt geladen – nur die Teile, die dieses Board braucht.
-5. *OTA*: Adresse `temp-garten.local`, Passwort = der Wert von `ota_password`. Geht auch später.
-6. **Anlegen**.
+5. *Module (optional)*: ankreuzen, was du anschließt (z. B. *DS18B20* mit Anzahl 1), bei mehreren gleichen die Anzahl. Sketchyard schlägt freie Pins vor, die die [Pin-Prüfung](components.html) bestehen (keine Strapping-, ADC2- oder belegten Pins), und zeigt sie unter *Vorgeschlagene Pins*. Was nicht sicher passt, steht unter *Nicht platziert* – das trägst du später von Hand ein. Beim Anlegen kommen die Zeilen in die Pin-Tabelle; alles bleibt danach änderbar. Schritt 6 unten entfällt dann.
+6. *OTA*: Adresse `temp-garten.local`, Passwort = der Wert von `ota_password`. Geht auch später.
+7. **Anlegen**.
 
 Das Gerät öffnet sich im Arbeitsplatz: links die Dateien, in der Mitte der Code, rechts das **Geräte-Panel**. Die Bausteine *network*, *ota*, *status* und *logs* sind schon an.
 

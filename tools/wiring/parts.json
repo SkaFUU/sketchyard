@@ -118,6 +118,34 @@
     ],
     "notes": ["CSB und SDO sind auf der Platine fest verdrahtet (I2C). Adresse meist 0x76, bei manchen Platinen 0x77 – erst der Scan zeigt es; ändern nur per Lötbrücke."]
   },
+  "ssd1306_4": {
+    "title": "OLED SSD1306 128×64 (I2C, 4 Pins)",
+    "look": "breakout",
+    "pcb": "#1f3b73",
+    "chip": "SSD1306",
+    "vcc": { "min": 3.3, "max": 5.5 },
+    "i2c": { "addrs": ["0x3C", "0x3D"] },
+    "pins": [
+      { "n": "GND", "role": "gnd", "req": true },
+      { "n": "VCC", "role": "vcc", "req": true },
+      { "n": "SCL", "role": "scl", "req": true },
+      { "n": "SDA", "role": "sda", "req": true }
+    ],
+    "notes": ["Reihenfolge der Pins steht auf der Platine – manche Module haben VCC und GND vertauscht, vor dem Einstecken lesen. Adresse meist 0x3C."]
+  },
+  "ds18b20": {
+    "title": "DS18B20 (TO-92, 3 Beine)",
+    "look": "breakout",
+    "pcb": "#222222",
+    "chip": "DS18B20",
+    "vcc": { "min": 3.0, "max": 5.5 },
+    "pins": [
+      { "n": "GND", "role": "gnd", "req": true, "hint": "links, flache Seite zu dir" },
+      { "n": "DQ", "role": "out", "req": true, "level": "vcc", "pullup": true, "hint": "Mitte – braucht Pull-up 4,7 kΩ nach VDD" },
+      { "n": "VDD", "role": "vcc", "req": true, "hint": "rechts" }
+    ],
+    "notes": ["Flache Seite zu dir, Beine nach unten: links GND, Mitte DQ, rechts VDD. Falsch herum wird er heiß – sofort abstecken.", "Wasserdichte Kabelversion: schwarz GND, gelb (oder weiß) DQ, rot VDD."]
+  },
   "hc_sr04": {
     "title": "HC-SR04 (Ultraschall, 5 V)",
     "look": "hcsr04",

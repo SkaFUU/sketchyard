@@ -1,0 +1,35 @@
+{
+  "id": "r14-c3-assistent",
+  "title": "Runde 14 – ESP32-C3 SuperMini: Modul-Assistent (OLED, DS18B20, Taster, Relais als LED)",
+  "board": "esp32c3",
+  "variant": "nologo_esp32c3_super_mini",
+  "parts": [
+    { "id": "oled", "type": "ssd1306_4", "label": "DISPLAY1", "addr": "0x3C" },
+    { "id": "temp", "type": "ds18b20", "label": "TEMP1" },
+    { "id": "pu", "type": "resistor", "label": "PULLUP", "r": "4k7" },
+    { "id": "btn", "type": "button", "label": "BUTTON1" },
+    { "id": "rv", "type": "resistor", "label": "RV", "r": "330" },
+    { "id": "led", "type": "led", "label": "RELAY1" }
+  ],
+  "wires": [
+    "oled.VCC-3V3", "oled.GND-GND", "oled.SDA-6", "oled.SCL-7",
+    "temp.VDD-3V3", "temp.GND-GND", "temp.DQ-10",
+    "pu.1-10", "pu.2-3V3",
+    "btn.1-0", "btn.2-GND",
+    "rv.1-1", "rv.2-led.A", "led.K-GND"
+  ],
+  "table": [
+    { "name": "Anlegen", "type": "Assistent", "pins": "Neues Gerät, Board „Nologo ESP32C3 Super Mini“, Mit Vorlage; Module: OLED SSD1306 1, DS18B20 1, Taster 1, Relais 1", "expect": "Vorschau „Vorgeschlagene Pins“ genau wie in diesem Plan (SDA 6 / SCL 7, Fühler 10, Taster 0, Relais 1), nichts unter „Nicht platziert“; nach Anlegen stehen 4 Zeilen in der Pin-Tabelle, Prüfung ohne Fehler" },
+    { "name": "DISPLAY1", "type": "ssd1306", "pins": "SDA GPIO6, SCL GPIO7", "address": "0x3C", "expect": "Display zeigt die Standardanzeige; Log ohne „no answer“" },
+    { "name": "TEMP1", "type": "ds18b20", "pins": "GPIO10", "expect": "Raumtemperatur in HA; Finger drauf → steigt" },
+    { "name": "BUTTON1", "type": "button", "pins": "GPIO0, Pull-up", "expect": "kurz/doppelt/lang → Ereignisse in HA" },
+    { "name": "RELAY1", "type": "relay", "pins": "GPIO1", "expect": "HA-Schalter ein → LED leuchtet, aus → dunkel; nach Neustart Wert „Nach dem Start“" },
+    { "name": "NEG1", "type": "Assistent", "pins": "zusätzlich GPS 1 und DFPlayer 1 ankreuzen", "expect": "nur eins davon platziert, das andere unter „Nicht platziert“ mit Grund (keine freie serielle Schnittstelle); nicht verdrahten, danach wieder abhaken" }
+  ],
+  "notes": [
+    "Der Plan zeigt genau die Pins, die der Assistent für diese Auswahl vorschlägt – weicht die Vorschau ab, ist das ein Befund (Screenshot der Vorschau an Planung).",
+    "Statt eines Relais hängt eine LED mit 330 Ω an GPIO1 (GPIO → 330 Ω → Anode, Kathode → GND). Ein echtes Relaismodul geht auch: IN an GPIO1, VCC je nach Modul.",
+    "Leuchtet die LED genau verkehrt herum (aus = hell), ist die Zeile aktiv LOW eingestellt – dann im Plan als Befund notieren.",
+    "GPIO8 (eingebaute LED) und GPIO9 (BOOT) lässt der Assistent absichtlich frei."
+  ]
+}

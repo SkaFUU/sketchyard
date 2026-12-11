@@ -1,0 +1,33 @@
+{
+  "id": "r16-pico2-assistent",
+  "title": "Runde 16 – W5500-EVB-Pico 2: Modul-Assistent mit Ethernet (BME280, DS18B20, Taster, Relais als LED)",
+  "board": "rp2350",
+  "variant": "wiznet_5500_evb_pico2",
+  "parts": [
+    { "id": "bme", "type": "bmx280_4", "label": "TEMP1", "addr": "0x76" },
+    { "id": "temp", "type": "ds18b20", "label": "TEMP2" },
+    { "id": "pu", "type": "resistor", "label": "PULLUP", "r": "4k7" },
+    { "id": "btn", "type": "button", "label": "BUTTON1" },
+    { "id": "rv", "type": "resistor", "label": "RV", "r": "330" },
+    { "id": "led", "type": "led", "label": "RELAY1" }
+  ],
+  "wires": [
+    "bme.VCC-3V3", "bme.GND-GND", "bme.SDA-4", "bme.SCL-5",
+    "temp.VDD-3V3", "temp.GND-GND", "temp.DQ-2",
+    "pu.1-2", "pu.2-3V3",
+    "btn.1-3", "btn.2-GND",
+    "rv.1-6", "rv.2-led.A", "led.K-GND"
+  ],
+  "table": [
+    { "name": "Anlegen", "type": "Assistent", "pins": "Neues Gerät, Board „WIZnet W5500-EVB-Pico2“, Mit Vorlage; Module: BME280 1, DS18B20 1, Taster 1, Relais 1", "expect": "Vorschau genau wie in diesem Plan (SDA GP4 / SCL GP5, Fühler GP2, Taster GP3, Relais GP6), keine Pins des W5500 (GP16–21); 4 Zeilen, Prüfung ohne Fehler" },
+    { "name": "TEMP1", "type": "bme280", "pins": "SDA GP4, SCL GP5", "address": "0x76", "expect": "Raumtemperatur, Luftdruck in HA (über Ethernet)" },
+    { "name": "TEMP2", "type": "ds18b20", "pins": "GP2", "expect": "Raumtemperatur in HA" },
+    { "name": "BUTTON1", "type": "button", "pins": "GP3, Pull-up", "expect": "kurz/doppelt/lang → Ereignisse in HA" },
+    { "name": "RELAY1", "type": "relay", "pins": "GP6", "expect": "HA-Schalter ein → LED leuchtet, aus → dunkel" }
+  ],
+  "notes": [
+    "Der Plan zeigt genau die Pins des Assistenten – weicht die Vorschau ab, ist das ein Befund (Screenshot an Planung).",
+    "LAN-Kabel an den Switch; der W5500 sitzt fest auf GP16–21, die lässt der Assistent frei.",
+    "Relais als LED: GP6 → 330 Ω → Anode, Kathode → GND."
+  ]
+}

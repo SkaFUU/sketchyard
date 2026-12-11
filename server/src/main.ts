@@ -28,7 +28,8 @@ import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
-import { devicePins, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
+import { devicePins, ioContext, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
+import { assignPins, assistModules, type AssistPick } from './assign.js';
 import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
 import { modulesForWeb } from './modules.js';
@@ -40,7 +41,7 @@ import { applyPackage, createPackage, packagePreview, stagePackage, type Package
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
 import { historyChanges, historyFile, historyInfo, restoreState, saveState } from './history.js';
 import { exampleBoardProblem, exampleFile, exampleIo, getExample, listExamples, projectExample } from './examples.js';
-import { langOf, setBackgroundLang, tr, withLang } from './i18n.js';
+import { curLang, langOf, setBackgroundLang, tr, withLang } from './i18n.js';
 import { authOn, initAuth, registerAuth } from './auth.js';
 import * as mcp from './mcp.js';
 import { registerCsrf } from './csrf.js';
@@ -474,6 +475,8 @@ app.post<{
     otaAuto?: boolean;
     /** neues WLAN gleich als Secrets ablegen (sonst wifi_ssid/wifi_password aus secrets.yaml) */
     wifi?: { ssid: string; password?: string } | false;
+    /** Assistent (A35): Module mit Anzahl – Pins schlägt der Server vor (nur neues Projekt mit Vorlage) */
+    modules?: AssistPick[];
   };
 }>(
   '/api/devices',
@@ -541,6 +544,14 @@ app.post<{
         } else if (b.wifi?.ssid?.trim()) def.sketchyard.network = { ...def.sketchyard.network, ...(await wifiSecrets(b.name, b.wifi)) };
       }
     }
+    // Assistent: gewählte Module mit vorgeschlagenen Pins (vorhandene Zeilen bleiben, was nicht passt, bleibt weg)
+    if (b.modules?.length && newProject && withLib && !example && def.sketchyard) {
+      const r = assignPins(checkPicks(b.modules), await ioContext(def), def.io ?? []);
+      if (!def.sketchyard.ha) for (const it of r.io) if (!prof?.io.some((p) => p.name === it.name)) delete it.ha;
+      validateIo(r.io, Object.keys(def.defines ?? {}));
+      def.io = r.io;
+      def.libraries = [...new Set([...(def.libraries ?? []), ...ioLibs(r.io)])];
+    }
     // Profil mit Baustein ha: Akku und GPS gleich als HA-Entitäten
     if (prof && def.sketchyard?.ha) for (const r of def.io ?? []) if ((r.type === 'battery' || r.type === 'gnss') && prof.io.some((p) => p.name === r.name)) r.ha = true;
     await store.createDevice(def, ` Device ${b.name}\n Passwords as  !secret name  (secrets.yaml), e.g.  password: !secret ota_password`);
@@ -552,6 +563,30 @@ app.post<{
     return { ok: true };
   },
 );
+
+/** Assistent: Auswahl prüfen ({type, count}, bekannte Arten) */
+function checkPicks(list: unknown): AssistPick[] {
+  if (!Array.isArray(list) || list.some((p) => !p || typeof p.type !== 'string' || !Number.isInteger(p.count) || p.count < 0)) throw new UserError(tr('modules: list of {type, count}'));
+  return (list as AssistPick[]).filter((p) => p.count > 0);
+}
+
+// Assistent (A35): angebotene Module und Pin-Vorschlag für Board/Profil – derselbe Weg wie beim Anlegen
+app.post<{ Body: { core: string; fqbn: string; options?: Record<string, string>; profile?: string; modules?: AssistPick[] } }>('/api/assist/pins', async (req) => {
+  const b = req.body;
+  const def: store.DeviceDef = { name: 'assist', project: 'assist', board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: {}, ota: { host: '' } };
+  const prof = b.profile ? getProfile(b.profile) : undefined;
+  if (prof && prof.fqbn === b.fqbn) {
+    def.profile = prof.id;
+    def.board.options = { ...prof.options, ...(b.options ?? {}) };
+    def.io = prof.io.map((r) => ({ ...r }));
+  }
+  if (!blocksSupported(b.fqbn)) return { offered: [], io: def.io ?? [], skipped: [] };
+  def.sketchyard = { ...(await defaultBlocks(def)), ha: true };
+  const ctx = await ioContext(def, undefined, []);
+  const offered = ctx.board ? assistModules(ctx.board.family, ctx).map((m) => ({ id: m.id, title: m.title[curLang()], group: m.group })) : [];
+  const r = assignPins(checkPicks(b.modules ?? []), ctx, def.io ?? []);
+  return { offered, existing: (def.io ?? []).length, ...r, board: ctx.board?.title ?? '' };
+});
 
 app.put<{ Params: { name: string }; Body: { yaml: string } }>('/api/devices/:name', async (req) => {
   await store.saveDeviceYaml(req.params.name, req.body.yaml);

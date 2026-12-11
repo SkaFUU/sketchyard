@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **New device: pick modules, get pins.** With *New project* and *With template* you can tick what you connect
+  (relay, button, DS18B20, BME280, GPS, display …, with a count). Sketchyard suggests free pins that pass the
+  pin check (no strapping or ADC2 pins with WiFi, I2C on the board's bus, hardware UART pairs on the Pico) and
+  fills the pin table on *Create*. Whatever cannot be placed safely is listed with a reason instead of being
+  forced. Existing devices are never rearranged.
+
+- **WT32-ETH01:** Ethernet with the LAN8720 is for now only offered for this board; the docs explain the
+  occasional hang at power-up and its remedy.
+
 - **Flashing from the phone: boards with CH343/CH9102** (many newer ESP32 DevKits) are no longer refused. They
   show up as USB CDC and use the same path as the ESP32-C3/S3 (not yet tested on hardware). If the automatic
   reset fails, the error message explains the BOOT button.

@@ -1,0 +1,34 @@
+{
+  "id": "r15-d1mini32-assistent",
+  "title": "Runde 15 – WEMOS D1 MINI ESP32: Modul-Assistent (BME280, DS18B20, Taster, Relais als LED)",
+  "board": "esp32",
+  "variant": "d1_mini32",
+  "parts": [
+    { "id": "bme", "type": "bmx280_4", "label": "TEMP1", "addr": "0x76" },
+    { "id": "temp", "type": "ds18b20", "label": "TEMP2" },
+    { "id": "pu", "type": "resistor", "label": "PULLUP", "r": "4k7" },
+    { "id": "btn", "type": "button", "label": "BUTTON1" },
+    { "id": "rv", "type": "resistor", "label": "RV", "r": "330" },
+    { "id": "led", "type": "led", "label": "RELAY1" }
+  ],
+  "wires": [
+    "bme.VCC-3V3", "bme.GND-GND", "bme.SDA-21", "bme.SCL-22",
+    "temp.VDD-3V3", "temp.GND-GND", "temp.DQ-16",
+    "pu.1-16", "pu.2-3V3",
+    "btn.1-17", "btn.2-GND",
+    "rv.1-18", "rv.2-led.A", "led.K-GND"
+  ],
+  "table": [
+    { "name": "Anlegen", "type": "Assistent", "pins": "Neues Gerät, Board „WEMOS D1 MINI ESP32“, Mit Vorlage; Module: BME280 1, DS18B20 1, Taster 1, Relais 1", "expect": "Vorschau genau wie in diesem Plan (SDA 21 / SCL 22, Fühler 16, Taster 17, Relais 18), nichts unter „Nicht platziert“; 4 Zeilen in der Pin-Tabelle, Prüfung ohne Fehler" },
+    { "name": "TEMP1", "type": "bme280", "pins": "SDA GPIO21, SCL GPIO22", "address": "0x76", "expect": "Raumtemperatur, Luftdruck, Feuchte (nur BME280) in HA" },
+    { "name": "TEMP2", "type": "ds18b20", "pins": "GPIO16", "expect": "Raumtemperatur in HA, ähnlich TEMP1" },
+    { "name": "BUTTON1", "type": "button", "pins": "GPIO17, Pull-up", "expect": "kurz/doppelt/lang → Ereignisse in HA" },
+    { "name": "RELAY1", "type": "relay", "pins": "GPIO18", "expect": "HA-Schalter ein → LED leuchtet, aus → dunkel" },
+    { "name": "NEG1", "type": "Assistent", "pins": "Analog 1 zusätzlich ankreuzen", "expect": "Vorschlag liegt auf einem ADC1-Pin (GPIO32–39), nie auf ADC2 (GPIO0, 2, 4, 12–15, 25–27) – WLAN ist an; nicht verdrahten, wieder abhaken" }
+  ],
+  "notes": [
+    "Der Plan zeigt genau die Pins des Assistenten – weicht die Vorschau ab, ist das ein Befund (Screenshot an Planung).",
+    "Relais als LED: GPIO18 → 330 Ω → Anode, Kathode → GND. Ein echtes Relaismodul geht auch (IN an GPIO18).",
+    "Das Board ist dasselbe wie in Runde 13 – den Radar vorher abstecken, IO16/17 sind hier anders belegt."
+  ]
+}

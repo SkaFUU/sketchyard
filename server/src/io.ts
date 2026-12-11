@@ -472,6 +472,14 @@ export interface BoardPins {
   suggest: { board: string; name: string }[];
 }
 
+/** Alle bekannten Boards je Familie: generisch ('') + Varianten + Boards mit Bild (Golden-Tests). */
+export function knownBoards(): { family: string; chip: string; board: string }[] {
+  return FAMILIES.flatMap((f) => {
+    const ids = new Set(['', ...Object.keys(f.variants ?? {}), ...Object.values(f.boards ?? {}).flatMap((l) => Object.keys(l.for))]);
+    return [...ids].map((board) => ({ family: f.family, chip: f.chips[0], board }));
+  });
+}
+
 export function familyForChip(chip: string): FamilyJson | undefined {
   return FAMILIES.find((f) => f.chips.includes(chip));
 }

@@ -97,7 +97,8 @@ export function applyProfilePins(board: BoardPins, prof: Profile) {
   }
 }
 
-export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & { chip: string }> {
+/** sources: Quelltexte statt die des Projekts (Vorschau des Assistenten, Projekt gibt es noch nicht) */
+export async function ioContext(def: DeviceDef, ctx?: Ctx, sources?: string[]): Promise<IoContext & { chip: string }> {
   const { chip, board } = await devicePins(def, ctx);
   const n = def.sketchyard?.network;
   const prof = getProfile(def.profile);
@@ -113,7 +114,7 @@ export async function ioContext(def: DeviceDef, ctx?: Ctx): Promise<IoContext & 
     net: !!n && !def.sketchyard?.lora,
     lora: !!def.sketchyard?.lora,
     ha: !!def.sketchyard?.ha,
-    buses: usedBuses(await projectSources(def.project)),
+    buses: usedBuses(sources ?? (await projectSources(def.project))),
   };
 }
 
