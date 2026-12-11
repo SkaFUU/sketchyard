@@ -18,10 +18,10 @@
     { "name": "NEG2", "type": "modbus_rtu", "pins": "gleicher Bus, Holding-Register 999", "expect": "Negativtest: Log einmal „exception 2 (no such register)“, nicht verfügbar" }
   ],
   "notes": [
-    "Test-Slave: Arduino Uno oder Nano mit dem Sketch tools/test/modbus-rtu-slave/modbus-rtu-slave.ino und einem zweiten MAX485 direkt an 5 V (kein Teiler nötig): RO → D0 (RX), DI → D1 (TX), RE + DE → D2, VCC → 5V, GND → GND. Poti (10 kΩ) an A0, Taster D4 → GND.",
-    "Zum Hochladen auf den Uno/Nano die Drähte an D0/D1 kurz abziehen (USB nutzt dieselbe Schnittstelle).",
+    "Test-Slave: Arduino Uno oder Nano mit dem Sketch tools/test/modbus-rtu-slave/modbus-rtu-slave.ino und einem zweiten MAX485 direkt an 5 V (kein Teiler nötig): RO → D8 (RX), DI → D9 (TX), RE + DE → D2, VCC → 5V, GND → GND. Poti (10 kΩ) an A0, Taster D4 → GND. Der USB-Monitor (115200 Baud) zeigt jede Anfrage.",
+    "Test-Slave NICHT an D0/D1 anschließen (die nutzt USB): Der Sketch nimmt SoftwareSerial an D8/D9, Hochladen geht ohne Umstecken. Hängt RO doch an D0: vor dem Flashen RO von D0 trennen oder Modul abziehen.",
     "VCC des MAX485 an VIN (5 V aus USB). Bus: A an A, B an B, GND des ESP32 mit GND des Uno/Nano verbinden. Bei Kabel länger als ein paar Meter verdrillen.",
-    "TEILER an RO: 1 kΩ in Reihe, nach GND 2 × 1 kΩ (= 2 kΩ) → 5 V werden 3,33 V an GPIO26.",
+    "TEILER an RO aus drei 1-kΩ-Widerständen (kein 2-kΩ-Teil nötig): 1 kΩ in Reihe, nach GND zwei 1 kΩ hintereinander → 5 V werden 3,33 V an GPIO26. Nicht 1 kΩ/2,2 kΩ nehmen: 3,44 V liegen über 3,3 V (Grenzbereich).",
     "RE und DE beide an GPIO27 (DE-Pin der Zeile). Beim ESP32 schaltet die Hardware-UART DE selbst (RS485-Halbduplex).",
     "A/B vertauscht → keine Antwort (NEG-Fall ohne Schaden). Zum Schluss USB vom Uno abziehen: nach 3 Abfragen nicht verfügbar, wieder anstecken → Werte kommen zurück."
   ]

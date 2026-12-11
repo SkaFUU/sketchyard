@@ -4,8 +4,11 @@
  * Modbus-RTU-Test-Slave für Arduino Uno/Nano (nur zum Testen der Zeilenart modbus_rtu, kein Teil der Bibliothek).
  * Verdrahtungsplan: tools/wiring/rounds/r11-esp32-modbus-rtu.json (Notizen).
  *
- * MAX485 direkt an 5 V: RO → D0 (RX), DI → D1 (TX), RE + DE → D2, VCC → 5V, GND → GND.
- * Bus A an A, B an B, GND mit dem Master verbinden. Zum Hochladen D0/D1 kurz abziehen.
+ * MAX485 direkt an 5 V: RO → D8 (RX), DI → D9 (TX), RE + DE → D2, VCC → 5V, GND → GND.
+ * Bus A an A, B an B, GND mit dem Master verbinden.
+ * Der Bus läuft über SoftwareSerial (D8/D9), nicht über D0/D1: Hochladen geht ohne Umstecken, und
+ * der USB-Monitor (115200 Baud) zeigt jede Anfrage. NICHT an D0/D1 anschließen – RO würde beim
+ * Hochladen gegen den USB-Wandler treiben (dann RO von D0 trennen oder Modul abziehen, dann flashen).
  * Poti (10 kΩ) an A0, Taster D4 → GND. Brücke D5 → GND: Antworten mit falscher CRC (Test „CRC errors“).
  *
  * 9600 8N1, Gerät 1. Andere Geräte-Nummern bleiben still (Test „no answer“).
@@ -20,8 +23,11 @@
  * Die LED an D13 blinkt bei jeder Anfrage an Gerät 1.
  */
 #include <Arduino.h>
+#include <SoftwareSerial.h>
 
 static const uint8_t UNIT = 1;
+static const uint8_t PIN_RX = 8;  // RO
+static const uint8_t PIN_TX = 9;  // DI
 static const uint8_t PIN_DE = 2;
 static const uint8_t PIN_KEY = 4;
 static const uint8_t PIN_BADCRC = 5;
@@ -30,6 +36,7 @@ static const uint32_t BAUD = 9600;
 // Rahmenende: 3,5 Zeichen Pause (bei 9600 Baud ≈ 4 ms)
 static const uint32_t T35_US = 4010UL;
 
+static SoftwareSerial bus(PIN_RX, PIN_TX);
 static uint8_t rx[64];
 static uint8_t rxN = 0;
 static uint32_t lastByteUs = 0;
@@ -84,8 +91,7 @@ static void send(uint8_t* f, uint8_t n) {
   f[n++] = (uint8_t)c;
   f[n++] = (uint8_t)(c >> 8);
   digitalWrite(PIN_DE, HIGH);
-  Serial.write(f, n);
-  Serial.flush();  // wartet, bis das letzte Bit draußen ist
+  bus.write(f, n);  // SoftwareSerial sendet blockierend: danach ist auch das Stoppbit draußen
   digitalWrite(PIN_DE, LOW);
 }
 
@@ -100,6 +106,12 @@ static void handle(const uint8_t* q, uint8_t n) {
   digitalWrite(PIN_LED, HIGH);
   ledOffMs = millis() + 50;
   uint8_t fc = q[1];
+  Serial.print(F("fc "));
+  Serial.print(fc);
+  Serial.print(F(" addr "));
+  Serial.print((uint16_t)(q[2] << 8 | q[3]));
+  Serial.print(F(" qty "));
+  Serial.println((uint16_t)(q[4] << 8 | q[5]));
   if (fc < 1 || fc > 4) return exception(fc, 1);
   if (n != 8) return exception(fc, 3);
   uint16_t addr = (uint16_t)(q[2] << 8 | q[3]);
@@ -132,13 +144,15 @@ void setup() {
   pinMode(PIN_KEY, INPUT_PULLUP);
   pinMode(PIN_BADCRC, INPUT_PULLUP);
   pinMode(PIN_LED, OUTPUT);
-  Serial.begin(BAUD);  // 8N1
+  Serial.begin(115200);  // nur Log
+  bus.begin(BAUD);       // 8N1
+  Serial.println(F("Modbus RTU test slave: unit 1, 9600 8N1, RX D8, TX D9, DE D2"));
   lastSecMs = millis();
 }
 
 void loop() {
-  while (Serial.available()) {
-    uint8_t b = (uint8_t)Serial.read();
+  while (bus.available()) {
+    uint8_t b = (uint8_t)bus.read();
     if (rxN < sizeof(rx)) rx[rxN++] = b;
     lastByteUs = micros();
   }
