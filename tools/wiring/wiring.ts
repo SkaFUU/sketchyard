@@ -31,6 +31,9 @@ export interface CatPin {
   shift?: string;
   /** Pegelwandler: Pin der Hochvolt-Seite (Kanal oder Versorgung HV) */
   hv?: boolean;
+  /** Gehört mit diesem Pin desselben Bauteils an denselben GPIO (MAX485: RE mit DE) – zählt dort nicht doppelt,
+   *  getrennt verdrahtet ist eine Achtung */
+  with?: string;
   hint?: string;
 }
 export interface CatPart {
@@ -381,7 +384,15 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
     if (gpios.length && (gnd || volts.size))issues.push({ level: 'error', text: `${pinName(gpios[0])} direkt an ${gnd ? 'GND' : 'Versorgung'}`, wires: n.wires, gpio: gpios[0].gpio });
     if (gpios.length) {
       // ein Widerstand (Pull-up) am GPIO belegt ihn nicht
-      const sig = partEnds(n).filter((e) => e.pin.role !== 'vcc' && e.pin.role !== 'gnd' && e.cat.look !== 'resistor');
+      // Pins mit „with“ (MAX485 RE + DE) zählen zusammen einmal
+      const ends = partEnds(n);
+      const sig = ends.filter(
+        (e) =>
+          e.pin.role !== 'vcc' &&
+          e.pin.role !== 'gnd' &&
+          e.cat.look !== 'resistor' &&
+          !(e.pin.with && ends.some((o) => o.part === e.part && o.pin.n === e.pin.with)),
+      );
       const roles = new Set(sig.map((e) => (e.pin.role === 'addr' ? null : e.pin.role)).filter(Boolean));
       const bus = roles.size === 1 && (roles.has('sda') || roles.has('scl'));
       if (sig.length > 1 && !bus) issues.push({ level: 'error', text: `${pinName(gpios[0])} doppelt belegt: ${sig.map((e) => `${label(e.part)}.${e.pin.n}`).join(', ')}`, wires: n.wires, gpio: gpios[0].gpio });
@@ -419,6 +430,12 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
     const L = label(p);
     for (const pin of c.pins)
       if (pin.req && !netOf(p, pin.n)) issues.push({ level: 'error', text: `${L}.${pin.n} nicht angeschlossen` });
+    for (const pin of c.pins) {
+      if (!pin.with) continue;
+      const a = netOf(p, pin.n);
+      const b = netOf(p, pin.with);
+      if (a && b && a !== b) issues.push({ level: 'warn', text: `${L}.${pin.n} und ${L}.${pin.with} gehören zusammen an denselben GPIO`, wires: [...a.wires, ...b.wires] });
+    }
     const vccPin = c.pins.find((x) => x.role === 'vcc');
     const gndPin = c.pins.find((x) => x.role === 'gnd');
     const vNet = vccPin ? netOf(p, vccPin.n) : undefined;

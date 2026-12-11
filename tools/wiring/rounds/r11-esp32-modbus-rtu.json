@@ -1,0 +1,28 @@
+{
+  "id": "r11-esp32-modbus-rtu",
+  "title": "Runde 11 – ESP32 DevKit V1: Modbus RTU über MAX485 (RX GPIO26 über Teiler, TX GPIO25, DE/RE GPIO27) gegen Test-Slave Uno/Nano",
+  "board": "esp32",
+  "variant": "esp32doit-devkit-v1",
+  "parts": [
+    { "id": "rs", "type": "max485", "label": "RS485" },
+    { "id": "teiler", "type": "divider", "label": "TEILER", "r1": "1k", "r2": "1k+1k" }
+  ],
+  "wires": [
+    "rs.VCC-VIN", "rs.GND-GND", "rs.RO-teiler.IN", "teiler.OUT-26", "teiler.GND-GND", "rs.DI-25", "rs.DE-27", "rs.RE-27"
+  ],
+  "table": [
+    { "name": "LEISTUNG", "type": "modbus_rtu", "pins": "RX GPIO26, TX GPIO25, DE GPIO27, 9600 8N1, Gerät 1, Input-Register 12, float32, Intervall 1 s", "expect": "Wert folgt dem Poti am Test-Slave (0–1023 W), HA verfügbar" },
+    { "name": "ENERGIE", "type": "modbus_rtu", "pins": "gleicher Bus (RX 26, TX 25, DE 27), Input-Register 342, float32, Intervall 10 s", "expect": "kWh, steigt stetig: bei Poti ganz auf (≈ 1023 W) rund 1 kWh pro Stunde, bei Poti zu bleibt sie stehen" },
+    { "name": "SCHALTER", "type": "modbus_rtu", "pins": "gleicher Bus, Coil 0", "expect": "binärer Sensor folgt dem Taster am Slave (D4)" },
+    { "name": "NEG1", "type": "modbus_rtu", "pins": "gleicher Bus, Gerät 2", "expect": "Negativtest: nach 3 Abfragen nicht verfügbar, Log einmal „unit 2: no answer“; die anderen Zeilen laufen weiter" },
+    { "name": "NEG2", "type": "modbus_rtu", "pins": "gleicher Bus, Holding-Register 999", "expect": "Negativtest: Log einmal „exception 2 (no such register)“, nicht verfügbar" }
+  ],
+  "notes": [
+    "Test-Slave: Arduino Uno oder Nano mit dem Sketch tools/test/modbus-rtu-slave/modbus-rtu-slave.ino und einem zweiten MAX485 direkt an 5 V (kein Teiler nötig): RO → D0 (RX), DI → D1 (TX), RE + DE → D2, VCC → 5V, GND → GND. Poti (10 kΩ) an A0, Taster D4 → GND.",
+    "Zum Hochladen auf den Uno/Nano die Drähte an D0/D1 kurz abziehen (USB nutzt dieselbe Schnittstelle).",
+    "VCC des MAX485 an VIN (5 V aus USB). Bus: A an A, B an B, GND des ESP32 mit GND des Uno/Nano verbinden. Bei Kabel länger als ein paar Meter verdrillen.",
+    "TEILER an RO: 1 kΩ in Reihe, nach GND 2 × 1 kΩ (= 2 kΩ) → 5 V werden 3,33 V an GPIO26.",
+    "RE und DE beide an GPIO27 (DE-Pin der Zeile). Beim ESP32 schaltet die Hardware-UART DE selbst (RS485-Halbduplex).",
+    "A/B vertauscht → keine Antwort (NEG-Fall ohne Schaden). Zum Schluss USB vom Uno abziehen: nach 3 Abfragen nicht verfügbar, wieder anstecken → Werte kommen zurück."
+  ]
+}

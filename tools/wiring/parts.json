@@ -1,5 +1,5 @@
 {
-  "_info": "Bauteil-Katalog für tools/wiring. pins = Stiftleiste in der üblichen Reihenfolge, Namen wie aufgedruckt. role: vcc, gnd, sda, scl, out (Signal vom Bauteil), in (Signal zum Bauteil), addr (Adress-Pin), load (Lastkreis, nie ans Board). level vcc = Pegel folgt der Versorgung des Bauteils. vcc = erlaubte Versorgung in Volt.",
+  "_info": "Bauteil-Katalog für tools/wiring. pins = Stiftleiste in der üblichen Reihenfolge, Namen wie aufgedruckt. role: vcc, gnd, sda, scl, out (Signal vom Bauteil), in (Signal zum Bauteil), addr (Adress-Pin), load (Lastkreis, nie ans Board). level vcc = Pegel folgt der Versorgung des Bauteils. with = gehört mit diesem Pin desselben Bauteils an denselben GPIO. vcc = erlaubte Versorgung in Volt.",
   "bmp180": {
     "title": "BMP180 (GY-68)",
     "look": "breakout",
@@ -367,6 +367,29 @@
       { "n": "IN", "role": "in", "req": true },
       { "n": "OUT", "role": "out", "req": true },
       { "n": "GND", "role": "gnd", "req": true }
+    ]
+  },
+  "max485": {
+    "title": "RS485-Modul MAX485 (5 V)",
+    "look": "breakout",
+    "pcb": "#1f5fa8",
+    "chip": "MAX485",
+    "vcc": { "min": 4.75, "max": 5.25 },
+    "pins": [
+      { "n": "RO", "role": "out", "req": true, "level": "vcc", "hint": "Empfangene Daten, 5 V – über Teiler an den RX-Pin" },
+      { "n": "RE", "role": "in", "req": true, "with": "DE", "hint": "Empfang ein bei LOW – mit DE an denselben GPIO" },
+      { "n": "DE", "role": "in", "req": true, "hint": "Senden ein bei HIGH – der DE-Pin der Zeile" },
+      { "n": "DI", "role": "in", "req": true, "hint": "Daten zum Senden – vom TX-Pin, 3,3 V reichen" },
+      { "n": "VCC", "role": "vcc", "req": true, "hint": "5 V" },
+      { "n": "B", "role": "load", "hint": "Bus B (−) – an B der anderen Teilnehmer, nie ans Board" },
+      { "n": "A", "role": "load", "hint": "Bus A (+) – an A der anderen Teilnehmer, nie ans Board" },
+      { "n": "GND", "role": "gnd", "req": true, "hint": "auch mit GND der anderen Teilnehmer verbinden" }
+    ],
+    "notes": [
+      "Der MAX485 braucht 5 V. RO gibt dann 5 V aus – am ESP/Pico nur über einen Teiler (1 kΩ / 2 kΩ) an den RX-Pin. DI und DE verstehen 3,3 V vom Board.",
+      "RE und DE zusammen an einen GPIO (DE-Pin der Zeile): LOW = empfangen, HIGH = senden.",
+      "Bus: A an A, B an B (verdrillt). Auf dem Modul sitzt meist schon ein 120-Ω-Abschluss (R7) und je ein Vorspann-Widerstand; bei kurzen Leitungen auf dem Tisch stört das nicht. GND aller Teilnehmer verbinden.",
+      "3,3-V-Module (MAX3485, SP3485) brauchen keinen Teiler – dann VCC an 3V3."
     ]
   }
 }

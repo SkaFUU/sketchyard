@@ -299,3 +299,25 @@ test('R10 DFPlayer: sauber (TX 3,3 V direkt, 1 kΩ vor RX); RX direkt → Achtun
   assert.ok(lv(bad, 'error', /MP3\.ADKEY_1 frei lassen/));
   assert.ok(lv(bad, 'error', /LSP\.- nicht angeschlossen/));
 });
+
+test('R11 Modbus RTU (MAX485): sauber mit Teiler an RO, RE+DE an einem GPIO; RO direkt → Achtung; RE getrennt → Achtung; A am GPIO → Fehler; 3V3 → Achtung', () => {
+  const r11 = JSON.parse(fs.readFileSync(path.join(here, 'rounds', 'r11-esp32-modbus-rtu.json'), 'utf8')) as Round;
+  const res = resolve(r11, cat);
+  assert.deepEqual(res.issues.filter((i) => i.level !== 'info').map((i) => i.text), []);
+  assert.ok(lv(res, 'info', /TEILER: RS485\.RO 5,00 V → 3,33 V an GPIO26/), JSON.stringify(res.issues));
+  assert.ok(render(res).includes('RS485 · RS485-Modul MAX485'));
+  // RO ohne Teiler direkt an GPIO26: 5 V am 3,3-V-Pin
+  const direct = resolve({ ...r11, parts: r11.parts.filter((p) => p.id !== 'teiler'), wires: [...r11.wires.filter((w) => !w.includes('teiler')), 'rs.RO-26'] }, cat);
+  assert.ok(lv(direct, 'warn', /RS485\.RO gibt 5,00 V direkt an GPIO26/), JSON.stringify(direct.issues));
+  assert.deepEqual(errors(direct), []);
+  // RE an einem anderen GPIO als DE
+  const split = resolve({ ...r11, wires: r11.wires.map((w) => (w === 'rs.RE-27' ? 'rs.RE-14' : w)) }, cat);
+  assert.ok(lv(split, 'warn', /RS485\.RE und RS485\.DE gehören zusammen an denselben GPIO/), JSON.stringify(split.issues));
+  // RE+DE zusammen zählt nicht als doppelt belegt, DI am selben GPIO schon
+  const dbl = resolve({ ...r11, wires: r11.wires.map((w) => (w === 'rs.DI-25' ? 'rs.DI-27' : w)) }, cat);
+  assert.ok(lv(dbl, 'error', /GPIO27 doppelt belegt: RS485\.DE, RS485\.DI|GPIO27 doppelt belegt: RS485\.DI, RS485\.DE/), JSON.stringify(dbl.issues));
+  // Bus-Leitung am GPIO, Versorgung 3,3 V
+  const bad = resolve({ ...r11, wires: [...r11.wires.map((w) => (w === 'rs.VCC-VIN' ? 'rs.VCC-3V3' : w)), 'rs.A-4'] }, cat);
+  assert.ok(lv(bad, 'error', /RS485\.A ist Lastkreis – nie ans Board/), JSON.stringify(bad.issues));
+  assert.ok(lv(bad, 'warn', /RS485: braucht mindestens 4,75 V an VCC/));
+});
