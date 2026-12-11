@@ -387,7 +387,7 @@ const de: Record<string, string> = {
   "Address not confirmed – flash from the app (the question shows the reported address).": "Adresse nicht bestätigt – aus der App flashen (die Rückfrage zeigt die gemeldete Adresse).",
   "Devices with the block sleep need a fixed address – the address they report is not used.": "Geräte mit dem Baustein sleep brauchen eine feste Adresse – die gemeldete wird nicht genutzt.",
   "The device has reported no current address (offline, or no status since it reconnected).": "Das Gerät hat keine aktuelle Adresse gemeldet (offline oder noch kein Status seit dem Wiederverbinden).",
-  "Address missing: enter it in the Sketchyard app (OTA address) or flash from the app.":"Adresse fehlt: in der Sketchyard-App eintragen (OTA-Adresse) oder aus der App flashen.",
+  "Address missing: enter it in the Sketchyard app (OTA address) or flash from the app.": "Adresse fehlt: in der Sketchyard-App eintragen (OTA-Adresse) oder aus der App flashen.",
   "Address from status: {ip} (ota.host empty)": "Adresse aus Status: {ip} (ota.host leer)",
   "{host} cannot be resolved": "{host} nicht auflösbar",
   "Flash successful": "Flash erfolgreich",

@@ -33,6 +33,11 @@
   If the sensor drops out, the display says so instead of showing old values, and Home Assistant shows
   the dew point and the trend as unavailable at once. The README explains the wiring
   with a BSS138 level shifter for the 5 V display.
+- **New example: presence switch** with the LD2410C radar and a relay (light, fan). The relay is on while
+  someone is there, also sitting still, and goes off after a run-on time. Run-on time (5–1800 s) and mode
+  (Auto/On/Off) are set in Home Assistant and kept across restarts; *Light* shows the relay. If only the
+  radar's serial data fail, Auto keeps switching via the OUT pin; without any presence data the relay goes
+  off after the run-on time. Both cases are logged once. Device library: `hasOut()` for the LD2410C row.
 
 - **Example gallery on the website** (Docs → Examples, English and German): one page per example with its
   hardware, pin table per board family and static wiring plans drawn by the same generator as the app.

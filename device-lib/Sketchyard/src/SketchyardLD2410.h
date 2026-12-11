@@ -50,6 +50,8 @@ public:
   uint8_t stillEnergy() const { return still() ? core_.target().stillEnergy : 0; }
   /** Radar liefert Daten (oder ist gerade im Konfig-Modus). */
   bool ok() const { return alive(); }
+  /** OUT-Pin angeschlossen: present() geht dann auch ohne UART-Daten. */
+  bool hasOut() const { return out_ != NO_PIN; }
   /** Max. Tor 2–8 (× 0,75 m) und Haltezeit in s, wie im Radar gespeichert (nach dem Lesen). */
   uint8_t maxGate() const { return core_.gate(); }
   uint16_t hold() const { return core_.hold(); }

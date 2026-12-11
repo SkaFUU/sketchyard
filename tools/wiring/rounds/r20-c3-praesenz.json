@@ -1,0 +1,31 @@
+{
+  "id": "r20-c3-praesenz",
+  "title": "Runde 20 – ESP32-C3 SuperMini: Präsenzmelder LD2410C + Relaismodul (RX GPIO6, TX GPIO7, OUT GPIO5, Relais GPIO10)",
+  "board": "esp32c3",
+  "variant": "nologo_esp32c3_super_mini",
+  "parts": [
+    { "id": "radar", "type": "ld2410c", "label": "RADAR" },
+    { "id": "light", "type": "relay_module", "label": "LIGHT" }
+  ],
+  "wires": [
+    "radar.VCC-5V", "radar.GND-GND", "radar.TX-6", "radar.RX-7", "radar.OUT-5",
+    "light.IN-10", "light.VCC-5V", "light.GND-GND"
+  ],
+  "table": [
+    { "name": "RADAR", "type": "ld2410", "pins": "RX GPIO6, TX GPIO7, OUT GPIO5, Intervall 1 s (Beispiel „Präsenzmelder“ unverändert über „+ Gerät → Mit Vorlage“ angelegt)", "expect": "HA: Anwesend, Bewegt/Ruhend, Entfernungen; dazu „Run-on time“ 60 s, „Mode“ Auto, „Light“ aus; Log „PresenceSwitch … started, run-on 60 s“, kein „no data“" },
+    { "name": "LIGHT", "type": "relay", "pins": "GPIO10, aktiv low, HA-Haken aus", "expect": "Jemand vor dem Radar → Relais klickt an (LED am Modul), Log „light on“, HA „Light“ an" },
+    { "name": "NACHLAUF", "type": "–", "pins": "HA: Run-on time 30 s, dann Raum verlassen (bzw. Radar abdecken/wegdrehen)", "expect": "Log „nobody there - off in 30 s“, ≈ 30 s später „light off“, Relais ab; kommt vorher jemand zurück, bleibt es an" },
+    { "name": "MODE", "type": "–", "pins": "HA: Mode On, dann Off, dann Auto", "expect": "On → Relais an ohne Anwesenheit; Off → aus trotz Anwesenheit; Auto → folgt wieder der Anwesenheit samt Nachlauf" },
+    { "name": "NEUSTART", "type": "–", "pins": "HA: Run-on time 45 s, Mode Off; Gerät neu starten (App → Neustart)", "expect": "Nach dem Verbinden wieder 45 s / Off in HA, Relais bleibt aus; danach Mode wieder Auto" },
+    { "name": "NEG1", "type": "ld2410", "pins": "im Betrieb nur den TX-Draht des Radars (an GPIO6) abziehen, OUT bleibt", "expect": "Log einmal „radar serial data missing - Auto keeps switching via OUT“; Bewegt/Ruhend/Entfernungen nicht verfügbar, Anwesend verfügbar; Relais schaltet weiter mit Anwesenheit + Nachlauf; anstecken → einmal „radar data back …“" },
+    { "name": "NEG2", "type": "ld2410", "pins": "OUT-Pin in der Zeile RADAR leer lassen (speichern, flashen), dann im Betrieb TX-Draht abziehen", "expect": "Log einmal „no presence data (no serial data, no OUT pin) - light goes off after the run-on time“; Relais spätestens nach der Nachlaufzeit aus und bleibt aus; anstecken → schaltet wieder. Danach OUT wieder eintragen" }
+  ],
+  "notes": [
+    "Erst die Schienen: 5V und GND vom Board (5V = USB-Spannung). Radar und Relaismodul an 5V.",
+    "TX des Radars an GPIO6, RX des Radars an GPIO7 – gekreuzt. TX und OUT geben 3,3 V, kein Teiler, kein Pegelwandler.",
+    "Relais: IN direkt an GPIO10. Ein 5-V-Modul an einem 3,3-V-Pin schaltet nicht immer sicher – prüfen: bei „Mode On“ sicher an, bei „Mode Off“ sicher aus. Wenn nicht: Modul mit 3,3-V-Eingang (High-Level-Trigger, Zeile aktiv high) oder LED + 330 Ω (Zeile als Ausgang aktiv high).",
+    "Keine Netzspannung am Relais – der Test braucht nur das Klicken und die LED am Modul.",
+    "C3 SuperMini: GPIO5/6/7/10 wie im Beispiel; GPIO8 (Board-LED) und GPIO9 (BOOT) nicht verwenden.",
+    "Danach (E1): C3 wieder auf ota-esp32c3 1.1.3 zurücksetzen."
+  ]
+}

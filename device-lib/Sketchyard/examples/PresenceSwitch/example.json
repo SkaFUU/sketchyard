@@ -1,0 +1,18 @@
+{
+  "title": "Presence switch with LD2410C radar",
+  "category": "Hardware",
+  "description": "A relay (light, fan) is on while the LD2410C radar notices someone, also sitting still, and goes off after a run-on time. Run-on time and mode (Auto/On/Off) are set in Home Assistant and kept across restarts. If only the serial data fail, the OUT pin keeps it switching.",
+  "hardware": ["HLK-LD2410C presence radar (5 V, UART 256000 baud, OUT recommended)", "relay module for 3.3 V control (or an LED with resistor)"],
+  "de": {
+    "title": "Präsenzmelder mit LD2410C-Radar",
+    "description": "Ein Relais (Licht, Lüfter) ist an, solange das LD2410C-Radar jemanden erkennt, auch still sitzend, und geht nach einer Nachlaufzeit aus. Nachlaufzeit und Betriebsart (Auto/Ein/Aus) stellt man in Home Assistant ein; sie bleiben über Neustarts erhalten. Fallen nur die seriellen Daten aus, schaltet der OUT-Pin weiter.",
+    "hardware": ["Präsenzradar HLK-LD2410C (5 V, UART 256000 Baud, OUT empfohlen)", "Relaismodul mit 3,3-V-Ansteuerung (oder LED mit Vorwiderstand)"]
+  },
+  "boards": ["esp32", "rp2040"],
+  "blocks": ["ha"],
+  "order": 86,
+  "io": [
+    { "name": "RADAR", "type": "ld2410", "pin": { "esp32": 26, "esp32c3": 6, "rp2040": 1 }, "pin2": { "esp32": 25, "esp32c3": 7, "rp2040": 0 }, "pins": { "out": { "esp32": 27, "esp32c3": 5, "rp2040": 2 } }, "ha": true, "label": "Presence" },
+    { "name": "LIGHT", "type": "relay", "pin": { "esp32": 4, "esp32c3": 10, "rp2040": 6 }, "active": "low", "ha": false, "label": "Light" }
+  ]
+}

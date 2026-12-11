@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 /*
- * A35 Teil 2 – Schaltplan aus der Pin-Tabelle. Golden-Test: für jede Runde r1–r18 ergeben die
+ * A35 Teil 2 – Schaltplan aus der Pin-Tabelle. Golden-Test: für jede Runde r1–r20 ergeben die
  * passenden Pin-Tabellen-Zeilen genau die Bauteile und Drähte der Runde (soweit es dafür eine Regel gibt).
  * Dazu: Assistenten-Vorschlag auf jedem Board mit Bild → Plan ohne Fehler; Namen werden escaped.
  */
@@ -77,9 +77,12 @@ const GOLDEN: { id: string; io: IoItem[]; cover?: string[]; skipped?: number }[]
   // r17/r18: Beispiel „Wetterstation“ (A35 Teil 3) – BME280 + LCD am selben Bus, LCD über Pegelwandler
   { id: 'r17-d1mini32-wetter', io: [row('WEATHER', 'bme280', 21, { pin2: 22, address: 0x76 }), row('LCD', 'lcd', 21, { pin2: 22, address: 0x27 })] },
   { id: 'r18-c3-wetter', io: [row('WEATHER', 'bme280', 6, { pin2: 7, address: 0x76 }), row('LCD', 'lcd', 6, { pin2: 7, address: 0x27 })] },
+  // r19/r20: Beispiel „Präsenzmelder“ – LD2410C mit OUT + Relaismodul an 5 V
+  { id: 'r19-d1mini32-praesenz', io: [row('RADAR', 'ld2410', 26, { pin2: 25, pins: { out: 27 } }), row('LIGHT', 'relay', 4, { active: 'low' })] },
+  { id: 'r20-c3-praesenz', io: [row('RADAR', 'ld2410', 6, { pin2: 7, pins: { out: 5 } }), row('LIGHT', 'relay', 10, { active: 'low' })] },
 ];
 
-test('Golden r1–r18: Pin-Tabelle → genau die Bauteile und Drähte der Runde', () => {
+test('Golden r1–r20: Pin-Tabelle → genau die Bauteile und Drähte der Runde', () => {
   const files = fs.readdirSync(rounds).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
   assert.deepEqual(GOLDEN.map((g) => g.id).sort(), files.sort(), 'jede Runde hat einen Golden-Fall');
   for (const g of GOLDEN) {

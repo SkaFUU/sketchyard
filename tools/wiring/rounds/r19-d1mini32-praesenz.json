@@ -1,0 +1,32 @@
+{
+  "id": "r19-d1mini32-praesenz",
+  "title": "Runde 19 – WEMOS D1 MINI ESP32: Präsenzmelder LD2410C + Relaismodul (RX IO26, TX IO25, OUT IO27, Relais IO4)",
+  "board": "esp32",
+  "variant": "d1_mini32",
+  "parts": [
+    { "id": "radar", "type": "ld2410c", "label": "RADAR" },
+    { "id": "light", "type": "relay_module", "label": "LIGHT" }
+  ],
+  "wires": [
+    "radar.VCC-5V", "radar.GND-GND", "radar.TX-26", "radar.RX-25", "radar.OUT-27",
+    "light.IN-4", "light.VCC-5V", "light.GND-GND"
+  ],
+  "table": [
+    { "name": "RADAR", "type": "ld2410", "pins": "RX GPIO26, TX GPIO25, OUT GPIO27, Intervall 1 s (Beispiel „Präsenzmelder“ unverändert über „+ Gerät → Mit Vorlage“ angelegt)", "expect": "Pin-Tabelle ohne Warnung; HA: Anwesend, Bewegt/Ruhend, Entfernungen wie in r13; dazu „Run-on time“ 60 s, „Mode“ Auto, „Light“ aus; Log „PresenceSwitch … started, run-on 60 s“" },
+    { "name": "LIGHT", "type": "relay", "pins": "GPIO4, aktiv low, HA-Haken aus", "expect": "Jemand vor dem Radar → Relais klickt an (LED am Modul), Log „light on“, HA „Light“ an; das Relais hat keinen eigenen HA-Schalter (nur über „Mode“)" },
+    { "name": "NACHLAUF", "type": "–", "pins": "HA: Run-on time 30 s, dann Raum verlassen (bzw. Radar abdecken/wegdrehen)", "expect": "Log „nobody there - off in 30 s“, sobald Anwesend aus ist (Haltezeit des Radars kommt davor dazu); ≈ 30 s später „light off“, Relais ab; kommt vorher jemand zurück, bleibt es an" },
+    { "name": "MODE", "type": "–", "pins": "HA: Mode On, dann Off, dann Auto", "expect": "On → Relais an, auch ohne jemanden; Off → Relais aus, auch mit jemandem davor; Auto → folgt wieder der Anwesenheit samt Nachlauf" },
+    { "name": "NEUSTART", "type": "–", "pins": "HA: Run-on time 45 s, Mode Off; dann Gerät neu starten (App → Neustart)", "expect": "Nach dem Verbinden zeigt HA wieder 45 s / Off, Relais bleibt aus (vor dem Verbinden gelten kurz die Startwerte 60 s / Auto); danach Mode wieder Auto" },
+    { "name": "NEG1", "type": "ld2410", "pins": "im Betrieb nur den TX-Draht des Radars (an IO26) abziehen, OUT bleibt", "expect": "Log einmal „radar serial data missing - Auto keeps switching via OUT“ (dazu die Meldung der Lib „data stopped …“); Bewegt/Ruhend/Entfernungen nicht verfügbar, Anwesend bleibt verfügbar; Relais schaltet weiter mit Anwesenheit + Nachlauf; anstecken → einmal „radar data back …“" },
+    { "name": "NEG2", "type": "ld2410", "pins": "OUT-Pin in der Zeile RADAR leer lassen (speichern, flashen), dann im Betrieb TX-Draht abziehen", "expect": "Log einmal „no presence data (no serial data, no OUT pin) - light goes off after the run-on time“; Anwesend nicht verfügbar; Relais spätestens nach der Nachlaufzeit aus und bleibt aus; anstecken → „radar data back …“, schaltet wieder. Danach OUT wieder eintragen" },
+    { "name": "NEG3", "type": "–", "pins": "ohne Broker: im Gerät MQTT-Server auf eine falsche Adresse stellen, flashen (Netz/Broker selbst nicht anfassen)", "expect": "Relais schaltet trotzdem mit Anwesenheit, mit den Startwerten (60 s, Auto); danach richtige Adresse zurück → HA-Werte (z. B. 45 s) gelten wieder" }
+  ],
+  "notes": [
+    "Achtung, andere Pins als r13: Radar-TX an IO26, Radar-RX an IO25, OUT an IO27 (wie Beispiel „Anwesenheit mit LD2410C“) – IO16/17 aus r13 warnen in der Pin-Prüfung (WROVER) und sind daher nicht im Beispiel.",
+    "Erst die Schienen: 5V und GND vom Board. Radar und Relaismodul hängen beide an 5V (Pin VCC/5V = USB-Spannung).",
+    "TX des Radars an IO26 (RX des Boards), RX des Radars an IO25 (TX des Boards) – gekreuzt. TX und OUT geben 3,3 V, kein Teiler, kein Pegelwandler.",
+    "Relais: IN direkt an IO4. Ein 5-V-Modul an einem 3,3-V-Pin schaltet nicht immer sicher – vor dem Test prüfen: Relais muss bei „Mode On“ sicher anziehen und bei „Mode Off“ sicher abfallen. Wenn nicht: Modul mit 3,3-V-Eingang (High-Level-Trigger, dann Zeile auf aktiv high) oder ersatzweise LED + 330 Ω (Zeile als Ausgang aktiv high).",
+    "Keine Netzspannung am Relais anschließen – der Test braucht nur das Klicken und die LED am Modul.",
+    "Radar mit der flachen Seite in den Raum richten, nicht neben den PC-Lüfter legen (Lüfter = Bewegung). Für den Nachlauf-Test die Haltezeit des Radars klein lassen (z. B. 5 s)."
+  ]
+}

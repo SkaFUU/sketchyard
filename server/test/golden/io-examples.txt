@@ -13391,3 +13391,759 @@ static constexpr uint8_t LED   = 25;  // Ausgang
   entities en RADAR: [{"key":"radar","name":"Presence","cls":"HaBinarySensor","attach":"attachPresence"},{"key":"radar_mov","name":"Presence Moving","cls":"HaBinarySensor","attach":"attachMoving"},{"key":"radar_still","name":"Presence Still","cls":"HaBinarySensor","attach":"attachStill"},{"key":"radar_movcm","name":"Presence Moving distance","cls":"HaSensor","attach":"attachMovingCm"},{"key":"radar_stillcm","name":"Presence Still distance","cls":"HaSensor","attach":"attachStillCm"},{"key":"radar_hold","name":"Presence Hold time","cls":"HaNumber","attach":"attachHold"},{"key":"radar_gate","name":"Presence Max. gate","cls":"HaNumber","attach":"attachGate"}]
 === example PresenceRadar @ avr328: keine Pins
 === example PresenceRadar @ avr2560: keine Pins
+=== example PresenceSwitch @ esp32/esp32
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] RADAR: [{"gpio":26,"role":"RX","need":"in","share":"row"},{"gpio":25,"role":"TX","need":"out","share":"row"},{"gpio":27,"role":"OUT","need":"in","share":"row"}]
+  pins[1] LIGHT: [{"gpio":4,"role":"","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR = 26;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  4;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 26, 25};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 27, 1000, "RADAR"};
+  SyRelay LIGHT{4, false, SyStart::Off};
+#if SY_HA
+  struct {
+    HaBinarySensor radar{"radar"};
+    HaBinarySensor radar_mov{"radar_mov"};
+    HaBinarySensor radar_still{"radar_still"};
+    HaSensor radar_movcm{"radar_movcm"};
+    HaSensor radar_stillcm{"radar_stillcm"};
+    HaNumber radar_hold{"radar_hold"};
+    HaNumber radar_gate{"radar_gate"};
+  } ha;
+#endif
+  SyIoTable() {
+    LIGHT.setName("Light");
+#if SY_HA
+    ha.radar.setName("Presence");
+    RADAR.attachPresence(ha.radar);
+    ha.radar_mov.setName("Presence Bewegt");
+    RADAR.attachMoving(ha.radar_mov);
+    ha.radar_still.setName("Presence Ruhend");
+    RADAR.attachStill(ha.radar_still);
+    ha.radar_movcm.setName("Presence Entfernung bewegt");
+    RADAR.attachMovingCm(ha.radar_movcm);
+    ha.radar_stillcm.setName("Presence Entfernung ruhend");
+    RADAR.attachStillCm(ha.radar_stillcm);
+    ha.radar_hold.setName("Presence Haltezeit");
+    RADAR.attachHold(ha.radar_hold);
+    ha.radar_gate.setName("Presence Max. Tor");
+    RADAR.attachGate(ha.radar_gate);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR = 26;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  4;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 26, 25};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 27, 1000, "RADAR"};
+  SyRelay LIGHT{4, false, SyStart::Off};
+  SyIoTable() {
+    LIGHT.setName("Light");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t RADAR = 26;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  4;  // Relais – Light
+
+  entities de RADAR: [{"key":"radar","name":"Presence","cls":"HaBinarySensor","attach":"attachPresence"},{"key":"radar_mov","name":"Presence Bewegt","cls":"HaBinarySensor","attach":"attachMoving"},{"key":"radar_still","name":"Presence Ruhend","cls":"HaBinarySensor","attach":"attachStill"},{"key":"radar_movcm","name":"Presence Entfernung bewegt","cls":"HaSensor","attach":"attachMovingCm"},{"key":"radar_stillcm","name":"Presence Entfernung ruhend","cls":"HaSensor","attach":"attachStillCm"},{"key":"radar_hold","name":"Presence Haltezeit","cls":"HaNumber","attach":"attachHold"},{"key":"radar_gate","name":"Presence Max. Tor","cls":"HaNumber","attach":"attachGate"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR = 26;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  4;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 26, 25};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 27, 1000, "RADAR"};
+  SyRelay LIGHT{4, false, SyStart::Off};
+#if SY_HA
+  struct {
+    HaBinarySensor radar{"radar"};
+    HaBinarySensor radar_mov{"radar_mov"};
+    HaBinarySensor radar_still{"radar_still"};
+    HaSensor radar_movcm{"radar_movcm"};
+    HaSensor radar_stillcm{"radar_stillcm"};
+    HaNumber radar_hold{"radar_hold"};
+    HaNumber radar_gate{"radar_gate"};
+  } ha;
+#endif
+  SyIoTable() {
+    LIGHT.setName("Light");
+#if SY_HA
+    ha.radar.setName("Presence");
+    RADAR.attachPresence(ha.radar);
+    ha.radar_mov.setName("Presence Moving");
+    RADAR.attachMoving(ha.radar_mov);
+    ha.radar_still.setName("Presence Still");
+    RADAR.attachStill(ha.radar_still);
+    ha.radar_movcm.setName("Presence Moving distance");
+    RADAR.attachMovingCm(ha.radar_movcm);
+    ha.radar_stillcm.setName("Presence Still distance");
+    RADAR.attachStillCm(ha.radar_stillcm);
+    ha.radar_hold.setName("Presence Hold time");
+    RADAR.attachHold(ha.radar_hold);
+    ha.radar_gate.setName("Presence Max. gate");
+    RADAR.attachGate(ha.radar_gate);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR = 26;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  4;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 26, 25};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 27, 1000, "RADAR"};
+  SyRelay LIGHT{4, false, SyStart::Off};
+  SyIoTable() {
+    LIGHT.setName("Light");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t RADAR = 26;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  4;  // Relais – Light
+
+  entities en RADAR: [{"key":"radar","name":"Presence","cls":"HaBinarySensor","attach":"attachPresence"},{"key":"radar_mov","name":"Presence Moving","cls":"HaBinarySensor","attach":"attachMoving"},{"key":"radar_still","name":"Presence Still","cls":"HaBinarySensor","attach":"attachStill"},{"key":"radar_movcm","name":"Presence Moving distance","cls":"HaSensor","attach":"attachMovingCm"},{"key":"radar_stillcm","name":"Presence Still distance","cls":"HaSensor","attach":"attachStillCm"},{"key":"radar_hold","name":"Presence Hold time","cls":"HaNumber","attach":"attachHold"},{"key":"radar_gate","name":"Presence Max. gate","cls":"HaNumber","attach":"attachGate"}]
+=== example PresenceSwitch @ esp32c3/nologo_esp32c3_super_mini
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] RADAR: [{"gpio":6,"role":"RX","need":"in","share":"row"},{"gpio":7,"role":"TX","need":"out","share":"row"},{"gpio":5,"role":"OUT","need":"in","share":"row"}]
+  pins[1] LIGHT: [{"gpio":10,"role":"","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GPIO6: der Code nutzt SPI – Standard-Pin SPI MOSI
+    0 warn bus: TX GPIO7: der Code nutzt SPI – Standard-Pin SPI CS
+    0 warn bus: OUT GPIO5: der Code nutzt SPI – Standard-Pin SPI MISO
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    0 warn uartcode: Der Code nutzt Serial1 – die Pin-Tabelle braucht ihn für diese Zeile
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  6;  // LD2410C – Presence
+static constexpr uint8_t LIGHT = 10;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 5, 1000, "RADAR"};
+  SyRelay LIGHT{10, false, SyStart::Off};
+#if SY_HA
+  struct {
+    HaBinarySensor radar{"radar"};
+    HaBinarySensor radar_mov{"radar_mov"};
+    HaBinarySensor radar_still{"radar_still"};
+    HaSensor radar_movcm{"radar_movcm"};
+    HaSensor radar_stillcm{"radar_stillcm"};
+    HaNumber radar_hold{"radar_hold"};
+    HaNumber radar_gate{"radar_gate"};
+  } ha;
+#endif
+  SyIoTable() {
+    LIGHT.setName("Light");
+#if SY_HA
+    ha.radar.setName("Presence");
+    RADAR.attachPresence(ha.radar);
+    ha.radar_mov.setName("Presence Bewegt");
+    RADAR.attachMoving(ha.radar_mov);
+    ha.radar_still.setName("Presence Ruhend");
+    RADAR.attachStill(ha.radar_still);
+    ha.radar_movcm.setName("Presence Entfernung bewegt");
+    RADAR.attachMovingCm(ha.radar_movcm);
+    ha.radar_stillcm.setName("Presence Entfernung ruhend");
+    RADAR.attachStillCm(ha.radar_stillcm);
+    ha.radar_hold.setName("Presence Haltezeit");
+    RADAR.attachHold(ha.radar_hold);
+    ha.radar_gate.setName("Presence Max. Tor");
+    RADAR.attachGate(ha.radar_gate);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  6;  // LD2410C – Presence
+static constexpr uint8_t LIGHT = 10;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 5, 1000, "RADAR"};
+  SyRelay LIGHT{10, false, SyStart::Off};
+  SyIoTable() {
+    LIGHT.setName("Light");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t RADAR =  6;  // LD2410C – Presence
+static constexpr uint8_t LIGHT = 10;  // Relais – Light
+
+  entities de RADAR: [{"key":"radar","name":"Presence","cls":"HaBinarySensor","attach":"attachPresence"},{"key":"radar_mov","name":"Presence Bewegt","cls":"HaBinarySensor","attach":"attachMoving"},{"key":"radar_still","name":"Presence Ruhend","cls":"HaBinarySensor","attach":"attachStill"},{"key":"radar_movcm","name":"Presence Entfernung bewegt","cls":"HaSensor","attach":"attachMovingCm"},{"key":"radar_stillcm","name":"Presence Entfernung ruhend","cls":"HaSensor","attach":"attachStillCm"},{"key":"radar_hold","name":"Presence Haltezeit","cls":"HaNumber","attach":"attachHold"},{"key":"radar_gate","name":"Presence Max. Tor","cls":"HaNumber","attach":"attachGate"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GPIO6: the code uses SPI – default pin SPI MOSI
+    0 warn bus: TX GPIO7: the code uses SPI – default pin SPI CS
+    0 warn bus: OUT GPIO5: the code uses SPI – default pin SPI MISO
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    0 warn uartcode: The code uses Serial1 – the pin table needs it for this row
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  6;  // LD2410C – Presence
+static constexpr uint8_t LIGHT = 10;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 5, 1000, "RADAR"};
+  SyRelay LIGHT{10, false, SyStart::Off};
+#if SY_HA
+  struct {
+    HaBinarySensor radar{"radar"};
+    HaBinarySensor radar_mov{"radar_mov"};
+    HaBinarySensor radar_still{"radar_still"};
+    HaSensor radar_movcm{"radar_movcm"};
+    HaSensor radar_stillcm{"radar_stillcm"};
+    HaNumber radar_hold{"radar_hold"};
+    HaNumber radar_gate{"radar_gate"};
+  } ha;
+#endif
+  SyIoTable() {
+    LIGHT.setName("Light");
+#if SY_HA
+    ha.radar.setName("Presence");
+    RADAR.attachPresence(ha.radar);
+    ha.radar_mov.setName("Presence Moving");
+    RADAR.attachMoving(ha.radar_mov);
+    ha.radar_still.setName("Presence Still");
+    RADAR.attachStill(ha.radar_still);
+    ha.radar_movcm.setName("Presence Moving distance");
+    RADAR.attachMovingCm(ha.radar_movcm);
+    ha.radar_stillcm.setName("Presence Still distance");
+    RADAR.attachStillCm(ha.radar_stillcm);
+    ha.radar_hold.setName("Presence Hold time");
+    RADAR.attachHold(ha.radar_hold);
+    ha.radar_gate.setName("Presence Max. gate");
+    RADAR.attachGate(ha.radar_gate);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  6;  // LD2410C – Presence
+static constexpr uint8_t LIGHT = 10;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 5, 1000, "RADAR"};
+  SyRelay LIGHT{10, false, SyStart::Off};
+  SyIoTable() {
+    LIGHT.setName("Light");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t RADAR =  6;  // LD2410C – Presence
+static constexpr uint8_t LIGHT = 10;  // Relais – Light
+
+  entities en RADAR: [{"key":"radar","name":"Presence","cls":"HaBinarySensor","attach":"attachPresence"},{"key":"radar_mov","name":"Presence Moving","cls":"HaBinarySensor","attach":"attachMoving"},{"key":"radar_still","name":"Presence Still","cls":"HaBinarySensor","attach":"attachStill"},{"key":"radar_movcm","name":"Presence Moving distance","cls":"HaSensor","attach":"attachMovingCm"},{"key":"radar_stillcm","name":"Presence Still distance","cls":"HaSensor","attach":"attachStillCm"},{"key":"radar_hold","name":"Presence Hold time","cls":"HaNumber","attach":"attachHold"},{"key":"radar_gate","name":"Presence Max. gate","cls":"HaNumber","attach":"attachGate"}]
+=== example PresenceSwitch @ esp32s3: keine Pins
+=== example PresenceSwitch @ esp8266: keine Pins
+=== example PresenceSwitch @ rp2040/rpipico
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] RADAR: [{"gpio":1,"role":"RX","need":"in","share":"row"},{"gpio":0,"role":"TX","need":"out","share":"row"},{"gpio":2,"role":"OUT","need":"in","share":"row"}]
+  pins[1] LIGHT: [{"gpio":6,"role":"","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GP1: der Code nutzt Serial1 – Standard-Pin Serial1 RX
+    0 warn bus: TX GP0: der Code nutzt Serial1 – Standard-Pin Serial1 TX
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    0 warn uartpio: UART0 ist schon belegt – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 2, 1000, "RADAR"};
+  SyRelay LIGHT{6, false, SyStart::Off};
+#if SY_HA
+  struct {
+    HaBinarySensor radar{"radar"};
+    HaBinarySensor radar_mov{"radar_mov"};
+    HaBinarySensor radar_still{"radar_still"};
+    HaSensor radar_movcm{"radar_movcm"};
+    HaSensor radar_stillcm{"radar_stillcm"};
+    HaNumber radar_hold{"radar_hold"};
+    HaNumber radar_gate{"radar_gate"};
+  } ha;
+#endif
+  SyIoTable() {
+    LIGHT.setName("Light");
+#if SY_HA
+    ha.radar.setName("Presence");
+    RADAR.attachPresence(ha.radar);
+    ha.radar_mov.setName("Presence Bewegt");
+    RADAR.attachMoving(ha.radar_mov);
+    ha.radar_still.setName("Presence Ruhend");
+    RADAR.attachStill(ha.radar_still);
+    ha.radar_movcm.setName("Presence Entfernung bewegt");
+    RADAR.attachMovingCm(ha.radar_movcm);
+    ha.radar_stillcm.setName("Presence Entfernung ruhend");
+    RADAR.attachStillCm(ha.radar_stillcm);
+    ha.radar_hold.setName("Presence Haltezeit");
+    RADAR.attachHold(ha.radar_hold);
+    ha.radar_gate.setName("Presence Max. Tor");
+    RADAR.attachGate(ha.radar_gate);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 2, 1000, "RADAR"};
+  SyRelay LIGHT{6, false, SyStart::Off};
+  SyIoTable() {
+    LIGHT.setName("Light");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+  entities de RADAR: [{"key":"radar","name":"Presence","cls":"HaBinarySensor","attach":"attachPresence"},{"key":"radar_mov","name":"Presence Bewegt","cls":"HaBinarySensor","attach":"attachMoving"},{"key":"radar_still","name":"Presence Ruhend","cls":"HaBinarySensor","attach":"attachStill"},{"key":"radar_movcm","name":"Presence Entfernung bewegt","cls":"HaSensor","attach":"attachMovingCm"},{"key":"radar_stillcm","name":"Presence Entfernung ruhend","cls":"HaSensor","attach":"attachStillCm"},{"key":"radar_hold","name":"Presence Haltezeit","cls":"HaNumber","attach":"attachHold"},{"key":"radar_gate","name":"Presence Max. Tor","cls":"HaNumber","attach":"attachGate"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GP1: the code uses Serial1 – default pin Serial1 RX
+    0 warn bus: TX GP0: the code uses Serial1 – default pin Serial1 TX
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    0 warn uartpio: UART0 is already in use – this row runs via PIO (works, uses a PIO state machine)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 2, 1000, "RADAR"};
+  SyRelay LIGHT{6, false, SyStart::Off};
+#if SY_HA
+  struct {
+    HaBinarySensor radar{"radar"};
+    HaBinarySensor radar_mov{"radar_mov"};
+    HaBinarySensor radar_still{"radar_still"};
+    HaSensor radar_movcm{"radar_movcm"};
+    HaSensor radar_stillcm{"radar_stillcm"};
+    HaNumber radar_hold{"radar_hold"};
+    HaNumber radar_gate{"radar_gate"};
+  } ha;
+#endif
+  SyIoTable() {
+    LIGHT.setName("Light");
+#if SY_HA
+    ha.radar.setName("Presence");
+    RADAR.attachPresence(ha.radar);
+    ha.radar_mov.setName("Presence Moving");
+    RADAR.attachMoving(ha.radar_mov);
+    ha.radar_still.setName("Presence Still");
+    RADAR.attachStill(ha.radar_still);
+    ha.radar_movcm.setName("Presence Moving distance");
+    RADAR.attachMovingCm(ha.radar_movcm);
+    ha.radar_stillcm.setName("Presence Still distance");
+    RADAR.attachStillCm(ha.radar_stillcm);
+    ha.radar_hold.setName("Presence Hold time");
+    RADAR.attachHold(ha.radar_hold);
+    ha.radar_gate.setName("Presence Max. gate");
+    RADAR.attachGate(ha.radar_gate);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 2, 1000, "RADAR"};
+  SyRelay LIGHT{6, false, SyStart::Off};
+  SyIoTable() {
+    LIGHT.setName("Light");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+  entities en RADAR: [{"key":"radar","name":"Presence","cls":"HaBinarySensor","attach":"attachPresence"},{"key":"radar_mov","name":"Presence Moving","cls":"HaBinarySensor","attach":"attachMoving"},{"key":"radar_still","name":"Presence Still","cls":"HaBinarySensor","attach":"attachStill"},{"key":"radar_movcm","name":"Presence Moving distance","cls":"HaSensor","attach":"attachMovingCm"},{"key":"radar_stillcm","name":"Presence Still distance","cls":"HaSensor","attach":"attachStillCm"},{"key":"radar_hold","name":"Presence Hold time","cls":"HaNumber","attach":"attachHold"},{"key":"radar_gate","name":"Presence Max. gate","cls":"HaNumber","attach":"attachGate"}]
+=== example PresenceSwitch @ rp2350/wiznet_5500_evb_pico2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] RADAR: [{"gpio":1,"role":"RX","need":"in","share":"row"},{"gpio":0,"role":"TX","need":"out","share":"row"},{"gpio":2,"role":"OUT","need":"in","share":"row"}]
+  pins[1] LIGHT: [{"gpio":6,"role":"","need":"out","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GP1: der Code nutzt Serial1 – Standard-Pin Serial1 RX
+    0 warn bus: TX GP0: der Code nutzt Serial1 – Standard-Pin Serial1 TX
+    0 warn noha: HA-Haken: dafür den Baustein „ha“ einschalten (sonst keine Entität)
+    0 warn uartpio: UART0 ist schon belegt – diese Zeile läuft über PIO (geht, belegt eine PIO-Zustandsmaschine)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 2, 1000, "RADAR"};
+  SyRelay LIGHT{6, false, SyStart::Off};
+#if SY_HA
+  struct {
+    HaBinarySensor radar{"radar"};
+    HaBinarySensor radar_mov{"radar_mov"};
+    HaBinarySensor radar_still{"radar_still"};
+    HaSensor radar_movcm{"radar_movcm"};
+    HaSensor radar_stillcm{"radar_stillcm"};
+    HaNumber radar_hold{"radar_hold"};
+    HaNumber radar_gate{"radar_gate"};
+  } ha;
+#endif
+  SyIoTable() {
+    LIGHT.setName("Light");
+#if SY_HA
+    ha.radar.setName("Presence");
+    RADAR.attachPresence(ha.radar);
+    ha.radar_mov.setName("Presence Bewegt");
+    RADAR.attachMoving(ha.radar_mov);
+    ha.radar_still.setName("Presence Ruhend");
+    RADAR.attachStill(ha.radar_still);
+    ha.radar_movcm.setName("Presence Entfernung bewegt");
+    RADAR.attachMovingCm(ha.radar_movcm);
+    ha.radar_stillcm.setName("Presence Entfernung ruhend");
+    RADAR.attachStillCm(ha.radar_stillcm);
+    ha.radar_hold.setName("Presence Haltezeit");
+    RADAR.attachHold(ha.radar_hold);
+    ha.radar_gate.setName("Presence Max. Tor");
+    RADAR.attachGate(ha.radar_gate);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 2, 1000, "RADAR"};
+  SyRelay LIGHT{6, false, SyStart::Off};
+  SyIoTable() {
+    LIGHT.setName("Light");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+  entities de RADAR: [{"key":"radar","name":"Presence","cls":"HaBinarySensor","attach":"attachPresence"},{"key":"radar_mov","name":"Presence Bewegt","cls":"HaBinarySensor","attach":"attachMoving"},{"key":"radar_still","name":"Presence Ruhend","cls":"HaBinarySensor","attach":"attachStill"},{"key":"radar_movcm","name":"Presence Entfernung bewegt","cls":"HaSensor","attach":"attachMovingCm"},{"key":"radar_stillcm","name":"Presence Entfernung ruhend","cls":"HaSensor","attach":"attachStillCm"},{"key":"radar_hold","name":"Presence Haltezeit","cls":"HaNumber","attach":"attachHold"},{"key":"radar_gate","name":"Presence Max. Tor","cls":"HaNumber","attach":"attachGate"}]
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: RX GP1: the code uses Serial1 – default pin Serial1 RX
+    0 warn bus: TX GP0: the code uses Serial1 – default pin Serial1 TX
+    0 warn noha: HA checkbox: switch on the block “ha” for it (otherwise no entity)
+    0 warn uartpio: UART0 is already in use – this row runs via PIO (works, uses a PIO state machine)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 2, 1000, "RADAR"};
+  SyRelay LIGHT{6, false, SyStart::Off};
+#if SY_HA
+  struct {
+    HaBinarySensor radar{"radar"};
+    HaBinarySensor radar_mov{"radar_mov"};
+    HaBinarySensor radar_still{"radar_still"};
+    HaSensor radar_movcm{"radar_movcm"};
+    HaSensor radar_stillcm{"radar_stillcm"};
+    HaNumber radar_hold{"radar_hold"};
+    HaNumber radar_gate{"radar_gate"};
+  } ha;
+#endif
+  SyIoTable() {
+    LIGHT.setName("Light");
+#if SY_HA
+    ha.radar.setName("Presence");
+    RADAR.attachPresence(ha.radar);
+    ha.radar_mov.setName("Presence Moving");
+    RADAR.attachMoving(ha.radar_mov);
+    ha.radar_still.setName("Presence Still");
+    RADAR.attachStill(ha.radar_still);
+    ha.radar_movcm.setName("Presence Moving distance");
+    RADAR.attachMovingCm(ha.radar_movcm);
+    ha.radar_stillcm.setName("Presence Still distance");
+    RADAR.attachStillCm(ha.radar_stillcm);
+    ha.radar_hold.setName("Presence Hold time");
+    RADAR.attachHold(ha.radar_hold);
+    ha.radar_gate.setName("Presence Max. gate");
+    RADAR.attachGate(ha.radar_gate);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+#include <SketchyardLD2410.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 0, 1, 0};  // RADAR
+  SyLd2410 RADAR{sy_uart0, 2, 1000, "RADAR"};
+  SyRelay LIGHT{6, false, SyStart::Off};
+  SyIoTable() {
+    LIGHT.setName("Light");
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t RADAR =  1;  // LD2410C – Presence
+static constexpr uint8_t LIGHT =  6;  // Relais – Light
+
+  entities en RADAR: [{"key":"radar","name":"Presence","cls":"HaBinarySensor","attach":"attachPresence"},{"key":"radar_mov","name":"Presence Moving","cls":"HaBinarySensor","attach":"attachMoving"},{"key":"radar_still","name":"Presence Still","cls":"HaBinarySensor","attach":"attachStill"},{"key":"radar_movcm","name":"Presence Moving distance","cls":"HaSensor","attach":"attachMovingCm"},{"key":"radar_stillcm","name":"Presence Still distance","cls":"HaSensor","attach":"attachStillCm"},{"key":"radar_hold","name":"Presence Hold time","cls":"HaNumber","attach":"attachHold"},{"key":"radar_gate","name":"Presence Max. gate","cls":"HaNumber","attach":"attachGate"}]
+=== example PresenceSwitch @ avr328: keine Pins
+=== example PresenceSwitch @ avr2560: keine Pins
