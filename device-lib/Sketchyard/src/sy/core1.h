@@ -278,44 +278,85 @@ inline volatile uint32_t& parkedRef() {
 extern recursive_mutex_t syMallocMutex_ __asm__("__lock___malloc_recursive_mutex");
 extern recursive_mutex_t sySfpMutex_ __asm__("__lock___sfp_recursive_mutex");
 extern recursive_mutex_t syEnvMutex_ __asm__("__lock___env_recursive_mutex");
+// lwIP-Sperre (lwip_wrap.cpp); schwach: ohne Netz-Bibliothek nicht mitgelinkt → Adresse 0
+extern recursive_mutex_t syLwipMutex_ __asm__("__lwipMutex") __attribute__((weak));
+// alle auto_init_mutex/auto_init_recursive_mutex (Linker-Skript, pico_sync)
+extern lock_core_t syMutexArrayStart_ __asm__("__mutex_array_start");
+extern lock_core_t syMutexArrayEnd_ __asm__("__mutex_array_end");
 namespace sy {
 namespace core1 {
-/** Nach dem Reset von Kern 1 (er steht): Sperren freigeben, die er dabei gehalten hat. */
-inline void freeCore1Locks() {
-#if !defined(PICO_RP2350)
-  // RP2040: Hardware-Spinlocks; Kern 0 hält hier nur unsere (unter Lock, Interrupts aus)
-  uint32_t ours = 1u << spin_lock_get_num(rpCs_.cs.spin_lock);
-  uint32_t held = sio_hw->spinlock_st & ~ours;
-  for (uint32_t i = 0; i < 32; i++)
-    if (held & (1u << i)) spin_unlock_unsafe(spin_lock_instance(i));
-#endif
-  // malloc/stdio/env: Besitzer „Kern 1“ → frei (sonst blockiert Kern 0 beim nächsten malloc)
-  recursive_mutex_t* ms[] = {&syMallocMutex_, &sySfpMutex_, &syEnvMutex_};
-  for (recursive_mutex_t* m : ms) {
-    if (m->owner == (lock_owner_id_t)1) {
-      m->enter_count = 0;
-      m->owner = LOCK_INVALID_OWNER_ID;
-    }
+static_assert(sizeof(mutex_t) == sizeof(recursive_mutex_t), "mutex array: mutex_t and recursive_mutex_t differ in size");
+
+/** Besitzer „Kern 1“ → frei. Bei mutex_t liegt enter_count im Füllbyte (gleiche Größe, s. o.). */
+inline void freeIfCore1(recursive_mutex_t* m) {
+  if (m && m->owner == (lock_owner_id_t)1) {
+    m->enter_count = 0;
+    m->owner = LOCK_INVALID_OWNER_ID;
   }
 }
+/** Nach dem Reset von Kern 1 (er steht): Sperren freigeben, die er dabei gehalten hat. */
+inline void freeCore1Locks() {
+  // Spinlocks: RP2040 in Hardware (SIO), RP2350 in Software (_sw_spin_locks im RAM, Erratum E2).
+  // Kern 0 hält hier nur unsere (unter Lock, Interrupts aus) – alle anderen gesetzten hielt Kern 1.
+  uint32_t ours = spin_lock_get_num(rpCs_.cs.spin_lock);
+  for (uint32_t i = 0; i < NUM_SPIN_LOCKS; i++) {
+    spin_lock_t* s = spin_lock_instance(i);
+    if (i != ours && is_spin_locked(s)) spin_unlock_unsafe(s);
+  }
+  // alle statischen Mutexe (malloc/stdio/env, ADC, PIO, IRQ …) und lwIP
+  for (lock_core_t* l = &syMutexArrayStart_; l < &syMutexArrayEnd_; l = &reinterpret_cast<recursive_mutex_t*>(l)[1].core)
+    freeIfCore1(reinterpret_cast<recursive_mutex_t*>(l));
+  freeIfCore1(&syLwipMutex_);
+}
+
+/** Ergebnis von halt(). */
+enum class Halt : uint8_t {
+  None,     // kein loop1
+  Parked,   // node.loop1() hat selbst geparkt
+  Reset,    // Kern 1 hart zurückgesetzt, Sperren gelöst
+  Restart,  // Kern 1 hielt malloc/lwIP und gab sie nicht frei → Neustart nötig (Heap/lwIP evtl. halb geändert)
+};
+/** Sperre holen, bevor Kern 1 zurückgesetzt wird: dann steckt er sicher nicht in malloc/lwIP. */
+inline bool grab(recursive_mutex_t* m) {
+  if (!m || !recursive_mutex_is_initialized(m)) return true;  // gibt es nicht / nie benutzt
+  return recursive_mutex_enter_timeout_ms(m, 200);
+}
 /** Safe-Mode (Kern 0, in begin()): erst höflich – node.loop1() parkt selbst –, nach waitMs hart:
- *  Reset, von Kern 1 gehaltene Sperren lösen, Neustart in park(). true = hart angehalten. */
-inline bool halt(uint32_t waitMs = 2000) {
-  if (!used()) return false;
+ *  lwIP-, stdio-, env- und malloc-Sperre holen (Reihenfolge wie im Code, der sie verschachtelt),
+ *  Reset, von Kern 1 gehaltene Sperren lösen, Neustart in park().
+ *  Hält Kern 1 malloc oder lwIP länger als 200 ms, wäre ein Reset mitten in der Änderung → Restart:
+ *  der Aufrufer startet neu (Safe-Mode bleibt). anyway = trotzdem zurücksetzen (zweiter Versuch). */
+inline Halt halt(bool anyway = false, uint32_t waitMs = 2000) {
+  if (!used()) return Halt::None;
   store(haltRef(), 1);
   uint32_t t = millis();
   while (!load(parkedRef()) && millis() - t < waitMs) delay(1);
-  if (load(parkedRef())) return false;
+  if (load(parkedRef())) return Halt::Parked;
+  recursive_mutex_t* lw = &syLwipMutex_;
+  recursive_mutex_t* order[] = {lw, &sySfpMutex_, &syEnvMutex_, &syMallocMutex_};
+  bool got[4];
+  bool bad = false;
+  for (int i = 0; i < 4; i++) {
+    got[i] = grab(order[i]);
+    if (!got[i] && (order[i] == lw || order[i] == &syMallocMutex_)) bad = true;
+  }
+  if (bad && !anyway) {
+    for (int i = 3; i >= 0; i--)
+      if (got[i] && order[i] && recursive_mutex_is_initialized(order[i])) recursive_mutex_exit(order[i]);
+    return Halt::Restart;  // Kern 1 läuft weiter; Neustart folgt sofort
+  }
   {
     Lock l;  // Kern 1 steckt so sicher nicht in unserem kritischen Abschnitt
     multicore_reset_core1();
     freeCore1Locks();
   }
+  for (int i = 3; i >= 0; i--)
+    if (got[i] && order[i] && recursive_mutex_is_initialized(order[i])) recursive_mutex_exit(order[i]);
   rp2040.fifo.clear();
   multicore_launch_core1(parkEntry);
   t = millis();
   while (!load(parkedRef()) && millis() - t < 100) delay(1);
-  return true;
+  return Halt::Reset;
 }
 inline bool halted() { return load(haltRef()) != 0; }
 #else

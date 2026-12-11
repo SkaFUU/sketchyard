@@ -296,8 +296,17 @@ public:
 #endif
 #if defined(SY_CORE1_RP)
     // RP: Kern 1 läuft schon (setup1/loop1) – im Safe-Mode anhalten (ESP32: Task startet erst am Ende)
-    if (safe_ && sy::core1::used())
-      log(SyLevel::Warn, sy::core1::halt() ? "Safe mode: loop1 stopped (core 1 reset)" : "Safe mode: loop1 stopped");
+    // Hält Kern 1 malloc/lwIP fest, wäre der Reset mitten in einer Heap-/lwIP-Änderung: einmal neu
+    // starten (nur der nächste Start im Safe-Mode, Zähler bleibt). Klappt es auch dann nicht, hart.
+    if (safeOnce_) log(SyLevel::Warn, "core 1 reset inside malloc -> restarted into safe mode");
+    if (safe_ && sy::core1::used()) {
+      sy::core1::Halt h = sy::core1::halt(safeOnce_);
+      if (h == sy::core1::Halt::Restart) {
+        Serial.println("core 1 reset inside malloc -> restart into safe mode");
+        Serial.flush();
+        restartAs(sy::F_SAFE_ONCE);
+      }
+      log(SyLevel::Warn, h == sy::core1::Halt::Reset ? "Safe mode: loop1 stopped (core 1 reset)" : "Safe mode: loop1 stopped");    }
 #endif
 #if SY_KEEP && !defined(ESP32)
     // Zählerstände (Impuls mit „behalten“): ohne Dateisystem nur im RAM – nach Update/Stromausfall weg
@@ -631,6 +640,7 @@ private:
   uint32_t t0_ = 0, lastLoop_ = 0, loopMax_ = 0;
   uint32_t boots_ = 0;
   bool safe_ = false, stable_ = false, otaUp_ = false, ready_ = false;
+  bool safeOnce_ = false;  // dieser Start: Neustart nach „Kern 1 in malloc/lwIP“ (F_SAFE_ONCE)
   const char* mark_ = nullptr;
   char lastMark_[33] = "";
   char resetText_[24] = "";
@@ -989,7 +999,8 @@ private:
 #endif
     p.boots = sy::nextBoots(p.boots, p.flags, sy::resetCounts(r, reliable));
     // mit LoRa auch ohne ota: eine Absturz-Schleife endet sendefrei im Safe-Mode
-    safe_ = (p.flags & sy::F_FORCE_SAFE) || ((SY_OTA || SY_LORA) && sy::safeByBoots(p.boots, SY_SAFE_BOOTS));
+    safeOnce_ = (p.flags & sy::F_SAFE_ONCE) != 0;  // Zähler läuft normal weiter (kein Zurücksetzen)
+    safe_ = (p.flags & sy::F_FORCE_SAFE) || safeOnce_ || ((SY_OTA || SY_LORA) && sy::safeByBoots(p.boots, SY_SAFE_BOOTS));
     if (safe_ && !(p.flags & sy::F_FORCE_SAFE) && p.boots > SY_SAFE_BOOTS + 1) p.boots = SY_SAFE_BOOTS + 1;
     boots_ = p.boots;
     p.flags = sy::fwTag() | (safe_ && (p.flags & sy::F_FORCE_SAFE) ? sy::F_FORCE_SAFE : 0);

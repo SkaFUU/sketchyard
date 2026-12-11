@@ -266,9 +266,14 @@ void loop() { node.loop(); /* … */ sensor.setValue(level.get()); }
   by a core reset after 2 s); OTA keeps working. Remaining risk: on RP2040/RP2350 `setup1()` runs
   before the safe-mode decision, a crash there is not caught – keep it short.
 - **`node.loop1()` as the first line is mandatory.** A loop1 without it runs unprotected until it is
-  stopped: in safe mode core 1 then has to be reset, which may hit it inside a lock (malloc, Serial,
-  queues). Sketchyard frees the locks it knows (RP2040 spin locks, malloc/stdio), any other lock can
-  leave the safe-mode start hanging (remaining risk).
+  stopped: in safe mode core 1 then has to be reset. Before the reset Sketchyard takes the lwIP,
+  stdio and malloc locks, so core 1 is never reset in the middle of a heap or network change; if
+  core 1 holds malloc or lwIP for more than 200 ms, the device restarts once more into safe mode
+  (log: `core 1 reset inside malloc`). After the reset all spin locks (RP2040 hardware, RP2350
+  software) and all static mutexes core 1 held are freed. Locks of other libraries (own mutexes,
+  queues) can still leave the safe-mode start hanging (remaining risk).
+- **In loop1 no network, MQTT or `Serial` calls without `node.loop1()`** – they take locks shared
+  with core 0 (lwIP, stdio); safe mode can only stop such a loop1 cleanly when `node.loop1()` parks it.
 
 Example: `examples/DualCore`.
 
