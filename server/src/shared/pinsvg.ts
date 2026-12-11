@@ -76,7 +76,14 @@ export function pinState(p: PinFacts | undefined): PinState {
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/**
+ * Aufschrift auf n Zeichen kürzen. UART-Pfeil („← NAME TX“): Passt es nicht, fällt zuerst der Pfeil weg,
+ * der Name hat Vorrang; erst wenn es dann noch nicht passt, wird mit … gekürzt. Der Tooltip zeigt immer alles.
+ */
+export const cut = (s: string, n: number) => {
+  if (s.length > n && /^[←→] /.test(s)) s = s.slice(2);
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
+};
 /** grobe Textbreite (px) für die Platzberechnung */
 const tw = (s: string, size: number) => s.length * size * 0.6;
 /** Namen: fett, oft Großbuchstaben → breiter */

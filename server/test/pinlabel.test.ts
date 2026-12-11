@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pinLabel } from '../../web/src/lib/pinlabel.js';
 import { MODULES, loadModules, modulesForWeb } from '../src/modules.js';
+import { cut } from '../src/shared/pinsvg.js';
 
 const MODS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/modules');
 
@@ -20,6 +21,16 @@ test('pinLabel: UART mit Richtung und Gegenstelle, sonst Name + Rolle', () => {
   assert.equal(pinLabel('LCD1', 'SDA', 'XX'), 'LCD1 SDA');
 });
 
+test('Board-Bild kürzt: erst fällt der Pfeil weg, dann wird der Name gekürzt; Tooltip ohne doppelten Pfeil', () => {
+  assert.equal(cut('← MODBUS_RTU1 RO', 14), 'MODBUS_RTU1 RO');
+  assert.equal(cut('← MODBUS_RTU1 RO', 16), '← MODBUS_RTU1 RO');
+  assert.equal(cut('→ MODBUS_RTU1 DI', 10), 'MODBUS_RT…');
+  assert.equal(cut('← GPS1 TX', 14), '← GPS1 TX');
+  assert.equal(cut('RELAY_KITCHEN_LIGHT', 14), 'RELAY_KITCHEN…');
+  const svelte = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../web/src/components/BoardImage.svelte'), 'utf8');
+  assert.match(svelte, /\/\^\[←→\]\/\.test\(m\.name\) \? m\.name : `→ \$\{m\.name\}`/);
+});
+
 test('peer: Modbus RTU nennt die MAX485-Pins RO/DI, auch in der Web-Liste; nur an RX/TX erlaubt', () => {
   const pinsOf = (id: string) => modulesForWeb().find((m) => m.id === id)!.pins;
   const rtu = pinsOf('modbus_rtu');
@@ -32,7 +43,12 @@ test('peer: Modbus RTU nennt die MAX485-Pins RO/DI, auch in der Web-Liste; nur a
   const base = JSON.parse(fs.readFileSync(path.join(MODS, 'modbus_rtu.json'), 'utf8'));
   const bad = structuredClone(base);
   bad.pins[2].peer = 'RE';
-  assert.throws(() => loadModules([bad]), /peer .*only with role RX \| TX/);
+  assert.throws(() => loadModules([bad]), /peer .*only on pin \| pin2 with role RX \| TX/);
+  // auch mit role RX/TX: an pins.* abgelehnt, nicht still ignoriert
+  const bad3 = structuredClone(base);
+  bad3.pins[2] = { key: 'pins.rx2', role: 'RX', peer: 'RO', need: 'in' };
+  assert.throws(() => loadModules([bad3]), /pins pins\.rx2: peer .*only on pin \| pin2/);
+  for (const m of MODULES) for (const p of m.pins) if (p.peer) assert.ok(p.key === 'pin' || p.key === 'pin2', `${m.id}.${p.key}`);
   const bad2 = structuredClone(base);
   bad2.pins[0].peer = 'R-O';
   assert.throws(() => loadModules([bad2]), /peer/);
