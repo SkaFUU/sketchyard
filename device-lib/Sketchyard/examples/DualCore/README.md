@@ -17,7 +17,9 @@ GPIO 1, Pico: GP26). Other pin: parameter `SENSOR_PIN`.
 
 ## Rules for loop1()
 
-- **First line `node.loop1();`** – sign of life for the watchdog: if loop1 hangs for 30 s
+- **First line `node.loop1();` – mandatory.** Without it loop1 runs unprotected until it is stopped;
+  in safe mode core 1 then has to be reset and may be hit inside a lock (malloc, Serial, queues) –
+  remaining risk of a hanging safe-mode start. It is also the sign of life for the watchdog: if loop1 hangs for 30 s
   (`SY_LOOP1_WDT_S`), the device restarts (reset reason `sy:loop1-haengt`). On RP2040/RP2350 this
   works only with this call; without it the log says once
   `loop1 watchdog inactive: call node.loop1() in loop1()`. RP2040/RP2350 start the second core
@@ -38,7 +40,7 @@ GPIO 1, Pico: GP26). Other pin: parameter `SENSOR_PIN`.
   `node.begin()` has finished, requests from loop1 are dropped.
 - **Safe mode** stops your `setup()`/`loop()` and loop1: on ESP32 loop1 does not start, on
   RP2040/RP2350 the second core is stopped (it stays in `node.loop1()`, or is reset if loop1 does
-  not get there within 0.1 s). OTA keeps working. Remaining risk on RP2040/RP2350: `setup1()` runs
+  not get there within 2 s). OTA keeps working. Remaining risk on RP2040/RP2350: `setup1()` runs
   before the safe-mode decision – a crash there is not caught by safe mode (keep `setup1()` short,
   flash over USB if needed).
 - **Stack** of the loop1 task on ESP32: 8 KB (`SY_LOOP1_STACK`).

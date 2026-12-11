@@ -263,8 +263,12 @@ void loop() { node.loop(); /* … */ sensor.setValue(level.get()); }
 - RP2040/RP2350 start core 1 before `setup()`: `node.loop1()` waits until `node.begin()` has finished
   (also during the OTA window); outputs/HA requests from loop1 before that are dropped.
 - Safe mode stops loop1: ESP32 does not start it, RP2040/RP2350 park core 1 (in `node.loop1()`, or
-  by a core reset after 0.1 s); OTA keeps working. Remaining risk: on RP2040/RP2350 `setup1()` runs
+  by a core reset after 2 s); OTA keeps working. Remaining risk: on RP2040/RP2350 `setup1()` runs
   before the safe-mode decision, a crash there is not caught – keep it short.
+- **`node.loop1()` as the first line is mandatory.** A loop1 without it runs unprotected until it is
+  stopped: in safe mode core 1 then has to be reset, which may hit it inside a lock (malloc, Serial,
+  queues). Sketchyard frees the locks it knows (RP2040 spin locks, malloc/stdio), any other lock can
+  leave the safe-mode start hanging (remaining risk).
 
 Example: `examples/DualCore`.
 

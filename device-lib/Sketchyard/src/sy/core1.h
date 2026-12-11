@@ -33,6 +33,8 @@
 #elif defined(ARDUINO_ARCH_RP2040)
 #include <pico/critical_section.h>
 #include <pico/multicore.h>
+#include <pico/mutex.h>
+#include <hardware/sync.h>
 #define SY_CORE1_RP 1
 #elif !defined(ARDUINO)
 #define SY_CORE1_HOST 1  // Host-Tests (test/core1_test.cpp)
@@ -109,11 +111,16 @@ inline uint8_t take(volatile uint8_t& x) { return __atomic_exchange_n(&x, (uint8
 /** Wort/Zeiger lesen, den der andere Kern schreibt (Flags, Text-Zeiger). */
 template <class T>
 inline T acquire(const T& x) { return __atomic_load_n(&x, __ATOMIC_ACQUIRE); }
+/** Wort/Zeiger schreiben, den der andere Kern ohne Sperre liest (Gegenstück zu acquire). */
+template <class T>
+inline void release(T& x, T v) { __atomic_store_n(&x, v, __ATOMIC_RELEASE); }
 #else
 inline uint32_t load(const volatile uint32_t& x) { return x; }
 inline void store(volatile uint32_t& x, uint32_t v) { x = v; }
 template <class T>
 inline T acquire(const T& x) { return x; }
+template <class T>
+inline void release(T& x, T v) { x = v; }
 inline uint8_t take(volatile uint8_t& x) {
   uint8_t v = x;
   x = 0;
@@ -125,7 +132,7 @@ inline uint8_t take(volatile uint8_t& x) {
 template <class T>
 inline void bits(T& v, T f, bool on) {
   Lock l;
-  v = on ? (T)(v | f) : (T)(v & (T)~f);
+  release(v, on ? (T)(v | f) : (T)(v & (T)~f));  // has() liest ohne Sperre
 }
 
 // ---------- läuft der Aufruf in loop1? ----------
@@ -256,12 +263,44 @@ inline volatile uint32_t& parkedRef() {
   for (;;) __wfi();
 }
 [[noreturn]] inline void parkEntry() {
-  rp2040.fifo.registerCore();  // wie main1() in arduino-pico: IRQ für idleOtherCore()
+#if defined(PICO_RP2350)
+  // Handler hängt schon (main1() hat ihn vor setup1 eingetragen); nach dem Reset nur die IRQ auf
+  // diesem Kern wieder einschalten – ein zweites irq_add_shared_handler kann den Platz sprengen.
+  irq_set_enabled(multicore_doorbell_irq_num(_MFIFO::_doorbell), true);
+#else
+  rp2040.fifo.registerCore();  // wie main1() in arduino-pico: exklusiver FIFO-IRQ für idleOtherCore()
+#endif
   park();
 }
+}  // namespace core1
+}  // namespace sy
+// newlib-Sperren aus arduino-pico (lock.cpp); Namen ohne C++-Verzierung
+extern recursive_mutex_t syMallocMutex_ __asm__("__lock___malloc_recursive_mutex");
+extern recursive_mutex_t sySfpMutex_ __asm__("__lock___sfp_recursive_mutex");
+extern recursive_mutex_t syEnvMutex_ __asm__("__lock___env_recursive_mutex");
+namespace sy {
+namespace core1 {
+/** Nach dem Reset von Kern 1 (er steht): Sperren freigeben, die er dabei gehalten hat. */
+inline void freeCore1Locks() {
+#if !defined(PICO_RP2350)
+  // RP2040: Hardware-Spinlocks; Kern 0 hält hier nur unsere (unter Lock, Interrupts aus)
+  uint32_t ours = 1u << spin_lock_get_num(rpCs_.cs.spin_lock);
+  uint32_t held = sio_hw->spinlock_st & ~ours;
+  for (uint32_t i = 0; i < 32; i++)
+    if (held & (1u << i)) spin_unlock_unsafe(spin_lock_instance(i));
+#endif
+  // malloc/stdio/env: Besitzer „Kern 1“ → frei (sonst blockiert Kern 0 beim nächsten malloc)
+  recursive_mutex_t* ms[] = {&syMallocMutex_, &sySfpMutex_, &syEnvMutex_};
+  for (recursive_mutex_t* m : ms) {
+    if (m->owner == (lock_owner_id_t)1) {
+      m->enter_count = 0;
+      m->owner = LOCK_INVALID_OWNER_ID;
+    }
+  }
+}
 /** Safe-Mode (Kern 0, in begin()): erst höflich – node.loop1() parkt selbst –, nach waitMs hart:
- *  Reset und Neustart von Kern 1 in park(). true = Kern 1 musste hart angehalten werden. */
-inline bool halt(uint32_t waitMs = 100) {
+ *  Reset, von Kern 1 gehaltene Sperren lösen, Neustart in park(). true = hart angehalten. */
+inline bool halt(uint32_t waitMs = 2000) {
   if (!used()) return false;
   store(haltRef(), 1);
   uint32_t t = millis();
@@ -270,6 +309,7 @@ inline bool halt(uint32_t waitMs = 100) {
   {
     Lock l;  // Kern 1 steckt so sicher nicht in unserem kritischen Abschnitt
     multicore_reset_core1();
+    freeCore1Locks();
   }
   rp2040.fifo.clear();
   multicore_launch_core1(parkEntry);
@@ -394,7 +434,7 @@ inline bool swapText(char*& dst, const char* src, size_t n) {
   {
     Lock l;
     old = dst;
-    dst = p;
+    release(dst, p);  // states() liest ohne Sperre
   }
   if (old) q.push(old);
   return true;

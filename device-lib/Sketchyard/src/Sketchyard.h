@@ -1094,8 +1094,10 @@ private:
     verifyStep();  // nach OTA: gültig mit WLAN + MQTT + Funk, sonst nach SY_LORA_GW_VERIFY_S zurück
 #endif
     // stabil = SY_STABLE_S ohne Absturz; mit Netzwerk erst, wenn das Netz steht (sonst kein Rücksprung
-    // möglich), ohne Netzwerk-Baustein (z. B. nur LoRa) allein nach der Laufzeit
-    if (!stable_ && (net_.connected() || SY_NETWORK == 0) && millis() - t0_ > SY_STABLE_S * 1000UL) becameStable();
+    // möglich), ohne Netzwerk-Baustein (z. B. nur LoRa) allein nach der Laufzeit. loop1 (mit
+    // Lebenszeichen) muss gerade laufen – ein hängendes loop1 setzt den Fehlstart-Zähler nicht zurück.
+    if (!stable_ && (net_.connected() || SY_NETWORK == 0) && millis() - t0_ > SY_STABLE_S * 1000UL &&
+        sy::core1::sinceBeat(millis()) <= 5000) becameStable();
   }
 
 #if SY_LORA && SY_HA
@@ -1591,7 +1593,7 @@ private:
   // ---------- loop1 (zwei Kerne): Logs ausgeben, Watchdog-Kopplung ----------
 #if SY_DUAL
   uint32_t loop1Lost_ = 0, loop1Drops_ = 0, loop1Events_ = 0, loop1DropsAt_ = 0, loop1EventsAt_ = 0;
-  bool loop1Hint_ = false;
+  bool loop1Hint_ = false, loop1DropsSaid_ = false, loop1EventsSaid_ = false;
   void loop1Service() {
     sy::core1::LogLine l;
     for (uint8_t i = 0; i < SY_LOOP1_LOG_N && sy::core1::logs().pop(l); i++) emitLog(l.lvl, l.text);
@@ -1604,17 +1606,20 @@ private:
     }
     uint32_t drops = sy::core1::load(sy::core1::textDrops());
     // loop lief zu selten (oder kein Speicher): Werte aus loop1 verworfen – höchstens alle 10 s eine Zeile
-    if (drops != loop1Drops_ && (!loop1DropsAt_ || millis() - loop1DropsAt_ >= 10000UL)) {
+    // Merker statt „millis() | 1“: der Zeitstempel läge sonst 1 ms vorn → Unterlauf, doppelte Zeile
+    if (drops != loop1Drops_ && (!loop1DropsSaid_ || millis() - loop1DropsAt_ >= 10000UL)) {
       snprintf(m, sizeof(m), "loop1: %lu HA values dropped", (unsigned long)(drops - loop1Drops_));
       loop1Drops_ = drops;
-      loop1DropsAt_ = millis() | 1;
+      loop1DropsAt_ = millis();
+      loop1DropsSaid_ = true;
       emitLog('W', m);
     }
     uint32_t ev = sy::core1::load(sy::core1::eventDrops());
-    if (ev != loop1Events_ && (!loop1EventsAt_ || millis() - loop1EventsAt_ >= 10000UL)) {  // HaEvent/Trigger/Tag aus loop1: nur aus loop senden (SyQueue)
+    if (ev != loop1Events_ && (!loop1EventsSaid_ || millis() - loop1EventsAt_ >= 10000UL)) {  // HaEvent/Trigger/Tag aus loop1: nur aus loop senden (SyQueue)
       snprintf(m, sizeof(m), "loop1: %lu HA events not sent - send events from loop", (unsigned long)(ev - loop1Events_));
       loop1Events_ = ev;
-      loop1EventsAt_ = millis() | 1;
+      loop1EventsAt_ = millis();
+      loop1EventsSaid_ = true;
       emitLog('W', m);
     }
 #if defined(SY_CORE1_RP) && SY_LOOP1_WDT_S
