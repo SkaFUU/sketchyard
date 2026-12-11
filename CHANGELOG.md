@@ -5,7 +5,8 @@
 - **Modbus RTU (RS485, read):** a new row type reads one value per row from a device on the RS485 bus –
   holding/input registers (u16, s16, u32, s32, f32, word order, factor) and coils/discrete inputs, like Modbus
   TCP. Rows on the same RX/TX pins share one RS485 converter and ask one after the other; `loop()` never
-  waits. Baud rate, frame (8N1/8E1/8O1/8N2), unit ID 1–247, timeout (default 200 ms) and an optional DE pin
+  waits for the answer. Only sending the request holds it briefly: on the ESP8266 (SoftwareSerial) and on
+  the Pico with a DE pin about 9 ms per request at 9600 baud, not on the ESP32. Baud rate, frame (8N1/8E1/8O1/8N2), unit ID 1–247, timeout (default 200 ms) and an optional DE pin
   for the direction (ESP32 by hardware, ESP8266 and Pico in the library). Rows on one bus with a different
   baud rate, frame or DE pin are an error. A value becomes *unavailable* only after 3 failed queries in a
   row (no answer, CRC error, Modbus exception, bus busy/noise), the log says why once. *Bus busy/noise*:

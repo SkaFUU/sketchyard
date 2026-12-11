@@ -9,7 +9,9 @@
 //   float v = zaehler.value();   // NAN, solange kein gültiger Wert da ist
 //
 // Alle Zeilen am selben UART teilen sich den Bus (gleiche Baudrate, Rahmen, DE-Pin): sie fragen reihum, nie zwei
-// Anfragen gleichzeitig, nie ein Warten in loop() (sy/modbus_rtu.h). Tabellen, Datentypen, Faktor wie Modbus TCP.
+// Anfragen gleichzeitig, nie ein Warten auf die Antwort in loop() (sy/modbus_rtu.h). Nur das Senden der Anfrage
+// (8 Byte) blockiert kurz: ESP8266 (SoftwareSerial, immer) und RP2040/RP2350 mit DE-Pin, bei 9600 Bd ≈ 9 ms;
+// ESP32/S3/C3 nicht (Hardware-Puffer, Hardware-Halbduplex). Tabellen, Datentypen, Faktor wie Modbus TCP.
 // Nach 3 Fehlern hintereinander (keine Antwort, CRC, Ausnahme, Bus belegt/Störung): ok() = false, value() = NAN, HA „nicht verfügbar“.
 // Bei 9600 Bd dauert eine Abfrage bis etwa 8 ms + Antwortzeit des Geräts; viele Zeilen → Abstand großzügig wählen.
 #include "SketchyardIO.h"

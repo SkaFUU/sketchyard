@@ -2,7 +2,8 @@
 
 Liest zwei Werte eines Energiezählers am RS485-Bus und schickt sie an Home Assistant. Beide Zeilen
 nutzen dieselben RX/TX-Pins und teilen sich einen RS485-Wandler: Sie fragen nacheinander, nie
-gleichzeitig, und `loop()` wartet nie auf die Antwort.
+gleichzeitig, und `loop()` wartet nie auf die Antwort. Nur das Senden der Anfrage hält kurz auf: am
+ESP8266 (SoftwareSerial) und am Pico mit DE-Pin etwa 9 ms je Anfrage bei 9600 Baud, am ESP32 nicht.
 
 **Pin-Tabelle** (Gerät → Reiter E/A) – wird beim Anlegen passend zum Board ausgefüllt:
 
@@ -22,7 +23,7 @@ Baudrate 9600, Rahmen 8N1 und Unit-ID 1 sind die Vorgaben – wie im Zähler ein
   beiden Enden.
 
 **Home Assistant:** *Leistung* (W) und *Energie* (kWh). Sie werden erst nach 3 Fehlern hintereinander
-*nicht verfügbar*; das Log sagt, warum (keine Antwort, CRC-Fehler, Ausnahme).
+*nicht verfügbar*; das Log sagt, warum (keine Antwort, CRC-Fehler, Ausnahme, Bus belegt/Störung).
 
 **Im Code:** `io.LEISTUNG.value()`, `io.LEISTUNG.ok()`, `io.LEISTUNG.exception()`, `io.LEISTUNG.errors()`.
 

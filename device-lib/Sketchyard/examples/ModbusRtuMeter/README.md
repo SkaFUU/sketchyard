@@ -2,7 +2,8 @@
 
 Reads two values from an energy meter on the RS485 bus and sends them to Home Assistant. Both rows
 use the same RX/TX pins and share one RS485 converter: they ask one after the other, never at the
-same time, and `loop()` never waits for the answer.
+same time, and `loop()` never waits for the answer. Only sending the request holds it briefly: on the
+ESP8266 (SoftwareSerial) and on the Pico with a DE pin about 9 ms per request at 9600 baud, not on the ESP32.
 
 **Pin table** (device → tab I/O) – filled in to match the board when the device is created:
 
@@ -21,7 +22,7 @@ Baud rate 9600, frame 8N1 and unit ID 1 are the defaults – set them as in the 
 - *A* to A, *B* to B of the meter (twisted pair). Long lines: 120 Ω between A and B at both ends.
 
 **Home Assistant:** *Leistung* (W) and *Energie* (kWh). They become *unavailable* only after 3
-failed queries in a row; the log says why (no answer, CRC errors, exception).
+failed queries in a row; the log says why (no answer, CRC errors, exception, bus busy/noise).
 
 **In code:** `io.LEISTUNG.value()`, `io.LEISTUNG.ok()`, `io.LEISTUNG.exception()`, `io.LEISTUNG.errors()`.
 
