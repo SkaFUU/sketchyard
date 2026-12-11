@@ -24,7 +24,9 @@ Nicht für ESP8266: SoftwareSerial ist für 256000 Baud zu langsam.
 **Home Assistant:** der Anwesenheits-Sensor (occupancy), *Bewegt* und *Ruhend*, *Entfernung bewegt* und
 *Entfernung ruhend* in cm und zwei Einstellungen des Radars: *Haltezeit* (0–3600 s, wie lange
 Anwesenheit nach der letzten Erkennung an bleibt) und *Max. Tor* (2–8, ein Tor = 0,75 m). Beides
-speichert das Radar selbst; das Gerät liest es etwa 1,5 s nach dem Start.
+speichert das Radar selbst; das Gerät liest es etwa 1,5 s nach dem Start. Der Befehl 0060 setzt Tor bewegt =
+ruhend: abweichende Werte aus der HLK-App werden dabei angeglichen. Eine Haltezeit über 3600 s aus der HLK-App zeigt
+Home Assistant als 3600.
 
 **Im Code:** `io.RADAR.present()`, `io.RADAR.moving()`, `io.RADAR.still()`, `io.RADAR.movingCm()`,
 `io.RADAR.stillCm()`, `io.RADAR.setHold(10)`, `io.RADAR.setMaxGate(4)`, `io.RADAR.ok()`.

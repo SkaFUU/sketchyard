@@ -169,6 +169,13 @@ private:
  * Ablauf ohne Hardware: Messwerte übernehmen, Einstellungen per Konfig-Folge schreiben/lesen
  * (Konfig an → Befehl → Konfig aus, jeder Schritt wartet auf die Antwort, sonst nach ACK_MS einmal wiederholen,
  * dann aufgeben). Die Arduino-Klasse (SketchyardLD2410.h) liefert Zeit und Bytes.
+ *
+ * Wunschwerte (set/setGate/setHold) liegen getrennt von den Werten im Radar (gate/hold): Lesen überschreibt sie
+ * nie, ein set() während einer Folge wird danach geschrieben. gate/hold/known ändern sich nur nach bestätigtem
+ * Lesen oder Schreiben. 0060 schreibt beide Werte – fehlt einer und ist der Stand des Radars noch unbekannt, wird
+ * zuerst gelesen (sonst landete das Standard-Tor 8 im Radar).
+ * Bleiben im Leerlauf DATA_MS lang die Daten aus (z. B. beide „Konfig aus“ verloren, Neustart mitten in einer
+ * Folge), schickt der Kern „Konfig aus“ erneut – höchstens RESCUE_MAX-mal je Ausfall, im Abstand DATA_MS.
  */
 class LdCore {
 public:
@@ -178,22 +185,36 @@ public:
   static constexpr uint32_t ACK_MS = 300;
   /** Erste Parameter-Abfrage nach dem Start (Modul braucht nach dem Einschalten etwas). */
   static constexpr uint32_t READ_AFTER_MS = 1500;
+  /** „Konfig aus“ bei ausbleibenden Daten höchstens so oft je Ausfall. */
+  static constexpr uint8_t RESCUE_MAX = 5;
 
   void start(uint32_t now) {
     startAt_ = now;
-    seenAt_ = 0;
+    dataAt_ = rescueAt_ = 0;
+    rescues_ = 0;
     step_ = IDLE;
     wantRead_ = true;
     wantSet_ = false;
+    wMask_ = 0;
     t_ = LdTarget();
   }
   /** Max. Tor (2–8) und Haltezeit (s) ins Modul schreiben. */
   void set(uint8_t gate, uint16_t holdS) {
+    setGate(gate);
+    setHold(holdS);
+  }
+  /** Nur das max. Tor (2–8); die Haltezeit bleibt wie im Radar. */
+  void setGate(uint8_t gate) {
     if (gate < ld::GATE_MIN) gate = ld::GATE_MIN;
     if (gate > ld::GATE_MAX) gate = ld::GATE_MAX;
-    gate_ = gate;
-    hold_ = holdS;
-    known_ = true;
+    wGate_ = gate;
+    wMask_ |= W_GATE;
+    wantSet_ = true;
+  }
+  /** Nur die Haltezeit (s); das Tor bleibt wie im Radar. */
+  void setHold(uint16_t holdS) {
+    wHold_ = holdS;
+    wMask_ |= W_HOLD;
     wantSet_ = true;
   }
   /** Einstellungen erneut aus dem Modul lesen. */
@@ -202,16 +223,19 @@ public:
   /** Antwort oder Datenrahmen aus dem Parser. */
   void onData(const LdTarget& t, uint32_t now) {
     t_ = t;
-    seenAt_ = now ? now : 1;
+    dataAt_ = now ? now : 1;
+    rescues_ = 0;  // Daten wieder da: Ausfall vorbei
+    rescueAt_ = 0;
   }
   void onAck(uint16_t cmd, uint16_t status, const uint8_t* d, uint8_t len, uint32_t now) {
-    seenAt_ = now ? now : 1;
+    (void)now;
     if (step_ == IDLE || cmd != cmdOf(step_)) return;  // fremde/verspätete Antwort
     if (status != 0) {
       failed_++;
-      step_ = step_ == CFG_OFF ? IDLE : CFG_OFF;  // Konfig-Modus immer verlassen
       sentAt_ = 0;
       tries_ = 0;
+      if (step_ == CFG_OFF) finish();
+      else step_ = CFG_OFF;  // Konfig-Modus immer verlassen
       return;
     }
     if (cmd == ld::READ_PARAMS && len >= 4 && d[0] == 0xAA) {
@@ -221,20 +245,42 @@ public:
       known_ = true;
       readOk_++;
     }
-    if (cmd == ld::SET_GATE_HOLD) setOk_++;
+    if (cmd == ld::SET_GATE_HOLD) {
+      // erst jetzt gilt der Wert (bestätigt)
+      gate_ = sGate_;
+      hold_ = sHold_;
+      known_ = true;
+      setOk_++;
+    }
     next();
   }
   /** Zeitpunkt prüfen; write(frame, len) sendet. true = gesendet. */
   template <class Write>
   bool tick(uint32_t now, Write write) {
+    uint8_t f[ld::MAX], v[18];
     if (step_ == IDLE) {
-      if (wantSet_) {
+      const bool ready = now - startAt_ >= READ_AFTER_MS;
+      if (wantSet_ && (wMask_ == (W_GATE | W_HOLD) || known_)) {
+        // Werte festhalten: ein set() während der Folge kommt danach dran
+        sGate_ = (wMask_ & W_GATE) ? wGate_ : gate_;
+        sHold_ = (wMask_ & W_HOLD) ? wHold_ : hold_;
         wantSet_ = false;
+        wMask_ = 0;
         op_ = SET;
-      } else if (wantRead_ && now - startAt_ >= READ_AFTER_MS) {
+      } else if ((wantRead_ || wantSet_) && ready) {
+        // Lesen; auch vor einem halben set() ohne bekannten Stand
         wantRead_ = false;
         op_ = READ;
-      } else return false;
+      } else {
+        // Leerlauf ohne Daten: Radar hängt vielleicht im Konfig-Modus → „Konfig aus“ (begrenzt)
+        const uint32_t ref = dataAt_ ? dataAt_ : startAt_;
+        if (now - ref < DATA_MS || rescues_ >= RESCUE_MAX || (rescueAt_ && now - rescueAt_ < DATA_MS)) return false;
+        rescues_++;
+        rescueSent_++;
+        rescueAt_ = now ? now : 1;
+        write(f, ldCmdFrame(f, ld::CFG_OFF));
+        return true;
+      }
       step_ = CFG_ON;
       tries_ = 0;
       sentAt_ = 0;
@@ -244,20 +290,19 @@ public:
       // keine Antwort: aufgeben (Konfig aus trotzdem einmal versuchen)
       timeouts_++;
       if (step_ == CFG_OFF) {
-        step_ = IDLE;
+        finish();
         return false;
       }
       step_ = CFG_OFF;
       tries_ = 0;
     }
-    uint8_t f[ld::MAX], v[18];
     size_t n;
     if (step_ == CFG_ON) {
       v[0] = 1;
       v[1] = 0;
       n = ldCmdFrame(f, ld::CFG_ON, v, 2);
     } else if (step_ == CMD && op_ == SET) {
-      ldGateHoldValue(v, gate_, hold_);
+      ldGateHoldValue(v, sGate_, sHold_);
       n = ldCmdFrame(f, ld::SET_GATE_HOLD, v, 18);
     } else if (step_ == CMD) n = ldCmdFrame(f, ld::READ_PARAMS);
     else n = ldCmdFrame(f, ld::CFG_OFF);
@@ -267,39 +312,64 @@ public:
   }
 
   const LdTarget& target() const { return t_; }
-  /** Datenrahmen in den letzten DATA_MS. */
-  bool alive(uint32_t now) const { return seenAt_ && now - seenAt_ < DATA_MS; }
+  /** Datenrahmen in den letzten DATA_MS (Antworten zählen nicht: ein im Konfig-Modus hängendes Radar antwortet,
+   *  liefert aber keine Messwerte). */
+  bool alive(uint32_t now) const { return dataAt_ && now - dataAt_ < DATA_MS; }
   /** Seit dem Start nie Daten, und DATA_MS ist um. */
-  bool noData(uint32_t now) const { return !seenAt_ && now - startAt_ >= DATA_MS; }
+  bool noData(uint32_t now) const { return !dataAt_ && now - startAt_ >= DATA_MS; }
+  /** Daten kamen schon, bleiben aber seit DATA_MS aus. */
+  bool stalled(uint32_t now) const { return dataAt_ && now - dataAt_ >= DATA_MS; }
   /** Konfig-Folge läuft (Modul schickt dann keine Daten). */
   bool busy() const { return step_ != IDLE || wantSet_; }
-  /** Einstellungen bekannt (gelesen oder gesetzt). */
+  /** Einstellungen bekannt (gelesen oder bestätigt geschrieben). */
   bool known() const { return known_; }
+  /** Werte im Radar (nach Lesen oder bestätigtem Schreiben). */
   uint8_t gate() const { return gate_; }
   uint16_t hold() const { return hold_; }
   uint32_t readOk() const { return readOk_; }
   uint32_t setOk() const { return setOk_; }
+  /** Keine Antwort (nach Wiederholung). */
   uint32_t timeouts() const { return timeouts_; }
+  /** Radar hat einen Befehl abgelehnt (Status ≠ 0). */
   uint32_t failed() const { return failed_; }
+  /** Halbes set() verworfen: Stand des Radars ließ sich nicht lesen. */
+  uint32_t dropped() const { return dropped_; }
+  /** „Konfig aus“ wegen ausbleibender Daten gesendet (gesamt). */
+  uint32_t rescues() const { return rescueSent_; }
 
 private:
   enum Step : uint8_t { IDLE, CFG_ON, CMD, CFG_OFF };
   enum Op : uint8_t { READ, SET };
+  enum : uint8_t { W_GATE = 1, W_HOLD = 2 };
   LdTarget t_;
-  uint32_t startAt_ = 0, seenAt_ = 0, sentAt_ = 0;
-  uint32_t readOk_ = 0, setOk_ = 0, timeouts_ = 0, failed_ = 0;
-  uint16_t hold_ = 5;
-  uint8_t gate_ = ld::GATE_MAX, tries_ = 0;
+  uint32_t startAt_ = 0, dataAt_ = 0, sentAt_ = 0, rescueAt_ = 0;
+  uint32_t readOk_ = 0, setOk_ = 0, timeouts_ = 0, failed_ = 0, dropped_ = 0, rescueSent_ = 0;
+  uint16_t hold_ = 5, wHold_ = 5, sHold_ = 5;
+  uint8_t gate_ = ld::GATE_MAX, wGate_ = ld::GATE_MAX, sGate_ = ld::GATE_MAX, tries_ = 0, rescues_ = 0, wMask_ = 0;
   Step step_ = IDLE;
   Op op_ = READ;
   bool wantRead_ = false, wantSet_ = false, known_ = false;
 
   uint16_t cmdOf(Step s) const { return s == CFG_ON ? ld::CFG_ON : s == CFG_OFF ? ld::CFG_OFF : op_ == SET ? ld::SET_GATE_HOLD : ld::READ_PARAMS; }
   void next() {
-    step_ = step_ == CFG_ON ? CMD : step_ == CMD ? CFG_OFF : IDLE;
+    if (step_ == CFG_OFF) {
+      finish();
+      return;
+    }
+    step_ = step_ == CFG_ON ? CMD : CFG_OFF;
     sentAt_ = 0;
     tries_ = 0;
   }
+  /** Folge zu Ende. Ein halbes set() ohne bekannten Stand: Lesen ging nicht → verwerfen statt raten. */
+  void finish() {
+    step_ = IDLE;
+    sentAt_ = 0;
+    tries_ = 0;
+    if (op_ == READ && wantSet_ && !known_ && wMask_ != (W_GATE | W_HOLD)) {
+      wantSet_ = false;
+      wMask_ = 0;
+      dropped_++;
+    }
+  }
 };
-
 }  // namespace sy

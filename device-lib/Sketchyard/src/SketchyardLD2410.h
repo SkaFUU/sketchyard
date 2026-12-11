@@ -11,7 +11,8 @@
 // 256000 Baud schafft nur ein Hardware-UART (ESP32/S3/C3, RP2040/RP2350) – nicht der ESP8266 (SoftwareSerial).
 // Anwesend: mit OUT-Pin dessen Pegel (HIGH = jemand da, reagiert ohne UART), sonst der Zustand im Datenrahmen.
 // Max. Entfernung (Tor 2–8, je 0,75 m) und Haltezeit (s) speichert das Radar selbst; die Klasse liest sie nach
-// dem Start und schreibt sie bei Änderung (Konfig-Modus: währenddessen kommen kurz keine Daten).
+// dem Start und schreibt sie bei Änderung (Konfig-Modus: währenddessen kommen kurz keine Daten). Der Befehl 0060
+// setzt Tor bewegt = ruhend: abweichende Werte aus der HLK-App werden dabei angeglichen.
 // Verdrahtung: VCC 5 V (4,5–5,5 V, ca. 80 mA), GND, Radar-TX → Board-RX, Radar-RX ← Board-TX, OUT → GPIO (3,3 V).
 #include "SketchyardIO.h"
 #include "sy/ld2410.h"
@@ -53,9 +54,9 @@ public:
   uint8_t maxGate() const { return core_.gate(); }
   uint16_t hold() const { return core_.hold(); }
   /** Haltezeit (s): so lange bleibt „anwesend“ nach dem letzten Erkennen. Wird im Radar gespeichert. */
-  void setHold(uint16_t s) { core_.set(core_.gate(), s); }
+  void setHold(uint16_t s) { core_.setHold(s); }
   /** Max. Entfernung als Tor 2–8 (je 0,75 m: 2 = 1,5 m … 8 = 6 m). Wird im Radar gespeichert. */
-  void setMaxGate(uint8_t g) { core_.set(g, core_.hold()); }
+  void setMaxGate(uint8_t g) { core_.setGate(g); }
 
 #if SY_HA
   void attachPresence(HaBinarySensor& b) {
@@ -76,7 +77,7 @@ public:
   void attachHold(HaNumber& n) {
     haHold_ = &n;
     n.setMin(0);
-    n.setMax(3600);
+    n.setMax(HA_HOLD_MAX);
     n.setStep(1);
     n.setUnit("s");
     n.setMode(HaNumber::Box);
@@ -101,7 +102,7 @@ public:
     uart_.begin(BAUD, SyUart::C8N1, 256);
     core_.start(millis());
     started_ = true;
-    noDataSaid_ = false;
+    noDataSaid_ = stallSaid_ = false;
     shown_ = 0;
   }
   void update(uint32_t now) override {
@@ -130,7 +131,14 @@ public:
     uint32_t v = core_.readOk() + core_.setOk();
     if (core_.known() && v != shown_) {
       shown_ = v;
-      if (haHold_) haHold_->setState(core_.hold());
+      // HA-Feld geht bis 3600 s; die HLK-App erlaubt mehr → anzeigen als 3600 und einmal loggen
+      uint16_t h = core_.hold();
+      if (h > HA_HOLD_MAX) {
+        if (!holdSaid_) note("hold time from the HLK app above 3600 s - Home Assistant shows 3600");
+        holdSaid_ = true;
+        h = HA_HOLD_MAX;
+      }
+      if (haHold_) haHold_->setState(h);
       if (haGate_) haGate_->setState(core_.gate());
     }
 #endif
@@ -153,9 +161,10 @@ private:
   const char* name_;
   sy::LdParser parser_;
   sy::LdCore core_;
-  bool started_ = false, noDataSaid_ = false;
-  uint32_t shown_ = 0, failSaid_ = 0, distAt_ = 0;
+  bool started_ = false, noDataSaid_ = false, stallSaid_ = false, holdSaid_ = false;
+  uint32_t shown_ = 0, failSaid_ = 0, timeoutSaid_ = 0, droppedSaid_ = 0, distAt_ = 0;
   SyLd2410* next_;
+  static constexpr uint16_t HA_HOLD_MAX = 3600;
 #if SY_HA
   HaBinarySensor *haP_ = nullptr, *haM_ = nullptr, *haS_ = nullptr;
   HaSensor *haMd_ = nullptr, *haSd_ = nullptr;
@@ -175,10 +184,22 @@ private:
       noDataSaid_ = true;
       note("no data - wiring (TX/RX crossed?), 5 V, 256000 baud?");
     }
-    uint32_t f = core_.timeouts() + core_.failed();
-    if (f != failSaid_) {
-      failSaid_ = f;
+    // Daten kamen, bleiben aber aus: der Kern schickt „Konfig aus“ (Radar hängt im Konfig-Modus?) – einmal je Ausfall
+    if (core_.stalled(now)) {
+      if (!stallSaid_) note("data stopped - sending config mode off (radar stuck in config mode?)");
+      stallSaid_ = true;
+    } else stallSaid_ = false;
+    if (core_.timeouts() != timeoutSaid_) {
+      timeoutSaid_ = core_.timeouts();
       note("setting not accepted (no answer)");
+    }
+    if (core_.failed() != failSaid_) {
+      failSaid_ = core_.failed();
+      note("setting rejected by the radar (status not 0)");
+    }
+    if (core_.dropped() != droppedSaid_) {
+      droppedSaid_ = core_.dropped();
+      note("setting dropped - could not read the radar's current values first");
     }
   }
   void note(const char* what) {
@@ -201,13 +222,13 @@ private:
   }
   static void holdCmd(float v, HaNumber* n) {
     SyLd2410* d = find(n);
-    if (!d || v < 0 || v > 3600) return;
+    if (!d || !(v >= 0 && v <= HA_HOLD_MAX)) return;  // auch NaN
     d->setHold((uint16_t)(v + 0.5f));
     n->setState(d->hold());
   }
   static void gateCmd(float v, HaNumber* n) {
     SyLd2410* d = find(n);
-    if (!d || v < sy::ld::GATE_MIN || v > sy::ld::GATE_MAX) return;
+    if (!d || !(v >= sy::ld::GATE_MIN && v <= sy::ld::GATE_MAX)) return;  // auch NaN
     d->setMaxGate((uint8_t)(v + 0.5f));
     n->setState(d->maxGate());
   }

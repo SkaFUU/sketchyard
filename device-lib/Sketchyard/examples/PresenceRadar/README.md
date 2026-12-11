@@ -23,7 +23,8 @@ Not for ESP8266: SoftwareSerial is too slow for 256000 baud.
 **Home Assistant:** the presence sensor (occupancy), *Moving* and *Still*, *Moving distance* and
 *Still distance* in cm, and two settings of the radar: *Hold time* (0–3600 s, how long presence stays
 on after the last detection) and *Max. gate* (2–8, one gate = 0.75 m). The radar stores both; the
-device reads them about 1.5 s after start.
+device reads them about 1.5 s after start. Command 0060 sets moving gate = still gate: different values set in
+the HLK app are aligned. A hold time above 3600 s from the HLK app shows as 3600 in Home Assistant.
 
 **In code:** `io.RADAR.present()`, `io.RADAR.moving()`, `io.RADAR.still()`, `io.RADAR.movingCm()`,
 `io.RADAR.stillCm()`, `io.RADAR.setHold(10)`, `io.RADAR.setMaxGate(4)`, `io.RADAR.ok()`.

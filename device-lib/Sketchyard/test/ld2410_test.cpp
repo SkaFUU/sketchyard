@@ -218,10 +218,12 @@ static void testCore() {
     s.answer = false;
     s.c.start(0);
     s.c.set(5, 10);
-    s.run(3000);
+    s.run(2900);
     CHECK((s.sent == std::vector<uint16_t>{ld::CFG_ON, ld::CFG_ON, ld::CFG_OFF, ld::CFG_OFF, ld::CFG_ON, ld::CFG_ON, ld::CFG_OFF, ld::CFG_OFF}));
     CHECK(s.c.timeouts() == 4 && !s.c.busy());
-    CHECK(s.c.noData(s.now));
+    // nie Daten (Neustart mitten in einer Folge?): nach DATA_MS „Konfig aus“
+    s.run(200);
+    CHECK(s.c.noData(s.now) && s.sent.size() == 9 && s.sent.back() == ld::CFG_OFF && s.c.rescues() == 1);
   }
   {
     // Radar lehnt den Befehl ab (Status 1): Konfig-Modus trotzdem verlassen
@@ -232,6 +234,73 @@ static void testCore() {
     s.run(200);
     CHECK((s.sent == std::vector<uint16_t>{ld::CFG_ON, ld::SET_GATE_HOLD, ld::CFG_OFF}));
     CHECK(s.c.failed() == 1 && s.c.setOk() == 0 && !s.c.busy());
+    // N3: abgelehnt → Stand bleibt unbekannt, Werte nicht übernommen
+    CHECK(!s.c.known() && s.c.gate() == ld::GATE_MAX && s.c.hold() == 5);
+  }
+  {
+    // B1: Daten kamen, dann bleiben sie aus (beide „Konfig aus“ verloren) → „Konfig aus“ erneut, begrenzt
+    Sim s;
+    s.c.start(0);
+    s.run(2000);  // Parameter gelesen
+    LdTarget t;
+    s.c.onData(t, s.now);  // Daten bei 2000
+    s.sent.clear();
+    s.run(2990);
+    CHECK(s.sent.empty() && !s.c.stalled(s.now));
+    s.run(20);
+    CHECK((s.sent == std::vector<uint16_t>{ld::CFG_OFF}) && s.c.stalled(s.now) && s.c.rescues() == 1 && !s.c.busy());
+    s.run(2970);
+    CHECK(s.sent.size() == 1);  // Abstand DATA_MS
+    s.run(40);
+    CHECK(s.sent.size() == 2);
+    s.run(30000);
+    CHECK(s.sent.size() == LdCore::RESCUE_MAX && s.c.rescues() == LdCore::RESCUE_MAX);  // dann Schluss
+    // Daten wieder da: neuer Ausfall darf wieder retten
+    s.c.onData(t, s.now);
+    CHECK(!s.c.stalled(s.now));
+    s.sent.clear();
+    s.run(3010);
+    CHECK((s.sent == std::vector<uint16_t>{ld::CFG_OFF}));
+  }
+  {
+    // B2: set() während der Lese-Folge geht nicht verloren (Lesen überschreibt den Wunsch nicht)
+    Sim s;
+    s.c.start(0);
+    s.run(1500);  // CFG_ON der Lese-Folge ist gesendet und bestätigt
+    CHECK((s.sent == std::vector<uint16_t>{ld::CFG_ON}) && s.c.busy());
+    s.c.set(4, 120);
+    s.run(200);
+    CHECK((s.sent == std::vector<uint16_t>{ld::CFG_ON, ld::READ_PARAMS, ld::CFG_OFF, ld::CFG_ON, ld::SET_GATE_HOLD, ld::CFG_OFF}));
+    CHECK(s.gate == 4 && s.hold == 120 && s.c.gate() == 4 && s.c.hold() == 120 && s.c.known());
+  }
+  {
+    // B3: nur Haltezeit setzen, Stand unbekannt → erst lesen, Tor aus dem Radar behalten (nicht Standard 8)
+    Sim s;
+    s.gate = 6;
+    s.hold = 30;
+    s.c.start(0);
+    s.c.setHold(10);
+    s.run(1400);
+    CHECK(s.sent.empty() && s.c.busy());  // wartet, bis das Radar bereit ist
+    s.run(400);
+    CHECK((s.sent == std::vector<uint16_t>{ld::CFG_ON, ld::READ_PARAMS, ld::CFG_OFF, ld::CFG_ON, ld::SET_GATE_HOLD, ld::CFG_OFF}));
+    CHECK(s.gate == 6 && s.hold == 10 && s.c.gate() == 6 && s.c.hold() == 10);
+    // Stand bekannt: halbes set() geht direkt
+    s.sent.clear();
+    s.c.setGate(3);
+    s.run(100);
+    CHECK((s.sent == std::vector<uint16_t>{ld::CFG_ON, ld::SET_GATE_HOLD, ld::CFG_OFF}) && s.gate == 3 && s.hold == 10);
+  }
+  {
+    // B3: Lesen geht nicht → halbes set() verworfen, nie raten
+    Sim s;
+    s.answer = false;
+    s.c.start(0);
+    s.c.setGate(5);
+    s.run(2900);
+    bool set = false;
+    for (uint16_t c : s.sent) set = set || c == ld::SET_GATE_HOLD;
+    CHECK(!set && s.c.dropped() == 1 && !s.c.busy());
   }
   {
     // Daten: alive/noData
