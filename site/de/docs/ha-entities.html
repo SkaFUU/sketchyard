@@ -52,7 +52,7 @@ setpoint.onCommand([](float v, HaNumber*) { target = v; });</code></pre>
 <ul><li>Ein Callback darf den neuen Zustand selbst melden (<code>sender-&gt;setState(x)</code>). Tut er es nicht, übernimmt Sketchyard den Befehlswert automatisch – Home Assistant zeigt dann, was befohlen wurde.</li><li><code>setCurrentState(x)</code> vor der ersten Verbindung ist der <strong>Startwert</strong>. Ein echtes <code>setState(x)</code> gewinnt immer.</li><li><code>setRestore(true)</code> holt nach einem Neustart den zuletzt gemeldeten Wert vom Broker und ruft damit den Callback auf – für Werte, die Home Assistant gehören (Sollwerte, Betriebsarten). <strong>Nicht</strong> für Werte, die das Gerät selbst kennt (aus einer Wärmepumpe gelesen, ein Zähler …).</li><li><code>setOptimistic(true)</code>: Home Assistant zeigt den Befehl sofort als Zustand, ohne Rückmeldung.</li></ul>
 <h2 id="groesse">Größe</h2>
 <p>Discovery wird gestreamt, nicht im RAM gebaut. 70 Entitäten brauchen auf dem Pico 2 etwa 6 KB RAM und 20 KB Flash.</p>
-<p>Das Beispiel <em>Alles-Demo</em> (<em>+ Gerät → Aus Beispiel</em>) hat eine Entität jeder Art.</p>
+<p>Das Beispiel <em>Alles-Demo</em> (<em>+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel</em>) hat eine Entität jeder Art.</p>
 </main>
 </div>
 <footer>

@@ -188,7 +188,7 @@ export function fetchGit(spec: string, ctx?: Ctx): Promise<string> {
       if (await exists(dst)) return dst;
     }
     const tmp = path.join(GIT(), `${repo}-${Date.now()}.tmp`);
-    ctx?.log(`Git: ${url}${ref ? ` @ ${ref}` : ''} holen …`);
+    ctx?.log(tr('Git: fetching {url} …', { url: `${url}${ref ? ` @ ${ref}` : ''}` }));
     try {
       await git.clone({ fs, http, dir: tmp, url, ref, singleBranch: true, depth: 1, onProgress: (e) => ctx?.progress(e.loaded, e.total ?? 0, e.phase) });
       const sha = (await git.resolveRef({ fs, dir: tmp, ref: 'HEAD' })).slice(0, 7);

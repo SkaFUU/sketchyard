@@ -5,6 +5,7 @@
 // Arten, Pins und Fähigkeiten kommen aus den Modul-Manifesten (modules.svelte.ts, vorher loadModules()).
 import { pinState, type PinFacts, type PinMark } from './pinsvg';
 import { modOf, isI2c, extraPins, pinSpec } from './modules.svelte';
+import { pinLabel } from './pinlabel';
 
 /** Pin-Art ohne Zeile (Zusatz-Pins, Zweit-Pin): nur nach Bedarf in/out/adc */
 const NEED_KINDS = ['in', 'out', 'adc'];
@@ -99,7 +100,7 @@ export function pinMarks(rows: MarkRow[], pins: PinFacts[], issues: MarkIssue[],
       if (!busShare && rows.some((x, k) => k !== i && rowUses(x, g))) lv = 'error';
       if (mine.filter(([x]) => x === g).length > 1) lv = 'error';
       const nm = r.name || '?';
-      put(g, isI2c(r.type) && (role === 'SDA' || role === 'SCL') ? `${i2c ? 'I2C' : nm} ${role}` : ow ? '1-Wire' : role ? `${nm} ${role}` : nm, lv);
+      put(g, isI2c(r.type) && (role === 'SDA' || role === 'SCL') ? `${i2c ? 'I2C' : nm} ${role}` : ow ? '1-Wire' : pinLabel(nm, role), lv);
     }
   });
   return m;

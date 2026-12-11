@@ -95,8 +95,8 @@ const G: Record<string, L> = {
     de: 'Fertige Projekte aus der Geräte-Bibliothek. Jedes bringt seinen Code, die nötigen Bausteine und – wo Hardware dabei ist – die Pin-Tabelle mit. Die Schaltpläne hier sind aus dieser Pin-Tabelle gezeichnet, genauso wie in der App.',
   },
   inApp: {
-    en: 'In the app: **+ Device** → choose the board → **From example**. Only examples that fit the board are offered.',
-    de: 'In der App: **+ Gerät** → Board wählen → **Aus Beispiel**. Es erscheinen nur Beispiele, die zum Board passen.',
+    en: 'In the app: **+ Device** → enter a name → *Advanced: project, template, protection* → **From example** → **Next** → choose the board → pick the example. Only examples that fit the board are offered.',
+    de: 'In der App: **+ Gerät** → Namen eingeben → *Erweitert: Projekt, Vorlage, Schutz* → **Aus Beispiel** → **Weiter** → Board wählen → Beispiel wählen. Es erscheinen nur Beispiele, die zum Board passen.',
   },
   boards: { en: 'Boards', de: 'Boards' },
   hardware: { en: 'Hardware', de: 'Hardware' },
@@ -134,7 +134,7 @@ const G: Record<string, L> = {
     en: 'Home Assistant does not let a link pass the example on. Open the app and click:',
     de: 'Home Assistant lässt keinen Link das Beispiel weitergeben. Öffne die App und klicke:',
   },
-  path: { en: '+ Device → choose the board → From example → {t}', de: '+ Gerät → Board wählen → Aus Beispiel → {t}' },
+  path: { en: '+ Device → Advanced: project, template, protection → From example → Next → choose the board → {t}', de: '+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel → Weiter → Board wählen → {t}' },
   copy: { en: 'Copy', de: 'Kopieren' },
   haLink: { en: 'Open Sketchyard in Home Assistant', de: 'Sketchyard in Home Assistant öffnen' },
   haLinkNote: {
@@ -142,8 +142,8 @@ const G: Record<string, L> = {
     de: 'über my.home-assistant.io – klappt, wenn du das Repository mit der Adresse aus der Installationsanleitung hinzugefügt hast. Sonst öffne die App über die Seitenleiste.',
   },
   noJs: {
-    en: 'Without JavaScript: open your Sketchyard and click **+ Device** → choose the board → **From example** → **{t}**.',
-    de: 'Ohne JavaScript: Öffne dein Sketchyard und klicke **+ Gerät** → Board wählen → **Aus Beispiel** → **{t}**.',
+    en: 'Without JavaScript: open your Sketchyard and click **+ Device** → enter a name → *Advanced: project, template, protection* → **From example** → **Next** → choose the board → **{t}**.',
+    de: 'Ohne JavaScript: Öffne dein Sketchyard und klicke **+ Gerät** → Namen eingeben → *Erweitert: Projekt, Vorlage, Schutz* → **Aus Beispiel** → **Weiter** → Board wählen → **{t}**.',
   },
   back: { en: 'All examples', de: 'Alle Beispiele' },
 };

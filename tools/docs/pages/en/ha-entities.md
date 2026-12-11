@@ -65,4 +65,4 @@ Sensors additionally: `setUnit`, `setStateClass("measurement" / "total_increasin
 
 Discovery is streamed, not built in RAM. 70 entities take about 6 KB RAM and 20 KB flash on a Pico 2.
 
-The example *All features* (*+ Device → From example*) has one entity of every type.
+The example *All features* (*+ Device → Advanced: project, template, protection → From example*) has one entity of every type.

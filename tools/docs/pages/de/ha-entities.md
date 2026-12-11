@@ -65,4 +65,4 @@ Sensoren zusätzlich: `setUnit`, `setStateClass("measurement" / "total_increasin
 
 Discovery wird gestreamt, nicht im RAM gebaut. 70 Entitäten brauchen auf dem Pico 2 etwa 6 KB RAM und 20 KB Flash.
 
-Das Beispiel *Alles-Demo* (*+ Gerät → Aus Beispiel*) hat eine Entität jeder Art.
+Das Beispiel *Alles-Demo* (*+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel*) hat eine Entität jeder Art.

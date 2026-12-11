@@ -71,4 +71,4 @@ node.haDevice().setHardwareVersion("Rev B");
 
 ## Unter-Geräte
 
-Ein Board, mehrere Geräte in Home Assistant (z. B. zwei Gewächshäuser): ein `HaDevice` anlegen und an den Entitäten `setDevice(...)` aufrufen. Siehe das Beispiel *Zwei Gewächshäuser* (*+ Gerät → Aus Beispiel*).
+Ein Board, mehrere Geräte in Home Assistant (z. B. zwei Gewächshäuser): ein `HaDevice` anlegen und an den Entitäten `setDevice(...)` aufrufen. Siehe das Beispiel *Zwei Gewächshäuser* (*+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel*).

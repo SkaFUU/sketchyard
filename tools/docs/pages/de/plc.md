@@ -71,4 +71,4 @@ void loop() {
 }
 ```
 
-Mit der [Pin-Tabelle](components.html) bringen Eingänge die Flanken schon mit (`io.X.rose()`, `io.X.fell()`) und Ausgänge Verriegelung und Laufzeitbegrenzung – oft braucht es keinen eigenen Baustein. Das Beispiel *Schrittkette* (*+ Gerät → Aus Beispiel*) zeigt eine Bewässerung als Schrittkette, das Beispiel *SPS-Helfer* einen Behälter mit Zähler, Hysterese, Entprellen und Blinker.
+Mit der [Pin-Tabelle](components.html) bringen Eingänge die Flanken schon mit (`io.X.rose()`, `io.X.fell()`) und Ausgänge Verriegelung und Laufzeitbegrenzung – oft braucht es keinen eigenen Baustein. Das Beispiel *Schrittkette* (*+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel*) zeigt eine Bewässerung als Schrittkette, das Beispiel *SPS-Helfer* einen Behälter mit Zähler, Hysterese, Entprellen und Blinker.

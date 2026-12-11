@@ -71,4 +71,4 @@ void loop() {
 }
 ```
 
-With the [pin table](components.html), inputs already bring edges (`io.X.rose()`, `io.X.fell()`) and outputs bring interlock and run time limit – often no extra helper is needed. The example *Step sequence* (*+ Device → From example*) shows an irrigation as a step chain, the example *PLC helpers* a tank with counter, hysteresis, debounce and blinker.
+With the [pin table](components.html), inputs already bring edges (`io.X.rose()`, `io.X.fell()`) and outputs bring interlock and run time limit – often no extra helper is needed. The example *Step sequence* (*+ Device → Advanced: project, template, protection → From example*) shows an irrigation as a step chain, the example *PLC helpers* a tank with counter, hysteresis, debounce and blinker.

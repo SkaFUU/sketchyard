@@ -49,7 +49,7 @@ void loop() {
 }
 ```
 
-The example *Battery sensor* (*+ Device → From example*) is ready to use.
+The example *Battery sensor* (*+ Device → Advanced: project, template, protection → From example*) is ready to use.
 
 | Call | Meaning |
 |---|---|

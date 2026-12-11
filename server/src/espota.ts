@@ -95,7 +95,7 @@ export async function espota(o: OtaOptions): Promise<void> {
         return ask(`200 ${cnonce} ${response}\n`, 1, 15000).catch(() => tr('no answer'));
       };
       const nonce = reply.split(/\s+/)[1] ?? '';
-      log(nonce.length === 64 ? 'Anmeldung (SHA256) …' : 'Anmeldung …');
+      log(nonce.length === 64 ? tr('Logging in (SHA256) …') : tr('Logging in …'));
       let ans = await tryAuth(nonce, 'sha256');
       if (ans !== 'OK' && nonce.length === 64) {
         // ältere Firmware mit MD5-Passwort-Hash: neue Einladung, zweiter Versuch

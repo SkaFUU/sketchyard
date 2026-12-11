@@ -49,7 +49,7 @@ void loop() {
 }
 ```
 
-Das Beispiel *Akku-Sensor* (*+ Gerät → Aus Beispiel*) ist fertig zum Ausprobieren.
+Das Beispiel *Akku-Sensor* (*+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel*) ist fertig zum Ausprobieren.
 
 | Aufruf | Bedeutung |
 |---|---|

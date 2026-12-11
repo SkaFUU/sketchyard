@@ -45,4 +45,4 @@ void loop() {
 | `node.timeSinceSync()` | seconds since the last sync |
 | `node.timeSource()` | `"ntp"`, `"mqtt"` or `""` |
 
-The example *Timer switch* (*+ Device → From example*) shows a complete shutter and light control by sun times.
+The example *Timer switch* (*+ Device → Advanced: project, template, protection → From example*) shows a complete shutter and light control by sun times.

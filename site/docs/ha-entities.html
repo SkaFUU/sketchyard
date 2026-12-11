@@ -52,7 +52,7 @@ setpoint.onCommand([](float v, HaNumber*) { target = v; });</code></pre>
 <ul><li>A callback may report the new state itself (<code>sender-&gt;setState(x)</code>). If it does not, Sketchyard takes over the commanded value automatically – Home Assistant then shows what was commanded.</li><li><code>setCurrentState(x)</code> before the first connection is the <strong>start value</strong>. A real <code>setState(x)</code> always wins.</li><li><code>setRestore(true)</code> fetches the last reported value from the broker after a restart and calls the callback with it – for values Home Assistant owns (setpoints, modes). Do <strong>not</strong> use it for values the device itself knows (read from a heat pump, a meter …).</li><li><code>setOptimistic(true)</code>: Home Assistant shows the command immediately as the state, without feedback.</li></ul>
 <h2 id="size">Size</h2>
 <p>Discovery is streamed, not built in RAM. 70 entities take about 6 KB RAM and 20 KB flash on a Pico 2.</p>
-<p>The example <em>All features</em> (<em>+ Device → From example</em>) has one entity of every type.</p>
+<p>The example <em>All features</em> (<em>+ Device → Advanced: project, template, protection → From example</em>) has one entity of every type.</p>
 </main>
 </div>
 <footer>

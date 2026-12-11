@@ -347,7 +347,7 @@ export async function applyBackup(upload: string, choices: Record<string, Choice
         await writeTree(firmware.get(i.name)!, path.join(P.firmware, ...i.name.split('/')), replace);
         break;
     }
-    done.push(`${i.kind}:${i.name}${replace ? ' (ersetzt)' : ''}`);
+    done.push(`${i.kind}:${i.name}${replace ? ' (replaced)' : ''}`);
   }
   staged.delete(upload);
   return { done };

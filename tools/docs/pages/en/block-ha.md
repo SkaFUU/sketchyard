@@ -71,4 +71,4 @@ node.haDevice().setHardwareVersion("Rev B");
 
 ## Sub-devices
 
-One board, several devices in Home Assistant (e.g. two greenhouses): create an `HaDevice` and call `setDevice(...)` on the entities. See the example *Two greenhouses* (*+ Device → From example*).
+One board, several devices in Home Assistant (e.g. two greenhouses): create an `HaDevice` and call `setDevice(...)` on the entities. See the example *Two greenhouses* (*+ Device → Advanced: project, template, protection → From example*).

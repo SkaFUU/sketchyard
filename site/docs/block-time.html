@@ -59,7 +59,7 @@ void loop() {
   digitalWrite(LIGHT, dark);
 }</code></pre>
 <div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr><tr><td><code>node.timeValid()</code></td><td>the clock has been set since the start (NTP or MQTT) – check before switching by time</td></tr><tr><td><code>node.time()</code></td><td><code>SyTime</code>: <code>year</code>, <code>month</code>, <code>day</code>, <code>hour</code>, <code>minute</code>, <code>second</code>, <code>weekday</code> (1 = Monday … 7 = Sunday), <code>dayMinute</code> (0–1439), <code>epoch</code> (UTC), <code>utcOffset</code> (minutes)</td></tr><tr><td><code>node.sun()</code></td><td><code>rise</code>, <code>noon</code>, <code>set</code> today in minutes after midnight (local time); -1 without coordinates or in polar day/night</td></tr><tr><td><code>node.timeSinceSync()</code></td><td>seconds since the last sync</td></tr><tr><td><code>node.timeSource()</code></td><td><code>"ntp"</code>, <code>"mqtt"</code> or <code>""</code></td></tr></table></div>
-<p>The example <em>Timer switch</em> (<em>+ Device → From example</em>) shows a complete shutter and light control by sun times.</p>
+<p>The example <em>Timer switch</em> (<em>+ Device → Advanced: project, template, protection → From example</em>) shows a complete shutter and light control by sun times.</p>
 </main>
 </div>
 <footer>

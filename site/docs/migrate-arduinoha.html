@@ -100,7 +100,7 @@ SketchyardHA ha(eth, "garden", "Garden");
 HaCover roof("roof", true);
 void setup() { Ethernet.begin(mac); roof.setName("Roof"); ha.begin(IPAddress(192, 0, 2, 10), "user", "password"); }
 void loop()  { Ethernet.maintain(); ha.loop(); }</code></pre>
-<p>About 32 KB flash and 2.8 KB RAM (of 8 KB) on the Mega with 15 entities. The example <em>Mega + Ethernet</em> (<em>+ Device → From example</em>) is complete.</p>
+<p>About 32 KB flash and 2.8 KB RAM (of 8 KB) on the Mega with 15 entities. The example <em>Mega + Ethernet</em> (<em>+ Device → Advanced: project, template, protection → From example</em>) is complete.</p>
 </main>
 </div>
 <footer>

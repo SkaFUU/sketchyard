@@ -59,7 +59,7 @@ void loop() {
   digitalWrite(LIGHT, dark);
 }</code></pre>
 <div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr><tr><td><code>node.timeValid()</code></td><td>die Uhr wurde seit dem Start gestellt (NTP oder MQTT) – vor Schalten nach Uhrzeit prüfen</td></tr><tr><td><code>node.time()</code></td><td><code>SyTime</code>: <code>year</code>, <code>month</code>, <code>day</code>, <code>hour</code>, <code>minute</code>, <code>second</code>, <code>weekday</code> (1 = Montag … 7 = Sonntag), <code>dayMinute</code> (0–1439), <code>epoch</code> (UTC), <code>utcOffset</code> (Minuten)</td></tr><tr><td><code>node.sun()</code></td><td><code>rise</code>, <code>noon</code>, <code>set</code> heute in Minuten nach Mitternacht (Ortszeit); -1 ohne Koordinaten oder bei Polartag/-nacht</td></tr><tr><td><code>node.timeSinceSync()</code></td><td>Sekunden seit der letzten Synchronisation</td></tr><tr><td><code>node.timeSource()</code></td><td><code>"ntp"</code>, <code>"mqtt"</code> oder <code>""</code></td></tr></table></div>
-<p>Das Beispiel <em>Zeitschaltuhr</em> (<em>+ Gerät → Aus Beispiel</em>) zeigt eine vollständige Rollladen- und Lichtsteuerung nach Sonnenzeiten.</p>
+<p>Das Beispiel <em>Zeitschaltuhr</em> (<em>+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel</em>) zeigt eine vollständige Rollladen- und Lichtsteuerung nach Sonnenzeiten.</p>
 </main>
 </div>
 <footer>

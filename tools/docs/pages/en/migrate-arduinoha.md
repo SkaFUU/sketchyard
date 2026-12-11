@@ -126,4 +126,4 @@ void setup() { Ethernet.begin(mac); roof.setName("Roof"); ha.begin(IPAddress(192
 void loop()  { Ethernet.maintain(); ha.loop(); }
 ```
 
-About 32 KB flash and 2.8 KB RAM (of 8 KB) on the Mega with 15 entities. The example *Mega + Ethernet* (*+ Device → From example*) is complete.
+About 32 KB flash and 2.8 KB RAM (of 8 KB) on the Mega with 15 entities. The example *Mega + Ethernet* (*+ Device → Advanced: project, template, protection → From example*) is complete.

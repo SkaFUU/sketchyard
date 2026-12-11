@@ -45,4 +45,4 @@ void loop() {
 | `node.timeSinceSync()` | Sekunden seit der letzten Synchronisation |
 | `node.timeSource()` | `"ntp"`, `"mqtt"` oder `""` |
 
-Das Beispiel *Zeitschaltuhr* (*+ Gerät → Aus Beispiel*) zeigt eine vollständige Rollladen- und Lichtsteuerung nach Sonnenzeiten.
+Das Beispiel *Zeitschaltuhr* (*+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel*) zeigt eine vollständige Rollladen- und Lichtsteuerung nach Sonnenzeiten.

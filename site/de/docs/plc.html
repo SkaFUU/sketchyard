@@ -78,7 +78,7 @@ void loop() {
   digitalWrite(PUMP, pump);
   if (faultEdge(fault.Q1)) node.log(SyLevel::Error, "Pump: no flow – release the request to acknowledge");
 }</code></pre>
-<p>Mit der <a href="components.html">Pin-Tabelle</a> bringen Eingänge die Flanken schon mit (<code>io.X.rose()</code>, <code>io.X.fell()</code>) und Ausgänge Verriegelung und Laufzeitbegrenzung – oft braucht es keinen eigenen Baustein. Das Beispiel <em>Schrittkette</em> (<em>+ Gerät → Aus Beispiel</em>) zeigt eine Bewässerung als Schrittkette, das Beispiel <em>SPS-Helfer</em> einen Behälter mit Zähler, Hysterese, Entprellen und Blinker.</p>
+<p>Mit der <a href="components.html">Pin-Tabelle</a> bringen Eingänge die Flanken schon mit (<code>io.X.rose()</code>, <code>io.X.fell()</code>) und Ausgänge Verriegelung und Laufzeitbegrenzung – oft braucht es keinen eigenen Baustein. Das Beispiel <em>Schrittkette</em> (<em>+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel</em>) zeigt eine Bewässerung als Schrittkette, das Beispiel <em>SPS-Helfer</em> einen Behälter mit Zähler, Hysterese, Entprellen und Blinker.</p>
 </main>
 </div>
 <footer>

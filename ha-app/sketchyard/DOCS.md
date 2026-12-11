@@ -63,7 +63,7 @@ void loop() {
 - **Blocks** (device → *Blocks*): network (WiFi with a setup hotspot, or Ethernet on the Pico),
   OTA with safe mode and watchdog, status, logs, Home Assistant, values from Home Assistant (states
   of your entities on the device), time with sun times.
-- **Examples** (*+ Device → From example*): complete, commented projects to start from.
+- **Examples** (*+ Device → Advanced: project, template, protection → From example*): complete, commented projects to start from.
 
 ## Home Assistant entities
 

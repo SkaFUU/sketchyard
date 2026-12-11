@@ -300,7 +300,7 @@ export function startBuild(device: string, trial?: { core: string; title: string
       if (abs.startsWith(prefix)) return abs.slice(prefix.length).split(path.sep).join('/');
       return f;
     };
-    ctx.log('Kompilieren …');
+    ctx.log(tr('Compiling …'));
     const t0 = Date.now();
     const r = await cli(['compile', '--profile', 'sketchyard', '--build-path', buildPath, '--jobs', '0', '--warnings', 'default', ...buildProps.flatMap((b) => ['--build-property', b]), sketch], {
       onLine: (line) => {
