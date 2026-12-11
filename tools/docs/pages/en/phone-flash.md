@@ -19,7 +19,8 @@ With **Chrome for Android** you can flash a board right from the phone – no co
 | ESP32-C6 | USB directly on the chip | same way as C3/S3, untested |
 | Classic ESP32 | CH340 | same way as ESP8266, untested |
 | Raspberry Pi Pico / Pico W (RP2040) | USB directly on the chip | works (tested) |
-| Boards with CP2102/CP210x, FTDI, CH343/CH9102 | USB-serial converter | does not work – the browser has no driver for it. Flash from a computer |
+| Boards with CH343/CH9102 (e.g. newer ESP32 DevKits) | USB-serial converter that shows up as USB CDC | same path as C3/S3, untested. If the automatic reset fails: BOOT button (see below) |
+| Boards with CP2102/CP210x, FTDI | USB-serial converter | does not work – the browser has no driver for it. Flash from a computer |
 | Arduino Uno, Mega, Nano (AVR) | – | not supported. Flash from a computer or download the firmware |
 
 Which converter the board has is usually printed on the small chip next to the USB socket.
@@ -50,7 +51,7 @@ Sketchyard erases and writes only the 4 KB sectors of the flash that occur in th
 
 - *This browser cannot flash via USB*: not Chrome, or not an HTTPS address (see above).
 - Board missing from the list: check the data cable and the OTG adapter; some phones only enable OTG in the settings.
-- *This USB chip … cannot be used from the phone*: CP210x, FTDI or CH343 – flash from a computer.
-- ESP32 without auto reset: hold *BOOT*, press *RESET*, release *BOOT*, then flash.
+- *This USB chip … cannot be used from the phone*: CP210x or FTDI – flash from a computer.
+- ESP32 without auto reset (also with CH343/CH9102 if *No ESP chip found* appears): hold *BOOT*, press *RESET*, release *BOOT*, then flash.
 - The log of a CH340 board shows *Flash ID: 0* and *WARNING: Failed to communicate with the flash chip*: harmless. What counts is the MD5 check at the end (*Hash of data verified*).
 - Stopped in the middle (screen off, app switched): just flash again. An ESP starts with the old firmware or none, a Pico stays in BOOTSEL mode – both can simply be written again.

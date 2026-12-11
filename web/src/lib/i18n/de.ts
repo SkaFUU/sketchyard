@@ -1264,7 +1264,6 @@ const de: Record<string, string> = {
   "UF2 for {family}: {n} sectors of 4 KB": "UF2 für {family}: {n} Sektoren zu 4 KB",
   "Checking …": "Prüfe …",
   "Verification failed at {addr}: the flash does not match the firmware file. The board stays in BOOTSEL mode – flash again right away.": "Prüfung fehlgeschlagen bei {addr}: der Flash stimmt nicht mit der Firmware-Datei überein. Das Board bleibt im BOOTSEL-Modus – gleich noch einmal flashen.",
-  "This USB chip (CH343/CH9102) cannot be used from the phone. Flash from a computer, or use a board with CH340.": "Dieser USB-Chip (CH343/CH9102) geht vom Handy aus nicht. Vom Computer aus flashen oder ein Board mit CH340 nehmen.",
   "This USB chip ({chip}) cannot be used from the phone. Flash from a computer.": "Dieser USB-Chip ({chip}) geht vom Handy aus nicht. Vom Computer aus flashen.",
   "This board has no serial USB port that the phone can use.": "Dieses Board hat keinen seriellen USB-Anschluss, den das Handy nutzen kann.",
   "The Pico is in BOOTSEL mode – it is written directly, without a serial port.": "Der Pico ist im BOOTSEL-Modus – er wird direkt beschrieben, ohne serielle Schnittstelle.",

@@ -5,9 +5,10 @@
 // unverändert laufen:
 //   CH340/CH341 (1a86)                  → WebUSBSerialPort aus esptool-js (Espressif, Apache-2.0)
 //   USB-CDC (ESP32-C3/S3/C6 USB-JTAG,   → web-serial-polyfill (Google, Apache-2.0)
-//            Pico mit arduino-pico)
+//            Pico mit arduino-pico,
+//            CH343/CH9102 1a86:55d3/55d4)
 //   Pico im BOOTSEL-Modus               → PICOBOOT (picoboot.ts), kein serieller Port
-//   CP210x (10c4), FTDI (0403), CH343   → nicht unterstützt (kein Treiber im Browser)
+//   CP210x (10c4), FTDI (0403)          → nicht unterstützt (kein Treiber im Browser)
 import { t } from '../i18n';
 import { bootselChip, type PicoChip } from './picoboot';
 
@@ -26,7 +27,8 @@ export function usbKind(dev: DevInfo): UsbKind {
   const chip = bootselChip(dev);
   if (chip) return { kind: 'bootsel', chip };
   if (dev.vendorId === 0x1a86) {
-    if (dev.productId === 0x55d3 || dev.productId === 0x55d4) return { kind: 'unsupported', reason: t('This USB chip (CH343/CH9102) cannot be used from the phone. Flash from a computer, or use a board with CH340.') };
+    // CH343/CH9102 melden sich als USB-CDC (ACM) – dann wie der USB-JTAG über die Polyfill (nicht HW-geprüft)
+    if (dev.productId === 0x55d3 || dev.productId === 0x55d4) return hasCdc(dev) ? { kind: 'cdc' } : { kind: 'unsupported', reason: t('This board has no serial USB port that the phone can use.') };
     return { kind: 'ch34x' };
   }
   if (dev.vendorId === 0x10c4 || dev.vendorId === 0x0403)

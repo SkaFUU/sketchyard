@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Flashing from the phone: boards with CH343/CH9102** (many newer ESP32 DevKits) are no longer refused. They
+  show up as USB CDC and use the same path as the ESP32-C3/S3 (not yet tested on hardware). If the automatic
+  reset fails, the error message explains the BOOT button.
+
 - **Presence radar HLK-LD2410C:** a new row type on RX/TX (256000 baud, serial port assigned like GPS) with an
   optional OUT pin. It notices people even when they sit still. In Home Assistant: presence (occupancy),
   *Moving* and *Still*, *Moving distance* and *Still distance* in cm, and the radar's own settings *Hold time*

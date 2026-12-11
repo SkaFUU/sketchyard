@@ -110,14 +110,22 @@ const bootIfaces = {
 };
 const desc = (vendorId: number, productId: number, conf: unknown = null) => ({ vendorId, productId, configuration: conf, configurations: conf ? [conf] : [] }) as unknown as USBDevice;
 
-test('Weg-Wahl: CH340, USB-JTAG, Pico, BOOTSEL; CP210x/FTDI/CH343 nicht unterstützt', () => {
+test('Weg-Wahl: CH340, USB-JTAG, Pico, BOOTSEL, CH343/CH9102; CP210x/FTDI nicht unterstützt', () => {
   assert.equal(usbKind(desc(0x1a86, 0x7523)).kind, 'ch34x');
+  // CH343/CH9102: mit CDC-Schnittstelle über die Polyfill, ohne → nicht unterstützt (nie der CH340-Weg)
+  assert.equal(usbKind(desc(0x1a86, 0x55d3, cdcIfaces)).kind, 'cdc');
+  assert.equal(usbKind(desc(0x1a86, 0x55d4, cdcIfaces)).kind, 'cdc');
+  for (const p of [0x55d3, 0x55d4]) {
+    const k = usbKind(desc(0x1a86, p));
+    assert.equal(k.kind, 'unsupported');
+    assert.match((k as { reason: string }).reason, /Handy/);
+  }
   assert.equal(usbKind(desc(0x303a, 0x1001, cdcIfaces)).kind, 'cdc');
   assert.equal(usbKind(desc(0x2e8a, 0x1029, cdcIfaces)).kind, 'cdc'); // Pico2 mit arduino-pico
   assert.deepEqual(usbKind(desc(0x2e8a, 0x000f, bootIfaces)), { kind: 'bootsel', chip: 'rp2350' });
   assert.deepEqual(usbKind(desc(0x2e8a, 0x0003, bootIfaces)), { kind: 'bootsel', chip: 'rp2040' });
   assert.equal(bootselChip(desc(0x2e8a, 0x000f, cdcIfaces)), undefined, 'BOOTSEL-PID ohne PICOBOOT-Schnittstelle');
-  for (const [v, p] of [[0x10c4, 0xea60], [0x0403, 0x6001], [0x1a86, 0x55d3]]) {
+  for (const [v, p] of [[0x10c4, 0xea60], [0x0403, 0x6001]]) {
     const k = usbKind(desc(v, p));
     assert.equal(k.kind, 'unsupported');
     assert.match((k as { reason: string }).reason, /Handy/);

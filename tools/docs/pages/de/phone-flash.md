@@ -19,7 +19,8 @@ Mit **Chrome für Android** lässt sich ein Board direkt am Handy flashen – oh
 | ESP32-C6 | USB direkt am Chip | gleicher Weg wie C3/S3, ungetestet |
 | ESP32 klassisch | CH340 | gleicher Weg wie ESP8266, ungetestet |
 | Raspberry Pi Pico / Pico W (RP2040) | USB direkt am Chip | geht (getestet) |
-| Boards mit CP2102/CP210x, FTDI, CH343/CH9102 | USB-Seriell-Wandler | geht nicht – der Browser hat dafür keinen Treiber. Vom Rechner aus flashen |
+| Boards mit CH343/CH9102 (z. B. neuere ESP32-DevKits) | USB-Seriell-Wandler, meldet sich als USB-CDC | gleicher Weg wie C3/S3, ungetestet. Klappt der automatische Reset nicht: BOOT-Knopf (siehe unten) |
+| Boards mit CP2102/CP210x, FTDI | USB-Seriell-Wandler | geht nicht – der Browser hat dafür keinen Treiber. Vom Rechner aus flashen |
 | Arduino Uno, Mega, Nano (AVR) | – | nicht unterstützt. Vom Rechner aus flashen oder die Firmware herunterladen |
 
 Welcher Wandler auf dem Board sitzt, steht meist auf dem kleinen Chip neben der USB-Buchse.
@@ -50,7 +51,7 @@ Sketchyard löscht und beschreibt nur die 4-KB-Abschnitte des Flash, die in der 
 
 - *Dieser Browser kann nicht per USB flashen*: kein Chrome oder keine HTTPS-Adresse (siehe oben).
 - Board fehlt in der Auswahl: Datenkabel und OTG-Adapter prüfen; manche Handys schalten OTG erst in den Einstellungen ein.
-- *Dieser USB-Chip … geht vom Handy aus nicht*: CP210x, FTDI oder CH343 – vom Rechner aus flashen.
-- ESP32 ohne Auto-Reset: *BOOT* halten, *RESET* drücken, *BOOT* loslassen, dann flashen.
+- *Dieser USB-Chip … geht vom Handy aus nicht*: CP210x oder FTDI – vom Rechner aus flashen.
+- ESP32 ohne Auto-Reset (auch bei CH343/CH9102, falls *Kein ESP-Chip gefunden* erscheint): *BOOT* halten, *RESET* drücken, *BOOT* loslassen, dann flashen.
 - Im Log steht bei einem CH340-Board *Flash ID: 0* und *WARNING: Failed to communicate with the flash chip*: harmlos. Entscheidend ist die MD5-Prüfung am Ende (*Hash of data verified*).
 - Mitten im Flashen abgebrochen (Bildschirm aus, App gewechselt): noch einmal flashen. Ein ESP startet mit der alten oder gar keiner Firmware, ein Pico bleibt im BOOTSEL-Modus – beides lässt sich einfach neu beschreiben.
