@@ -173,13 +173,15 @@ static void testCore() {
   b.syncBusy(t + 5000, false);
   CHECK(!b.playing(t + 5000, false, false));
 
-  // Klon ohne 3F: nach BOOT_MS trotzdem senden
+  // Keine Antwort (Klon ohne 3F oder nicht angeschlossen): eine Abfrage, nach BOOT_MS trotzdem senden
   DfCore s;
   s.start(0);
   s.push(df::VOLUME, 5);
+  std::vector<uint8_t> got;
   int n = 0;
-  for (uint32_t x = 0; x < DfCore::BOOT_MS; x += 10) n += s.tick(x, [](const uint8_t*, size_t) {});
-  CHECK(n == 0);
+  for (uint32_t x = 0; x < DfCore::BOOT_MS; x += 10) n += s.tick(x, [&](const uint8_t* f, size_t) { got.push_back(f[3]); });
+  CHECK(n == 1 && got.size() == 1 && got[0] == df::QUERY_FILES);  // nur die Abfrage, nur einmal
+  CHECK(!s.bootTimeout());
   CHECK(s.tick(DfCore::BOOT_MS, [](const uint8_t*, size_t) {}) && s.bootTimeout() && s.seenAt() == 0);
   // millis()-Überlauf
   DfCore o;
@@ -189,11 +191,65 @@ static void testCore() {
   CHECK(o.tick(0x00000010u, [](const uint8_t*, size_t) {}));
 }
 
+/** D1: Board-Neustart ohne Stromverlust – das Modul läuft schon und schickt kein 3F. */
+static void testWarmRestart() {
+  DfCore c;
+  std::vector<uint8_t> cmds;
+  std::vector<uint32_t> at;
+  uint32_t t = 5000;
+  auto run = [&](uint32_t until) {
+    for (; t <= until; t += 5)
+      c.tick(t, [&](const uint8_t* f, size_t) {
+        cmds.push_back(f[3]);
+        at.push_back(t);
+      });
+  };
+  c.start(t);
+  c.push(df::VOLUME, 20);
+  c.push(df::EQ, 1);
+  run(5000 + DfCore::PROBE_MS - 5);
+  CHECK(cmds.empty());  // vor der Abfragezeit nichts
+  run(5000 + DfCore::PROBE_MS);
+  CHECK(cmds.size() == 1 && cmds[0] == df::QUERY_FILES && at[0] == 5000 + DfCore::PROBE_MS);
+  // Antwort 48 (Anzahl Dateien) → bereit, gespeicherte Werte gehen raus, lange vor BOOT_MS
+  c.onFrame(df::FILES, 12, t);
+  CHECK(c.ready() && c.seenAt() != 0 && !c.bootTimeout());
+  run(5000 + DfCore::PROBE_MS + 200);
+  CHECK(cmds.size() == 3 && cmds[1] == df::VOLUME && cmds[2] == df::EQ);
+  CHECK(at[1] - at[0] >= DfCore::GAP_MS);
+  run(5000 + DfCore::BOOT_MS + 100);
+  CHECK(!c.bootTimeout() && cmds.size() == 3);  // keine zweite Abfrage, kein Timeout
+  // Auch eine Fehlermeldung als Antwort (z. B. keine Karte) heißt: das Modul läuft
+  DfCore e;
+  e.start(0);
+  int n = 0;
+  for (uint32_t x = 0; x <= DfCore::PROBE_MS; x += 10) n += e.tick(x, [](const uint8_t*, size_t) {});
+  CHECK(n == 1);
+  e.onFrame(df::ERROR, 8, DfCore::PROBE_MS + 30);
+  CHECK(e.ready() && e.seenAt() != 0);
+  e.tick(DfCore::BOOT_MS + 10, [](const uint8_t*, size_t) {});
+  CHECK(!e.bootTimeout());
+  // Kaltstart: 3F kommt vor der Abfragezeit → keine Abfrage
+  DfCore k;
+  k.start(0);
+  k.onFrame(df::READY, 2, 400);
+  int q = 0;
+  for (uint32_t x = 0; x <= DfCore::BOOT_MS; x += 10) k.tick(x, [&](const uint8_t* f, size_t) { q += f[3] == df::QUERY_FILES; });
+  CHECK(q == 0);
+  // begin() nach idle(): start() setzt Abfrage, Timeout und „gesehen“ zurück
+  k.start(100000);
+  CHECK(!k.ready() && !k.bootTimeout() && k.seenAt() == 0);
+  q = 0;
+  for (uint32_t x = 100000; x <= 100000 + DfCore::PROBE_MS; x += 10) k.tick(x, [&](const uint8_t* f, size_t) { q += f[3] == df::QUERY_FILES; });
+  CHECK(q == 1);
+}
+
 int main() {
   testFrame();
   testParser();
   testQueue();
   testCore();
+  testWarmRestart();
   printf("dfplayer: %d Pruefungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

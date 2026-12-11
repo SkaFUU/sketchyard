@@ -73,7 +73,9 @@
   BUSY pin, with start volume and EQ. In code `io.MP3.play(3)`, `playFolder(2, 15)`, `stop()`, `toggle()`,
   `next()`, `volume(20)`, `playing()`, `doneCount()`; commands are queued and nothing waits for the module.
   Volume and EQ survive a restart. In Home Assistant track, folder, play/stop/pause/next, volume, EQ and
-  *playing*. If the module does not answer or a file is missing, the log says so once. The documentation shows
+  *playing*. After a board restart without power loss (OTA, crash, wake-up) the module is already running and
+  sends no start message; the device then asks it once after 0.7 s and carries on as soon as any answer comes.
+  If the module does not answer at all or a file is missing, the log says so once. The documentation shows
   the wiring (board TX through 1 kΩ to RX, 5 V with a capacitor, speaker at SPK1/SPK2). New example
   *MP3 player with DFPlayer Mini*; example pin tables can now give extra pins (BUSY) per board family.
   Needs the device library from this version.

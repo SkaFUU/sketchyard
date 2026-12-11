@@ -11,6 +11,7 @@
 // Antworten des Moduls (ohne Anfrage):
 //   3D Track fertig (P = Nummer), 3A Karte eingesteckt, 3B Karte entfernt, 3F Start fertig (P = Medien),
 //   40 Fehler (P = Code), 41 Quittung (nur mit ACK = 1).
+// Antwort auf eine Abfrage: 48 Anzahl Dateien auf der SD-Karte (P = Anzahl).
 #include <stdint.h>
 #include <stddef.h>
 
@@ -30,6 +31,7 @@ enum Cmd : uint8_t {
   PAUSE = 0x0E,
   PLAY_FOLDER = 0x0F, // P_H = Ordner 01–99, P_L = Datei 001–255 (/01/001.mp3)
   STOP = 0x16,
+  QUERY_FILES = 0x48, // Abfrage: Anzahl Dateien auf der SD-Karte (Antwort 48)
 };
 /** Meldungen des Moduls */
 enum Reply : uint8_t {
@@ -39,6 +41,7 @@ enum Reply : uint8_t {
   READY = 0x3F,
   ERROR = 0x40,
   ACK = 0x41,
+  FILES = 0x48,
 };
 constexpr uint8_t LEN = 10;
 }  // namespace df
@@ -172,6 +175,9 @@ public:
   static constexpr uint32_t GAP_MS = 50;
   /** Nach dem Einschalten: auf 3F (Start fertig) warten, höchstens so lange. */
   static constexpr uint32_t BOOT_MS = 3000;
+  /** Nach einem Neustart des Boards ohne Stromverlust (OTA, Absturz, Aufwachen) läuft das Modul schon und
+   *  schickt kein 3F: nach dieser Zeit einmal fragen (48). Jede Antwort heißt „bereit“. */
+  static constexpr uint32_t PROBE_MS = 700;
   /** BUSY folgt einem Startbefehl erst nach ca. 100–300 ms – so lange gilt der Befehl. */
   static constexpr uint32_t BUSY_LAG_MS = 500;
 
@@ -180,6 +186,9 @@ public:
     q_.clear();
     bootAt_ = now;
     ready_ = false;
+    timeout_ = false;
+    probed_ = false;
+    seenAt_ = 0;
     playing_ = false;
     sentAt_ = now - GAP_MS;
   }
@@ -205,9 +214,17 @@ public:
       ready_ = true;  // kein 3F (manche Klone schweigen) – trotzdem senden
       timeout_ = true;
     }
+    uint8_t f[df::LEN];
+    if (!ready_ && !probed_ && now - bootAt_ >= PROBE_MS && now - sentAt_ >= GAP_MS) {
+      // Modul läuft vielleicht schon (Board-Neustart ohne Stromverlust): einmal fragen
+      probed_ = true;
+      dfFrame(f, df::QUERY_FILES, 0);
+      write(f, (size_t)df::LEN);
+      sentAt_ = now;
+      return true;
+    }
     if (!ready_ || q_.empty() || now - sentAt_ < GAP_MS) return false;
     auto i = q_.pop();
-    uint8_t f[df::LEN];
     dfFrame(f, i.cmd, i.param);
     write(f, (size_t)df::LEN);
     sentAt_ = now;
@@ -225,9 +242,9 @@ public:
   /** Meldung des Moduls (aus DfParser). */
   void onFrame(uint8_t cmd, uint16_t param, uint32_t now) {
     seenAt_ = now ? now : 1;
+    ready_ = true;  // jede Meldung heißt: das Modul läuft (3F oder Antwort auf die Abfrage)
     switch (cmd) {
       case df::READY:
-        ready_ = true;
         media_ = param;
         break;
       case df::DONE:
@@ -268,7 +285,8 @@ public:
     playing_ = busyLow;
   }
   bool ready() const { return ready_; }
-  /** Kein 3F gekommen (Modul ohne Karte, nicht angeschlossen oder schweigsamer Klon). */
+  /** Nach BOOT_MS weder 3F noch eine Antwort auf die Abfrage (seenAt() == 0: nicht angeschlossen, kein Strom;
+   *  sonst schweigsamer Klon). */
   bool bootTimeout() const { return timeout_; }
   /** Letzter Fehlercode (0 = keiner): 1 beschäftigt, 2 Schlaf, 3 Übertragung, 4 Prüfsumme, 5 Track fehlt,
    *  6 Track nicht gefunden, 7 Einfügefehler, 8 Karte, 0x0A Schlaf. */
@@ -287,7 +305,7 @@ public:
 private:
   DfQueue<6> q_;
   uint32_t bootAt_ = 0, sentAt_ = 0, startAt_ = 0, seenAt_ = 0, doneCount_ = 0;
-  bool ready_ = false, timeout_ = false, playing_ = false, card_ = true;
+  bool ready_ = false, timeout_ = false, probed_ = false, playing_ = false, card_ = true;
   uint8_t lastCmd_ = 0;
   uint16_t err_ = 0, media_ = 0, done_ = 0;
 };

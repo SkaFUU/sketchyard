@@ -9,7 +9,8 @@
 //   mp3.play(3);  mp3.playFolder(2, 15);  mp3.volume(20);  mp3.playing();
 //
 // Befehle kommen in eine Warteschlange und gehen mit 50 ms Abstand raus, erst wenn das Modul nach dem
-// Einschalten bereit ist (Meldung 3F, höchstens 3 s). Stop/Pause verwerfen noch offene Startbefehle.
+// Einschalten bereit ist (Meldung 3F; nach 0,7 s ohne 3F eine Abfrage, weil ein schon laufendes Modul nach
+// einem Board-Neustart kein 3F schickt; höchstens 3 s). Stop/Pause verwerfen noch offene Startbefehle.
 // „Spielt“: mit BUSY-Pin (LOW = spielt) zuverlässig, sonst aus den Meldungen (3D = Track fertig).
 // Lautstärke und Klang überleben Neustart und OTA (SyPersist, Schlüssel nach dem Zeilennamen).
 // Verdrahtung: VCC 5 V, Board-TX → Modul-RX mit 1 kΩ in Reihe (Störgeräusche, Pegel), Modul-TX → Board-RX
