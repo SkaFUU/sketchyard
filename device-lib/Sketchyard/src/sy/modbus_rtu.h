@@ -10,7 +10,8 @@
 // Zeitstempel des zuletzt gelesenen Bytes nur für den Abstand vor der nächsten Anfrage: ≥ t3,5
 // (über 19200 Bd fest 1,75 ms), mindestens 5 ms.
 // Führende Bytes, die nicht zu Unit/Funktion/Byte-Zahl passen (z. B. 0x00 beim Umschalten der Richtung), werden
-// einzeln verworfen. CRC falsch → Antwort verworfen, Bytes verwerfen bis t3,5 Ruhe, Fehler.
+// einzeln verworfen. CRC falsch → ein Byte weiter neu suchen (Resync: Müll-Byte == Unit, Echo bei RE an GND);
+// bleibt es bis zur Zeitgrenze ohne gültige Antwort → Fehler RTU_CRC, Bytes verwerfen bis t3,5 Ruhe.
 // Keine Antwort bis timeoutMs (Standard 200) → Fehler.
 // Bus belegt/Störung: kommen dauernd fremde Bytes (Rauschen, offene A/B-Leitung, zweiter Master), wird nie
 // gefragt. Ist der Bus seit ≥ timeoutMs so belegt (kein Ruhe-Abstand, Verwerfen nach CRC-Fehler dauert an) und
@@ -115,7 +116,12 @@ public:
       if (state_ == WAIT) onByte((uint8_t)b);
       else junk_++;
     }
-    if (state_ == WAIT && nowMs - sentMs_ >= cur_->timeoutMs) finish(RTU_TIMEOUT, 0, nullptr);
+    if (state_ == WAIT && nowMs - sentMs_ >= cur_->timeoutMs) {
+      bool crc = crcBad_;
+      junk_ += got_;
+      finish(crc ? RTU_CRC : RTU_TIMEOUT, 0, nullptr);
+      if (crc) state_ = DRAIN;  // Rest des kaputten Rahmens bis t3,5 Ruhe verwerfen
+    }
     if (state_ == DRAIN && nowUs - lastRxUs_ >= t35Us_) state_ = IDLE;
     if (!started_) {
       started_ = true;
@@ -170,6 +176,7 @@ private:
     sentUs_ = nowUs;
     sentAny_ = true;
     got_ = 0;
+    crcBad_ = false;
     want_ = mb::dataBytes(n->fc, n->qty);
     state_ = WAIT;
     requests_++;
@@ -204,11 +211,12 @@ private:
       if (got_ < need) return;
       uint16_t c = mbCrc(buf_, need - 2);
       if (buf_[need - 2] != (c & 0xFF) || buf_[need - 1] != (c >> 8)) {
-        junk_ += got_;
-        got_ = 0;
-        finish(RTU_CRC, 0, nullptr);
-        state_ = DRAIN;  // Rest des kaputten Rahmens bis t3,5 Ruhe verwerfen
-        return;
+        // Resync: der Anfang war vielleicht Müll, der zufällig passte (Müll-Byte == Unit, Echo der eigenen
+        // Anfrage bei RE an GND) – ein Byte weiter neu suchen. Kommt bis zur Zeitgrenze keine gültige Antwort,
+        // meldet sie RTU_CRC statt RTU_TIMEOUT.
+        crcBad_ = true;
+        shift();
+        continue;
       }
       if (exc) finish(RTU_EXCEPTION, buf_[2], nullptr);
       else finish(RTU_OK, 0, buf_ + 3);
@@ -231,10 +239,12 @@ private:
   State state_ = IDLE;
   uint8_t want_ = 0;
   uint16_t got_ = 0;
+  // 256 Byte je Bus (nicht je Zeile): längste Antwort 5 + 250 Byte. got_ bleibt ≤ need ≤ 255, weil bei voller
+  // Länge immer geprüft und sonst verschoben wird – der Puffer läuft nie über.
   uint8_t buf_[256];
   uint32_t t35Us_ = 0, gapUs_ = MIN_GAP_US;
   uint32_t sentMs_ = 0, sentUs_ = 0, lastRxUs_ = 0;
-  bool heard_ = false, sentAny_ = false;
+  bool heard_ = false, sentAny_ = false, crcBad_ = false;
   uint32_t junk_ = 0, requests_ = 0, busyFails_ = 0;
   uint32_t startMs_ = 0, noisyMs_ = 0;
   bool started_ = false, noisy_ = false;

@@ -127,7 +127,7 @@ static void testException() {
 }
 
 static void testBadCrc() {
-  printf("CRC falsch: verwerfen, Rest bis t3,5 Ruhe weg, dann nächste Anfrage\n");
+  printf("CRC falsch: weiter suchen bis zur Zeitgrenze, dann RTU_CRC, Rest bis t3,5 Ruhe weg, dann nächste Anfrage\n");
   FakePort p;
   RtuBusCore<FakePort> bus(p);
   Row r(1, 3, 0, 1, 10);
@@ -135,10 +135,15 @@ static void testBadCrc() {
   step(bus);
   p.push(FakePort::frame({1, 3, 2, 0, 42}, true));
   step(bus);
+  CHECK(r.failed == 0 && bus.busy());  // Resync: wartet noch auf eine gültige Antwort
+  // weiterer Müll bis über die Zeitgrenze: dann CRC-Fehler, solange keine Ruhe keine neue Anfrage
+  for (int i = 0; i < 199; i++) {
+    p.rx.push_back(0x55);
+    step(bus);
+  }
   CHECK(r.failed == 1 && r.lastErr == RTU_CRC && r.done == 0);
   CHECK(bus.busy());  // verwirft noch
-  // weiterer Müll kommt: solange keine Ruhe, keine neue Anfrage
-  for (int i = 0; i < 20; i++) {
+  for (int i = 0; i < 10; i++) {
     p.rx.push_back(0x55);
     step(bus);
   }
@@ -153,6 +158,36 @@ static void testBadCrc() {
   CHECK(r.done == 1 && r.data[1] == 42);
 }
 
+static void testResync() {
+  printf("Resync nach CRC-Fehler: Müll-Byte == Unit, Echo der eigenen Anfrage (RE an GND)\n");
+  {
+    // FC1, 1 Coil: Antwort 01 01 01 xx – ein Müll-Byte 0x01 davor ergibt einen passenden Anfang 01 01 01
+    FakePort p;
+    RtuBusCore<FakePort> bus(p);
+    Row r(1, 1, 0, 1, 1000);
+    bus.add(&r);
+    step(bus);
+    p.rx.push_back(0x01);
+    p.push(FakePort::frame({1, 1, 1, 0x01}));
+    step(bus);
+    CHECK(r.done == 1 && r.failed == 0 && r.data[0] == 1);
+    CHECK(bus.junk() == 1 && !bus.busy());
+  }
+  {
+    // Register 0x0200: das Echo 01 03 02 00 00 01 … sieht aus wie eine Antwort mit Byte-Zahl 2
+    FakePort p;
+    RtuBusCore<FakePort> bus(p);
+    Row r(1, 3, 0x0200, 1, 1000);
+    bus.add(&r);
+    step(bus);
+    CHECK(p.sent.size() == 1);
+    p.push(p.sent[0]);  // Echo
+    p.push(FakePort::frame({1, 3, 2, 0, 42}));
+    step(bus);
+    CHECK(r.done == 1 && r.failed == 0 && r.data[1] == 42);
+    CHECK(bus.junk() == 8 && !bus.busy());
+  }
+}
 static void testTimeout() {
   printf("Zeitgrenze: 200 ms ohne vollständige Antwort → Fehler, nicht früher\n");
   FakePort p;
@@ -367,20 +402,19 @@ static void testBusyDrain() {
   bus.add(&r);
   step(bus);
   p.push(FakePort::frame({1, 3, 2, 0, 42}, true));
-  step(bus);
-  CHECK(r.failed == 1 && r.lastErr == RTU_CRC);
-  for (int i = 0; i < 250; i++) {
+  for (int i = 0; i < 450; i++) {
     p.rx.push_back(0x55);
     step(bus);
+    if (i == 250) CHECK(r.failed == 1 && r.lastErr == RTU_CRC);
   }
   CHECK(p.sent.size() == 1 && r.failed == 2 && r.lastErr == RTU_BUSY);
 }
-
 int main() {
   testCrcAndFrame();
   testPieces();
   testException();
   testBadCrc();
+  testResync();
   testTimeout();
   testGarbageBefore();
   testForeignUnit();
