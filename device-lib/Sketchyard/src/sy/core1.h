@@ -177,6 +177,22 @@ inline uint32_t sinceBeat(uint32_t now) {
   return now - b;
 }
 
+// ---------- Freigabe: loop1 darf schalten/melden ----------
+// Erst am Ende von node.begin() gesetzt, im Safe-Mode nie (RP2040/RP2350: Kern 1 läuft schon vor
+// setup(), auch im OTA-Fenster und im Safe-Mode). Vorher verwirft die Bibliothek Ausgabe-Wünsche
+// aus loop1 (SyOutput an, HA-Entitäten).
+inline volatile uint32_t& runningRef() {
+  static volatile uint32_t r = 0;
+  return r;
+}
+inline bool running() { return load(runningRef()) != 0; }
+
+/** Ereignisse (HaEvent, Trigger, Tag) aus loop1 – nicht gesendet, gezählt (loop1Service warnt). */
+inline volatile uint32_t& eventDrops() {
+  static volatile uint32_t n = 0;
+  return n;
+}
+
 // ---------- ESP32: Task loop1 ----------
 #if defined(SY_CORE1_ESP32)
 inline void run(void*) {

@@ -487,6 +487,7 @@ protected:
   bool deferFromLoop1(uint16_t f) {
     if (!sy::core1::inLoop1()) return false;
     flag(f, true);
+    if (!sy::core1::running()) return true;  // vor dem Ende von begin() / Safe-Mode: nichts senden (begin() merkt vor)
     sy::core1::defer();  // erst nach dem Flag: loop sieht beides
     return true;
   }
@@ -506,7 +507,10 @@ protected:
   bool restoreWanted() const { return has(F_RESTORE) || (sy::Ha::get().sleepMode() && retainsCommand() && !has(F_NOREST)); }
 
   bool pub(const char* what, const char* payload) {
-    if (deferFromLoop1(F_STATE)) return false;  // Ereignisse (HaEvent, Trigger, Tag) gehen so verloren
+    if (sy::core1::inLoop1()) {  // Ereignisse (HaEvent, Trigger, Tag) aus loop1: nicht gesendet, gezählt
+      if (sy::core1::running()) sy::core1::store(sy::core1::eventDrops(), sy::core1::load(sy::core1::eventDrops()) + 1);
+      return false;
+    }
     if (!sy::Ha::get().ready()) {
       flag(F_STATE, true);
       return false;

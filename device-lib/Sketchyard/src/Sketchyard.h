@@ -435,6 +435,8 @@ public:
     awakeT0_ = millis();  // Wachzeit-Grenze ab hier (nach einem OTA-Fenster)
 #endif
 #if SY_DUAL
+    sy::core1::store(sy::core1::runningRef(), 1);  // ab jetzt darf loop1 schalten/melden (nie im Safe-Mode)
+    sy::core1::defer();  // RP: Werte, die loop1 schon vorher gesetzt hat, jetzt senden
     if (sy::core1::used()) {
 #if defined(ESP32) && (defined(CONFIG_FREERTOS_UNICORE) || portNUM_PROCESSORS < 2)
       log(SyLevel::Info, "loop1: one core - loop1 runs alternately with loop, not in parallel");
@@ -445,9 +447,16 @@ public:
     mark("setup");
   }
 
-  /** Am Anfang von loop1() aufrufen (wie node.loop() in loop): Lebenszeichen für den Watchdog –
-   *  läuft loop1 SY_LOOP1_WDT_S Sekunden nicht, startet das Gerät neu (Reset-Grund: sy:loop1-haengt). */
-  void loop1() { sy::core1::beat(); }
+  /** Als erste Zeile von loop1():  if (!node.loop1()) return;
+   *  Lebenszeichen für den Watchdog – läuft loop1 SY_LOOP1_WDT_S Sekunden nicht, startet das Gerät neu
+   *  (Reset-Grund: sy:loop1-haengt). false = loop1 soll noch nichts tun: RP2040/RP2350 starten Kern 1
+   *  schon vor setup(), also auch im OTA-Fenster und im Safe-Mode (wartet dann 10 ms). */
+  bool loop1() {
+    sy::core1::beat();
+    if (sy::core1::running()) return true;
+    delay(10);
+    return false;
+  }
 
   /** Am Anfang von loop() aufrufen. Dauert nur wenige Millisekunden. */
   void loop() {
@@ -1571,7 +1580,8 @@ private:
 
   // ---------- loop1 (zwei Kerne): Logs ausgeben, Watchdog-Kopplung ----------
 #if SY_DUAL
-  uint32_t loop1Lost_ = 0, loop1Drops_ = 0;
+  uint32_t loop1Lost_ = 0, loop1Drops_ = 0, loop1Events_ = 0;
+  bool loop1Hint_ = false;
   void loop1Service() {
     sy::core1::LogLine l;
     for (uint8_t i = 0; i < SY_LOOP1_LOG_N && sy::core1::logs().pop(l); i++) emitLog(l.lvl, l.text);
@@ -1588,6 +1598,19 @@ private:
       loop1Drops_ = drops;
       emitLog('W', m);
     }
+    uint32_t ev = sy::core1::load(sy::core1::eventDrops());
+    if (ev != loop1Events_) {  // HaEvent/Trigger/Tag aus loop1: nur aus loop senden (SyQueue)
+      snprintf(m, sizeof(m), "loop1: %lu HA events not sent - send events from loop", (unsigned long)(ev - loop1Events_));
+      loop1Events_ = ev;
+      emitLog('W', m);
+    }
+#if defined(SY_CORE1_RP) && SY_LOOP1_WDT_S
+    // RP: kein Lebenszeichen ohne node.loop1() – einmal darauf hinweisen (kein Reset)
+    if (!loop1Hint_ && sy::core1::used() && !sy::core1::load(sy::core1::beatRef()) && millis() - t0_ >= SY_LOOP1_WDT_S * 1000UL) {
+      loop1Hint_ = true;
+      emitLog('W', "loop1 watchdog inactive: call node.loop1() in loop1()");
+    }
+#endif
 #if SY_LOOP1_WDT_S
     // loop1 hängt (nur wenn es ein Lebenszeichen gab: node.loop1() bzw. ESP32-Task): loop füttert den
     // Watchdog nicht mehr → echter Watchdog-Reset, die Stelle zeigt der Reset-Grund

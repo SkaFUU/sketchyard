@@ -169,6 +169,7 @@ public:
   void toggle() { set(!(on_ || pending_)); }
   /** Schalten. Mit Verriegelung geht der Partner sofort aus; dieser Ausgang kommt nach der Pause. */
   void set(bool v) {
+    if (sy::core1::inLoop1() && !sy::core1::running()) return;  // vor begin()-Ende / Safe-Mode: verworfen
     if (lock_ && sy::core1::inLoop1()) {
       // Verriegelung nur in loop: Wunsch vormerken, node.loop() schaltet (aus: sofort und dort noch einmal)
       req1_ = v ? 1 : 2;

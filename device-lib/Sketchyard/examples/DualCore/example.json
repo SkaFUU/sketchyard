@@ -1,0 +1,15 @@
+{
+  "title": "Two cores: measure with loop1",
+  "category": "Basics",
+  "description": "The second core samples an analog input 1000 times per second (setup1/loop1), the first core reports the average to HA. Shows SyShared and node.loop1().",
+  "hardware": ["potentiometer or sensor 0 … 3.3 V at A0 (ESP32: GPIO 36, C3: GPIO 0, S3: GPIO 1, Pico: GP26)"],
+  "de": {
+    "title": "Zwei Kerne: messen mit loop1",
+    "category": "Grundlagen",
+    "description": "Der zweite Kern tastet einen Analogeingang 1000-mal pro Sekunde ab (setup1/loop1), der erste meldet den Mittelwert an HA. Zeigt SyShared und node.loop1().",
+    "hardware": ["Potentiometer oder Sensor 0 … 3,3 V an A0 (ESP32: GPIO 36, C3: GPIO 0, S3: GPIO 1, Pico: GP26)"]
+  },
+  "boards": ["esp32", "rp2040"],
+  "blocks": ["ha"],
+  "order": 12
+}

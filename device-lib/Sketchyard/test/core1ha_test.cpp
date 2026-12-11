@@ -47,6 +47,7 @@ static void onLoop1(F f) {
 
 static HaSensor temp("temp");
 static HaSwitch relay("relay");
+static HaEvent ping("ping");
 
 int main() {
   mq.setClient(net);
@@ -61,6 +62,28 @@ int main() {
   for (int k = 0; k < 2000 && (ha.busy() || !ha.ready()); k++) loop(1);  // Abgleich ~2,5 s abwarten
   CHECK(ha.ready() && !ha.busy());
   tx();
+
+  // --- vor dem Ende von node.begin() bzw. im Safe-Mode: aus loop1 nichts senden ---
+  onLoop1([&] {
+    relay.setState(true);
+    ping.trigger("press");
+  });
+  CHECK(!sy::core1::deferredPending());
+  loop();
+  CHECK(tx().empty());
+  CHECK(sy::core1::load(sy::core1::eventDrops()) == 0);  // nicht gezählt: gewollt verworfen
+  sy::core1::store(sy::core1::runningRef(), 1);           // wie am Ende von node.begin()
+  sy::core1::defer();
+  loop();
+  CHECK(tx().find("ON") != std::string::npos);  // jetzt gesendet, Zustand stimmt mit HA überein
+
+  // --- Ereignis aus loop1: nicht gesendet, gezählt ---
+  onLoop1([&] { ping.trigger("press"); });
+  CHECK(sy::core1::load(sy::core1::eventDrops()) == 1 && !sy::core1::deferredPending());
+  loop();
+  CHECK(tx().empty());
+  ping.trigger("press");  // aus loop: sofort
+  CHECK(tx().find("press") != std::string::npos);
 
   // --- loop1 setzt einen Wert: nichts gesendet, Merker steht; loop sendet ---
   bool r = false;
@@ -110,10 +133,10 @@ int main() {
   CHECK(tx().find(want) != std::string::npos);
 
   // --- Schalter aus loop1 (bool, kein Text) ---
-  onLoop1([&] { relay.setState(true); });
+  onLoop1([&] { relay.setState(false); });
   CHECK(net.txLen == 0 && sy::core1::deferredPending());
   loop();
-  CHECK(tx().find("ON") != std::string::npos);
+  CHECK(tx().find("OFF") != std::string::npos);
 
   // --- loop selbst sendet weiter sofort (kein Umweg) ---
   temp.setValue(5.0f);

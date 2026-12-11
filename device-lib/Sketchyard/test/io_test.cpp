@@ -126,6 +126,14 @@ static void testInterlockLoop1() {
   SyRelay auf(10), ab(11), frei(12);
   auf.interlock(ab, 500);
   sy::ioBeginAll();
+  // vor dem Ende von node.begin() / Safe-Mode: Wünsche aus loop1 verworfen
+  onLoop1([&] {
+    auf.on();
+    frei.on();
+  });
+  tick(600);
+  CHECK(!auf.isOn() && !frei.isOn() && fakePins[12].out == HIGH);
+  sy::core1::store(sy::core1::runningRef(), 1);
   onLoop1([&] { auf.on(); });
   CHECK(!auf.isOn() && !auf.isPending());  // loop1 schaltet nicht selbst
   tick(1);

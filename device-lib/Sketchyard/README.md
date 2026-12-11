@@ -233,6 +233,37 @@ Rules: include `Sketchyard.h` only in the main `.ino`; modules use `extern Sketc
 `loop()` must never block longer than the watchdog time – use `millis()`, or call `node.feed()`
 during long initialisation.
 
+## Two cores (`setup1()` / `loop1()`)
+
+ESP32, ESP32-S3, RP2040 and RP2350: define `setup1()` and `loop1()` and they run on the second core
+(ESP32: FreeRTOS task on core 0, 8 KB stack `SY_LOOP1_STACK`, started at the end of `node.begin()`;
+RP2040/RP2350: core 1 of arduino-pico, started before `setup()`). ESP32-C3: one core, loop1 runs
+alternately with loop. ESP8266/AVR: compile error `redefinition of 'void loop1()'`.
+
+```cpp
+SyShared<float> level;                 // one value, never half-written
+void loop1() {
+  if (!node.loop1()) return;           // first line: watchdog sign of life, false = not yet / safe mode
+  level.set(analogRead(A0) / 40.95f);
+}
+void loop() { node.loop(); /* … */ sensor.setValue(level.get()); }
+```
+
+- `SyShared<T>` (`set`, `get`, `update(f)`) for one value or struct; `SyQueue<T, N>` (`push` in
+  loop1, `pop` in loop, `dropped()`) for several values or events in order.
+- HA values from loop1 are sent by the next `node.loop()` (max. 16 text changes per loop pass,
+  more are dropped and logged). HA events (`HaEvent`, `HaDeviceTrigger`, `HaTagScanner`) only from
+  loop – from loop1 they are counted in the log, not sent. `node.log()` from loop1 is printed by loop.
+- Outputs of the pin table may be switched from loop1; with interlocking loop applies the request,
+  "off" takes effect at once.
+- Watchdog: if loop1 does not call `node.loop1()` for `SY_LOOP1_WDT_S` (30 s), the device restarts
+  (reset reason `sy:loop1-haengt`). On RP2040/RP2350 without `node.loop1()` the log says once that
+  this watchdog is inactive.
+- Safe mode: ESP32 does not start loop1. RP2040/RP2350 keep core 1 running, but `node.loop1()`
+  returns `false` and outputs/HA requests from loop1 are dropped – start loop1 with that line.
+
+Example: `examples/DualCore`.
+
 ## PLC blocks (`plc::`)
 
 Timers and edges like IEC 61131-3, non-blocking, for every board (`SketchyardPLC.h` alone also
