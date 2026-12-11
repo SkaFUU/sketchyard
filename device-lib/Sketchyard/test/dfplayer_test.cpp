@@ -117,7 +117,7 @@ static void testCore() {
   CHECK(w.sent.empty());  // Modul noch nicht bereit
   c.onFrame(df::READY, 2, t);
   CHECK(c.ready() && c.media() == 2 && !c.bootTimeout());
-  run(1700);
+  run(1800);
   CHECK(w.sent.size() == 3);
   CHECK(w.sent[0][3] == df::VOLUME && w.sent[1][3] == df::EQ && w.sent[2][3] == df::PLAY && w.sent[2][6] == 3);
   for (size_t i = 1; i < w.at.size(); i++) CHECK(w.at[i] - w.at[i - 1] >= DfCore::GAP_MS);
@@ -280,6 +280,46 @@ static void testDoubleDone() {
   CHECK(o.doneCount() == 1);
 }
 
+/** Nits: Befehlsabstand einstellbar (Standard 100 ms), keine SD-Karte. */
+static void testGapAndCard() {
+  DfCore c;
+  CHECK(DfCore::GAP_MS == 100 && c.gap() == 100);
+  c.setGap(5);
+  CHECK(c.gap() == DfCore::GAP_MIN);
+  c.setGap(60000);
+  CHECK(c.gap() == DfCore::GAP_MAX);
+  // schnelle Befehle: alle kommen an, keiner schneller als der Abstand
+  for (uint16_t gap : {(uint16_t)50, (uint16_t)100, (uint16_t)250}) {
+    DfCore g;
+    g.setGap(gap);
+    g.start(0);
+    g.onFrame(df::READY, 2, 1);
+    g.push(df::PLAY, 1);
+    g.push(df::NEXT, 0);
+    g.push(df::NEXT, 0);
+    g.push(df::VOLUME, 10);
+    std::vector<uint32_t> at;
+    for (uint32_t x = 0; x < 3000; x++) g.tick(x, [&](const uint8_t*, size_t) { at.push_back(x); });
+    CHECK(at.size() == 4);
+    for (size_t i = 1; i < at.size(); i++) CHECK(at[i] - at[i - 1] == gap);
+    g.start(5000);
+    CHECK(g.gap() == gap);  // start() behält den Abstand
+  }
+  // 3F mit Medien 0: keine Karte
+  DfCore k;
+  k.start(0);
+  k.onFrame(df::READY, 0, 500);
+  CHECK(k.ready() && !k.card() && k.media() == 0);
+  k.onFrame(df::CARD_IN, 2, 4000);
+  CHECK(k.card());
+  k.onFrame(df::CARD_OUT, 2, 5000);
+  CHECK(!k.card());
+  k.start(9000);  // neuer Start: wieder offen, bis das Modul etwas anderes sagt
+  CHECK(k.card());
+  k.onFrame(df::READY, 2, 9500);
+  CHECK(k.card() && k.media() == 2);
+}
+
 int main() {
   testFrame();
   testParser();
@@ -287,6 +327,7 @@ int main() {
   testCore();
   testWarmRestart();
   testDoubleDone();
+  testGapAndCard();
   printf("dfplayer: %d Pruefungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

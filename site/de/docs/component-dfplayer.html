@@ -46,8 +46,9 @@
 <tr><td>BUSY</td><td><code>busy</code></td><td>–</td><td></td></tr>
 <tr><td>Startlautstärke</td><td><code>volume</code></td><td><code>20</code></td><td></td></tr>
 <tr><td>Startklang</td><td><code>eq</code></td><td><code>normal</code></td><td></td></tr>
+<tr><td>Befehlsabstand (ms)</td><td><code>gap_ms</code></td><td><code>100</code></td><td></td></tr>
 </table></div>
-<div class="callout"><p>Sketchyard spricht das DFPlayer-Protokoll selbst (keine zusätzliche Bibliothek) und schickt höchstens einen Befehl alle 50 ms – schnelle Klicks gehen nicht verloren. In Home Assistant: <strong>Track</strong> und <strong>Ordner</strong> (Ordner 0 = <code>/mp3</code>), Tasten <strong>Play</strong>, <strong>Stop</strong>, <strong>Pause</strong> (wechselt) und <strong>Weiter</strong>, <strong>Lautstärke</strong> 0–30, <strong>Klang</strong> und <strong>Spielt</strong>. Lautstärke und Klang bleiben über Neustarts erhalten. Ohne BUSY folgt <em>Spielt</em> den Meldungen des Players; mit BUSY ist es genau. Antwortet der Player 3 s nach dem Start nicht, steht das einmal im Log.</p></div>
+<div class="callout"><p>Sketchyard spricht das DFPlayer-Protokoll selbst (keine zusätzliche Bibliothek) und schickt höchstens einen Befehl alle 100 ms (Option <em>gap_ms</em>, bei Nachbauten wie MH2024K/GD3200B höher stellen) – schnelle Klicks gehen nicht verloren. In Home Assistant: <strong>Track</strong> und <strong>Ordner</strong> (Ordner 0 = <code>/mp3</code>), Tasten <strong>Play</strong>, <strong>Stop</strong>, <strong>Pause</strong> (wechselt) und <strong>Weiter</strong>, <strong>Lautstärke</strong> 0–30, <strong>Klang</strong> und <strong>Spielt</strong>. Lautstärke und Klang bleiben über Neustarts erhalten. Ohne BUSY folgt <em>Spielt</em> den Meldungen des Players; mit BUSY ist es genau. Nach einem Board-Neustart ohne Stromverlust schickt der Player keine Startmeldung, darum fragt das Gerät einmal nach. Antwortet der Player 3 s nach dem Start gar nicht, steht das einmal im Log; ohne SD-Karte steht dort <em>no SD card</em>.</p></div>
 <h2 id="code">Im Code</h2>
 <p>Aus der Zeile wird ein Objekt <code>io.MP3</code> und eine Konstante <code>MP3</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
 <div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
@@ -119,7 +120,7 @@ static constexpr uint8_t MP3 =  6;  // MP3 DFPlayer – MP3
 
 struct SyIoTable : SyIoControl {
   SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // MP3
-  SyDfPlayer MP3{sy_uart0, SyDfPlayer::NO_PIN, 20, SyDfPlayer::NORMAL, "MP3"};
+  SyDfPlayer MP3{sy_uart0, SyDfPlayer::NO_PIN, 20, SyDfPlayer::NORMAL, "MP3", 100};
 #if SY_HA
   struct {
     HaNumber mp3_track{"mp3_track"};

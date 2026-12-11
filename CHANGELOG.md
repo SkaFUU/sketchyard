@@ -76,7 +76,9 @@
   Volume and EQ survive a restart. In Home Assistant track, folder, play/stop/pause/next, volume, EQ and
   *playing*. After a board restart without power loss (OTA, crash, wake-up) the module is already running and
   sends no start message; the device then asks it once after 0.7 s and carries on as soon as any answer comes.
-  If the module does not answer at all or a file is missing, the log says so once. The documentation shows
+  If the module does not answer at all, a file is missing or there is no SD card, the log says so once (no SD
+  card: `ok()` is false). Commands go out every 100 ms; the row option *Command gap* changes that for clones
+  that skip commands. The documentation shows
   the wiring (board TX through 1 kΩ to RX, 5 V with a capacitor, speaker at SPK1/SPK2). New example
   *MP3 player with DFPlayer Mini*; example pin tables can now give extra pins (BUSY) per board family.
   Needs the device library from this version.

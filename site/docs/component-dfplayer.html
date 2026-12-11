@@ -46,8 +46,9 @@
 <tr><td>BUSY</td><td><code>busy</code></td><td>–</td><td></td></tr>
 <tr><td>Start volume</td><td><code>volume</code></td><td><code>20</code></td><td></td></tr>
 <tr><td>Start EQ</td><td><code>eq</code></td><td><code>normal</code></td><td></td></tr>
+<tr><td>Command gap (ms)</td><td><code>gap_ms</code></td><td><code>100</code></td><td></td></tr>
 </table></div>
-<div class="callout"><p>Sketchyard speaks the DFPlayer protocol itself (no extra library) and sends at most one command every 50 ms, so fast clicks never get lost. In Home Assistant: <strong>Track</strong> and <strong>Folder</strong> (folder 0 = <code>/mp3</code>), buttons <strong>Play</strong>, <strong>Stop</strong>, <strong>Pause</strong> (toggles) and <strong>Next</strong>, <strong>Volume</strong> 0–30, <strong>EQ</strong> and <strong>Playing</strong>. Volume and EQ are kept across restarts. Without a BUSY row, <em>Playing</em> follows the player's messages; with BUSY it is exact. If the player does not answer within 3 s after start, the log says so once.</p></div>
+<div class="callout"><p>Sketchyard speaks the DFPlayer protocol itself (no extra library) and sends at most one command every 100 ms (option <em>gap_ms</em>, raise it for clones such as MH2024K/GD3200B), so fast clicks never get lost. In Home Assistant: <strong>Track</strong> and <strong>Folder</strong> (folder 0 = <code>/mp3</code>), buttons <strong>Play</strong>, <strong>Stop</strong>, <strong>Pause</strong> (toggles) and <strong>Next</strong>, <strong>Volume</strong> 0–30, <strong>EQ</strong> and <strong>Playing</strong>. Volume and EQ are kept across restarts. Without a BUSY row, <em>Playing</em> follows the player's messages; with BUSY it is exact. After a board restart without power loss the player sends no start message, so the device asks it once. If the player does not answer at all within 3 s after start, the log says so once; without an SD card it says <em>no SD card</em>.</p></div>
 <h2 id="code">In your code</h2>
 <p>The row becomes an object <code>io.MP3</code> and a constant <code>MP3</code> (the GPIO number). The calls also appear in the editor palette (tab I/O next to the files).</p>
 <div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr>
@@ -119,7 +120,7 @@ static constexpr uint8_t MP3 =  6;  // MP3 DFPlayer – MP3
 
 struct SyIoTable : SyIoControl {
   SyUart sy_uart0{SyUart::HW, 1, 6, 7};  // MP3
-  SyDfPlayer MP3{sy_uart0, SyDfPlayer::NO_PIN, 20, SyDfPlayer::NORMAL, "MP3"};
+  SyDfPlayer MP3{sy_uart0, SyDfPlayer::NO_PIN, 20, SyDfPlayer::NORMAL, "MP3", 100};
 #if SY_HA
   struct {
     HaNumber mp3_track{"mp3_track"};

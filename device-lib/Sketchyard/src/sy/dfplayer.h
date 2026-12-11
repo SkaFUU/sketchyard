@@ -171,8 +171,12 @@ private:
  */
 class DfCore {
 public:
-  /** Abstand zwischen zwei Befehlen (Modul verschluckt sonst Befehle). */
-  static constexpr uint32_t GAP_MS = 50;
+  /** Standard-Abstand zwischen zwei Befehlen (Modul verschluckt sonst Befehle; Nachbauten wie MH2024K/GD3200B
+   *  brauchen mehr als das Original). setGap() ändert ihn. */
+  static constexpr uint32_t GAP_MS = 100;
+  static constexpr uint16_t GAP_MIN = 20, GAP_MAX = 1000;
+  void setGap(uint16_t ms) { gap_ = ms < GAP_MIN ? GAP_MIN : ms > GAP_MAX ? GAP_MAX : ms; }
+  uint16_t gap() const { return gap_; }
   /** Nach dem Einschalten: auf 3F (Start fertig) warten, höchstens so lange. */
   static constexpr uint32_t BOOT_MS = 3000;
   /** Nach einem Neustart des Boards ohne Stromverlust (OTA, Absturz, Aufwachen) läuft das Modul schon und
@@ -192,7 +196,8 @@ public:
     probed_ = false;
     seenAt_ = 0;
     playing_ = false;
-    sentAt_ = now - GAP_MS;
+    card_ = true;
+    sentAt_ = now - gap_;
   }
   bool push(uint8_t cmd, uint16_t param) {
     if (cmd == df::STOP || cmd == df::PAUSE) {
@@ -217,7 +222,7 @@ public:
       timeout_ = true;
     }
     uint8_t f[df::LEN];
-    if (!ready_ && !probed_ && now - bootAt_ >= PROBE_MS && now - sentAt_ >= GAP_MS) {
+    if (!ready_ && !probed_ && now - bootAt_ >= PROBE_MS && now - sentAt_ >= gap_) {
       // Modul läuft vielleicht schon (Board-Neustart ohne Stromverlust): einmal fragen
       probed_ = true;
       dfFrame(f, df::QUERY_FILES, 0);
@@ -225,7 +230,7 @@ public:
       sentAt_ = now;
       return true;
     }
-    if (!ready_ || q_.empty() || now - sentAt_ < GAP_MS) return false;
+    if (!ready_ || q_.empty() || now - sentAt_ < gap_) return false;
     auto i = q_.pop();
     dfFrame(f, i.cmd, i.param);
     write(f, (size_t)df::LEN);
@@ -249,6 +254,7 @@ public:
     switch (cmd) {
       case df::READY:
         media_ = param;
+        card_ = param != 0;  // Medien 0: keine Karte (und kein USB-Stick)
         break;
       case df::DONE:
         if (startAt_ && now - startAt_ < 100) break;  // altes „fertig“ direkt nach neuem Start
@@ -300,6 +306,7 @@ public:
   void clearError() { err_ = 0; }
   uint32_t seenAt() const { return seenAt_; }
   uint16_t media() const { return media_; }
+  /** SD-Karte da: false nach 3F mit Medien 0 oder 3B (Karte entfernt), wieder true mit 3A. */
   bool card() const { return card_; }
   uint16_t lastDone() const { return done_; }
   uint32_t doneCount() const { return doneCount_; }
@@ -313,7 +320,7 @@ private:
   uint32_t bootAt_ = 0, sentAt_ = 0, startAt_ = 0, seenAt_ = 0, doneAt_ = 0, doneCount_ = 0;
   bool ready_ = false, timeout_ = false, probed_ = false, playing_ = false, card_ = true;
   uint8_t lastCmd_ = 0;
-  uint16_t err_ = 0, media_ = 0, done_ = 0;
+  uint16_t err_ = 0, media_ = 0, done_ = 0, gap_ = GAP_MS;
 };
 
 }  // namespace sy

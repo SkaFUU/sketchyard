@@ -33,9 +33,19 @@
       "values": ["normal", "pop", "rock", "jazz", "classic", "bass"],
       "title": { "en": "Start EQ", "de": "Startklang" },
       "help": { "en": "Equalizer until another one is set (that one is kept).", "de": "Equalizer, bis ein anderer gesetzt wird (der bleibt dann gespeichert)." }
+    },
+    "gap_ms": {
+      "type": "int",
+      "min": 20,
+      "max": 1000,
+      "title": { "en": "Command gap (ms)", "de": "Befehlsabstand (ms)" },
+      "help": {
+        "en": "Time between two commands to the module (default 100). Raise it if a clone (e.g. MH2024K, GD3200B) skips commands.",
+        "de": "Zeit zwischen zwei Befehlen an das Modul (Standard 100). Erhöhen, wenn ein Nachbau (z. B. MH2024K, GD3200B) Befehle verschluckt."
+      }
     }
   },
-  "ctor": ["{@uart}", "{pins.busy=SyDfPlayer::NO_PIN}", "{volume=20}", "{eq=normal|map}", "{name|str}"],
+  "ctor": ["{@uart}", "{pins.busy=SyDfPlayer::NO_PIN}", "{volume=20}", "{eq=normal|map}", "{name|str}", "{gap_ms=100}"],
   "maps": {
     "eq": { "normal": "SyDfPlayer::NORMAL", "pop": "SyDfPlayer::POP", "rock": "SyDfPlayer::ROCK", "jazz": "SyDfPlayer::JAZZ", "classic": "SyDfPlayer::CLASSIC", "bass": "SyDfPlayer::BASS" }
   },

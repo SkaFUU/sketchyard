@@ -8,8 +8,8 @@
 //   SyDfPlayer mp3{mp3Uart, 4};                  // BUSY an GPIO4 (optional)
 //   mp3.play(3);  mp3.playFolder(2, 15);  mp3.volume(20);  mp3.playing();
 //
-// Befehle kommen in eine Warteschlange und gehen mit 50 ms Abstand raus, erst wenn das Modul nach dem
-// Einschalten bereit ist (Meldung 3F; nach 0,7 s ohne 3F eine Abfrage, weil ein schon laufendes Modul nach
+// Befehle kommen in eine Warteschlange und gehen mit 100 ms Abstand raus (gapMs, 20–1000), erst wenn das
+// Modul nach dem Einschalten bereit ist (Meldung 3F; nach 0,7 s ohne 3F eine Abfrage, weil ein schon laufendes Modul nach
 // einem Board-Neustart kein 3F schickt; höchstens 3 s). Stop/Pause verwerfen noch offene Startbefehle.
 // „Spielt“: mit BUSY-Pin (LOW = spielt) zuverlässig, sonst aus den Meldungen (3D = Track fertig).
 // Lautstärke und Klang überleben Neustart und OTA (SyPersist, Schlüssel nach dem Zeilennamen).
@@ -28,14 +28,17 @@ public:
   enum Eq : uint8_t { NORMAL = 0, POP, ROCK, JAZZ, CLASSIC, BASS };
 
   /** uart: RX = TX des Moduls, TX = RX des Moduls; busy: BUSY-Pin oder NO_PIN;
-   *  volume/eq: Startwerte, solange nichts gespeichert ist; name: Zeilenname (Schlüssel). */
-  SyDfPlayer(SyUart& uart, uint8_t busy = NO_PIN, uint8_t volume = 20, uint8_t eq = NORMAL, const char* name = "DFPLAYER")
+   *  volume/eq: Startwerte, solange nichts gespeichert ist; name: Zeilenname (Schlüssel);
+   *  gapMs: Abstand zwischen zwei Befehlen (20–1000 ms; manche Nachbauten verschlucken sonst Befehle). */
+  SyDfPlayer(SyUart& uart, uint8_t busy = NO_PIN, uint8_t volume = 20, uint8_t eq = NORMAL, const char* name = "DFPLAYER",
+             uint16_t gapMs = sy::DfCore::GAP_MS)
       : IoItem(uart.rx()),
         uart_(uart),
         busy_(busy),
         name_(name),
         vol_(key(keyV_, name, 'v'), volume > 30 ? 30 : volume),
         eq_(key(keyE_, name, 'e'), eq > BASS ? NORMAL : eq) {
+    core_.setGap(gapMs);
     nextDf_ = firstDf();
     firstDf() = this;
   }
@@ -71,8 +74,13 @@ public:
   uint8_t eq() { return eq_.get(); }
   /** Spielt gerade. */
   bool playing() const { return core_.playing(millis(), busy_ != NO_PIN, busy_ != NO_PIN && digitalRead(busy_) == LOW); }
-  /** Modul hat sich seit dem Start gemeldet und kein Fehler ist offen (der nächste Start löscht ihn). */
-  bool ok() const { return core_.seenAt() && !core_.error(); }
+  /** Modul hat sich seit dem Start gemeldet, eine SD-Karte steckt und kein Fehler ist offen (der nächste Start
+   *  löscht ihn). */
+  bool ok() const { return core_.seenAt() && core_.card() && !core_.error(); }
+  /** SD-Karte steckt (laut Modul). */
+  bool card() const { return core_.card(); }
+  /** Abstand zwischen zwei Befehlen ändern (20–1000 ms). */
+  void setGap(uint16_t ms) { core_.setGap(ms); }
   /** Letzter Fehlercode des Moduls (0 = keiner; 5/6 = Track fehlt, 8 = Karte). */
   uint16_t error() const { return core_.error(); }
   /** Zuletzt fertig gespielter Track und wie oft schon einer fertig wurde (für „nach dem Ende …“). */
@@ -148,6 +156,7 @@ public:
     core_.push(sy::df::EQ, eq_.get());
     started_ = true;
     said_ = 0;
+    cardSaid_ = false;
 #if SY_HA
     if (haVol_) haVol_->setCurrentState(vol_.get());
     if (haEq_) haEq_->setCurrentState((int8_t)eq_.get());
@@ -195,6 +204,7 @@ private:
   bool started_ = false;
   uint16_t said_ = 0;  // zuletzt gemeldeter Fehler
   bool timeoutSaid_ = false;
+  bool cardSaid_ = false;  // „no SD card“ schon gemeldet
   SyDfPlayer* nextDf_;
 #if SY_HA
   HaNumber *haTrack_ = nullptr, *haFolder_ = nullptr, *haVol_ = nullptr;
@@ -227,6 +237,10 @@ private:
       timeoutSaid_ = true;
       note("no answer - wiring (TX/RX crossed?), SD card, 5 V?");
     }
+    if (core_.seenAt() && !core_.card()) {
+      if (!cardSaid_) note("no SD card");
+      cardSaid_ = true;
+    } else cardSaid_ = false;
   }
   void note(const char* what) {
     char m[80];
