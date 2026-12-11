@@ -19,7 +19,8 @@
 - **New example: weather station** with a BME280 and a text LCD 1602 or 2004 on one I2C bus. It shows
   temperature, humidity and pressure, plus the 3-hour pressure trend; on 4 rows also the dew point and the
   min/max since midnight (with a valid time) or the uptime. The dew point and the trend go to Home Assistant.
-  If the sensor drops out, the display says so instead of showing old values. The README explains the wiring
+  If the sensor drops out, the display says so instead of showing old values, and Home Assistant shows
+  the dew point and the trend as unavailable at once. The README explains the wiring
   with a BSS138 level shifter for the 5 V display.
 
 - **WT32-ETH01:** Ethernet with the LAN8720 is for now only offered for this board; the docs explain the

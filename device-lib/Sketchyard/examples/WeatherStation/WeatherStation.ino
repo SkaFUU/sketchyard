@@ -39,6 +39,14 @@ void setup() {
   trendHa.setPrecision(1);
   trendHa.setIcon("mdi:trending-up");
   trendHa.setExpireAfter(900);
+  trendHa.setAvailability(false);  // "unavailable" until 3 hours of samples are there
+}
+
+// To Home Assistant: a value, or "unavailable" right away when there is none (sensor missing, trend
+// started again) – without waiting for "expire after"
+void haSend(HaSensor& s, float v) {
+  s.setAvailability(!isnan(v));
+  if (!isnan(v)) s.setValue(v, true);
 }
 
 // Min/max temperature since midnight – only with a valid clock (block time), otherwise NAN.
@@ -80,6 +88,9 @@ void loop() {
   bool four = io.LCD.rows() >= 4;
 
   if (!io.WEATHER.ok()) {  // never show old numbers
+    trend.clear();  // the trend starts again with the sensor
+    haSend(dew, NAN);
+    haSend(trendHa, NAN);
     io.LCD.print(0, "Sensor missing");
     io.LCD.print(1, "check wiring");
     if (four) {
@@ -106,7 +117,7 @@ void loop() {
   // Home Assistant: every 60 s, also unchanged values (keeps "expire after" from running out)
   if (millis() - lastHa >= 60000UL || lastHa == 0) {
     lastHa = millis();
-    if (!isnan(d)) dew.setValue(d, true);
-    if (!isnan(tr)) trendHa.setValue(tr, true);
+    haSend(dew, d);
+    haSend(trendHa, tr);
   }
 }

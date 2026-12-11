@@ -36,10 +36,12 @@ but with weak contrast and outside the PCF8574 specification.
 
 **Home Assistant:** temperature, humidity and pressure come from the pin table; the sketch adds
 *Dew point* and *Pressure trend 3 h* (hPa, > 0 = rising). Both are sent every minute and become
-*unavailable* when the sensor is missing. The LCD lines are texts and the backlight a switch, as in
-the example *Text LCD 16x2*.
+*unavailable* at once when the sensor is missing; the trend also during its first 3 hours. The LCD
+lines are texts and the backlight a switch, as in the example *Text LCD 16x2*.
 
 **Min/max** needs the block *time* (switched on when the device is created) and a valid clock;
 it starts again at midnight. Without a clock line 4 shows the uptime.
 
 Blocks: *ha* and *time* are switched on when the device is created.
+
+ESP32-C3: this example fills about 86 % of the flash, so little room is left for your own additions.

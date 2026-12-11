@@ -37,10 +37,12 @@ schwachem Kontrast und außerhalb der Spezifikation des PCF8574.
 
 **Home Assistant:** Temperatur, Feuchte und Luftdruck kommen aus der Pin-Tabelle; der Sketch fügt
 *Dew point* (Taupunkt) und *Pressure trend 3 h* (hPa, > 0 = steigend) hinzu. Beide gehen jede Minute
-raus und werden *nicht verfügbar*, wenn der Sensor fehlt. Die LCD-Zeilen sind Texte und die
-Beleuchtung ein Schalter, wie im Beispiel *Text-LCD 16x2*.
+raus und werden sofort *nicht verfügbar*, wenn der Sensor fehlt; der Trend auch in seinen ersten
+3 Stunden. Die LCD-Zeilen sind Texte und die Beleuchtung ein Schalter, wie im Beispiel *Text-LCD 16x2*.
 
 **Min/Max** braucht den Baustein *time* (beim Anlegen eingeschaltet) und eine gültige Uhr; um
 Mitternacht beginnt es neu. Ohne Uhr zeigt Zeile 4 die Laufzeit.
 
 Blöcke: *ha* und *time* werden beim Anlegen eingeschaltet.
+
+ESP32-C3: Das Beispiel belegt etwa 86 % des Flash – für eigene Erweiterungen bleibt wenig Reserve.
