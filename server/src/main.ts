@@ -15,14 +15,14 @@ import * as pk from './packages.js';
 import * as libs from './libraries.js';
 import { firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
 import * as bulk from './bulk.js';
-import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, runningBytes, startFlash, startUsbFlash } from './flash.js';
+import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, runningBytes, startFlash, startUsbFlash, stateHost } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
 import { importProject, importZip, previewImport, previewZip, stageZip, type ImportOptions } from './importer.js';
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { mqttInfo, mqttState, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
-import { clearLogs, devEvents, getLogs, runningVersion, runtime, statusIp } from './devstate.js';
+import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
 import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
@@ -306,9 +306,10 @@ async function deviceSummary(e: store.DeviceEntry) {
     core: d?.board.core,
     fqbn: d ? fqbnFull(d) : undefined,
     board: d?.board.fqbn.split(':')[2],
-    host: d?.ota?.host,
-    // ota.host leer: IP, die das Gerät gerade per MQTT meldet – die Oberfläche zeigt sie als „Adresse aus Status“
-    hostState: d && !d.ota?.host?.trim() ? statusIp(name) : undefined,
+    host: d?.ota?.host?.trim() || undefined,
+    // ota.host leer: IP, die das Gerät gerade per MQTT meldet (nicht bei Schlafgeräten) – nur als Angebot für den
+    // Flash aus der Oberfläche, nach Bestätigung genau dieser IP
+    hostState: d ? stateHost(d, name) : undefined,
     port: d ? (d.ota?.port ?? defaultOtaPort(d)) : undefined,
     ota: d ? otaPossible(d) : false,
     method: d ? otaMethod(d) : undefined,
@@ -377,7 +378,7 @@ app.get<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
       : null,
     blocksSupported: d ? blocksSupported(d.board.fqbn) : false,
     libBundled: await bundledVersion(),
-    setup: d ? await setupState(d, !!mqttState.source) : undefined,
+    setup: d ? await setupState(d, { configured: !!mqttState.source, connected: mqttState.connected }) : undefined,
     defines: Object.entries(d?.defines ?? {}).map(([key, v]) =>
       v instanceof store.Secret ? { key, type: 'secret', secret: v.name } : { key, type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'bool' : 'text', value: v === null || v === undefined ? '' : v },
     ),
@@ -993,8 +994,10 @@ app.post<{ Params: { name: string } }>('/api/devices/:name/build', async (req) =
   return { job: startBuild(req.params.name).id };
 });
 
-app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string } }>('/api/devices/:name/flash', async (req) => {
-  const auth = { source: 'ui' as const, confirm: req.body?.confirm };
+app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string; expectHost?: string } }>('/api/devices/:name/flash', async (req) => {
+  // expectHost: die gemeldete IP, die der Mensch in der Rückfrage bestätigt hat (nur wenn ota.host leer)
+  const eh = req.body?.expectHost;
+  const auth = { source: 'ui' as const, confirm: req.body?.confirm, expectHost: typeof eh === 'string' && eh.length <= 64 ? eh : undefined };
   await assertFlashAllowed(req.params.name, auth);
   return { job: startFlash(req.params.name, req.body?.firmware, auth).id };
 });
@@ -1061,7 +1064,14 @@ app.post('/api/status/refresh', async () => {
 });
 app.get('/api/discovered', async () => {
   const devices = (await store.listDevices()).map((d) => d.def).filter((d) => !!d);
-  return [...found.values()].map((f) => ({ ...f, device: devices.find((d) => d!.ota?.host && (d!.ota.host === f.ip || d!.ota.host.replace(/\.$/, '') === f.host?.replace(/\.$/, '')))?.name }));
+  // Zuordnung über ota.host (getrimmt) oder, wenn der leer ist, über die IP, die das Gerät per MQTT meldet
+  const match = (d: store.DeviceDef, f: { ip?: string; host?: string }) => {
+    const h = d.ota?.host?.trim();
+    if (h) return h === f.ip || h.replace(/\.$/, '') === f.host?.replace(/\.$/, '');
+    const ip = stateHost(d, d.name);
+    return !!ip && ip === f.ip;
+  };
+  return [...found.values()].map((f) => ({ ...f, device: devices.find((d) => match(d!, f))?.name }));
 });
 
 // ---------- Projekte ----------

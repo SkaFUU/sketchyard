@@ -78,31 +78,65 @@ test('setupState: WLAN ok / fehlt / aus, HA, Pins, OTA-Passwort', async () => {
   assert.equal(st.broker, true);
 });
 
-test('setupState.appMqtt: leere mqtt.url → false (Warnung), gesetzt oder verbunden → true', async () => {
+test('setupState.appMqtt: none ohne MQTT, down solange nicht verbunden, ok erst nach dem Verbinden', async () => {
   const d = base({ sketchyard: { ha: true } });
   await store.saveSettings({ ...(await store.getSettings()), mqtt: { url: '  ' } });
-  assert.equal((await setupState(d)).appMqtt, false);
+  assert.equal((await setupState(d)).appMqtt, 'none');
   // HA-App: Mosquitto-Dienst des Supervisors, ohne mqtt.url
-  assert.equal((await setupState(d, true)).appMqtt, true);
+  assert.equal((await setupState(d, { configured: true })).appMqtt, 'down');
+  assert.equal((await setupState(d, { configured: true, connected: true })).appMqtt, 'ok');
+  // unerreichbarer Broker: eingetragen, aber nie verbunden → nicht grün
   await store.saveSettings({ ...(await store.getSettings()), mqtt: { url: 'mqtt://192.0.2.1:1883' } });
-  assert.equal((await setupState(d)).appMqtt, true);
+  assert.equal((await setupState(d)).appMqtt, 'down');
+  assert.equal((await setupState(d, { configured: true, connected: true })).appMqtt, 'ok');
 });
 
-test('otaTarget: ota.host hat Vorrang, sonst gemeldete IP nur gültig und online', async () => {
-  const { otaTarget } = await import('../src/flash.js');
-  const { setAvail, setReport } = await import('../src/devstate.js');
+test('otaTarget: ota.host hat Vorrang; Ersatz-IP nur mit bestätigter expectHost, online, frischer Bericht', async () => {
+  const { otaTarget, stateHost } = await import('../src/flash.js');
+  const { setAvail, setReport, runtime } = await import('../src/devstate.js');
   const n = 'ipersatz';
+  const ip = '192.0.2.44';
+  assert.equal(otaTarget(base(), n, ip), undefined);
+  setReport(n, { ip });
+  assert.equal(stateHost(base(), n), ip);
+  assert.deepEqual(otaTarget(base(), n, ip), { host: ip, from: 'state' });
+  assert.deepEqual(otaTarget(base(), n, ` ${ip} `), { host: ip, from: 'state' });
+  // B1: ohne Bestätigung (HA, KI, Sammel-Update) nie Ersatz
   assert.equal(otaTarget(base(), n), undefined);
-  setReport(n, { ip: '192.0.2.44' });
-  assert.deepEqual(otaTarget(base(), n), { host: '192.0.2.44', from: 'state' });
+  // B1: bestätigte IP weicht ab → kein Ziel
+  assert.equal(otaTarget(base(), n, '192.0.2.45'), undefined);
   assert.deepEqual(otaTarget(base({ ota: { host: ' dev.local ' } }), n), { host: 'dev.local', from: 'def' });
+  assert.deepEqual(otaTarget(base({ ota: { host: 'dev.local' } }), n, ip), { host: 'dev.local', from: 'def' });
+  assert.equal(stateHost(base({ ota: { host: 'dev.local' } }), n), undefined);
   setAvail(n, false);
-  assert.equal(otaTarget(base(), n), undefined, 'offline: kein Ersatz (gehaltener alter Status)');
+  assert.equal(otaTarget(base(), n, ip), undefined, 'offline: kein Ersatz (gehaltener alter Status)');
+  // N2: wieder online, aber noch kein neuer Bericht → alter Bericht zählt nicht
+  runtime.get(n)!.reportAt = Date.now() - 5000;
   setAvail(n, true);
+  assert.equal(stateHost(base(), n), undefined, 'Bericht vor dem Wechsel auf online');
+  setReport(n, { ip });
+  assert.equal(stateHost(base(), n), ip);
+  // N1: Schlafgerät (Konfiguration oder Bericht mit wake) → nie Ersatz
+  assert.equal(stateHost(base({ sketchyard: { sleep: true } }), n), undefined);
+  assert.equal(otaTarget(base({ sketchyard: { sleep: true } }), n, ip), undefined);
+  setReport(n, { ip, wake: 'timer' });
+  assert.equal(stateHost(base(), n), undefined, 'meldet wake');
   for (const bad of ['evil.example', '192.0.2.300', '0.0.0.0', '127.0.0.1', '192.0.2.1;x', '']) {
     setReport(n, { ip: bad });
-    assert.equal(otaTarget(base(), n), undefined, bad);
+    assert.equal(otaTarget(base(), n, bad), undefined, bad);
   }
   setReport(n, { ip: 5 as never });
-  assert.equal(otaTarget(base(), n), undefined);
+  assert.equal(stateHost(base(), n), undefined);
+});
+
+test('startFlash: bestätigte Adresse weicht ab → Abbruch, nichts geflasht', async () => {
+  const { noTargetError } = await import('../src/flash.js');
+  const { setReport } = await import('../src/devstate.js');
+  const n = 'ipwechsel';
+  setReport(n, { ip: '192.0.2.50' });
+  assert.match(noTargetError(base(), n, { source: 'ui', expectHost: '192.0.2.49' }).message, /meldet jetzt 192\.0\.2\.50 statt der bestätigten 192\.0\.2\.49/);
+  assert.match(noTargetError(base(), 'nie-gemeldet', { source: 'ui', expectHost: '192.0.2.49' }).message, /nicht mehr/);
+  assert.match(noTargetError(base(), n, { source: 'mqtt' }).message, /Adresse fehlt/);
+  assert.match(noTargetError(base(), n, { source: 'mcp' }).message, /Adresse fehlt/);
+  assert.match(noTargetError(base(), n, { source: 'ui', bulk: true }).message, /Adresse fehlt/);
 });

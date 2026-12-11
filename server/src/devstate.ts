@@ -35,6 +35,8 @@ export interface DevReport {
 export interface Runtime {
   /** Gerät hat sich per MQTT gemeldet (avail online/offline) */
   online?: boolean;
+  /** Zeitpunkt des letzten Wechsels auf online (für statusIp: nur Berichte danach zählen) */
+  onlineAt?: number;
   report?: DevReport;
   reportAt?: number;
   /** Version aus dem mDNS-TXT-Eintrag (ESP mit Bibliothek) */
@@ -66,6 +68,7 @@ export function setAvail(name: string, online: boolean) {
   const r = rt(name);
   if (r.online === online) return;
   r.online = online;
+  if (online) r.onlineAt = Date.now();
   devEvents.emit('state', name, r);
 }
 
@@ -73,7 +76,10 @@ export function setReport(name: string, rep: DevReport) {
   const r = rt(name);
   r.report = rep;
   r.reportAt = Date.now();
-  if (r.online === undefined) r.online = true;
+  if (r.online === undefined) {
+    r.online = true;
+    r.onlineAt = r.reportAt;
+  }
   devEvents.emit('state', name, r);
 }
 
@@ -144,13 +150,15 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]
 
 /**
  * IP, die das Gerät gerade selbst meldet (dev/state), als Ersatz für ein leeres ota.host. Nur eine gültige
- * IPv4 (kein Hostname aus MQTT) und nur, solange das Gerät online ist – ein gehaltener alter Status zählt nicht.
- * Wird nie gespeichert.
+ * IPv4 (kein Hostname aus MQTT), nur solange das Gerät online ist und nur aus einem Bericht, der nach dem
+ * letzten Wechsel auf online kam – ein gehaltener alter Status zählt nicht. Wird nie gespeichert.
+ * Genutzt wird sie nur beim Flash aus der Oberfläche, nach Bestätigung genau dieser IP (flash.ts otaTarget).
  */
 export function statusIp(name: string): string | undefined {
   const r = runtime.get(name);
   const ip = r?.report?.ip;
-  return r?.online === true && typeof ip === 'string' && IPV4.test(ip) && !/^(0|127)\./.test(ip) ? ip : undefined;
+  if (r?.online !== true || r.reportAt === undefined || r.onlineAt === undefined || r.reportAt < r.onlineAt) return undefined;
+  return typeof ip === 'string' && IPV4.test(ip) && !/^(0|127)\./.test(ip) ? ip : undefined;
 }
 
 /**

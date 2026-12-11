@@ -21,7 +21,7 @@
     network: 'ok' | 'missing' | 'none' | 'ethernet' | 'lora' | 'off';
     ha: boolean;
     broker: boolean;
-    appMqtt: boolean;
+    appMqtt: 'ok' | 'down' | 'none';
     io: number;
     ioHa: number;
     otaPassword: 'ok' | 'missing' | 'plain' | 'none';
@@ -610,7 +610,7 @@
           <h3>OTA</h3>
           {#if !dev.ota}<div class="notice small">{t('There is no OTA for this board – flashing via USB only (tab Firmware).')}</div>{/if}
           <label class="field">{t('Address (IP or name.local)')}<input bind:value={host} placeholder={!dev.host && dev.hostState ? stateAddrText(dev.hostState) : t('e.g. 192.168.1.50 or device.local')} /></label>
-          {#if !dev.host && dev.hostState}<p class="muted small">{t('Used for OTA as long as no address is entered here.')}</p>{/if}
+          {#if !dev.host && dev.hostState}<p class="muted small">{t('Offered when flashing from the app (with confirmation) as long as no address is entered here. Home Assistant and “Update all” need a fixed address.')}</p>{/if}
           <div class="two">
             <label class="field">Port<input bind:value={port} inputmode="numeric" placeholder={t('default {port}', { port: dev.port ?? '' })} /></label>
             <label class="field">{t('Method')}

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gerätaktionen, überall gleich: Bauen, per OTA/USB flashen – mit Schutz-Bestätigung.
-import { enc, fwDate, post } from './api';
-import { confirmBox, confirmProtected } from './dialog.svelte';
+import { enc, fwDate, patch, post } from './api';
+import { ask, confirmBox, confirmProtected } from './dialog.svelte';
 import { tryDo } from './toast.svelte';
 import { t } from './i18n.svelte';
 
@@ -14,8 +14,8 @@ export interface DevRef {
   protected: boolean;
 }
 
-/** Adresse fürs OTA: ota.host, sonst die gemeldete IP. */
-export const otaAddr = (d: { host?: string; hostState?: string }) => d.host || d.hostState || '';
+/** Adresse fürs OTA: ota.host (getrimmt wie auf dem Server), sonst die gemeldete IP. */
+export const otaAddr = (d: { host?: string; hostState?: string }) => d.host?.trim() || d.hostState || '';
 /** Anzeige der Ersatzadresse */
 export const stateAddrText = (ip: string) => t('Address from status: {ip}', { ip });
 export interface FwRef {
@@ -39,7 +39,30 @@ async function confirmFlash(d: DevRef, title: string, text: string): Promise<{ c
 }
 
 export async function flashOta(d: DevRef, fw?: FwRef) {
-  const c = await confirmFlash(d, t('Flash over the air'), t('Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.', { what: what(fw), device: d.name, host: d.host || (d.hostState ? stateAddrText(d.hostState) : '') }));
+  const host = d.host?.trim();
+  const title = t('Flash over the air');
+  // ota.host leer: die IP meldet das Gerät selbst – ausdrücklich bestätigen lassen; der Server flasht nur an genau diese
+  let expectHost: string | undefined;
+  if (!host && d.hostState) {
+    const ip = d.hostState;
+    const r = await ask({
+      title,
+      message: t('“{device}” has no fixed address. The device itself currently reports {ip} – this address is not entered anywhere. Flash {what} to {ip} now? The device restarts afterwards.', { device: d.name, ip, what: what(fw) }),
+      ok: t('Flash to {ip}', { ip }),
+      alt: t('Save address permanently and flash'),
+    });
+    if (r === null) return;
+    if (r === 'alt') {
+      if (!(await tryDo(() => patch(`api/devices/${enc(d.name)}/ota`, { host: ip }), t('Address saved: {ip}', { ip })))) return;
+    } else expectHost = ip;
+    if (d.protected) {
+      const n = await confirmProtected(d.name, title);
+      if (n === null) return;
+      return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, confirm: n, expectHost })))?.job;
+    }
+    return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, expectHost })))?.job;
+  }
+  const c = await confirmFlash(d, title, t('Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.', { what: what(fw), device: d.name, host: host ?? '' }));
   if (!c) return;
   return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, ...c })))?.job;
 }

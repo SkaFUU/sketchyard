@@ -10,21 +10,25 @@ export type SetupState = {
   network: 'ok' | 'missing' | 'none' | 'ethernet' | 'lora' | 'off';
   ha: boolean;
   broker: boolean;
-  /** Die App selbst hat MQTT (Einstellungen oder Mosquitto-Dienst der HA-App) – sonst fehlen ihre HA-Einträge und der Online-Status */
-  appMqtt: boolean;
+  /**
+   * MQTT der App selbst: ok = gerade verbunden; down = eingerichtet (Einstellungen oder Mosquitto-Dienst der
+   * HA-App), aber (noch) nicht verbunden; none = keins – dann fehlen ihre HA-Einträge und der Online-Status.
+   */
+  appMqtt: 'ok' | 'down' | 'none';
   io: number;
   ioHa: number;
   otaPassword: 'ok' | 'missing' | 'plain' | 'none';
 };
 
 /** Was beim Einrichten noch fehlt – für die Checkliste oben im Gerät. Werte von Secrets nie, nur ob es sie gibt. */
-export async function setupState(d: store.DeviceDef, appConnected = false): Promise<SetupState> {
+export async function setupState(d: store.DeviceDef, app: { configured?: boolean; connected?: boolean } = {}): Promise<SetupState> {
   const secrets = await store.loadSecrets();
   const b = d.sketchyard;
   const sec = (v: unknown) => (v instanceof store.Secret ? (v.name in secrets && String(secrets[v.name] ?? '') !== '' ? 'ok' : 'missing') : v ? 'plain' : 'none');
   const settings = await store.getSettings();
   const broker = !!settings.deviceMqtt?.host;
-  const appMqtt = appConnected || !!settings.mqtt?.url?.trim();
+  // erst ein erfolgreiches Verbinden zählt – ein unerreichbarer Broker ist kein „ok“
+  const appMqtt = app.connected ? 'ok' : app.configured || !!settings.mqtt?.url?.trim() ? 'down' : 'none';
   let network: SetupState['network'];
   if (!b?.network) network = b?.lora ? 'lora' : 'off';
   else if (b.network.type === 'ethernet') network = 'ethernet';

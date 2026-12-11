@@ -144,13 +144,20 @@ test('Geräteinfo aus einer Quelle: eigener Hersteller des Geräts bleibt, auch 
 });
 
 test('„Installieren“ aus HA startet die Flash-Aufgabe', async () => {
+  // B1: auch mit gemeldeter IP gibt es aus HA keinen Ersatz für ota.host
+  const { statusIp } = await import('../src/devstate.js');
+  watcher.publish('sketchyard/heizung_keller/dev/avail', 'online');
+  watcher.publish('sketchyard/heizung_keller/dev/state', JSON.stringify({ version: '1.0.0', ip: '192.0.2.77' }));
+  await waitFor(() => statusIp('heizung-keller') === '192.0.2.77');
   watcher.publish('sketchyard/heizung_keller/update/install', 'install');
   await waitFor(() => jobs.jobs.some((j) => j.kind === 'flash' && j.device === 'heizung-keller'));
   const j = jobs.jobs.find((x) => x.kind === 'flash')!;
   await jobs.wait(j);
-  // ohne OTA-Adresse scheitert der Flash – mit verständlicher Meldung
+  // ohne OTA-Adresse scheitert der Flash – mit verständlicher Meldung, obwohl eine Status-IP existiert
   assert.equal(j.state, 'failed');
-  assert.match(j.error ?? '', /host fehlt/);
+  assert.match(j.error ?? '', /Adresse fehlt/);
+  await waitFor(() => /Adresse fehlt|address missing/.test(JSON.parse(seen.get('sketchyard/heizung_keller/update') ?? '{}').title ?? ''));
+  assert.doesNotMatch(j.log.join('\n'), /192\.0\.2\.77/);
 });
 
 test('Geschütztes Gerät: Update-Entität ohne Installieren, Befehl wird abgelehnt', async () => {

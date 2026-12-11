@@ -34,6 +34,11 @@ for (const id of ['20261201-120000', '20261201-130000']) {
   w(`firmware/dach/${id}/meta.json`, JSON.stringify({ id, device: 'dach', project: 'blink', core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:nodemcuv2', builtAt: '2026-12-01T12:00:00Z', files: ['firmware.bin'], sha256: '', md5: '' }));
 }
 
+// B1: Gerät ohne ota.host, meldet eine IP per MQTT
+w('devices/ohneadr.yaml', dev('ohneadr').replace('host: 127.0.0.1', 'host: ""'));
+w('firmware/ohneadr/20261201-120000/firmware.bin', Buffer.from('x'));
+w('firmware/ohneadr/20261201-120000/meta.json', JSON.stringify({ id: '20261201-120000', device: 'ohneadr', project: 'blink', core: 'esp8266:esp8266@3.1.2', fqbn: 'esp8266:esp8266:nodemcuv2', builtAt: '2026-12-01T12:00:00Z', files: ['firmware.bin'], sha256: '', md5: '' }));
+
 const store = await import('../src/store.js');
 const { jobs } = await import('../src/jobs.js');
 const flash = await import('../src/flash.js');
@@ -62,6 +67,20 @@ test('Geschützt: OTA ohne/mit falscher Bestätigung, aus HA und KI abgelehnt', 
 test('Geschützt mit richtiger Bestätigung: Schutz lässt durch (scheitert erst später)', async () => {
   const err = await failOf(flash.startFlash('dach', undefined, { source: 'ui', confirm: 'dach' }));
   assert.doesNotMatch(err, /geschützt/);
+});
+
+test('B1: Ersatz-IP nur mit passender bestätigter Adresse aus der Oberfläche', async () => {
+  const { setReport } = await import('../src/devstate.js');
+  setReport('ohneadr', { ip: '192.0.2.60' });
+  // UI bestätigt eine andere IP, als das Gerät jetzt meldet → Abbruch vor jeder Übertragung
+  const j = flash.startFlash('ohneadr', undefined, { source: 'ui', expectHost: '192.0.2.61' });
+  assert.match(await failOf(j), /meldet jetzt 192\.0\.2\.60 statt der bestätigten 192\.0\.2\.61/);
+  assert.doesNotMatch(j.log.join('\n'), /→ 192\.0\.2/);
+  // HA und KI: kein Ersatz, auch wenn eine Status-IP existiert
+  assert.match(await failOf(flash.startFlash('ohneadr', undefined, { source: 'mqtt' })), /Adresse fehlt/);
+  assert.match(await failOf(flash.startFlash('ohneadr', undefined, { source: 'mcp' })), /Adresse fehlt/);
+  // UI ohne Bestätigung: kein Ersatz
+  assert.match(await failOf(flash.startFlash('ohneadr', undefined, { source: 'ui' })), /host fehlt/);
 });
 
 test('Ungeschütztes Gerät: keine Bestätigung nötig, auch aus HA', async () => {

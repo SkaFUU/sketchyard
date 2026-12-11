@@ -3,11 +3,15 @@
 ## Unreleased
 
 - **OTA without an entered address.** If a device has no OTA address but reports its IP over MQTT while online,
-  Sketchyard uses that IP for flashing over WiFi and shows it as *Address from status* (also in the flash log).
-  An entered address always wins; the IP is never stored. *Update all* still needs an entered address.
+  flashing from the app offers that IP as *Address from status*. The question says that the device reports
+  this address itself; you confirm exactly this IP, or save it as the fixed address with one click. If the
+  device reports a different IP when the flash starts, nothing is flashed. An entered address always wins; the
+  reported IP is never stored on its own. Home Assistant, the AI interface and *Update all* still need an
+  entered address (Home Assistant shows "address missing"). Not offered for devices with the block sleep.
+  *Found in the network* now also matches devices by the reported IP.
 - **Setup list: app without MQTT.** For devices with the block ha, the setup list now warns when Sketchyard
-  itself has no MQTT connection: then Home Assistant gets no update/diagnostic entries and the app sees no
-  online status (the device's own entities still arrive).
+  itself has no MQTT connection, or has not connected yet: then Home Assistant gets no update/diagnostic
+  entries and the app sees no online status (the device's own entities still arrive).
 
 - **New device: pick modules, get pins.** With *New project* and *With template* you can tick what you connect
   (relay, button, DS18B20, BME280, GPS, display …, with a count). Sketchyard suggests free pins that pass the

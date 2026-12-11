@@ -324,7 +324,7 @@ export async function publishState(name: string) {
   await pub(`${BASE}/${id}/update`, {
     installed_version: installed,
     latest_version: latest ?? installed,
-    title: `${name}${dev?.protected ? ` (${tr('protected – flash only in Sketchyard', undefined, deviceLang())})` : dev?.sketchyard?.lora ? ` (${tr('update waits for WiFi', undefined, deviceLang())})` : dev && !otaPossible(dev) ? ` (${tr('USB only', undefined, deviceLang())})` : ''}`,
+    title: `${name}${dev?.protected ? ` (${tr('protected – flash only in Sketchyard', undefined, deviceLang())})` : dev?.sketchyard?.lora ? ` (${tr('update waits for WiFi', undefined, deviceLang())})` : dev && !otaPossible(dev) ? ` (${tr('USB only', undefined, deviceLang())})` : dev && !dev.ota?.host?.trim() ? ` (${tr('address missing – enter it in Sketchyard', undefined, deviceLang())})` : ''}`,
     release_summary: fw ? `Gebaut ${fw.builtAt.slice(0, 16).replace('T', ' ')} · ${fw.core}` : undefined,
     in_progress: jobs.jobs.some((j) => j.device === name && j.kind === 'flash' && (j.state === 'running' || j.state === 'queued')),
   });

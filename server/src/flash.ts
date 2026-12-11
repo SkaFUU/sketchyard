@@ -65,6 +65,11 @@ export interface FlashAuth {
   confirm?: string;
   /** nur intern: Flash aus dem laufenden Sammel-Update selbst (nie aus Anfragen übernehmen) */
   bulk?: boolean;
+  /**
+   * Nur Oberfläche: die gemeldete IP, die der Mensch in der Rückfrage bestätigt hat (ota.host leer).
+   * Ohne sie gibt es keinen Ersatz – HA, KI und Sammel-Update brauchen ein festes ota.host.
+   */
+  expectHost?: string;
 }
 
 /** M7: Geräte des laufenden Sammel-Updates. Undefined = kein Sammel-Update aktiv. */
@@ -113,12 +118,40 @@ export function otaPossible(def: DeviceDef): boolean {
   return otaMethod(def) !== 'none';
 }
 
-/** OTA-Ziel: ota.host hat immer Vorrang; leer → die IP, die das Gerät gerade per MQTT meldet (sichtbar, nie gespeichert). */
-export function otaTarget(def: DeviceDef, name: string): { host: string; from: 'def' | 'state' } | undefined {
+/** Schlafende Geräte: kein Ersatz aus dem Status (avail bleibt ohne Last Will gehalten „online“). */
+function sleepDevice(def: DeviceDef, name: string): boolean {
+  return !!def.sketchyard?.sleep || runtime.get(name)?.report?.wake !== undefined;
+}
+
+/** Ersatzadresse, die die Oberfläche anbieten darf: ota.host leer, kein Schlafgerät, gemeldete IP gültig. */
+export function stateHost(def: DeviceDef, name: string): string | undefined {
+  if (def.ota?.host?.trim() || sleepDevice(def, name)) return undefined;
+  return statusIp(name);
+}
+
+/**
+ * OTA-Ziel: ota.host hat immer Vorrang. Leer → die gemeldete IP, aber nur, wenn die Oberfläche genau diese
+ * IP bestätigt mitschickt (expectHost). Sonst kein Ziel – wer auf dev/state schreiben kann, darf Firmware
+ * (mit Passwörtern) nicht an eine beliebige IP umlenken.
+ */
+export function otaTarget(def: DeviceDef, name: string, expectHost?: string): { host: string; from: 'def' | 'state' } | undefined {
   const h = def.ota?.host?.trim();
   if (h) return { host: h, from: 'def' };
-  const ip = statusIp(name);
-  return ip ? { host: ip, from: 'state' } : undefined;
+  const want = expectHost?.trim();
+  if (!want) return undefined;
+  return stateHost(def, name) === want ? { host: want, from: 'state' } : undefined;
+}
+
+/** Fehler „kein Ziel“: je nach Aufrufer mit passendem Hinweis. */
+export function noTargetError(def: DeviceDef, name: string, auth: FlashAuth): UserError {
+  const want = auth.expectHost?.trim();
+  if (want && !def.ota?.host?.trim()) {
+    const now = stateHost(def, name);
+    return new UserError(now ? tr('The device now reports {now} instead of the confirmed {ip} – nothing flashed. Please check and start again.', { now, ip: want }) : tr('The device no longer reports the confirmed address {ip} – nothing flashed.', { ip: want }));
+  }
+  // HA, KI, Sammel-Update: nie Ersatz aus dem Status, auch wenn eine IP gemeldet ist
+  if (auth.source !== 'ui' || auth.bulk) return new UserError(tr('Address missing: enter it in the Sketchyard app (OTA address) or flash from the app.'));
+  return new UserError(`${tr('ota: host missing in the device definition')}\n${tr('The device reports no IP via MQTT either.')}`);
 }
 
 export interface SerialPort {
@@ -213,7 +246,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     checkProtection(def, auth);
     const ota = def.ota ?? {};
     if (!otaPossible(def)) throw new UserError(tr('This device has no OTA – flash via USB only'));
-    const noHost = () => new UserError(`${tr('ota: host missing in the device definition')}\n${tr('The device reports no IP via MQTT either.')}`);
+    const noHost = () => noTargetError(def, device, auth);
     const list = await listFirmware(device);
     const fw = fwId ? list.find((f) => f.id === fwId) : list[0];
     if (!fw) throw new UserError(tr('No firmware available – build first'));
@@ -225,11 +258,13 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     // Entscheidend ist die Firmware AUF dem Gerät, nicht die aktuelle Konfiguration (Umstellung auf/weg von sleep).
     const sleep = otaSleep(list, installedId, runtime.get(device)?.report);
     // ohne Adresse und ohne gemeldete IP gleich abbrechen (schlafende Geräte melden die IP erst nach dem Aufwachen)
-    if (!sleep && !otaTarget(def, device)) throw noHost();
+    // Schlafgeräte (laut Firmware auf dem Gerät): nie Ersatz aus dem Status, nur ota.host
+    const expect = sleep ? undefined : auth.expectHost;
+    if (!otaTarget(def, device, expect)) throw noHost();
     const stay = sleep ? await import('./mqtt.js') : undefined;
     try {
       if (stay && sleep) await waitAwake(device, sleep, stay.setStayAwake, ctx.log);
-      const target = otaTarget(def, device);
+      const target = otaTarget(def, device, expect);
       if (!target) throw noHost();
       const host = target.host;
       if (target.from === 'state') ctx.log(tr('Address from status: {ip} (ota.host empty)', { ip: host }));
