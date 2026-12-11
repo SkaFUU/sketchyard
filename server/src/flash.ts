@@ -151,7 +151,13 @@ export function noTargetError(def: DeviceDef, name: string, auth: FlashAuth): Us
   }
   // HA, KI, Sammel-Update: nie Ersatz aus dem Status, auch wenn eine IP gemeldet ist
   if (auth.source !== 'ui' || auth.bulk) return new UserError(tr('Address missing: enter it in the Sketchyard app (OTA address) or flash from the app.'));
-  return new UserError(`${tr('ota: host missing in the device definition')}\n${tr('The device reports no IP via MQTT either.')}`);
+  // Oberfläche: Grund passend nennen – nie „meldet keine IP“, wenn sie nur nicht bestätigt/nicht nutzbar ist
+  let why: string;
+  if (stateHost(def, name)) why = tr('Address not confirmed – flash from the app (the question shows the reported address).');
+  else if (sleepDevice(def, name)) why = tr('Devices with the block sleep need a fixed address – the address they report is not used.');
+  else if (runtime.get(name)?.report?.ip) why = tr('The device has reported no current address (offline, or no status since it reconnected).');
+  else why = tr('The device reports no IP via MQTT either.');
+  return new UserError(`${tr('ota: host missing in the device definition')}\n${why}`);
 }
 
 export interface SerialPort {
@@ -260,6 +266,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     // ohne Adresse und ohne gemeldete IP gleich abbrechen (schlafende Geräte melden die IP erst nach dem Aufwachen)
     // Schlafgeräte (laut Firmware auf dem Gerät): nie Ersatz aus dem Status, nur ota.host
     const expect = sleep ? undefined : auth.expectHost;
+    if (sleep && !ota.host?.trim()) throw new UserError(`${tr('ota: host missing in the device definition')}\n${tr('Devices with the block sleep need a fixed address – the address they report is not used.')}`);
     if (!otaTarget(def, device, expect)) throw noHost();
     const stay = sleep ? await import('./mqtt.js') : undefined;
     try {

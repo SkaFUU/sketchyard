@@ -46,7 +46,7 @@
     if (await buildDevice(d.name)) go(`/device/${enc(d.name)}`);
   }
   async function flash(d: DeviceSummary) {
-    if (await flashOta(d)) go(`/device/${enc(d.name)}`);
+    if (await flashOta(d, undefined, load)) go(`/device/${enc(d.name)}`);
   }
   /** Warum „Flashen“ nicht geht – steht sichtbar neben dem Knopf */
   function flashBlock(d: DeviceSummary): string {

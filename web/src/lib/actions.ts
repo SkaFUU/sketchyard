@@ -38,7 +38,8 @@ async function confirmFlash(d: DevRef, title: string, text: string): Promise<{ c
   return (await confirmBox(title, text, t('Flash'))) ? {} : undefined;
 }
 
-export async function flashOta(d: DevRef, fw?: FwRef) {
+/** onsaved: nach „Adresse fest übernehmen“ (ota.host gespeichert) – Aufrufer frischt seine Gerätedaten auf. */
+export async function flashOta(d: DevRef, fw?: FwRef, onsaved?: () => unknown) {
   const host = d.host?.trim();
   const title = t('Flash over the air');
   // ota.host leer: die IP meldet das Gerät selbst – ausdrücklich bestätigen lassen; der Server flasht nur an genau diese
@@ -52,15 +53,18 @@ export async function flashOta(d: DevRef, fw?: FwRef) {
       alt: t('Save address permanently and flash'),
     });
     if (r === null) return;
-    if (r === 'alt') {
-      if (!(await tryDo(() => patch(`api/devices/${enc(d.name)}/ota`, { host: ip }), t('Address saved: {ip}', { ip })))) return;
-    } else expectHost = ip;
+    // geschützt: erst den Namen bestätigen lassen – bei Abbruch wird auch nichts gespeichert
+    let confirm: string | undefined;
     if (d.protected) {
       const n = await confirmProtected(d.name, title);
       if (n === null) return;
-      return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, confirm: n, expectHost })))?.job;
+      confirm = n;
     }
-    return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, expectHost })))?.job;
+    if (r === 'alt') {
+      if (!(await tryDo(() => patch(`api/devices/${enc(d.name)}/ota`, { host: ip }), t('Address saved: {ip}', { ip })))) return;
+      await onsaved?.();
+    } else expectHost = ip;
+    return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, confirm, expectHost })))?.job;
   }
   const c = await confirmFlash(d, title, t('Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.', { what: what(fw), device: d.name, host: host ?? '' }));
   if (!c) return;

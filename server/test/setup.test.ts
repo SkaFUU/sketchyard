@@ -139,4 +139,14 @@ test('startFlash: bestätigte Adresse weicht ab → Abbruch, nichts geflasht', a
   assert.match(noTargetError(base(), n, { source: 'mqtt' }).message, /Adresse fehlt/);
   assert.match(noTargetError(base(), n, { source: 'mcp' }).message, /Adresse fehlt/);
   assert.match(noTargetError(base(), n, { source: 'ui', bulk: true }).message, /Adresse fehlt/);
+  // n1: UI ohne (gültige) Bestätigung, aber gemeldete IP → „nicht bestätigt“, nicht „meldet keine IP“
+  assert.match(noTargetError(base(), n, { source: 'ui' }).message, /Adresse nicht bestätigt/);
+  // n3: Schlafgerät, Wiederverbinden ohne neuen Status, nie gemeldet
+  assert.match(noTargetError(base({ sketchyard: { sleep: true } }), n, { source: 'ui' }).message, /Baustein sleep brauchen eine feste Adresse/);
+  const { setAvail, runtime } = await import('../src/devstate.js');
+  setAvail(n, false);
+  runtime.get(n)!.reportAt = Date.now() - 5000;
+  setAvail(n, true);
+  assert.match(noTargetError(base(), n, { source: 'ui' }).message, /keine aktuelle Adresse/);
+  assert.match(noTargetError(base(), 'nie-gemeldet', { source: 'ui' }).message, /meldet auch keine IP/);
 });

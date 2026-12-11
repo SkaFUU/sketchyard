@@ -338,7 +338,7 @@
   }
   async function flash() {
     if (!dev) return;
-    const j = await flashOta(dev);
+    const j = await flashOta(dev, undefined, loadDevice);
     if (j) {
       shownJob = j;
       logOpen = true;

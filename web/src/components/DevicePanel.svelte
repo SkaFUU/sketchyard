@@ -505,7 +505,7 @@
     serverHost = i.platform === 'win32' ? t('Windows PC') : i.platform;
   });
   async function ota(f?: Fw) {
-    const j = await flashOta(dev, f);
+    const j = await flashOta(dev, f, onchanged);
     if (j) onjob(j);
   }
   async function usb(f?: Fw) {

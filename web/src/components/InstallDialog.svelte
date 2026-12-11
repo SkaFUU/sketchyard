@@ -113,7 +113,7 @@
       step = 'usb';
       return;
     }
-    const j = await flashOta(dev);
+    const j = await flashOta(dev, undefined, onchanged);
     if (!j) {
       step = 'start';
       return;
