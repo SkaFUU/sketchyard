@@ -120,7 +120,12 @@ export async function ioIssues(def: DeviceDef, ctx?: Ctx): Promise<IoIssue[]> {
   const issues = checkIo(def.io ?? [], await ioContext(def, ctx));
   if ((def.io ?? []).length && blocksSupported(def.board.fqbn) && def.sketchyard && verLess(String(def.sketchyard.version ?? (await bundledVersion())), IO_MIN_LIB))
     issues.push({ row: -1, level: 'error', code: 'libversion', text: tr('The pin table needs the device library {v} or newer – update it in the tab Blocks', { v: IO_MIN_LIB }) });
-  if (def.sketchyard) issues.push(...mvLibIssues(def.io ?? [], String(def.sketchyard.version ?? (await bundledVersion()))));
+  if (def.sketchyard) {
+    const bundled = await bundledVersion();
+    const lib = String(def.sketchyard.version ?? bundled);
+    issues.push(...mvLibIssues(def.io ?? [], lib));
+    issues.push(...minLibIssues(def.io ?? [], lib, bundled));
+  }
   return issues;
 }
 
@@ -133,13 +138,13 @@ export function mvLibIssues(items: IoItem[], libVersion: string): IoIssue[] {
 /**
  * Mindestversion je Modul (Manifest minLib): eine ältere Geräte-Bibliothek kennt die Klasse nicht – klarer Fehler je Zeile
  * statt eines Kompilierfehlers. Die mitgelieferte Bibliothek (bundled) hat jedes eingebaute Modul, auch auf einem
- * Entwicklungsstand, dessen library.properties noch die alte Nummer trägt.
+ * Entwicklungsstand, dessen library.properties noch die alte Nummer trägt. Diese Ausnahme gilt nur für eingebaute
+ * Module: ein eigenes Modul mit minLib über der mitgelieferten Bibliothek blockiert immer.
  */
 export function minLibIssues(items: IoItem[], libVersion: string, bundled: string): IoIssue[] {
-  if (libVersion === bundled) return [];
   return items.flatMap((it, row) => {
     const m = MODULES.find((x) => x.id === it.type);
-    if (!m?.minLib || !verLess(libVersion, m.minLib)) return [];
+    if (!m?.minLib || (!m.own && libVersion === bundled) || !verLess(libVersion, m.minLib)) return [];
     return [{ row, level: 'error' as const, code: 'minlib', text: tr('Module {m} needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { m: m.title[curLang()], v: m.minLib, cur: libVersion }) }];
   });
 }
