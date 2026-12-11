@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT
 // Host-Test sy/core1.h (A32): SyQueue (Reihenfolge, voll, Überlauf der Indizes, zwei Threads),
 // SyShared (keine zerrissenen Werte, update ohne verlorene Schritte), bits() ohne verlorene
-// Schreibzugriffe, Merker „deferred“ und Lebenszeichen von loop1.
+// Schreibzugriffe, Merker „deferred“, Lebenszeichen von loop1, Log-Queue, Text-Tausch.
 //   g++ -std=gnu++17 -Wall -Wextra -O2 -Ifake -I../src core1_test.cpp -o /tmp/core1_test && /tmp/core1_test
 #include <stdio.h>
+#include <string>
 #include <thread>
 #include "sy/core1.h"
 
@@ -139,7 +140,50 @@ static void deferAndBeat() {
   sy::core1::beat();
   fakeNow = 5;
   CHECK(sy::core1::sinceBeat(fakeNow) == 4);
+  // loop liest millis(), dann schlägt loop1 (neuer als now): kein Überlauf, kein falscher Watchdog
+  fakeNow = 1000;
+  sy::core1::beat();
+  CHECK(sy::core1::sinceBeat(999) == 0);
+  CHECK(sy::core1::sinceBeat(1000) == 0 && sy::core1::sinceBeat(1001) == 1);
+  fakeNow = 0xFFFFFFF0u;  // über den millis()-Überlauf hinweg
+  sy::core1::beat();
+  CHECK(sy::core1::sinceBeat(0x10) == 0x20);
+  fakeNow = 0;
   CHECK(!sy::core1::used());  // Host: kein setup1/loop1
+}
+
+static void logQueue() {
+  auto& q = sy::core1::logs();
+  sy::core1::LogLine l;
+  while (q.pop(l)) {
+  }
+  uint32_t d0 = q.dropped();
+  sy::core1::queueLog('I', "hallo");
+  std::string lang(300, 'x');
+  sy::core1::queueLog('W', lang.c_str());  // gekürzt, immer mit 0 abgeschlossen
+  CHECK(q.pop(l) && l.lvl == 'I' && !strcmp(l.text, "hallo"));
+  CHECK(q.pop(l) && l.lvl == 'W' && strlen(l.text) == sizeof(l.text) - 1);
+  for (int i = 0; i < SY_LOOP1_LOG_N + 3; i++) sy::core1::queueLog('D', "z");
+  CHECK(q.size() == SY_LOOP1_LOG_N && q.dropped() - d0 == 3);
+  while (q.pop(l)) {
+  }
+}
+
+static void textSwap() {
+  char* t = nullptr;
+  auto& q = sy::core1::oldTexts();
+  CHECK(sy::core1::swapText(t, "a", 2) && !strcmp(t, "a") && q.empty());  // vorher leer: nichts alt
+  CHECK(sy::core1::swapText(t, "bb", 3) && !strcmp(t, "bb") && q.size() == 1);
+  sy::core1::freeOldTexts();
+  CHECK(q.empty());
+  uint32_t d0 = sy::core1::load(sy::core1::textDrops());
+  for (int i = 0; i < SY_LOOP1_OLD_TEXTS; i++) CHECK(sy::core1::swapText(t, "c", 2));
+  CHECK(!sy::core1::swapText(t, "d", 2) && !strcmp(t, "c"));
+  CHECK(sy::core1::load(sy::core1::textDrops()) - d0 == 1);
+  sy::core1::freeOldTexts();
+  CHECK(q.empty() && sy::core1::swapText(t, "e", 2) && !strcmp(t, "e"));
+  sy::core1::freeOldTexts();
+  free(t);
 }
 
 int main() {
@@ -148,6 +192,8 @@ int main() {
   sharedThreads();
   bitsThreads();
   deferAndBeat();
+  logQueue();
+  textSwap();
   printf("core1: %d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

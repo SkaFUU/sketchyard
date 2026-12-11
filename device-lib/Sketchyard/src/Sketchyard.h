@@ -175,6 +175,7 @@
 #endif
 
 #include "sy/platform.h"
+#include "sy/core1.h"  // setup1()/loop1(), SyShared, SyQueue (zwei Kerne)
 #include "sy/net.h"
 #if SY_IMPROV
 #include "sy/improv.h"
@@ -433,8 +434,20 @@ public:
 #if SY_SLEEP
     awakeT0_ = millis();  // Wachzeit-Grenze ab hier (nach einem OTA-Fenster)
 #endif
+#if SY_DUAL
+    if (sy::core1::used()) {
+#if defined(ESP32) && (defined(CONFIG_FREERTOS_UNICORE) || portNUM_PROCESSORS < 2)
+      log(SyLevel::Info, "loop1: one core - loop1 runs alternately with loop, not in parallel");
+#endif
+      sy::core1::start();  // ESP32: Task loop1 (RP2040/RP2350: Kern 1 läuft schon, parallel zu setup)
+    }
+#endif
     mark("setup");
   }
+
+  /** Am Anfang von loop1() aufrufen (wie node.loop() in loop): Lebenszeichen für den Watchdog –
+   *  läuft loop1 SY_LOOP1_WDT_S Sekunden nicht, startet das Gerät neu (Reset-Grund: sy:loop1-haengt). */
+  void loop1() { sy::core1::beat(); }
 
   /** Am Anfang von loop() aufrufen. Dauert nur wenige Millisekunden. */
   void loop() {
@@ -444,6 +457,9 @@ public:
       if (d > loopMax_) loopMax_ = d;
     }
     service();
+#if SY_DUAL
+    loop1Service();  // Logs aus loop1 ausgeben, Watchdog-Kopplung
+#endif
 #if SY_SLEEP
     sleepCheck();  // kehrt nicht zurück, wenn das Gerät jetzt schläft
 #endif
@@ -478,10 +494,11 @@ public:
     vsnprintf(line, sizeof(line), fmt, ap);
     va_end(ap);
     static const char L[] = "DIWE";
-    Serial.printf("[%c] %s\n", L[(uint8_t)lvl], line);
-#if SY_LOGS
-    queueLog(L[(uint8_t)lvl], line);
-#endif
+    if (sy::core1::inLoop1()) {  // Serial und MQTT gehören loop: dort ausgeben (loop1Service)
+      sy::core1::queueLog(L[(uint8_t)lvl], line);
+      return;
+    }
+    emitLog(L[(uint8_t)lvl], line);
   }
 #define SY_LOGF(lvl, ...) node.log(lvl, __VA_ARGS__)
 
@@ -1542,6 +1559,44 @@ private:
     } else if (userCmd_) {
       userCmd_(payload);
     }
+  }
+#endif
+
+  void emitLog(char lvl, const char* line) {
+    Serial.printf("[%c] %s\n", lvl, line);
+#if SY_LOGS
+    queueLog(lvl, line);
+#endif
+  }
+
+  // ---------- loop1 (zwei Kerne): Logs ausgeben, Watchdog-Kopplung ----------
+#if SY_DUAL
+  uint32_t loop1Lost_ = 0, loop1Drops_ = 0;
+  void loop1Service() {
+    sy::core1::LogLine l;
+    for (uint8_t i = 0; i < SY_LOOP1_LOG_N && sy::core1::logs().pop(l); i++) emitLog(l.lvl, l.text);
+    char m[64];
+    uint32_t lost = sy::core1::logs().dropped();
+    if (lost != loop1Lost_) {
+      snprintf(m, sizeof(m), "loop1: %lu log lines lost", (unsigned long)(lost - loop1Lost_));
+      loop1Lost_ = lost;
+      emitLog('W', m);
+    }
+    uint32_t drops = sy::core1::load(sy::core1::textDrops());
+    if (drops != loop1Drops_) {  // loop lief zu selten (oder kein Speicher): Werte aus loop1 verworfen
+      snprintf(m, sizeof(m), "loop1: %lu HA values dropped", (unsigned long)(drops - loop1Drops_));
+      loop1Drops_ = drops;
+      emitLog('W', m);
+    }
+#if SY_LOOP1_WDT_S
+    // loop1 hängt (nur wenn es ein Lebenszeichen gab: node.loop1() bzw. ESP32-Task): loop füttert den
+    // Watchdog nicht mehr → echter Watchdog-Reset, die Stelle zeigt der Reset-Grund
+    if (sy::core1::sinceBeat(millis()) > SY_LOOP1_WDT_S * 1000UL) {
+      log(SyLevel::Error, "loop1 has not run for %u s - watchdog restart", (unsigned)SY_LOOP1_WDT_S);
+      mark("sy:loop1-haengt");
+      for (;;) delay(100);
+    }
+#endif
   }
 #endif
 

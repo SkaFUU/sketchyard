@@ -23,6 +23,7 @@
 // Sperre, genau ein Schreiber und ein Leser).
 #include <Arduino.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(ARDUINO_ARCH_ESP32)
@@ -42,6 +43,12 @@ extern void setup1() __attribute__((weak));
 extern void loop1() __attribute__((weak));
 #else
 #define SY_DUAL 0
+#if defined(ESP8266) || defined(__AVR__)
+// Fehler „redefinition of 'void setup1()'“ in deinem Sketch? setup1/loop1 gibt es auf diesem Board
+// nicht (ein Kern, kein RTOS). Zwei Kerne: RP2040/RP2350 oder ESP32/S3.
+inline void setup1() {}  // setup1/loop1 are not available on this board (one core, no RTOS)
+inline void loop1() {}   // setup1/loop1 are not available on this board (one core, no RTOS)
+#endif
 #endif
 
 #ifndef SY_LOOP1_STACK
@@ -96,9 +103,16 @@ struct Lock {  // ein Kern, kein loop1: nichts zu sperren
 #if SY_DUAL || defined(SY_CORE1_HOST)
 inline uint32_t load(const volatile uint32_t& x) { return __atomic_load_n(&x, __ATOMIC_ACQUIRE); }
 inline void store(volatile uint32_t& x, uint32_t v) { __atomic_store_n(&x, v, __ATOMIC_RELEASE); }
+/** Wert holen und auf 0 setzen in einem Schritt (Wunsch aus loop1 geht nicht verloren). */
+inline uint8_t take(volatile uint8_t& x) { return __atomic_exchange_n(&x, (uint8_t)0, __ATOMIC_ACQ_REL); }
 #else
 inline uint32_t load(const volatile uint32_t& x) { return x; }
 inline void store(volatile uint32_t& x, uint32_t v) { x = v; }
+inline uint8_t take(volatile uint8_t& x) {
+  uint8_t v = x;
+  x = 0;
+  return v;
+}
 #endif
 
 /** Bits setzen/löschen ohne verlorene Schreibzugriffe zwischen loop und loop1. */
@@ -159,7 +173,8 @@ inline void beat() {
 /** Millisekunden seit dem letzten Lebenszeichen; 0 = noch keins (Kopplung noch nicht aktiv). */
 inline uint32_t sinceBeat(uint32_t now) {
   uint32_t b = load(beatRef());
-  return b ? now - b : 0;
+  if (!b || (int32_t)(now - b) < 0) return 0;  // noch keins, oder loop1 war nach dem Lesen von now dran
+  return now - b;
 }
 
 // ---------- ESP32: Task loop1 ----------
@@ -275,3 +290,73 @@ private:
   T buf_[N + 1];
   volatile uint32_t head_ = 0, tail_ = 0, dropped_ = 0;
 };
+
+#ifndef SY_LOOP1_OLD_TEXTS
+#define SY_LOOP1_OLD_TEXTS 16  // getauschte Text-Puffer, bis loop sie freigibt
+#endif
+#ifndef SY_LOOP1_LOG_N
+#define SY_LOOP1_LOG_N 8  // Log-Zeilen aus loop1, bis loop sie ausgibt
+#endif
+
+namespace sy {
+namespace core1 {
+
+// ---------- Texte aus loop1 (HaSensor speichert jeden Wert als Text) ----------
+// loop liest den alten Puffer vielleicht gerade (Senden). Darum aus loop1: neuer Puffer, Zeiger
+// tauschen, den alten erst im nächsten Ha::loop() freigeben – dort liest loop sicher keinen mehr.
+inline SyQueue<char*, SY_LOOP1_OLD_TEXTS>& oldTexts() {
+  static SyQueue<char*, SY_LOOP1_OLD_TEXTS> q;
+  return q;
+}
+/** Verworfene Werte aus loop1 (nur loop1 zählt hoch, loop1Service meldet die Differenz). */
+inline volatile uint32_t& textDrops() {
+  static volatile uint32_t n = 0;
+  return n;
+}
+/** Aus loop1 statt realloc. false = nicht übernommen (kein Speicher, oder loop gibt seit
+ *  SY_LOOP1_OLD_TEXTS Änderungen nichts frei – dann läuft loop gerade nicht); gezählt in textDrops(). */
+inline bool swapText(char*& dst, const char* src, size_t n) {
+  auto& q = oldTexts();
+  char* p = q.size() < q.capacity() ? static_cast<char*>(malloc(n)) : nullptr;  // ein Schreiber: Platz bleibt
+  if (!p) {
+    store(textDrops(), load(textDrops()) + 1);
+    return false;
+  }
+  memcpy(p, src, n);
+  char* old;
+  {
+    Lock l;
+    old = dst;
+    dst = p;
+  }
+  if (old) q.push(old);
+  return true;
+}
+/** loop (Anfang von Ha::loop): alte Text-Puffer aus loop1 freigeben. */
+inline void freeOldTexts() {
+#if SY_DUAL || defined(SY_CORE1_HOST)
+  char* p;
+  while (oldTexts().pop(p)) free(p);
+#endif
+}
+
+// ---------- Logs aus loop1 ----------
+struct LogLine {
+  char lvl;
+  char text[119];
+};
+inline SyQueue<LogLine, SY_LOOP1_LOG_N>& logs() {
+  static SyQueue<LogLine, SY_LOOP1_LOG_N> q;
+  return q;
+}
+/** Aus loop1: Zeile vormerken (voll → nur gezählt, logs().dropped()). */
+inline void queueLog(char lvl, const char* text) {
+  LogLine l;
+  l.lvl = lvl;
+  strncpy(l.text, text, sizeof(l.text) - 1);
+  l.text[sizeof(l.text) - 1] = 0;
+  logs().push(l);
+}
+
+}  // namespace core1
+}  // namespace sy

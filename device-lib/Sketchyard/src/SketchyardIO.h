@@ -20,6 +20,7 @@
 //  - OTA-Update und Safe-Mode: alle Ausgänge im Ruhepegel.
 #include <Arduino.h>
 #include <stdint.h>
+#include "sy/core1.h"  // loop1: verriegelte Ausgänge schaltet node.loop()
 #if defined(ESP32)
 #include <driver/gpio.h>
 #elif defined(ARDUINO_ARCH_RP2040)
@@ -168,6 +169,12 @@ public:
   void toggle() { set(!(on_ || pending_)); }
   /** Schalten. Mit Verriegelung geht der Partner sofort aus; dieser Ausgang kommt nach der Pause. */
   void set(bool v) {
+    if (lock_ && sy::core1::inLoop1()) {
+      // Verriegelung nur in loop: Wunsch vormerken, node.loop() schaltet (aus: sofort und dort noch einmal)
+      req1_ = v ? 1 : 2;
+      if (!v) write(false);
+      return;
+    }
     if (!v) {
       pending_ = false;
       write(false);
@@ -226,6 +233,7 @@ public:
 #endif
   }
   void update(uint32_t now) override {
+    if (uint8_t r = sy::core1::take(req1_)) set(r == 1);  // aus loop1 (verriegelter Ausgang)
     if (pending_) tryPending(now);
     if (on_ && maxOn_ && now - onAt_ >= maxOn_) {
       write(false);
@@ -241,6 +249,7 @@ protected:
   bool high_;
   SyStart start_;
   bool on_ = false, pending_ = false, timedOut_ = false;
+  volatile uint8_t req1_ = 0;  // Wunsch aus loop1 bei Verriegelung: 1 an, 2 aus
   uint16_t pause_ = 0;
   uint32_t onAt_ = 0, offAt_ = 0, maxOn_ = 0;
   SyOutput* lock_ = nullptr;

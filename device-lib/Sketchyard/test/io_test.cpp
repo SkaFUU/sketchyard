@@ -3,6 +3,7 @@
 // Unit-Tests der Pin-Tabelle (SketchyardIO.h) auf dem PC – Fake-Arduino mit Pin-Protokoll.
 //   g++ -std=gnu++17 -Wall -Wextra -Ifake -I../src io_test.cpp -o io_test && ./io_test
 #include <Arduino.h>
+#include <thread>
 #define SY_PLC_MILLIS() millis()
 #define SY_ADC_MV 1  // wie ESP32: Millivolt-Pfad mitübersetzen (ohne setMillivolts() muss alles wie vorher laufen)
 #include "SketchyardIO.h"
@@ -109,6 +110,46 @@ static void testInterlock() {
   ab.off();
   tick(1000);
   CHECK(!ab.isOn() && !auf.isOn());
+}
+
+// A32: verriegelter Ausgang aus loop1 – nur vormerken, node.loop() (ioLoopAll) schaltet; aus sofort
+template <class F>
+static void onLoop1(F f) {
+  std::thread t([&] {
+    sy::core1::hostInLoop1 = true;
+    f();
+  });
+  t.join();
+}
+static void testInterlockLoop1() {
+  fresh();
+  SyRelay auf(10), ab(11), frei(12);
+  auf.interlock(ab, 500);
+  sy::ioBeginAll();
+  onLoop1([&] { auf.on(); });
+  CHECK(!auf.isOn() && !auf.isPending());  // loop1 schaltet nicht selbst
+  tick(1);
+  CHECK(auf.isOn());
+  onLoop1([&] { ab.on(); });
+  CHECK(auf.isOn() && !ab.isOn());
+  tick(1);
+  CHECK(!auf.isOn() && ab.isPending());  // wie aus loop: Partner aus, Pause
+  tick(500);
+  CHECK(ab.isOn() && !auf.isOn());
+  onLoop1([&] { ab.off(); });
+  CHECK(!ab.isOn() && fakePins[11].out == HIGH);  // aus: sofort am Pin
+  tick(1);
+  CHECK(!ab.isOn() && !ab.isPending());
+  // an, dann aus vor dem nächsten loop: der letzte Wunsch gilt
+  onLoop1([&] {
+    auf.on();
+    auf.off();
+  });
+  tick(600);
+  CHECK(!auf.isOn() && !ab.isOn());
+  // ohne Verriegelung: direkt aus loop1
+  onLoop1([&] { frei.on(); });
+  CHECK(frei.isOn());
 }
 
 static void testMaxOn() {
@@ -407,6 +448,7 @@ int main() {
   testStartLevel();
   testOnOff();
   testInterlock();
+  testInterlockLoop1();
   testMaxOn();
   testInput();
   testButton();

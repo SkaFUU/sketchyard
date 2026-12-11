@@ -28,6 +28,7 @@
 #endif
 
 #include "sleepcore.h"  // cmdApply: „letzte Änderung gewinnt“ (Baustein sleep)
+#include "core1.h"      // loop1: Flags ohne verlorene Schreibzugriffe, Senden im nächsten loop
 
 #ifndef SY_HA_PREFIX
 #define SY_HA_PREFIX "homeassistant"
@@ -185,6 +186,7 @@ inline bool setText(char*& dst, const char* src) {
   if (!src) src = "";
   if (dst && !strcmp(dst, src)) return false;
   size_t n = strlen(src) + 1;
+  if (core1::inLoop1()) return core1::swapText(dst, src, n);  // loop liest den alten vielleicht gerade
   char* p = static_cast<char*>(realloc(dst, n));
   if (!p) return false;
   memcpy(p, src, n);
@@ -362,7 +364,7 @@ public:
   void synced();
   bool syncWaiting() const { return syncWait_; }
   /** Noch etwas zu tun (Discovery, Zustände, Wiederherstellen, Abgleich)? */
-  bool busy() const { return !up_ || cursor_ || restoring_ || syncWait_; }
+  bool busy() const { return !up_ || cursor_ || restoring_ || syncWait_ || core1::deferredPending(); }
   /** Alle Discovery-Nachrichten dieser Verbindung gesendet (und keine ausgelassen). */
   bool configsSent() const;
   bool inCommand() const { return inCmd_; }
@@ -480,7 +482,14 @@ protected:
     F_NOREST = 32768,  // setRestore(false) ausdrücklich (sleep: sonst Wiederherstellen als Standard)
   };
   bool has(uint16_t f) const { return flags_ & f; }
-  void flag(uint16_t f, bool on) { flags_ = on ? (flags_ | f) : (flags_ & ~f); }
+  void flag(uint16_t f, bool on) { sy::core1::bits<uint16_t>(flags_, f, on); }  // loop1 setzt F_STATE mit
+  /** Aus loop1: nicht senden (Netz gehört loop), sondern vormerken – node.loop() sendet. */
+  bool deferFromLoop1(uint16_t f) {
+    if (!sy::core1::inLoop1()) return false;
+    flag(f, true);
+    sy::core1::defer();  // erst nach dem Flag: loop sieht beides
+    return true;
+  }
 
   /** Typ-eigene Discovery-Felder. */
   virtual void config(sy::HaOut&) {}
@@ -497,6 +506,7 @@ protected:
   bool restoreWanted() const { return has(F_RESTORE) || (sy::Ha::get().sleepMode() && retainsCommand() && !has(F_NOREST)); }
 
   bool pub(const char* what, const char* payload) {
+    if (deferFromLoop1(F_STATE)) return false;  // Ereignisse (HaEvent, Trigger, Tag) gehen so verloren
     if (!sy::Ha::get().ready()) {
       flag(F_STATE, true);
       return false;
@@ -513,6 +523,7 @@ protected:
   /** Gesetzt → senden (verbunden) oder vormerken. */
   bool changed() {
     flag(F_HASVAL | F_TOUCHED | F_SET, true);
+    if (deferFromLoop1(F_LOCAL | F_STATE)) return false;  // loop1: Wert gilt, node.loop() sendet
     if (!sy::Ha::get().inCommand()) flag(F_LOCAL, true);  // vom Sketch, nicht aus einem HA-Befehl
     if (!sy::Ha::get().ready()) {
       flag(F_STATE, true);
@@ -525,11 +536,21 @@ protected:
     return true;
   }
   bool sendAvail() {
+    if (sy::core1::inLoop1()) {  // node.loop() sendet (sendAttrAvail im Durchgang)
+      flag(F_AVAIL_SENT, false);
+      sy::core1::defer();
+      return false;
+    }
     if (!sy::Ha::get().ready()) return false;
     flag(F_AVAIL_SENT, true);
     return sy::Ha::get().publishState(this, "avail", has(F_AVAIL_ON) ? "online" : "offline", true);
   }
   bool sendAttr() {
+    if (sy::core1::inLoop1()) {
+      flag(F_ATTR_SENT, false);
+      sy::core1::defer();
+      return false;
+    }
     if (!sy::Ha::get().ready() || !attr_) return false;
     flag(F_ATTR_SENT, true);
     return sy::Ha::get().publishState(this, "attr", attr_, true);
@@ -1775,9 +1796,13 @@ inline bool Ha::message(const char* topic, const char* payload) {
 }
 
 inline void Ha::loop() {
+  core1::freeOldTexts();  // von loop1 getauschte Text-Puffer: hier liest loop keinen mehr
   if (!up_ || !m_ || !m_->connected()) return;
   if (syncWait_ && (int32_t)(millis() - syncUntil_) >= 0) synced();  // Marke kam nicht: wie bisher nach 2,5 s
   if (restoring_ && !syncWait_ && (int32_t)(millis() - restoreUntil_) >= 0) endRestore();
+  // loop1 hat Werte gesetzt (F_STATE …): noch einmal alle durchgehen. Ein Merker, der während des
+  // Durchgangs neu kommt, bleibt stehen und löst den nächsten Durchgang aus.
+  if (!cursor_ && core1::takeDeferred()) cursor_ = haFirst();
   uint32_t t0 = millis();
   // Schrittweise: höchstens ~15 ms pro Durchlauf, damit loop() des Anwenders flüssig bleibt
   while (cursor_ && millis() - t0 < 15) {
