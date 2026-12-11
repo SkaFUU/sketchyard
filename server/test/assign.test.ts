@@ -110,6 +110,15 @@ test('Assistent: deterministisch, Namen wie in der Pin-Tabelle, I2C teilt einen 
   assert.ok(a.io.every((r) => r.ha === true));
 });
 
+test('Assistent: Präfix mit Ziffer am Ende bekommt „_“ vor die Nummer, vorhandene Namen bleiben', () => {
+  const ctx = ctxFor('esp32', 'esp32');
+  const a = assignPins([{ type: 'ld2410', count: 1 }, { type: 'gnss', count: 1 }], ctx);
+  assert.deepEqual(a.io.map((r) => r.name).sort(), ['GPS1', 'LD2410_1']);
+  // alte Zeile LD24101 bleibt unberührt, die neue zählt im eigenen Schema
+  const b = assignPins([{ type: 'ld2410', count: 1 }], ctx, [{ name: 'LD24101', pin: 16, pin2: 17, type: 'ld2410', ha: true } as IoItem]);
+  assert.deepEqual(b.io.map((r) => r.name), ['LD24101', 'LD2410_1']);
+});
+
 test('Assistent: Analog bei WLAN nur auf ADC1, DS18B20 an einem Pin mit Nummern', () => {
   const ctx = ctxFor('esp32', 'esp32');
   const r = assignPins([{ type: 'analog', count: 3 }, { type: 'ds18b20', count: 3 }], ctx);

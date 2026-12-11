@@ -15,8 +15,11 @@
   itself has no MQTT connection, or has not connected yet: then Home Assistant gets no update/diagnostic
   entries and the app sees no online status (the device's own entities still arrive).
 - **Board picture: UART pins show the direction.** Radar, GPS, MP3 player and Modbus RTU pins are labelled
-  with the direction and the module pin, e.g. *← LD24101 TX* on the board's RX pin and *→ LD24101 RX* on its
-  TX pin (before: *LD24101 RX*, easy to read the wrong way round).
+  with the direction and the module pin, e.g. *← LD2410_1 TX* on the board's RX pin and *→ LD2410_1 RX* on its
+  TX pin (before: *LD24101 RX*, easy to read the wrong way round). Modbus RTU names the RS485 converter's pins:
+  *← MODBUS_RTU1 RO* / *→ MODBUS_RTU1 DI* (new manifest field `peer`).
+- New rows of a type whose name ends in a digit get a separator: *LD2410_1* instead of *LD24101*. Existing
+  names stay as they are.
 - Build and OTA logs no longer show a few German messages in the English interface (compiling, OTA login,
   Git fetch). The documentation names the full click path for examples:
   *+ Device → Advanced: project, template, protection → From example → Next → choose the board*.

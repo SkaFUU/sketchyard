@@ -41,6 +41,8 @@ export interface PinSpec {
   key: string;
   /** Aufgabe in Meldungen (SDA, CS, Reset …; englisch, wird übersetzt) */
   role?: string;
+  /** Gegenpin am Modul, nur bei role RX/TX (Standard TX/RX; z. B. RO/DI beim MAX485) */
+  peer?: string;
   need: PinNeed;
   /** Bus, den sich mehrere Zeilen teilen dürfen: i2c (gleiches SDA/SCL-Paar) oder ow (1-Wire) */
   share?: 'i2c' | 'ow';
@@ -215,6 +217,8 @@ export function loadModules(list: unknown[]): ModuleDef[] {
       if (p.cap !== undefined && !((m.check === 'basic' && (p.cap === 'pwm' || p.cap === 'irq')) || (m.check === 'kind' && p.cap === 'irq' && p.need === 'in')))
         fail(`pins ${p.key}: cap pwm | irq (check basic), or irq on an input (check kind)`);
       if (p.role !== undefined && (typeof p.role !== 'string' || !/^[A-Za-z0-9 ]{1,16}$/.test(p.role))) fail(`pins ${p.key}: role A-Z a-z 0-9, max. 16 characters`);
+      if (p.peer !== undefined && (typeof p.peer !== 'string' || !/^[A-Za-z0-9]{1,8}$/.test(p.peer) || (p.role !== 'RX' && p.role !== 'TX')))
+        fail(`pins ${p.key}: peer A-Z a-z 0-9, max. 8 characters, only with role RX | TX`);
       if (p.required !== undefined && (p.required !== true || p.key === 'pin')) fail(`pins ${p.key}: required: true only for pin2, pins.*`);
     }
     if (m.check === 'basic' && (m.pins.length !== 1 || m.pins[0].need === 'i2c')) fail('check basic: exactly one pin with need in | out | adc');
@@ -352,7 +356,7 @@ export function modulesForWeb() {
     ...(m.features?.includes('switch') ? { switch: true } : {}),
     ...(m.features?.includes('expander') ? { onExp: true } : {}),
     ...(m.expander ? { expander: m.expander.channels } : {}),
-    pins: m.pins.map((p) => ({ key: p.key, ...(p.role ? { role: p.role } : {}), need: p.need, ...(p.share ? { share: p.share } : {}), ...(p.cap ? { cap: p.cap } : {}), ...(p.required ? { required: true } : {}) })),
+    pins: m.pins.map((p) => ({ key: p.key, ...(p.role ? { role: p.role } : {}), ...(p.peer ? { peer: p.peer } : {}), need: p.need, ...(p.share ? { share: p.share } : {}), ...(p.cap ? { cap: p.cap } : {}), ...(p.required ? { required: true } : {}) })),
     ...(m.i2c ? { addresses: m.i2c.addresses.map(parseAddr) } : {}),
     ...(m.refs ? { refs: m.refs } : {}),
     ...(m.params ? { params: paramsForWeb(m) } : {}),

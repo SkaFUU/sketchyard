@@ -68,7 +68,8 @@ function prefix(type: string): string {
   return p[type] ?? (m?.check === 'sensor' ? 'TEMP' : type.toUpperCase().replace(/[^A-Z0-9_]/g, ''));
 }
 function uniqueName(type: string, rows: IoItem[], skipped: { name: string }[]): string {
-  const pre = prefix(type);
+  // Präfix mit Ziffer am Ende bekommt einen Trenner: LD2410_1 statt LD24101
+  const pre = /\d$/.test(prefix(type)) ? `${prefix(type)}_` : prefix(type);
   let n = 1;
   while (rows.some((r) => r.name === `${pre}${n}`) || skipped.some((r) => r.name === `${pre}${n}`)) n++;
   return `${pre}${n}`;

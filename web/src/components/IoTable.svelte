@@ -177,8 +177,10 @@
     };
     return p[type] ?? (SENSORS.includes(type) ? 'TEMP' : type.toUpperCase().replace(/[^A-Z0-9_]/g, ''));
   }
+  /** Präfix mit Ziffer am Ende bekommt einen Trenner: LD2410_1 statt LD24101 */
+  const stem = (type: string) => (/\d$/.test(prefix(type)) ? `${prefix(type)}_` : prefix(type));
   function uniqueName(type: string, self?: IoRow): string {
-    const pre = prefix(type);
+    const pre = stem(type);
     let n = 1;
     while (rows.some((r) => r !== self && r.name === `${pre}${n}`)) n++;
     return `${pre}${n}`;
@@ -285,7 +287,7 @@
   }
   function setType(r: IoRow, t: string) {
     // Vorgabename der alten Art folgt der neuen Art (RELAIS1 → TASTER1); eigene Namen bleiben
-    if (r.type !== t && new RegExp(`^${prefix(r.type)}\\d+$`).test(r.name)) r.name = uniqueName(t, r);
+    if (r.type !== t && new RegExp(`^(${prefix(r.type)}|${stem(r.type)})\\d+$`).test(r.name)) r.name = uniqueName(t, r);
     const wasExp = !!modOf(r.type)?.expander;
     r.type = t;
     // Kanal am Expander nur bei Arten, die das können; sonst wieder ein GPIO

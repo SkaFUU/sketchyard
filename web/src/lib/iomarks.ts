@@ -55,16 +55,16 @@ const kindOf = (type: string, key: string) => {
   return NEED_KINDS.includes(s.need) ? s.need : type;
 };
 
-/** Alle Pins einer Zeile: [GPIO, Aufgabe, Art für fits()] */
-export function rowPinList(r: MarkRow): [number, string, string][] {
-  const out: [number, string, string][] = [];
+/** Alle Pins einer Zeile: [GPIO, Aufgabe, Art für fits(), Gegenpin am Modul (nur UART, sonst '')] */
+export function rowPinList(r: MarkRow): [number, string, string, string][] {
+  const out: [number, string, string, string][] = [];
   // Expander-Kanal: belegt keinen GPIO (keine Markierung im Bild, keine Doppelbelegung)
   if (r.exp) return out;
-  if (r.pin !== null && r.pin !== undefined) out.push([r.pin, pinSpec(r.type, 'pin')?.role ?? '', r.type]);
-  if (r.pin2 !== undefined && r.pin2 !== null) out.push([r.pin2, PIN2_LABEL[r.type] ?? pinSpec(r.type, 'pin2')?.role ?? '', kindOf(r.type, 'pin2')]);
+  if (r.pin !== null && r.pin !== undefined) out.push([r.pin, pinSpec(r.type, 'pin')?.role ?? '', r.type, pinSpec(r.type, 'pin')?.peer ?? '']);
+  if (r.pin2 !== undefined && r.pin2 !== null) out.push([r.pin2, PIN2_LABEL[r.type] ?? pinSpec(r.type, 'pin2')?.role ?? '', kindOf(r.type, 'pin2'), pinSpec(r.type, 'pin2')?.peer ?? '']);
   for (const k of extraPins(r.type)) {
     const g = r.pins?.[k];
-    if (g !== undefined && g !== null) out.push([g, k.toUpperCase(), kindOf(r.type, `pins.${k}`)]);
+    if (g !== undefined && g !== null) out.push([g, k.toUpperCase(), kindOf(r.type, `pins.${k}`), '']);
   }
   return out;
 }
@@ -91,7 +91,7 @@ export function pinMarks(rows: MarkRow[], pins: PinFacts[], issues: MarkIssue[],
     const i2c = isI2c(r.type) && rows.some((x, k) => k !== i && isI2c(x.type) && x.pin === r.pin && x.pin2 === r.pin2);
     const ow = r.type === 'ds18b20' && rows.some((x, k) => k !== i && x.type === 'ds18b20' && x.pin === r.pin);
     const mine = rowPinList(r);
-    for (const [g, role, kind] of mine) {
+    for (const [g, role, kind, peer] of mine) {
       const p = pins.find((x) => x.gpio === g);
       let lv = level;
       if (!p || !fits(p, kind)) lv = 'error';
@@ -100,7 +100,7 @@ export function pinMarks(rows: MarkRow[], pins: PinFacts[], issues: MarkIssue[],
       if (!busShare && rows.some((x, k) => k !== i && rowUses(x, g))) lv = 'error';
       if (mine.filter(([x]) => x === g).length > 1) lv = 'error';
       const nm = r.name || '?';
-      put(g, isI2c(r.type) && (role === 'SDA' || role === 'SCL') ? `${i2c ? 'I2C' : nm} ${role}` : ow ? '1-Wire' : pinLabel(nm, role), lv);
+      put(g, isI2c(r.type) && (role === 'SDA' || role === 'SCL') ? `${i2c ? 'I2C' : nm} ${role}` : ow ? '1-Wire' : pinLabel(nm, role, peer), lv);
     }
   });
   return m;

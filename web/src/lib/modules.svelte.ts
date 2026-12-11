@@ -10,6 +10,8 @@ export type Txt = { en: string; de: string };
 export interface ModPin {
   key: string;
   role?: string;
+  /** Gegenpin am Modul bei RX/TX (Standard TX/RX, MAX485: RO/DI) */
+  peer?: string;
   need: 'in' | 'out' | 'adc' | 'i2c';
   share?: 'i2c' | 'ow';
   cap?: 'pwm' | 'irq';

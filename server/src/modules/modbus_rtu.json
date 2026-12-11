@@ -14,8 +14,8 @@
   "check": "kind",
   "uart": { "share": true },
   "pins": [
-    { "key": "pin", "role": "RX", "need": "in" },
-    { "key": "pin2", "role": "TX", "need": "out", "required": true },
+    { "key": "pin", "role": "RX", "peer": "RO", "need": "in" },
+    { "key": "pin2", "role": "TX", "peer": "DI", "need": "out", "required": true },
     { "key": "pins.de", "role": "DE", "need": "out" }
   ],
   "params": {
