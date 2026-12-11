@@ -272,6 +272,8 @@ export async function ethernetDefines(def: DeviceDef): Promise<Record<string, un
     if (n.chip !== 'lan8720') throw bad(tr('on the ESP32 only the LAN8720 (e.g. WT32-ETH01) – choose chip LAN8720 or use WiFi'));
     const chip = await boardChip(def).catch(() => undefined);
     if (chip && chip !== 'esp32') throw bad(tr('LAN8720 only on the classic ESP32 – not on {chip}', { chip }));
+    // N1: nur das WT32-ETH01 – andere Belegungen sind ungetestet und ohne Pin-Sperren im Board-Profil
+    if (!LAN8720_BOARD(fqbn)) throw bad(tr('LAN8720 currently only for the WT32-ETH01'));
     // mitgelieferte Bibliothek kann es immer (wie minLib der Module: Version steigt erst bei der Veröffentlichung)
     const bundled = await bundledVersion();
     const ver = String(b.version ?? bundled);
