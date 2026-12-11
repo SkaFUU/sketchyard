@@ -542,7 +542,7 @@
               {#each groups.hardware as t (t)}<option value={t}>{typeTitle(t)}</option>{/each}
             </optgroup>
           </select>
-          {#if !hasHa(r.type)}<span class="ha"></span>{:else}<label class="ha" title={T.colHa}><input type="checkbox" bind:checked={r.ha} />{T.colHa}</label>{/if}
+          {#if !hasHa(r.type)}<span class="ha"></span>{:else}<label class="ha" title={T.colHa}><input type="checkbox" checked={!!r.ha} onchange={(e) => ((e.target as HTMLInputElement).checked ? (r.ha = true) : delete r.ha)} />{T.colHa}</label>{/if}
           <button class="flat small tog" aria-expanded={!!open[i]} title={T.options} onclick={() => (open[i] = !open[i])}>{open[i] ? '▾' : '▸'} {T.options}</button>
           <button class="x" title={T.remove} onclick={() => removeRow(i)}>×</button>
         </div>

@@ -20,6 +20,8 @@
   *← MODBUS_RTU1 RO* / *→ MODBUS_RTU1 DI* (new manifest field `peer`).
 - New rows of a type whose name ends in a digit get a separator: *LD2410_1* instead of *LD24101*. Existing
   names stay as they are.
+- A newly created device without Home Assistant no longer asks about *Unsaved changes* in the pin table when
+  you switch tabs for the first time. Displaying the HA checkbox wrote `ha: false` into the rows.
 - Build and OTA logs no longer show a few German messages in the English interface (compiling, OTA login,
   Git fetch). The documentation names the full click path for examples:
   *+ Device → Advanced: project, template, protection → From example → Next → choose the board*.
