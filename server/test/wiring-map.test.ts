@@ -15,7 +15,7 @@ import { assignPins, assistModules } from '../src/assign.js';
 import { withLang } from '../src/i18n.js';
 import { ioToRound } from '../src/wiring/map.js';
 import { wiringMissingPage, wiringPage } from '../src/wiring/page.js';
-import { esc, loadCatalog, resolve, type Round } from '../src/wiring/wiring.js';
+import { esc, loadCatalog, resolve, STATIC_CSP, type Round } from '../src/wiring/wiring.js';
 
 const rounds = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'tools', 'wiring', 'rounds');
 const cat = loadCatalog();
@@ -171,6 +171,14 @@ test('Seite: Namen escaped, Fehler statt Plan, ohne Bild Drahtliste, Englisch, k
   assert.match(en, /<html lang="en"/);
   assert.match(en, /<title>Wiring – dev \(/);
   assert.match(en, /Unplug the board from USB while wiring/);
+  // statisch (Website-Galerie): kein Skript, kein Löschknopf, strenge CSP – auch Fehler- und Listenseiten
+  const st = wiringPage({ ...base, static: true });
+  assert.match(st, /<svg/);
+  assert.doesNotMatch(st, /<script|id="clr"/);
+  assert.ok(st.includes(`<meta http-equiv="Content-Security-Policy" content="${STATIC_CSP}">`));
+  for (const p of [wiringPage({ ...base, static: true, errors: [{ row: 0, level: 'error', code: 'x', text: 'x' }] }), wiringPage({ ...base, static: true, board: { ...bp, layouts: [] } })])
+    assert.ok(p.includes(STATIC_CSP) && !/<script/.test(p));
+  assert.doesNotMatch(html, /Content-Security-Policy/, 'App-Seite unverändert ohne CSP');
 });
 
 test('Unbekanntes/defektes Gerät: kleine HTML-Seite de/en, Name escaped; esc() auch für einfache Anführungszeichen', () => {

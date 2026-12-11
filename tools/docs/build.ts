@@ -25,6 +25,7 @@ import type { DeviceDef } from '../../server/src/store.js';
 import { setLangSource } from '../../web/src/lib/i18n.js';
 import { ioActions, ioCalls, ioText, paletteText } from '../../web/src/lib/texts.js';
 import { ANALOG_MV_MIN_LIB } from '../../server/src/shared/analogcalc.js';
+import { examplePage, examplePlans, examplesIndex, GALLERY_CSP, GALLERY_JS, loadExamples, type GalleryHelpers } from './gallery.js';
 
 export type Lang = 'en' | 'de';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -41,6 +42,7 @@ export const NAV: { group: L; pages: { id: string; title: L }[] }[] = [
       { id: 'getting-started', title: { en: 'Getting started', de: 'Erste Schritte' } },
       { id: 'docker', title: { en: 'Installation with Docker', de: 'Installation mit Docker' } },
       { id: 'your-code', title: { en: 'Your code', de: 'Dein Code' } },
+      { id: 'examples', title: { en: 'Examples', de: 'Beispiele' } },
     ],
   },
   {
@@ -363,7 +365,8 @@ function navTitle(id: string, l: Lang): string {
   return id;
 }
 
-function layout(l: Lang, id: string, title: string, body: string): string {
+/** extra.gallery: Galerie-Seite – strenge CSP, auf Wunsch das eigene Skript gallery.js (sonst kein Skript) */
+function layout(l: Lang, id: string, title: string, body: string, extra: { gallery?: boolean; script?: boolean } = {}): string {
   const up = l === 'en' ? '../' : '../../';
   const other = l === 'en' ? `../de/docs/${id}.html` : `../../docs/${id}.html`;
   const homeHref = l === 'en' ? '../' : '../';
@@ -379,13 +382,13 @@ function layout(l: Lang, id: string, title: string, body: string): string {
 <html lang="${l}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${extra.gallery ? `\n<meta http-equiv="Content-Security-Policy" content="${GALLERY_CSP}">` : ''}
 <title>${esc(plain)} – Sketchyard ${u('docs', l)}</title>
 <link rel="canonical" href="${canon}">
 <link rel="alternate" hreflang="en" href="${SITE}docs/${id}.html">
 <link rel="alternate" hreflang="de" href="${SITE}de/docs/${id}.html">
 <link rel="icon" href="${up}img/logo.png">
-<link rel="stylesheet" href="${up}style.css">
+<link rel="stylesheet" href="${up}style.css">${extra.script ? `\n<script src="${up}gallery.js" defer></script>` : ''}
 </head>
 <body class="docs">
 <header class="top">
@@ -426,13 +429,19 @@ export function buildAll(): { files: Map<string, string>; sketches: DocSketch[];
   const files = new Map<string, string>();
   const sketches: DocSketch[] = [];
   const missing: string[] = [];
+  const examples = loadExamples();
+  const pageIds = new Set(NAV.flatMap((g) => g.pages.map((p) => p.id)));
   for (const l of ['en', 'de'] as Lang[]) {
     setLang(l);
+    const gh: GalleryHelpers = { inline, typeName, pageIds };
     for (const g of NAV)
       for (const p of g.pages) {
         let title: string;
         let body: string;
-        if (p.id.startsWith('component-')) {
+        if (p.id === 'examples') {
+          files.set(path.join(OUT[l], 'examples.html'), layout(l, p.id, p.title[l], examplesIndex(examples, l, gh), { gallery: true }));
+          continue;
+        } else if (p.id.startsWith('component-')) {
           const c = COMPONENTS.find((x) => `component-${x.type}` === p.id);
           if (!c) {
             missing.push(`${l}: ${p.id} (components.ts)`);
@@ -461,7 +470,15 @@ export function buildAll(): { files: Map<string, string>; sketches: DocSketch[];
         }
         files.set(path.join(OUT[l], `${p.id}.html`), layout(l, p.id, title, body));
       }
+    // Beispiel-Galerie (A35 Teil 4): je Beispiel eine Seite (nicht in der Seitenleiste) und statische Pläne
+    for (const ex of examples) {
+      const plans = examplePlans(ex, l, missing);
+      for (const pl of plans) files.set(path.join(OUT[l], pl.file), pl.html);
+      const { title, body } = examplePage(ex, l, plans, gh);
+      files.set(path.join(OUT[l], `example-${ex.id}.html`), layout(l, `example-${ex.id}`, title, body, { gallery: true, script: true }));
+    }
   }
+  files.set(path.join(ROOT, 'site', 'gallery.js'), fs.readFileSync(GALLERY_JS, 'utf8'));
   setLang('en');
   return { files, sketches, missing };
 }
@@ -485,9 +502,9 @@ if (isMain) {
     }
   }
   // Dateien, die zu keiner Seite mehr gehören
-  for (const l of ['en', 'de'] as Lang[])
-    for (const f of fs.existsSync(OUT[l]) ? fs.readdirSync(OUT[l]) : []) {
-      const full = path.join(OUT[l], f);
+  for (const dir of (['en', 'de'] as Lang[]).flatMap((l) => [OUT[l], path.join(OUT[l], 'plans')]))
+    for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      const full = path.join(dir, f);
       if (f.endsWith('.html') && !files.has(full)) {
         if (check) stale.push(`${path.relative(ROOT, full)} (übrig)`);
         else fs.unlinkSync(full);

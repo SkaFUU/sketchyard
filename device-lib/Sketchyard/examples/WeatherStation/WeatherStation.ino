@@ -31,6 +31,7 @@ void setup() {
   dew.setStateClass("measurement");
   dew.setPrecision(1);
   dew.setExpireAfter(300);  // no new value for 5 min (sensor missing) → HA shows "unavailable"
+  dew.setAvailability(true);
 
   trendHa.setName("Pressure trend 3 h");
   trendHa.setUnit("hPa");
@@ -91,6 +92,7 @@ void loop() {
     trend.clear();  // the trend starts again with the sensor
     haSend(dew, NAN);
     haSend(trendHa, NAN);
+    lastHa = 0;  // when the sensor is back, its values go out at once
     io.LCD.print(0, "Sensor missing");
     io.LCD.print(1, "check wiring");
     if (four) {

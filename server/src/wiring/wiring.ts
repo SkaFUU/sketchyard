@@ -956,7 +956,14 @@ function orderLanes(ws: LaneWire[]): LaneWire[] {
   return best;
 }
 
-export function render(r: Resolved): string {
+/** CSP der statischen Pläne: nichts nachladen, kein Skript, nur eingebettete Stile und data:-Bilder. */
+export const STATIC_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
+
+/**
+ * Plan als HTML-Seite. static: für die Website (Galerie) – ohne Skript und ohne Knopf zum Löschen der Häkchen,
+ * dafür mit strenger CSP (nichts laden, nur die eingebetteten Stile); Häkchen gehen dort ohne Speichern.
+ */
+export function render(r: Resolved, opts: { static?: boolean } = {}): string {
   const { round, wires, issues, cat, used } = r;
   const { pinName } = r;
   const COLORS = colors();
@@ -1198,7 +1205,8 @@ export function render(r: Resolved): string {
   const cnt = (l: Issue['level']) => issues.filter((i) => i.level === l).length;
   const used5 = [...new Set(wires.flatMap((w) => [w.a, w.b]).filter((e) => e.kind === 'board' && e.pos.kind === 'pwr').map((e) => (e as { pos: BPos }).pos.silk))];
   return `<!DOCTYPE html>
-<html lang="${curLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="${curLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${opts.static ? `
+<meta http-equiv="Content-Security-Policy" content="${STATIC_CSP}">` : ''}
 <title>${esc(round.title)}</title>
 <style>
 :root{color-scheme:light}
@@ -1228,7 +1236,7 @@ ${unchecked.length ? `<p class="unchk">${esc(tr('Not checked on real hardware ye
 ${svg}
 <h2>${esc(tr('Check'))}</h2>
 ${iss.length ? `<ul class="iss">${iss.map((i) => `<li class="${i.level}"><b class="${i.level}">${esc(lvName[i.level])}:</b> ${esc(i.text)}${i.wires?.length ? ` <span class="dim">(${esc(tr('wire {list}', { list: [...new Set(i.wires.map(dispOf))].sort((x, y) => x - y).join(', ') }))})</span>` : ''}</li>`).join('')}</ul>` : `<p class="info">${esc(tr('All fine.'))}</p>`}
-<h2>${esc(tr('Wires'))} <button type="button" id="clr">${esc(tr('Clear ticks'))}</button></h2>
+<h2>${esc(tr('Wires'))}${opts.static ? '' : ` <button type="button" id="clr">${esc(tr('Clear ticks'))}</button>`}</h2>
 <table><thead><tr><th>✓</th><th>${esc(tr('No.'))}</th><th>${esc(tr('Colour'))}</th><th>${esc(tr('From (part)'))}</th><th>${esc(tr('To'))}</th></tr></thead><tbody>
 ${rows
   .sort((a, b) => a.n - b.n)
@@ -1246,13 +1254,13 @@ ${rows
 ${free.length ? `<h2>${esc(tr('Not connected / to note'))}</h2><ul>${free.join('')}</ul>` : ''}
 ${round.table?.length ? `<h2>${esc(tr('Sketchyard pin table'))}</h2><table><thead><tr><th>${esc(tr('Name'))}</th><th>${esc(tr('Kind'))}</th><th>${esc(tr('Pins'))}</th><th>${esc(tr('Address'))}</th><th>${esc(tr('Expected'))}</th></tr></thead><tbody>${round.table.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.type)}</td><td>${esc(t.pins)}</td><td>${esc(t.address ?? '')}</td><td>${esc(t.expect ?? '')}</td></tr>`).join('')}</tbody></table>` : ''}
 ${round.notes?.length ? `<h2>${esc(tr('Notes'))}</h2><ul>${round.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-<script>
+${opts.static ? '' : `<script>
 (()=>{const k=${JSON.stringify(`sy-wiring:${round.id}:`).replace(/</g, '\\u003c')};
 const sync=(c)=>c.closest('tr').classList.toggle('done',c.checked);
 document.querySelectorAll('input[type=checkbox][data-n]').forEach(c=>{try{c.checked=localStorage.getItem(k+c.dataset.n)==='1'}catch(e){}sync(c);
 c.addEventListener('change',()=>{try{c.checked?localStorage.setItem(k+c.dataset.n,'1'):localStorage.removeItem(k+c.dataset.n)}catch(e){}sync(c)})});
 document.getElementById('clr').addEventListener('click',()=>{document.querySelectorAll('input[type=checkbox][data-n]').forEach(c=>{c.checked=false;try{localStorage.removeItem(k+c.dataset.n)}catch(e){}sync(c)})});})();
-</script>
+</script>`}
 </body></html>
 `;
 }

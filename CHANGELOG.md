@@ -23,6 +23,12 @@
   the dew point and the trend as unavailable at once. The README explains the wiring
   with a BSS138 level shifter for the 5 V display.
 
+- **Example gallery on the website** (Docs → Examples, English and German): one page per example with its
+  hardware, pin table per board family and static wiring plans drawn by the same generator as the app.
+  *Open in Sketchyard* takes you straight to *Add device* with the example chosen: you enter the address of your
+  Sketchyard once and it stays in your browser only – the page never contacts it and loads nothing from third
+  parties. For the Home Assistant app there is a link to open the app and the clicks to copy.
+
 - **WT32-ETH01:** Ethernet with the LAN8720 is for now only offered for this board; the docs explain the
   occasional hang at power-up and its remedy.
 

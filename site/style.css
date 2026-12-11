@@ -129,6 +129,13 @@ main.doc ol.steps li { margin-bottom: 8px; }
 .card.link:hover { border-color: var(--accent); }
 .muted { color: var(--muted); }
 .small { font-size: 0.88em; }
+[hidden] { display: none !important; }
+/* Beispiel-Galerie: „In Sketchyard öffnen“ (site/gallery.js) */
+.opener { border: 1px solid var(--line); border-radius: 10px; padding: 4px 18px 10px; background: var(--bg2); }
+.opener-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.opener input { flex: 1 1 260px; min-width: 0; font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.opener button { font: inherit; padding: 7px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); cursor: pointer; }
+.opener code { overflow-wrap: anywhere; }
 details.gen { margin-top: 26px; }
 details.gen pre { max-height: 420px; }
 @media (max-width: 900px) {

@@ -16,7 +16,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { buildAll, BLOCKS } from '../docs/build.js';
+import { GALLERY_CSP, haAddonSlug, loadExamples } from '../docs/gallery.js';
+import { STATIC_CSP } from '../../server/src/wiring/wiring.js';
 import { COMPONENTS, rowFor } from '../docs/components.js';
 import { ioHeader, IO_TYPES, type IoItem } from '../../server/src/io.js';
 import type { DeviceDef } from '../../server/src/store.js';
@@ -97,7 +100,19 @@ for (const [f, c] of files) {
   const rel = path.relative(ROOT, f);
   for (const re of DENY) ok(!re.test(c), `${rel}: verbotener Inhalt ${re}`);
   for (const [k, v] of SECRETS) ok(!c.includes(v), `${rel}: enthält den Wert des Secrets „${k}“`);
-  ok(!/<script/i.test(c), `${rel}: <script> auf der Seite`);
+  // einziges erlaubtes Skript: die eigene Datei gallery.js auf den Beispiel-Seiten (mit CSP), nie Inline-Code
+  const own = /^<script src="(\.\.\/)+gallery\.js" defer><\/script>$/m;
+  const isEx = /[\\/]example-[A-Za-z]\w*\.html$/.test(f);
+  if (f.endsWith('.js')) ok(!/<|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(c), `${rel}: verbotener Aufruf im Skript`);
+  else {
+    ok(!/<script/i.test(isEx ? c.replace(own, '') : c), `${rel}: <script> auf der Seite`);
+    if (isEx) ok(own.test(c), `${rel}: gallery.js fehlt`);
+  }
+  if (/[\\/](example-[A-Za-z]\w*|examples)\.html$/.test(f)) {
+    ok(c.includes(`http-equiv="Content-Security-Policy" content="${GALLERY_CSP}"`), `${rel}: CSP fehlt`);
+    ok(!/\sstyle="/.test(c), `${rel}: style-Attribut (CSP erlaubt nur style.css)`);
+  }
+  if (/[\\/]plans[\\/]/.test(f)) ok(c.includes(`content="${STATIC_CSP}"`) && !/<script|<button|href=/i.test(c), `${rel}: Plan nicht statisch`);
   ok(!/(src|href)="(https?:)?\/\/(?!skafuu\.github\.io)[^"]*\.(css|js|woff2?|png|svg)"/i.test(c), `${rel}: externe Ressource`);
   for (const m of c.matchAll(/href="([^"]+)"/g)) {
     const h = m[1];
@@ -112,6 +127,39 @@ for (const [f, c] of files) {
   }
 }
 console.log(`Interne Links geprüft: ${nLinks}`);
+
+// ---------- 3b. Beispiel-Galerie (A35 Teil 4) ----------
+{
+  const exs = loadExamples();
+  const keys = [...files.keys()].map((f) => f.replace(/\\/g, '/'));
+  const has = (rel: string) => keys.some((k) => k.endsWith(`/${rel}`));
+  for (const ex of exs)
+    for (const l of ['', 'de/']) ok(has(`site/${l}docs/example-${ex.id}.html`), `keine Galerie-Seite site/${l}docs/example-${ex.id}.html`);
+  ok(has('site/gallery.js'), 'site/gallery.js fehlt');
+  ok(has('site/docs/examples.html') && has('site/de/docs/examples.html'), 'Übersicht examples.html fehlt');
+  const wx = exs.find((e) => e.id === 'WeatherStation');
+  ok(wx && has('site/docs/plans/WeatherStation-esp32c3.html'), 'Plan WeatherStation (ESP32-C3) fehlt');
+  // HA-Slug wie der Supervisor: sha1(Repo-URL)[0:8]_slug
+  ok(haAddonSlug() === 'bf02809f_sketchyard', `HA-App-Slug ${haAddonSlug()}`);
+  // Adressprüfung von gallery.js in einer leeren Umgebung (kein DOM)
+  const sb: Record<string, unknown> = { URL };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'site', 'gallery.js'), 'utf8'), sb);
+  const G = sb.SketchyardGallery as { base: (s: unknown) => string | null; openUrl: (b: string, id: string) => string };
+  const good: [string, string][] = [
+    ['http://sketchyard.local:6052', 'http://sketchyard.local:6052'],
+    ['https://ha.example.org/sy/', 'https://ha.example.org/sy'],
+    ['192.0.2.7:6052', 'http://192.0.2.7:6052'],
+    ['localhost:6052', 'http://localhost:6052'],
+    ['  HTTP://Example.org  ', 'http://example.org'],
+  ];
+  for (const [inp, want] of good) ok(G.base(inp) === want, `gallery.js: ${JSON.stringify(inp)} → ${G.base(inp)} statt ${want}`);
+  const bad = ['javascript:alert(1)', 'JavaScript://x%0aalert(1)', 'data:text/html,<b>x</b>', 'file:///C:/x', 'ftp://x', 'http://user:pw@host', 'http://host/?a=1', 'http://host/#x', '', null, 'x'.repeat(400)];
+  for (const b of bad) ok(G.base(b) === null, `gallery.js: ${JSON.stringify(b)} nicht abgelehnt (${G.base(b)})`);
+  const evil = G.base('http://host/"><script>x</script>');
+  ok(!evil || !/[<>"]/.test(evil), `gallery.js: Sonderzeichen nicht maskiert: ${evil}`);
+  ok(G.openUrl('http://h:1', 'Weather"<x>') === 'http://h:1/#/new?example=Weather%22%3Cx%3E', 'gallery.js: Beispiel-ID nicht kodiert');
+  console.log(`Galerie geprüft: ${exs.length} Beispiele, ${good.length + bad.length + 2} Adressfälle`);
+}
 
 if (errors.length) {
   console.error(`\n✖ ${errors.length} Fehler:\n  ${errors.join('\n  ')}`);

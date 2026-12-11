@@ -18,7 +18,7 @@
     { "name": "LCD", "type": "lcd", "pins": "gleiche SDA/SCL, Größe 16x2", "address": "0x27", "expect": "Zeile 1 z. B. „21.4°C  45%“, Zeile 2 „1013.2 hPa“; Log ohne „no answer“; HA-Schalter Beleuchtung aus/an wirkt" },
     { "name": "LCD", "type": "lcd", "pins": "wie oben, Größe 20x4 (nur wenn ein 2004 da ist)", "address": "0x27", "expect": "Zeile 3 „Dew point …°C“; Zeile 4 mit gültiger Uhrzeit (NTP) „Min … Max …“, ohne Uhrzeit „Up 0d hh:mm“" },
     { "name": "TREND", "type": "–", "pins": "Gerät 3 h durchlaufen lassen", "expect": "Zeile 2 danach „…hPa +x.x“ bzw. „-x.x“; HA „Pressure trend 3 h“ erscheint mit demselben Wert" },
-    { "name": "NEG1", "type": "bme280", "pins": "im Betrieb VCC des BME280 abziehen, nach 6 min wieder anstecken", "expect": "Display binnen ≈ 20 s „Sensor missing / check wiring“, keine alten Zahlen; HA: Taupunkt und Trend sofort nicht verfügbar; nach dem Anstecken Werte wieder da, Trend beginnt neu (erst nach 3 h)" },
+    { "name": "NEG1", "type": "bme280", "pins": "im Betrieb VCC des BME280 abziehen, nach 6 min wieder anstecken", "expect": "Display binnen ≈ 20 s „Sensor missing / check wiring“, keine alten Zahlen; HA: Taupunkt und Trend sofort (gleichzeitig mit der Displaymeldung, ≈ 20 s) nicht verfügbar; nach dem Anstecken Werte wieder da, Trend beginnt neu (erst nach 3 h)" },
     { "name": "NEG2", "type": "lcd", "pins": "Adresse der Zeile LCD auf 0x3f (bzw. 0x27, falls der Scan 0x3F zeigt)", "address": "0x3f", "expect": "Log einmal „LCD 0x3F: no answer - wiring/address?“, BME280-Werte in HA laufen weiter; Adresse zurück → Anzeige wieder da" }
   ],
   "notes": [
