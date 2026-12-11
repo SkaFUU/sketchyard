@@ -46,7 +46,11 @@ test('WT32-ETH01 (LAN8720): Vorschlag Ethernet, SY_ETH_CHIP 8720 ohne CS, Prüfu
   await assert.rejects(blocks.blockDefines(dev('esp32:esp32:esp32', { sketchyard: { network: { type: 'ethernet', chip: 'w5500', cs: 5 } } })), /derzeit nur mit dem Board WT32-ETH01 – nimm WLAN/);
   await assert.rejects(blocks.blockDefines(dev('esp8266:esp8266:nodemcuv2', { sketchyard: { network: { type: 'ethernet' } } })), /nicht am ESP8266/);
   // ältere Bibliothek kann es nicht; die mitgelieferte immer
-  await assert.rejects(blocks.blockDefines({ ...wt, sketchyard: { version: '0.17.0', network: lan } }), /0\.18\.0 oder neuer/);
+  // (Version knapp unter ETH_ESP32_MIN_LIB und nicht die mitgelieferte – sonst gälte sie immer)
+  const [ma, mi] = blocks.ETH_ESP32_MIN_LIB.split('.').map(Number);
+  const older = mi > 0 ? `${ma}.${mi - 1}.99` : `${ma - 1}.99.99`;
+  assert.notEqual(older, await blocks.bundledVersion());
+  await assert.rejects(blocks.blockDefines({ ...wt, sketchyard: { version: older, network: lan } }), new RegExp(`${blocks.ETH_ESP32_MIN_LIB.replace(/\./g, '\\.')} oder neuer`));
   // kein Tiefschlaf mit Ethernet (PHY bleibt an)
   await assert.rejects(blocks.sleepDefines({ ...wt, sketchyard: { network: lan, sleep: true } }, 'esp32'), /nicht mit Ethernet/);
   assert.equal(store.validateDevice(dev('esp32:esp32:wt32-eth01', { sketchyard: { network: lan } })), undefined);

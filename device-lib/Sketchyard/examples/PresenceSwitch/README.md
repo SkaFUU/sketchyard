@@ -18,7 +18,8 @@ The relay has no switch of its own in Home Assistant: it follows the mode (see b
 - Radar: VCC to **5 V** (USB/VIN), GND to GND. Radar TX → board RX, radar RX → board TX (crossed),
   OUT → OUT pin. TX and OUT give 3.3 V – no divider, no level shifter. On ESP32 and RP2040/RP2350 the
   OUT pin gets the internal pull-down; on other chips add 10 kΩ to GND – a loose OUT wire without a
-  pull-down floats and switches the light at random.
+  pull-down floats and switches the light at random. On the Pico 2 (RP2350) also add 10 kΩ to GND:
+  because of erratum E9 an input with the internal pull-down can stick at about 2 V.
 - Relay module (prefer one with JD-VCC separation or a 3.3 V module): VCC to 5 V, GND to GND, IN to the pin of the row LIGHT. A 5 V module does not always
   switch reliably from a 3.3 V pin – try it: mode *On* must pull in reliably, *Off* must release
   reliably. Otherwise use a module with a 3.3 V input (high-level trigger, row set to *active high*).

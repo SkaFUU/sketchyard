@@ -1,7 +1,7 @@
 {
   "id": "pcf8574",
   "text": "Port-Expander PCF8574",
-  "minLib": "0.18.0",
+  "minLib": "0.19.0",
   "title": { "en": "PCF8574 port expander", "de": "Port-Expander PCF8574" },
   "help": {
     "en": "8 extra pins over I2C (P0–P7). Inputs, buttons, outputs and relays can use them: pick NAME.0–7 as the pin (NAME = this row). Outputs: connect the load against VCC and switch it low (active low) – high only gives about 0.1 mA.",

@@ -30,7 +30,7 @@ A fixed MAC address (keeps a DHCP reservation when you swap the board): device p
 
 ## Ethernet on the ESP32 (WT32-ETH01)
 
-Choose the board **WT32-ETH01**: the blocks then suggest *Ethernet* with the chip **LAN8720** (no CS pin, the chip is wired to the ESP32). For now only with the board WT32-ETH01 (other ESP32 boards with a LAN8720 use other, untested pins), and it needs device library 0.18.0 or newer. The pins taken by Ethernet (IO0, 16, 18, 19, 21, 22, 23, 25, 26, 27) are locked in the pin table; free are IO2, 4, 5, 12, 14, 15, 17, 32 and 33, plus 35, 36, 39 as inputs only. IO2, 12 and 15 are strapping pins, IO1/IO3 the serial port. The block *sleep* does not work with Ethernet (the network chip stays powered). The MAC address comes fixed from the ESP32.
+Choose the board **WT32-ETH01**: the blocks then suggest *Ethernet* with the chip **LAN8720** (no CS pin, the chip is wired to the ESP32). For now only with the board WT32-ETH01 (other ESP32 boards with a LAN8720 use other, untested pins), and it needs device library 0.19.0 or newer. The pins taken by Ethernet (IO0, 16, 18, 19, 21, 22, 23, 25, 26, 27) are locked in the pin table; free are IO2, 4, 5, 12, 14, 15, 17, 32 and 33, plus 35, 36, 39 as inputs only. IO2, 12 and 15 are strapping pins, IO1/IO3 the serial port. The block *sleep* does not work with Ethernet (the network chip stays powered). The MAC address comes fixed from the ESP32.
 
 The board has no USB: the **first flash** goes through a USB-serial adapter with **3.3 V** (TX→RXD0, RX→TXD0, GND, 3V3) – hold IO0 at GND while powering up, then release IO0. After that you flash via OTA over the network. Flashing from the phone does not work with this board.
 

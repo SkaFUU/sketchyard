@@ -31,16 +31,16 @@ const minlib = async (d: Def) => (await ioIssues(d)).filter((i) => i.code === 'm
 
 test('minLib über ioIssues: ältere Geräte-Bibliothek → Fehler je Zeile, neuere nicht', async () => {
   const bundled = await bundledVersion();
-  assert.equal(MODULES.find((m) => m.id === 'modbus_rtu')?.minLib, '0.18.0');
-  for (const v of ['0.12.0', '0.17.0'].filter((v) => v !== bundled)) {
+  assert.equal(MODULES.find((m) => m.id === 'modbus_rtu')?.minLib, '0.19.0');
+  for (const v of ['0.12.0', '0.17.0', '0.18.0'].filter((v) => v !== bundled)) {
     const e = await minlib(dev([{ name: 'R', pin: 4, type: 'relay' }, RTU], v));
     assert.equal(e.length, 1, v);
     assert.equal(e[0].row, 1);
     assert.equal(e[0].level, 'error');
-    assert.match(e[0].text, new RegExp(`0\\.18\\.0.*${v.replace(/\./g, '\\.')}`));
+    assert.match(e[0].text, new RegExp(`0\\.19\\.0.*${v.replace(/\./g, '\\.')}`));
   }
   // Gerät ≠ mitgelieferte Bibliothek, aber neu genug
-  for (const v of ['0.18.0', '0.18.1', '0.19.0'].filter((v) => v !== bundled)) assert.deepEqual(await minlib(dev([RTU], v)), [], v);
+  for (const v of ['0.19.0', '0.19.1', '0.20.0'].filter((v) => v !== bundled)) assert.deepEqual(await minlib(dev([RTU], v)), [], v);
   // eingebautes Modul auf der mitgelieferten Bibliothek: immer ok (Entwicklungsstand mit alter Nummer)
   assert.deepEqual(await minlib(dev([RTU])), []);
   assert.deepEqual(await minlib(dev([RTU], bundled)), []);
@@ -49,7 +49,7 @@ test('minLib über ioIssues: ältere Geräte-Bibliothek → Fehler je Zeile, neu
 test('minLib im Build-Pfad (ioForBuild) stoppt mit klarer Meldung', async () => {
   const bundled = await bundledVersion();
   const v = bundled === '0.12.0' ? '0.11.0' : '0.12.0';
-  await assert.rejects(ioForBuild(dev([RTU], v)), /Pin-Tabelle:.*ZAEHLER: .*0\.18\.0/);
+  await assert.rejects(ioForBuild(dev([RTU], v)), /Pin-Tabelle:.*ZAEHLER: .*0\.19\.0/);
 });
 
 test('minLib eigener Module: 0.10.0 gegen 0.9.0, und über der mitgelieferten Bibliothek auch bei Gerät == bundled', async () => {

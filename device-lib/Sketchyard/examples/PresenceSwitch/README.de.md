@@ -18,7 +18,8 @@ Das Relais hat keinen eigenen Schalter in Home Assistant: Es folgt der Betriebsa
 - Radar: VCC an **5 V** (USB/VIN), GND an GND. TX des Radars → RX des Boards, RX des Radars → TX des
   Boards (gekreuzt), OUT → OUT-Pin. TX und OUT liefern 3,3 V – kein Teiler, kein Pegelwandler. Bei ESP32
   und RP2040/RP2350 bekommt der OUT-Pin den internen Pull-down; bei anderen Chips 10 kΩ nach GND setzen –
-  ein abgefallener OUT-Draht ohne Pull-down schwebt und schaltet das Licht zufällig.
+  ein abgefallener OUT-Draht ohne Pull-down schwebt und schaltet das Licht zufällig. Beim Pico 2 (RP2350)
+  zusätzlich 10 kΩ nach GND: Wegen Erratum E9 kann ein Eingang mit internem Pull-down bei etwa 2 V hängen.
 - Relaismodul (am besten mit JD-VCC-Trennung oder ein 3,3-V-Modul): VCC an 5 V, GND an GND, IN an den Pin der Zeile LIGHT. Ein 5-V-Modul schaltet an einem
   3,3-V-Pin nicht immer sicher – ausprobieren: Betriebsart *On* muss sicher anziehen, *Off* sicher
   abfallen. Sonst ein Modul mit 3,3-V-Eingang (High-Level-Trigger, Zeile auf *aktiv high*) nehmen.

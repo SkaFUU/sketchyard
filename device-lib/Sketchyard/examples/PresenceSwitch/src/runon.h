@@ -10,7 +10,9 @@ public:
 
   Mode mode() const { return mode_; }
   void setMode(Mode m) {
-    if (m == OFF) seen_ = false;  // Off forgets the last presence: back to Auto only switches on with someone there
+    // switching to Off forgets the presence before it; presence seen while in Off still counts, so back in
+    // Auto the rest of its run-on time runs (if it has not expired yet)
+    if (m == OFF) seen_ = false;
     mode_ = m;
   }
 

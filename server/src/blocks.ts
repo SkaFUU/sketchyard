@@ -129,7 +129,7 @@ const LAN8720_BOARD = (fqbn: string) => /^esp32:esp32:wt32-eth01(:|$)/.test(fqbn
 const WIFI_BOARD = (fqbn: string) => (/^esp(8266|32):/.test(fqbn) && !LAN8720_BOARD(fqbn)) || /^rp2040:rp2040:rpipico2?w$/.test(fqbn);
 
 /** Ab dieser Version kann die Geräte-Bibliothek Ethernet am ESP32 (LAN8720, WT32-ETH01). */
-export const ETH_ESP32_MIN_LIB = '0.18.0';
+export const ETH_ESP32_MIN_LIB = '0.19.0';
 
 /** Vorschlag je Board, wenn man die Bausteine einschaltet. */
 export async function defaultBlocks(def: DeviceDef): Promise<Blocks> {

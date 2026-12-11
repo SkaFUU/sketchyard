@@ -1,7 +1,7 @@
 {
   "id": "gnss",
   "text": "GPS",
-  "minLib": "0.18.0",
+  "minLib": "0.19.0",
   "title": { "en": "GPS", "de": "GPS" },
   "group": "hardware",
   "class": "SyGnss",

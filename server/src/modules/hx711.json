@@ -1,7 +1,7 @@
 {
   "id": "hx711",
   "text": "Waage HX711",
-  "minLib": "0.18.0",
+  "minLib": "0.19.0",
   "title": { "en": "HX711 load cell", "de": "Wägezelle HX711" },
   "help": {
     "en": "24-bit converter for load cells (scales). DOUT and SCK on any two GPIOs. Tare and calibration factor survive a restart and an update; in Home Assistant there are the buttons Tare and Calibrate (with the weight in “Calibration weight” on the scale) and the factor as a number. On ESP/Pico power the module with 3.3 V.",

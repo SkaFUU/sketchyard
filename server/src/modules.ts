@@ -123,7 +123,7 @@ export interface ModuleDef {
   version?: string;
   license?: string;
   /** Kleinste Geräte-Bibliothek (x.y.z), die das Modul kennt – ältere ergeben in der Pin-Tabelle einen klaren Fehler
-   *  statt eines Kompilierfehlers (z. B. "0.18.0" für Modbus RTU) */
+   *  statt eines Kompilierfehlers (z. B. "0.19.0" für Modbus RTU) */
   minLib?: string;
   /** Vom Loader gesetzt, nicht im Manifest: Ordner des eigenen Moduls (wird beim Bauen dir:-Bibliothek) */
   own?: { dir: string; source: string };

@@ -1,7 +1,7 @@
 {
   "id": "ld2410",
   "text": "LD2410C",
-  "minLib": "0.18.0",
+  "minLib": "0.19.0",
   "title": { "en": "Presence radar LD2410C", "de": "Präsenzradar LD2410C" },
   "help": {
     "en": "24 GHz radar: notices people even when they sit still (UART 256000). Radar TX to board RX, radar RX to board TX, VCC 5 V, GND. OUT (optional) reports presence directly as a pin. Needs a hardware UART – not on the ESP8266 (SoftwareSerial is too slow for 256000 baud). In Home Assistant: Presence, Moving, Still, distances, Hold time and Max. gate (2–8, 0.75 m each); the radar stores both settings itself.",
