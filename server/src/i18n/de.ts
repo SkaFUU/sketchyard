@@ -969,6 +969,7 @@ const de: Record<string, string> = {
   "no drawing for this module yet – wire it as described in its manual page": "für dieses Modul gibt es noch keine Zeichnung – nach seiner Anleitungsseite verdrahten",
   "{name} ({type}) is not drawn: {why}": "{name} ({type}) ist nicht gezeichnet: {why}",
   "Wiring – {device}": "Schaltplan – {device}",
+  "The device “{device}” was not found or its definition cannot be read.": "Das Gerät „{device}“ gibt es nicht oder seine Definition ist nicht lesbar.",
   "The pin table has errors – fix them in the pin table first, then open the wiring again.": "Die Pin-Tabelle hat Fehler – erst in der Pin-Tabelle beheben, dann den Schaltplan neu öffnen.",
   "The pin table is empty – there is nothing to wire yet.": "Die Pin-Tabelle ist leer – es gibt noch nichts zu verdrahten.",
   "There is no pin data for this board – no wiring can be drawn.": "Für dieses Board gibt es keine Pin-Daten – ein Schaltplan ist nicht möglich.",

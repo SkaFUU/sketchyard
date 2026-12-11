@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 /*
- * A35 Teil 2 – Schaltplan aus der Pin-Tabelle. Golden-Test: für jede HW-geprüfte Runde r1–r16 ergeben die
+ * A35 Teil 2 – Schaltplan aus der Pin-Tabelle. Golden-Test: für jede Runde r1–r18 ergeben die
  * passenden Pin-Tabellen-Zeilen genau die Bauteile und Drähte der Runde (soweit es dafür eine Regel gibt).
  * Dazu: Assistenten-Vorschlag auf jedem Board mit Bild → Plan ohne Fehler; Namen werden escaped.
  */
@@ -14,8 +14,8 @@ import { boardPins, knownBoards, type IoContext, type IoItem } from '../src/io.j
 import { assignPins, assistModules } from '../src/assign.js';
 import { withLang } from '../src/i18n.js';
 import { ioToRound } from '../src/wiring/map.js';
-import { wiringPage } from '../src/wiring/page.js';
-import { loadCatalog, resolve, type Round } from '../src/wiring/wiring.js';
+import { wiringMissingPage, wiringPage } from '../src/wiring/page.js';
+import { esc, loadCatalog, resolve, type Round } from '../src/wiring/wiring.js';
 
 const rounds = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'tools', 'wiring', 'rounds');
 const cat = loadCatalog();
@@ -74,9 +74,12 @@ const GOLDEN: { id: string; io: IoItem[]; cover?: string[]; skipped?: number }[]
     id: 'r16-pico2-assistent',
     io: [row('TEMP1', 'bme280', 4, { pin2: 5, address: 0x76 }), row('TEMP2', 'ds18b20', 2), row('BUTTON1', 'button', 3), row('RELAY1', 'output', 6, { active: 'high' })],
   },
+  // r17/r18: Beispiel „Wetterstation“ (A35 Teil 3) – BME280 + LCD am selben Bus, LCD über Pegelwandler
+  { id: 'r17-d1mini32-wetter', io: [row('WEATHER', 'bme280', 21, { pin2: 22, address: 0x76 }), row('LCD', 'lcd', 21, { pin2: 22, address: 0x27 })] },
+  { id: 'r18-c3-wetter', io: [row('WEATHER', 'bme280', 6, { pin2: 7, address: 0x76 }), row('LCD', 'lcd', 6, { pin2: 7, address: 0x27 })] },
 ];
 
-test('Golden r1–r16: Pin-Tabelle → genau die Bauteile und Drähte der HW-geprüften Runde', () => {
+test('Golden r1–r18: Pin-Tabelle → genau die Bauteile und Drähte der Runde', () => {
   const files = fs.readdirSync(rounds).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
   assert.deepEqual(GOLDEN.map((g) => g.id).sort(), files.sort(), 'jede Runde hat einen Golden-Fall');
   for (const g of GOLDEN) {
@@ -168,4 +171,16 @@ test('Seite: Namen escaped, Fehler statt Plan, ohne Bild Drahtliste, Englisch, k
   assert.match(en, /<html lang="en"/);
   assert.match(en, /<title>Wiring – dev \(/);
   assert.match(en, /Unplug the board from USB while wiring/);
+});
+
+test('Unbekanntes/defektes Gerät: kleine HTML-Seite de/en, Name escaped; esc() auch für einfache Anführungszeichen', () => {
+  const de = wiringMissingPage(`x'"<script>alert(1)</script>`);
+  assert.match(de, /<html lang="de"/);
+  assert.match(de, /gibt es nicht oder seine Definition ist nicht lesbar/);
+  assert.doesNotMatch(de, /<script>|alert\(1\)<\/|'/);
+  assert.ok(de.includes('&#39;') && de.includes('&quot;') && de.includes('&lt;script&gt;'));
+  const en = withLang('en', () => wiringMissingPage('dev'));
+  assert.match(en, /<html lang="en"/);
+  assert.match(en, /was not found or its definition cannot be read/);
+  assert.equal(esc(`a'b"c<d>&`), 'a&#39;b&quot;c&lt;d&gt;&amp;');
 });

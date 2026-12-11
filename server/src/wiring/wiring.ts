@@ -740,7 +740,7 @@ function check(r: Resolved, parts: Map<string, RoundPart>, label: (p: RoundPart)
 
 // ---------- Zeichnen ----------
 const P = 20;
-export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const colors = (): Record<string, [string, string]> => ({
   vcc: ['#d32f2f', tr('Red')],
   gnd: ['#212121', tr('Black')],

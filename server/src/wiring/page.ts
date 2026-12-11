@@ -38,6 +38,11 @@ ${body}
 `;
 }
 
+/** Gerät unbekannt oder Definition defekt: kleine Seite statt rohem JSON (ohne Pfade oder Details) */
+export function wiringMissingPage(device: string): string {
+  return simplePage(tr('Wiring – {device}', { device }), `<p class="err">${esc(tr('The device “{device}” was not found or its definition cannot be read.', { device }))}</p>`);
+}
+
 export function wiringPage(inp: WiringInput): string {
   const title = tr('Wiring – {device}', { device: inp.device });
   if (inp.errors.length) {

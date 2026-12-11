@@ -31,7 +31,7 @@ import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioContext, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
 import { assignPins, assistModules, checkAssistBoard, checkPicks, type AssistPick } from './assign.js';
 import { checkIo, ioLibs, rowPins, validateIo, type IoItem } from './io.js';
-import { wiringPage } from './wiring/page.js';
+import { wiringMissingPage, wiringPage } from './wiring/page.js';
 import { getProfile, listProfiles } from './profiles.js';
 import { modulesForWeb } from './modules.js';
 import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, modulesWhere, ownModules, ownModuleZip, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
@@ -850,8 +850,13 @@ app.get<{ Params: { name: string } }>('/api/devices/:name/io', async (req) => {
  *  neuen Tab – der schickt kein x-sy-lang, darum ?lang=de|en (sonst Accept-Language). Lädt keinen Core. */
 app.get<{ Params: { name: string }; Querystring: { lang?: string } }>('/api/devices/:name/wiring', async (req, reply) => {
   const q = req.query?.lang;
+  let code = 200;
   const page = async () => {
-    const def = await store.loadDevice(req.params.name);
+    const def = await store.loadDevice(req.params.name).catch(() => null);
+    if (!def) {
+      code = 404; // unbekannt oder defekt: HTML statt rohem JSON, ohne Pfade/Details
+      return wiringMissingPage(req.params.name);
+    }
     const items = def.io ?? [];
     const variant = def.board.fqbn.split(':')[2] ?? '';
     if (!(await pk.hasCoreDefs(def.board.core).catch(() => false)))
@@ -861,7 +866,7 @@ app.get<{ Params: { name: string }; Querystring: { lang?: string } }>('/api/devi
     return wiringPage({ device: def.name, items, chip: ctx.chip, variant, board: ctx.board, errors });
   };
   const html = q === 'de' || q === 'en' ? await withLang(q, page) : await page();
-  return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
+  return reply.code(code).type('text/html; charset=utf-8').header('cache-control', 'no-store').send(html);
 });
 
 app.put<{ Params: { name: string }; Body: { io: IoItem[] } }>('/api/devices/:name/io', async (req) => {

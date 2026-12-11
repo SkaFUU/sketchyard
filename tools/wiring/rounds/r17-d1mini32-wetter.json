@@ -1,0 +1,32 @@
+{
+  "id": "r17-d1mini32-wetter",
+  "title": "Runde 17 – WEMOS D1 MINI ESP32: Wetterstation BME280 + Text-LCD 1602/2004 (HW-061) an einem I2C-Bus, LCD über Pegelwandler BSS138 (SDA GPIO21, SCL GPIO22)",
+  "board": "esp32",
+  "variant": "d1_mini32",
+  "parts": [
+    { "id": "weather", "type": "bmx280_4", "label": "WEATHER", "addr": "0x76" },
+    { "id": "lcd_ls", "type": "bss138", "label": "PW" },
+    { "id": "lcd", "type": "hw061", "label": "LCD", "addr": "0x27" }
+  ],
+  "wires": [
+    "weather.VCC-3V3", "weather.GND-GND", "weather.SDA-21", "weather.SCL-22",
+    "lcd_ls.LV-3V3", "lcd_ls.HV-5V", "lcd_ls.GND-GND", "lcd_ls.LV1-21", "lcd_ls.LV2-22",
+    "lcd.VCC-5V", "lcd.GND-GND", "lcd.SDA-lcd_ls.HV1", "lcd.SCL-lcd_ls.HV2"
+  ],
+  "table": [
+    { "name": "WEATHER", "type": "bme280", "pins": "SDA GPIO21, SCL GPIO22 (Beispiel „Wetterstation“ unverändert über „+ Gerät → Mit Vorlage“ angelegt)", "address": "0x76", "expect": "HA: Temperatur, Feuchte, Luftdruck ≈ 950–1030 hPa, „Dew point“; Hand auf den BME280 → Temperatur/Feuchte steigen binnen ≈ 10–20 s" },
+    { "name": "LCD", "type": "lcd", "pins": "gleiche SDA/SCL, Größe 16x2", "address": "0x27", "expect": "Zeile 1 z. B. „21.4°C  45%“, Zeile 2 „1013.2 hPa“; Log ohne „no answer“; HA-Schalter Beleuchtung aus/an wirkt" },
+    { "name": "LCD", "type": "lcd", "pins": "wie oben, Größe 20x4 (nur wenn ein 2004 da ist)", "address": "0x27", "expect": "Zeile 3 „Dew point …°C“; Zeile 4 mit gültiger Uhrzeit (NTP) „Min … Max …“, ohne Uhrzeit „Up 0d hh:mm“" },
+    { "name": "TREND", "type": "–", "pins": "Gerät 3 h durchlaufen lassen", "expect": "Zeile 2 danach „…hPa +x.x“ bzw. „-x.x“; HA „Pressure trend 3 h“ erscheint mit demselben Wert" },
+    { "name": "NEG1", "type": "bme280", "pins": "im Betrieb VCC des BME280 abziehen, nach 6 min wieder anstecken", "expect": "Display binnen ≈ 20 s „Sensor missing / check wiring“, keine alten Zahlen; HA: Taupunkt nach ≈ 5 min nicht verfügbar; nach dem Anstecken Werte wieder da, Trend beginnt neu (erst nach 3 h)" },
+    { "name": "NEG2", "type": "lcd", "pins": "Adresse der Zeile LCD auf 0x3f (bzw. 0x27, falls der Scan 0x3F zeigt)", "address": "0x3f", "expect": "Log einmal „LCD 0x3F: no answer - wiring/address?“, BME280-Werte in HA laufen weiter; Adresse zurück → Anzeige wieder da" }
+  ],
+  "notes": [
+    "Erst die Schienen: 5V, 3V3 und GND vom Board. Der BME280 hängt an 3V3, der LCD-Rucksack und HV des Wandlers an 5V.",
+    "BME280 und LV1/LV2 des Wandlers teilen sich SDA/SCL am Board. Der Rucksack hängt nur an HV1/HV2 – nie direkt an GPIO21/22 (seine Pull-ups ziehen auf 5 V).",
+    "Kontrast: blaues Poti am Rucksack drehen, bis die Zeichen sichtbar sind (Kästchen = zu viel, nichts = zu wenig).",
+    "Adresse: Der I2C-Scan im Log zeigt die echten Werte. 0x3F (PCF8574AT) → Adresse der Zeile LCD in der Pin-Tabelle ändern; BME280 auf 0x77 → Adresse der Zeile WEATHER ändern.",
+    "Notlösung ohne Wandler (nur Hinweis, außerhalb der Spezifikation): Rucksack an 3V3, SDA/SCL direkt – geht oft, Kontrast schwach.",
+    "D1 Mini ESP32: 5V = Pin VCC/5V (USB-Spannung), 3V3 = Pin 3V3, SDA = IO21, SCL = IO22."
+  ]
+}
