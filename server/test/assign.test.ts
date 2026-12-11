@@ -7,10 +7,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boardPins, checkIo, knownBoards, rowPins, validateIo, type IoContext, type IoItem } from '../src/io.js';
-import { assignPins, assistModules, type AssistPick } from '../src/assign.js';
+import { assignPins, assistModules, checkAssistBoard, checkPicks, type AssistPick } from '../src/assign.js';
 import { applyProfilePins } from '../src/iotable.js';
 import { listProfiles } from '../src/profiles.js';
 import { tr } from '../src/i18n.js';
+import { UserError } from '../src/util.js';
 
 /** Kontext wie beim Anlegen (defaultBlocks): ESP WLAN, WT32 LAN8720, Pico W WLAN, übrige RP W5500 an CS 17, AVR ohne Netz */
 function ctxFor(family: string, board: string, extra: Partial<IoContext> = {}): IoContext {
@@ -130,4 +131,50 @@ test('Assistent: zu viele Module → Rest mit Grund in skipped, nicht in io', ()
   const avr = assignPins([{ type: 'ld2410', count: 1 }], ctxFor('avr328', 'uno'));
   assert.equal(avr.io.length, 0);
   assert.equal(avr.skipped.length, 1);
+});
+
+test('Assistent N1: Auswahl wird geprüft, nicht still gekürzt', () => {
+  assert.deepEqual(checkPicks([{ type: 'bme280', count: 2 }]), [{ type: 'bme280', count: 2 }]);
+  assert.deepEqual(checkPicks([]), []);
+  for (const bad of [
+    'x',
+    [{ type: 'bme280' }],
+    [{ type: 'bme280', count: 1.5 }],
+    [{ type: 'gibtsnicht', count: 1 }],
+    [{ type: 'bme280', count: 0 }],
+    [{ type: 'bme280', count: 9 }],
+    [{ type: 'bme280', count: -1 }],
+    Array.from({ length: 25 }, () => ({ type: 'button', count: 1 })),
+  ])
+    assert.throws(() => checkPicks(bad), (e) => e instanceof UserError, JSON.stringify(bad).slice(0, 60));
+});
+
+test('Assistent A1: core/fqbn geprüft, fehlender Core wird nicht nachgeladen', async () => {
+  const asked: string[] = [];
+  const has = (ok: boolean) => async (c: string) => (asked.push(c), ok);
+  await checkAssistBoard('esp32:esp32@3.3.12', 'esp32:esp32:esp32', has(true));
+  for (const [core, fqbn] of [
+    [undefined, 'esp32:esp32:esp32'],
+    ['esp32:esp32@3.3.12', 42],
+    ['esp32:esp32@3.3.12', 'rp2040:rp2040:rpipico'],
+    ['esp32:esp32@3.3.12', 'esp32:esp32x:esp32'],
+    ['', ''],
+  ] as [unknown, unknown][])
+    await assert.rejects(checkAssistBoard(core, fqbn, has(true)), (e) => e instanceof UserError);
+  await assert.rejects(checkAssistBoard('esp32:esp32@3.3.12', 'esp32:esp32:esp32', has(false)), /not loaded yet|noch nicht geladen/);
+  assert.deepEqual(asked, ['esp32:esp32@3.3.12', 'esp32:esp32@3.3.12']);
+});
+
+test('Assistent N2: Taster/DFPlayer nehmen nicht die Standard-I2C-Pins, wenn es andere gibt', () => {
+  for (const { family, board } of boards) {
+    const ctx = ctxFor(family, board);
+    const offered = new Set(assistModules(family, ctx).map((m) => m.id));
+    const wire = new Set((ctx.board?.pins ?? []).filter((p) => p.bus && /^Wire\d* /.test(p.bus)).map((p) => p.gpio));
+    // nur wo es genug saubere Nicht-Wire-Ausgänge gibt (WT32-ETH01: nur 4, 17, 32, 33 → ein Wire-Pin ist dort richtig)
+    const spare = (ctx.board?.pins ?? []).filter((p) => !wire.has(p.gpio) && !p.error && !p.strap && !p.warn && !p.onboard && !p.fixed && !p.absent && p.caps.includes('out') && p.caps.includes('pu'));
+    if (!wire.size || spare.length < 3) continue;
+    const picks = ['button', 'dfplayer'].filter((t) => offered.has(t)).map((type) => ({ type, count: 1 }));
+    const r = verify(`${family}/${board || 'generic'}`, picks, ctx);
+    for (const row of r.io) for (const p of rowPins(row)) assert.ok(!wire.has(p.gpio), `${family}/${board || 'generic'} ${row.name} auf Wire-Pin ${p.gpio}`);
+  }
 });

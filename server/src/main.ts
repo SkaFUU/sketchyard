@@ -29,7 +29,7 @@ import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
 import { haLocation, haTimeZone } from './ha.js';
 import { devicePins, ioContext, ioIssues, missingIoLibs, unusedIoLibs } from './iotable.js';
-import { assignPins, assistModules, type AssistPick } from './assign.js';
+import { assignPins, assistModules, checkAssistBoard, checkPicks, type AssistPick } from './assign.js';
 import { ioLibs, rowPins, validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
 import { modulesForWeb } from './modules.js';
@@ -499,6 +499,8 @@ app.post<{
     const newProject = b.newProject && !exists;
     const def: store.DeviceDef = { name: b.name, project: b.project, board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: { FW_VERSION: '1.0.0' }, ota: { host: (b.ota?.host ?? b.host ?? '').trim() } };
     if (b.protected) def.protected = true;
+    // Modulauswahl vor dem Anlegen prüfen – sonst bliebe ein halbes Projekt zurück
+    const picks = b.modules == null ? [] : checkPicks(b.modules);
     const prof = b.profile ? getProfile(b.profile) : undefined;
     if (b.profile && !prof) throw new UserError(tr('“profile”: unknown hardware profile – known: {list}', { list: listProfiles().map((x) => x.id).join(', ') }));
     if (prof) {
@@ -545,8 +547,8 @@ app.post<{
       }
     }
     // Assistent: gewählte Module mit vorgeschlagenen Pins (vorhandene Zeilen bleiben, was nicht passt, bleibt weg)
-    if (b.modules?.length && newProject && withLib && !example && def.sketchyard) {
-      const r = assignPins(checkPicks(b.modules), await ioContext(def), def.io ?? []);
+    if (picks.length && newProject && withLib && !example && def.sketchyard) {
+      const r = assignPins(picks, await ioContext(def), def.io ?? []);
       if (!def.sketchyard.ha) for (const it of r.io) if (!prof?.io.some((p) => p.name === it.name)) delete it.ha;
       validateIo(r.io, Object.keys(def.defines ?? {}));
       def.io = r.io;
@@ -564,15 +566,11 @@ app.post<{
   },
 );
 
-/** Assistent: Auswahl prüfen ({type, count}, bekannte Arten) */
-function checkPicks(list: unknown): AssistPick[] {
-  if (!Array.isArray(list) || list.some((p) => !p || typeof p.type !== 'string' || !Number.isInteger(p.count) || p.count < 0)) throw new UserError(tr('modules: list of {type, count}'));
-  return (list as AssistPick[]).filter((p) => p.count > 0);
-}
-
 // Assistent (A35): angebotene Module und Pin-Vorschlag für Board/Profil – derselbe Weg wie beim Anlegen
 app.post<{ Body: { core: string; fqbn: string; options?: Record<string, string>; profile?: string; modules?: AssistPick[] } }>('/api/assist/pins', async (req) => {
-  const b = req.body;
+  const b = req.body ?? ({} as typeof req.body);
+  await checkAssistBoard(b.core, b.fqbn, pk.hasCoreDefs);
+  const picks = checkPicks(b.modules ?? []);
   const def: store.DeviceDef = { name: 'assist', project: 'assist', board: { core: b.core, fqbn: b.fqbn, options: b.options ?? {} }, libraries: [], defines: {}, ota: { host: '' } };
   const prof = b.profile ? getProfile(b.profile) : undefined;
   if (prof && prof.fqbn === b.fqbn) {
@@ -584,7 +582,7 @@ app.post<{ Body: { core: string; fqbn: string; options?: Record<string, string>;
   def.sketchyard = { ...(await defaultBlocks(def)), ha: true };
   const ctx = await ioContext(def, undefined, []);
   const offered = ctx.board ? assistModules(ctx.board.family, ctx).map((m) => ({ id: m.id, title: m.title[curLang()], group: m.group })) : [];
-  const r = assignPins(checkPicks(b.modules ?? []), ctx, def.io ?? []);
+  const r = assignPins(picks, ctx, def.io ?? []);
   return { offered, existing: (def.io ?? []).length, ...r, board: ctx.board?.title ?? '' };
 });
 

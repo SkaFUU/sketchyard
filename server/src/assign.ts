@@ -15,6 +15,7 @@
 import { checkIo, I2C_ADDR, rowPins, rpUartOf, type BoardPin, type IoContext, type IoItem } from './io.js';
 import { MODULES, moduleOf, type ModuleDef } from './modules.js';
 import { tr } from './i18n.js';
+import { UserError } from './util.js';
 
 export interface AssistPick {
   type: string;
@@ -30,6 +31,23 @@ export interface AssistResult {
 /** Höchstzahl je Modul und gesamt (Anlegen, nicht Massenproduktion) */
 export const ASSIST_MAX_EACH = 8;
 export const ASSIST_MAX_ROWS = 24;
+
+/** Auswahl prüfen ({type, count}): nichts still kürzen oder weglassen – Unbekanntes und Anzahl außerhalb 1–8 abweisen (N1). */
+export function checkPicks(list: unknown): AssistPick[] {
+  if (!Array.isArray(list) || list.some((p) => !p || typeof p.type !== 'string' || !Number.isInteger(p.count))) throw new UserError(tr('modules: list of {type, count}'));
+  if (list.length > ASSIST_MAX_ROWS) throw new UserError(tr('modules: at most {n} entries', { n: ASSIST_MAX_ROWS }));
+  for (const p of list as AssistPick[]) {
+    if (!moduleOf(p.type)) throw new UserError(tr('Unknown module type “{type}”', { type: p.type }));
+    if (p.count < 1 || p.count > ASSIST_MAX_EACH) throw new UserError(tr('{type}: count must be 1–{n}', { type: p.type, n: ASSIST_MAX_EACH }));
+  }
+  return list as AssistPick[];
+}
+
+/** core/fqbn prüfen und keinen fehlenden Core mitten in der Anfrage nachladen – wie /api/pinout (A1). */
+export async function checkAssistBoard(core: unknown, fqbn: unknown, hasCoreDefs: (core: string) => Promise<boolean>): Promise<void> {
+  if (typeof core !== 'string' || typeof fqbn !== 'string' || !core || !fqbn || !fqbn.startsWith(core.split('@')[0] + ':')) throw new UserError(tr('core and fqbn needed'));
+  if (!(await hasCoreDefs(core).catch(() => false))) throw new UserError(tr('Core {core} is not loaded yet – load it first via the board selection', { core }));
+}
 
 /** Vorgabenamen wie in der Pin-Tabelle (IoTable.svelte prefix) */
 function prefix(type: string): string {
@@ -117,7 +135,9 @@ export function assignPins(picks: AssistPick[], ctx: IoContext, existing: IoItem
     return !cap || p.caps.includes(cap);
   };
   // Einfache Pins zuerst: keine ADC-Fähigkeit und keine Standard-Bus-Belegung verbrauchen, wenn es anders geht
-  const cost = (p: BoardPin, need: string) => (p.adc && need !== 'adc' ? 2 : 0) + (p.bus ? 1 : 0);
+  // N2: die Standard-I2C-Pins (Wire SDA/SCL) sind teurer als ADC-/SPI-Pins – sie bleiben für I2C-Module frei
+  const wire = (p: BoardPin) => !!p.bus && /^Wire\d* /.test(p.bus);
+  const cost = (p: BoardPin, need: string) => (p.adc && need !== 'adc' ? 2 : 0) + (p.bus ? 1 : 0) + (wire(p) && need !== 'i2c' ? 3 : 0);
   const candidates = (need: string, cap?: string) =>
     b.pins
       .filter((p) => clean(p) && capOk(p, need, cap) && !used(p.gpio))
