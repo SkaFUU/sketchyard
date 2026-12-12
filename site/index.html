@@ -235,6 +235,10 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.18.0</h3>
+    <ul>
+      <li>Two cores: <code>setup1()</code>/<code>loop1()</code> on RP2040/RP2350 and ESP32/ESP32-S3 – e.g. fast measuring next to HA/MQTT in <code>loop()</code>. <code>node.loop1()</code> as the first line is mandatory; a hanging loop1 ends in safe mode, OTA keeps working. Example <code>DualCore</code>.</li>
+    </ul>
     <h3>0.17.0</h3>
     <ul>
       <li>LoRa network key: devices with <code>network: &lt;gateway&gt;</code> need no entry in the gateway's list – the app derives a key per device. Block, unblock and forget devices on the gateway's tab <em>Blocks</em>. Needs device library 0.17.0 on gateway and device.</li>

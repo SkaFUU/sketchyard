@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.0 – Two cores: setup1() / loop1()
+
 - **Two cores: `setup1()` / `loop1()` (device library).** On RP2040/RP2350 (core 1) and ESP32/ESP32-S3 (a
   task on the other core) a sketch can run its own second loop, e.g. fast measuring next to HA/MQTT in
   `loop()`. `node.loop1()` as the first line of `loop1()` is mandatory (watchdog, waits for `node.begin()`,

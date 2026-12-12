@@ -236,6 +236,10 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.18.0</h3>
+    <ul>
+      <li>Zwei Kerne: <code>setup1()</code>/<code>loop1()</code> auf RP2040/RP2350 und ESP32/ESP32-S3 – z. B. schnell messen neben HA/MQTT in <code>loop()</code>. <code>node.loop1()</code> als erste Zeile ist Pflicht; ein hängendes loop1 endet im Safe-Mode, OTA geht weiter. Beispiel <code>DualCore</code>.</li>
+    </ul>
     <h3>0.17.0</h3>
     <ul>
       <li>LoRa-Netzschlüssel: Geräte mit <code>network: &lt;gateway&gt;</code> brauchen keinen Eintrag in der Liste des Gateways – die App leitet je Gerät einen Schlüssel ab. Geräte im Reiter <em>Bausteine</em> des Gateways sperren, entsperren und vergessen. Braucht Geräte-Bibliothek 0.17.0 auf Gateway und Gerät.</li>

@@ -76,7 +76,7 @@ docker logs sketchyard</code></pre>
 <h2 id="update">6. Update</h2>
 <pre><code class="lang-sh">docker compose pull
 docker compose up -d</code></pre>
-<p>Die Daten im Ordner <code>./data</code> bleiben. Eine bestimmte Version statt <code>latest</code>: <code>image: ghcr.io/skafuu/sketchyard:0.17.0</code>. Vor großen Sprüngen <em>Einstellungen → Sicherung → Exportieren</em> machen.</p>
+<p>Die Daten im Ordner <code>./data</code> bleiben. Eine bestimmte Version statt <code>latest</code>: <code>image: ghcr.io/skafuu/sketchyard:0.18.0</code>. Vor großen Sprüngen <em>Einstellungen → Sicherung → Exportieren</em> machen.</p>
 <h2 id="move">7. Umzug von der Home-Assistant-App</h2>
 <p>In der Home-Assistant-App <em>Einstellungen → Sicherung → Exportieren</em>, im Docker-Container <em>Einstellungen → Sicherung → Importieren</em>. Board-Pakete werden beim ersten Bauen neu geladen. Danach die Home-Assistant-App stoppen – zwei Sketchyard-Instanzen am selben Broker melden dieselben Geräte doppelt an.</p>
 </main>
