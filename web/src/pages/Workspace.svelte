@@ -483,7 +483,7 @@
           {#if rt?.report?.safe_mode}<span class="badge err" title={t('Own code is not running – flash new firmware or “Start normally”')}>{t('Safe mode')}</span>{/if}
           {#if dev?.updateDue}<span class="badge info">{t('Update ready')}</span>{/if}
           {#if dev?.fqbn?.includes(':esp32c3') && rt?.report && ((rt.report.rssi && rt.report.rssi < -75) || (rt.report.reconnects ?? 0) >= 5)}
-            <span class="badge info" title={t('ESP32-C3 boards (e.g. SuperMini) often have a poorly matched antenna: full transmit power disturbs their own reception. In the tab Blocks → Network set the transmit power to 8.5 dBm (if not yet), rebuild and flash.')}>{t('Tip: transmit power 8.5 dBm ({rssi} dBm, {n} reconnects)', { rssi: rt.report.rssi ?? '', n: rt.report.reconnects ?? 0 })}</span>
+            <span class="badge info" title={t('ESP32-C3 boards (e.g. SuperMini) often have a poorly matched antenna: full transmit power disturbs their own reception. Try transmit power 8.5 dBm in the tab Blocks → Network, rebuild and flash. If it gets worse, go back to the default.')}>{t('Tip: transmit power 8.5 dBm ({rssi} dBm, {n} reconnects)', { rssi: rt.report.rssi ?? '', n: rt.report.reconnects ?? 0 })}</span>
           {/if}
           {#if rt?.report?.wifi_stored}
             <span class="badge warn" title={rt.report.wifi_from_store ? t('The device is connected to a WiFi that was entered on the device (emergency hotspot) – not the one from the definition') : t('A WiFi is stored on the device (emergency hotspot); it currently uses the one from the definition')}>{t('WiFi changed on the device')}</span>

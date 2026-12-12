@@ -72,6 +72,16 @@ Die Home-Assistant-Discovery sendet das Gerät nur beim ersten Start (und nach n
 
 Nach dem Einschalten oder Flashen bleibt das Gerät länger wach (bis 300 s), wenn es das Netzwerk nicht erreicht – Zeit, um das WLAN per Hotspot oder Improv einzurichten. Danach schläft es trotzdem; den Neustart ohne Netz des Bausteins *network* gibt es mit Tiefschlaf nicht (sonst begänne die Wartezeit immer neu und der Akku wäre bald leer).
 
+## Schneller Wiederanschluss und sicheres Senden über WLAN
+
+Ab Geräte-Bibliothek 0.17.0. Normalerweise nichts einzustellen; die Werte unten sind Defines (Geräte-Panel → Reiter **Parameter**).
+
+- **Schneller Wiederanschluss (ESP32):** Nach dem Tiefschlaf verbindet sich das Gerät direkt mit dem letzten Access-Point, statt zu suchen (etwa 1 s statt mehrerer). Kanal und Access-Point liegen nur im RTC-Speicher – nie im Flash oder im Log. Klappt das nicht, sucht das nächste Aufwachen normal; nach 2 Fehlschlägen in Folge pausiert der schnelle Weg für 20 Aufwachen. `SY_WIFI_FAST` = `0` schaltet ihn ab, `SY_WIFI_FAST_MS` (3000) ist die Wartezeit, bevor gesucht wird.
+- **Vor dem Schlafen** wartet das Gerät bis zu 2 s (`SY_SLEEP_DRAIN_MS`), bis der Broker alles Gesendete bestätigt. Ohne Bestätigung verbindet es sich **einmal** neu und sendet alles erneut – nicht, wenn *Höchstens wach* erreicht ist.
+- Bei dieser Wiederholung läuft dein Code weiter und kann erneut publishen: Ereignisse (Zähler, Tastendrücke, „Tür geöffnet“) idempotent auslegen – einen Zustand oder eine laufende Nummer senden statt „+1“.
+- Die Discovery für Home Assistant gilt erst nach dieser Bestätigung als angekommen; sonst sendet das nächste Aufwachen sie erneut.
+- `SY_SLEEP_DIAG` = `1` ist eine Messhilfe (ESP32, nie in normalen Builds): je Aufwachen eine Zeile im RTC-Speicher (Zeiten bis WLAN, Broker und Abgleich, Wachzeit), ausgegeben als `[I] diag …` beim nächsten Start mit offenem seriellen Monitor. Keine Netzwerknamen oder Adressen darin.
+
 ## Updates übers Netzwerk
 
 Die App hält das Gerät für das Update wach: Schläft die Firmware **auf dem Gerät** (nicht die aktuelle Einstellung – so klappt auch das Umstellen auf Tiefschlaf übers Netzwerk), setzt sie *Wach bleiben* und wartet, bis das Gerät aufwacht und bestätigt (höchstens Schlafdauer + Wachzeit + 1 min; bei Schlafdauer 0 bis zu 15 min – Weck-Taster drücken). Nach dem Update – auch wenn es fehlschlägt oder abgebrochen wird – löscht die App den Merker wieder.

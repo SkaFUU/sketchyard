@@ -65,7 +65,7 @@
   }
   // Zufällig erzeugen (A28): nur LoRa-Schlüssel und OTA-Passwort; der Wert kommt nie zurück
   type GenKind = 'lora' | 'ota';
-  const genKindOf = (key: string): GenKind | null => (/^lora_key/.test(key) ? 'lora' : /^ota_password/.test(key) ? 'ota' : null);
+  const genKindOf = (key: string): GenKind | null => (/^lora_(key|net)/.test(key) ? 'lora' : /^ota_password/.test(key) ? 'ota' : null);
   async function generateNew(kind: GenKind) {
     const pre = kind === 'lora' ? 'lora_key_' : 'ota_password_';
     const key = await askText(kind === 'lora' ? t('Generate LoRa key') : t('Generate OTA password'), t('Name (letters, digits, _)'), pre, kind === 'lora' ? t('32 random hex digits (16 bytes), one key per device – e.g. lora_key_ plus the device name.') : t('24 random characters (letters, digits, - and _).'));
@@ -74,7 +74,7 @@
     if (await tryDo(() => post('api/secrets/generate', { key, kind }), t('Generated'))) await loadSecrets();
   }
   async function regenerate(key: string, kind: GenKind) {
-    const warn = kind === 'lora' ? t('Devices with the old key lose the connection until they are flashed again (device and gateway).') : t('Devices with the old password accept no OTA update until they are flashed again via USB or with the old password.');
+    const warn = /^lora_net/.test(key) ? t('This is the network key of a LoRa gateway: every device with derived key in this network (network:) gets a new key. Flash the gateway and all these devices again – until then they lose the connection.') : kind === 'lora' ? t('Devices with the old key lose the connection until they are flashed again (device and gateway).') : t('Devices with the old password accept no OTA update until they are flashed again via USB or with the old password.');
     if (!(await confirmBox(t('Generate “{key}” again?', { key }), warn, t('Generate new'), true))) return;
     if (await tryDo(() => post('api/secrets/generate', { key, kind, overwrite: true }), t('Generated'))) await loadSecrets();
   }

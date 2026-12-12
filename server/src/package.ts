@@ -6,7 +6,7 @@ import path from 'node:path';
 import AdmZip from 'adm-zip';
 import YAML, { Scalar } from 'yaml';
 import { APP_VERSION, P } from './config.js';
-import { bundledVersion, hasBlocks, LORA_LIB } from './blocks.js';
+import { bundledVersion, derivedLoraKeys, hasBlocks, LORA_LIB } from './blocks.js';
 import { listFirmware, startBuild } from './build.js';
 import { listOwn, specLabel } from './libraries.js';
 import { getState, installedOf, listDevices, listProjects, loadSecrets, parseDeviceYaml, projectDir, redactSecrets, Secret, setSecret, yamlTags, type DeviceDef } from './store.js';
@@ -87,7 +87,8 @@ interface Collected {
 async function collect(project: string, o: PackageOptions): Promise<Collected> {
   const dir = projectDir(project);
   if (!(await exists(dir))) throw new UserError(tr('Project “{name}” does not exist', { name: project }));
-  const secrets = await secretPairs();
+  // A31: abgeleitete LoRa-Schlüssel stehen nicht in secrets.yaml, stecken aber in der Firmware – mit suchen
+  const secrets = [...(await secretPairs()), ...(await derivedLoraKeys())];
   const files = new Map<string, Buffer>();
   const notes: string[] = [];
   await readTree(dir, 'project', files);

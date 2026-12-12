@@ -12,6 +12,7 @@ Device panel → tab **Blocks** → *LoRa gateway* (device library 0.9.0 or newe
 | `devices[].key` | key of the device as `!secret` – leave empty if the device exists in the app (the app then takes its key) | from the device |
 | `frequency`, `bandwidth`, `spreading_factor`, `coding_rate`, `sync_word` | as in the block [lora](block-lora.html) – **must be the same on gateway and devices** | as lora |
 | `tcxo`, `power`, `pins` | as in the block lora, for the gateway's board | Heltec Wireless Tracker |
+| `net_key` | network key for derived keys (see below) as `!secret` (32 hex digits), device library 0.17.0 or newer | off |
 
 ```yaml
 sketchyard:
@@ -30,6 +31,60 @@ sketchyard:
 ```
 
 If the radio device exists in the app, the app checks when saving that frequency, spreading factor, bandwidth, coding rate and sync word match. A key may only appear for one device.
+
+## Derived keys
+
+From device library 0.17.0 not every radio device needs an entry in the list. With *Derived keys* the gateway gets a **network key** (`net_key`, automatically `lora_net_<gateway>`). A device then picks "derived from gateway …" under *Key source* in the block lora (`network: <gateway>`). When building, the app computes its own key for this device from the network key and the device name. The device takes frequency, spreading factor, bandwidth, coding rate and sync word from the gateway.
+
+```yaml
+# gateway
+  lora_gateway:
+    net_key: !secret lora_net_roof
+# device
+  lora:
+    network: roof
+```
+
+- The network key goes **only** into the gateway, never into a device build. The app redacts the derived device key in logs and error messages and leaves it out of every export and project ZIP.
+- A device is **either** in the list (own key) **or** has `network:`, never both. The app also checks that no two devices in the network get the same radio ID (otherwise: rename one).
+- A different device name means a different key: flash the device again after renaming it.
+- **Replacing the network key** (Settings → Secrets → regenerate): every device with `network:` gets a new key. Flash the gateway and all these devices again – until then they lose the connection.
+
+## Blocking a device
+
+If a radio device is lost or stolen, it can be blocked at the gateway (device library 0.17.0 or newer): tab **Blocks** of the gateway → *Radio devices of this gateway* → **Block**. Blocking works by radio ID (8 hex digits, lowercase). The gateway drops packets of a blocked radio ID at once. The block list (at most 32 entries) survives a restart.
+
+**Unblocking** only works from the app and only with the network key. The gateway reports an unlock code for this that changes after every try; at most one try per minute. A recorded unblock therefore cannot be replayed. After sending, the app shows “waiting for the answer”. If the try came less than a minute after the last one, the gateway ignores it; the app says so (at the latest after one minute without an answer) – then try again after 1 min.
+
+| Topic | Direction | Content |
+|---|---|---|
+| `sketchyard/<gateway>/lora/block/set` | to the gateway | radio ID, e.g. `1a2b3c4d` |
+| `sketchyard/<gateway>/lora/blocked` | from the gateway, retained | JSON list of the blocked radio IDs |
+| `sketchyard/<gateway>/lora/unblock/nonce` | from the gateway, retained | unlock code (32 hex digits) |
+| `sketchyard/<gateway>/lora/unblock/set` | to the gateway | radio ID, code and checksum (app only) |
+| `sketchyard/<gateway>/lora/forget/set` | to the gateway | radio ID: forget a learned device |
+
+App and gateway reject radio IDs with uppercase letters.
+
+**Without a network key** unblocking is impossible. Then only the build option *Clear block list* helps (tab **Blocks** of the gateway): it takes effect when you flash a build with it – the gateway then empties the block list once at its first start (warning in the log). The option stays on until such a build is flashed (OTA, USB, browser) or downloaded; then the app switches it off. Tab **Firmware** marks these builds with *clears block list*. If you flash such an older firmware again later, it empties the block list once more.
+
+## Learned devices
+
+With a network key the gateway accepts devices with a derived key without a list entry: at their first packet it asks the device for name, label and HA id and stores them in flash. The HA id of a learned device is always `sketchyard_<name>` – the gateway rejects any other (so it can neither write nor delete another device's discovery). If a device does not report properly within 10 minutes (or 3 times with invalid data), the gateway frees its slot again.
+
+All slots are reserved in memory; how many fit depends on the chip. The app checks this when saving, otherwise the build stops with a clear message. Too many devices in the list: switch them to `network: <gateway>`.
+
+| Chip | Slots in total | Learn slots (default) | List devices with / without network key |
+|---|---|---|---|
+| ESP32-S3, ESP32-C3 | 18 | 8 | 10 / 16 |
+| ESP32 | 9 | 4 | 5 / 9 |
+| ESP32-S2 | 6 | 3 | 3 / 6 |
+
+ESP32 and ESP32-S2 are only built, not tested on hardware. If all learn slots are taken, further devices are dropped (log).
+
+**Forget device** (button **Forget** in *Radio devices of this gateway*, topic `forget/set`) frees a learn slot and deletes name, label and HA id. Old recordings of the device are still not accepted; if the device itself reports again, the gateway learns it again. Devices from the list cannot be forgotten. A device with library 0.16 or older does not understand the request and ignores it – keep it in the list.
+
+**Blocking** needs no checksum: anyone allowed to write to the broker can block and forget devices. MQTT access = full control over gateway and devices (including blocking). Secure the broker with its own login/ACL.
 
 ## One gateway per device
 
@@ -67,3 +122,4 @@ Without a packet for 30 minutes Home Assistant shows the radio device as **unava
 
 - If the gateway fails, the values of the radio devices are lost during that time – the devices keep sending, but nobody listens.
 - No LoRaWAN: the gateway only understands Sketchyard devices.
+- MQTT access = full control over gateway and devices (including blocking). Secure the broker with its own login/ACL.

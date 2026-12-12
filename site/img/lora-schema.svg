@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" width="720" height="220" role="img" aria-labelledby="t d">
+  <title id="t">LoRa gateway for Home Assistant</title>
+  <desc id="d">Several radio devices send encrypted LoRa packets to one gateway. The gateway passes them on over WiFi to the MQTT broker; Home Assistant shows every radio device as its own device.</desc>
+  <style>
+    .box { fill: #f4f7fb; stroke: #2a5d9f; stroke-width: 2; rx: 8; }
+    .gw { fill: #e6f0e0; stroke: #3b7a2a; }
+    .ha { fill: #fff4e0; stroke: #b4771a; }
+    text { font: 14px system-ui, sans-serif; fill: #1b1b1b; }
+    .s { font-size: 12px; fill: #555; }
+    .l { stroke: #555; stroke-width: 2; fill: none; marker-end: url(#a); }
+    .r { stroke: #2a5d9f; stroke-width: 2; stroke-dasharray: 6 5; fill: none; marker-end: url(#a); }
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+  <rect class="box" x="10" y="15" width="150" height="50"/><text x="22" y="37">Radio device 1</text><text class="s" x="22" y="55">own key</text>
+  <rect class="box" x="10" y="85" width="150" height="50"/><text x="22" y="107">Radio device 2</text><text class="s" x="22" y="125">own key</text>
+  <rect class="box" x="10" y="155" width="150" height="50"/><text x="22" y="177">… more devices</text><text class="s" x="22" y="195">deep sleep possible</text>
+  <path class="r" d="M160,40 C220,40 220,105 262,108"/>
+  <path class="r" d="M160,110 L262,110"/>
+  <path class="r" d="M160,180 C220,180 220,115 262,112"/>
+  <text class="s" x="178" y="98">LoRa</text>
+  <rect class="box gw" x="265" y="80" width="150" height="60"/><text x="277" y="104">Gateway</text><text class="s" x="277" y="123">ESP32 + SX1262</text>
+  <path class="l" d="M415,110 L455,110"/><text class="s" x="420" y="100">WiFi</text>
+  <rect class="box" x="458" y="80" width="110" height="60"/><text x="470" y="104">MQTT</text><text class="s" x="470" y="123">broker</text>
+  <path class="l" d="M568,110 L598,110"/>
+  <rect class="box ha" x="600" y="70" width="110" height="80"/><text x="610" y="98">Home</text><text x="610" y="116">Assistant</text><text class="s" x="610" y="136">1 device each</text>
+</svg>

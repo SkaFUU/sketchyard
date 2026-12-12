@@ -5,7 +5,8 @@ import { EventEmitter } from 'node:events';
 import mqtt, { type MqttClient } from 'mqtt';
 import { APP_VERSION } from './config.js';
 import { listFirmware, startBuild } from './build.js';
-import { haDeviceId, objectId } from './blocks.js';
+import { haDeviceId, LORA_KDF_MIN_LIB, objectId } from './blocks.js';
+import { isDevIdHex, LORA_BLOCK_MAX, unblockPayload } from './loranet.js';
 import { addLog, devEvents, runningVersion, runtime, setAvail, setReport, type DevReport } from './devstate.js';
 import { events as discEvents, status } from './discovery.js';
 import { otaPossible, startFlash } from './flash.js';
@@ -346,12 +347,97 @@ export async function setStayAwake(name: string, on: boolean) {
   await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(name)}/dev/awake`, on ? '1' : '', { retain: true, qos: 1 }, (e) => (e ? rej(e) : res())));
 }
 
+/*
+ * A31 „Gerät sperren“ (mit Entwicklung 1 abgestimmt): Das Gateway führt eine Sperrliste (NVS, höchstens
+ * LORA_BLOCK_MAX) und meldet sie retained als JSON-Liste der devIds (%08x) auf sketchyard/<gw>/lora/blocked.
+ * Sperren: devId auf …/lora/block/set (auch aus HA). Entsperren nur hier: …/lora/unblock/set mit
+ * devId ‖ Nonce ‖ HMAC(Hauptschlüssel) – die Nonce meldet das Gateway retained auf …/lora/unblock/nonce
+ * und wechselt sie nach jedem Versuch (Replay geht ins Leere).
+ */
+const loraBlocked = new Map<string, string[]>();
+const loraNonce = new Map<string, string>();
+/*
+ * A31 N1 (HW-Test): Die Nonce bleibt bis das Gateway eine neue meldet. Ein Versuch innerhalb von 60 s nach dem
+ * letzten gerechneten ignoriert das Gateway (EV_UNBLOCK_EARLY, nur Log) und behält die Nonce – dann kommt keine
+ * neue. Der offene Versuch merkt sich die gesendete Nonce: neue Nonce = beantwortet; Log „ignored“ oder 60 s ohne
+ * Antwort = später erneut versuchen.
+ */
+export const UNBLOCK_WAIT_MS = 60_000;
+const loraUnblockTry = new Map<string, { devId: string; nonce: string; at: number; early?: boolean }>();
+
+export type UnblockState = { devId: string; state: 'sent' | 'early' | 'timeout' };
+
+/** Gemeldete Sperrliste, ob eine Entsperr-Nonce da ist (undefined = Gateway hat noch nichts gemeldet) und der offene Entsperr-Versuch. */
+export function loraBlockState(gw: string, now = Date.now()) {
+  const id = objectId(gw);
+  const u = loraUnblockTry.get(id);
+  const unblock: UnblockState | undefined = u && { devId: u.devId, state: u.early ? 'early' : now - u.at >= UNBLOCK_WAIT_MS ? 'timeout' : 'sent' };
+  return { blocked: loraBlocked.get(id), nonce: loraNonce.has(id), connected: !!client?.connected, ...(unblock ? { unblock } : {}) };
+}
+
+function checkDevIdText(devId: string) {
+  if (!isDevIdHex(devId)) throw new UserError(tr('Radio ID: exactly 8 hex digits, lowercase (e.g. 1a2b3c4d)'));
+}
+
+export async function loraBlock(gw: string, devId: string) {
+  checkDevIdText(devId);
+  if (!client?.connected) throw new UserError(tr('MQTT not connected'));
+  const cur = loraBlocked.get(objectId(gw)) ?? [];
+  if (!cur.includes(devId) && cur.length >= LORA_BLOCK_MAX) throw new UserError(tr('the gateway can block at most {n} devices', { n: LORA_BLOCK_MAX }));
+  await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(gw)}/lora/block/set`, devId, { qos: 1 }, (e) => (e ? rej(e) : res())));
+}
+
+/** A31 Vergessen: Lernplatz frei, Name/Bezeichnung/HA-Kennung weg; der Replay-Wächter der devId bleibt im Gateway. */
+export async function loraForget(gw: string, devId: string) {
+  checkDevIdText(devId);
+  if (!client?.connected) throw new UserError(tr('MQTT not connected'));
+  await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(gw)}/lora/forget/set`, devId, { qos: 1 }, (e) => (e ? rej(e) : res())));
+}
+
+/** Entsperren: braucht den Hauptschlüssel (nur hier, nie in HA) und die aktuelle Nonce des Gateways. */
+export async function loraUnblock(gw: string, devId: string, masterHex: string) {
+  checkDevIdText(devId);
+  if (!client?.connected) throw new UserError(tr('MQTT not connected'));
+  const id = objectId(gw);
+  const nonce = loraNonce.get(id);
+  if (!nonce) throw new UserError(tr('the gateway has not reported an unlock code yet (needs the device library {v} and a connection to the broker)', { v: LORA_KDF_MIN_LIB }));
+  const payload = unblockPayload(masterHex.toLowerCase(), parseInt(devId, 16), nonce);
+  // Nonce NICHT löschen: ein ignorierter Versuch (60-s-Grenze) bringt keine neue, die alte gilt dann weiter
+  await new Promise<void>((res, rej) => client!.publish(`${BASE}/${id}/lora/unblock/set`, payload, { qos: 1 }, (e) => (e ? rej(e) : res())));
+  loraUnblockTry.set(id, { devId, nonce, at: Date.now() });
+}
+
+/** Log des Gateways (Sketchyard.h, EV_UNBLOCK_EARLY): der offene Versuch kam zu früh. */
+function noteUnblockLog(id: string, line: string) {
+  const u = loraUnblockTry.get(id);
+  if (u && /LoRa gateway: unblock attempt ignored/.test(line)) u.early = true;
+}
+
+function onLoraMessage(topic: string, payload: string): boolean {
+  const m = /^sketchyard\/([a-z0-9_]+)\/lora\/(blocked|unblock\/nonce)$/.exec(topic);
+  if (!m) return false;
+  if (m[2] === 'blocked') {
+    try {
+      const l = payload ? (JSON.parse(payload) as unknown) : [];
+      if (Array.isArray(l)) loraBlocked.set(m[1], l.filter((x): x is string => typeof x === 'string' && isDevIdHex(x)));
+    } catch {
+      /* kaputte Meldung ignorieren */
+    }
+  } else if (/^[0-9a-f]{32}$/.test(payload)) {
+    loraNonce.set(m[1], payload);
+    if (loraUnblockTry.get(m[1])?.nonce !== payload) loraUnblockTry.delete(m[1]); // neue Nonce = Versuch beantwortet
+  } else loraNonce.delete(m[1]);
+  return true;
+}
+
 const nameById = async (id: string) => (await listDevices()).find((d) => d.def && objectId(d.def.name) === id)?.def;
 
 async function onMessage(topic: string, payload: string) {
+  if (onLoraMessage(topic, payload)) return;
   // Meldungen der Geräte (auch im passiven Betrieb, für die Anzeige)
   const dm = /^sketchyard\/([a-z0-9_]+)\/dev\/(avail|state|log|sync)$/.exec(topic);
   if (dm) {
+    if (dm[2] === 'log') noteUnblockLog(dm[1], payload);
     const dev = await nameById(dm[1]);
     if (!dev) return;
     if (dm[2] === 'sync') {
@@ -432,7 +518,7 @@ export async function startMqtt() {
     statusSent = false;
     retainedStatus = undefined;
     retainedIn = [];
-    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${BASE}/+/dev/sync`, `${BASE}/+/in/#`, `${prefix}/status`]);
+    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${BASE}/+/dev/sync`, `${BASE}/+/lora/blocked`, `${BASE}/+/lora/unblock/nonce`, `${BASE}/+/in/#`, `${prefix}/status`]);
     // gehaltene Instanz-Meldung abwarten, dann entscheiden, ob diese Instanz meldet
     await new Promise((r) => setTimeout(r, 1500));
     if (client !== cl) return;

@@ -29,6 +29,7 @@
 #endif
 
 #include "sleepcore.h"  // cmdApply: „letzte Änderung gewinnt“ (Baustein sleep)
+#include "core1.h"      // loop1: Flags ohne verlorene Schreibzugriffe, Senden im nächsten loop
 
 #ifndef SY_HA_PREFIX
 #define SY_HA_PREFIX "homeassistant"
@@ -186,6 +187,7 @@ inline bool setText(char*& dst, const char* src) {
   if (!src) src = "";
   if (dst && !strcmp(dst, src)) return false;
   size_t n = strlen(src) + 1;
+  if (core1::inLoop1()) return core1::swapText(dst, src, n);  // loop liest den alten vielleicht gerade
   char* p = static_cast<char*>(realloc(dst, n));
   if (!p) return false;
   memcpy(p, src, n);
@@ -354,11 +356,16 @@ public:
   /** Discovery beim nächsten connected() auslassen (liegt retained am Broker). HA-Neustart
    *  (status online) und der App-Befehl „discovery“ senden sie trotzdem. */
   void setSkipDiscovery(bool on) { skipDisc_ = on; }
+  /** A26b: Discovery beim nächsten connected() erst ab der n-ten Entität (die ersten n kamen in einem
+   *  früheren Aufwachen sicher an). Gilt einmal; HA-Neustart (status online) sendet wieder alles. */
+  void setDiscoveryResume(uint16_t n) { resume_ = n; }
+  /** Entitäten von vorn, deren Discovery in dieser Verbindung gesendet (oder per Fortsetzen übersprungen) ist. */
+  uint16_t configsSentCount() const;
   /** Marke zurück: retained Befehle/Zustände dieser Verbindung sind abgearbeitet. */
   void synced();
   bool syncWaiting() const { return syncWait_; }
   /** Noch etwas zu tun (Discovery, Zustände, Wiederherstellen, Abgleich)? */
-  bool busy() const { return !up_ || cursor_ || restoring_ || syncWait_; }
+  bool busy() const { return !up_ || cursor_ || restoring_ || syncWait_ || core1::deferredPending(); }
   /** Alle Discovery-Nachrichten dieser Verbindung gesendet (und keine ausgelassen). */
   bool configsSent() const;
   bool inCommand() const { return inCmd_; }
@@ -397,7 +404,7 @@ private:
   bool retainCmd_ = true, quiet_ = false, capFull_ = false;
   uint8_t* capBuf_ = nullptr;  // saveCmdStates: publishState schreibt hierhin
   size_t capMax_ = 0, capLen_ = 0;
-  uint16_t expire_ = 0;
+  uint16_t expire_ = 0, resume_ = 0;
   uint32_t restoreUntil_ = 0, syncUntil_ = 0;
   HaEntity* cursor_ = nullptr;  // nächste Entität, deren Discovery/Zustand noch fehlt
 
@@ -475,8 +482,16 @@ protected:
     F_LOCAL = 16384,   // Sketch hat den Wert seit dem letzten Abgleich selbst geändert (sleep)
     F_NOREST = 32768,  // setRestore(false) ausdrücklich (sleep: sonst Wiederherstellen als Standard)
   };
-  bool has(uint16_t f) const { return flags_ & f; }
-  void flag(uint16_t f, bool on) { flags_ = on ? (flags_ | f) : (flags_ & ~f); }
+  bool has(uint16_t f) const { return sy::core1::acquire(flags_) & f; }  // loop1 setzt Bits (unter Lock)
+  void flag(uint16_t f, bool on) { sy::core1::bits<uint16_t>(flags_, f, on); }  // loop1 setzt F_STATE mit
+  /** Aus loop1: nicht senden (Netz gehört loop), sondern vormerken – node.loop() sendet. */
+  bool deferFromLoop1(uint16_t f) {
+    if (!sy::core1::inLoop1()) return false;
+    flag(f, true);
+    if (!sy::core1::running()) return true;  // vor dem Ende von begin() / Safe-Mode: nichts senden (begin() merkt vor)
+    sy::core1::defer();  // erst nach dem Flag: loop sieht beides
+    return true;
+  }
 
   /** Typ-eigene Discovery-Felder. */
   virtual void config(sy::HaOut&) {}
@@ -493,6 +508,10 @@ protected:
   bool restoreWanted() const { return has(F_RESTORE) || (sy::Ha::get().sleepMode() && retainsCommand() && !has(F_NOREST)); }
 
   bool pub(const char* what, const char* payload) {
+    if (sy::core1::inLoop1()) {  // Ereignisse (HaEvent, Trigger, Tag) aus loop1: nicht gesendet, gezählt
+      if (sy::core1::running()) sy::core1::store(sy::core1::eventDrops(), sy::core1::load(sy::core1::eventDrops()) + 1);
+      return false;
+    }
     if (!sy::Ha::get().ready()) {
       flag(F_STATE, true);
       return false;
@@ -509,6 +528,7 @@ protected:
   /** Gesetzt → senden (verbunden) oder vormerken. */
   bool changed() {
     flag(F_HASVAL | F_TOUCHED | F_SET, true);
+    if (deferFromLoop1(F_LOCAL | F_STATE)) return false;  // loop1: Wert gilt, node.loop() sendet
     if (!sy::Ha::get().inCommand()) flag(F_LOCAL, true);  // vom Sketch, nicht aus einem HA-Befehl
     if (!sy::Ha::get().ready()) {
       flag(F_STATE, true);
@@ -521,11 +541,21 @@ protected:
     return true;
   }
   bool sendAvail() {
+    if (sy::core1::inLoop1()) {  // node.loop() sendet (sendAttrAvail im Durchgang)
+      flag(F_AVAIL_SENT, false);
+      sy::core1::defer();
+      return false;
+    }
     if (!sy::Ha::get().ready()) return false;
     flag(F_AVAIL_SENT, true);
     return sy::Ha::get().publishState(this, "avail", has(F_AVAIL_ON) ? "online" : "offline", true);
   }
   bool sendAttr() {
+    if (sy::core1::inLoop1()) {
+      flag(F_ATTR_SENT, false);
+      sy::core1::defer();
+      return false;
+    }
     if (!sy::Ha::get().ready() || !attr_) return false;
     flag(F_ATTR_SENT, true);
     return sy::Ha::get().publishState(this, "attr", attr_, true);
@@ -604,7 +634,7 @@ protected:
     if (forceUpd_) o.kb("force_update", true);
   }
   void states() override {
-    if (val_) pub("st", val_);
+    if (const char* v = sy::core1::acquire(val_)) pub("st", v);  // loop1 tauscht den Zeiger
   }
 };
 
@@ -897,7 +927,7 @@ protected:
     common(o);
   }
   void states() override {
-    if (val_) pub("st", val_);
+    if (const char* v = sy::core1::acquire(val_)) pub("st", v);  // loop1 tauscht den Zeiger
   }
   void command(const char* what, const char* p, bool restore) override {
     if (strcmp(what, "st") || !restoreOk(restore)) return;
@@ -1644,13 +1674,23 @@ inline bool Ha::publishConfig(HaEntity* e, bool remove) {
 }
 
 inline void Ha::allPending(bool cfg) {
+  uint16_t skip = cfg ? resume_ : 0;  // A26b: in einem früheren Aufwachen schon gesendet
+  resume_ = 0;
   for (HaEntity* e = haFirst(); e; e = e->next_) {
-    if (cfg) e->flag(HaEntity::F_CFG, true);
+    if (cfg) e->flag(HaEntity::F_CFG, !skip);
+    if (skip) skip--;
     e->flag(HaEntity::F_STATE, e->hasState());
     e->flag(HaEntity::F_AVAIL_SENT | HaEntity::F_ATTR_SENT, false);
   }
   cfgSkipped_ = !cfg;
   cursor_ = haFirst();
+}
+
+inline uint16_t Ha::configsSentCount() const {
+  if (!up_ || cfgSkipped_) return 0;
+  uint16_t n = 0;
+  for (HaEntity* e = haFirst(); e && !e->has(HaEntity::F_CFG); e = e->next_) n++;
+  return n;
 }
 
 inline bool Ha::configsSent() const {
@@ -1761,9 +1801,13 @@ inline bool Ha::message(const char* topic, const char* payload) {
 }
 
 inline void Ha::loop() {
+  core1::freeOldTexts();  // von loop1 getauschte Text-Puffer: hier liest loop keinen mehr
   if (!up_ || !m_ || !m_->connected()) return;
   if (syncWait_ && (int32_t)(millis() - syncUntil_) >= 0) synced();  // Marke kam nicht: wie bisher nach 2,5 s
   if (restoring_ && !syncWait_ && (int32_t)(millis() - restoreUntil_) >= 0) endRestore();
+  // loop1 hat Werte gesetzt (F_STATE …): noch einmal alle durchgehen. Ein Merker, der während des
+  // Durchgangs neu kommt, bleibt stehen und löst den nächsten Durchgang aus.
+  if (!cursor_ && core1::takeDeferred()) cursor_ = haFirst();
   uint32_t t0 = millis();
   // Schrittweise: höchstens ~15 ms pro Durchlauf, damit loop() des Anwenders flüssig bleibt
   while (cursor_ && millis() - t0 < 15) {

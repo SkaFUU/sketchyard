@@ -208,6 +208,41 @@ int main() {
   v = sent();
   CHECK(find(v, "homeassistant/switch/sketchyard_t/relay/config") && subs == 0);
   CHECK(ha.configsSent());
+  auto cfgs = [](const std::vector<Pub>& w) {
+    std::vector<std::string> r;
+    for (auto& p : w)
+      if (!p.topic.compare(0, 14, "homeassistant/") && p.topic.size() > 7 && !p.topic.compare(p.topic.size() - 7, 7, "/config")) r.push_back(p.topic);
+    return r;
+  };
+  size_t total = cfgs(v).size();
+  CHECK(total >= 6 && ha.configsSentCount() == total);
+  down();
+
+  // --- A26b (H3): Discovery passt nicht in ein Aufwachen → nächstes Aufwachen setzt fort ---
+  ha.setSkipDiscovery(false);
+  net.slowEvery = 8;  // langsames Netz: ein Durchlauf schafft nur einen Teil
+  connect();
+  CHECK(ha.configsSentCount() == 0);
+  pump(5);  // genau ein Durchlauf
+  auto part = cfgs(sent());
+  size_t k = ha.configsSentCount();
+  CHECK(part.size() >= 1 && part.size() < total && k == part.size() && !ha.configsSent());
+  down();  // Schlafen mitten in der Discovery
+  net.slowEvery = 0;
+  ha.setSkipDiscovery(false);
+  ha.setDiscoveryResume((uint16_t)k);  // aus dem RTC-Speicher
+  connect();
+  pump(200);
+  auto rest = cfgs(sent());
+  CHECK(rest.size() == total - k);
+  for (auto& t : part)
+    for (auto& r : rest) CHECK(t != r);  // nichts doppelt
+  CHECK(ha.configsSent() && ha.configsSentCount() == total);
+  // HA-Neustart danach: wieder alles (Fortsetzen gilt nur einmal)
+  net.publish("homeassistant/status", "online", false);
+  pump(200);
+  CHECK(cfgs(sent()).size() == total);
+  down();
 
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;

@@ -144,6 +144,12 @@ int main() {
   CHECK(!sy::needDiscovery(Wake::Pin, fw, fw));
   CHECK(sy::needDiscovery(Wake::Timer, 0, fw));      // nie vollständig gesendet
   CHECK(sy::needDiscovery(Wake::Timer, 0x1234u, fw));  // andere Firmware
+  // A26b (H3): Wachzeit-Grenze – Start bleibt lang, bis Netz da UND Discovery fertig
+  CHECK(sy::awakeCapS(Wake::Start, false, true, 300, 30) == 300);   // noch kein Netz
+  CHECK(sy::awakeCapS(Wake::Start, true, true, 300, 30) == 300);    // Gateway antwortet, Discovery läuft noch
+  CHECK(sy::awakeCapS(Wake::Start, true, false, 300, 30) == 30);    // alles da → kurze Grenze
+  CHECK(sy::awakeCapS(Wake::Timer, false, true, 300, 30) == 30);    // normales Aufwachen: immer kurz
+  CHECK(sy::awakeCapS(Wake::Pin, true, true, 300, 30) == 30);
   CHECK(!strcmp(sy::wakeText(Wake::Timer), "timer") && !strcmp(sy::wakeText(Wake::Pin), "pin") && !strcmp(sy::wakeText(Wake::Start), "start"));
 
   // ===== HA im Schlaf-Betrieb =====
@@ -263,6 +269,36 @@ int main() {
   mirror.setCurrentState(false);
   ha.asDevice([&] { mirror.setState(true); });
   CHECK(!Peek::local(mirror));
+
+  // A26b/F1: nach fehlgeschlagenem drain genau einmal neu verbinden – nicht ohne Broker, nicht erzwungen
+  CHECK(sy::sleepRetry(false, true, true, false));
+  CHECK(!sy::sleepRetry(true, true, true, false));   // Broker hat bestätigt
+  CHECK(!sy::sleepRetry(false, false, true, false));  // war nicht verbunden: nichts zu wiederholen
+  CHECK(!sy::sleepRetry(false, true, false, false));  // Wachzeit-Grenze: schlafen
+  CHECK(!sy::sleepRetry(false, true, true, true));    // schon einmal wiederholt
+
+  // A26b/N3: Discovery-Fortschritt nur nach bestätigtem drain (erzwungener Schlaf mit Fehlschlag: alter Stand)
+  {
+    const uint32_t fwN = 0x5A5A0000u, oldTag = 0x11110000u;
+    uint32_t tag = oldTag, done = 3;
+    sy::discCommit(tag, done, false, false, 7, fwN);  // drain fehlgeschlagen, Teilstand 7
+    CHECK(tag == oldTag && done == 3);
+    sy::discCommit(tag, done, false, true, 9, fwN);   // drain fehlgeschlagen, alles gesendet → nicht „fertig“
+    CHECK(tag == oldTag && done == 3);
+    sy::discCommit(tag, done, true, false, 7, fwN);   // bestätigt: Teilstand vorwärts
+    CHECK(tag == oldTag && done == 7);
+    sy::discCommit(tag, done, true, false, 5, fwN);   // nie rückwärts
+    CHECK(done == 7);
+    sy::discCommit(tag, done, true, true, 9, fwN);    // bestätigt + alles gesendet → Firmware gemerkt
+    CHECK(tag == fwN && done == 0);
+    // Ablauf wie in goSleep: erzwungener Schlaf (mayRetry=false), drain fehlgeschlagen → kein Retry, kein Commit
+    uint32_t t2 = oldTag, d2 = 0;
+    bool drained = false;
+    CHECK(!sy::sleepRetry(drained, true, false, false));
+    sy::discCommit(t2, d2, drained, true, 9, fwN);
+    CHECK(t2 == oldTag && d2 == 0);
+    CHECK(sy::needDiscovery(Wake::Timer, t2, fwN));  // nächstes Aufwachen sendet die Discovery erneut
+  }
 
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;

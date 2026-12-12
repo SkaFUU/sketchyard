@@ -53,8 +53,9 @@ struct Io : L::GwIo {
     pubs.push_back({t, std::string((const char*)p, l), r});
     return true;
   }
+  std::vector<std::string> ctlSubs;  // Steuer-Topics des Gateways (A31, ab 0.17.0) getrennt zählen
   bool subscribe(const char* t) override {
-    subs.push_back(t);
+    (strncmp(t, "sketchyard/gateway/lora/", 24) ? subs : ctlSubs).push_back(t);
     return true;
   }
   bool saveGuard(uint32_t d, const L::UpGuard::State& s) override {

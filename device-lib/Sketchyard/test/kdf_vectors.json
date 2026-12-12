@@ -1,0 +1,162 @@
+{
+  "about": "A31 reference vectors (test keys only, never real ones). App (Node crypto) and device library (host test) both check against this file.",
+  "dev_id": "dev_id = FNV-1a 32 (offset 0x811c9dc5, prime 0x01000193) over the UTF-8 bytes of id (= SKETCHYARD_ID, object id of the device name). Text form dev_id: 8 lowercase hex digits of the number (printf %08x). In HMAC inputs: 4 bytes little endian (dev_id_le_hex).",
+  "kdf": {
+    "layout": "key = HMAC-SHA256(key = master (16 bytes raw), msg = ASCII \"sy-lora-kdf-v1\" (14 bytes, no NUL) || dev_id (4 bytes LE)), first 16 bytes (bytes 0..15 of the 32-byte HMAC)",
+    "vectors": [
+      {
+        "master_hex": "000102030405060708090a0b0c0d0e0f",
+        "id": "boje",
+        "dev_id": "eb9b881b",
+        "dev_id_le_hex": "1b889beb",
+        "key_hex": "5826f4bd6f95612af832a8c9bebd5763"
+      },
+      {
+        "master_hex": "000102030405060708090a0b0c0d0e0f",
+        "id": "garten_tracker",
+        "dev_id": "a1ed274f",
+        "dev_id_le_hex": "4f27eda1",
+        "key_hex": "35e38950bb2fa982769283a1f5b5cf6a"
+      },
+      {
+        "master_hex": "000102030405060708090a0b0c0d0e0f",
+        "id": "e2_node",
+        "dev_id": "b4701ffb",
+        "dev_id_le_hex": "fb1f70b4",
+        "key_hex": "1a2bee23887b3328882af181e3be69c2"
+      },
+      {
+        "master_hex": "000102030405060708090a0b0c0d0e0f",
+        "id": "a",
+        "dev_id": "e40c292c",
+        "dev_id_le_hex": "2c290ce4",
+        "key_hex": "ccf5d33b7db9425796713437891d8109"
+      },
+      {
+        "master_hex": "ffffffffffffffffffffffffffffffff",
+        "id": "boje",
+        "dev_id": "eb9b881b",
+        "dev_id_le_hex": "1b889beb",
+        "key_hex": "5fda41d85b85ea3f88bf42d70c453ec0"
+      },
+      {
+        "master_hex": "ffffffffffffffffffffffffffffffff",
+        "id": "garten_tracker",
+        "dev_id": "a1ed274f",
+        "dev_id_le_hex": "4f27eda1",
+        "key_hex": "fe000094c0ffc37b1e30309b4a49b097"
+      },
+      {
+        "master_hex": "ffffffffffffffffffffffffffffffff",
+        "id": "e2_node",
+        "dev_id": "b4701ffb",
+        "dev_id_le_hex": "fb1f70b4",
+        "key_hex": "b21bea744a6b600bab72a63cebbc62ea"
+      },
+      {
+        "master_hex": "ffffffffffffffffffffffffffffffff",
+        "id": "a",
+        "dev_id": "e40c292c",
+        "dev_id_le_hex": "2c290ce4",
+        "key_hex": "bf2b61f788b8f4143a805fc8ec082c4b"
+      },
+      {
+        "master_hex": "5379204c6f526120746573746b657921",
+        "id": "boje",
+        "dev_id": "eb9b881b",
+        "dev_id_le_hex": "1b889beb",
+        "key_hex": "2a25f436bb170861ba4dd0c09c3c3004"
+      },
+      {
+        "master_hex": "5379204c6f526120746573746b657921",
+        "id": "garten_tracker",
+        "dev_id": "a1ed274f",
+        "dev_id_le_hex": "4f27eda1",
+        "key_hex": "e23712f2a9ed2bba90cab0ced4a5cd85"
+      },
+      {
+        "master_hex": "5379204c6f526120746573746b657921",
+        "id": "e2_node",
+        "dev_id": "b4701ffb",
+        "dev_id_le_hex": "fb1f70b4",
+        "key_hex": "517f28b4d91d11ad20febab91990b193"
+      },
+      {
+        "master_hex": "5379204c6f526120746573746b657921",
+        "id": "a",
+        "dev_id": "e40c292c",
+        "dev_id_le_hex": "2c290ce4",
+        "key_hex": "2d246616a4ec21bb16563de67f7c72f8"
+      }
+    ]
+  },
+  "unblock": {
+    "layout": "mac = HMAC-SHA256(key = master (16 bytes raw), msg = ASCII \"sy-lora-unblock-v1\" (18 bytes, no NUL) || dev_id (4 bytes LE) || nonce (16 bytes)), all 32 bytes. MQTT payload on sketchyard/<gw>/lora/unblock/set is text: dev_id (8 hex, %08x) || nonce (32 hex) || mac (64 hex) = 104 lowercase hex characters. nonce: the gateway publishes it retained as 32 hex on sketchyard/<gw>/lora/unblock/nonce, new after every start and every unblock attempt.",
+    "vectors": [
+      {
+        "master_hex": "000102030405060708090a0b0c0d0e0f",
+        "id": "boje",
+        "dev_id": "eb9b881b",
+        "nonce_hex": "00000000000000000000000000000000",
+        "mac_hex": "8c20ce839a981c8f67d1eede34dab686982a3d8ab634d73921c55b6dd957a5e3",
+        "payload": "eb9b881b000000000000000000000000000000008c20ce839a981c8f67d1eede34dab686982a3d8ab634d73921c55b6dd957a5e3"
+      },
+      {
+        "master_hex": "000102030405060708090a0b0c0d0e0f",
+        "id": "boje",
+        "dev_id": "eb9b881b",
+        "nonce_hex": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "mac_hex": "c010f2621ff8887d29a258c62d705f8cb89c7352d015a57cde5105e9356bb6bb",
+        "payload": "eb9b881b0f1e2d3c4b5a69788796a5b4c3d2e1f0c010f2621ff8887d29a258c62d705f8cb89c7352d015a57cde5105e9356bb6bb"
+      },
+      {
+        "master_hex": "000102030405060708090a0b0c0d0e0f",
+        "id": "garten_tracker",
+        "dev_id": "a1ed274f",
+        "nonce_hex": "00000000000000000000000000000000",
+        "mac_hex": "6b2f728bc4eb880fc692b3790f0393739ade8645ebbf06bd70523ea5cfbbaa87",
+        "payload": "a1ed274f000000000000000000000000000000006b2f728bc4eb880fc692b3790f0393739ade8645ebbf06bd70523ea5cfbbaa87"
+      },
+      {
+        "master_hex": "000102030405060708090a0b0c0d0e0f",
+        "id": "garten_tracker",
+        "dev_id": "a1ed274f",
+        "nonce_hex": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "mac_hex": "d075fb3e656fd6dcf3778988b851d8400c057913d44f7077212f58dd8eb6f5e6",
+        "payload": "a1ed274f0f1e2d3c4b5a69788796a5b4c3d2e1f0d075fb3e656fd6dcf3778988b851d8400c057913d44f7077212f58dd8eb6f5e6"
+      },
+      {
+        "master_hex": "ffffffffffffffffffffffffffffffff",
+        "id": "boje",
+        "dev_id": "eb9b881b",
+        "nonce_hex": "00000000000000000000000000000000",
+        "mac_hex": "77fd568c61a516ff0c90fec7d131fdbe7429007e3bd7d302d8ea79321d251261",
+        "payload": "eb9b881b0000000000000000000000000000000077fd568c61a516ff0c90fec7d131fdbe7429007e3bd7d302d8ea79321d251261"
+      },
+      {
+        "master_hex": "ffffffffffffffffffffffffffffffff",
+        "id": "boje",
+        "dev_id": "eb9b881b",
+        "nonce_hex": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "mac_hex": "2ccee5086391076995fc431f528ff782826977c01ba0245edccc1ffcb1b63457",
+        "payload": "eb9b881b0f1e2d3c4b5a69788796a5b4c3d2e1f02ccee5086391076995fc431f528ff782826977c01ba0245edccc1ffcb1b63457"
+      },
+      {
+        "master_hex": "ffffffffffffffffffffffffffffffff",
+        "id": "garten_tracker",
+        "dev_id": "a1ed274f",
+        "nonce_hex": "00000000000000000000000000000000",
+        "mac_hex": "56dead48c12bf0e111f96218207d564eb2951ba6930a1381c79c8ba1f075b9c6",
+        "payload": "a1ed274f0000000000000000000000000000000056dead48c12bf0e111f96218207d564eb2951ba6930a1381c79c8ba1f075b9c6"
+      },
+      {
+        "master_hex": "ffffffffffffffffffffffffffffffff",
+        "id": "garten_tracker",
+        "dev_id": "a1ed274f",
+        "nonce_hex": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "mac_hex": "3eaad40422d0dfab4f7838133c0c922759066485a2fee752f047b4bda17df066",
+        "payload": "a1ed274f0f1e2d3c4b5a69788796a5b4c3d2e1f03eaad40422d0dfab4f7838133c0c922759066485a2fee752f047b4bda17df066"
+      }
+    ]
+  }
+}

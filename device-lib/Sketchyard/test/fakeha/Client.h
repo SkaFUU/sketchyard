@@ -23,6 +23,7 @@ public:
   uint8_t tx[65536];
   size_t txLen = 0;
   bool up = false;
+  uint32_t slowEvery = 0;  // Test: alle n gesendeten Bytes vergeht 1 ms (langsames Netz)
 
   int connect(const char*, uint16_t) override {
     up = true;
@@ -39,6 +40,7 @@ public:
   void stop() override { up = false; }
   size_t write(uint8_t b) override {
     if (txLen < sizeof(tx)) tx[txLen++] = b;
+    if (slowEvery && !(txLen % slowEvery)) fakeNow++;
     return 1;
   }
   using Client::write;

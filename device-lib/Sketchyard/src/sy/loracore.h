@@ -155,14 +155,29 @@ public:
     shorten(topic, dev_, prefix_, t, sizeof t);
     return putRec(SUB, (const uint8_t*)t, strlen(t), now, true);
   }
-  /** HELLO: Bibliotheks- und Firmware-Version. */
-  bool hello(const char* lib, const char* fw, uint32_t now) {
-    uint8_t b[64];
-    size_t a = strlen(lib), f = strlen(fw);
-    if (a + 1 + f > sizeof b) return false;
-    memcpy(b, lib, a + 1);
-    memcpy(b + a + 1, fw, f);
-    return putRec(HELLO, b, a + 1 + f, now, true);
+  /** HELLO: Bibliotheks- und Firmware-Version. A31 (abgeleiteter Schlüssel, name ≠ nullptr): dazu Name
+   *  (SKETCHYARD_ID), Anzeigename und HA-Kennung – lib ‖ 0 ‖ fw ‖ 0 ‖ Name ‖ 0 ‖ Anzeigename ‖ 0 ‖ HA-Kennung.
+   *  Ältere Gateways lesen nur lib und fw (%.*s endet an der nächsten 0). */
+  bool hello(const char* lib, const char* fw, uint32_t now, const char* name = nullptr, const char* label = nullptr, const char* haId = nullptr) {
+    uint8_t b[255];
+    const char* f[5] = {lib, fw, name, label ? label : "", haId ? haId : ""};
+    size_t nf = name ? 5 : 2, o = 0;
+    for (size_t i = 0; i < nf; i++) {
+      size_t l = strlen(f[i]);
+      if (o + (i ? 1 : 0) + l > sizeof b) return false;
+      if (i) b[o++] = 0;
+      memcpy(b + o, f[i], l);
+      o += l;
+    }
+    return putRec(HELLO, b, o, now, true);
+  }
+  /** Gerätename (SKETCHYARD_ID) aus begin(). */
+  const char* dev() const { return dev_; }
+  /** Gateway hat HELLO_REQ geschickt (gelerntes Gerät ohne Namen): einmal true, dann zurückgesetzt. */
+  bool takeHelloReq() {
+    bool r = helloReq_;
+    helloReq_ = false;
+    return r;
   }
   /** DIAG: RSSI/SNR des letzten Downlinks, Sendezeit in ‰ des Budgets. Ersetzt einen wartenden. */
   bool diag(int8_t rssi, float snr, uint16_t airPermille, uint32_t now) {
@@ -325,11 +340,13 @@ public:
       gwAck_ = true;
     }
     Reader r(rx_, (size_t)pl);
-    while (r.next(t, d, l)) {
+    while (r.next(t, d, l)) {  // unbekannte Satztypen still überspringen (neuere Gateways)
       if (t == PUB)
         deliver(d, l, fn, ctx);
       else if (t == FRAG && frags_.add(d, l))
         deliver(frags_.data(), frags_.len(), fn, ctx);
+      else if (t == HELLO_REQ)
+        helloReq_ = true;
     }
     return RX_OK;
   }
@@ -351,6 +368,7 @@ private:
   uint8_t q_[CAP];
   size_t n_ = 0, openAt_ = 0, left_ = 0, fragOff_ = 0, staged_ = 0;
   bool open_ = false, stagedData_ = false;
+  bool helloReq_ = false;  // A31: Gateway bittet um HELLO + Abos (HELLO_REQ)
   uint8_t msgId_ = 0;
   uint32_t firstAt_ = 0, drops_ = 0, sent_ = 0, rejected_ = 0, dupes_ = 0;
   struct Seen {

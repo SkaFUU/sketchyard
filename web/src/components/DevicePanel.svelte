@@ -37,6 +37,8 @@
     files: string[];
     flashed?: boolean;
     problems: string[];
+    /** A31: diese Firmware leert die Sperrliste des Gateways einmal */
+    clearBlocks?: boolean;
   }
   export type Tab = 'def' | 'params' | 'io' | 'blocks' | 'libs' | 'fw';
   export interface BlocksRaw {
@@ -48,8 +50,8 @@
     ha?: boolean | { device_id?: string; prefix?: string };
     time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
     persist?: { interval_s?: number };
-    lora?: { key?: string | { name?: string }; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
-    lora_gateway?: { frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; devices?: { name?: string; key?: string | { name?: string } }[] };
+    lora?: { key?: string | { name?: string }; network?: string; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
+    lora_gateway?: { frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; net_key?: string | { name?: string }; devices?: { name?: string; key?: string | { name?: string } }[]; clear_blocks?: boolean };
     sleep?: boolean | { seconds?: number; awake_s?: number; wake_pin?: number; wake_level?: 'low' | 'high' };
     ha_values?: Record<string, string | { entity: string; attribute?: string }>;
   }
@@ -101,6 +103,7 @@
   const name = $derived(dev.name);
   // A28: ohne gewählten LoRa-Schlüssel nimmt (oder erzeugt) der Server lora_key_<gerät>
   const loraAutoKey = $derived(`lora_key_${dev.name.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`);
+  const loraAutoNet = $derived(`lora_net_${dev.name.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`);
   let secretNames = $state<string[]>([]);
   async function loadSecretNames() {
     secretNames = (await tryDo(() => get<string[]>('api/secrets/names'))) ?? [];
@@ -283,6 +286,7 @@
     timeHa: boolean;
     lora: boolean;
     loraKey: string;
+    loraNet: string;
     loraFreq: string;
     loraBw: string;
     loraSf: string;
@@ -292,6 +296,9 @@
     loraDbm: string;
     gw: boolean;
     gwDevs: { name: string; key: string }[];
+    gwNet: boolean;
+    gwNetKey: string;
+    gwClear: boolean;
     sleep: boolean;
     sleepS: string;
     awakeS: string;
@@ -308,7 +315,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [], sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false, haValues: [] };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraNet: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [], gwNet: false, gwNetKey: '', gwClear: false, sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false, haValues: [] };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -326,6 +333,10 @@
         lora: !!b.lora,
         gw: !!b.lora_gateway,
         gwDevs: (b.lora_gateway?.devices ?? []).map((d) => ({ name: d.name ?? '', key: sec(d.key) })),
+        gwNet: !!b.lora_gateway?.net_key,
+        gwNetKey: sec(b.lora_gateway?.net_key),
+        gwClear: !!b.lora_gateway?.clear_blocks,
+        loraNet: b.lora?.network ?? '',
         loraKey: sec(lo.key),
         loraFreq: s(lo.frequency),
         loraBw: s(lo.bandwidth),
@@ -378,6 +389,11 @@
   }
   async function saveBlocks(enable = bf.enabled) {
     const f = bf;
+    // A31: anderes Netz bzw. eigener ↔ abgeleiteter Schlüssel = neuer Funkschlüssel → Gerät muss neu geflasht werden
+    const was = blocksBase ? (JSON.parse(blocksBase) as BlockForm) : null;
+    if (enable && was?.enabled && was.lora && f.lora && (was.loraNet || f.loraNet) && was.loraNet !== f.loraNet &&
+      !(await confirmBox(t('New radio key'), t('The device gets a different radio key. Flash it again – until then the gateway no longer accepts it.'), t('Save'))))
+      return;
     const body = !enable
       ? { enabled: false }
       : !blocksBase || !JSON.parse(blocksBase).enabled
@@ -393,7 +409,7 @@
             ota: f.ota ? (f.window !== 30 || f.wdt !== 8 || f.boots !== 3 ? { window_s: Number(f.window), watchdog_s: Number(f.wdt), safe_boots: Number(f.boots) } : true) : false,
             status: f.status,
             logs: f.logs ? (f.level !== 'info' ? { level: f.level } : true) : false,
-            ha: f.ha ? (f.haDevice.trim() || f.haPrefix.trim() ? { ...(f.haDevice.trim() ? { device_id: f.haDevice.trim() } : {}), ...(f.haPrefix.trim() ? { prefix: f.haPrefix.trim() } : {}) } : true) : false,
+            ha: f.ha ? ((f.haDevice.trim() && !(f.lora && f.loraNet)) || f.haPrefix.trim() ? { ...(f.haDevice.trim() && !(f.lora && f.loraNet) ? { device_id: f.haDevice.trim() } : {}), ...(f.haPrefix.trim() ? { prefix: f.haPrefix.trim() } : {}) } : true) : false,
             time: f.time
               ? {
                   ...(f.tz ? { tz: f.tz } : {}),
@@ -404,12 +420,15 @@
                 }
               : null,
             persist: Number(f.persistS) !== 60 ? { interval_s: Number(f.persistS) } : null,
-            lora: f.lora
+            lora: f.lora && f.loraNet
+              ? { network: f.loraNet, tcxo: f.loraTcxo, power: f.loraDbm }
+              : f.lora
               ? { key: f.loraKey ? { secret: f.loraKey } : null, frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm }
               : null,
             lora_gateway: f.gw
               ? {
                   devices: f.gwDevs.filter((d) => d.name.trim()).map((d) => ({ name: d.name.trim(), key: d.key ? { secret: d.key } : null })),
+                  ...(f.gwNet ? { net_key: f.gwNetKey ? { secret: f.gwNetKey } : true } : f.gwClear ? { clear_blocks: true } : {}),
                   frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm,
                 }
               : null,
@@ -419,8 +438,9 @@
     if (await tryDo(() => put(`api/devices/${enc(name)}/blocks`, body), enable ? t('Blocks saved') : t('Blocks deselected'))) {
       blocksBase = '';
       await onchanged();
-      if (f.lora && !f.loraKey) await loadSecretNames();  // lora_key_<gerät> ist evtl. neu
+      if ((f.lora && !f.loraKey && !f.loraNet) || (f.gw && f.gwNet && !f.gwNetKey)) await loadSecretNames();  // lora_key_/lora_net_ ist evtl. neu
       resetBlocks();
+      if (f.gw) void loadLoraNet();
     }
   }
   async function toggleBlocks(on: boolean) {
@@ -430,6 +450,46 @@
     }
     await saveBlocks(on);
   }
+  // A31: Gateways der App (für „network:“) und Netz des Gateways (Mitglieder, Sperrliste) – nie Schlüssel
+  let loraGws = $state<{ name: string; net: boolean }[] | null>(null);
+  $effect(() => {
+    if (bf.lora && !loraGws)
+      void get<DeviceSummary[]>('api/devices').then((l) => (loraGws = l.filter((d) => d.blocks?.loraGw && d.name !== dev.name).map((d) => ({ name: d.name, net: !!d.blocks?.loraNet }))));
+  });
+  type LoraNet = {
+    netKey: boolean;
+    members: { name: string; kind: 'list' | 'net'; devId: string }[];
+    blocked?: string[];
+    nonce: boolean;
+    connected: boolean;
+    unblock?: { devId: string; state: 'sent' | 'early' | 'timeout' };
+  };
+  let loraNet = $state<LoraNet | null>(null);
+  let blockId = $state('');
+  let unblockPoll: ReturnType<typeof setTimeout> | undefined;
+  async function loadLoraNet() {
+    loraNet = (await tryDo(() => get<LoraNet>(`api/devices/${enc(name)}/lora/net`))) ?? null;
+    // offener Entsperr-Versuch: nachfragen, bis das Gateway antwortet oder die Minute um ist
+    clearTimeout(unblockPoll);
+    if (loraNet?.unblock?.state === 'sent') unblockPoll = setTimeout(() => void loadLoraNet(), 3000);
+  }
+  $effect(() => () => clearTimeout(unblockPoll));
+  const unblockWaiting = $derived(loraNet?.unblock?.state === 'sent');
+  $effect(() => {
+    if (tab === 'blocks' && dev.blocksRaw?.lora_gateway && !loraNet) void loadLoraNet();
+  });
+  async function loraForget(id: string) {
+    if (!(await confirmBox(t('Forget radio device'), t('The gateway frees the learn slot of radio ID {id} and deletes its name, label and HA ID. The replay guard stays: old recordings of the device are still rejected. If the device sends again, the gateway learns it again – to keep it out, block it.', { id }), t('Forget'), true))) return;
+    if (await tryDo(() => post(`api/devices/${enc(name)}/lora/forget`, { devId: id }), t('Forget sent to the gateway'))) blockId = '';
+  }
+  async function loraBlock(id: string, on: boolean) {
+    if (on && !(await confirmBox(t('Block radio device'), t('The gateway drops everything from radio ID {id} until it is unblocked.', { id }), t('Block'), true))) return;
+    if (await tryDo(() => post(`api/devices/${enc(name)}/lora/${on ? 'block' : 'unblock'}`, { devId: id }), on ? t('Block sent to the gateway') : t('Unblock sent to the gateway'))) {
+      blockId = '';
+      setTimeout(() => void loadLoraNet(), 1500);  // Gateway meldet die neue Liste retained zurück
+    }
+  }
+
   // Baustein sleep: nur ESP32/ESP8266; ESP8266 wacht per Brücke GPIO16→RST bzw. RST-Taster (kein Weck-Pin)
   const isEsp8266 = $derived(!!dev.fqbn?.startsWith('esp8266:'));
   /** LAN8720 vorerst nur am WT32-ETH01 (N1/N3, wie die Prüfung im Server) */
@@ -734,7 +794,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                     {#if bf.txPower && !['15', '11', '8.5', '5'].includes(bf.txPower)}<option value={bf.txPower}>{Number(bf.txPower).toLocaleString(locale())} dBm</option>{/if}
                   </select>
                 </label>
-                <p class="muted small">{t('Less transmit power helps boards with a poorly matched antenna (e.g. ESP32-C3 SuperMini otherwise loses WiFi): try 8.5 dBm.')}</p>
+                <p class="muted small">{t('Only on WiFi problems: less transmit power can help boards with a poorly matched antenna (e.g. ESP32-C3 SuperMini, try 8.5 dBm), but can also make it worse. Compare, otherwise keep the default.')}</p>
                 <label class="switch"><input type="checkbox" bind:checked={bf.improv} /><span><strong>{t('Set up WiFi via USB')}</strong> (Improv) – {t('after flashing in the browser “Set up WiFi”; the device only listens on the serial port in the first 30 s after start, in safe mode and without WiFi')}</span></label>
                 <label class="switch"><input type="checkbox" bind:checked={bf.ap} /><span><strong>{t('WiFi emergency hotspot')}</strong> – {t('if the device cannot find its WiFi, it opens the hotspot “{name}-setup”; enter the WiFi again there on your phone, without recompiling', { name: dev.name })}</span></label>
                 {#if bf.ap}
@@ -772,9 +832,80 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                   </div>
                 {/each}
                 {#if bf.gwDevs.length < 16}<button type="button" class="flat small" onclick={() => bf.gwDevs.push({ name: '', key: '' })}>+ {t('Radio device')}</button>{/if}
+                <label class="switch"><input type="checkbox" bind:checked={bf.gwNet} /><span>{@html t('<strong>Derived keys</strong> – devices with “network: {gw}” get their key from a network key; they need no entry in the list', { gw: name })}</span></label>
+                {#if bf.gwNet}
+                  <label class="field">{t('Network key (secret, 32 hex digits)')}
+                    <select bind:value={bf.gwNetKey}><option value="">{t('– automatic: {name} –', { name: loraAutoNet })}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                    {#if !bf.gwNetKey && !secretNames.includes(loraAutoNet)}<span class="muted small">{t('Created with a random value when saving (Settings → Secrets).')}</span>{/if}
+                  </label>
+                  <p class="muted small">{t('Only the gateway knows the network key; each device gets its own key derived from it. A new network key means: flash the gateway and all these devices again.')}</p>
+                {:else if dev.blocksRaw?.lora_gateway}
+                  <label class="switch"><input type="checkbox" bind:checked={bf.gwClear} /><span>{@html t('<strong>Clear block list</strong> – once: the next build gets the option; when you flash it, the gateway empties its block list at the first start')}</span></label>
+                  {#if bf.gwClear}<p class="warn-text small">{t('Takes effect only when you flash a build with this option. Then all blocked radio devices are accepted again – also a lost or stolen one. Without a network key this is the only way to unblock. Once such a build is flashed or downloaded, the app switches the option off again; tab Firmware marks the builds that carry it.')}</p>{/if}
+                {/if}
+                {#if dev.blocksRaw?.lora_gateway && loraNet}
+                  <div class="loranet">
+                    <strong class="small">{t('Radio devices of this gateway')}</strong>
+                    {#if loraNet.members.length}
+                      <table class="small">
+                        <thead><tr><th>{t('Device')}</th><th>{t('Key')}</th><th>{t('Radio ID')}</th><th></th></tr></thead>
+                        <tbody>
+                          {#each loraNet.members as m (m.devId + m.name)}
+                            {@const isBlocked = !!loraNet.blocked?.includes(m.devId)}
+                            <tr>
+                              <td>{m.name}</td>
+                              <td>{m.kind === 'net' ? t('derived') : t('list')}</td>
+                              <td><code>{m.devId}</code>{#if isBlocked} <span class="badge warn">{t('blocked')}</span>{/if}</td>
+                              <td>
+                                {#if isBlocked}<button type="button" class="flat small" disabled={!loraNet.netKey || !loraNet.nonce || unblockWaiting} onclick={() => loraBlock(m.devId, false)}>{t('Unblock')}</button>
+                                {:else}<button type="button" class="flat small" disabled={!loraNet.connected} onclick={() => loraBlock(m.devId, true)}>{t('Block')}</button>{/if}
+                                {#if m.kind === 'net'}<button type="button" class="flat small" disabled={!loraNet.connected || !loraNet.netKey} onclick={() => loraForget(m.devId)}>{t('Forget')}</button>{/if}
+                              </td>
+                            </tr>
+                          {/each}
+                        </tbody>
+                      </table>
+                    {:else}<p class="muted small">{t('No radio devices yet.')}</p>{/if}
+                    {#each (loraNet.blocked ?? []).filter((b) => !loraNet!.members.some((m) => m.devId === b)) as b (b)}
+                      <div class="small"><code>{b}</code> <span class="badge warn">{t('blocked')}</span> <button type="button" class="flat small" disabled={!loraNet.netKey || !loraNet.nonce || unblockWaiting} onclick={() => loraBlock(b, false)}>{t('Unblock')}</button></div>
+                    {/each}
+                    {#if loraNet.unblock}
+                      <p class="small" class:warn-text={loraNet.unblock.state !== 'sent'} role="status">
+                        {#if loraNet.unblock.state === 'sent'}{t('Unblock {id}: sent, waiting for the gateway’s answer …', { id: loraNet.unblock.devId })}
+                        {:else}{t('Unblock {id}: the gateway did not take the attempt (at most one try per minute). Try again after 1 min.', { id: loraNet.unblock.devId })}{/if}
+                      </p>
+                    {/if}
+                    <div class="row">
+                      <input class="small" bind:value={blockId} placeholder="1a2b3c4d" maxlength="8" aria-label={t('Radio ID')} />
+                      <button type="button" class="flat small" disabled={!loraNet.connected || !/^[0-9a-f]{8}$/.test(blockId)} onclick={() => loraBlock(blockId, true)}>{t('Block')}</button>
+                      {#if loraNet.netKey}<button type="button" class="flat small" disabled={!loraNet.connected || !/^[0-9a-f]{8}$/.test(blockId) || loraNet.members.some((m) => m.kind === 'list' && m.devId === blockId)} onclick={() => loraForget(blockId)}>{t('Forget')}</button>{/if}
+                      <button type="button" class="flat small" onclick={loadLoraNet}>{t('Refresh')}</button>
+                    </div>
+                    <p class="muted small">
+                      {#if !loraNet.connected}{t('No connection to the broker – blocking is not possible.')}
+                      {:else if loraNet.blocked === undefined}{t('The gateway has not reported a block list yet (needs the device library {v}).', { v: '0.17.0' })}
+                      {:else}{t('Blocking is stored on the gateway. Unblocking needs the network key and a fresh unlock code from the gateway (at most one try per minute).')}{loraNet.netKey ? ' ' + t('Forget frees the learn slot of a device with derived key; devices from the list cannot be forgotten.') : ''}{/if}
+                    </p>
+                  </div>
+                {/if}
                 <p class="muted small">{t('Only ONE gateway per device key. Commands from Home Assistant wait until the device sends next (it listens briefly after each transmission). Without an uplink for 30 min the device shows as unavailable.')}</p>
               {/if}
-              {#if bf.lora || bf.gw}
+              {#if bf.lora && (bf.loraNet || loraGws?.some((g) => g.net))}
+                <label class="field">{t('Key source')}
+                  <select bind:value={bf.loraNet}>
+                    <option value="">{t('own key (gateway lists the device)')}</option>
+                    {#each loraGws ?? [] as g (g.name)}<option value={g.name} disabled={!g.net && g.name !== bf.loraNet}>{t('derived from gateway {gw}', { gw: g.name })}{g.net ? '' : ' – ' + t('derived keys off')}</option>{/each}
+                    {#if bf.loraNet && loraGws && !loraGws.some((g) => g.name === bf.loraNet)}<option value={bf.loraNet}>{bf.loraNet}</option>{/if}
+                  </select>
+                </label>
+              {/if}
+              {#if bf.lora && bf.loraNet}
+                <div class="two">
+                  <label class="field">{t('Power (dBm)')}<input bind:value={bf.loraDbm} inputmode="numeric" placeholder="22" /></label>
+                  <label class="field">{t('TCXO (V, 0 = crystal)')}<input bind:value={bf.loraTcxo} inputmode="decimal" placeholder="1.8" /></label>
+                </div>
+                <p class="muted small">{t('Key and radio values (frequency, spreading factor, bandwidth, coding rate, sync word) come from the gateway; the device needs no entry in its list. Renaming the device changes its key – flash it again then.')}</p>
+              {:else if bf.lora || bf.gw}
                 <div class="two">
                   {#if bf.lora}
                     <label class="field">{t('Key (secret, 32 hex digits)')}
@@ -835,7 +966,10 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             {#if bf.ha}
               <div class="two">
                 <label class="field">{t('HA device ID')} <span class="muted small">{t('(empty = sketchyard_…)')}</span>
-                  <input bind:value={bf.haDevice} placeholder={t('e.g. heatpump')} title={t('Only when moving from ArduinoHA: ID of the old HA device')} />
+                  {#if bf.lora && bf.loraNet}
+                    <input value={`sketchyard_${dev.name.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`} disabled />
+                    <span class="muted small">{t('Fixed for devices with derived key – the gateway enforces this ID.')}</span>
+                  {:else}<input bind:value={bf.haDevice} placeholder={t('e.g. heatpump')} title={t('Only when moving from ArduinoHA: ID of the old HA device')} />{/if}
                 </label>
                 <label class="field">Discovery-Prefix<input bind:value={bf.haPrefix} placeholder="homeassistant" /></label>
               </div>
@@ -957,6 +1091,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             <strong>{fwDate(f.id)}</strong>
             {#if f.version}<span class="mono">v{f.version}</span>{/if}
             {#if f.flashed}<span class="badge ok">{t('last flashed')}</span>{/if}
+            {#if f.clearBlocks}<span class="badge warn" title={t('This firmware empties the gateway’s block list once at its first start.')}>{t('clears block list')}</span>{/if}
             <span class="grow"></span>
             {#if dev.ota}
               {#if f.problems.length}<span class="badge warn" title={f.problems.join('\n')}>{t('not via OTA')}</span>
@@ -967,7 +1102,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
           </div>
           <div class="muted small">
             {fmtBytes(f.flashBytes)}{f.flashMax ? ` (${Math.round((100 * (f.flashBytes ?? 0)) / f.flashMax)} %)` : ''} · RAM {fmtBytes(f.ramBytes)} · Core {f.core.split('@')[1]} ·
-            {#each f.files.filter((x) => !x.endsWith('.elf')) as file (file)}<a href="api/devices/{enc(name)}/firmware/{f.id}/{file}" download>{file.replace('firmware', '')}</a>{' '}{/each}
+            {#each f.files.filter((x) => !x.endsWith('.elf')) as file (file)}<a href="api/devices/{enc(name)}/firmware/{f.id}/{file}?dl=1" download>{file.replace('firmware', '')}</a>{' '}{/each}
           </div>
         </div>
       {/each}
@@ -1150,6 +1285,25 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
   }
   .gwdev .gr {
     grid-area: r;
+  }
+  /* A31: Netz des Gateways – Tabelle scrollt auf schmalen Schirmen */
+  .loranet {
+    margin: 10px 0;
+    overflow-x: auto;
+  }
+  .loranet table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 4px 0;
+  }
+  .loranet th,
+  .loranet td {
+    text-align: left;
+    padding: 3px 6px 3px 0;
+    border-bottom: 1px solid var(--divider);
+  }
+  .loranet .row input {
+    width: 9em;
   }
   .gwdev select,
   .gwdev input {

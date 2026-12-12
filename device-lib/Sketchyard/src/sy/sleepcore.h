@@ -56,6 +56,11 @@ inline SleepGo sleepDecide(const SleepIn& s) {
   return SleepGo::Yes;
 }
 
+/** A26b/F1: Vor dem Schlaf kam die Bestätigung des Brokers nicht (drain). Einmal neu verbinden und alles
+ *  erneut senden – nur wenn die Verbindung vorher stand (ohne Broker gibt es nichts zu wiederholen), nicht
+ *  beim erzwungenen Schlaf (Wachzeit-Grenze) und höchstens einmal je Aufwachen. */
+inline bool sleepRetry(bool drained, bool wasUp, bool mayRetry, bool retried) { return !drained && wasUp && mayRetry && !retried; }
+
 /** Automatisches expire_after für Sensoren: zwei verpasste Meldungen + 1 min Reserve (max. 65535 s). */
 inline uint16_t autoExpire(uint32_t intervalS) {
   if (!intervalS) return 0;  // nur Weck-Pin: kein festes Intervall
@@ -67,5 +72,25 @@ inline uint16_t autoExpire(uint32_t intervalS) {
  *  ist als die, deren Discovery zuletzt vollständig gesendet wurde. Beim Aufwachen sonst nicht:
  *  die Discovery-Nachrichten liegen retained am Broker. */
 inline bool needDiscovery(Wake w, uint32_t sentTag, uint32_t fwTag) { return w == Wake::Start || sentTag != fwTag; }
+
+/** A26b (H3): Wachzeit-Grenze in s. Beim Start gilt die lange Grenze, bis das Netz einmal da war UND die
+ *  Discovery ganz gesendet ist (über LoRa dauert sie wegen der Sendezeit-Regeln oft länger als awakeS). */
+inline uint32_t awakeCapS(Wake w, bool netSeen, bool discPending, uint32_t startS, uint32_t awakeS) {
+  return w == Wake::Start && (!netSeen || discPending) ? startS : awakeS;
+}
+
+/** A26b/N3: Discovery-Fortschritt vor dem Schlaf ins RTC übernehmen – nur wenn der Broker alles bestätigt
+ *  hat (ohne LoRa: drain/Pong ok; LoRa: Warteschlange abgearbeitet). Sonst bleibt der alte Stand und das
+ *  nächste Aufwachen sendet ab dort erneut. allSent: alle Discovery-Nachrichten gesendet → Firmware merken
+ *  (tag = fw) und Zwischenstand löschen; sonst Zwischenstand nur vorwärts (safe = sicher gesendete Anzahl). */
+inline void discCommit(uint32_t& tag, uint32_t& done, bool confirmed, bool allSent, uint32_t safe, uint32_t fw) {
+  if (!confirmed) return;
+  if (allSent) {
+    tag = fw;
+    done = 0;
+  } else if (safe > done) {
+    done = safe;
+  }
+}
 
 }  // namespace sy

@@ -175,6 +175,7 @@
 #endif
 
 #include "sy/platform.h"
+#include "sy/core1.h"  // setup1()/loop1(), SyShared, SyQueue (zwei Kerne)
 #include "sy/net.h"
 #if SY_IMPROV
 #include "sy/improv.h"
@@ -240,6 +241,10 @@ struct HaValue {
 #if SY_SLEEP
 #include "sy/sleep.h"
 #endif
+#include "sy/sleepdiag.h"  // nur mit SY_SLEEP_DIAG 1 (Messhilfe), sonst ist SY_DIAG(…) leer
+#if SY_SLEEP_DIAG && !SY_SLEEP
+#error "SY_SLEEP_DIAG needs the sleep block (SY_SLEEP)"
+#endif
 #if SY_SLEEP && SY_LORA
 // LoRa-Stand über den Tiefschlaf (Zähler, Bestätigungen, Befehlswerte): nur nach Tiefschlaf und nur
 // einmal gültig (lorasleep.h) – nach Absturz/Reset gilt die Reservierung im Flash (Nonce nie doppelt)
@@ -247,6 +252,11 @@ RTC_NOINIT_ATTR static sy::lora::SleepBlock syLoraRtc_;
 #endif
 // LoRa schläft ohne Abgleich-Marke und ohne „Wach bleiben“ (beides bräuchte retained Nachrichten am Broker)
 #define SY_SLEEP_SYNC (SY_SLEEP && SY_MQTT && !SY_LORA)
+// A26b/F1: vor dem Schlaf so lange auf die Bestätigung des Brokers warten (TCP-Wiederholung abwarten;
+// 200 ms verlor am C3 etwa jedes dritte Aufwachen). Kommt sie nicht: einmal neu verbinden, alles erneut senden.
+#ifndef SY_SLEEP_DRAIN_MS
+#define SY_SLEEP_DRAIN_MS 2000
+#endif
 #include <stdarg.h>
 
 /** Stelle im eigenen Code merken – nach einem Watchdog-Reset zeigt der Reset-Grund sie an.
@@ -262,14 +272,23 @@ class Sketchyard {
 public:
   /** In setup() zuerst aufrufen. Wartet das OTA-Fenster ab; im Safe-Mode kehrt es nie zurück. */
   void begin() {
+#if defined(SY_CORE1_RP)
+    // F_SAFE_ONCE-Start: Kern 1 steht in malloc (sy/core1.h SafeOnceHold) – vor jedem Flash-Zugriff anhalten
+    bool held = false;
+    sy::core1::Halt early = sy::core1::haltHeld(held);
+#endif
     sy::ioBeginAll();  // Pin-Tabelle: Ausgänge sofort in den Ruhepegel (auch im OTA-Fenster/Safe-Mode)
     t0_ = millis();
     bootLogic();
+#if defined(SY_CORE1_RP)
+    if (held) safeOnce_ = safe_ = true;
+#endif
 #if SY_SLEEP
     sleepBegin();
 #endif
     Serial.begin(115200);  // eigenes Serial.begin danach mit anderer Rate ist erlaubt
-    noteSelf() = this;     // Meldungen der Pin-Tabelle (z. B. falscher I2C-Chip) als Warnung ins Log
+    SY_DIAG(if (wake_ == sy::Wake::Start) diagDump());
+    noteSelf() = this;    // Meldungen der Pin-Tabelle (z. B. falscher I2C-Chip) als Warnung ins Log
     sy::ioNote() = [](const char* m) { noteSelf()->log(SyLevel::Warn, "%s", m); };
     snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
 #if SY_SLEEP
@@ -282,6 +301,21 @@ public:
     if (safe_) log(SyLevel::Error, "Safe mode: %lu failed starts – own code does not run, radio silent (USB flashing works)", (unsigned long)boots_ - 1);
 #else
     if (safe_) log(SyLevel::Error, "Safe mode: %lu failed starts – only network, status and OTA run", (unsigned long)boots_ - 1);
+#endif
+#if defined(SY_CORE1_RP)
+    // RP: Kern 1 läuft schon (setup1/loop1) – im Safe-Mode anhalten (ESP32: Task startet erst am Ende)
+    // Hält Kern 1 malloc/lwIP fest, wäre der Reset mitten in einer Heap-/lwIP-Änderung: einmal neu
+    // starten (nur der nächste Start im Safe-Mode, Zähler bleibt). Klappt es auch dann nicht, hart.
+    if (safeOnce_) log(SyLevel::Warn, "core 1 reset inside malloc -> restarted into safe mode");
+    if (safe_ && sy::core1::used()) {
+      sy::core1::Halt h = early != sy::core1::Halt::None ? early : sy::core1::halt(safeOnce_);
+      if (h == sy::core1::Halt::Restart) {
+        Serial.println("core 1 reset inside malloc -> restart into safe mode");
+        Serial.flush();
+        restartAs(sy::F_SAFE_ONCE);
+      }
+      log(SyLevel::Warn, h == sy::core1::Halt::Reset ? "Safe mode: loop1 stopped (core 1 reset)" : "Safe mode: loop1 stopped");
+    }
 #endif
 #if SY_KEEP && !defined(ESP32)
     // Zählerstände (Impuls mit „behalten“): ohne Dateisystem nur im RAM – nach Update/Stromausfall weg
@@ -385,6 +419,8 @@ public:
     // LoRa: Befehle wartet das Gateway ab (nicht retained), Befehlswerte über den Schlaf im RTC-Speicher
     sy::Ha::get().setSleepMode(sy::autoExpire(SY_SLEEP_S), !SY_LORA);
     sy::Ha::get().setSkipDiscovery(!sy::needDiscovery(wake_, srtc_.discTag, sy::fwTag()));
+    // A26b: unvollständige Discovery dort fortsetzen, wo das letzte Aufwachen aufhörte (sonst immer von vorn)
+    if (srtc_.discTag != sy::fwTag() && srtc_.discDone) sy::Ha::get().setDiscoveryResume((uint16_t)srtc_.discDone);
 #if !SY_LORA
     self_ = this;
     haStay_.setName(SY_T("Stay awake", "Wach bleiben"));
@@ -421,7 +457,33 @@ public:
 #if SY_SLEEP
     awakeT0_ = millis();  // Wachzeit-Grenze ab hier (nach einem OTA-Fenster)
 #endif
+#if SY_DUAL
+    sy::core1::store(sy::core1::runningRef(), 1);  // ab jetzt darf loop1 schalten/melden (nie im Safe-Mode)
+    sy::core1::defer();  // RP: Werte, die loop1 schon vorher gesetzt hat, jetzt senden
+    if (sy::core1::used()) {
+#if defined(ESP32) && (defined(CONFIG_FREERTOS_UNICORE) || portNUM_PROCESSORS < 2)
+      log(SyLevel::Info, "loop1: one core - loop1 runs alternately with loop, not in parallel");
+#endif
+      if (!sy::core1::start())  // ESP32: Task loop1 (RP2040/RP2350: Kern 1 läuft schon, wartet in node.loop1())
+        log(SyLevel::Error, "loop1: task could not be created (%u bytes stack) - loop1 does not run", (unsigned)SY_LOOP1_STACK);
+    }
+#endif
     mark("setup");
+  }
+
+  /** Als erste Zeile von loop1():  node.loop1();
+   *  Lebenszeichen für den Watchdog – läuft loop1 SY_LOOP1_WDT_S Sekunden nicht, startet das Gerät neu
+   *  (Reset-Grund: sy:loop1-haengt). RP2040/RP2350 starten Kern 1 schon vor setup(): node.loop1()
+   *  wartet hier, bis node.begin() fertig ist (OTA-Fenster), im Safe-Mode bleibt Kern 1 hier stehen. */
+  void loop1() {
+    sy::core1::beat();
+    while (!sy::core1::running()) {
+#if defined(SY_CORE1_RP)
+      if (sy::core1::halted()) sy::core1::park();
+#endif
+      delay(10);
+      sy::core1::beat();
+    }
   }
 
   /** Am Anfang von loop() aufrufen. Dauert nur wenige Millisekunden. */
@@ -432,6 +494,9 @@ public:
       if (d > loopMax_) loopMax_ = d;
     }
     service();
+#if SY_DUAL
+    loop1Service();  // Logs aus loop1 ausgeben, Watchdog-Kopplung
+#endif
 #if SY_SLEEP
     sleepCheck();  // kehrt nicht zurück, wenn das Gerät jetzt schläft
 #endif
@@ -466,10 +531,11 @@ public:
     vsnprintf(line, sizeof(line), fmt, ap);
     va_end(ap);
     static const char L[] = "DIWE";
-    Serial.printf("[%c] %s\n", L[(uint8_t)lvl], line);
-#if SY_LOGS
-    queueLog(L[(uint8_t)lvl], line);
-#endif
+    if (sy::core1::inLoop1()) {  // Serial und MQTT gehören loop: dort ausgeben (loop1Service)
+      sy::core1::queueLog(L[(uint8_t)lvl], line);
+      return;
+    }
+    emitLog(L[(uint8_t)lvl], line);
   }
 #define SY_LOGF(lvl, ...) node.log(lvl, __VA_ARGS__)
 
@@ -583,6 +649,7 @@ private:
   uint32_t t0_ = 0, lastLoop_ = 0, loopMax_ = 0;
   uint32_t boots_ = 0;
   bool safe_ = false, stable_ = false, otaUp_ = false, ready_ = false;
+  bool safeOnce_ = false;  // dieser Start: Neustart nach „Kern 1 in malloc/lwIP“ (F_SAFE_ONCE)
   const char* mark_ = nullptr;
   char lastMark_[33] = "";
   char resetText_[24] = "";
@@ -654,9 +721,12 @@ private:
   uint32_t wakes_ = 0, sleepFor_ = SY_SLEEP_S, awakeT0_ = 0, stayAt_ = 0;
   sy::SleepRtc srtc_{};
   bool sleepWanted_ = false, stay_ = false, netSeen_ = false;
+  uint16_t discSafe_ = 0;  // A26b: Entitäten mit sicher gesendeter Discovery (für das Fortsetzen)
 #if SY_SLEEP_SYNC
   bool synced_ = false, syncPending_ = false, stayAck_ = false;
-  uint32_t syncNonce_ = 0, syncUntil_ = 0;
+  bool syncRetried_ = false;   // A26b/F2: Marke je Verbindung einmal wiederholt
+  bool sleepRetried_ = false;  // A26b/F1: nach fehlgeschlagenem drain einmal neu verbunden
+  uint32_t syncNonce_ = 0, syncPrev_ = 0, syncUntil_ = 0;
   char awakeTopic_[72] = "", syncTopic_[72] = "";
 #else
   const bool synced_ = true;
@@ -672,6 +742,14 @@ private:
 #endif
   static inline Sketchyard* self_ = nullptr;
 
+#if SY_SLEEP_DIAG
+  /** Messhilfe: Ring beim Start ausgeben (C3 USB-CDC: bis 3 s auf den Port warten, sonst nichts). */
+  void diagDump() {
+    for (uint32_t t = millis(); !Serial && millis() - t < 3000;) delay(10);
+    if (Serial) sy::diag::dump(sy::diag::ring(), Serial);
+  }
+#endif
+
   void sleepBegin() {
     wake_ = sy::wakeCause(reset_);
     sy::sleepRead(srtc_);
@@ -679,12 +757,14 @@ private:
     else srtc_.wakes++;
     wakes_ = srtc_.wakes;
     sy::sleepWrite(srtc_);
+    SY_DIAG(sy::diag::begin((uint16_t)wakes_));
     sy::sleepHoldRelease(SY_SLEEP_WAKE_PIN);  // Ausgänge (C3/C6: Weck-Pin) waren im Schlaf festgehalten; ioBeginAll hat den Pegel gesetzt
   }
 
 #if SY_SLEEP_SYNC
   /** Marke an sich selbst: kommt sie zurück, sind alle retained Nachrichten dieser Verbindung da. */
   void syncSend() {
+    syncPrev_ = syncPending_ ? syncNonce_ : 0;  // Wiederholung: die erste Marke kann noch verspätet kommen
     syncNonce_ = (millis() ^ (wakes_ << 12) ^ sy::fwTag()) | 1;
     char b[12];
     snprintf(b, sizeof(b), "%lu", (unsigned long)syncNonce_);
@@ -694,6 +774,7 @@ private:
     mqtt_.publish(syncTopic_, b);
   }
   void syncDone() {
+    SY_DIAG(sy::diag::at(sy::diag::rec().msSync, millis()));
     syncPending_ = false;
     synced_ = true;
     netSeen_ = true;
@@ -719,7 +800,15 @@ private:
 
   void sleepCheck() {
 #if SY_SLEEP_SYNC
-    if (syncPending_ && (int32_t)(millis() - syncUntil_) >= 0) syncDone();  // Marke kam nicht
+    if (syncPending_ && (int32_t)(millis() - syncUntil_) >= 0) {  // Marke kam nicht
+      SY_DIAG(sy::diag::rec().flags |= sy::diag::F_SYNC_TIMEOUT);
+      if (!syncRetried_ && mqtt_.connected()) {
+        syncRetried_ = true;  // A26b/F2: einmal erneut (TCP-Wiederholung kann länger dauern als 2,5 s)
+        syncSend();
+      } else {
+        syncDone();
+      }
+    }
     if (stayAck_ && mqtt_.connected()) {
       stayAck_ = false;
       mqtt_.publish(syncTopic_, "awake");  // „Wach bleiben“ ist angekommen – die App wartet darauf vor dem OTA
@@ -727,8 +816,13 @@ private:
 #endif
     sy::SleepIn in;
     in.awakeMs = millis() - awakeT0_;
-    // Start ohne Netz: länger wach (Hotspot/Improv); sonst die kurze Grenze je Aufwachen
-    in.capMs = (wake_ == sy::Wake::Start && !netSeen_ ? SY_SLEEP_START_S : SY_SLEEP_AWAKE_S) * 1000UL;
+    // Start ohne Netz (Hotspot/Improv) oder mit noch laufender Discovery: länger wach; sonst die kurze Grenze
+#if SY_HA
+    bool discPending = !sy::Ha::get().configsSent();
+#else
+    const bool discPending = false;
+#endif
+    in.capMs = sy::awakeCapS(wake_, netSeen_, discPending, SY_SLEEP_START_S, SY_SLEEP_AWAKE_S) * 1000UL;
     in.userDone = sleepWanted_;
 #if SY_LORA
     in.netUp = mqtt_.connected();
@@ -759,6 +853,19 @@ private:
     in.netUp = true;
     in.synced = true;
 #endif
+#if SY_HA
+    // A26b: Fortschritt der Discovery nur merken, wenn nichts mehr unterwegs ist (LoRa: Warteschlange leer
+    // und alles bestätigt/aufgegeben) – was beim Schlafengehen noch wartet, geht verloren
+#if SY_LORA
+    bool linkClear = mqtt_.connected() && mqtt_.idle();
+#else
+    bool linkClear = in.netUp;
+#endif
+    if (discPending && linkClear) {
+      uint16_t n = sy::Ha::get().configsSentCount();
+      if (n > discSafe_) discSafe_ = n;
+    }
+#endif
     in.stay = stay_;
     in.stayMs = millis() - stayAt_;
     in.stayCapMs = SY_SLEEP_STAY_MAX_S * 1000UL;
@@ -773,21 +880,24 @@ private:
         break;
       case sy::SleepGo::Forced:
         log(SyLevel::Warn, "Sleep: awake for %lu s - sleeping although not everything is done%s", (unsigned long)(in.capMs / 1000), in.netUp ? "" : " (no broker)");
-        goSleep();
+        SY_DIAG(sy::diag::rec().flags |= sy::diag::F_FORCED);
+        goSleep(false);
         break;
-      case sy::SleepGo::Yes: goSleep(); break;
+      case sy::SleepGo::Yes: goSleep(true); break;  // kehrt nur zurück, wenn es einmal neu verbindet (F1)
       default: break;
     }
   }
 
-  [[noreturn]] void goSleep() {
+  /** Schlafen. Ohne LoRa: bestätigt der Broker das zuletzt Gesendete nicht, einmal neu verbinden und alles
+   *  erneut senden (A26b/F1, mayRetry) – dann kehrt goSleep zurück; nach dem neuen Abgleich schläft das Gerät. */
+  void goSleep(bool mayRetry) {
+    (void)mayRetry;
     uint32_t s = sleepWanted_ ? sleepFor_ : SY_SLEEP_S;
     log(SyLevel::Debug, "Sleep %lu s", (unsigned long)s);
     mark("sy:sleep");
 #if SY_HA
-    if (sy::Ha::get().configsSent()) srtc_.discTag = sy::fwTag();  // beim Aufwachen keine Discovery
+    bool discOk = true;  // A26b/N3: ohne LoRa erst nach bestätigtem drain
 #endif
-    sy::sleepWrite(srtc_);
     // geänderte Persist-Variablen in den Flash (RAM ist nach dem Schlaf weg). Zählerstände (SyKeep)
     // liegen im RTC-Speicher; nach dem Aufwachen schreibt SyKeep den Flash einmal je Aufwachen mit
     // Änderung (gut gegen Stromausfall, Verschleiß bei NVS/LittleFS unkritisch)
@@ -804,7 +914,26 @@ private:
 #if SY_MQTT
     flushLogs();
 #if !SY_LORA
-    mqtt_.drain(200);  // letzte Werte/Logzeilen sicher beim Broker, bevor der Funk aus ist (höchstens 200 ms)
+    bool wasUp = mqtt_.connected();
+#if SY_SLEEP_DIAG
+    uint32_t dg0 = millis();
+#endif
+    bool drained = mqtt_.drain(SY_SLEEP_DRAIN_MS);  // letzte Werte/Logzeilen sicher beim Broker, bevor der Funk aus ist
+#if SY_SLEEP_DIAG
+    if (!drained) sy::diag::rec().flags |= sy::diag::F_DRAIN_FAIL;
+    sy::diag::rec().drain10 = sy::diag::ten(millis() - dg0);
+    sy::diag::rec().pubs = sy::diag::u8(mqtt_.diagPubs);
+#endif
+    if (sy::sleepRetry(drained, wasUp, mayRetry, sleepRetried_)) {
+      sleepRetried_ = true;
+      SY_DIAG(sy::diag::rec().flags |= sy::diag::F_RETRY);
+      mqtt_.disconnect();              // mqttLoop verbindet neu: Abos, Abgleich-Marke, Zustände erneut
+      mqttTry_ = millis() - mqttWait_;  // sofort, nicht erst nach der Wartezeit
+      return;
+    }
+#if SY_HA
+    discOk = drained;  // nicht bestätigt: Discovery gilt nicht als sicher, nächstes Aufwachen sendet erneut
+#endif
 #else
     // laufenden Stop-and-wait zu Ende bringen (Wiederholungen nur in den ersten SY_LORA_SLEEP_FINISH_MS)
     for (uint32_t t0 = millis(); mqtt_.finishStep(millis() - t0 < SY_LORA_SLEEP_FINISH_MS);) {
@@ -814,6 +943,11 @@ private:
 #endif
     mqtt_.disconnect();
 #endif
+#if SY_HA
+    // ganz gesendet → beim Aufwachen keine Discovery; sonst A26b: beim nächsten Aufwachen ab hier weiter
+    sy::discCommit(srtc_.discTag, srtc_.discDone, discOk, sy::Ha::get().configsSent(), discSafe_, sy::fwTag());
+#endif
+    sy::sleepWrite(srtc_);
 #if SY_LORA
     // Stand für das stille Aufwachen (noch unbestätigter Rahmen und wartende Werte gelten als verloren), Funkchip schlafen legen
     mqtt_.toSleep(syLoraRtc_);
@@ -824,6 +958,7 @@ private:
 #endif
     syLoraRtc_.seal(sy::fwTag());
 #endif
+    SY_DIAG(sy::diag::rec().awake10 = sy::diag::ms16(millis() / 10); sy::diag::rec().flags &= (uint8_t)~sy::diag::F_OPEN);
     sy::deepSleep(s, SY_SLEEP_WAKE_PIN, SY_SLEEP_WAKE_LEVEL);
   }
 #endif
@@ -873,7 +1008,8 @@ private:
 #endif
     p.boots = sy::nextBoots(p.boots, p.flags, sy::resetCounts(r, reliable));
     // mit LoRa auch ohne ota: eine Absturz-Schleife endet sendefrei im Safe-Mode
-    safe_ = (p.flags & sy::F_FORCE_SAFE) || ((SY_OTA || SY_LORA) && sy::safeByBoots(p.boots, SY_SAFE_BOOTS));
+    safeOnce_ = (p.flags & sy::F_SAFE_ONCE) != 0;  // Zähler läuft normal weiter (kein Zurücksetzen)
+    safe_ = (p.flags & sy::F_FORCE_SAFE) || safeOnce_ || ((SY_OTA || SY_LORA) && sy::safeByBoots(p.boots, SY_SAFE_BOOTS));
     if (safe_ && !(p.flags & sy::F_FORCE_SAFE) && p.boots > SY_SAFE_BOOTS + 1) p.boots = SY_SAFE_BOOTS + 1;
     boots_ = p.boots;
     p.flags = sy::fwTag() | (safe_ && (p.flags & sy::F_FORCE_SAFE) ? sy::F_FORCE_SAFE : 0);
@@ -950,6 +1086,7 @@ private:
     clock_.loop();
     timeChanged();
 #endif
+    SY_DIAG(auto& dg = sy::diag::rec(); if (net_.connected()) sy::diag::at(dg.msNet, millis()); else if (dg.msNet != sy::diag::NEVER) dg.flags |= sy::diag::F_NET_LOST);
     if (net_.connected()) {
 #if SY_OTA_NET
       if (!otaUp_ && otaAllowed()) startOta();
@@ -977,8 +1114,10 @@ private:
     verifyStep();  // nach OTA: gültig mit WLAN + MQTT + Funk, sonst nach SY_LORA_GW_VERIFY_S zurück
 #endif
     // stabil = SY_STABLE_S ohne Absturz; mit Netzwerk erst, wenn das Netz steht (sonst kein Rücksprung
-    // möglich), ohne Netzwerk-Baustein (z. B. nur LoRa) allein nach der Laufzeit
-    if (!stable_ && (net_.connected() || SY_NETWORK == 0) && millis() - t0_ > SY_STABLE_S * 1000UL) becameStable();
+    // möglich), ohne Netzwerk-Baustein (z. B. nur LoRa) allein nach der Laufzeit. loop1 (mit
+    // Lebenszeichen) muss gerade laufen – ein hängendes loop1 setzt den Fehlstart-Zähler nicht zurück.
+    if (!stable_ && (net_.connected() || SY_NETWORK == 0) && millis() - t0_ > SY_STABLE_S * 1000UL &&
+        sy::core1::sinceBeat(millis()) <= 5000) becameStable();
   }
 
 #if SY_LORA && SY_HA
@@ -1076,14 +1215,25 @@ private:
 #else
     const bool de = false;
 #endif
-    const char* e = lgw_.begin(mqtt_, lgwDevices(), SY_LORA_GW_N, SKETCHYARD_ID, sy::Ha::get().device().uniqueId(), SY_HA_PREFIX, de);
+#ifdef SY_LORA_GW_NETKEY
+    const char* netKey = SY_LORA_GW_NETKEY;  // A31: Hauptschlüssel, nie im Log
+#else
+    const char* netKey = nullptr;
+#endif
+    const char* e = lgw_.begin(mqtt_, lgwDevices(), SY_LORA_GW_N, SKETCHYARD_ID, sy::Ha::get().device().uniqueId(), SY_HA_PREFIX, de, netKey);
     if (e)
       log(SyLevel::Error, "LoRa gateway: %s", e);
     else if (safe_)
       log(SyLevel::Warn, "LoRa gateway: safe mode - radio asleep, nothing is received or sent");
     else
-      log(SyLevel::Info, "LoRa gateway: %.3f MHz SF%d BW%lu kHz %d dBm, band %s, %u devices", SY_LORA_FREQ_HZ / 1e6, SY_LORA_SF, (unsigned long)(SY_LORA_BW_HZ / 1000), lgw_.powerDbm(),
-          lgw_.band()->name, (unsigned)SY_LORA_GW_N);
+      log(SyLevel::Info, "LoRa gateway: %.3f MHz SF%d BW%lu kHz %d dBm, band %s, %u devices, %u learn slots", SY_LORA_FREQ_HZ / 1e6, SY_LORA_SF, (unsigned long)(SY_LORA_BW_HZ / 1000),
+          lgw_.powerDbm(), lgw_.band()->name, (unsigned)SY_LORA_GW_N, (unsigned)SY_LORA_GW_DYN);
+    if (lgw_.blocksCleared())
+      log(SyLevel::Warn, "LoRa gateway: block list cleared on start (flag \"clear block list\", once per firmware) - %u device(s) unblocked",
+          (unsigned)lgw_.blocksClearedCount());
+#ifndef SY_LORA_GW_NETKEY
+    log(SyLevel::Info, "LoRa gateway: no network key - blocking works, unblocking only by rebuilding with \"clear block list\"");
+#endif
     if (safe_) lgw_.silence();
     haGwAir_.setName(SY_T("LoRa airtime used", "LoRa Sendezeit verbraucht"));
     haGwAir_.setEntityCategory(HaEntity::Diagnostic);
@@ -1097,6 +1247,9 @@ private:
     haGwForeign_.setStateClass("total_increasing");
   }
   void lgwDiag() {
+    sy::LoraGateway::Core::Ev ev;
+    uint32_t dev;
+    while (lgw_.takeEvent(ev, dev)) lgwEvent(ev, dev);
     if (lgw_.saveErrors() != lgwSaveWarn_) {
       lgwSaveWarn_ = lgw_.saveErrors();
       log(SyLevel::Error, "LoRa gateway: state not saved (flash) - commands wait until it works");
@@ -1105,6 +1258,34 @@ private:
     lgwDiagAt_ = millis() | 1;
     haGwAir_.setValue(lgw_.airtimePermille() / 10.0f);
     haGwForeign_.setValue((unsigned long)lgw_.foreign());
+  }
+  /** A31-Ereignisse: nur devId, nie Schlüssel, Nonce oder MAC. */
+  void lgwEvent(sy::LoraGateway::Core::Ev ev, uint32_t dev) {
+    using C = sy::LoraGateway::Core;
+    const unsigned long id = (unsigned long)dev;
+    switch (ev) {
+      case C::EV_LEARNED: log(SyLevel::Info, "LoRa gateway: device %08lx learned (network key)", id); break;
+      case C::EV_RENAMED: log(SyLevel::Info, "LoRa gateway: device %08lx changed its name/HA id", id); break;
+      case C::EV_HELLO_BAD: log(SyLevel::Warn, "LoRa gateway: device %08lx HELLO rejected (name does not match, invalid, HA id not sketchyard_<name> or taken)", id); break;
+      case C::EV_UNBOUND_FREED: log(SyLevel::Warn, "LoRa gateway: device %08lx never sent a valid HELLO - learn slot freed", id); break;
+      case C::EV_FULL: log(SyLevel::Warn, "LoRa gateway: device %08lx not learned - all learn slots taken (forget a device)", id); break;
+      case C::EV_BLOCKED: log(SyLevel::Warn, "LoRa gateway: device %08lx blocked", id); break;
+      case C::EV_BLOCK_KNOWN: log(SyLevel::Info, "LoRa gateway: device %08lx was already blocked", id); break;
+      case C::EV_BLOCK_FULL: log(SyLevel::Error, "LoRa gateway: block list full - device %08lx not blocked", id); break;
+      case C::EV_UNBLOCKED: log(SyLevel::Warn, "LoRa gateway: device %08lx unblocked", id); break;
+      case C::EV_NOT_BLOCKED: log(SyLevel::Info, "LoRa gateway: device %08lx was not blocked", id); break;
+      case C::EV_UNBLOCK_FAIL: log(SyLevel::Warn, "LoRa gateway: unblock of %08lx rejected (wrong proof) - new challenge", id); break;
+      case C::EV_UNBLOCK_EARLY: log(SyLevel::Warn, "LoRa gateway: unblock attempt ignored (at most one per minute)"); break;
+      case C::EV_UNBLOCK_NOKEY:
+        log(SyLevel::Warn, "LoRa gateway: unblock not possible without network key - rebuild the gateway with \"clear block list\"");
+        break;
+      case C::EV_FORGOTTEN: log(SyLevel::Info, "LoRa gateway: device %08lx forgotten (slot free, replay protection kept)", id); break;
+      case C::EV_FORGET_LIST: log(SyLevel::Warn, "LoRa gateway: device %08lx is in the device list - remove it there and rebuild", id); break;
+      case C::EV_FORGET_UNKNOWN: log(SyLevel::Info, "LoRa gateway: forget %08lx - no such learned device", id); break;
+      case C::EV_BAD_PAYLOAD: log(SyLevel::Warn, "LoRa gateway: control message ignored (format)"); break;
+      case C::EV_SAVE_ERR: log(SyLevel::Error, "LoRa gateway: device %08lx state not saved (flash) - valid until restart", id); break;
+      default: break;
+    }
   }
 #endif
 
@@ -1192,6 +1373,7 @@ private:
       if (haUp_) sy::Ha::get().disconnected();
       haUp_ = false;
 #endif
+      SY_DIAG(if (sy::diag::rec().msBroker != sy::diag::NEVER) sy::diag::rec().flags |= sy::diag::F_BROKER_LOST);
       if (millis() - mqttTry_ < mqttWait_) return;
       mqttTry_ = millis();
       mark("sy:mqtt-verbinden");
@@ -1216,6 +1398,9 @@ private:
 #endif
 #if SY_LORA
       const char* host = "lora";  // LoRa: kein Broker, Funk bereit genügt
+#if SY_HA
+      mqtt_.setHaId(sy::Ha::get().device().uniqueId());  // A31: Gateway legt gelernte Geräte damit an
+#endif
 #else
       const char* host = SY_MQTT_HOST;
 #endif
@@ -1227,6 +1412,7 @@ private:
       }
       mqttWait_ = 2000;
       mqttWarned_ = false;
+      SY_DIAG(auto& dg = sy::diag::rec(); sy::diag::at(dg.msBroker, millis()); if (dg.conns < 255) dg.conns++);
 #if SY_LORA && SY_SLEEP
       lsent0_ = mqtt_.sent();
       if (!mqtt_.resumed())  // still aufgewacht: "online" liegt retained, Abos hält das Gateway
@@ -1241,6 +1427,8 @@ private:
       mqtt_.subscribe(syncTopic_);
       synced_ = false;
       syncPending_ = false;
+      syncRetried_ = false;
+      syncPrev_ = 0;
 #endif
 #if SY_TIME
       mqtt_.subscribe("sketchyard/time");  // Ersatz für NTP: die App sendet die Zeit jede Minute
@@ -1256,6 +1444,11 @@ private:
 #endif
     }
     mqtt_.loop();
+#if SY_LORA
+    if (mqtt_.takeSubsFull())
+      log(SyLevel::Warn, "LoRa: subscription memory full (SY_LORA_SUBS_MEM %u) - after a gateway request some subscriptions return only at the next start",
+          (unsigned)SY_LORA_SUBS_MEM);
+#endif
 #if SY_HA_VALUES
     if (ready_) HaValue::poll();  // onChange erst nach setup(), nie mitten im Empfang
 #endif
@@ -1325,7 +1518,11 @@ private:
 #endif
 #if SY_SLEEP_SYNC
     if (!strcmp(topic, syncTopic_)) {
-      if (syncPending_ && strtoul(payload, nullptr, 10) == syncNonce_) syncDone();
+      uint32_t n = strtoul(payload, nullptr, 10);
+      if (syncPending_ && (n == syncNonce_ || (syncPrev_ && n == syncPrev_))) {
+        SY_DIAG(sy::diag::rec().flags |= sy::diag::F_SYNC_OK);
+        syncDone();
+      }
       return;
     }
     if (!strcmp(topic, awakeTopic_)) {
@@ -1403,6 +1600,64 @@ private:
     } else if (userCmd_) {
       userCmd_(payload);
     }
+  }
+#endif
+
+  void emitLog(char lvl, const char* line) {
+    Serial.printf("[%c] %s\n", lvl, line);
+#if SY_LOGS
+    queueLog(lvl, line);
+#endif
+  }
+
+  // ---------- loop1 (zwei Kerne): Logs ausgeben, Watchdog-Kopplung ----------
+#if SY_DUAL
+  uint32_t loop1Lost_ = 0, loop1Drops_ = 0, loop1Events_ = 0, loop1DropsAt_ = 0, loop1EventsAt_ = 0;
+  bool loop1Hint_ = false, loop1DropsSaid_ = false, loop1EventsSaid_ = false;
+  void loop1Service() {
+    sy::core1::LogLine l;
+    for (uint8_t i = 0; i < SY_LOOP1_LOG_N && sy::core1::logs().pop(l); i++) emitLog(l.lvl, l.text);
+    char m[64];
+    uint32_t lost = sy::core1::logs().dropped();
+    if (lost != loop1Lost_) {
+      snprintf(m, sizeof(m), "loop1: %lu log lines lost", (unsigned long)(lost - loop1Lost_));
+      loop1Lost_ = lost;
+      emitLog('W', m);
+    }
+    uint32_t drops = sy::core1::load(sy::core1::textDrops());
+    // loop lief zu selten (oder kein Speicher): Werte aus loop1 verworfen – höchstens alle 10 s eine Zeile
+    // Merker statt „millis() | 1“: der Zeitstempel läge sonst 1 ms vorn → Unterlauf, doppelte Zeile
+    if (drops != loop1Drops_ && (!loop1DropsSaid_ || millis() - loop1DropsAt_ >= 10000UL)) {
+      snprintf(m, sizeof(m), "loop1: %lu HA values dropped", (unsigned long)(drops - loop1Drops_));
+      loop1Drops_ = drops;
+      loop1DropsAt_ = millis();
+      loop1DropsSaid_ = true;
+      emitLog('W', m);
+    }
+    uint32_t ev = sy::core1::load(sy::core1::eventDrops());
+    if (ev != loop1Events_ && (!loop1EventsSaid_ || millis() - loop1EventsAt_ >= 10000UL)) {  // HaEvent/Trigger/Tag aus loop1: nur aus loop senden (SyQueue)
+      snprintf(m, sizeof(m), "loop1: %lu HA events not sent - send events from loop", (unsigned long)(ev - loop1Events_));
+      loop1Events_ = ev;
+      loop1EventsAt_ = millis();
+      loop1EventsSaid_ = true;
+      emitLog('W', m);
+    }
+#if defined(SY_CORE1_RP) && SY_LOOP1_WDT_S
+    // RP: kein Lebenszeichen ohne node.loop1() – einmal darauf hinweisen (kein Reset)
+    if (!loop1Hint_ && sy::core1::used() && !sy::core1::load(sy::core1::beatRef()) && millis() - t0_ >= SY_LOOP1_WDT_S * 1000UL) {
+      loop1Hint_ = true;
+      emitLog('W', "loop1 watchdog inactive: call node.loop1() in loop1()");
+    }
+#endif
+#if SY_LOOP1_WDT_S
+    // loop1 hängt (nur wenn es ein Lebenszeichen gab: node.loop1() bzw. ESP32-Task): loop füttert den
+    // Watchdog nicht mehr → echter Watchdog-Reset, die Stelle zeigt der Reset-Grund
+    if (sy::core1::sinceBeat(millis()) > SY_LOOP1_WDT_S * 1000UL) {
+      log(SyLevel::Error, "loop1 has not run for %u s - watchdog restart", (unsigned)SY_LOOP1_WDT_S);
+      mark("sy:loop1-haengt");
+      for (;;) delay(100);
+    }
+#endif
   }
 #endif
 

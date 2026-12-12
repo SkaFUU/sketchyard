@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import git from 'isomorphic-git';
-import { listFirmware, firmwareDir, type FirmwareMeta } from './build.js';
+import { clearBlocksDelivered, listFirmware, firmwareDir, type FirmwareMeta } from './build.js';
 import { hit, projectNeedles } from './secretscan.js';
 import { getState, installedOf, listDevices, projectDir } from './store.js';
 import { exists, gitLike, refNameOk, UserError, winSafe, writeFileAtomic, writeJson } from './util.js';
@@ -476,6 +476,7 @@ export async function historyAfterFlash(device: string, fw: { id: string }, log:
   } catch (e) {
     log(`${tr('History:')} ${(e as Error).message.split('\n')[0]}`);
   }
+  await clearBlocksDelivered(device, fw.id, log);
 }
 
 /** Zurück auf einen Stand: vorher den aktuellen merken, dann Dateien wie im Eintrag (ausgenommene bleiben). */

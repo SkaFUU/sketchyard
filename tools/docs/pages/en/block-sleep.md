@@ -72,6 +72,16 @@ The Home Assistant discovery is only sent on the first start (and after new firm
 
 After power-on or flashing the device stays awake longer (up to 300 s) if it does not reach the network – time to set up WiFi via hotspot or Improv. After that it sleeps anyway; the restart without network of the block *network* is off with deep sleep (otherwise the waiting time would start over and over and drain the battery).
 
+## Fast reconnect and safe sending over WiFi
+
+From device library 0.17.0. Normally nothing to set; the values below are defines (device panel → tab **Parameters**).
+
+- **Fast reconnect (ESP32):** after deep sleep the device connects straight to the last access point instead of searching (about 1 s instead of several). Channel and access point stay only in the RTC memory – never in flash or the log. If that fails, the next wake-up searches normally; after 2 failures in a row the fast way pauses for 20 wake-ups. `SY_WIFI_FAST` = `0` turns it off, `SY_WIFI_FAST_MS` (3000) is how long it waits before searching.
+- **Before sleeping** the device waits up to 2 s (`SY_SLEEP_DRAIN_MS`) until the broker confirms everything sent. Without confirmation it reconnects **once** and sends everything again – not when *Awake at most* is reached.
+- On that retry your code keeps running and may publish again: design events (counters, button presses, "door opened") to be idempotent – send a state or a running number instead of "+1".
+- The discovery for Home Assistant only counts as delivered after this confirmation; otherwise the next wake-up sends it again.
+- `SY_SLEEP_DIAG` = `1` is a measuring aid (ESP32, never in normal builds): one line per wake-up in the RTC memory (times to WiFi, broker and sync, awake time), printed as `[I] diag …` on the next start with the serial monitor open. No network names or addresses in it.
+
 ## Updates over the network
 
 The app keeps the device awake for the update: if the firmware **on the device** uses deep sleep (not the current settings – so switching a device to deep sleep works over the network too), it sets *Stay awake* and waits until the device wakes up and confirms (at most sleep time + awake time + 1 min; with sleep time 0 up to 15 min – press the wake button). After the update – or if it fails or is aborted – the app clears the flag again.

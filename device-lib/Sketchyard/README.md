@@ -31,7 +31,7 @@ void loop() {
 
 | Block | What it does |
 |---|---|
-| network (`SY_NETWORK` 1 = WLAN, 2 = Ethernet) | DHCP, hostname = device name, reconnect; WLAN with several access points: strongest first, then one by one; restart after `SY_NET_RESTART_S` (60 s) without network; ESP32/ESP8266: `SY_WIFI_TX_QDBM` limits the transmit power (unit 0.25 dBm, app option `tx_power`, e.g. 8.5 dBm for the ESP32-C3 SuperMini); WLAN fallback hotspot (`SY_AP_AFTER_S`, see below) |
+| network (`SY_NETWORK` 1 = WLAN, 2 = Ethernet) | DHCP, hostname = device name, reconnect; WLAN with several access points: strongest first, then one by one; restart after `SY_NET_RESTART_S` (60 s) without network; ESP32/ESP8266: `SY_WIFI_TX_QDBM` limits the transmit power (unit 0.25 dBm, app option `tx_power`; only test on WLAN problems, e.g. 8.5 dBm on the ESP32-C3 SuperMini – can also get worse); WLAN fallback hotspot (`SY_AP_AFTER_S`, see below) |
 | ota (`SY_OTA`) | ArduinoOTA with the device password; first `SY_OTA_WINDOW_S` (30 s) after start only network + OTA, so you can flash even if your code hangs; watchdog `SY_WDT_S` (8 s), fed during uploads; **safe mode** after `SY_SAFE_BOOTS` (3) failed starts in a row: your `setup()`/`loop()` don't run, network/status/OTA do. Leave it with new firmware (USB or OTA – also safe mode by command `safe`) or the command `normal`. ESP32: new firmware is confirmed only after 60 s stable, otherwise the bootloader returns to the previous one |
 | status (`SY_STATUS`) | `sketchyard/<id>/dev/state` (retained JSON: version, uptime, IP, reset reason with location, safe mode, boots, longest loop, RSSI, heap; WLAN: `rssi_pct`, `reconnects`; chip temperature `temp` where the chip has a sensor), availability `…/dev/avail` (last will), commands on `…/dev/cmd`: `restart`, `normal`, `safe`, `state`; with the WLAN hotspot also `wifi_stored`/`wifi_from_store` and the command `wifi_forget` |
 | logs (`SY_LOGS`) | `node.log(level, fmt, …)` → Serial and `…/dev/log` (`L|seconds|text`), ring buffer until MQTT is up, max 10 lines/s |
@@ -88,8 +88,23 @@ over the USB cable only and are stored like those from the hotspot page (same or
 `wifi_forget`). Wrong credentials are rejected after 40 s and not kept.
 
 **Weak signal on the ESP32-C3 SuperMini:** many reconnects or a signal below about −75 dBm are
-often caused by the poorly matched antenna, not by distance. Set `tx_power: 8.5` (Sendeleistung
-8,5 dBm) – it usually helps right away.
+often caused by the poorly matched antenna, not by distance. Only then try `tx_power: 8.5`
+(Sendeleistung 8,5 dBm) and compare – on some boards it helps, on others the connection gets
+worse (slower reconnects after deep sleep). Keep the default otherwise.
+
+## Deep sleep over WLAN: reconnect and sending (from 0.17.0)
+
+Defines for the block `sleep` (normally leave them at the default):
+
+| Define | Meaning | Default |
+|---|---|---|
+| `SY_WIFI_FAST` | ESP32 only: after deep sleep connect straight to the last access point (channel and BSSID only in RTC memory, never in flash or the log). If that fails, the next wake-up searches normally; after 2 failures in a row the fast way is skipped for 20 wake-ups. New firmware or power-on starts over | 1 with `SY_SLEEP` on ESP32, else 0 |
+| `SY_WIFI_FAST_MS` | how long to wait for the direct connection before searching normally | 3000 |
+| `SY_SLEEP_DRAIN_MS` | before sleeping, wait this long for the broker to confirm everything sent. Without confirmation the device reconnects **once** and sends everything again (not when the awake limit is reached) | 2000 |
+| `SY_SLEEP_DIAG` | measuring aid, off in every release: a ring in RTC memory with one line per wake-up (times to WLAN/broker/sync, awake time, flags), printed as `[I] diag …` on the next start with Serial connected. No SSID, BSSID, MAC or IP in it. ESP32 only; set it by hand (`defines:`), the app never does | 0 |
+
+On that retry your code keeps running and may publish values again: design events (counters, button
+presses, "door opened") to be idempotent, e.g. send a state or a running number instead of "+1".
 
 ## Clock (block `time`)
 
@@ -218,6 +233,52 @@ registers 0–3 (4–7 are used by the boot ROM), ESP8266 RTC user memory from b
 Rules: include `Sketchyard.h` only in the main `.ino`; modules use `extern Sketchyard node;`.
 `loop()` must never block longer than the watchdog time – use `millis()`, or call `node.feed()`
 during long initialisation.
+
+## Two cores (`setup1()` / `loop1()`)
+
+ESP32, ESP32-S3, RP2040 and RP2350: define `setup1()` and `loop1()` and they run on the second core
+(ESP32: FreeRTOS task on core 0, 8 KB stack `SY_LOOP1_STACK`, started at the end of `node.begin()`;
+RP2040/RP2350: core 1 of arduino-pico, started before `setup()`). ESP32-C3: one core, loop1 runs
+alternately with loop. ESP8266/AVR: compile error `redefinition of 'void loop1()'`.
+
+```cpp
+SyShared<float> level;                 // one value, never half-written
+void loop1() {
+  node.loop1();                        // first line: watchdog sign of life, waits for node.begin()
+  level.set(analogRead(A0) / 40.95f);
+}
+void loop() { node.loop(); /* … */ sensor.setValue(level.get()); }
+```
+
+- `SyShared<T>` (`set`, `get`, `update(f)`) for one value or struct; `SyQueue<T, N>` (`push` in
+  loop1, `pop` in loop, `dropped()`) for several values or events in order. Inside `update(f)` set no
+  entity and switch no output (deadlock on RP2040/RP2350).
+- HA values from loop1 are sent by the next `node.loop()` (max. 16 text changes per loop pass,
+  more are dropped and logged). HA events (`HaEvent`, `HaDeviceTrigger`, `HaTagScanner`) only from
+  loop – from loop1 they are counted in the log, not sent. `node.log()` from loop1 is printed by loop.
+- Outputs of the pin table may be switched from loop1; with interlocking or `setMaxOn` loop applies
+  the request, "off" takes effect at once.
+- Watchdog: if loop1 does not call `node.loop1()` for `SY_LOOP1_WDT_S` (30 s), the device restarts
+  (reset reason `sy:loop1-haengt`). On RP2040/RP2350 without `node.loop1()` the log says once that
+  this watchdog is inactive.
+- RP2040/RP2350 start core 1 before `setup()`: `node.loop1()` waits until `node.begin()` has finished
+  (also during the OTA window); outputs/HA requests from loop1 before that are dropped.
+- Safe mode stops loop1: ESP32 does not start it, RP2040/RP2350 park core 1 (in `node.loop1()`, or
+  by a core reset after 2 s); OTA keeps working. Remaining risk: on RP2040/RP2350 `setup1()` runs
+  before the safe-mode decision, a crash there is not caught – keep it short.
+- **`node.loop1()` as the first line is mandatory.** A loop1 without it runs unprotected until it is
+  stopped: in safe mode core 1 then has to be reset. Before the reset Sketchyard takes the lwIP,
+  stdio and malloc locks, so core 1 is never reset in the middle of a heap or network change; if
+  core 1 holds malloc or lwIP for more than 200 ms, the device restarts once more into safe mode
+  (log: `core 1 reset inside malloc`). After the reset all spin locks (RP2040 hardware, RP2350
+  software), all static mutexes and the USB-Serial mutex core 1 held are freed. Not reachable: the
+  locks inside `Serial1`/`Serial2` (UART), `SerialPIO` and the core FIFO – if core 1 held one, that
+  port stays silent until the next restart. Locks of other libraries (own mutexes, queues) can still
+  leave the safe-mode start hanging (remaining risk).
+- **In loop1 no network, MQTT or `Serial` calls without `node.loop1()`** – they take locks shared
+  with core 0 (lwIP, stdio); safe mode can only stop such a loop1 cleanly when `node.loop1()` parks it.
+
+Example: `examples/DualCore`.
 
 ## PLC blocks (`plc::`)
 

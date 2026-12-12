@@ -12,6 +12,7 @@ enum Flag : uint32_t {
   F_FORCE_SAFE = 4,    // Befehl „Safe-Mode“
   F_CLEAN = 8,         // gewollter Neustart (Befehl) → kein Fehlstart, Zähler zurück
   F_KEEP = 16,         // Neustart ohne Netz → kein Fehlstart, Zähler bleibt (Safe-Mode bleibt)
+  F_SAFE_ONCE = 32,    // RP: Kern 1 hielt malloc/lwIP beim Anhalten → Neustart, nur der nächste Start im Safe-Mode
   F_MASK = 0xFFFF,     // obere 16 Bit von flags: Kennung der Firmware, die sie geschrieben hat
 };
 

@@ -13,7 +13,7 @@ Geräte-Panel → Reiter **Bausteine** → *Netzwerk*. Neue Geräte haben ihn ei
 | *WLAN-Notfall-Hotspot* | findet das Gerät ein paar Minuten lang sein WLAN nicht, öffnet es den Hotspot **`<gerät>-setup`** mit einer Einrichtungsseite – das neue WLAN am Handy eingeben, ohne neu zu bauen | aus |
 | *Hotspot nach (min ohne WLAN)* | 1–60 | 3 |
 | *Hotspot-Passwort (Secret, mind. 8 Zeichen)* | ein offener Hotspot geht nicht – z. B. `ap_password` anlegen | – |
-| *Sendeleistung (ESP32/ESP8266)* | weniger Leistung hilft Boards mit schlecht angepasster Antenne (ESP32-C3 SuperMini: 8,5 dBm probieren) | Maximum |
+| *Sendeleistung (ESP32/ESP8266)* | nur bei WLAN-Problemen: weniger Leistung kann Boards mit schlecht angepasster Antenne helfen (ESP32-C3 SuperMini: 8,5 dBm probieren), kann es aber auch verschlechtern – vergleichen | Maximum |
 
 Ein über USB oder den Hotspot eingegebenes WLAN wird am Gerät gespeichert und **vor** dem einkompilierten probiert. Der Baustein *status* meldet, ob ein gespeichertes WLAN in Gebrauch ist (nie Name oder Passwort); *gespeichertes WLAN löschen* im Arbeitsplatz geht zurück zum einkompilierten.
 

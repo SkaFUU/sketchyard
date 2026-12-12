@@ -66,6 +66,28 @@ static_assert(sizeof(SY_AP_PASSWORD) >= 9 && sizeof(SY_AP_PASSWORD) <= 64, "Sket
 #if SY_WIFI_STORE
 #include "wifisetup.h"
 #endif
+// A26b/F3: nach dem Tiefschlaf direkt zum letzten AP (Kanal/BSSID nur im RTC-Speicher), Suche nur als Rückfall
+#ifndef SY_WIFI_FAST
+#if defined(ESP32) && SY_SLEEP
+#define SY_WIFI_FAST 1
+#else
+#define SY_WIFI_FAST 0
+#endif
+#endif
+#ifndef SY_WIFI_FAST_MS
+#define SY_WIFI_FAST_MS 3000  // so lange auf den direkten Anschluss warten, dann normal suchen
+#endif
+#if SY_WIFI_FAST
+#if !defined(ESP32)
+#error "SY_WIFI_FAST: only ESP32 family (RTC memory)"
+#endif
+#include <esp_attr.h>
+#include <esp_system.h>
+#include "wififast.h"
+namespace sy {
+RTC_NOINIT_ATTR static wfast::Rec rtcWifiFast;  // nur RTC: nie Flash/NVS, nie Log
+}
+#endif
 #elif SY_NETWORK == 2
 #define SY_HOTSPOT 0
 #define SY_WIFI_STORE 0
@@ -151,6 +173,10 @@ public:
 #if defined(ESP32)
     WiFi.setSleep(false);  // Stromsparen machte den C3 zeitweise unerreichbar
 #endif
+#if SY_WIFI_FAST
+    if (esp_reset_reason() == ESP_RST_POWERON) wfast::clear(rtcWifiFast);  // Einschalten: RTC-Inhalt ist Zufall
+    if (fastStart()) return;
+#endif
     startScan();
 #elif defined(ESP32)
     Network.setHostname(host_);  // vor begin: gilt für die neue Schnittstelle
@@ -184,6 +210,10 @@ public:
         ++connects_;
 #if SY_WIFI_STORE
         fromStore_ = ci_ < nCreds_ && creds_[ci_].stored;
+#endif
+#if SY_WIFI_FAST
+        wfast::connected(rtcWifiFast, cred().ssid, ci_, (uint8_t)WiFi.channel(), WiFi.BSSID(), fast_, fwTag());
+        fast_ = false;
 #endif
       }
       return;
@@ -333,6 +363,10 @@ public:
   /** Sofort neu verbinden, gespeicherte Zugangsdaten zuerst (Improv). */
   void retryNow() {
 #if SY_NETWORK == 1
+#if SY_WIFI_FAST
+    fast_ = false;
+    wfast::clear(rtcWifiFast);  // neue Zugangsdaten: normal suchen
+#endif
     ci_ = 0;
     since_ = millis();
     wasUp_ = false;
@@ -411,7 +445,32 @@ private:
 #endif
   }
 
+#if SY_WIFI_FAST
+  bool fast_ = false;
+  /** Direkt zum letzten AP (Kanal/BSSID aus dem RTC-Speicher). false = kein gültiger Eintrag → normal suchen. */
+  bool fastStart() {
+    if (noCreds() || !wfast::use(rtcWifiFast, cred().ssid, ci_, fwTag())) return false;
+    nAps_ = 0;
+    cur_ = -1;
+    scanning_ = false;
+    fast_ = true;
+    tryStart_ = millis();
+    WiFi.begin(cred().ssid, cred().pass, rtcWifiFast.ch, rtcWifiFast.bssid);
+    txLimit();
+    return true;
+  }
+#endif
+
   void wifiStep() {
+#if SY_WIFI_FAST
+    if (fast_) {
+      if (millis() - tryStart_ <= SY_WIFI_FAST_MS) return;
+      fast_ = false;  // AP weg, Kanal gewechselt …: Eintrag verwerfen, normal suchen (F4: Pause zählen)
+      wfast::failed(rtcWifiFast, fwTag());
+      startScan();
+      return;
+    }
+#endif
 #if defined(ESP8266) || defined(ESP32)
     if (scanning_) {
       int n = WiFi.scanComplete();

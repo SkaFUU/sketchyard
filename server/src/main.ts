@@ -13,7 +13,7 @@ import { jobs, type Job } from './jobs.js';
 import * as store from './store.js';
 import * as pk from './packages.js';
 import * as libs from './libraries.js';
-import { firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
+import { clearBlocksDelivered, firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
 import * as bulk from './bulk.js';
 import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, runningBytes, startFlash, startUsbFlash, stateHost } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
@@ -21,9 +21,9 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
-import { mqttInfo, mqttState, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
+import { loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, objectId, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
@@ -47,6 +47,7 @@ import { authOn, initAuth, registerAuth } from './auth.js';
 import * as mcp from './mcp.js';
 import { registerCsrf } from './csrf.js';
 import { ensureSecret, generateSecret, randomSecret, type SecretKind } from './secretgen.js';
+import { devIdHex } from './loranet.js';
 
 // Fehler in Hintergrundarbeit (MQTT, Gerätesuche) dürfen den Server nie beenden
 process.on('unhandledRejection', (e) => console.error('Background error:', store.redactSecrets(String((e as Error)?.stack ?? e))));
@@ -330,7 +331,7 @@ async function deviceSummary(e: store.DeviceEntry) {
     // was das Gerät selbst meldet (Baustein status bzw. mDNS) – nur dann „läuft“
     runtime: runtime.get(name),
     runningVersion: runningVersion(name),
-    blocks: d?.sketchyard ? { status: !!d.sketchyard.status, logs: !!d.sketchyard.logs, ota: !!d.sketchyard.ota, network: !!d.sketchyard.network, version: d.sketchyard.version } : undefined,
+    blocks: d?.sketchyard ? { status: !!d.sketchyard.status, logs: !!d.sketchyard.logs, ota: !!d.sketchyard.ota, network: !!d.sketchyard.network, version: d.sketchyard.version, ...(d.sketchyard.lora_gateway ? { loraGw: true, loraNet: !!d.sketchyard.lora_gateway.net_key } : {}) } : undefined,
     running: jobs.jobs.filter((j) => j.device === name && (j.state === 'running' || j.state === 'queued')).map((j) => ({ id: j.id, kind: j.kind })),
     // Übersicht: Klarname des Boards statt ID, veraltete Geräte-Bibliothek
     boardName: d ? await boardNameOf(d.board.core, d.board.fqbn.split(':')[2]) : undefined,
@@ -620,8 +621,8 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
  */
 type SecretRef = { secret: string } | null | undefined;
 type RadioBody = { frequency?: number | string; bandwidth?: number | string; spreading_factor?: number | string; coding_rate?: string; sync_word?: number | string; tcxo?: number | string; power?: number | string };
-type LoraBody = RadioBody & { key?: SecretRef };
-type LoraGwBody = RadioBody & { devices?: { name?: string; key?: SecretRef }[] };
+type LoraBody = RadioBody & { key?: SecretRef; network?: string | null };
+type LoraGwBody = RadioBody & { devices?: { name?: string; key?: SecretRef }[]; net_key?: SecretRef | true; clear_blocks?: boolean };
 type SleepBody = { seconds?: number | string | null; awake_s?: number | string | null; wake_pin?: number | string | null; wake_level?: string };
 /** Funkwerte aus dem Formular (leer = Standard der Bibliothek). */
 function radioForm(r: RadioBody, block: string) {
@@ -728,7 +729,11 @@ app.put<{
   // Baustein lora: aus dem Formular (null = aus), sonst bisheriger Wert. Pins bleiben (nur in der YAML).
   const lo = b.lora === undefined ? cur.lora : b.lora;
   if (lo) {
-    if (b.lora) {
+    if (b.lora && b.lora.network) {
+      // A31: abgeleiteter Schlüssel vom Gateway – Funkwerte kommen von dort, nur Leistung/TCXO bleiben hier
+      const r = radioForm(b.lora, tr('Block lora'));
+      next.lora = { network: String(b.lora.network).trim(), ...(r.tcxo !== undefined ? { tcxo: r.tcxo } : {}), ...(r.power !== undefined ? { power: r.power } : {}), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };
+    } else if (b.lora) {
       // ohne gewählten Schlüssel: lora_key_<gerät> – fehlt er, wird er erst nach allen Prüfungen erzeugt (A28); vorhandener bleibt
       if (!(b.lora.key as SecretRef)?.secret) {
         const auto = `lora_key_${objectId(def.name)}`;
@@ -743,6 +748,11 @@ app.put<{
       next.lora = { key, ...radioForm(b.lora, tr('Block lora')), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };
     } else next.lora = cur.lora;
     if (next.network) throw new UserError(tr('Block lora replaces the block network – switch network off'));
+    // A31: Netzgeräte bekommen immer sketchyard_<name> (das Gateway erzwingt es) – abweichende Kennung fällt weg
+    if (next.lora?.network && typeof next.ha === 'object' && next.ha.device_id) {
+      const { device_id: _drop, ...rest } = next.ha;
+      next.ha = Object.keys(rest).length ? rest : true;
+    }
   }
   // Baustein lora_gateway: aus dem Formular (null = aus), sonst bisheriger Wert. Pins bleiben (nur in der YAML).
   const gw = b.lora_gateway === undefined ? cur.lora_gateway : b.lora_gateway;
@@ -754,12 +764,23 @@ app.put<{
         const key = ref(d.key as SecretRef, tr('LoRa key'));
         return key ? { name, key } : { name };
       });
-      next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), devices };
+      // A31: Hauptschlüssel – true = lora_net_<gateway> nehmen (fehlt er, wird er erst nach allen Prüfungen erzeugt), sonst gewähltes Secret
+      let netKey: unknown;
+      if (b.lora_gateway.net_key === true || (b.lora_gateway.net_key && !(b.lora_gateway.net_key as { secret?: string }).secret)) {
+        const auto = `lora_net_${objectId(def.name)}`;
+        if (!(auto in secrets)) {
+          pendingGen.push(auto);
+          secrets[auto] = '(generated)';
+        }
+        netKey = ref({ secret: auto }, tr('LoRa network key'));
+      } else if (b.lora_gateway.net_key) netKey = ref(b.lora_gateway.net_key as SecretRef, tr('LoRa network key'));
+      next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), ...(netKey ? { net_key: netKey } : {}), devices, ...(b.lora_gateway.clear_blocks ? { clear_blocks: true } : {}) };
     } else next.lora_gateway = cur.lora_gateway;
   }
   // gleiche Prüfung wie beim Bauen: Band, Leistung, Schlüssel (Format), Bibliotheksversion, Geräteliste
-  if (next.lora) await loraDefines({ ...def, sketchyard: next }, Object.fromEntries(pendingGen.map((k) => [k, randomSecret('lora')])));
-  if (next.lora_gateway) await loraGatewayDefines({ ...def, sketchyard: next });
+  const pendingVals = Object.fromEntries(pendingGen.map((k) => [k, randomSecret('lora')]));
+  if (next.lora) await loraDefines({ ...def, sketchyard: next }, pendingVals);
+  if (next.lora_gateway) await loraGatewayDefines({ ...def, sketchyard: next }, pendingVals);
   // Baustein sleep: aus dem Formular (null = aus), sonst bisheriger Wert; Standardwerte fallen weg
   const sl = b.sleep === undefined ? cur.sleep : b.sleep;
   if (sl) {
@@ -793,6 +814,42 @@ app.put<{
   for (const k of pendingGen) await ensureSecret(k, 'lora');
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard'], doc.createNode(next)));
   void publishAll();
+  return { ok: true };
+});
+
+// A31: LoRa-Netz eines Gateways – Mitglieder (Liste/abgeleitet, Funk-ID) und gemeldete Sperrliste; nie Schlüssel
+async function loraGateway(name: string) {
+  const def = await store.loadDevice(name);
+  if (!def.sketchyard?.lora_gateway) throw new UserError(tr('“{name}” is not a LoRa gateway (block lora_gateway)', { name: def.name }));
+  return def;
+}
+app.get<{ Params: { name: string } }>('/api/devices/:name/lora/net', async (req) => {
+  const def = await loraGateway(req.params.name);
+  const members = loraNetMembers(def, await store.listDevices()).map((m) => ({ name: m.name, kind: m.kind, devId: devIdHex(m.devId) }));
+  return { netKey: !!def.sketchyard!.lora_gateway!.net_key, members, ...loraBlockState(def.name) };
+});
+app.post<{ Params: { name: string }; Body: { devId: string } }>('/api/devices/:name/lora/block', async (req) => {
+  const def = await loraGateway(req.params.name);
+  await loraBlock(def.name, String(req.body?.devId ?? ''));
+  return { ok: true };
+});
+app.post<{ Params: { name: string }; Body: { devId: string } }>('/api/devices/:name/lora/unblock', async (req) => {
+  const def = await loraGateway(req.params.name);
+  const nk = def.sketchyard!.lora_gateway!.net_key;
+  if (!(nk instanceof store.Secret)) throw new UserError(tr('Unblocking needs the network key of the gateway (derived keys switched on)'));
+  const master = String((await store.loadSecrets())[nk.name] ?? '');
+  if (!/^[0-9a-fA-F]{32}$/.test(master)) throw new UserError(tr('network key: the key must have exactly 32 hex digits (16 bytes)'));
+  await loraUnblock(def.name, String(req.body?.devId ?? ''), master);
+  return { ok: true };
+});
+// A31: gelerntes Gerät vergessen – nur mit Netzschlüssel (ohne gibt es keine Lernplätze), nie ein Listen-Gerät
+app.post<{ Params: { name: string }; Body: { devId: string } }>('/api/devices/:name/lora/forget', async (req) => {
+  const def = await loraGateway(req.params.name);
+  if (!def.sketchyard!.lora_gateway!.net_key) throw new UserError(tr('Without network key the gateway learns no devices – there is nothing to forget'));
+  const devId = String(req.body?.devId ?? '');
+  const listed = loraNetMembers(def, await store.listDevices()).find((m) => m.kind === 'list' && devIdHex(m.devId) === devId);
+  if (listed) throw new UserError(tr('“{name}” is in the device list of the gateway – devices from the list cannot be forgotten (remove it from the list and build the gateway again)', { name: listed.name }));
+  await loraForget(def.name, devId);
   return { ok: true };
 });
 
@@ -1047,10 +1104,13 @@ app.get<{ Params: { name: string } }>('/api/devices/:name/firmware', async (req)
   return list.map((f) => ({ ...f, flashed: store.installedOf(st)?.id === f.id, problems: preFlashChecks(def, f, running) }));
 });
 
-app.get<{ Params: { name: string; id: string; file: string } }>('/api/devices/:name/firmware/:id/:file', async (req, reply) => {
+app.get<{ Params: { name: string; id: string; file: string }; Querystring: { dl?: string } }>('/api/devices/:name/firmware/:id/:file', async (req, reply) => {
   const dir = safeJoin(firmwareDir(store.checkDeviceName(req.params.name)), req.params.id);
   const f = safeJoin(dir, req.params.file);
   const fw = (await listFirmware(req.params.name)).find((x) => x.id === req.params.id);
+  // A31 (N1): nur der Download-Link der Oberfläche (?dl=1) zählt als „ausgeliefert“ – der Browser-Flash holt
+  // dieselben Dateien und zählt erst nach erfolgreichem Flashen (historyAfterFlash)
+  if (fw && req.query.dl === '1' && (await fs.promises.stat(f).then((s) => s.isFile(), () => false))) await clearBlocksDelivered(req.params.name, fw.id);
   const ext = path.extname(f);
   const nice = `${req.params.name}${fw?.version ? '-' + fw.version : ''}-${req.params.id}${req.params.file.replace(/^firmware/, '').replace(ext, '')}${ext}`;
   reply.header('content-disposition', `attachment; filename="${nice}"`);

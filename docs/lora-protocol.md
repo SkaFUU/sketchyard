@@ -60,12 +60,15 @@ One frame carries one or more records, each `type (1) ‖ length (1) ‖ data (l
 | 0x01 | PUB | flags (1: bit0 retain, bit1 command number) ‖ [command number (2, LE)] ‖ topic ‖ 0x00 ‖ payload | both |
 | 0x02 | FRAG | msg id (1) ‖ index (1) ‖ count (1) ‖ part of the data of a PUB record (229 bytes, last part shorter) | both |
 | 0x03 | SUB | topic | device → gateway |
-| 0x04 | HELLO | library version ‖ 0x00 ‖ firmware version | device → gateway |
+| 0x04 | HELLO | library version ‖ 0x00 ‖ firmware version; derived key (0.17.0): additionally ‖ 0x00 ‖ name ‖ 0x00 ‖ label ‖ 0x00 ‖ HA id | device → gateway |
 | 0x05 | DIAG | rssi of last downlink (int8) ‖ snr ×4 (int8) ‖ airtime used ‰ of budget (uint16 LE) | device → gateway |
 | 0x06 | ACK | uplink: last accepted downlink counter of the device (uint32 LE) = "please confirm"; downlink: empty = "uplink confirmed" | both (0.15.0) |
+| 0x07 | HELLO_REQ | empty = "send HELLO and your subscriptions again" | gateway → device (0.17.0) |
 
 Unknown record types are skipped, so a 0.14 gateway or device ignores ACK and works as before (no
-confirmation, no repeat).
+confirmation, no repeat). The same holds for HELLO_REQ on a device with library ≤ 0.16 (`Core::receive` only acts
+on PUB, FRAG and ACK; host-checked against the 0.16.0 sources: frame accepted, commands in the same frame
+delivered, no restart).
 
 A record whose data does not fit into one frame (e.g. the HA discovery of an entity) is sent as a FRAG sequence:
 one fragment per frame, never mixed with other records, at most 32 parts (7328 bytes). The receiver joins the parts
@@ -186,3 +189,55 @@ all the time.
   it if it already accepted a downlink for that counter. Recommendation: give the devices new keys after
   replacing or erasing the gateway.
 - Command `discovery` on the device's cmd topic: the device sends its discovery again (costs airtime).
+
+## Derived keys, learning, blocking (0.17.0)
+
+Optional network key on the gateway (`SY_LORA_GW_NETKEY`, 32 hex digits, `!secret`). It never goes into a device
+build. With it the gateway accepts devices that are not in its list ("learning").
+
+- Device key: `K_dev = HMAC-SHA256(netkey, "sy-lora-kdf-v1" ‖ devId (4, LE))[0..15]` (`sha256.h`, `lora::kdf`).
+  The app computes it at build time; the device uses it like a listed key.
+- Learning: a frame with an unknown dev id is checked against the derived key into a free learn slot
+  (`SY_LORA_GW_DYN`, default per chip `SY_LORA_GW_DYN_DEFAULT`). Wrong tag → slot released at once, counted as
+  foreign. Replay or old epoch of a forgotten device (also a recording of its last frame) → slot released.
+- Slots are reserved statically. Per chip `SY_LORA_GW_SLOTS_MAX` slots (list + learn) fit; the build fails with a
+  clear message otherwise (measured with core 3.3.12, about 6.4 KB per slot):
+
+  | Chip | `SLOTS_MAX` | `DYN_DEFAULT` | list devices with / without net key |
+  |---|---|---|---|
+  | ESP32-S3, ESP32-C3 | 18 | 8 | 10 / 16 (list limit) |
+  | ESP32 | 9 | 4 | 5 / 9 |
+  | ESP32-S2 | 6 | 3 | 3 / 6 |
+
+  ESP32 and ESP32-S2 are only built, not tested on hardware.
+- Until the gateway knows the device's name it publishes nothing for it and answers with HELLO_REQ, at most every
+  2 min per slot. The device sends HELLO with name, label and HA id plus its subscriptions again. The gateway checks:
+  devId = FNV-1a(name), name not the gateway's, printable label, HA id empty or exactly `sketchyard_<name>`
+  (namespace enforced – a learned device can never claim another HA id), not taken by another slot, not the
+  gateway's. Then it saves name, label and HA id (NVS `sy_lgw`, `n<devId>`, list `dyn`) and treats the device like a
+  listed one. Stored entries are checked by the same rule at start (`restoreDyn`); an entry with a different HA id
+  is not loaded.
+- An unbound slot (no valid HELLO yet) is released after 3 rejected HELLOs or 10 min without binding (nothing
+  stored). The device's replay guard stays; it is learned again when it sends a valid HELLO.
+- Flash writes only when learning, blocking, unblocking and forgetting – never per packet. Counters and epochs are
+  stored as before.
+- A dev id from the list is never learned; a list device cannot be forgotten (logged).
+
+Topics (all under `sketchyard/<gateway>/lora/`):
+
+| Topic | Direction | Content |
+|---|---|---|
+| `block/set` | to gateway | dev id, 8 lowercase hex digits. Always works, also without network key. |
+| `blocked` | from gateway, retained | JSON array of blocked dev ids (at most 32, NVS `blk`) |
+| `unblock/nonce` | from gateway, retained | 32 hex digits; empty without network key |
+| `unblock/set` | to gateway | 104 lowercase hex: devId (8) ‖ nonce (32) ‖ `HMAC-SHA256(netkey, "sy-lora-unblock-v1" ‖ devId (4, LE) ‖ nonce (16))` (64) |
+| `forget/set` | to gateway | dev id: frees a learn slot, deletes name, label, HA id. The replay guard of that dev id stays. |
+
+- Blocked: every frame of that dev id is dropped before decryption; a learn slot is freed.
+- Unblock: needs the network key. The gateway makes a new random nonce at start (with WiFi on) and after each
+  computed try, successful or not. Tries closer than 60 s to the previous one are ignored **without** a new nonce
+  (no nonce burning). A recorded unblock does not work again (nonce changed). Comparison in constant time.
+- Without network key unblocking is impossible. The build flag "clear block list" (`SY_LORA_GW_CLEAR_BLOCKS`) empties
+  the list once per firmware image (NVS `clr` = first 8 bytes of the image SHA-256) and logs a warning.
+- Trust boundary: whoever may write to the broker can block and forget (only unblocking needs the network key).
+  Secure the broker with login/ACL.

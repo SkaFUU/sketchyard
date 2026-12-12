@@ -178,6 +178,60 @@
   own enum field of the row has that value (the LCD uses it for lines 3 and 4). The loader accepts only
   known enum fields and values.
 
+## 0.18.0 – Two cores: setup1() / loop1()
+
+- **Two cores: `setup1()` / `loop1()` (device library).** On RP2040/RP2350 (core 1) and ESP32/ESP32-S3 (a
+  task on the other core) a sketch can run its own second loop, e.g. fast measuring next to HA/MQTT in
+  `loop()`. `node.loop1()` as the first line of `loop1()` is mandatory (watchdog, waits for `node.begin()`,
+  stops cleanly in safe mode). A hanging loop1 restarts the device and ends in safe mode like a hanging
+  loop; OTA keeps working. Share values with `SyShared`/`SyQueue`. New example `DualCore`
+
+## 0.17.0 – LoRa network keys and blocking devices, reliable deep sleep over WiFi
+
+<!-- minLib: LORA_KDF_MIN_LIB -->
+
+- **LoRa: derived keys and blocking a device (app side, needs the device library 0.17.0).** A gateway can get a
+  network key (`net_key`, automatically `lora_net_<gateway>`); a device with `network: <gateway>` then needs
+  no entry in the gateway's list – the app derives its own key when building and takes the radio values from
+  the gateway. The network key never goes into a device build; derived keys are redacted in logs and kept
+  out of exports and project ZIPs. The app refuses a device that is both in the list and has `network:`, and two
+  devices with the same radio ID. On the gateway's tab *Blocks* a radio device can be blocked by its radio ID
+  and unblocked again (only from the app, with the network key and a one-time code from the gateway; the app
+  shows whether the gateway answered or ignored a try that came too early – at most one per minute). Asks
+  before saving a changed key source (“flash it again”); regenerating a network key warns that the gateway and
+  all its devices need flashing
+- **LoRa gateway: forget learned devices, clear the block list.** With a network key the gateway's tab *Blocks*
+  has a **Forget** button for devices with a derived key: it frees the learn slot (after a confirmation; old
+  recordings of the device stay rejected). Devices from the list cannot be forgotten. Without a network key the
+  build option *Clear block list* empties the gateway's block list once when you flash a build with it; the app
+  switches the option off once such a build is flashed or downloaded (tab *Firmware* marks these builds).
+  Devices with `network:` always get the HA device ID `sketchyard_<name>` (the gateway enforces it); the app
+  shows the field as fixed and refuses a different one
+- **LoRa gateway: devices per gateway depend on the chip.** All slots are reserved in memory, so the app checks
+  the list against the board's chip when saving and building: ESP32-S3/C3 up to 18 devices (8 learned + 10 in
+  the list), ESP32 9 (4 + 5), ESP32-S2 6 (3 + 3); without a network key 16/9/6. Too many list devices: switch
+  them to `network: <gateway>`. ESP32 and ESP32-S2 are built, not tested on a device
+- **New page “LoRa” on the website (`/lora/`, EN/DE) and a LoRa section in the README:** how the gateway
+  works, tested boards (Heltec Wireless Tracker with 0.17.0 as gateway and radio device; WiFi LoRa 32 V3 only
+  with 0.16.0), limits per chip, a comparison.
+- **Deep sleep over WiFi: no more silent wake-ups (device library 0.17.0).** On an ESP32-C3 about one wake-up in
+  three sent nothing: the broker's confirmation before sleeping (200 ms) often came too late. Now the device
+  waits up to 2 s (`SY_SLEEP_DRAIN_MS`); without confirmation it reconnects once and sends everything again
+  (your code may publish again then – keep events idempotent). The sync marker is repeated once if it gets
+  no answer. The Home Assistant discovery only counts as delivered after the broker confirmed it
+- **Deep sleep: fast WiFi reconnect (ESP32, `SY_WIFI_FAST`).** After deep sleep the device connects straight
+  to the last access point (channel and BSSID only in RTC memory, never in flash or the log; dropped on
+  power-on, new firmware or a broken entry). On failure the next wake-up searches normally; after 2 failures
+  in a row the fast way pauses for 20 wake-ups. Test board (ESP32-C3): 1.2 s instead of 6.1 s to WiFi, about
+  2.3 s awake per wake-up, no silent wake-up in 54 and 32 wake-ups
+- **Deep sleep: discovery on the first start.** The longer start limit (`SY_SLEEP_START_S`) now holds until
+  the network was there and the whole discovery is sent (over LoRa it often takes longer than *Awake at
+  most*); a discovery cut off by sleep continues on the next wake-up where it stopped
+- **Transmit power hint softened:** 8.5 dBm (ESP32-C3 SuperMini) is only something to try on WiFi problems –
+  on the test board it made reconnects after deep sleep slower. The default stays at full power
+- `SY_SLEEP_DIAG` (device library, set by hand, never by the app): measuring aid for deep sleep with one line
+  per wake-up in RTC memory, printed on the next start; no network names or addresses in it
+
 ## 0.16.0 – flashing from the phone, own modules, Modbus TCP, analog templates
 
 <!-- minLib: ANALOG_MV_MIN_LIB -->

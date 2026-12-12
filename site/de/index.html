@@ -124,7 +124,7 @@ void loop() {
       <div class="card"><h3>logs</h3><p>Live-Logs über MQTT in der App, mit Stufen. Kein serielles Kabel nötig.</p></div>
       <div class="card"><h3>ha</h3><p>Home-Assistant-Entitäten aus dem Sketch per MQTT-Discovery – Sensoren, Schalter, Zahlen, Lichter, Rollos, Klima, Knöpfe, Ereignisse, Untergeräte.</p></div>
       <div class="card"><h3>time</h3><p>NTP mit Zeitzone nach Namen (Sommerzeit inklusive), Sonnenauf- und -untergang für deinen Standort.</p></div>
-      <div class="card"><h3>lora · lora_gateway</h3><p>Geräte ohne WLAN senden per LoRa (EU868, verschlüsselt); ein ESP32-Gateway bringt sie nach Home Assistant. Schalter wirken beim nächsten Paket des Geräts.</p></div>
+      <div class="card"><h3>lora · lora_gateway</h3><p>Geräte ohne WLAN senden per LoRa (EU868, verschlüsselt); ein ESP32-Gateway bringt sie nach Home Assistant. Schalter wirken beim nächsten Paket des Geräts. <a href="lora/">Mehr zu LoRa</a></p></div>
     </div>
   </div>
 </section>
@@ -236,7 +236,17 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
-    <h3>0.16.0</h3>
+    <h3>0.18.0</h3>
+    <ul>
+      <li>Zwei Kerne: <code>setup1()</code>/<code>loop1()</code> auf RP2040/RP2350 und ESP32/ESP32-S3 – z. B. schnell messen neben HA/MQTT in <code>loop()</code>. <code>node.loop1()</code> als erste Zeile ist Pflicht; ein hängendes loop1 endet im Safe-Mode, OTA geht weiter. Beispiel <code>DualCore</code>.</li>
+    </ul>
+    <h3>0.17.0</h3>
+    <ul>
+      <li>LoRa-Netzschlüssel: Geräte mit <code>network: &lt;gateway&gt;</code> brauchen keinen Eintrag in der Liste des Gateways – die App leitet je Gerät einen Schlüssel ab. Geräte im Reiter <em>Bausteine</em> des Gateways sperren, entsperren und vergessen. Braucht Geräte-Bibliothek 0.17.0 auf Gateway und Gerät.</li>
+      <li>LoRa-Gateway: Geräte je Gateway hängen vom Chip ab (ESP32-S3/C3 bis 18); die App prüft die Liste. Neue Seite <a href="lora/">LoRa</a>.</li>
+      <li>Tiefschlaf über WLAN: keine stummen Aufwachen mehr – das Gerät wartet vor dem Schlafen auf die Bestätigung des Brokers und sendet einmal erneut, wenn sie nicht kommt. ESP32: schneller Wiederanschluss an den letzten Access-Point nach dem Tiefschlaf (am Testboard etwa 1 s bis WLAN).</li>
+      <li>Sendeleistung 8,5 dBm (ESP32-C3 SuperMini) nur noch als Versuch bei WLAN-Problemen; Standard bleibt volle Leistung.</li>
+    </ul>    <h3>0.16.0</h3>
     <ul>
       <li>Flashen vom Handy: Mit Chrome für Android über HTTPS geht <em>Per USB flashen</em> mit dem Handy und einem USB-OTG-Kabel. Flashen per USB rät nie das Board: Nach einem Neustart macht Sketchyard nur von selbst weiter, wenn sicher dasselbe Board dran ist.</li>
       <li>Sicherheit: Nur die eigene Seite von Sketchyard darf etwas ändern – Anfragen anderer Seiten werden abgelehnt (CSRF-Schutz).</li>
