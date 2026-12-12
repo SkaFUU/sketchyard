@@ -270,8 +270,10 @@ void loop() { node.loop(); /* … */ sensor.setValue(level.get()); }
   stdio and malloc locks, so core 1 is never reset in the middle of a heap or network change; if
   core 1 holds malloc or lwIP for more than 200 ms, the device restarts once more into safe mode
   (log: `core 1 reset inside malloc`). After the reset all spin locks (RP2040 hardware, RP2350
-  software) and all static mutexes core 1 held are freed. Locks of other libraries (own mutexes,
-  queues) can still leave the safe-mode start hanging (remaining risk).
+  software), all static mutexes and the USB-Serial mutex core 1 held are freed. Not reachable: the
+  locks inside `Serial1`/`Serial2` (UART), `SerialPIO` and the core FIFO – if core 1 held one, that
+  port stays silent until the next restart. Locks of other libraries (own mutexes, queues) can still
+  leave the safe-mode start hanging (remaining risk).
 - **In loop1 no network, MQTT or `Serial` calls without `node.loop1()`** – they take locks shared
   with core 0 (lwIP, stdio); safe mode can only stop such a loop1 cleanly when `node.loop1()` parks it.
 

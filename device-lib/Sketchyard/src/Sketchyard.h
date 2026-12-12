@@ -272,9 +272,17 @@ class Sketchyard {
 public:
   /** In setup() zuerst aufrufen. Wartet das OTA-Fenster ab; im Safe-Mode kehrt es nie zurück. */
   void begin() {
+#if defined(SY_CORE1_RP)
+    // F_SAFE_ONCE-Start: Kern 1 steht in malloc (sy/core1.h SafeOnceHold) – vor jedem Flash-Zugriff anhalten
+    bool held = false;
+    sy::core1::Halt early = sy::core1::haltHeld(held);
+#endif
     sy::ioBeginAll();  // Pin-Tabelle: Ausgänge sofort in den Ruhepegel (auch im OTA-Fenster/Safe-Mode)
     t0_ = millis();
     bootLogic();
+#if defined(SY_CORE1_RP)
+    if (held) safeOnce_ = safe_ = true;
+#endif
 #if SY_SLEEP
     sleepBegin();
 #endif
@@ -300,13 +308,14 @@ public:
     // starten (nur der nächste Start im Safe-Mode, Zähler bleibt). Klappt es auch dann nicht, hart.
     if (safeOnce_) log(SyLevel::Warn, "core 1 reset inside malloc -> restarted into safe mode");
     if (safe_ && sy::core1::used()) {
-      sy::core1::Halt h = sy::core1::halt(safeOnce_);
+      sy::core1::Halt h = early != sy::core1::Halt::None ? early : sy::core1::halt(safeOnce_);
       if (h == sy::core1::Halt::Restart) {
         Serial.println("core 1 reset inside malloc -> restart into safe mode");
         Serial.flush();
         restartAs(sy::F_SAFE_ONCE);
       }
-      log(SyLevel::Warn, h == sy::core1::Halt::Reset ? "Safe mode: loop1 stopped (core 1 reset)" : "Safe mode: loop1 stopped");    }
+      log(SyLevel::Warn, h == sy::core1::Halt::Reset ? "Safe mode: loop1 stopped (core 1 reset)" : "Safe mode: loop1 stopped");
+    }
 #endif
 #if SY_KEEP && !defined(ESP32)
     // Zählerstände (Impuls mit „behalten“): ohne Dateisystem nur im RAM – nach Update/Stromausfall weg

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Two cores: `setup1()` / `loop1()` (device library).** On RP2040/RP2350 (core 1) and ESP32/ESP32-S3 (a
+  task on the other core) a sketch can run its own second loop, e.g. fast measuring next to HA/MQTT in
+  `loop()`. `node.loop1()` as the first line of `loop1()` is mandatory (watchdog, waits for `node.begin()`,
+  stops cleanly in safe mode). A hanging loop1 restarts the device and ends in safe mode like a hanging
+  loop; OTA keeps working. Share values with `SyShared`/`SyQueue`. New example `DualCore`
+
 ## 0.17.0 – LoRa network keys and blocking devices, reliable deep sleep over WiFi
 
 - **LoRa: derived keys and blocking a device (app side, needs the device library 0.17.0).** A gateway can get a

@@ -35,6 +35,11 @@
 #include <pico/multicore.h>
 #include <pico/mutex.h>
 #include <hardware/sync.h>
+#include "platform.h"  // BootState/F_SAFE_ONCE für SafeOnceHold
+#if !defined(USE_TINYUSB) && !defined(NO_USB) && __has_include(<USB.h>)
+#include <USB.h>  // USB.mutex (öffentlich) – nach dem Reset von Kern 1 freigeben
+#define SY_CORE1_USB_MUTEX 1
+#endif
 #define SY_CORE1_RP 1
 #elif !defined(ARDUINO)
 #define SY_CORE1_HOST 1  // Host-Tests (test/core1_test.cpp)
@@ -307,6 +312,11 @@ inline void freeCore1Locks() {
   for (lock_core_t* l = &syMutexArrayStart_; l < &syMutexArrayEnd_; l = &reinterpret_cast<recursive_mutex_t*>(l)[1].core)
     freeIfCore1(reinterpret_cast<recursive_mutex_t*>(l));
   freeIfCore1(&syLwipMutex_);
+#if defined(SY_CORE1_USB_MUTEX)
+  freeIfCore1(reinterpret_cast<recursive_mutex_t*>(&USB.mutex));  // Serial (USB) aus loop1
+#endif
+  // Nicht erreichbar (private Glieder in arduino-pico): SerialUART _mutex/_fifoMutex, SerialPIO _mutex,
+  // _MFIFO _idleMutex. Hielt Kern 1 eine davon, bleibt diese Schnittstelle bis zum Neustart stumm.
 }
 
 /** Ergebnis von halt(). */
@@ -359,6 +369,42 @@ inline Halt halt(bool anyway = false, uint32_t waitMs = 2000) {
   return Halt::Reset;
 }
 inline bool halted() { return load(haltRef()) != 0; }
+
+// ---------- Start nach „Kern 1 in malloc“ (F_SAFE_ONCE): Kern 1 gleich beim ersten malloc stoppen ----------
+// Läuft vor main(), also bevor Kern 1 startet: Kern 0 hält die malloc-Sperre (rekursiv – Kern 0
+// darf weiter malloc). Kern 1 bleibt beim ersten malloc stehen, mit gesperrten Interrupts – er
+// könnte idleOtherCore() nicht beantworten, ein Flash-Schreiben auf Kern 0 (LittleFS, EEPROM, OTA)
+// hinge. Darum hält begin() ihn ganz am Anfang an (haltHeld), noch vor der Pin-Tabelle.
+struct SafeOnceHold {
+  bool on = false;
+  SafeOnceHold() {
+#if !defined(__FREERTOS)
+    BootState p;
+    persistRead(p);
+    if ((p.magic & 0xFFFF0000u) == MAGIC && (p.flags & F_SAFE_ONCE) && (p.flags & ~(uint32_t)F_MASK) == fwTag() &&
+        recursive_mutex_is_initialized(&syMallocMutex_)) {
+      recursive_mutex_enter_blocking(&syMallocMutex_);
+      on = true;
+    }
+#endif
+  }
+  void release() {
+    if (on) {
+      on = false;
+      recursive_mutex_exit(&syMallocMutex_);
+    }
+  }
+};
+inline SafeOnceHold safeOnceHold_;
+/** begin(), ganz am Anfang: hielt der Konstruktor die Sperre, Kern 1 anhalten und freigeben.
+ *  held = dieser Start ist der F_SAFE_ONCE-Start. */
+inline Halt haltHeld(bool& held) {
+  held = safeOnceHold_.on;
+  if (!held) return Halt::None;
+  Halt h = used() ? halt(true, 20) : Halt::None;
+  safeOnceHold_.release();
+  return h;
+}
 #else
 inline bool start() { return true; }
 inline bool used() { return false; }
