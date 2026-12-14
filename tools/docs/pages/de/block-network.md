@@ -32,6 +32,8 @@ Feste MAC-Adresse (die DHCP-Reservierung bleibt, wenn du das Board tauschst): Ge
 
 Board **WT32-ETH01** wählen: Die Bausteine schlagen dann *Ethernet* mit dem Chip **LAN8720** vor (kein CS-Pin, der Chip hängt fest am ESP32). Geht derzeit nur mit dem Board WT32-ETH01 (andere ESP32-Boards mit LAN8720 haben andere, ungetestete Pins) und braucht die Geräte-Bibliothek 0.19.0 oder neuer. Die vom Ethernet belegten Pins (IO0, 16, 18, 19, 21, 22, 23, 25, 26, 27) sperrt die Pin-Tabelle; frei sind IO2, 4, 5, 12, 14, 15, 17, 32 und 33, dazu 35, 36, 39 nur als Eingang. IO2, 12 und 15 sind Strapping-Pins, IO1/IO3 die serielle Schnittstelle. Der Baustein *sleep* geht mit Ethernet nicht (der Netzwerk-Chip bleibt an). Die MAC-Adresse kommt fest aus dem ESP32.
 
+**Strom:** Das WT32-ETH01 über den **5-V-Pin** versorgen (5 V vom USB-Seriell-Adapter oder einem Netzteil). Der 3,3-V-Ausgang eines USB-Seriell-Adapters (z. B. CH340) reicht nicht für Ethernet: Das Board startet zwar, aber das Netzwerk kommt nie hoch.
+
 Das Board hat kein USB: Das **erste Flashen** geht über einen USB-Seriell-Adapter mit **3,3 V** (TX→RXD0, RX→TXD0, GND, 3V3) – IO0 beim Einschalten auf GND legen, danach IO0 wieder lösen. Danach flasht du per OTA übers Netz. Flashen am Handy geht mit diesem Board nicht.
 
 **Hängt beim Einschalten:** Das kann vorkommen – der 50-MHz-Oszillator (eingeschaltet über IO16) treibt beim Booten IO0, dann startet der ESP32 nicht richtig. Abhilfe laut Erfahrungsberichten: ein Elko mit etwa **470 µF** zwischen EN und GND (100 µF reicht oft nicht). Keine langen Steckbrücken an IO0 – dort liegt der 50-MHz-Takt.

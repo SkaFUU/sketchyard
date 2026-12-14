@@ -7,7 +7,7 @@ Geräte-Panel → Reiter **Bausteine** → *OTA + Safe-Mode*. Neue Geräte haben
 ## Was bei jedem Start passiert
 
 1. `node.begin()` setzt alle Ausgänge der Pin-Tabelle in den Ruhepegel.
-2. **OTA-Fenster:** In den ersten **30 s** laufen nur Netzwerk und OTA – dein Code in `setup()` nach `node.begin()` hat noch nicht begonnen. So kannst du eine Korrektur flashen, auch wenn dein Code gleich am Anfang hängt.
+2. **OTA-Fenster:** In den ersten **30 s** laufen nur Netzwerk und OTA – dein Code in `setup()` nach `node.begin()` hat noch nicht begonnen. So kannst du eine Korrektur flashen, auch wenn dein Code gleich am Anfang hängt. In dieser Zeit schaltet nichts aus deinem Code: Ein Präsenzmelder oder Thermostat reagiert erst rund 30 s nach dem Start, die Ausgänge bleiben so lange im Ruhepegel. Kürzer geht mit `window_s`.
 3. Dann läuft dein Code.
 
 | Einstellung | Bedeutung | Standard |

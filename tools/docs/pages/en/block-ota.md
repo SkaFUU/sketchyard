@@ -7,7 +7,7 @@ Device panel → tab **Blocks** → *OTA + safe mode*. New devices get it switch
 ## What happens at every start
 
 1. `node.begin()` sets all outputs of the pin table to their idle level.
-2. **OTA window:** for the first **30 s** only network and OTA run – your `setup()` code after `node.begin()` has not started yet. So you can flash a fix even if your own code hangs right at the start.
+2. **OTA window:** for the first **30 s** only network and OTA run – your `setup()` code after `node.begin()` has not started yet. So you can flash a fix even if your own code hangs right at the start. Nothing from your code switches during this time: a presence switch or thermostat reacts only about 30 s after a start, and the outputs stay at their idle level until then. Set `window_s` for a shorter window.
 3. Then your code runs.
 
 | Setting | Meaning | Default |
