@@ -1074,7 +1074,11 @@ private:
         // lange kein Netz: kein Fehlstart, setzt den Zähler aber auch nicht zurück (ein Safe-Mode bleibt;
         // er endet nur mit „normal starten“, Neustart-Befehl, Einschalten oder neuer Firmware) und macht
         // keine neue Firmware gültig
+#if SY_NETWORK == 1
         log(SyLevel::Warn, "WiFi: restart (no network for a long time)");
+#else
+        log(SyLevel::Warn, "Network: restart (no network for a long time)");
+#endif
         restartAs(sy::F_KEEP);
       } else {
         log(SyLevel::Warn, "WiFi: restart (new credentials)");
@@ -1487,14 +1491,15 @@ private:
     char js[512];
     int n = snprintf(js, sizeof(js),
                      "{\"version\":\"%s\",\"lib\":\"%s\",\"uptime\":%lu,\"ip\":\"%s\",\"reset\":\"%s\",\"at\":\"%s\",\"safe_mode\":%s,"
-                     "\"boots\":%lu,\"loop_max_ms\":%lu,\"rssi\":%d,\"heap\":%lu,\"stable\":%s",
+                     "\"boots\":%lu,\"loop_max_ms\":%lu,\"heap\":%lu,\"stable\":%s",
                      FW_VERSION, SKETCHYARD_LIB_VERSION, (unsigned long)(millis() / 1000), net_.ip().toString().c_str(), resetText_, lastMark_, safe_ ? "true" : "false",
-                     (unsigned long)boots_, (unsigned long)loopMax_, net_.rssi(), (unsigned long)sy::freeHeap(), stable_ ? "true" : "false");
+                     (unsigned long)boots_, (unsigned long)loopMax_, (unsigned long)sy::freeHeap(), stable_ ? "true" : "false");
 #if SY_NETWORK == 1
+    // nur WLAN hat ein Signal (Ethernet: kein rssi statt 0)
     // wie ESPHome: Signal in % (-100 dBm = 0 %, -50 dBm = 100 %), Neuverbindungen seit dem Start
     int r = net_.rssi();
     int pct = r ? constrain(2 * (r + 100), 0, 100) : 0;
-    n += snprintf(js + n, sizeof(js) - n, ",\"rssi_pct\":%d,\"reconnects\":%lu", pct, (unsigned long)(net_.connects() ? net_.connects() - 1 : 0));
+    n += snprintf(js + n, sizeof(js) - n, ",\"rssi\":%d,\"rssi_pct\":%d,\"reconnects\":%lu", r, pct, (unsigned long)(net_.connects() ? net_.connects() - 1 : 0));
 #if SY_WIFI_STORE
     // WLAN am Gerät geändert (Portal/Improv): nur ob, nie Name oder Passwort
     n += snprintf(js + n, sizeof(js) - n, ",\"wifi_stored\":%s,\"wifi_from_store\":%s", net_.hasStored() ? "true" : "false", net_.fromStore() ? "true" : "false");
