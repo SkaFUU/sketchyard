@@ -44,3 +44,35 @@ private:
   bool seen_ = false;
   uint32_t lastMs_ = 0;
 };
+
+// Smooths a flickering presence signal: "there" counts at once, "gone" only after it has stayed gone for
+// goneMs. update() returns the smoothed state; changed() tells whether that update changed it.
+class Presence {
+public:
+  uint32_t goneMs = 1000;
+
+  bool update(bool raw, uint32_t nowMs) {
+    bool before = state_;
+    if (raw) {
+      state_ = true;
+      goneAt_ = 0;
+      goneSeen_ = false;
+    } else if (state_) {
+      if (!goneSeen_) {
+        goneSeen_ = true;
+        goneAt_ = nowMs;
+      } else if (nowMs - goneAt_ >= goneMs) {
+        state_ = false;
+        goneSeen_ = false;
+      }
+    }
+    changed_ = state_ != before;
+    return state_;
+  }
+  bool state() const { return state_; }
+  bool changed() const { return changed_; }
+
+private:
+  bool state_ = false, changed_ = false, goneSeen_ = false;
+  uint32_t goneAt_ = 0;
+};

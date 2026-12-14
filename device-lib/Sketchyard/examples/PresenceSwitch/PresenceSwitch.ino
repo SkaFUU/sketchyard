@@ -11,6 +11,7 @@
 //
 // If the radar's serial data stop but OUT is connected, Auto keeps switching via OUT. Without any
 // presence data the relay goes off after the run-on time. Both cases are logged once.
+// Presence is smoothed: "there" counts at once, "gone" only after 1 s (no flickering log or light state).
 #include "sketchyard_config.h"
 #include <Sketchyard.h>
 #include "src/config.h"
@@ -26,7 +27,8 @@ HaBinarySensor lightHa("light");
 enum Source : uint8_t { DATA, OUT_ONLY, NONE };
 Source source = DATA;
 uint32_t sourceSince = 0;
-bool lastOn = false, lastSomeone = false;
+Presence presence;
+bool lastOn = false;
 bool modeKnown = false;  // HA has sent the mode (restore or change)
 
 const uint32_t MODE_WAIT_MS = 10000;  // at most this long after the start
@@ -47,7 +49,10 @@ void setup() {
   runOnHa.setRestore(true);                 // fetch from the broker after a restart
   runOnHa.setCurrentState(START_RUN_ON_S);  // only the start value, if nothing is stored there
   runOnHa.onCommand([](float v, HaNumber*) {
-    if (v >= 5 && v <= 1800) runOn.runOnS = (uint32_t)(v + 0.5f);  // also rejects NaN
+    if (!(v >= 5 && v <= 1800)) return;  // also rejects NaN
+    uint32_t s = (uint32_t)(v + 0.5f);
+    if (s != runOn.runOnS) node.log(SyLevel::Info, "run-on %lu s", (unsigned long)s);
+    runOn.runOnS = s;
   });
 
   modeHa.setName("Mode");
@@ -66,7 +71,8 @@ void setup() {
   lightHa.setDeviceClass("light");
   lightHa.setState(false);
 
-  node.log(SyLevel::Info, "PresenceSwitch %s started, run-on %lu s", FW_VERSION, (unsigned long)runOn.runOnS);
+  // run-on and mode come from HA right after this (restore) - no fixed value in the start line
+  node.log(SyLevel::Info, "PresenceSwitch %s started", FW_VERSION);
 }
 
 // Where presence comes from: serial data, only the OUT pin, or nothing. Changes are logged once,
@@ -93,7 +99,8 @@ void loop() {
 
   // present() reads OUT when it is connected (works without serial data), otherwise the data frames;
   // without data and OUT it is false - Auto then switches off after the run-on time
-  bool someone = io.RADAR.present();
+  // smoothed: "there" at once, "gone" only after 1 s without presence (the radar flickers at its edge)
+  bool someone = presence.update(io.RADAR.present(), now);
   // after the start Auto stays off until the stored mode is there (at most MODE_WAIT_MS)
   bool waiting = !modeKnown && now < MODE_WAIT_MS;
   bool on = runOn.update(someone, now, waiting);
@@ -103,9 +110,10 @@ void loop() {
     lightHa.setState(on);
     node.log(SyLevel::Info, "light %s", on ? "on" : "off");
   }
-  if (someone != lastSomeone) {  // log arrivals and departures
-    lastSomeone = someone;
-    if (someone) node.log(SyLevel::Info, "someone there, %u cm", (unsigned)io.RADAR.detectCm());
+  if (presence.changed()) {  // log arrivals and departures
+    unsigned cm = io.RADAR.detectCm();  // 0 without serial data (OUT pin only) - then no distance
+    if (someone && cm) node.log(SyLevel::Info, "someone there, %u cm", cm);
+    else if (someone) node.log(SyLevel::Info, "someone there");
     else if (runOn.mode() == RunOn::AUTO && on) node.log(SyLevel::Info, "nobody there - off in %lu s", (unsigned long)runOn.leftS(now));
     else node.log(SyLevel::Info, "nobody there");
   }
