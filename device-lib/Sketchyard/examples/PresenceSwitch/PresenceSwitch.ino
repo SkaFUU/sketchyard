@@ -51,7 +51,9 @@ void setup() {
   runOnHa.onCommand([](float v, HaNumber*) {
     if (!(v >= 5 && v <= 1800)) return;  // also rejects NaN
     uint32_t s = (uint32_t)(v + 0.5f);
-    if (s != runOn.runOnS) node.log(SyLevel::Info, "run-on %lu s", (unsigned long)s);
+    static bool said = false;  // the first value from HA always, later only changes
+    if (!said || s != runOn.runOnS) node.log(SyLevel::Info, "run-on %lu s", (unsigned long)s);
+    said = true;
     runOn.runOnS = s;
   });
 
