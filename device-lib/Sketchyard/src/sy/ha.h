@@ -382,6 +382,9 @@ public:
 
   /** In jedem Durchlauf (wenn verbunden): Discovery und Zustände schrittweise senden. */
   void loop();
+  /** A33: zurückgehaltene Werte (setDeadband/setMinInterval) jetzt senden, z. B. vor dem Schlafen.
+   *  true = mindestens einer gesendet. */
+  bool flushHeld();
 
   bool ready() const { return capBuf_ || (up_ && !restoring_ && m_ && m_->connected()); }
 
@@ -499,6 +502,8 @@ protected:
   virtual void states() {}
   /** Befehl (c) oder Wiederherstellen (s, nur mit setRestore). */
   virtual void command(const char*, const char*, bool) {}
+  /** A33: zurückgehaltenen Wert nachsenden, wenn fällig (now) bzw. sofort (now == 0). true = gesendet. */
+  virtual bool sendHeld(uint32_t) { return false; }
   virtual bool hasState() const { return true; }  // button, scene … senden keinen Zustand
   virtual bool hasAvailability() const { return true; }
   virtual bool hasUniqueId() const { return true; }
@@ -593,6 +598,11 @@ public:
   /** Nach n Sekunden ohne neuen Wert zeigt HA „nicht verfügbar“. */
   void setExpireAfter(uint16_t s) { expire_ = s; }
   void setForceUpdate(bool on) { forceUpd_ = on; }
+  /** A33: Zahlenwerte, die sich um weniger als d vom zuletzt gesendeten Wert unterscheiden, nur merken
+   *  (0 = aus). Gemerkte Werte gehen spätestens nach der Mindestzeit (ohne: 5 min) und vor dem Schlafen raus. */
+  void setDeadband(float d) { db_ = d > 0 ? d : 0; }
+  /** A33: höchstens alle s Sekunden senden; dazwischen nur merken, danach den neuesten senden (0 = aus). */
+  void setMinInterval(uint16_t s) { minIv_ = s; }
 
   bool setValue(float v, bool force = false) {
     char b[24];
@@ -613,17 +623,64 @@ public:
     return setValue((const char*)b, force);
   }
   bool setValue(const char* v, bool force = false) {
-    if (!sy::setText(val_, v) && !force && has(F_HASVAL)) return true;
+    bool had = has(F_HASVAL);
+    if (!sy::setText(val_, v) && !force && had) return true;
+    if (!force && had && hold(v)) {  // A33: Wert gilt (getValue), gesendet wird später
+      flag(F_HASVAL | F_TOUCHED | F_SET, true);
+      sy::core1::release(held_, (uint8_t)1);
+      return true;
+    }
+    sy::core1::release(held_, (uint8_t)0);
     return changed();
   }
   const char* getValue() const { return val_ ? val_ : ""; }
+  /** A33: ein Wert wartet (setDeadband/setMinInterval) und ist noch nicht gesendet. */
+  bool isHeld() const { return sy::core1::acquire(held_) != 0; }
 
 protected:
+  static constexpr uint32_t NONE = 0x7FC00001UL;  // kein gesendeter Zahlenwert
   const char *unit_ = nullptr, *stateClass_ = nullptr;
   char* val_ = nullptr;
+  char* sent_ = nullptr;  // zuletzt gesendeter Text (nur mit Grenzen; nur loop liest/schreibt)
+  float db_ = 0;
+  uint32_t sentBits_ = NONE;  // zuletzt gesendeter Zahlenwert (Bits; loop1 liest für die Deadband)
+  uint16_t minIv_ = 0;
+  uint8_t held_ = 0;
   int8_t prec_ = -1;
   uint16_t expire_ = 0;
   bool forceUpd_ = false;
+  static bool num(const char* s, float& f) {
+    char* e;
+    f = (float)strtod(s, &e);
+    return e != s && !*e;
+  }
+  /** Regel 1 (Deadband zum zuletzt gesendeten Zahlenwert) und Regel 2 (Mindestzeit seit dem letzten Senden). */
+  bool hold(const char* v) const {
+    if (minIv_ && millis() - sy::core1::acquire(lastPub_) < minIv_ * 1000UL) return true;
+    if (!(db_ > 0)) return false;
+    uint32_t b = sy::core1::acquire(sentBits_);
+    if (b == NONE) return false;
+    float s, n;
+    memcpy(&s, &b, sizeof s);
+    return num(v, n) && fabsf(n - s) < db_;
+  }
+  void noteSent(const char* v) {
+    if (!(db_ > 0) && !minIv_) return;
+    float n;
+    uint32_t b = NONE;
+    if (num(v, n)) memcpy(&b, &n, sizeof b);
+    sy::core1::release(sentBits_, b);
+    sy::setText(sent_, v);
+  }
+  bool sendHeld(uint32_t now) override {
+    if (!sy::core1::acquire(held_)) return false;
+    if (now && now - lastPub_ < (minIv_ ? minIv_ : 300u) * 1000UL) return false;
+    sy::core1::release(held_, (uint8_t)0);  // vor dem Lesen: ein neuerer Wert aus loop1 setzt es wieder
+    const char* v = sy::core1::acquire(val_);
+    if (!v || (sent_ && !strcmp(v, sent_))) return false;  // zurück auf dem gesendeten Wert
+    states();
+    return true;
+  }
   void config(sy::HaOut& o) override {
     o.kt("state_topic", 's', "st");
     o.kv("unit_of_measurement", unit_);
@@ -634,7 +691,8 @@ protected:
     if (forceUpd_) o.kb("force_update", true);
   }
   void states() override {
-    if (const char* v = sy::core1::acquire(val_)) pub("st", v);  // loop1 tauscht den Zeiger
+    if (const char* v = sy::core1::acquire(val_))  // loop1 tauscht den Zeiger
+      if (pub("st", v)) noteSent(v);
   }
 };
 
@@ -1835,7 +1893,16 @@ inline void Ha::loop() {
     if (e->force_ && e->has(HaEntity::F_HASVAL) && now - e->lastPub_ >= e->force_ * 1000UL) {
       e->lastPub_ = now;
       e->states();
+    } else {
+      e->sendHeld(now);  // A33: zurückgehaltener Wert nach der Mindestzeit
     }
+}
+
+inline bool Ha::flushHeld() {
+  if (!ready()) return false;
+  bool any = false;
+  for (HaEntity* e = haFirst(); e; e = e->next_) any = e->sendHeld(0) || any;
+  return any;
 }
 
 }  // namespace sy

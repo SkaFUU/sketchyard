@@ -869,7 +869,12 @@ private:
     in.stay = stay_;
     in.stayMs = millis() - stayAt_;
     in.stayCapMs = SY_SLEEP_STAY_MAX_S * 1000UL;
-    switch (sy::sleepDecide(in)) {
+    sy::SleepGo go = sy::sleepDecide(in);
+#if SY_HA
+    // A33: zurückgehaltene Werte (setDeadband/setMinInterval) vor dem Schlafen senden – dann erst im nächsten Durchlauf schlafen
+    if ((go == sy::SleepGo::Yes || go == sy::SleepGo::Forced) && sy::Ha::get().flushHeld()) return;
+#endif
+    switch (go) {
       case sy::SleepGo::StayExpired:
         log(SyLevel::Warn, "Stay awake: limit of %d min reached - flag cleared", SY_SLEEP_STAY_MAX_S / 60);
         publish("awake", "", true);
