@@ -216,6 +216,18 @@ test('net_id würfeln: keine, die ein anderes Gateway schon hat (net_id oder aus
   await clean('Tor', 'Dach');
 });
 
+test('cmd_reserve_pct: 0 … 50, nur ab 0.20, leer = Standard der Bibliothek', async () => {
+  await store.createDevice(netGw());
+  assert.equal((await blocks.blockDefines(node('Boje'))).SY_LORA_CMD_RESERVE_PCT, undefined);
+  for (const p of [0, 35, 50]) assert.equal((await blocks.blockDefines(node('Boje', { network: 'Dach', cmd_reserve_pct: p }))).SY_LORA_CMD_RESERVE_PCT, p);
+  for (const p of [-1, 51, 2.5, 'x']) await assert.rejects(blocks.blockDefines(node('Boje', { network: 'Dach', cmd_reserve_pct: p })), /cmd_reserve_pct: ganze Zahl von 0 bis 50/, String(p));
+  await assert.rejects(blocks.blockDefines(node('Boje', { network: 'Dach', cmd_reserve_pct: 20 }, V1)), /cmd_reserve_pct braucht die Geräte-Bibliothek 0\.20\.0/);
+  // Listengerät
+  await store.createDevice(gw('Tor', { net_id: 4660, devices: [{ name: 'Sensor', key: new store.Secret('lora_a') }] }));
+  assert.equal((await blocks.blockDefines(node('Sensor', { key: new store.Secret('lora_a'), cmd_reserve_pct: 10 }))).SY_LORA_CMD_RESERVE_PCT, 10);
+  await clean('Tor', 'Dach');
+});
+
 test('net_id in der Gerätedatei: ganze Zahl 1 … 65535', () => {
   for (const bad of [0, 65536, -1, 1.5, 'abc']) assert.throws(() => store.validateDevice(gw('Tor', { net_id: bad })), /net_id: ganze Zahl 1 bis 65535/, String(bad));
   for (const ok of [1, 4660, 65535]) store.validateDevice(gw('Tor', { net_id: ok }));

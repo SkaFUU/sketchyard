@@ -401,6 +401,14 @@ export async function loraDefines(def: DeviceDef, pending: Record<string, string
   // A33: ab 0.20.0 Protokoll Version 2 – die Bibliothek bricht ohne SY_LORA_NET_ID ab (#error)
   const v2 = compareVersions(ver, LORA_V2_MIN_LIB) >= 0;
   const id = objectId(def.name);
+  // A33 2b: Befehls-Reserve (leer = Standard der Bibliothek, 20 %)
+  const res: Record<string, unknown> = {};
+  if (lo.cmd_reserve_pct !== undefined && lo.cmd_reserve_pct !== null) {
+    const p = Number(lo.cmd_reserve_pct);
+    if (!v2) throw bad(tr('cmd_reserve_pct needs the device library {v} or newer (this device: {cur})', { v: LORA_V2_MIN_LIB, cur: ver }));
+    if (!Number.isInteger(p) || p < 0 || p > 50) throw bad(tr('cmd_reserve_pct: whole number 0 to 50'));
+    res.SY_LORA_CMD_RESERVE_PCT = p;
+  }
   if (lo.network !== undefined && lo.network !== null) {
     // A31: Schlüssel aus dem Hauptschlüssel des Gateways; Funkwerte vom Gateway (Leistung, TCXO, Pins bleiben)
     if (compareVersions(ver, LORA_KDF_MIN_LIB) < 0) throw bad(tr('network (derived key) needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: LORA_KDF_MIN_LIB, cur: ver }));
@@ -410,7 +418,7 @@ export async function loraDefines(def: DeviceDef, pending: Record<string, string
     addRedaction(key);
     const radio = { ...lo, frequency: g.frequency, bandwidth: g.bandwidth, spreading_factor: g.spreading_factor, coding_rate: g.coding_rate, sync_word: g.sync_word };
     // Anzeigename für HA: das Gerät meldet ihn dem Gateway selbst (dynamischer Slot, keine Liste im Gateway-Build)
-    const out: Record<string, unknown> = { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, SY_LORA_KDF: 1, SY_LORA_LABEL: utf8Cut(def.name, 32), ...loraRadio(radio, bad) };
+    const out: Record<string, unknown> = { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, SY_LORA_KDF: 1, SY_LORA_LABEL: utf8Cut(def.name, 32), ...loraRadio(radio, bad), ...res };
     if (v2) {
       await loraNeedV2Gateway(gw, ver, bad);
       out.SY_LORA_NET_ID = net;
@@ -418,7 +426,7 @@ export async function loraDefines(def: DeviceDef, pending: Record<string, string
     return out;
   }
   const key = await loraKey(lo.key, bad, pending);
-  const out: Record<string, unknown> = { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, ...loraRadio(lo, bad) };
+  const out: Record<string, unknown> = { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, ...loraRadio(lo, bad), ...res };
   if (v2) out.SY_LORA_NET_ID = await loraListNetId(def, ver, bad);
   return out;
 }

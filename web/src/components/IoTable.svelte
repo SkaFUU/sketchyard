@@ -25,6 +25,9 @@
     interval_ms?: number;
     unit?: string;
     precision?: number;
+    /** A33: Totband / höchstens alle s senden (Zahlenwerte in HA, ab Bibliothek 0.20.0) */
+    deadband?: number;
+    min_interval?: number;
     per_unit?: number;
     lockout_ms?: number;
     keep?: boolean;
@@ -86,6 +89,8 @@
     blocks: boolean;
     /** Geräte-Bibliothek dieses Geräts (null = ohne Bausteine) */
     libVersion: string | null;
+    /** LoRa-Gerät: Vorschläge für Totband/Mindestabstand (grau, nicht gesetzt) */
+    lora?: boolean;
   }
 </script>
 
@@ -809,7 +814,13 @@
               <div class="grid">
                 {#if !SENSORS.includes(r.type) && r.type !== 'battery' && r.type !== 'gnss'}<label class="field">{T.f.deviceClass}<input bind:value={r.device_class} placeholder={r.type === 'pulse' ? 'energy' : r.type === 'input' ? 'door' : ''} /></label>{/if}
                 <label class="field">{T.f.icon}<input bind:value={r.icon} placeholder="mdi:…" /></label>
+                {#if modOf(r.type)?.sensor}
+                  <!-- A33: Sendezeit schonen; bei LoRa nur Vorschlag (grau), gesetzt wird nichts von selbst -->
+                  <label class="field" title={T.f.sendLimitHelp}>{T.f.deadband}<input inputmode="decimal" value={r.deadband ?? ''} placeholder={data?.lora ? String(5 / 10 ** (r.precision ?? 1)) : ''} oninput={(e) => (r.deadband = numIn(e))} /></label>
+                  <label class="field" title={T.f.sendLimitHelp}>{T.f.minInterval}<input inputmode="numeric" value={r.min_interval ?? ''} placeholder={data?.lora ? '300' : ''} oninput={(e) => (r.min_interval = numIn(e))} /></label>
+                {/if}
               </div>
+              {#if modOf(r.type)?.sensor && data?.lora}<p class="muted small">{T.f.sendLimitLora}</p>{/if}
             {/if}
             {#if r.name}<div class="small"><span class="muted">{T.inCode}:</span> <code>{codeHint(r)}</code></div>{/if}
           </div>

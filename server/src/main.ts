@@ -621,7 +621,14 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
  */
 type SecretRef = { secret: string } | null | undefined;
 type RadioBody = { frequency?: number | string; bandwidth?: number | string; spreading_factor?: number | string; coding_rate?: string; sync_word?: number | string; tcxo?: number | string; power?: number | string };
-type LoraBody = RadioBody & { key?: SecretRef; network?: string | null };
+type LoraBody = RadioBody & { key?: SecretRef; network?: string | null; cmd_reserve_pct?: number | string | null };
+/** A33: Befehls-Reserve aus dem Formular (leer = Standard der Bibliothek). */
+function reserveForm(v: LoraBody['cmd_reserve_pct']) {
+  if (v === undefined || v === null || String(v).trim() === '') return {};
+  const x = Number(String(v).trim());
+  if (!Number.isInteger(x) || x < 0 || x > 50) throw new UserError(tr('{block}: {k} must be a whole number 0 to 50', { block: tr('Block lora'), k: 'cmd_reserve_pct' }));
+  return { cmd_reserve_pct: x };
+}
 type LoraGwBody = RadioBody & { devices?: { name?: string; key?: SecretRef }[]; net_key?: SecretRef | true; clear_blocks?: boolean };
 type SleepBody = { seconds?: number | string | null; awake_s?: number | string | null; wake_pin?: number | string | null; wake_level?: string };
 /** Funkwerte aus dem Formular (leer = Standard der Bibliothek). */
@@ -732,7 +739,7 @@ app.put<{
     if (b.lora && b.lora.network) {
       // A31: abgeleiteter Schlüssel vom Gateway – Funkwerte kommen von dort, nur Leistung/TCXO bleiben hier
       const r = radioForm(b.lora, tr('Block lora'));
-      next.lora = { network: String(b.lora.network).trim(), ...(r.tcxo !== undefined ? { tcxo: r.tcxo } : {}), ...(r.power !== undefined ? { power: r.power } : {}), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };
+      next.lora = { network: String(b.lora.network).trim(), ...(r.tcxo !== undefined ? { tcxo: r.tcxo } : {}), ...(r.power !== undefined ? { power: r.power } : {}), ...reserveForm(b.lora.cmd_reserve_pct), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };
     } else if (b.lora) {
       // ohne gewählten Schlüssel: lora_key_<gerät> – fehlt er, wird er erst nach allen Prüfungen erzeugt (A28); vorhandener bleibt
       if (!(b.lora.key as SecretRef)?.secret) {
@@ -745,7 +752,7 @@ app.put<{
       }
       const key = ref(b.lora.key as SecretRef, tr('LoRa key'));
       if (!key) throw new UserError(tr('Block lora: choose the key (secret with 32 hex digits, one per device)'));
-      next.lora = { key, ...radioForm(b.lora, tr('Block lora')), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };
+      next.lora = { key, ...radioForm(b.lora, tr('Block lora')), ...reserveForm(b.lora.cmd_reserve_pct), ...(cur.lora?.pins ? { pins: cur.lora.pins } : {}) };
     } else next.lora = cur.lora;
     if (next.network) throw new UserError(tr('Block lora replaces the block network – switch network off'));
     // A31: Netzgeräte bekommen immer sketchyard_<name> (das Gateway erzwingt es) – abweichende Kennung fällt weg
@@ -907,7 +914,7 @@ app.get<{ Params: { name: string } }>('/api/devices/:name/io', async (req) => {
   const { chip, board } = await devicePins(def);
   // libVersion: Geräte-Bibliothek dieses Geräts (Analog in mV erst ab ANALOG_MV_MIN_LIB)
   const libVersion = def.sketchyard ? String(def.sketchyard.version ?? (await bundledVersion())) : null;
-  return { items: def.io ?? [], chip, board, issues: await ioIssues(def), ha: !!def.sketchyard?.ha, withLib: blocksSupported(def.board.fqbn), blocks: hasBlocks(def), libVersion };
+  return { items: def.io ?? [], chip, board, issues: await ioIssues(def), ha: !!def.sketchyard?.ha, withLib: blocksSupported(def.board.fqbn), blocks: hasBlocks(def), libVersion, lora: !!def.sketchyard?.lora };
 });
 
 /** Schaltplan aus der Pin-Tabelle (A35): eine HTML-Seite ohne externe Quellen, nur lesend. Öffnet in einem

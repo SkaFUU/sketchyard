@@ -129,6 +129,10 @@ export interface IoItem {
   /** Analog/Impuls */
   unit?: string;
   precision?: number;
+  /** A33, Zahlenwerte in HA (HaSensor): Änderung unter deadband nicht senden; höchstens alle min_interval s senden.
+   *  Zurückgehaltene Werte gehen nach der Mindestzeit raus. Fehlt/0 = aus. Ab Bibliothek 0.20.0. */
+  deadband?: number;
+  min_interval?: number;
   /** Impuls: Impulse je Einheit, Sperrzeit */
   per_unit?: number;
   lockout_ms?: number;
@@ -220,6 +224,9 @@ export function validateIo(list: unknown, defines: string[] = []) {
     // Netz-Arten (Modbus TCP …): nicht öfter als alle 100 ms abfragen
     num('interval_ms', netRow ? 100 : 10, 3600000);
     num('precision', 0, 6);
+    num('deadband', 0, 1e6);
+    num('min_interval', 0, 65535);
+    if (it.min_interval !== undefined && !Number.isInteger(it.min_interval)) throw new UserError(`${where}: ${tr('“{key}” is a whole number', { key: 'min_interval' })}`);
     num('per_unit', 0.0001, 1e9);
     num('lockout_ms', 0, 10000);
     num('save_min', 0, 1440);
@@ -1022,6 +1029,21 @@ export function rowEntities(it: IoItem): { key: string; name: string; cls: strin
   });
 }
 
+/** A33: Totband/Mindestabstand an einer HaSensor-Entität (nur gesetzte Werte > 0; ohne = Verhalten wie bisher). */
+function sendLimits(e: string, it: IoItem): string[] {
+  const L: string[] = [];
+  if (it.deadband) L.push(`    ${e}.setDeadband(${num(it.deadband)});`);
+  if (it.min_interval) L.push(`    ${e}.setMinInterval(${it.min_interval});`);
+  return L;
+}
+
+/** Zeile hat eine HaSensor-Entität (Totband/Mindestabstand wirken nur dort). */
+export function rowHasSensor(it: IoItem): boolean {
+  if (!it.ha) return false;
+  if (isMulti(it.type)) return rowEntities(it).some((s) => s.cls === 'HaSensor');
+  return haEntity(it)?.cls === 'HaSensor';
+}
+
 /** HA-Klasse (und Zusatz-Argument) einer Zeile mit einer Entität; null = keine Entität. */
 function haEntity(it: IoItem): { cls: string; extra?: string } | null {
   if (!it.ha) return null;
@@ -1156,6 +1178,7 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
           const v = `ha.${haVar(s.key)}`;
           L.push(`    ${v}.setName(${cStr(s.name)});`);
           if (it.icon && specs[j].icon) L.push(`    ${v}.setIcon(${cStr(it.icon)});`);
+          if (s.cls === 'HaSensor') L.push(...sendLimits(v, it));
           L.push(`    ${it.name}.${s.attach}(${v});`);
         }
         continue;
@@ -1170,6 +1193,7 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
       if (base && h.unit && it.unit) L.push(`    ${e}.setUnit(${cStr(it.unit)});`);
       if (base && h.precision && it.precision !== undefined) L.push(`    ${e}.setPrecision(${it.precision});`);
       if (base && h.stateClass) L.push(`    ${e}.setStateClass(${cStr(h.stateClass)});`);
+      if (haEntity(it)!.cls === 'HaSensor') L.push(...sendLimits(e, it));
       L.push(`    ${it.name}.attach(${e});`);
     }
     L.push('#endif');

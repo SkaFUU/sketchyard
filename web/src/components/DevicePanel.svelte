@@ -50,7 +50,7 @@
     ha?: boolean | { device_id?: string; prefix?: string };
     time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
     persist?: { interval_s?: number };
-    lora?: { key?: string | { name?: string }; network?: string; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number };
+    lora?: { key?: string | { name?: string }; network?: string; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; cmd_reserve_pct?: number };
     lora_gateway?: { frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; net_key?: string | { name?: string }; devices?: { name?: string; key?: string | { name?: string } }[]; clear_blocks?: boolean };
     sleep?: boolean | { seconds?: number; awake_s?: number; wake_pin?: number; wake_level?: 'low' | 'high' };
     ha_values?: Record<string, string | { entity: string; attribute?: string }>;
@@ -294,6 +294,7 @@
     loraSync: string;
     loraTcxo: string;
     loraDbm: string;
+    loraReserve: string;
     gw: boolean;
     gwDevs: { name: string; key: string }[];
     gwNet: boolean;
@@ -312,10 +313,15 @@
   $effect(() => {
     if (bf.time && !timeInfo) void get<NonNullable<typeof timeInfo>>('api/time-info').then((i) => (timeInfo = i));
   });
+  // A33: Befehls-Reserve gibt es ab Bibliothek 0.20
+  const loraV2 = $derived.by(() => {
+    const [a = 0, b = 0] = (bf.version || '').split('.').map((x) => parseInt(x, 10) || 0);
+    return a > 0 || b >= 20;
+  });
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraNet: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', gw: false, gwDevs: [], gwNet: false, gwNetKey: '', gwClear: false, sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false, haValues: [] };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraNet: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', loraReserve: '', gw: false, gwDevs: [], gwNet: false, gwNetKey: '', gwClear: false, sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false, haValues: [] };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -345,6 +351,7 @@
         loraSync: lo.sync_word !== undefined && lo.sync_word !== null ? `0x${Number(lo.sync_word).toString(16)}` : '',
         loraTcxo: s(lo.tcxo),
         loraDbm: s(lo.power),
+        loraReserve: s(b.lora?.cmd_reserve_pct),
         time: !!b.time,
         tz: tm.tz ?? '',
         ntp: (tm.ntp ?? []).join(', '),
@@ -421,9 +428,9 @@
               : null,
             persist: Number(f.persistS) !== 60 ? { interval_s: Number(f.persistS) } : null,
             lora: f.lora && f.loraNet
-              ? { network: f.loraNet, tcxo: f.loraTcxo, power: f.loraDbm }
+              ? { network: f.loraNet, tcxo: f.loraTcxo, power: f.loraDbm, cmd_reserve_pct: f.loraReserve }
               : f.lora
-              ? { key: f.loraKey ? { secret: f.loraKey } : null, frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm }
+              ? { key: f.loraKey ? { secret: f.loraKey } : null, frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm, cmd_reserve_pct: f.loraReserve }
               : null,
             lora_gateway: f.gw
               ? {
@@ -932,6 +939,12 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                   <label class="field">{t('TCXO (V, 0 = crystal)')}<input bind:value={bf.loraTcxo} inputmode="decimal" placeholder="1.8" /></label>
                 </div>
                 {#if bf.gw}<p class="muted small">{t('Empty = default (Heltec Wireless Tracker). Gateway and devices need the same frequency, spreading factor, bandwidth, coding rate and sync word. The gateway only answers inside EU868 and inside its own airtime budget.')}</p>{:else}<p class="muted small">{t('Empty = default (Heltec Wireless Tracker). Gateway and devices need the same frequency, spreading factor, bandwidth, coding rate and sync word. The device only sends inside EU868 and stops when the airtime budget of the sub-band is used up (869.4–869.65 MHz: 10 %). Replaces the network; status and logs do not go over the radio. Each device needs its own key; the gateway gets the same one.')}</p>{/if}
+              {/if}
+              {#if bf.lora && loraV2}
+                <div class="three">
+                  <label class="field">{t('Command reserve (%)')}<input bind:value={bf.loraReserve} inputmode="numeric" placeholder="20" /></label>
+                </div>
+                <p class="muted small">{t('Share of the airtime budget kept free for answers to commands from Home Assistant (0–50 %, empty = 20). Values wait while only the reserve is left.')}</p>
               {/if}
             </section>
           {/if}

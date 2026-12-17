@@ -320,6 +320,35 @@ test('sketchyard_io.h: Sensoren', () => {
   assert.match(h, /AUSSEN\s+=\s+2;\s+\/\/ SHT3x SDA \(SCL 3\)/);
 });
 
+test('A33: Totband/Mindestabstand nur an HA-Zahlenwerten, ab 0.20', async () => {
+  const { sendLimitIssues, HA_SEND_LIMIT_MIN_LIB } = await import('../src/iotable.js');
+  const items: IoItem[] = [
+    { name: 'KLIMA', pin: 4, pin2: 5, type: 'bme280', ha: true, deadband: 0.2, min_interval: 300 },
+    { name: 'DRUCK', pin: 26, type: 'analog', scale: [0, 4095, 0, 10], ha: true, deadband: 1 },
+    { name: 'PUMPE', pin: 2, type: 'relay', ha: true, min_interval: 60 },
+    { name: 'LUFT', pin: 7, type: 'dht22', ha: true },
+  ];
+  validateIo(items);
+  const h = ioHeader(def, items, { withLib: true, ha: true, family: 'rp2350' });
+  for (const k of ['klima_t', 'klima_h', 'klima_p']) {
+    assert.match(h, new RegExp(`ha\\.${k}\\.setDeadband\\(0\\.2f\\);\\s+ha\\.${k}\\.setMinInterval\\(300\\);[\\s\\S]*?KLIMA\\.attach`), k);
+  }
+  assert.match(h, /ha\.druck\.setDeadband\(1\);\s+DRUCK\.attach/, 'ganze Zahl ohne f');
+  assert.doesNotMatch(h, /druck\.setMinInterval/);
+  assert.doesNotMatch(h, /pumpe\.set(Deadband|MinInterval)/, 'Schalter: nichts');
+  assert.doesNotMatch(h, /luft_[a-z]+\.set(Deadband|MinInterval)/, 'ohne Felder: Code wie bisher');
+  // Grenzen
+  assert.throws(() => validateIo([{ ...items[1], deadband: -1 }]), /deadband/);
+  assert.throws(() => validateIo([{ ...items[1], min_interval: 70000 }]), /min_interval/);
+  assert.throws(() => validateIo([{ ...items[1], min_interval: 1.5 }]), /min_interval/);
+  // Bibliothek und Hinweis
+  assert.equal(HA_SEND_LIMIT_MIN_LIB, '0.20.0');
+  const c = (v: string) => sendLimitIssues(items, v).map((i) => `${i.row}:${i.level}:${i.code}`);
+  assert.deepEqual(c('0.19.0'), ['0:error:sendlimitlib', '1:error:sendlimitlib', '2:error:sendlimitlib']);
+  assert.deepEqual(c('0.20.0'), ['2:warn:sendlimit']);
+  assert.deepEqual(sendLimitIssues([{ ...items[1], ha: false }], '0.20.0').map((i) => i.code), ['sendlimit'], 'ohne HA: Hinweis');
+});
+
 test('Analog in mV (ESP32): Code, Board-Familie, Bibliotheks-Version', async () => {
   const { mvLibIssues, ANALOG_MV_MIN_LIB } = await import('../src/iotable.js');
   const row = (mv?: boolean): IoItem => ({ name: 'STROM', pin: 3, type: 'analog', scale: [0, 3300, -13.5135, 13.2432], ...(mv === undefined ? {} : { mv }) });

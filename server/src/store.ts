@@ -78,12 +78,14 @@ export interface Blocks {
     sync_word?: number;
     tcxo?: number;
     power?: number;
+    /** A33 (ab 0.20): so viel % der Sendezeit bleiben Antworten auf Befehle vorbehalten (0–50, Standard 20). */
+    cmd_reserve_pct?: number;
     pins?: { nss?: number; sck?: number; mosi?: number; miso?: number; rst?: number; busy?: number; dio1?: number };
   };
   /** LoRa-Gateway (mit network + ha): Funkgeräte (Baustein lora) an den Broker. devices: Name des Geräts
    *  (wie in der App) + Schlüssel als !secret (ohne key: der aus dem Baustein lora des Geräts in der App).
    *  Funkwerte wie bei lora – müssen bei Gateway und Geräten gleich sein. */
-  lora_gateway?: Omit<NonNullable<Blocks['lora']>, 'key' | 'network'> & {
+  lora_gateway?: Omit<NonNullable<Blocks['lora']>, 'key' | 'network' | 'cmd_reserve_pct'> & {
     /** A31: Hauptschlüssel des Netzes als !secret (32 Hex) – Geräte mit lora.network: <gateway> bekommen abgeleitete Schlüssel. */
     net_key?: unknown;
     devices?: { name?: string; key?: unknown }[];

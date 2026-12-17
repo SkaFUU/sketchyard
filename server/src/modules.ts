@@ -76,6 +76,8 @@ export interface HaSpec {
   /** Mehrere Entitäten (Sensoren, Akku, GPS) */
   entities?: EntitySpec[];
 }
+/** Modul hat eine HA-Entität der Klasse HaSensor (Grund-Entität oder eine von mehreren). */
+export const haSensorModule = (m: { ha?: HaSpec }) => !!m.ha && (m.ha.entity === 'HaSensor' || !!m.ha.entities?.some((e) => (e.cls ?? 'HaSensor') === 'HaSensor'));
 export interface ParamSpec {
   /** host: IPv4-Adresse oder Hostname (ohne Schema, Port, Benutzer) */
   type: 'int' | 'number' | 'enum' | 'bool' | 'text' | 'host';
@@ -353,6 +355,8 @@ export function modulesForWeb() {
     group: m.group,
     check: m.check,
     ha: !!m.ha,
+    // Zahlenwert in HA (HaSensor): Totband/Mindestabstand (A33) möglich
+    ...(haSensorModule(m) ? { sensor: true } : {}),
     ...(m.features?.includes('switch') ? { switch: true } : {}),
     ...(m.features?.includes('expander') ? { onExp: true } : {}),
     ...(m.expander ? { expander: m.expander.channels } : {}),

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { blocksSupported, bundledVersion } from './blocks.js';
 import { boardChip, ensureCoreDefs } from './packages.js';
 import { projectDir, type DeviceDef } from './store.js';
-import { boardPins, checkIo, ioHeader, ioLibs, rowPins, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
+import { boardPins, checkIo, ioHeader, ioLibs, rowHasSensor, rowPins, usedBuses, type BoardPins, type IoContext, type IoIssue, type IoItem } from './io.js';
 import { exists, UserError } from './util.js';
 import { MODULES, onModulesChanged } from './modules.js';
 import { getProfile, type Profile } from './profiles.js';
@@ -16,6 +16,8 @@ import type { Ctx } from './jobs.js';
 export const IO_MIN_LIB = '0.6.0';
 /** Ab dieser Version kann eine Analog-Zeile in mV lesen (SyAnalog::setMillivolts, ESP32). */
 export const ANALOG_MV_MIN_LIB = '0.16.0';
+/** A33: Totband/Mindestabstand je Wert (HaSensor::setDeadband/setMinInterval). */
+export const HA_SEND_LIMIT_MIN_LIB = '0.20.0';
 const verLess = (a: string, b: string) => {
   const x = a.split('.').map(Number);
   const y = b.split('.').map(Number);
@@ -126,6 +128,7 @@ export async function ioIssues(def: DeviceDef, ctx?: Ctx): Promise<IoIssue[]> {
     const bundled = await bundledVersion();
     const lib = String(def.sketchyard.version ?? bundled);
     issues.push(...mvLibIssues(def.io ?? [], lib));
+    issues.push(...sendLimitIssues(def.io ?? [], lib));
     issues.push(...minLibIssues(def.io ?? [], lib, bundled));
   }
   return issues;
@@ -135,6 +138,17 @@ export async function ioIssues(def: DeviceDef, ctx?: Ctx): Promise<IoIssue[]> {
 export function mvLibIssues(items: IoItem[], libVersion: string): IoIssue[] {
   if (!verLess(libVersion, ANALOG_MV_MIN_LIB)) return [];
   return items.flatMap((it, row) => (it.type === 'analog' && it.mv ? [{ row, level: 'error' as const, code: 'mvlib', text: tr('Read in mV needs the device library {v} or newer – update it in the tab Blocks or switch mV off', { v: ANALOG_MV_MIN_LIB }) }] : []));
+}
+
+/** A33: Totband/Mindestabstand – erst ab HA_SEND_LIMIT_MIN_LIB (setDeadband/setMinInterval); wirken nur an einem Zahlenwert in HA. */
+export function sendLimitIssues(items: IoItem[], libVersion: string): IoIssue[] {
+  return items.flatMap((it, row): IoIssue[] => {
+    if (!it.deadband && !it.min_interval) return [];
+    if (verLess(libVersion, HA_SEND_LIMIT_MIN_LIB))
+      return [{ row, level: 'error' as const, code: 'sendlimitlib', text: tr('Deadband and minimum interval need the device library {v} or newer – update it in the tab Blocks or clear the fields', { v: HA_SEND_LIMIT_MIN_LIB }) }];
+    if (!rowHasSensor(it)) return [{ row, level: 'warn' as const, code: 'sendlimit', text: tr('Deadband and minimum interval only act on a number value in Home Assistant – here they do nothing') }];
+    return [];
+  });
 }
 
 /**

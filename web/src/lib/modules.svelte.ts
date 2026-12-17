@@ -36,6 +36,8 @@ export interface WebModule {
   /** net = Zeile ohne Pin, braucht Netzwerk (z. B. Modbus TCP) */
   check: 'basic' | 'sensor' | 'kind' | 'net';
   ha: boolean;
+  /** Zahlenwert in HA (HaSensor): Totband/Mindestabstand möglich (A33) */
+  sensor?: true;
   switch?: boolean;
   /** Zeile kann einen Expander-Kanal statt GPIO nutzen */
   onExp?: boolean;
