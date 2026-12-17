@@ -839,7 +839,7 @@ private:
       mqtt_.poll();
     }
     in.synced = up && mqtt_.idle();
-    if (mqtt_.lastDownlink()) netSeen_ = true;  // Gateway hat geantwortet: Firmware gut, Start-Grenze vorbei
+    if (mqtt_.hasDownlink()) netSeen_ = true;  // Gateway hat geantwortet: Firmware gut, Start-Grenze vorbei
 #elif SY_MQTT
     in.netUp = mqtt_.connected();
     in.synced = synced_;

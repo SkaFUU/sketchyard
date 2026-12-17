@@ -37,6 +37,16 @@
 #ifndef SY_LORA_KEY
 #error "Sketchyard lora: SY_LORA_KEY missing – key per device as !secret (32 hex digits) in the block lora"
 #endif
+// A33: Netz-ID des Gateways (Protokoll Version 2). Die App rechnet sie beim Bauen aus (0 = Listengerät, das noch
+// in keiner Gateway-Liste steht). Ohne sie kein Bau – ein Gerät 0.20 spricht nur Version 2.
+#ifndef SY_LORA_NET_ID
+#error "Sketchyard lora: SY_LORA_NET_ID missing – build with Sketchyard 0.20 or newer (the app sets the network ID)"
+#endif
+#ifndef SY_LORA_CMD_RESERVE_PCT
+#define SY_LORA_CMD_RESERVE_PCT 20  // A33 2b: so viel % der Sendezeit bleibt Antworten auf Befehle vorbehalten (0 = aus)
+#endif
+static_assert(SY_LORA_NET_ID >= 0 && SY_LORA_NET_ID <= 0xFFFF, "SY_LORA_NET_ID: 0..65535");
+static_assert(SY_LORA_CMD_RESERVE_PCT >= 0 && SY_LORA_CMD_RESERVE_PCT <= 50, "SY_LORA_CMD_RESERVE_PCT: 0..50");
 namespace sy {
 
 class LoraLink : public Print {
@@ -48,7 +58,7 @@ public:
   const char* begin(const char* dev, const char* prefix, const lora::SleepBlock* wake = nullptr) {
     uint8_t key[16];
     if (!hexKey(SY_LORA_KEY, key)) return "key must be 32 hex digits";
-    core_.begin(dev, prefix, key);
+    core_.beginV2(dev, prefix, key, (uint16_t)SY_LORA_NET_ID);
     memset(key, 0, sizeof key);
     band_ = eu868Band(SY_LORA_FREQ_HZ, SY_LORA_BW_HZ);
     if (!band_) return "channel not inside an EU868 sub-band - sending off";
@@ -84,7 +94,7 @@ public:
       rssi_ = wake->rssi, snr_ = wake->snr, diagRtc_ = wake->diagUs();
       uint64_t nowUs = esp_rtc_get_time_us();
       if (diagRtc_ && nowUs > diagRtc_ && (nowUs - diagRtc_) / 1000 < DIAG_MS)  // Diagnose nicht bei jedem Aufwachen
-        lastDiag_ = (millis() - (uint32_t)((nowUs - diagRtc_) / 1000)) | 1;
+        lastDiag_ = millis() - (uint32_t)((nowUs - diagRtc_) / 1000), hasDiag_ = true;
     } else {
       core_.setCounters(ep, up ? up : 1, down, &LoraLink::saveUp, &LoraLink::saveDown, this);
     }
@@ -165,8 +175,8 @@ public:
     }
     switch (st_) {
       case Idle: {
-        if (now - lastDiag_ > DIAG_MS || !lastDiag_) {
-          lastDiag_ = now | 1;
+        if (now - lastDiag_ > DIAG_MS || !hasDiag_) {
+          lastDiag_ = now, hasDiag_ = true;
           diagRtc_ = esp_rtc_get_time_us();
           if (up_) core_.diag(rssi_, snr_, duty_.usedPermilleOfBudget(now), now);
         }
@@ -175,8 +185,14 @@ public:
           break;
         }
         if (!core_.due(now, SY_LORA_BATCH_MS)) break;
-        size_t fl = core_.stage();
-        if (!fl) break;
+        // A33 2b: Befehls-Reserve – ist die Sendezeit bis auf die Reserve verbraucht, gehen nur noch Antworten
+        // auf Befehle und Abfragen hinaus (ein Schalter aus HA kommt an, auch wenn Messwerte das Budget füllen)
+        bool prioOnly = reserveHit(now);
+        size_t fl = core_.stage(prioOnly);
+        if (!fl) {
+          if (prioOnly && !waiting_) blocked_++, waiting_ = true;  // Messwerte warten auf Sendezeit
+          break;
+        }
         uint32_t air = airMs(fl);
         if (!duty_.allowed(air, now)) {
           if (!waiting_) blocked_++;
@@ -209,10 +225,13 @@ public:
           size_t len = radio_.getPacketLength();
           if (len && len <= lora::MAX_FRAME && radio_.readData(rx_, len) == RADIOLIB_ERR_NONE) {
             float r = radio_.getRSSI(), s = radio_.getSNR();
-            if (core_.receive(rx_, len, handler_, ctx_) == Core::RX_OK) {
+            core_.setPrio(true);  // A33 2b: was die Befehle jetzt senden (Zustände), hat Vorrang
+            Core::RxResult rr = core_.receive(rx_, len, handler_, ctx_);
+            core_.setPrio(false);
+            if (rr == Core::RX_OK) {
               rssi_ = (int8_t)(r < -128 ? -128 : r > 0 ? 0 : r);
               snr_ = s;
-              lastDown_ = millis() | 1;
+              lastDown_ = millis(), hasDown_ = true;
             }
           }
           radio_.startReceive();
@@ -263,8 +282,12 @@ public:
   uint32_t lost() const { return core_.lost(); }
   int8_t lastRssi() const { return rssi_; }
   float lastSnr() const { return snr_; }
-  /** Millis des letzten gültigen Downlinks (0 = noch keiner). */
+  /** Millis des letzten gültigen Downlinks; vorher hasDownlink() prüfen. */
   uint32_t lastDownlink() const { return lastDown_; }
+  bool hasDownlink() const { return hasDown_; }
+  /** A33: Netz-ID (Protokoll Version 2) und Kennung im Rahmen. */
+  uint16_t netId() const { return lora::netOf(core_.id()); }
+  uint32_t devId() const { return core_.id(); }
   bool waiting() const { return waiting_; }
   /** Nächster Uplink-Zähler (Test: läuft nach Neustart weiter, nie doppelt). */
   uint32_t upCounter() const { return core_.upCounter(); }
@@ -287,7 +310,7 @@ private:
   const Eu868Band* band_ = nullptr;
   Handler handler_ = nullptr;
   void* ctx_ = nullptr;
-  bool ok_ = false, up_ = false, waiting_ = false, newEpoch_ = false, quiet_ = false;
+  bool ok_ = false, up_ = false, waiting_ = false, newEpoch_ = false, quiet_ = false, hasDiag_ = false, hasDown_ = false;
   uint64_t diagRtc_ = 0;
   int8_t dbm_ = 0, rssi_ = 0;
   float snr_ = 0;
@@ -301,6 +324,13 @@ private:
   size_t subsLen_ = 0;
   bool subsFull_ = false, subsFullLogged_ = false;
   uint32_t airMs(size_t len) { return loraAirMs(radio_, len); }
+  /** Würde ein voller Rahmen in die Befehls-Reserve reichen? (Schätzung vor dem Zusammenstellen) */
+  bool reserveHit(uint32_t now) {
+    if (!SY_LORA_CMD_RESERVE_PCT) return false;
+    size_t q = core_.queued() + lora::ACK_UP, full = lora::HDR + (q < lora::MAX_PLAIN ? q : lora::MAX_PLAIN) + lora::TAG;
+    uint64_t limit = (uint64_t)duty_.budgetMs() * (100 - SY_LORA_CMD_RESERVE_PCT) / 100;
+    return duty_.usedMs(now) + airMs(full) > limit;
+  }
   /** HELLO; mit abgeleitetem Schlüssel (SY_LORA_KDF, A31) dazu Name, Anzeigename und HA-Kennung. */
   void sendHello(uint32_t now) {
 #ifdef SY_LORA_KDF

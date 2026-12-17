@@ -27,6 +27,7 @@ struct CoreSnap {
   uint32_t seenH[CORE_SEEN];
   uint16_t seenNum[CORE_SEEN];
   uint32_t repeated, lost, sent, rejected, dupes, drops;
+  uint32_t id;  // A33: Kennung im Rahmen (v1 oder v2) – passt sie nicht, gilt der Stand nicht
 };
 
 /**
@@ -40,14 +41,23 @@ public:
   using SaveFn = bool (*)(uint32_t value, void* ctx);
   using MsgFn = void (*)(const char* topic, const char* payload, void* ctx);
 
+  /** Protokoll Version 1 (devId = FNV-1a 32) – Geräte bis 0.19, Host-Tests. */
   void begin(const char* dev, const char* prefix, const uint8_t key[16]) {
     dev_ = dev;
     prefix_ = prefix;
     memcpy(key_, key, 16);
-    id_ = devId(dev);
-    n_ = 0, fragOff_ = 0, staged_ = 0, firstAt_ = 0;
+    id_ = devId(dev), ver_ = VERSION;
+    n_ = 0, fragOff_ = 0, staged_ = 0, hasFirst_ = false;
+  }
+  /** A33, Protokoll Version 2: devId2 = net ‖ fnv16(dev). Sendet nur v2, nimmt nur v2-Downlinks an. */
+  void beginV2(const char* dev, const char* prefix, const uint8_t key[16], uint16_t net) {
+    begin(dev, prefix, key);
+    id_ = devId2(net, dev), ver_ = VERSION2;
   }
   uint32_t id() const { return id_; }
+  uint8_t version() const { return ver_; }
+  /** A33 2b: Einträge ab jetzt mit Vorrang (Zustände als Antwort auf einen Befehl) – siehe stage(prioOnly). */
+  void setPrio(bool on) { prio_ = on; }
 
   /**
    * Zähler laden: epoch = Epoche des Geräts (Zufall, mit den Zählern im Flash; neu, wenn der Flash
@@ -73,8 +83,9 @@ public:
   void sleepSnap(CoreSnap& s) {
     if (unconfirmed_) giveUp();
     if ((stagedData_ && staged_) || n_) lost_++;
-    staged_ = 0, n_ = 0, fragOff_ = 0, firstAt_ = 0, poll_ = false;
+    staged_ = 0, n_ = 0, fragOff_ = 0, hasFirst_ = false, poll_ = false;
     memset(&s, 0, sizeof s);
+    s.id = id_;
     s.epoch = epoch_, s.up = up_, s.upReserved = upReserved_;
     s.down = replay_.last(), s.downSeen = replay_.seen() ? 1 : 0;
     s.gwAck = gwAck_ ? 1 : 0, s.msgId = msgId_, s.seenNext = seenNext_;
@@ -87,7 +98,7 @@ public:
    * Reservierung = gespeicherte, Zähler darunter). Sonst false → Aufrufer nimmt setCounters (sicher).
    */
   bool resume(const CoreSnap& s, uint32_t epoch, uint32_t upStored, uint32_t downStored, SaveFn saveUp, SaveFn saveDown, void* ctx) {
-    if (!epoch || s.epoch != epoch || s.upReserved != upStored || !s.up || s.up > s.upReserved || s.seenNext >= CORE_SEEN ||
+    if (!epoch || s.id != id_ || s.epoch != epoch || s.upReserved != upStored || !s.up || s.up > s.upReserved || s.seenNext >= CORE_SEEN ||
         s.gw.nOld > UpGuard::KNOWN)
       return false;
     setCounters(epoch, upStored, downStored, saveUp, saveDown, ctx);
@@ -115,14 +126,14 @@ public:
     shorten(topic, dev_, prefix_, t, sizeof t);
     size_t tl = strlen(t);
     if (tl + 1 >= sizeof t) return false;  // abgeschnitten
-    dropSame(PUB, t, tl + 1);
+    bool prio = dropSame(PUB, t, tl + 1) || prio_;  // ersetzter Wert hatte Vorrang → der neue auch
     size_t dl = 1 + tl + 1 + len;
     if (dl > 0xFFFF || dl > MAX_MSG || n_ + 3 + dl > CAP) {
       drops_++;
       return false;
     }
     openAt_ = n_;
-    q_[n_++] = PUB;
+    q_[n_++] = (uint8_t)(PUB | (prio ? PRIO : 0));
     q_[n_++] = (uint8_t)dl;
     q_[n_++] = (uint8_t)(dl >> 8);
     q_[n_++] = retain ? 1 : 0;
@@ -130,7 +141,7 @@ public:
     n_ += tl + 1;
     left_ = len;
     open_ = true;
-    if (!firstAt_) firstAt_ = now | 1;
+    markFirst(now);
     return true;
   }
   size_t write(const uint8_t* d, size_t l) {
@@ -197,16 +208,19 @@ public:
     if (staged_) return true;
     if (open_) return false;
     if (!n_) return poll_;
-    return fragOff_ || n_ >= MAX_PLAIN || (firstAt_ && now - firstAt_ >= batchMs);
+    return fragOff_ || n_ >= MAX_PLAIN || (hasFirst_ && now - firstAt_ >= batchMs);
   }
   uint32_t drops() const { return drops_; }
 
   // ---------- Senden ----------
 
-  /** Nächsten Klartext vorbereiten (bleibt liegen, bis er gesendet ist). Länge des Rahmens oder 0. */
-  size_t stage() {
+  /** Nächsten Klartext vorbereiten (bleibt liegen, bis er gesendet ist). Länge des Rahmens oder 0.
+   *  prioOnly (A33 2b, Befehls-Reserve der Sendezeit): nur Einträge mit Vorrang und eine Abfrage; die übrigen
+   *  warten weiter in der Reihenfolge. */
+  size_t stage(bool prioOnly = false) {
     if (staged_) return HDR + staged_ + TAG;
     if (open_ || retry_) return 0;  // erst die Wiederholung
+    if (prioOnly) return stagePrio();
     Writer w(plain_, MAX_PLAIN);
     uint8_t ack[4];
     put32(ack, replay_.last());
@@ -214,7 +228,7 @@ public:
     bool any = false;
     size_t i = 0;
     while (i < n_) {
-      uint8_t type = q_[i];
+      uint8_t type = q_[i] & ~PRIO;
       size_t dl = (size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8);
       const uint8_t* d = q_ + i + 3;
       if (dl > 255 || 2 + dl > MAX_PLAIN - ACK_UP) {  // Fragmente: je Rahmen ein Stück, nie gemischt
@@ -240,12 +254,13 @@ public:
       i += 3 + dl;
     }
     if (i) remove(0, i);
-    if (!n_) firstAt_ = 0;
-    if (!any && !poll_) return 0;  // nur ACK, aber keine Abfrage gewünscht
-    poll_ = false;
-    stagedData_ = any;
-    staged_ = w.len();
-    return HDR + staged_ + TAG;
+    return finishStage(w, any);
+  }
+  /** Wartet ein Eintrag mit Vorrang? */
+  bool prioPending() const {
+    for (size_t i = 0; i < n_; i += 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8)))
+      if (q_[i] & PRIO) return true;
+    return poll_;
   }
   /** Vorbereiteten Klartext versiegeln (neuer Zähler). Länge oder 0 (Zähler nicht gesichert → nicht senden).
    *  Der Rahmen bleibt für Wiederholungen gespeichert (dieselben Bytes, derselbe Zähler). */
@@ -257,7 +272,7 @@ public:
       upReserved_ = r;
     }
     awaitCtr_ = up_;
-    size_t l = lora::seal(key_, id_, epoch_, up_++, Up, plain_, staged_, frame);
+    size_t l = lora::seal(key_, id_, epoch_, up_++, Up, plain_, staged_, frame, ver_);
     staged_ = 0;
     sent_++;
     memcpy(last_, frame, l);
@@ -316,8 +331,8 @@ public:
    */
   RxResult receive(const uint8_t* frame, size_t len, MsgFn fn, void* ctx) {
     uint32_t dev, gwEpoch, ctr;
-    uint8_t dir;
-    if (!peek(frame, len, dev, gwEpoch, ctr, dir) || dev != id_ || dir != Down) return RX_FOREIGN;
+    uint8_t dir, ver;
+    if (!peek(frame, len, dev, gwEpoch, ctr, dir, ver) || ver != ver_ || dev != id_ || dir != Down) return RX_FOREIGN;
     int pl = openDown(key_, epoch_, frame, len, rx_);
     if (pl < 0) {
       rejected_++;
@@ -365,6 +380,9 @@ private:
   const char* prefix_ = "homeassistant";
   uint8_t key_[16] = {};
   uint32_t id_ = 0;
+  uint8_t ver_ = VERSION;
+  static constexpr uint8_t PRIO = 0x80;  // im Typ-Byte eines Eintrags (Satztypen < 0x80)
+  bool prio_ = false, hasFirst_ = false;
   uint8_t q_[CAP];
   size_t n_ = 0, openAt_ = 0, left_ = 0, fragOff_ = 0, staged_ = 0;
   bool open_ = false, stagedData_ = false;
@@ -416,39 +434,77 @@ private:
     if (unique)
       for (size_t i = 0; i < n_;) {  // genau gleicher Eintrag wartet schon
         size_t dl = (size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8);
-        if (q_[i] == type && dl == l && !memcmp(q_ + i + 3, d, l)) return true;
+        if ((q_[i] & ~PRIO) == type && dl == l && !memcmp(q_ + i + 3, d, l)) {
+          if (prio_) q_[i] |= PRIO;  // wartet schon – jetzt mit Vorrang
+          return true;
+        }
         i += 3 + dl;
       }
     if (open_ || n_ + 3 + l > CAP) {
       drops_++;
       return false;
     }
-    q_[n_++] = type;
+    q_[n_++] = (uint8_t)(type | (prio_ ? PRIO : 0));
     q_[n_++] = (uint8_t)l;
     q_[n_++] = (uint8_t)(l >> 8);
     memcpy(q_ + n_, d, l);
     n_ += l;
-    if (!firstAt_) firstAt_ = now | 1;
+    markFirst(now);
     return true;
+  }
+  /** Älteste wartende Nachricht merken (eigener Merker: now | 1 lag bei geradem now 1 ms in der Zukunft,
+   *  dann ergab now - firstAt_ einen Überlauf und der Rahmen ging sofort statt nach batchMs). */
+  void markFirst(uint32_t now) {
+    if (!hasFirst_) firstAt_ = now, hasFirst_ = true;
   }
   /** Eintrag dieses Typs, dessen Daten ab Stelle skip mit key (Länge kl) beginnen und mind. minLen lang sind. */
   size_t find(uint8_t type, const uint8_t* key, size_t kl, size_t minLen, size_t skip = 0) const {
     for (size_t i = 0; i < n_;) {
       size_t dl = (size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8);
       bool busy = i == 0 && fragOff_;  // wird gerade in Stücken gesendet
-      if (!busy && q_[i] == type && dl >= minLen && dl >= skip + kl && (!kl || !memcmp(q_ + i + 3 + skip, key, kl))) return i;
+      if (!busy && (q_[i] & ~PRIO) == type && dl >= minLen && dl >= skip + kl && (!kl || !memcmp(q_ + i + 3 + skip, key, kl))) return i;
       i += 3 + dl;
     }
     return SIZE_MAX;
   }
   /** Wartende Nachricht auf dasselbe Topic entfernen (nur der neueste Wert zählt). */
-  void dropSame(uint8_t type, const char* t, size_t tl0) {
+  bool dropSame(uint8_t type, const char* t, size_t tl0) {  // true = der entfernte hatte Vorrang
     size_t i = find(type, (const uint8_t*)t, tl0, 1 + tl0, 1);
-    if (i != SIZE_MAX) remove(i, 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8)));
+    if (i == SIZE_MAX) return false;
+    bool p = q_[i] & PRIO;
+    remove(i, 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8)));
+    return p;
   }
   void dropType(uint8_t type) {
     size_t i = find(type, nullptr, 0, 0);
     if (i != SIZE_MAX) remove(i, 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8)));
+  }
+  size_t finishStage(Writer& w, bool any) {
+    if (!n_) hasFirst_ = false;
+    if (!any && !poll_) return 0;  // nur ACK, aber keine Abfrage gewünscht
+    poll_ = false;
+    stagedData_ = any;
+    staged_ = w.len();
+    return HDR + staged_ + TAG;
+  }
+  /** Nur Einträge mit Vorrang (ganz, ohne Fragmente) in den Rahmen; ein laufendes Fragment bleibt stehen. */
+  size_t stagePrio() {
+    Writer w(plain_, MAX_PLAIN);
+    uint8_t ack[4];
+    put32(ack, replay_.last());
+    w.rec(ACK, ack, 4);
+    bool any = false;
+    for (size_t i = 0; i < n_;) {
+      size_t dl = (size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8);
+      bool busy = i == 0 && fragOff_;
+      if (!busy && (q_[i] & PRIO) && dl <= 255 && w.rec(q_[i] & ~PRIO, q_ + i + 3, dl)) {
+        remove(i, 3 + dl);
+        any = true;
+        continue;
+      }
+      i += 3 + dl;
+    }
+    return finishStage(w, any);
   }
   void remove(size_t at, size_t len) {
     memmove(q_ + at, q_ + at + len, n_ - at - len);

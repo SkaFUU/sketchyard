@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: MIT
 #pragma once
-// LoRa-Protokoll Version 1 (docs/lora-protocol.md): Rahmen mit AES-128-CCM, Zähler gegen Replay,
+// LoRa-Protokoll Version 1 und 2 (docs/lora-protocol.md): Rahmen mit AES-128-CCM, Zähler gegen Replay,
 // Datensätze (PUB, FRAG, SUB, HELLO, DIAG). Ohne Arduino/Funk – Host-Test test/lorawire_test.cpp.
 #include <stddef.h>
 #include <stdint.h>
@@ -12,7 +12,9 @@
 namespace sy {
 namespace lora {
 
-constexpr uint8_t VERSION = 1;
+/** Version 1: devId = FNV-1a 32. Version 2 (A33, ab 0.20.0): devId2 = Netz-ID ‖ fnv16, sonst gleich. Die Version
+ *  steht im oberen Halbbyte von Byte 0; der Kopf ist AAD, sie ist also durch den Tag geschützt. */
+constexpr uint8_t VERSION = 1, VERSION2 = 2;
 // Kopf: Version/Richtung (1) ‖ Gerät (4) ‖ Epoche (4) ‖ Zähler (4). Die Epoche ist eine Zufallszahl des
 // Geräts (neu, wenn der Flash gelöscht wurde) – so wiederholt sich eine Nonce nie, auch wenn der Zähler
 // wieder bei 1 beginnt.
@@ -61,9 +63,9 @@ inline void nonce(uint8_t n[13], uint32_t dev, uint32_t epoch, uint32_t ctr, uin
 }
 
 /** Rahmen bauen: liefert die Länge (0 = Klartext zu lang). */
-inline size_t seal(const uint8_t key[16], uint32_t dev, uint32_t epoch, uint32_t ctr, uint8_t dir, const uint8_t* plain, size_t len, uint8_t* frame) {
+inline size_t seal(const uint8_t key[16], uint32_t dev, uint32_t epoch, uint32_t ctr, uint8_t dir, const uint8_t* plain, size_t len, uint8_t* frame, uint8_t ver = VERSION) {
   if (len > MAX_PLAIN) return 0;
-  frame[0] = (uint8_t)((VERSION << 4) | (dir & 1));
+  frame[0] = (uint8_t)((ver << 4) | (dir & 1));
   put32(frame + 1, dev);
   put32(frame + 5, epoch);
   put32(frame + 9, ctr);
@@ -73,14 +75,20 @@ inline size_t seal(const uint8_t key[16], uint32_t dev, uint32_t epoch, uint32_t
   return HDR + len + TAG;
 }
 
-/** Kopf lesen ohne Schlüssel (Gateway: welcher Schlüssel?). false = kein Sketchyard-Rahmen v1. */
-inline bool peek(const uint8_t* frame, size_t len, uint32_t& dev, uint32_t& epoch, uint32_t& ctr, uint8_t& dir) {
-  if (len < HDR + TAG || len > MAX_FRAME || (frame[0] >> 4) != VERSION || (frame[0] & 0x0E)) return false;
+/** Kopf lesen ohne Schlüssel (Gateway: welcher Schlüssel?). false = kein Sketchyard-Rahmen v1/v2; ver = 1 oder 2. */
+inline bool peek(const uint8_t* frame, size_t len, uint32_t& dev, uint32_t& epoch, uint32_t& ctr, uint8_t& dir, uint8_t& ver) {
+  if (len < HDR + TAG || len > MAX_FRAME || (frame[0] & 0x0E)) return false;
+  ver = frame[0] >> 4;
+  if (ver != VERSION && ver != VERSION2) return false;
   dir = frame[0] & 1;
   dev = get32(frame + 1);
   epoch = get32(frame + 5);
   ctr = get32(frame + 9);
   return true;
+}
+inline bool peek(const uint8_t* frame, size_t len, uint32_t& dev, uint32_t& epoch, uint32_t& ctr, uint8_t& dir) {
+  uint8_t ver;
+  return peek(frame, len, dev, epoch, ctr, dir, ver);
 }
 
 /** Rahmen prüfen und entschlüsseln: Länge des Klartexts oder -1 (falscher Schlüssel/verändert). */
@@ -99,10 +107,10 @@ inline int open(const uint8_t key[16], const uint8_t* frame, size_t len, uint8_t
  * jeder neuen Geräte-Epoche), der Zähler ist der des beantworteten Uplinks. Die Epoche des Geräts ist über
  * die AAD gebunden (Kopf ‖ Geräte-Epoche) – ein Downlink gilt nur für die Epoche, in der das Gerät gefragt hat.
  */
-inline size_t sealDown(const uint8_t key[16], uint32_t dev, uint32_t gwEpoch, uint32_t devEpoch, uint32_t ctr, const uint8_t* plain, size_t len, uint8_t* frame) {
+inline size_t sealDown(const uint8_t key[16], uint32_t dev, uint32_t gwEpoch, uint32_t devEpoch, uint32_t ctr, const uint8_t* plain, size_t len, uint8_t* frame, uint8_t ver = VERSION) {
   if (len > MAX_PLAIN) return 0;
   uint8_t aad[HDR + 4];
-  frame[0] = (uint8_t)((VERSION << 4) | Down);
+  frame[0] = (uint8_t)((ver << 4) | Down);
   put32(frame + 1, dev);
   put32(frame + 5, gwEpoch);
   put32(frame + 9, ctr);

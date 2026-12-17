@@ -315,6 +315,101 @@ int main() {
     CHECK(g.diag == 1);
   }
 
+  // A33: Protokoll Version 2 – devId2 im Kopf, Version 2; nur v2-Downlinks mit eigener devId2
+  {
+    const uint16_t NET = 0x1234;
+    const uint32_t D2 = L::devId2(NET, DEV);
+    static Core c;
+    c.beginV2(DEV, "homeassistant", KEY, NET);
+    c.setCounters(EP, 64, 0, saveUp, saveDown, nullptr);
+    CHECK(c.id() == D2 && c.version() == L::VERSION2 && L::netOf(c.id()) == NET);
+    c.publish("sketchyard/tracker-a12/ha/n/s/state", (const uint8_t*)"v2", 2, false, 0);
+    uint8_t f[L::MAX_FRAME], p[L::MAX_PLAIN];
+    CHECK(c.stage());
+    size_t fl = c.seal(f);
+    uint32_t dev, ep, ctr;
+    uint8_t dir, ver;
+    CHECK(fl && L::peek(f, fl, dev, ep, ctr, dir, ver) && ver == 2 && dev == D2 && dir == L::Up && (f[0] >> 4) == 2);
+    CHECK(L::open(KEY, f, fl, p) > 0);
+    f[0] = (uint8_t)((1 << 4) | L::Up);  // Version im Kopf geändert → Tag passt nicht (Kopf ist AAD)
+    CHECK(L::open(KEY, f, fl, p) < 0);
+    L::Writer w(p, sizeof p);
+    w.pub("\x01ha/licht/c/set", "ON", false);
+    uint8_t d[L::MAX_FRAME];
+    got.clear();
+    size_t dl = L::sealDown(KEY, D2, 0x6A7E0001u, EP, 5, p, w.len(), d, L::VERSION2);
+    CHECK(c.receive(d, dl, onMsg, nullptr) == Core::RX_OK && got.size() == 1);
+    dl = L::sealDown(KEY, D2, 0x6A7E0001u, EP, 6, p, w.len(), d);  // v1-Rahmen mit derselben Zahl im Kopf
+    CHECK(c.receive(d, dl, onMsg, nullptr) == Core::RX_FOREIGN);
+    dl = L::sealDown(KEY, L::devId(DEV), 0x6A7E0001u, EP, 7, p, w.len(), d);  // alte v1-Kennung
+    CHECK(c.receive(d, dl, onMsg, nullptr) == Core::RX_FOREIGN);
+    dl = L::sealDown(KEY, L::devId2(NET + 1, DEV), 0x6A7E0001u, EP, 8, p, w.len(), d, L::VERSION2);  // anderes Netz
+    CHECK(c.receive(d, dl, onMsg, nullptr) == Core::RX_FOREIGN && got.size() == 1 && c.rejected() == 0);
+    // unbekannte Version 3 → kein Sketchyard-Rahmen
+    d[0] = (uint8_t)((3 << 4) | L::Down);
+    CHECK(!L::peek(d, dl, dev, ep, ctr, dir, ver));
+    // Tiefschlaf-Stand eines v1-Geräts passt nicht zum v2-Gerät (Kennung geändert) → setCounters
+    static Core v1;
+    v1.begin(DEV, "homeassistant", KEY);
+    v1.setCounters(EP, 64, 0, saveUp, saveDown, nullptr);
+    static L::CoreSnap s;
+    v1.sleepSnap(s);
+    CHECK(!c.resume(s, EP, 64, 0, saveUp, saveDown, nullptr));
+    static Core v1b;
+    v1b.begin(DEV, "homeassistant", KEY);
+    CHECK(v1b.resume(s, EP, 64, 0, saveUp, saveDown, nullptr));
+  }
+
+  // Sammelzeit: Nachricht bei geradem now – nicht schon in derselben Millisekunde fällig (früher now | 1)
+  {
+    static Core c;
+    c.begin(DEV, "homeassistant", KEY);
+    c.setCounters(EP, 1, 0, saveUp, saveDown, nullptr);
+    c.publish("sketchyard/tracker-a12/ha/n/s/state", (const uint8_t*)"1", 1, false, 100);
+    CHECK(!c.due(100, 2000) && !c.due(2099, 2000) && c.due(2100, 2000));
+    c.publish("sketchyard/tracker-a12/ha/m/s/state", (const uint8_t*)"1", 1, false, 0);  // now = 0 ist gültig
+    Gw g;
+    drain(c, g);
+    c.publish("sketchyard/tracker-a12/ha/n/s/state", (const uint8_t*)"2", 1, false, 0);
+    CHECK(!c.due(0, 2000) && !c.due(1999, 2000) && c.due(2000, 2000));
+    c.publish("sketchyard/tracker-a12/ha/n/s/state", (const uint8_t*)"3", 1, false, 0xFFFFFFFEu);  // ersetzt, Zeit bleibt
+    CHECK(c.due(2000, 2000));
+  }
+
+  // A33 2b: Vorrang – bei knapper Sendezeit nur Antworten auf Befehle und die Abfrage
+  {
+    static Core c;
+    c.begin(DEV, "homeassistant", KEY);
+    c.setCounters(EP, 1, 0, saveUp, saveDown, nullptr);
+    CHECK(!c.prioPending());
+    c.publish("sketchyard/tracker-a12/ha/temp/s/state", (const uint8_t*)"21.5", 4, false, 0);
+    CHECK(!c.prioPending() && c.stage(true) == 0 && c.queued() > 0);  // nichts mit Vorrang
+    c.setPrio(true);
+    c.publish("sketchyard/tracker-a12/ha/licht/s/state", (const uint8_t*)"ON", 2, false, 0);
+    c.setPrio(false);
+    c.publish("sketchyard/tracker-a12/ha/hum/s/state", (const uint8_t*)"40", 2, false, 0);
+    CHECK(c.prioPending());
+    Gw g;
+    uint8_t f[L::MAX_FRAME];
+    CHECK(c.stage(true));
+    size_t fl = c.seal(f);
+    g.take(f, fl);
+    CHECK(g.pubs.size() == 1 && g.pubs[0].payload == "ON" && !c.prioPending());
+    CHECK(drain(c, g) == 1 && g.pubs.size() == 3 && g.pubs[1].payload == "21.5" && g.pubs[2].payload == "40");
+    // neuer Wert auf dasselbe Topic ohne Vorrang: übernimmt den Vorrang des ersetzten
+    c.setPrio(true);
+    c.publish("sketchyard/tracker-a12/ha/licht/s/state", (const uint8_t*)"OFF", 3, false, 0);
+    c.setPrio(false);
+    c.publish("sketchyard/tracker-a12/ha/licht/s/state", (const uint8_t*)"ON", 2, false, 0);
+    CHECK(c.prioPending() && c.stage(true));
+    fl = c.seal(f);
+    g.take(f, fl);
+    CHECK(g.pubs.size() == 4 && g.pubs[3].payload == "ON" && c.queued() == 0);
+    // Abfrage (nur ACK) geht auch in der Reserve
+    c.poll();
+    CHECK(c.prioPending() && c.stage(true) == L::HDR + L::ACK_UP + L::TAG);
+  }
+
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }
