@@ -3,127 +3,184 @@
   "fnv16": "fnv16 = (h >> 16) XOR (h & 0xffff), h = FNV-1a 32 over the UTF-8 bytes of id (same as dev_id in kdf_vectors.json, field fnv32).",
   "net_id": "net_id = bytes 0..1 of HMAC-SHA256(key = master (16 bytes raw), msg = ASCII \"sy-lora-netid-v1\" (16 bytes, no NUL)), read little endian; if that is 0, net_id = 1 (0 is reserved: list device in no gateway list).",
   "dev_id2": "dev_id2 = (net_id << 16) | fnv16, text form 8 lowercase hex digits; in the frame header and HMAC inputs 4 bytes little endian.",
-  "kdf": "key = HMAC-SHA256(master, ASCII \"sy-lora-kdf-v1\" || dev_id2 LE)[0..15] - same label as version 1, only the dev id is new.",
+  "net_id_raw": "bytes 0..1 of that HMAC as hex, before the 0 -> 1 rule (the last master gives 0000).",
+  "kdf": "key = HMAC-SHA256(master, ASCII \"sy-lora-kdf-v2\" || dev_id2 LE)[0..15] - own label for version 2, so a v1 dev_id equal to a v2 dev_id2 never yields the same key.",
   "vectors": [
     {
       "master_hex": "000102030405060708090a0b0c0d0e0f",
       "id": "a",
       "fnv32": "e40c292c",
       "fnv16": "cd20",
+      "net_id_raw": "9357",
       "net_id": "5793",
       "dev_id2": "5793cd20",
       "dev_id2_le_hex": "20cd9357",
-      "key_hex": "0a756b216f1bef43e7b0e563d747f53b"
+      "key_hex": "652a311b4ed92683a326a69112021c4d"
     },
     {
       "master_hex": "000102030405060708090a0b0c0d0e0f",
       "id": "boje",
       "fnv32": "eb9b881b",
       "fnv16": "6380",
+      "net_id_raw": "9357",
       "net_id": "5793",
       "dev_id2": "57936380",
       "dev_id2_le_hex": "80639357",
-      "key_hex": "2ed8d507542bb20634ce3c9a10ab0cd8"
+      "key_hex": "798ec78bcb62e89f99983c5ac40e5b2f"
     },
     {
       "master_hex": "000102030405060708090a0b0c0d0e0f",
       "id": "dach_gateway",
       "fnv32": "6f040ea0",
       "fnv16": "61a4",
+      "net_id_raw": "9357",
       "net_id": "5793",
       "dev_id2": "579361a4",
       "dev_id2_le_hex": "a4619357",
-      "key_hex": "240f13650ace3c87c6348698fda08d09"
+      "key_hex": "4a3cc3c62c0b0231a00dfa8cfb8ddc64"
     },
     {
       "master_hex": "000102030405060708090a0b0c0d0e0f",
       "id": "lang_0123456789012345678901234567890123456789ab",
       "fnv32": "566018cd",
       "fnv16": "4ead",
+      "net_id_raw": "9357",
       "net_id": "5793",
       "dev_id2": "57934ead",
       "dev_id2_le_hex": "ad4e9357",
-      "key_hex": "aac1cb6de28f53b0283e092a4fa94c35"
+      "key_hex": "976302bb1d8d2abf37353a0bd6378dfc"
     },
     {
       "master_hex": "ffffffffffffffffffffffffffffffff",
       "id": "a",
       "fnv32": "e40c292c",
       "fnv16": "cd20",
+      "net_id_raw": "98f7",
       "net_id": "f798",
       "dev_id2": "f798cd20",
       "dev_id2_le_hex": "20cd98f7",
-      "key_hex": "45f8cc81215007131cf85c8874940d4e"
+      "key_hex": "4bb9e7a6296fbec1574034ea131b30b8"
     },
     {
       "master_hex": "ffffffffffffffffffffffffffffffff",
       "id": "boje",
       "fnv32": "eb9b881b",
       "fnv16": "6380",
+      "net_id_raw": "98f7",
       "net_id": "f798",
       "dev_id2": "f7986380",
       "dev_id2_le_hex": "806398f7",
-      "key_hex": "e1065f28bd2695022c236a98f2d6ff5d"
+      "key_hex": "963f62291e7d040f7c6dc5e19419dd8e"
     },
     {
       "master_hex": "ffffffffffffffffffffffffffffffff",
       "id": "dach_gateway",
       "fnv32": "6f040ea0",
       "fnv16": "61a4",
+      "net_id_raw": "98f7",
       "net_id": "f798",
       "dev_id2": "f79861a4",
       "dev_id2_le_hex": "a46198f7",
-      "key_hex": "2be28a66566c1a9d8611876fee0dc8c9"
+      "key_hex": "de4f3b47a8b4f128576254e954cb2c0f"
     },
     {
       "master_hex": "ffffffffffffffffffffffffffffffff",
       "id": "lang_0123456789012345678901234567890123456789ab",
       "fnv32": "566018cd",
       "fnv16": "4ead",
+      "net_id_raw": "98f7",
       "net_id": "f798",
       "dev_id2": "f7984ead",
       "dev_id2_le_hex": "ad4e98f7",
-      "key_hex": "0a7580e76cd2121f89302c95591c8436"
+      "key_hex": "0ff384af4c2c491227f489b7d7e3cfbb"
     },
     {
       "master_hex": "5379204c6f526120746573746b657921",
       "id": "a",
       "fnv32": "e40c292c",
       "fnv16": "cd20",
+      "net_id_raw": "fa30",
       "net_id": "30fa",
       "dev_id2": "30facd20",
       "dev_id2_le_hex": "20cdfa30",
-      "key_hex": "08398836ea469d8cd9276096e205c4b8"
+      "key_hex": "963f2ab5984379b41806783c83bcadb6"
     },
     {
       "master_hex": "5379204c6f526120746573746b657921",
       "id": "boje",
       "fnv32": "eb9b881b",
       "fnv16": "6380",
+      "net_id_raw": "fa30",
       "net_id": "30fa",
       "dev_id2": "30fa6380",
       "dev_id2_le_hex": "8063fa30",
-      "key_hex": "6d32d008f6f590144a117cca85c35299"
+      "key_hex": "89dc92a8e895c95e014c9a61193a509e"
     },
     {
       "master_hex": "5379204c6f526120746573746b657921",
       "id": "dach_gateway",
       "fnv32": "6f040ea0",
       "fnv16": "61a4",
+      "net_id_raw": "fa30",
       "net_id": "30fa",
       "dev_id2": "30fa61a4",
       "dev_id2_le_hex": "a461fa30",
-      "key_hex": "070f14014461599703a005a41c13cc98"
+      "key_hex": "f6cf07958b6ad4a7414c5a043e1a8281"
     },
     {
       "master_hex": "5379204c6f526120746573746b657921",
       "id": "lang_0123456789012345678901234567890123456789ab",
       "fnv32": "566018cd",
       "fnv16": "4ead",
+      "net_id_raw": "fa30",
       "net_id": "30fa",
       "dev_id2": "30fa4ead",
       "dev_id2_le_hex": "ad4efa30",
-      "key_hex": "4942ea21c9e317ffe510ab95541f0b4c"
+      "key_hex": "d32c7f0ed2d824be2396d2b16e37936d"
+    },
+    {
+      "master_hex": "a710010059530000330a000000000000",
+      "id": "a",
+      "fnv32": "e40c292c",
+      "fnv16": "cd20",
+      "net_id_raw": "0000",
+      "net_id": "0001",
+      "dev_id2": "0001cd20",
+      "dev_id2_le_hex": "20cd0100",
+      "key_hex": "e2f84228883373f5984a2eba5ed60124"
+    },
+    {
+      "master_hex": "a710010059530000330a000000000000",
+      "id": "boje",
+      "fnv32": "eb9b881b",
+      "fnv16": "6380",
+      "net_id_raw": "0000",
+      "net_id": "0001",
+      "dev_id2": "00016380",
+      "dev_id2_le_hex": "80630100",
+      "key_hex": "720d451e74513122e08b2571acde11c0"
+    },
+    {
+      "master_hex": "a710010059530000330a000000000000",
+      "id": "dach_gateway",
+      "fnv32": "6f040ea0",
+      "fnv16": "61a4",
+      "net_id_raw": "0000",
+      "net_id": "0001",
+      "dev_id2": "000161a4",
+      "dev_id2_le_hex": "a4610100",
+      "key_hex": "df28337e9dd07c4c5baf3fa97a839d56"
+    },
+    {
+      "master_hex": "a710010059530000330a000000000000",
+      "id": "lang_0123456789012345678901234567890123456789ab",
+      "fnv32": "566018cd",
+      "fnv16": "4ead",
+      "net_id_raw": "0000",
+      "net_id": "0001",
+      "dev_id2": "00014ead",
+      "dev_id2_le_hex": "ad4e0100",
+      "key_hex": "c146f625a85f0a5c8a4acadcec3a519d"
     }
   ]
 }

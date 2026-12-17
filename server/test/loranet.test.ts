@@ -41,7 +41,8 @@ test('A33-Referenzvektoren (lora_v2_vectors.json): fnv16, netId, devId2, Schlüs
   const v2 = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../device-lib/Sketchyard/test/lora_v2_vectors.json', import.meta.url)), 'utf8')) as {
     vectors: { master_hex: string; id: string; fnv32: string; fnv16: string; net_id: string; dev_id2: string; dev_id2_le_hex: string; key_hex: string }[];
   };
-  assert.equal(v2.vectors.length, 12);
+  assert.equal(v2.vectors.length, 16);
+  assert.ok(v2.vectors.some((v) => v.net_id === '0001')); // Regel 0 → 1
   for (const v of v2.vectors) {
     assert.equal(ln.devIdHex(ln.loraDevId(v.id)), v.fnv32, v.id);
     assert.equal(ln.loraFnv16(v.id).toString(16).padStart(4, '0'), v.fnv16, v.id);
@@ -52,7 +53,8 @@ test('A33-Referenzvektoren (lora_v2_vectors.json): fnv16, netId, devId2, Schlüs
     const le = Buffer.alloc(4);
     le.writeUInt32LE(d2);
     assert.equal(le.toString('hex'), v.dev_id2_le_hex);
-    assert.equal(ln.loraKdf(v.master_hex, d2), v.key_hex, `${v.id} / ${v.master_hex}`);
+    assert.equal(ln.loraKdf2(v.master_hex, d2), v.key_hex, `${v.id} / ${v.master_hex}`);
+    assert.notEqual(ln.loraKdf(v.master_hex, d2), v.key_hex); // v1-Label über dieselbe Zahl
   }
   assert.throws(() => ln.loraNetId('00'), /master/);
 });

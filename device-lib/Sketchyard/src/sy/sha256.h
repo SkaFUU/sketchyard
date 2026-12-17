@@ -131,18 +131,19 @@ private:
 namespace lora {
 
 /** A31-KDF: K_dev = HMAC-SHA256(master, "sy-lora-kdf-v1" ‖ devId LE)[0..15]. */
-inline void kdf(const uint8_t master[16], uint32_t devId, uint8_t key[16]) {
-  static const char L[] = "sy-lora-kdf-v1";
+inline void kdf(const uint8_t master[16], uint32_t devId, uint8_t key[16], const char* L = "sy-lora-kdf-v1") {
   uint8_t id[4] = {(uint8_t)devId, (uint8_t)(devId >> 8), (uint8_t)(devId >> 16), (uint8_t)(devId >> 24)};
   uint8_t mac[HmacSha256::LEN];
   HmacSha256 h;
   h.begin(master, 16);
-  h.update((const uint8_t*)L, sizeof L - 1);
+  h.update((const uint8_t*)L, strlen(L));
   h.update(id, 4);
   h.final(mac);
   memcpy(key, mac, 16);
   wipe(mac, sizeof mac);
 }
+/** A33-KDF Version 2: eigenes Label, damit eine v1-devId nie denselben Schlüssel wie eine gleiche v2-devId2 ergibt. */
+inline void kdf2(const uint8_t master[16], uint32_t devId2, uint8_t key[16]) { kdf(master, devId2, key, "sy-lora-kdf-v2"); }
 
 /** A33: Netz-ID = HMAC-SHA256(master, "sy-lora-netid-v1") Byte 0..1 LE, 0 → 1 (0 = Listengerät ohne Gateway). */
 inline uint16_t netId(const uint8_t master[16]) {

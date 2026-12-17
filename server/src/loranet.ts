@@ -23,7 +23,7 @@ export function loraDevId(id: string): number {
 /**
  * A33, Protokoll Version 2: devId2 = (netId << 16) | fnv16(name). fnv16 = FNV-1a 32 XOR-gefaltet auf 16 Bit,
  * netId = HMAC-SHA256(master, "sy-lora-netid-v1") Byte 0..1 little endian; ergibt das 0, gilt 1 (0 heißt
- * „Listengerät ohne Gateway“). Referenz: device-lib/Sketchyard/test/lora_v2_vectors.json.
+ * „Listengerät ohne Gateway“). Schlüssel v2 mit eigenem Label (loraKdf2). Referenz: device-lib/Sketchyard/test/lora_v2_vectors.json.
  */
 export const NETID_LABEL = 'sy-lora-netid-v1';
 export function loraFnv16(id: string): number {
@@ -37,7 +37,7 @@ export function loraNetId(masterHex: string): number {
 }
 export const loraDevId2 = (netId: number, id: string) => (((netId & 0xffff) << 16) | loraFnv16(id)) >>> 0;
 
-export const devIdHex =(n: number) => (n >>> 0).toString(16).padStart(8, '0');
+export const devIdHex = (n: number) => (n >>> 0).toString(16).padStart(8, '0');
 /** Textform prüfen: genau 8 Hex-Ziffern klein (Großbuchstaben lehnt die Bibliothek ab, die App auch). */
 export const isDevIdHex = (s: string) => /^[0-9a-f]{8}$/.test(s);
 
@@ -48,11 +48,14 @@ const le32 = (n: number) => {
 };
 
 /** Abgeleiteter Geräteschlüssel (32 Hex klein) aus dem Hauptschlüssel (32 Hex). */
-export function loraKdf(masterHex: string, devId: number): string {
+export function loraKdf(masterHex: string, devId: number, label = KDF_LABEL): string {
   // Buffer.from(…, 'hex') kürzt ungültiges Hex still – daher selbst prüfen
   if (!/^[0-9a-f]{32}$/i.test(masterHex)) throw new Error('master: 32 hex digits');
-  return crypto.createHmac('sha256', Buffer.from(masterHex, 'hex')).update(Buffer.concat([Buffer.from(KDF_LABEL, 'ascii'), le32(devId)])).digest().subarray(0, 16).toString('hex');
+  return crypto.createHmac('sha256', Buffer.from(masterHex, 'hex')).update(Buffer.concat([Buffer.from(label, 'ascii'), le32(devId)])).digest().subarray(0, 16).toString('hex');
 }
+/** A33: Schlüssel für Protokoll Version 2 – eigenes Label, damit v1-devId und gleiche v2-devId2 nie denselben Schlüssel ergeben. */
+export const KDF2_LABEL = 'sy-lora-kdf-v2';
+export const loraKdf2 = (masterHex: string, devId2: number) => loraKdf(masterHex, devId2, KDF2_LABEL);
 
 /** Entsperr-Nachricht für sketchyard/<gw>/lora/unblock/set: %08x-devId ‖ Nonce (32 hex) ‖ HMAC (64 hex). */
 export function unblockPayload(masterHex: string, devId: number, nonceHex: string): string {

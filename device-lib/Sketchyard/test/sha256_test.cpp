@@ -115,7 +115,7 @@ int main() {
   }
   CHECK(nk == 12 && nu == 8);
 
-  // A33-Vektoren (Protokoll Version 2): fnv16, netId, devId2, KDF mit devId2
+  // A33-Vektoren (Protokoll Version 2): fnv16, netId (auch Regel 0 → 1), devId2, KDF v2 mit devId2
   f = fopen("lora_v2_vectors.json", "rb");
   CHECK(f);
   if (!f) return 1;
@@ -142,11 +142,13 @@ int main() {
     CHECK(sy::lora::netOf(d2) == net);
     sy::lora::put32(le, d2);
     CHECK(hex(le, 4) == field(j, start, end, "dev_id2_le_hex"));
-    sy::lora::kdf(m, d2, out);
+    sy::lora::kdf2(m, d2, out);
     CHECK(hex(out, 16) == field(j, start, end, "key_hex"));
+    sy::lora::kdf(m, d2, out);  // v1-Label über dieselbe Zahl: anderer Schlüssel
+    CHECK(hex(out, 16) != field(j, start, end, "key_hex"));
     n2++;
   }
-  CHECK(n2 == 12);
+  CHECK(n2 == 16);
   printf("sha256_test: %d Prüfungen, %d Fehler (%d KDF-, %d Entsperr-, %d v2-Vektoren)\n", checks, fails, nk, nu, n2);
   return fails ? 1 : 0;
 }
