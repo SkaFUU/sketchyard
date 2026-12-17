@@ -53,6 +53,8 @@
   off after the run-on time. Both cases are logged once. After a restart Auto waits up to 10 s for the
   stored mode, so a light set to Off stays off. Device library: `hasOut()` for the LD2410C row; the OUT pin
   now uses the internal pull-down (ESP32 family, RP2040/RP2350), so a loose OUT wire no longer floats.
+  Presence counts as gone only after 1 s without a signal, so a flickering radar no longer toggles the
+  relay; the first run-on time from HA is logged.
 
 - **Example gallery on the website** (Docs → Examples, English and German): one page per example with its
   hardware, pin table per board family and static wiring plans drawn by the same generator as the app.
@@ -61,7 +63,12 @@
   parties. For the Home Assistant app there is a link to open the app and the clicks to copy.
 
 - **WT32-ETH01:** Ethernet with the LAN8720 is for now only offered for this board; the docs explain the
-  occasional hang at power-up and its remedy.
+  occasional hang at power-up and its remedy. Supply it through its 5 V pin: the 3.3 V of a USB serial
+  adapter starts the board, but Ethernet never comes up. With Ethernet the device no longer reports a WiFi
+  signal (no *WiFi signal* entity), and the restart after a long network loss logs *Network:* instead of
+  *WiFi:*.
+- **Docs: OTA window.** The page *OTA + safe mode* now says that nothing from your own code switches in the
+  first ~30 s after a start (outputs stay idle), and that `window_s` shortens this.
 
 - **Flashing from the phone: boards with CH343/CH9102** (many newer ESP32 DevKits) are no longer refused. They
   show up as USB CDC and use the same path as the ESP32-C3/S3 (not yet tested on hardware). If the automatic
