@@ -90,6 +90,9 @@ export interface Blocks {
     /** A31: nur ohne net_key – Sperrliste beim ersten Start der nächsten Firmware leeren (SY_LORA_GW_CLEAR_BLOCKS).
      *  Einmalig: nach einem erfolgreichen Bau entfernt die App den Eintrag wieder. */
     clear_blocks?: boolean;
+    /** A33: Netz-ID (1…65535) für Gateways ohne net_key – die App würfelt sie einmal und speichert sie offen
+     *  (kein Geheimnis). Mit net_key kommt die Netz-ID aus dem Hauptschlüssel. */
+    net_id?: number;
   };
   /** Tiefschlaf zwischen den Meldungen (ESP32/ESP8266, mit network): seconds = Schlafdauer (0 = nur Weck-Pin
    *  bzw. ESP8266 nur Taster an RST), awake_s = höchstens so lange wach je Aufwachen, wake_pin/wake_level:
@@ -158,6 +161,7 @@ export function validateDevice(d: DeviceDef) {
         throw new UserError(tr('sketchyard.lora_gateway must be a mapping with devices: (list of name + key: !secret …) and/or net_key: !secret …'));
       for (const x of g.devices ?? []) if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name) throw new UserError(tr('sketchyard.lora_gateway.devices: each entry needs name: (device name)'));
       if (g.clear_blocks !== undefined && g.clear_blocks !== null && typeof g.clear_blocks !== 'boolean') throw new UserError(tr('sketchyard.lora_gateway.clear_blocks: true or false'));
+      if (g.net_id !== undefined && g.net_id !== null && !(Number.isInteger(g.net_id) && g.net_id >= 1 && g.net_id <= 0xffff)) throw new UserError(tr('sketchyard.lora_gateway.net_id: whole number 1 to 65535'));
     }
   }
   if (d.profile !== undefined) {

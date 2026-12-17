@@ -85,6 +85,8 @@ export function loraBuildNotes(d: Record<string, unknown>, gateway = false): str
   const ack = loraAirtimeMs(LORA_ACK_BYTES, sf, bw, cr);
   const ms = (x: number) => Math.round(x);
   const out = [tr('LoRa airtime: about {up} ms per value, {ack} ms for the confirmation (SF{sf}, {bw} kHz, 4/{cr})', { up: ms(up), ack: ms(ack), sf, bw: bw / 1000, cr })];
+  // A33: Listengerät ohne Gateway in dieser App – Netz-ID 0 (ein Gateway nimmt es nur an, wenn es in seiner Liste steht)
+  if (!gateway && d.SY_LORA_NET_ID === 0) out.push(tr('WARNING: the device is in no gateway list of this app – it is built with network ID 0. A gateway accepts it only if the device is in its device list.'));
   if (sf >= 10) {
     const duty = (eu868Band(f, bw)?.dutyPermille ?? 10) / 1000;
     const perHour = Math.floor((3600_000 * duty) / (gateway ? ack : up));

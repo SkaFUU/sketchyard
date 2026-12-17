@@ -5,8 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { P } from './config.js';
-import { addRedaction, getSettings, listDevices, loadSecrets, Secret, type Blocks, type DeviceDef, type DeviceEntry } from './store.js';
-import { devIdHex, loraDevId, loraKdf } from './loranet.js';
+import { addRedaction, getSettings, listDevices, loadDevice, loadSecrets, patchDevice, Secret, type Blocks, type DeviceDef, type DeviceEntry } from './store.js';
+import { devIdHex, loraDevId, loraDevId2, loraFnv16, loraKdf, loraKdf2, loraNetId } from './loranet.js';
 import { compareVersions, ensureDir, exists, UserError } from './util.js';
 import { deviceLang, tr } from './i18n.js';
 import { posixTz } from './tz.js';
@@ -77,6 +77,8 @@ export const LORA_GW_OFFLINE_S = 1800;
 export const LORA_SLEEP_MIN_LIB = '0.15.0';
 /** Ab dieser Version kann die Geräte-Bibliothek abgeleitete Schlüssel (A31, lora.network / lora_gateway.net_key). */
 export const LORA_KDF_MIN_LIB = '0.17.0';
+/** A33: ab dieser Version funkt die Geräte-Bibliothek Protokoll Version 2 (Netz-ID, devId2) – das Gateway muss mindestens so neu sein. */
+export const LORA_V2_MIN_LIB = '0.20.0';
 const LORA_BW = [62.5, 125, 250, 500];
 const LORA_TCXO = [0, 1.6, 1.7, 1.8, 2.2, 2.4, 2.7, 3.0, 3.3];
 const LORA_PINS = ['nss', 'sck', 'mosi', 'miso', 'rst', 'busy', 'dio1'] as const;
@@ -396,18 +398,89 @@ export async function loraDefines(def: DeviceDef, pending: Record<string, string
   if (b.status || b.logs) throw bad(tr('status and logs do not go over LoRa (airtime) – switch them off'));
   if (b.time) throw bad(tr('the block time needs the block network – switch time off'));
   if (!b.ha) throw bad(tr('needs the block ha (the values go to Home Assistant via the gateway)'));
+  // A33: ab 0.20.0 Protokoll Version 2 – die Bibliothek bricht ohne SY_LORA_NET_ID ab (#error)
+  const v2 = compareVersions(ver, LORA_V2_MIN_LIB) >= 0;
+  const id = objectId(def.name);
   if (lo.network !== undefined && lo.network !== null) {
     // A31: Schlüssel aus dem Hauptschlüssel des Gateways; Funkwerte vom Gateway (Leistung, TCXO, Pins bleiben)
     if (compareVersions(ver, LORA_KDF_MIN_LIB) < 0) throw bad(tr('network (derived key) needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: LORA_KDF_MIN_LIB, cur: ver }));
-    const { g, master } = await loraNetOf(def, String(lo.network), bad);
-    const key = loraKdf(master, loraDevId(objectId(def.name)));
+    const { gw, g, master } = await loraNetOf(def, String(lo.network), bad, v2);
+    const net = v2 ? loraNetId(master) : 0;
+    const key = v2 ? loraKdf2(master, loraDevId2(net, id)) : loraKdf(master, loraDevId(id));
     addRedaction(key);
     const radio = { ...lo, frequency: g.frequency, bandwidth: g.bandwidth, spreading_factor: g.spreading_factor, coding_rate: g.coding_rate, sync_word: g.sync_word };
     // Anzeigename für HA: das Gerät meldet ihn dem Gateway selbst (dynamischer Slot, keine Liste im Gateway-Build)
-    return { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, SY_LORA_KDF: 1, SY_LORA_LABEL: utf8Cut(def.name, 32), ...loraRadio(radio, bad) };
+    const out: Record<string, unknown> = { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, SY_LORA_KDF: 1, SY_LORA_LABEL: utf8Cut(def.name, 32), ...loraRadio(radio, bad) };
+    if (v2) {
+      await loraNeedV2Gateway(gw, ver, bad);
+      out.SY_LORA_NET_ID = net;
+    }
+    return out;
   }
   const key = await loraKey(lo.key, bad, pending);
-  return { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, ...loraRadio(lo, bad) };
+  const out: Record<string, unknown> = { SY_NETWORK: 0, SY_LORA: 1, SY_LORA_KEY: key, ...loraRadio(lo, bad) };
+  if (v2) out.SY_LORA_NET_ID = await loraListNetId(def, ver, bad);
+  return out;
+}
+
+/** A33: Gerät mit Protokoll 2 braucht ein Gateway, das es versteht – sonst zuerst das Gateway aktualisieren. */
+async function loraNeedV2Gateway(gw: DeviceDef, devVer: string, bad: (m: string) => UserError) {
+  const gv = String(gw.sketchyard?.version ?? (await bundledVersion()));
+  if (compareVersions(gv, LORA_V2_MIN_LIB) < 0)
+    throw bad(tr('gateway “{gw}” has the device library {cur}, this device {dev} (LoRa protocol 2 from {v}) – update the gateway first (build and flash it to {v} or newer), then this device', { gw: gw.name, cur: gv, dev: devVer, v: LORA_V2_MIN_LIB }));
+}
+
+/** A33: gültige gespeicherte Netz-ID eines Gateways ohne Hauptschlüssel. */
+const isNetId = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 0xffff;
+let netIdQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * A33: Netz-ID eines Gateways. Mit net_key aus dem Hauptschlüssel (nie gespeichert), sonst lora_gateway.net_id –
+ * fehlt sie (Gateway vor 0.20 angelegt), würfelt die App sie einmal und speichert sie offen in der Gerätedatei.
+ * Nacheinander (Warteschlange), damit zwei gleichzeitige Builds nicht zwei verschiedene Netz-IDs anlegen.
+ */
+export async function loraGatewayNetId(gw: DeviceDef, bad: (m: string) => UserError, pending: Record<string, string> = {}): Promise<number> {
+  const g = gw.sketchyard!.lora_gateway!;
+  if (g.net_key !== undefined && g.net_key !== null) return loraNetId(await loraKey(g.net_key, (m) => bad(`${tr('network key of {name}', { name: gw.name })}: ${m}`), pending));
+  if (isNetId(g.net_id)) return g.net_id;
+  const run = netIdQueue.then(async () => {
+    const cur = await loadDevice(gw.name).catch(() => undefined);
+    const have = cur?.sketchyard?.lora_gateway?.net_id;
+    if (isNetId(have)) return have;
+    if (!cur?.sketchyard?.lora_gateway) throw bad(tr('gateway “{gw}” has no network ID yet – save its blocks once', { gw: gw.name }));
+    const n = crypto.randomInt(1, 0x10000);
+    await patchDevice(gw.name, (doc) => doc.setIn(['sketchyard', 'lora_gateway', 'net_id'], n));
+    return n;
+  });
+  netIdQueue = run.catch(() => undefined);
+  return run;
+}
+
+/** A33: Netz-ID eines Gateways ab 0.20.0 nur lesen (Anzeige) – nichts anlegen; unbekannt/älter → undefined. */
+export async function loraGatewayNetIdKnown(gw: DeviceDef): Promise<number | undefined> {
+  const g = gw.sketchyard?.lora_gateway;
+  if (!g || compareVersions(String(gw.sketchyard!.version ?? (await bundledVersion())), LORA_V2_MIN_LIB) < 0) return undefined;
+  if (g.net_key === undefined || g.net_key === null) return isNetId(g.net_id) ? g.net_id : undefined;
+  return loraGatewayNetId(gw, (m) => new UserError(m)).catch(() => undefined);
+}
+
+/**
+ * A33: Netz-ID eines Listengeräts – die des Gateways, in dessen Liste es steht. In keiner Liste: 0 (Hinweis beim
+ * Bau). Prüft dabei das Netz des Gateways mit dem neuen Stand dieses Geräts (Kurz-ID, Version des Gateways).
+ */
+async function loraListNetId(def: DeviceDef, ver: string, bad: (m: string) => UserError): Promise<number> {
+  const all = await listDevices();
+  const id = objectId(def.name);
+  const others = all.filter((e) => !(e.def && objectId(e.def.name) === id));
+  const gws = others.map((e) => e.def).filter((d): d is DeviceDef => !!d?.sketchyard?.lora_gateway?.devices?.some((x) => objectId(String(x?.name ?? '')) === id));
+  const nets = new Map<number, string>();
+  for (const gw of gws) {
+    await loraNeedV2Gateway(gw, ver, bad);
+    loraNetCheck(gw, [...others, { file: '', yaml: '', def }], bad, true);
+    nets.set(await loraGatewayNetId(gw, bad), gw.name);
+  }
+  if (nets.size > 1) throw bad(tr('the device is in the lists of the gateways {list} – they have different network IDs, keep it in one list only', { list: [...nets.values()].map((n) => tr('“{name}”', { name: n })).join(', ') }));
+  return [...nets.keys()][0] ?? 0;
 }
 
 /** Höchstens n UTF-8-Bytes, nie mitten in einem Zeichen abgeschnitten. */
@@ -421,28 +494,36 @@ function utf8Cut(s: string, n: number): string {
 }
 
 /** Mitglieder eines LoRa-Netzes: Listen-Geräte des Gateways und Geräte mit lora.network: <gateway>. */
-export function loraNetMembers(gw: DeviceDef, all: DeviceEntry[]) {
+export function loraNetMembers(gw: DeviceDef, all: DeviceEntry[], netId?: number) {
   const gid = objectId(gw.name);
   const list = (gw.sketchyard?.lora_gateway?.devices ?? []).map((d) => ({ name: String(d.name), id: objectId(String(d.name)), kind: 'list' as const }));
   const net = all
     .filter((e) => e.def?.sketchyard?.lora?.network !== undefined && e.def.sketchyard.lora.network !== null && objectId(String(e.def.sketchyard.lora.network)) === gid)
     .map((e) => ({ name: e.def!.name, id: objectId(e.def!.name), kind: 'net' as const }));
-  return [...list, ...net].map((m) => ({ ...m, devId: loraDevId(m.id) }));
+  // A33: fnv16 = Kurz-ID im Protokoll 2; devId2 nur, wenn die Netz-ID bekannt ist
+  return [...list, ...net].map((m) => ({ ...m, devId: loraDevId(m.id), fnv16: loraFnv16(m.id), ...(netId !== undefined ? { devId2: loraDevId2(netId, m.id) } : {}) }));
 }
 
 /**
  * Regeln eines LoRa-Netzes (Speichern und Bauen, Gateway und Gerät gleich): ein Gerät steht entweder in der
  * Liste oder hat network:, nie beides; keine zwei Geräte mit derselben devId (FNV-1a) – sonst wäre der
  * Rahmen nicht eindeutig. Fehlertexte nennen Namen und devId, nie Schlüssel.
+ * A33 (v2 = Gateway ab 0.20.0): auch die Kurz-ID fnv16 darf im Netz (Liste + network: + Gateway) nur einmal
+ * vorkommen – devId2 = Netz-ID ‖ fnv16, gleiche Kurz-ID hieße gleiche Funk-ID. Sperrt, warnt nicht.
  */
-export function loraNetCheck(gw: DeviceDef, all: DeviceEntry[], bad: (m: string) => UserError) {
+export function loraNetCheck(gw: DeviceDef, all: DeviceEntry[], bad: (m: string) => UserError, v2 = false) {
   const ms = loraNetMembers(gw, all);
+  const short = (n: number) => n.toString(16).padStart(4, '0');
   for (const [i, a] of ms.entries())
     for (const b of ms.slice(i + 1)) {
       if (a.id === b.id && a.kind !== b.kind) throw bad(tr('“{name}” is in the device list of gateway “{gw}” and has network: – either own key (list) or derived key (network), not both', { name: b.name, gw: gw.name }));
       if (a.id !== b.id && a.devId === b.devId) throw bad(tr('“{a}” and “{b}” get the same radio ID {id} – rename one of the two devices', { a: a.name, b: b.name, id: devIdHex(a.devId) }));
+      if (v2 && a.id !== b.id && a.fnv16 === b.fnv16) throw bad(tr('“{b}” has the same short ID {id} as “{a}” – choose another name', { a: a.name, b: b.name, id: short(a.fnv16) }));
     }
-  if (ms.some((m) => m.id !== objectId(gw.name) && m.devId === loraDevId(objectId(gw.name)))) throw bad(tr('a device has the same radio ID as the gateway “{gw}” – rename it', { gw: gw.name }));
+  const gid = objectId(gw.name);
+  if (ms.some((m) => m.id !== gid && m.devId === loraDevId(gid))) throw bad(tr('a device has the same radio ID as the gateway “{gw}” – rename it', { gw: gw.name }));
+  const g16 = v2 ? ms.find((m) => m.id !== gid && m.fnv16 === loraFnv16(gid)) : undefined;
+  if (g16) throw bad(tr('“{b}” has the same short ID {id} as “{a}” – choose another name', { a: gw.name, b: g16.name, id: short(g16.fnv16) }));
 }
 
 /**
@@ -460,15 +541,20 @@ export async function derivedLoraKeys(): Promise<[string, string][]> {
     if (!(nk instanceof Secret)) continue;
     const m = String(secrets[nk.name] ?? '');
     if (!/^[0-9a-fA-F]{32}$/.test(m)) continue;
-    const k = loraKdf(m.toLowerCase(), loraDevId(objectId(e.def!.name)));
+    const id = objectId(e.def!.name);
+    const k = loraKdf(m.toLowerCase(), loraDevId(id));
     addRedaction(k);
     out.push([`${nk.name} → ${e.def!.name}`, k]);
+    // A33: Schlüssel für Protokoll 2 ebenso (je nach Bibliotheksversion ist der eine oder der andere im Gerät)
+    const k2 = loraKdf2(m.toLowerCase(), loraDevId2(loraNetId(m), id));
+    addRedaction(k2);
+    out.push([`${nk.name} → ${e.def!.name} (v2)`, k2]);
   }
   return out;
 }
 
 /** Gateway eines Geräts mit lora.network: prüfen, Hauptschlüssel holen (nur für die Ableitung, nie ins Gerät). */
-async function loraNetOf(def: DeviceDef, gwName: string, bad: (m: string) => UserError) {
+async function loraNetOf(def: DeviceDef, gwName: string, bad: (m: string) => UserError, devV2 = false) {
   const all = await listDevices();
   const gw = all.find((e) => e.def && objectId(e.def.name) === objectId(gwName))?.def;
   if (!gw) throw bad(tr('network: gateway “{name}” does not exist in this app', { name: gwName }));
@@ -479,7 +565,9 @@ async function loraNetOf(def: DeviceDef, gwName: string, bad: (m: string) => Use
   const master = await loraKey(g.net_key, (m) => bad(`${tr('network key of {name}', { name: gw.name })}: ${m}`));
   // dieses Gerät mit dem neuen Stand prüfen (beim Speichern steht es noch alt in der Liste)
   const others = all.filter((e) => !(e.def && objectId(e.def.name) === objectId(def.name)));
-  loraNetCheck(gw, [...others, { file: '', yaml: '', def }], bad);
+  // A33: Kurz-ID prüfen, sobald Gerät oder Gateway Protokoll 2 können (spätestens nach dem Umstieg zählt sie)
+  const v2 = devV2 || compareVersions(String(gw.sketchyard?.version ?? (await bundledVersion())), LORA_V2_MIN_LIB) >= 0;
+  loraNetCheck(gw, [...others, { file: '', yaml: '', def }], bad, v2);
   return { gw, g, master: master.toLowerCase() };
 }
 
@@ -600,7 +688,19 @@ export async function loraGatewayDefines(def: DeviceDef, pending: Record<string,
       ? tr('{n} devices in the list are too many for this board: with network key it holds at most {max} (plus {dyn} learn slots). Switch devices to “derived from gateway” (network:) – they need no list entry.', { n: devs.length, max: lim.max, dyn: lim.dyn })
       : tr('{n} devices in the list are too many for this board: at most {max}.', { n: devs.length, max: lim.max }));
   // gespeicherten Stand des Gateways durch diesen ersetzen (beim Speichern ist die Datei noch alt)
-  loraNetCheck(def, all.filter((e) => !(e.def && objectId(e.def.name) === objectId(def.name))), bad);
+  const others = all.filter((e) => !(e.def && objectId(e.def.name) === objectId(def.name)));
+  const v2 = compareVersions(ver, LORA_V2_MIN_LIB) >= 0;
+  if (!v2)
+    // A33: ein älteres Gateway versteht Geräte mit Protokoll 2 nicht
+    for (const m of loraNetMembers(def, others)) {
+      const md = others.find((e) => e.def && objectId(e.def.name) === m.id)?.def;
+      const mv = md?.sketchyard?.lora ? String(md.sketchyard.version ?? (await bundledVersion())) : undefined;
+      if (mv && compareVersions(mv, LORA_V2_MIN_LIB) >= 0)
+        throw bad(tr('“{name}” has the device library {cur} (LoRa protocol 2) – the gateway needs {v} or newer (this gateway: {gv}); update the gateway first', { name: m.name, cur: mv, v: LORA_V2_MIN_LIB, gv: ver }));
+    }
+  loraNetCheck(def, others, bad, v2);
+  // A33: ohne Hauptschlüssel kennt das Gateway seine Netz-ID nur aus dem Build (mit Hauptschlüssel rechnet es sie selbst)
+  if (v2 && !net) out.SY_LORA_GW_NET_ID = await loraGatewayNetId(def, bad, pending);
   for (const [i, d] of devs.entries()) {
     const id = objectId(String(d.name));
     if (ids.has(id)) throw bad(id === objectId(def.name) ? tr('the gateway cannot be in its own device list') : tr('device “{name}” twice in the list', { name: String(d.name) }));

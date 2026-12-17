@@ -23,7 +23,7 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraGatewayNetIdKnown, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
@@ -774,7 +774,10 @@ app.put<{
         }
         netKey = ref({ secret: auto }, tr('LoRa network key'));
       } else if (b.lora_gateway.net_key) netKey = ref(b.lora_gateway.net_key as SecretRef, tr('LoRa network key'));
-      next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), ...(netKey ? { net_key: netKey } : {}), devices, ...(b.lora_gateway.clear_blocks ? { clear_blocks: true } : {}) };
+      // A33: Netz-ID ohne Hauptschlüssel einmal würfeln und behalten (offen gespeichert, kein Geheimnis)
+      const keep = cur.lora_gateway?.net_id;
+      const netId = Number.isInteger(keep) && keep! >= 1 && keep! <= 0xffff ? keep : netKey ? undefined : crypto.randomInt(1, 0x10000);
+      next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), ...(netKey ? { net_key: netKey } : {}), ...(netId ? { net_id: netId } : {}), devices, ...(b.lora_gateway.clear_blocks ? { clear_blocks: true } : {}) };
     } else next.lora_gateway = cur.lora_gateway;
   }
   // gleiche Prüfung wie beim Bauen: Band, Leistung, Schlüssel (Format), Bibliotheksversion, Geräteliste
@@ -825,7 +828,8 @@ async function loraGateway(name: string) {
 }
 app.get<{ Params: { name: string } }>('/api/devices/:name/lora/net', async (req) => {
   const def = await loraGateway(req.params.name);
-  const members = loraNetMembers(def, await store.listDevices()).map((m) => ({ name: m.name, kind: m.kind, devId: devIdHex(m.devId) }));
+  // A33: devId2 (Protokoll 2) zusätzlich, wenn das Gateway es kann und die Netz-ID feststeht
+  const members = loraNetMembers(def, await store.listDevices(), await loraGatewayNetIdKnown(def)).map((m) => ({ name: m.name, kind: m.kind, devId: devIdHex(m.devId), ...(m.devId2 !== undefined ? { devId2: devIdHex(m.devId2) } : {}) }));
   return { netKey: !!def.sketchyard!.lora_gateway!.net_key, members, ...loraBlockState(def.name) };
 });
 app.post<{ Params: { name: string }; Body: { devId: string } }>('/api/devices/:name/lora/block', async (req) => {
@@ -847,7 +851,7 @@ app.post<{ Params: { name: string }; Body: { devId: string } }>('/api/devices/:n
   const def = await loraGateway(req.params.name);
   if (!def.sketchyard!.lora_gateway!.net_key) throw new UserError(tr('Without network key the gateway learns no devices – there is nothing to forget'));
   const devId = String(req.body?.devId ?? '');
-  const listed = loraNetMembers(def, await store.listDevices()).find((m) => m.kind === 'list' && devIdHex(m.devId) === devId);
+  const listed = loraNetMembers(def, await store.listDevices(), await loraGatewayNetIdKnown(def)).find((m) => m.kind === 'list' && (devIdHex(m.devId) === devId || (m.devId2 !== undefined && devIdHex(m.devId2) === devId)));
   if (listed) throw new UserError(tr('“{name}” is in the device list of the gateway – devices from the list cannot be forgotten (remove it from the list and build the gateway again)', { name: listed.name }));
   await loraForget(def.name, devId);
   return { ok: true };
