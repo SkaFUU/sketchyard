@@ -318,13 +318,15 @@ int main() {
   CHECK(io.guards.count(A1));  // Wächter v1 bleibt: alte Mitschnitte belegen keinen Platz
   // alte Firmware nochmal (v1): lernt neu (eigener Platz), bindet aber nicht mit derselben HA-Kennung
   put(a1, "sensor2", "9");
-  Gw::Rx ra = exchange(gw, a1);
-  CHECK(ra == Gw::RX_OK || ra == Gw::RX_FULL);
-  if (ra == Gw::RX_OK) {
-    a1.hello("0.19.0", "1.0.0", now, "sensor2", "Boje", "");
-    exchange(gw, a1);
-    CHECK(slotOf(gw, A1) < 0 || !gw.bound(slotOf(gw, A1)));
-    CHECK(hasEvent(gw, Gw::EV_HELLO_BAD, A1));
+  CHECK(exchange(gw, a1) == Gw::RX_OK);  // dritter Lernplatz frei
+  a1.hello("0.19.0", "1.0.0", now, "sensor2", "Boje", "");
+  exchange(gw, a1);
+  CHECK(slotOf(gw, A1) >= 1 && !gw.bound(slotOf(gw, A1)) && hasEvent(gw, Gw::EV_HELLO_BAD, A1));
+  {  // alle Plätze belegt → RX_FULL, nichts gebunden
+    static Core a3;
+    devBegin2(a3, "sensor3", NET, 0x33330001u);
+    a3.hello("0.20.0", "1.0.0", now, "sensor3", "", "");
+    CHECK(exchange(gw, a3) == Gw::RX_FULL && slotOf(gw, a3.id()) < 0);
   }
 
   // ---------- 10. Neustart: Version der Liste, gelernte v2-Plätze ----------
@@ -376,6 +378,15 @@ int main() {
     v2.setCounters(0xC2C20001u, 1, 0, saveTrue, saveTrue, nullptr);
     put(v2, "tracker", "1");
     CHECK(exchange(g5, v2) == Gw::RX_BLOCKED);
+    // Sperre unter devId2(0, Name) gilt ebenso für v1 und v2 mit eigener Netz-ID
+    static Gw g5b;
+    g5b.begin(DEVS, 1, "gateway", "sketchyard_gateway", "homeassistant", &io5, false, NETKEY);
+    uint32_t b0[1] = {T0};
+    g5b.restoreBlocks(b0, 1);
+    put(v1, "tracker", "2");
+    CHECK(exchange(g5b, v1) == Gw::RX_BLOCKED);
+    put(v2, "tracker", "2");
+    CHECK(exchange(g5b, v2) == Gw::RX_BLOCKED);
   }
 
   // ---------- 12. Gateway ohne Hauptschlüssel: Netz-ID aus der App ----------

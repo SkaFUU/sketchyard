@@ -287,7 +287,7 @@ public:
       d_[i].rejected++;
       return RX_REPLAY;
     }
-    if (i >= 0 && !d_[i].dyn && (isBlocked(d_[i].id) || isBlocked(d_[i].id2))) {  // Listengerät unter der anderen devId gesperrt
+    if (i >= 0 && !d_[i].dyn && (isBlocked(d_[i].id) || isBlocked(d_[i].id2) || isBlocked(d_[i].id0))) {  // Listengerät unter der anderen devId gesperrt
       blockedRx_++;
       return RX_BLOCKED;
     }
