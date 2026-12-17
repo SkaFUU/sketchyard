@@ -1014,6 +1014,8 @@ const de: Record<string, string> = {
   // A33: LoRa-Protokoll 2 (Netz-ID, Kurz-ID)
   "sketchyard.lora_gateway.net_id: whole number 1 to 65535": "sketchyard.lora_gateway.net_id: ganze Zahl 1 bis 65535",
   "“{b}” has the same short ID {id} as “{a}” – choose another name": "„{b}“ hat die gleiche Kurz-ID {id} wie „{a}“ – anderen Namen wählen",
+  "“{b}” has the same short ID {id} as “{a}” (gateway “{ga}”), and the gateways “{ga}” and “{gb}” have the same network ID – choose another name": "„{b}“ hat die gleiche Kurz-ID {id} wie „{a}“ (Gateway „{ga}“), und die Gateways „{ga}“ und „{gb}“ haben dieselbe Netz-ID – anderen Namen wählen",
+  "no free LoRa network ID left": "keine freie LoRa-Netz-ID mehr",
   "gateway “{gw}” has the device library {cur}, this device {dev} (LoRa protocol 2 from {v}) – update the gateway first (build and flash it to {v} or newer), then this device": "Gateway „{gw}“ hat die Geräte-Bibliothek {cur}, dieses Gerät {dev} (LoRa-Protokoll 2 ab {v}) – zuerst das Gateway aktualisieren (auf {v} oder neuer bauen und flashen), dann dieses Gerät",
   "“{name}” has the device library {cur} (LoRa protocol 2) – the gateway needs {v} or newer (this gateway: {gv}); update the gateway first": "„{name}“ hat die Geräte-Bibliothek {cur} (LoRa-Protokoll 2) – das Gateway braucht {v} oder neuer (dieses Gateway: {gv}); zuerst das Gateway aktualisieren",
   "“{name}”": "„{name}“",

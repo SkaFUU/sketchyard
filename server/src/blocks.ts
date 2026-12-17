@@ -448,7 +448,7 @@ export async function loraGatewayNetId(gw: DeviceDef, bad: (m: string) => UserEr
     const have = cur?.sketchyard?.lora_gateway?.net_id;
     if (isNetId(have)) return have;
     if (!cur?.sketchyard?.lora_gateway) throw bad(tr('gateway “{gw}” has no network ID yet – save its blocks once', { gw: gw.name }));
-    const n = crypto.randomInt(1, 0x10000);
+    const n = await loraFreshNetId(gw.name);
     await patchDevice(gw.name, (doc) => doc.setIn(['sketchyard', 'lora_gateway', 'net_id'], n));
     return n;
   });
@@ -456,12 +456,62 @@ export async function loraGatewayNetId(gw: DeviceDef, bad: (m: string) => UserEr
   return run;
 }
 
-/** A33: Netz-ID eines Gateways ab 0.20.0 nur lesen (Anzeige) – nichts anlegen; unbekannt/älter → undefined. */
-export async function loraGatewayNetIdKnown(gw: DeviceDef): Promise<number | undefined> {
+/** A33: Netz-ID eines Gateways ab 0.20.0 nur lesen (Anzeige, Prüfung) – nichts anlegen; unbekannt/älter → undefined. */
+export async function loraGatewayNetIdKnown(gw: DeviceDef, pending: Record<string, string> = {}): Promise<number | undefined> {
   const g = gw.sketchyard?.lora_gateway;
   if (!g || compareVersions(String(gw.sketchyard!.version ?? (await bundledVersion())), LORA_V2_MIN_LIB) < 0) return undefined;
   if (g.net_key === undefined || g.net_key === null) return isNetId(g.net_id) ? g.net_id : undefined;
-  return loraGatewayNetId(gw, (m) => new UserError(m)).catch(() => undefined);
+  return loraGatewayNetId(gw, (m) => new UserError(m), pending).catch(() => undefined);
+}
+
+/**
+ * A33: neue Netz-ID für ein Gateway ohne Hauptschlüssel – zufällig, aber keine, die ein anderes Gateway dieser App
+ * schon hat (gespeicherte net_id oder aus dem Hauptschlüssel). Alle Gateways zählen, auch ältere: sie steigen später um.
+ */
+export async function loraFreshNetId(gwName: string): Promise<number> {
+  const used = new Set<number>();
+  for (const e of await listDevices()) {
+    const g = e.def?.sketchyard?.lora_gateway;
+    if (!g || objectId(e.def!.name) === objectId(gwName)) continue;
+    if (isNetId(g.net_id)) used.add(g.net_id);
+    if (g.net_key !== undefined && g.net_key !== null) {
+      const n = await loraKey(g.net_key, (m) => new UserError(m)).then(loraNetId, () => undefined);
+      if (n !== undefined) used.add(n);
+    }
+  }
+  if (used.size >= 0xffff) throw new UserError(tr('no free LoRa network ID left'));
+  for (;;) {
+    const n = crypto.randomInt(1, 0x10000);
+    if (!used.has(n)) return n;
+  }
+}
+
+/**
+ * A33 (Befund Sicherheitsreview): die Kurz-ID fnv16 muss über ALLE Gateways mit derselben Netz-ID eindeutig sein
+ * (gleicher Master oder gleiche net_id) – sonst gleiche devId2 auf demselben Funknetz. all = App-Stand mit dem
+ * neuen Stand des geprüften Geräts/Gateways; netId = Netz-ID von gw. Dasselbe Gerät in zwei Listen ist kein
+ * Konflikt (gleiche objectId). Sperrt, warnt nicht. Gateways vor 0.20.0 und ohne bekannte Netz-ID zählen nicht.
+ */
+export async function loraNetGroupCheck(gw: DeviceDef, netId: number, all: DeviceEntry[], bad: (m: string) => UserError, pending: Record<string, string> = {}) {
+  const gid = objectId(gw.name);
+  const group: DeviceDef[] = [gw];
+  for (const e of all) {
+    const d = e.def;
+    if (!d?.sketchyard?.lora_gateway || objectId(d.name) === gid) continue;
+    if ((await loraGatewayNetIdKnown(d, pending)) === netId) group.push(d);
+  }
+  if (group.length < 2) return;
+  const seen = new Map<number, { id: string; name: string; gw: string }>();
+  const short = (n: number) => n.toString(16).padStart(4, '0');
+  for (const g of group) {
+    const ms = [{ name: g.name, id: objectId(g.name), fnv16: loraFnv16(objectId(g.name)) }, ...loraNetMembers(g, all)];
+    for (const m of ms) {
+      const o = seen.get(m.fnv16);
+      if (o && o.id !== m.id)
+        throw bad(tr('“{b}” has the same short ID {id} as “{a}” (gateway “{ga}”), and the gateways “{ga}” and “{gb}” have the same network ID – choose another name', { a: o.name, b: m.name, id: short(m.fnv16), ga: o.gw, gb: g.name }));
+      if (!o) seen.set(m.fnv16, { id: m.id, name: m.name, gw: g.name });
+    }
+  }
 }
 
 /**
@@ -476,8 +526,11 @@ async function loraListNetId(def: DeviceDef, ver: string, bad: (m: string) => Us
   const nets = new Map<number, string>();
   for (const gw of gws) {
     await loraNeedV2Gateway(gw, ver, bad);
-    loraNetCheck(gw, [...others, { file: '', yaml: '', def }], bad, true);
-    nets.set(await loraGatewayNetId(gw, bad), gw.name);
+    const now = [...others, { file: '', yaml: '', def }];
+    loraNetCheck(gw, now, bad, true);
+    const n = await loraGatewayNetId(gw, bad);
+    await loraNetGroupCheck(gw, n, now, bad);
+    nets.set(n, gw.name);
   }
   if (nets.size > 1) throw bad(tr('the device is in the lists of the gateways {list} – they have different network IDs, keep it in one list only', { list: [...nets.values()].map((n) => tr('“{name}”', { name: n })).join(', ') }));
   return [...nets.keys()][0] ?? 0;
@@ -567,7 +620,10 @@ async function loraNetOf(def: DeviceDef, gwName: string, bad: (m: string) => Use
   const others = all.filter((e) => !(e.def && objectId(e.def.name) === objectId(def.name)));
   // A33: Kurz-ID prüfen, sobald Gerät oder Gateway Protokoll 2 können (spätestens nach dem Umstieg zählt sie)
   const v2 = devV2 || compareVersions(String(gw.sketchyard?.version ?? (await bundledVersion())), LORA_V2_MIN_LIB) >= 0;
-  loraNetCheck(gw, [...others, { file: '', yaml: '', def }], bad, v2);
+  const now = [...others, { file: '', yaml: '', def }];
+  loraNetCheck(gw, now, bad, v2);
+  // A33: Kurz-ID auch über die anderen Gateways mit derselben Netz-ID (gleicher Master)
+  if (v2 && compareVersions(String(gw.sketchyard?.version ?? (await bundledVersion())), LORA_V2_MIN_LIB) >= 0) await loraNetGroupCheck(gw, loraNetId(master.toLowerCase()), now, bad);
   return { gw, g, master: master.toLowerCase() };
 }
 
@@ -700,7 +756,12 @@ export async function loraGatewayDefines(def: DeviceDef, pending: Record<string,
     }
   loraNetCheck(def, others, bad, v2);
   // A33: ohne Hauptschlüssel kennt das Gateway seine Netz-ID nur aus dem Build (mit Hauptschlüssel rechnet es sie selbst)
-  if (v2 && !net) out.SY_LORA_GW_NET_ID = await loraGatewayNetId(def, bad, pending);
+  if (v2) {
+    const netId = net ? loraNetId(String(out.SY_LORA_GW_NETKEY)) : await loraGatewayNetId(def, bad, pending);
+    if (!net) out.SY_LORA_GW_NET_ID = netId;
+    // A33: Kurz-ID auch über die anderen Gateways mit derselben Netz-ID
+    await loraNetGroupCheck(def, netId, [...others, { file: '', yaml: '', def }], bad, pending);
+  }
   for (const [i, d] of devs.entries()) {
     const id = objectId(String(d.name));
     if (ids.has(id)) throw bad(id === objectId(def.name) ? tr('the gateway cannot be in its own device list') : tr('device “{name}” twice in the list', { name: String(d.name) }));

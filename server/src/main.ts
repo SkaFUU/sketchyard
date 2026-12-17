@@ -23,7 +23,7 @@ const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraGatewayNetIdKnown, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraFreshNetId, loraGatewayNetIdKnown, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
@@ -776,7 +776,7 @@ app.put<{
       } else if (b.lora_gateway.net_key) netKey = ref(b.lora_gateway.net_key as SecretRef, tr('LoRa network key'));
       // A33: Netz-ID ohne Hauptschlüssel einmal würfeln und behalten (offen gespeichert, kein Geheimnis)
       const keep = cur.lora_gateway?.net_id;
-      const netId = Number.isInteger(keep) && keep! >= 1 && keep! <= 0xffff ? keep : netKey ? undefined : crypto.randomInt(1, 0x10000);
+      const netId = Number.isInteger(keep) && keep! >= 1 && keep! <= 0xffff ? keep : netKey ? undefined : await loraFreshNetId(def.name);
       next.lora_gateway = { ...radioForm(b.lora_gateway, tr('Block lora_gateway')), ...(cur.lora_gateway?.pins ? { pins: cur.lora_gateway.pins } : {}), ...(netKey ? { net_key: netKey } : {}), ...(netId ? { net_id: netId } : {}), devices, ...(b.lora_gateway.clear_blocks ? { clear_blocks: true } : {}) };
     } else next.lora_gateway = cur.lora_gateway;
   }

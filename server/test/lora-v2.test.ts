@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // A33: LoRa-Protokoll 2 in der App – Netz-ID je Gerät, Gate „zuerst das Gateway“, Kurz-ID-Kollision sperrt.
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -164,6 +165,55 @@ test('Listengerät: Netz-ID vom Gateway mit Hauptschlüssel; in keiner Liste 0 +
   assert.equal(v.SY_LORA_NET_ID, 0);
   assert.match(build.loraBuildNotes(v).join('\n'), /in keiner Gateway-Liste dieser App.*Netz-ID 0/);
   assert.doesNotMatch(build.loraBuildNotes({ ...v, SY_LORA_NET_ID: 5 }).join('\n'), /Netz-ID 0/);
+});
+
+test('Kurz-ID über alle Gateways mit gleicher Netz-ID: gleicher Master/net_id sperrt, anderer erlaubt', async () => {
+  const fnv = ln.loraFnv16('funk_28').toString(16).padStart(4, '0');
+  const quer = new RegExp(`„funk_2(8|95)“ hat die gleiche Kurz-ID ${fnv} wie „funk_2(8|95)“ \\(Gateway „Dach2?“\\), und die Gateways „Dach2?“ und „Dach2?“ haben dieselbe Netz-ID`);
+  // zwei Gateways mit demselben Master (gleiche Mehrfachabdeckung ist erlaubt), je ein network:-Gerät
+  await store.createDevice(netGw());
+  await store.createDevice(node('funk_28'));
+  await store.createDevice(gw('Dach2', { net_key: new store.Secret('lora_net_dach') }));
+  await assert.rejects(blocks.blockDefines(node('funk_295', { network: 'Dach2' })), quer);
+  await store.createDevice(node('funk_295', { network: 'Dach2' }, V1));
+  await assert.rejects(blocks.blockDefines((await store.loadDevice('Dach2'))!), /dieselbe Netz-ID – anderen Namen wählen/);
+  // Listengerät am zweiten Gateway ebenso
+  await clean('funk_295');
+  await assert.rejects(blocks.blockDefines(gw('Dach2', { net_key: new store.Secret('lora_net_dach'), devices: [{ name: 'funk_295', key: new store.Secret('lora_a') }] })), quer);
+  // ohne kollidierendes Gerät baut das zweite Gateway
+  await blocks.blockDefines((await store.loadDevice('Dach2'))!);
+  // anderer Master → andere Netz-ID → erlaubt
+  await clean('Dach2');
+  await store.createDevice(gw('Dach2', { net_key: new store.Secret('lora_c') }));
+  assert.notEqual(ln.loraNetId('0123456789abcdef0123456789abcdef'), NET);
+  assert.equal((await blocks.blockDefines(node('funk_295', { network: 'Dach2' }))).SY_LORA_NET_ID, ln.loraNetId('0123456789abcdef0123456789abcdef'));
+  await clean('funk_28', 'Dach', 'Dach2');
+  // gleiche net_id ohne Master: Listen über beide Gateways
+  await store.createDevice(gw('Tor', { net_id: 4660, devices: [{ name: 'funk_28', key: new store.Secret('lora_a') }] }));
+  await store.createDevice(gw('Tor2', { net_id: 4660, devices: [{ name: 'funk_295', key: new store.Secret('lora_b') }] }));
+  await assert.rejects(blocks.blockDefines((await store.loadDevice('Tor2'))!), /dieselbe Netz-ID/);
+  await assert.rejects(blocks.blockDefines(node('funk_28', { key: new store.Secret('lora_a') })), /dieselbe Netz-ID/);
+  // andere net_id → erlaubt
+  await clean('Tor2');
+  await store.createDevice(gw('Tor2', { net_id: 4661, devices: [{ name: 'funk_295', key: new store.Secret('lora_b') }] }));
+  assert.equal((await blocks.blockDefines((await store.loadDevice('Tor2'))!)).SY_LORA_GW_NET_ID, 4661);
+  await clean('Tor', 'Tor2');
+});
+
+test('net_id würfeln: keine, die ein anderes Gateway schon hat (net_id oder aus dem Master)', async () => {
+  await store.createDevice(netGw());
+  await store.createDevice(gw('Tor', { net_id: 4660 }));
+  const seq = [4660, NET, 4660, 99];
+  const m = mock.method(crypto, 'randomInt', () => seq.shift()!);
+  try {
+    assert.equal(await blocks.loraFreshNetId('Neu'), 99);
+    // eigene bisherige zählt nicht als belegt
+    seq.push(4660);
+    assert.equal(await blocks.loraFreshNetId('Tor'), 4660);
+  } finally {
+    m.mock.restore();
+  }
+  await clean('Tor', 'Dach');
 });
 
 test('net_id in der Gerätedatei: ganze Zahl 1 … 65535', () => {
