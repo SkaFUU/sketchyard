@@ -1,0 +1,129 @@
+{
+  "about": "A33 reference vectors, LoRa protocol version 2 (test keys only, never real ones). App (Node) and device library (host test) both check against this file.",
+  "fnv16": "fnv16 = (h >> 16) XOR (h & 0xffff), h = FNV-1a 32 over the UTF-8 bytes of id (same as dev_id in kdf_vectors.json, field fnv32).",
+  "net_id": "net_id = bytes 0..1 of HMAC-SHA256(key = master (16 bytes raw), msg = ASCII \"sy-lora-netid-v1\" (16 bytes, no NUL)), read little endian; if that is 0, net_id = 1 (0 is reserved: list device in no gateway list).",
+  "dev_id2": "dev_id2 = (net_id << 16) | fnv16, text form 8 lowercase hex digits; in the frame header and HMAC inputs 4 bytes little endian.",
+  "kdf": "key = HMAC-SHA256(master, ASCII \"sy-lora-kdf-v1\" || dev_id2 LE)[0..15] - same label as version 1, only the dev id is new.",
+  "vectors": [
+    {
+      "master_hex": "000102030405060708090a0b0c0d0e0f",
+      "id": "a",
+      "fnv32": "e40c292c",
+      "fnv16": "cd20",
+      "net_id": "5793",
+      "dev_id2": "5793cd20",
+      "dev_id2_le_hex": "20cd9357",
+      "key_hex": "0a756b216f1bef43e7b0e563d747f53b"
+    },
+    {
+      "master_hex": "000102030405060708090a0b0c0d0e0f",
+      "id": "boje",
+      "fnv32": "eb9b881b",
+      "fnv16": "6380",
+      "net_id": "5793",
+      "dev_id2": "57936380",
+      "dev_id2_le_hex": "80639357",
+      "key_hex": "2ed8d507542bb20634ce3c9a10ab0cd8"
+    },
+    {
+      "master_hex": "000102030405060708090a0b0c0d0e0f",
+      "id": "dach_gateway",
+      "fnv32": "6f040ea0",
+      "fnv16": "61a4",
+      "net_id": "5793",
+      "dev_id2": "579361a4",
+      "dev_id2_le_hex": "a4619357",
+      "key_hex": "240f13650ace3c87c6348698fda08d09"
+    },
+    {
+      "master_hex": "000102030405060708090a0b0c0d0e0f",
+      "id": "lang_0123456789012345678901234567890123456789ab",
+      "fnv32": "566018cd",
+      "fnv16": "4ead",
+      "net_id": "5793",
+      "dev_id2": "57934ead",
+      "dev_id2_le_hex": "ad4e9357",
+      "key_hex": "aac1cb6de28f53b0283e092a4fa94c35"
+    },
+    {
+      "master_hex": "ffffffffffffffffffffffffffffffff",
+      "id": "a",
+      "fnv32": "e40c292c",
+      "fnv16": "cd20",
+      "net_id": "f798",
+      "dev_id2": "f798cd20",
+      "dev_id2_le_hex": "20cd98f7",
+      "key_hex": "45f8cc81215007131cf85c8874940d4e"
+    },
+    {
+      "master_hex": "ffffffffffffffffffffffffffffffff",
+      "id": "boje",
+      "fnv32": "eb9b881b",
+      "fnv16": "6380",
+      "net_id": "f798",
+      "dev_id2": "f7986380",
+      "dev_id2_le_hex": "806398f7",
+      "key_hex": "e1065f28bd2695022c236a98f2d6ff5d"
+    },
+    {
+      "master_hex": "ffffffffffffffffffffffffffffffff",
+      "id": "dach_gateway",
+      "fnv32": "6f040ea0",
+      "fnv16": "61a4",
+      "net_id": "f798",
+      "dev_id2": "f79861a4",
+      "dev_id2_le_hex": "a46198f7",
+      "key_hex": "2be28a66566c1a9d8611876fee0dc8c9"
+    },
+    {
+      "master_hex": "ffffffffffffffffffffffffffffffff",
+      "id": "lang_0123456789012345678901234567890123456789ab",
+      "fnv32": "566018cd",
+      "fnv16": "4ead",
+      "net_id": "f798",
+      "dev_id2": "f7984ead",
+      "dev_id2_le_hex": "ad4e98f7",
+      "key_hex": "0a7580e76cd2121f89302c95591c8436"
+    },
+    {
+      "master_hex": "5379204c6f526120746573746b657921",
+      "id": "a",
+      "fnv32": "e40c292c",
+      "fnv16": "cd20",
+      "net_id": "30fa",
+      "dev_id2": "30facd20",
+      "dev_id2_le_hex": "20cdfa30",
+      "key_hex": "08398836ea469d8cd9276096e205c4b8"
+    },
+    {
+      "master_hex": "5379204c6f526120746573746b657921",
+      "id": "boje",
+      "fnv32": "eb9b881b",
+      "fnv16": "6380",
+      "net_id": "30fa",
+      "dev_id2": "30fa6380",
+      "dev_id2_le_hex": "8063fa30",
+      "key_hex": "6d32d008f6f590144a117cca85c35299"
+    },
+    {
+      "master_hex": "5379204c6f526120746573746b657921",
+      "id": "dach_gateway",
+      "fnv32": "6f040ea0",
+      "fnv16": "61a4",
+      "net_id": "30fa",
+      "dev_id2": "30fa61a4",
+      "dev_id2_le_hex": "a461fa30",
+      "key_hex": "070f14014461599703a005a41c13cc98"
+    },
+    {
+      "master_hex": "5379204c6f526120746573746b657921",
+      "id": "lang_0123456789012345678901234567890123456789ab",
+      "fnv32": "566018cd",
+      "fnv16": "4ead",
+      "net_id": "30fa",
+      "dev_id2": "30fa4ead",
+      "dev_id2_le_hex": "ad4efa30",
+      "key_hex": "4942ea21c9e317ffe510ab95541f0b4c"
+    }
+  ]
+}

@@ -20,7 +20,24 @@ export function loraDevId(id: string): number {
   return h;
 }
 
-export const devIdHex = (n: number) => (n >>> 0).toString(16).padStart(8, '0');
+/**
+ * A33, Protokoll Version 2: devId2 = (netId << 16) | fnv16(name). fnv16 = FNV-1a 32 XOR-gefaltet auf 16 Bit,
+ * netId = HMAC-SHA256(master, "sy-lora-netid-v1") Byte 0..1 little endian; ergibt das 0, gilt 1 (0 heißt
+ * „Listengerät ohne Gateway“). Referenz: device-lib/Sketchyard/test/lora_v2_vectors.json.
+ */
+export const NETID_LABEL = 'sy-lora-netid-v1';
+export function loraFnv16(id: string): number {
+  const h = loraDevId(id);
+  return ((h >>> 16) ^ (h & 0xffff)) & 0xffff;
+}
+export function loraNetId(masterHex: string): number {
+  if (!/^[0-9a-f]{32}$/i.test(masterHex)) throw new Error('master: 32 hex digits');
+  const d = crypto.createHmac('sha256', Buffer.from(masterHex, 'hex')).update(Buffer.from(NETID_LABEL, 'ascii')).digest();
+  return d.readUInt16LE(0) || 1;
+}
+export const loraDevId2 = (netId: number, id: string) => (((netId & 0xffff) << 16) | loraFnv16(id)) >>> 0;
+
+export const devIdHex =(n: number) => (n >>> 0).toString(16).padStart(8, '0');
 /** Textform prüfen: genau 8 Hex-Ziffern klein (Großbuchstaben lehnt die Bibliothek ab, die App auch). */
 export const isDevIdHex = (s: string) => /^[0-9a-f]{8}$/.test(s);
 

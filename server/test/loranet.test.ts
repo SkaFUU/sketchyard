@@ -37,6 +37,26 @@ const gwDef = (g: Record<string, unknown> = {}, extra: Record<string, unknown> =
   dev('Dach', { version: V, network: wifi, ha: true, lora_gateway: { net_key: new store.Secret('lora_net_dach'), devices: [], ...g }, ...extra });
 const node = (name: string, lora: Record<string, unknown> = { network: 'Dach' }, extra: Record<string, unknown> = {}) => dev(name, { version: V, ha: true, lora, ...extra });
 
+test('A33-Referenzvektoren (lora_v2_vectors.json): fnv16, netId, devId2, Schlüssel', () => {
+  const v2 = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../device-lib/Sketchyard/test/lora_v2_vectors.json', import.meta.url)), 'utf8')) as {
+    vectors: { master_hex: string; id: string; fnv32: string; fnv16: string; net_id: string; dev_id2: string; dev_id2_le_hex: string; key_hex: string }[];
+  };
+  assert.equal(v2.vectors.length, 12);
+  for (const v of v2.vectors) {
+    assert.equal(ln.devIdHex(ln.loraDevId(v.id)), v.fnv32, v.id);
+    assert.equal(ln.loraFnv16(v.id).toString(16).padStart(4, '0'), v.fnv16, v.id);
+    const net = ln.loraNetId(v.master_hex);
+    assert.equal(net.toString(16).padStart(4, '0'), v.net_id);
+    const d2 = ln.loraDevId2(net, v.id);
+    assert.equal(ln.devIdHex(d2), v.dev_id2, v.id);
+    const le = Buffer.alloc(4);
+    le.writeUInt32LE(d2);
+    assert.equal(le.toString('hex'), v.dev_id2_le_hex);
+    assert.equal(ln.loraKdf(v.master_hex, d2), v.key_hex, `${v.id} / ${v.master_hex}`);
+  }
+  assert.throws(() => ln.loraNetId('00'), /master/);
+});
+
 test('Referenzvektoren (kdf_vectors.json): devId, Schlüssel, Entsperr-Nachricht', () => {
   assert.ok(vectors.kdf.vectors.length >= 8 && vectors.unblock.vectors.length >= 4);
   for (const v of vectors.kdf.vectors) {

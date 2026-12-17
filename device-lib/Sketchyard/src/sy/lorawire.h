@@ -38,6 +38,15 @@ inline uint32_t devId(const char* name) {
   return h;
 }
 
+/** A33, Version 2: Kurz-ID = FNV-1a 32 XOR-gefaltet auf 16 Bit. */
+inline uint16_t fnv16(const char* name) {
+  uint32_t h = devId(name);
+  return (uint16_t)((h >> 16) ^ (h & 0xFFFF));
+}
+/** A33, Version 2: Geräte-Kennung = Netz-ID (16 Bit) ‖ Kurz-ID. */
+inline uint32_t devId2(uint16_t net, const char* name) { return ((uint32_t)net << 16) | fnv16(name); }
+inline uint16_t netOf(uint32_t dev2) { return (uint16_t)(dev2 >> 16); }
+
 inline void put32(uint8_t* p, uint32_t v) {
   p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8), p[2] = (uint8_t)(v >> 16), p[3] = (uint8_t)(v >> 24);
 }

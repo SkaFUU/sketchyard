@@ -114,6 +114,39 @@ int main() {
     }
   }
   CHECK(nk == 12 && nu == 8);
-  printf("sha256_test: %d Prüfungen, %d Fehler (%d KDF-, %d Entsperr-Vektoren)\n", checks, fails, nk, nu);
+
+  // A33-Vektoren (Protokoll Version 2): fnv16, netId, devId2, KDF mit devId2
+  f = fopen("lora_v2_vectors.json", "rb");
+  CHECK(f);
+  if (!f) return 1;
+  j.clear();
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) j.append(buf, n);
+  fclose(f);
+  int n2 = 0;
+  for (size_t p = j.find("\"master_hex\""); p != std::string::npos; p = j.find("\"master_hex\"", p + 1)) {
+    size_t start = j.rfind('{', p), end = j.find('}', p);
+    uint8_t m[16], out[16], le[4];
+    char h[9];
+    CHECK(unhex(field(j, start, end, "master_hex"), m) == 16);
+    std::string id = field(j, start, end, "id");
+    snprintf(h, sizeof h, "%08x", (unsigned)sy::lora::devId(id.c_str()));
+    CHECK(field(j, start, end, "fnv32") == h);
+    snprintf(h, sizeof h, "%04x", (unsigned)sy::lora::fnv16(id.c_str()));
+    CHECK(field(j, start, end, "fnv16") == h);
+    uint16_t net = sy::lora::netId(m);
+    snprintf(h, sizeof h, "%04x", (unsigned)net);
+    CHECK(field(j, start, end, "net_id") == h);
+    uint32_t d2 = sy::lora::devId2(net, id.c_str());
+    snprintf(h, sizeof h, "%08x", (unsigned)d2);
+    CHECK(field(j, start, end, "dev_id2") == h);
+    CHECK(sy::lora::netOf(d2) == net);
+    sy::lora::put32(le, d2);
+    CHECK(hex(le, 4) == field(j, start, end, "dev_id2_le_hex"));
+    sy::lora::kdf(m, d2, out);
+    CHECK(hex(out, 16) == field(j, start, end, "key_hex"));
+    n2++;
+  }
+  CHECK(n2 == 12);
+  printf("sha256_test: %d Prüfungen, %d Fehler (%d KDF-, %d Entsperr-, %d v2-Vektoren)\n", checks, fails, nk, nu, n2);
   return fails ? 1 : 0;
 }
