@@ -67,6 +67,7 @@
   adapter starts the board, but Ethernet never comes up. With Ethernet the device no longer reports a WiFi
   signal (no *WiFi signal* entity), and the restart after a long network loss logs *Network:* instead of
   *WiFi:*.
+
 - **Docs: OTA window.** The page *OTA + safe mode* now says that nothing from your own code switches in the
   first ~30 s after a start (outputs stay idle), and that `window_s` shortens this.
 
