@@ -13,6 +13,7 @@ Geräte-Panel → Reiter **Bausteine** → *LoRa-Gateway* (ab Geräte-Bibliothek
 | `frequency`, `bandwidth`, `spreading_factor`, `coding_rate`, `sync_word` | wie beim Baustein [lora](block-lora.html) – **müssen bei Gateway und Geräten gleich sein** | wie lora |
 | `tcxo`, `power`, `pins` | wie beim Baustein lora, für das Board des Gateways | Heltec Wireless Tracker |
 | `net_key` | Netzschlüssel für abgeleitete Schlüssel (siehe unten) als `!secret` (32 Hex-Ziffern), ab Geräte-Bibliothek 0.17.0 | aus |
+| `net_id` | nur ohne `net_key`: Netz-ID 1–65535, legt die App einmal fest (0.20.0) – nicht von Hand ändern | automatisch |
 
 ```yaml
 sketchyard:
@@ -49,6 +50,17 @@ Ab Geräte-Bibliothek 0.17.0 braucht nicht jedes Funkgerät einen Eintrag in der
 - Ein Gerät steht **entweder** in der Liste (eigener Schlüssel) **oder** hat `network:`, nie beides. Die App prüft auch, dass keine zwei Geräte im Netz dieselbe Funk-ID bekommen (sonst: eines umbenennen).
 - Ein anderer Gerätename heißt ein anderer Schlüssel: nach dem Umbenennen das Gerät neu flashen.
 - **Netzschlüssel tauschen** (Einstellungen → Secrets → neu erzeugen): Jedes Gerät mit `network:` bekommt einen neuen Schlüssel. Gateway und alle diese Geräte neu flashen – bis dahin verlieren sie die Verbindung.
+
+## Netz-ID (0.20.0)
+
+Ab Geräte-Bibliothek 0.20.0 (Protokoll-Version 2) trägt jedes Paket die **Netz-ID** seines Gateways. Mit Netzschlüssel wird sie daraus berechnet; ohne würfelt die App einmal eine ID, die kein anderes Gateway nutzt, und speichert sie als `net_id`. Pakete mit fremder Netz-ID verwirft das Gateway vor dem Entschlüsseln (Diagnose *LoRa fremdes Netz*), und es lernt nur Geräte des eigenen Netzes.
+
+- **Reihenfolge:** zuerst das Gateway auf 0.20, dann die Geräte. Ein 0.20-Gateway versteht weiter Geräte mit 0.19 oder älter. Ein 0.20-Gerät für ein älteres Gateway baut die App nicht.
+- Ein Gerät aus der Liste behält seinen Platz; sein erstes 0.20-Paket stellt den Platz endgültig auf Version 2 (ältere Mitschnitte werden danach verworfen).
+- Ein gelerntes Gerät wird mit der neuen Version neu gelernt und übernimmt seine HA-ID; dafür braucht das Gateway in dem Moment **einen freien Lernplatz**. Sind alle belegt, vorher ein unbenutztes Gerät vergessen.
+- Schlafende Geräte starten nach dem Update wie nach dem Einschalten (neues HELLO) – nichts zu tun.
+- Innerhalb eines Netzes muss jeder Gerätename eine andere Kurz-Funk-ID ergeben. Die App prüft das über alle Gateways mit derselben Netz-ID und baut nicht, wenn zwei zusammenfallen – dann eines umbenennen.
+- Zwei Gateways mit demselben Netzschlüssel (mehr Reichweite) lässt die App zu, getestet ist das aber noch nicht.
 
 ## Gerät sperren
 
@@ -116,7 +128,7 @@ Je Funkgerät ein eigenes Gerät mit seinen Entitäten und dazu als Diagnose:
 | *LoRa Neustarts ohne Zählerstand* | Neubeginn des Geräts mit neuer Epoche (z. B. Flash gelöscht) |
 | *LoRa verworfene Pakete* | falscher Schlüssel, Wiederholung oder Topic außerhalb des eigenen Bereichs |
 
-Kommt 30 Minuten lang kein Paket, zeigt Home Assistant das Funkgerät als **nicht verfügbar**. Am Gateway selbst: *LoRa Sendezeit verbraucht* (eigene Sendezeit in % des Budgets) und *LoRa fremde Frames* (Pakete anderer LoRa-Geräte auf derselben Frequenz).
+Kommt 30 Minuten lang kein Paket, zeigt Home Assistant das Funkgerät als **nicht verfügbar**. Am Gateway selbst: *LoRa Sendezeit verbraucht* (eigene Sendezeit in % des Budgets) und *LoRa fremde Funkpakete* (Pakete anderer LoRa-Geräte auf derselben Frequenz). Ab 0.20.0 zwei Teile davon: *LoRa fremdes Netz* (andere Netz-ID oder altes Gerät ohne passenden Schlüssel) und *LoRa eigenes Netz, unbekannt* (eigene Netz-ID, aber unbekanntes Gerät oder falscher Schlüssel).
 
 ## Grenzen
 

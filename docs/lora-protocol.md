@@ -1,4 +1,7 @@
-# Sketchyard LoRa protocol (version 1)
+# Sketchyard LoRa protocol (versions 1 and 2)
+
+Version 2 (library 0.20.0) only changes the dev id and the key derivation – see [Version 2](#version-2-0200).
+Everything else below holds for both versions.
 
 Block `lora` (device library) and the gateway (A12 stage 4). A LoRa device keeps using the `ha` block unchanged:
 the radio link takes the place of the MQTT connection, the gateway repeats everything on the broker. Home Assistant
@@ -241,3 +244,53 @@ Topics (all under `sketchyard/<gateway>/lora/`):
   the list once per firmware image (NVS `clr` = first 8 bytes of the image SHA-256) and logs a warning.
 - Trust boundary: whoever may write to the broker can block and forget (only unblocking needs the network key).
   Secure the broker with login/ACL.
+
+## Version 2 (0.20.0)
+
+Goal: a gateway drops frames of other LoRa networks before any cryptography, and two networks in range of each
+other no longer compete for learn slots.
+
+- Header version (bits 7–4 of byte 0) = 2. The header is AAD, so the version is protected by the tag.
+- Network id (16 bit): with a network key `netId = HMAC-SHA256(netkey, "sy-lora-netid-v1")[0..1]` (little endian),
+  a result of 0 becomes 1. A gateway without network key gets a random network id from the app once
+  (`lora_gateway.net_id`, 1 … 65535, stored in the device file; the app never hands out one that another gateway
+  already uses). 0 = list device that is in no gateway list yet.
+- Short id: `fnv16 = (h >> 16) XOR (h & 0xFFFF)` with `h` = FNV-1a 32 of the object id of the name (as in version 1).
+- Dev id: `devId2 = netId << 16 | fnv16` (little endian in the frame like before). Nonce, AAD, counters and records
+  are unchanged.
+- Derived key: `K_dev = HMAC-SHA256(netkey, "sy-lora-kdf-v2" ‖ devId2 (4, LE))[0..15]`. The own label keeps a v1
+  dev id from ever giving the same key as an equal v2 dev id. Test vectors: `device-lib/Sketchyard/test/lora_v2_vectors.json`.
+- A device with library 0.20 speaks only version 2 and needs `SY_LORA_NET_ID` – the app sets it; a build without
+  the app stops with `#error`. Downlinks are accepted only in version 2.
+- Gateway (0.20): accepts version 1 and 2 and answers in the version of the uplink.
+  - v2 with a foreign network id (not own, not 0): dropped before decryption, counted as *foreign network*. v1
+    frames without a matching key count there too (they cannot be assigned to a network).
+  - v2 with the own network id but unknown device or wrong tag: counted as *own network, unknown*. Both counters
+    are parts of the existing *foreign frames* counter, which stays as it was.
+  - Learning only with the own network id (never with 0).
+- Uniqueness: inside one network the short id must be unique. The app blocks the build if two devices (list or
+  `network:`) or a device and the gateway name have the same short id – across **all** gateways with the same
+  network id (same network key or same `net_id`). Renaming one of them solves it.
+- Several gateways with the same network key (more coverage) are allowed by the app but not tested.
+
+Migration (update the gateway first – the app blocks a 0.20 device on an older gateway):
+
+- List device: its slot accepts v1 and v2 (also with network id 0). The first valid v2 frame fixes the slot to
+  version 2 (stored); afterwards v1 frames to that slot are dropped as replay, so a recording of the old version
+  cannot be played back. Replay guard, counter and subscriptions continue under the v2 dev id.
+- Learned device (`network:`): the v2 device is learned again into a free learn slot. When its HELLO carries the
+  name of a bound v1 slot, the new slot takes over the HA id and the v1 slot is freed (event *upgraded*). This
+  needs one free learn slot for the moment of the change; if all are used the device gets no slot (*no free slot*)
+  – forget an unused device first or raise `SY_LORA_GW_DYN`.
+- Sleeping devices: the radio state in RTC memory carries the dev id; after the update it does not match and the
+  device starts like after power-on (counters from flash, HELLO) – no counter is used twice.
+- HA: the HA ids stay the same (`sketchyard_<name>`), history and automations are kept.
+
+Airtime (device, 0.20):
+
+- Command reserve `SY_LORA_CMD_RESERVE_PCT` (block `lora`, `cmd_reserve_pct`, 0–50, default 20): measured values
+  use at most 100 − reserve % of the airtime budget. The rest is kept for the states a command from HA changes
+  and for polls, so a switch still answers when the budget is nearly used up.
+- Pin table / `HaSensor`: `setDeadband(d)` sends a new number only if it differs by at least `d` from the last
+  sent one; `setMinInterval(s)` sends at most every `s` seconds. Held values are not lost: the newest is sent
+  when the minimum interval has passed (with deadband only: after 5 minutes) and before deep sleep. Both are off by default and work on WiFi too.

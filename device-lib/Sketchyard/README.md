@@ -38,7 +38,7 @@ void loop() {
 | ha (`SY_HA`) | Home Assistant entities from your sketch via MQTT discovery – see below |
 | ha_values (`SY_HA_VALUES`) | Values from Home Assistant on the device (`HaValue`) – see below |
 | time (`SY_TIME`) | Clock via NTP (fallback: the Sketchyard app sends the time over MQTT), time zone with daylight saving, sunrise/sunset – see below |
-| lora (`SY_LORA`, ESP32 + SX1262) | Radio instead of network: the `ha` entities go AES-CCM encrypted (`SY_LORA_KEY`, 16 bytes as 32 hex digits, one per device) with a replay counter to a Sketchyard gateway; EU868 only, duty-cycle guard per sub-band; radio settings `SY_LORA_FREQ_HZ`, `_BW_HZ`, `_SF`, `_CR`, `_SYNC`, `_TCXO_MV`, `_DBM`, pins `SY_LORA_NSS` … `_DIO1` (default Heltec Wireless Tracker). Needs [RadioLib](https://github.com/jgromes/RadioLib) 8.0.0 (MIT). Protocol: `docs/lora-protocol.md` in the Sketchyard repository |
+| lora (`SY_LORA`, ESP32 + SX1262) | Radio instead of network: the `ha` entities go AES-CCM encrypted (`SY_LORA_KEY`, 16 bytes as 32 hex digits, one per device) with a replay counter to a Sketchyard gateway; EU868 only, duty-cycle guard per sub-band; radio settings `SY_LORA_FREQ_HZ`, `_BW_HZ`, `_SF`, `_CR`, `_SYNC`, `_TCXO_MV`, `_DBM`, pins `SY_LORA_NSS` … `_DIO1` (default Heltec Wireless Tracker). From 0.20.0 protocol version 2: also needs `SY_LORA_NET_ID` (the Sketchyard app computes it when building – without it the build stops with `#error`); `SY_LORA_CMD_RESERVE_PCT` (0–50, default 20) keeps that share of the airtime for answers to commands. Needs [RadioLib](https://github.com/jgromes/RadioLib) 8.0.0 (MIT). Protocol: `docs/lora-protocol.md` in the Sketchyard repository |
 
 MQTT: `SY_MQTT_HOST`, `SY_MQTT_PORT`, `SY_MQTT_USER`, `SY_MQTT_PASSWORD`; own small MQTT 3.1.1
 client (QoS 0), no other library needed.
@@ -192,6 +192,9 @@ tilt with optional slat angles), `HaFan` (speed, oscillation), `HaClimate`, `HaL
 `HaEvent`, `HaButtonEvent`, `HaDeviceTrigger`, `HaTagScanner`. Every entity: name, icon, device class, unit, state class, precision, entity
 category, enabled by default, expire after, JSON attributes, retain, force interval, own
 availability, free `unique_id`/entity id, sub-devices (`HaDevice` + `setDevice`, `via_device`).
+`HaSensor` from 0.20.0: `setDeadband(d)` (send a number only when it differs by at least `d`) and
+`setMinInterval(s)` (at most every `s` seconds); held values are sent later (after the interval, with
+deadband only after 5 min, and before deep sleep). Off by default – useful for LoRa airtime.
 
 - Discovery `homeassistant/<type>/<device-id>/<key>/config`, unique_id `<device-id>_<key>` – the
   same scheme as ArduinoHA, so devices can move without new IDs

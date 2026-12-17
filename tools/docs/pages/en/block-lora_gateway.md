@@ -13,6 +13,7 @@ Device panel → tab **Blocks** → *LoRa gateway* (device library 0.9.0 or newe
 | `frequency`, `bandwidth`, `spreading_factor`, `coding_rate`, `sync_word` | as in the block [lora](block-lora.html) – **must be the same on gateway and devices** | as lora |
 | `tcxo`, `power`, `pins` | as in the block lora, for the gateway's board | Heltec Wireless Tracker |
 | `net_key` | network key for derived keys (see below) as `!secret` (32 hex digits), device library 0.17.0 or newer | off |
+| `net_id` | only without `net_key`: network ID 1–65535, set by the app once (0.20.0) – don't change it by hand | automatic |
 
 ```yaml
 sketchyard:
@@ -49,6 +50,17 @@ From device library 0.17.0 not every radio device needs an entry in the list. Wi
 - A device is **either** in the list (own key) **or** has `network:`, never both. The app also checks that no two devices in the network get the same radio ID (otherwise: rename one).
 - A different device name means a different key: flash the device again after renaming it.
 - **Replacing the network key** (Settings → Secrets → regenerate): every device with `network:` gets a new key. Flash the gateway and all these devices again – until then they lose the connection.
+
+## Network ID (0.20.0)
+
+From device library 0.20.0 (protocol version 2) every packet carries the **network ID** of its gateway. With a network key the ID is computed from it; without one the app picks a random ID once that no other gateway uses and stores it as `net_id`. Packets with a foreign network ID are dropped before decrypting (diagnostic *LoRa foreign network*), and only devices of the own network are learned.
+
+- **Update order:** first the gateway to 0.20, then the devices. A 0.20 gateway still understands devices with 0.19 or older. The app refuses to build a 0.20 device for an older gateway.
+- A device from the list keeps its slot; its first 0.20 packet switches the slot to version 2 for good (older recordings are then dropped).
+- A learned device is learned again with the new version and takes over its HA id; for this moment the gateway needs **one free learn slot**. If all are taken, forget an unused device first.
+- Sleeping devices start like after power-on after the update (new HELLO) – nothing to do.
+- Inside one network every device name must give a different short radio ID. The app checks this over all gateways with the same network ID and refuses to build if two collide – rename one of them.
+- Two gateways with the same network key (more coverage) are allowed, but not tested yet.
 
 ## Blocking a device
 
@@ -116,7 +128,7 @@ One device per radio device with its entities, plus as diagnostics:
 | *LoRa restarts without counter* | device started anew with a new epoch (e.g. flash erased) |
 | *LoRa rejected packets* | wrong key, replay or topic outside its own space |
 
-Without a packet for 30 minutes Home Assistant shows the radio device as **unavailable**. On the gateway itself: *LoRa airtime used* (own airtime in % of the budget) and *LoRa foreign frames* (packets of other LoRa devices on the same frequency).
+Without a packet for 30 minutes Home Assistant shows the radio device as **unavailable**. On the gateway itself: *LoRa airtime used* (own airtime in % of the budget) and *LoRa foreign frames* (packets of other LoRa devices on the same frequency). From 0.20.0 two parts of it: *LoRa foreign network* (other network ID, or an old device without a matching key) and *LoRa own network, unknown* (own network ID, but unknown device or wrong key).
 
 ## Limits
 

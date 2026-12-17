@@ -20,6 +20,7 @@ A second board with the block [lora_gateway](block-lora_gateway.html) brings the
 | `tcxo` | TCXO voltage in volts, `0` = crystal without TCXO | `1.8` |
 | `power` | transmit power in dBm, at most what the sub-band allows (869.4–869.65 MHz: 27 dBm, SX1262: 22) | `22` |
 | `pins` | `nss`, `sck`, `mosi`, `miso`, `rst`, `busy`, `dio1` – only for other boards | Heltec Wireless Tracker |
+| `cmd_reserve_pct` | share of the airtime budget kept for answers to commands from HA, 0–50 % (device library 0.20.0 or newer) | `20` |
 
 The limit for `power` applies to the **radiated** power (ERP): transmit power + antenna gain − cable loss. An antenna with gain (in dBd, i.e. over a dipole) counts – with 3 dBd gain in the 14 dBm sub-band at most `power: 11`. The app only checks the transmit power; it does not know the antenna.
 
@@ -46,11 +47,17 @@ Values that come up within 2 s go in one packet. After each packet the device li
 
 **Confirmation (device library 0.15.0 on device and gateway):** the gateway confirms every packet. If the confirmation is missing, the device sends the same packet again right away – at most 3 times in all, and only within the airtime budget. Commands stay at the gateway until the device confirms them (at most 5 tries). A repeat costs as much airtime as the first packet. With an older gateway or device everything works as before, without confirmation.
 
+**Command reserve (0.20.0):** measured values use at most 80 % of the budget (`cmd_reserve_pct`, default 20 %). The rest stays free, so a switch from HA still gets its answer when the budget is nearly used up.
+
+**Fewer packets (0.20.0):** in the pin table, rows with **HA** and a number value have the fields *Deadband* and *Min. interval (s)*. Deadband: a new value is only sent when it differs by at least that much from the last one sent. Min. interval: at most every so many seconds. Held values are not lost – the newest goes out later (after the interval, with deadband only after 5 minutes, and before deep sleep). Both are empty by default; on LoRa devices the field shows a suggestion. In your own code: `setDeadband()` and `setMinInterval()` on `HaSensor`.
+
 **Deep sleep:** from 0.15.0 a LoRa device can sleep with the block *sleep* – see [Block sleep](block-sleep.html#with-lora).
 
 ## Security
 
 Every packet is encrypted and signed with AES-CCM and carries a counter. The gateway drops packets with a wrong key or an old counter (replay), and the device does the same with commands. The counter survives restarts (in flash, written only every 64 packets). If the flash is erased, the counter starts again – with a new random number (epoch), so nothing repeats that would weaken the encryption. The gateway then accepts the device again, shows the restart as a diagnosis and drops old recordings.
+
+**Protocol version 2 (0.20.0):** every packet carries the network ID of its gateway. The gateway drops packets of other LoRa networks before decrypting them, so neighbouring networks no longer get in the way. The app computes the network ID when building – a device with 0.20.0 can only be built in the app. **Update the gateway first**, then the devices; the app refuses a 0.20 device on an older gateway. Home Assistant keeps the devices and their history. Details in the [block lora_gateway](block-lora_gateway.html#network-id-0-20-0).
 
 ## Failed starts and safe mode
 

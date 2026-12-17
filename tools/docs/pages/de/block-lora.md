@@ -20,6 +20,7 @@ Die Werte bringt ein zweites Board mit dem Baustein [lora_gateway](block-lora_ga
 | `tcxo` | Spannung des TCXO in Volt, `0` = Quarz ohne TCXO | `1.8` |
 | `power` | Sendeleistung in dBm, höchstens was das Teilband erlaubt (869,4–869,65 MHz: 27 dBm, SX1262: 22) | `22` |
 | `pins` | `nss`, `sck`, `mosi`, `miso`, `rst`, `busy`, `dio1` – nur bei anderen Boards | Heltec Wireless Tracker |
+| `cmd_reserve_pct` | Anteil des Sendezeit-Budgets, der für Antworten auf Befehle aus HA frei bleibt, 0–50 % (ab Geräte-Bibliothek 0.20.0) | `20` |
 
 Die Grenze für `power` gilt für die **abgestrahlte** Leistung (ERP): Sendeleistung + Antennengewinn − Kabelverlust. Eine Antenne mit Gewinn (in dBd, also über einem Dipol) zählt mit – mit 3 dBd Gewinn im 14-dBm-Teilband also höchstens `power: 11`. Die App prüft nur die Sendeleistung, die Antenne kennt sie nicht.
 
@@ -46,11 +47,17 @@ Mehrere Werte, die innerhalb von 2 s anfallen, gehen in einem Paket. Nach jedem 
 
 **Bestätigung (Geräte-Bibliothek 0.15.0 an Gerät und Gateway):** Das Gateway bestätigt jedes Paket. Fehlt die Bestätigung, sendet das Gerät dasselbe Paket sofort noch einmal – insgesamt höchstens 3-mal und nur im Sendezeit-Budget. Befehle bleiben beim Gateway, bis das Gerät sie bestätigt (höchstens 5 Versuche). Eine Wiederholung kostet so viel Sendezeit wie das erste Paket. Mit einem älteren Gateway oder Gerät läuft alles wie bisher, ohne Bestätigung.
 
+**Befehls-Reserve (0.20.0):** Messwerte nutzen höchstens 80 % des Budgets (`cmd_reserve_pct`, Standard 20 %). Der Rest bleibt frei, damit ein Schalter aus HA auch bei fast leerem Budget noch seine Antwort bekommt.
+
+**Weniger Pakete (0.20.0):** In der Pin-Tabelle haben Zeilen mit **HA** und Zahlenwert die Felder *Totband* und *Mindestabstand (s)*. Totband: Ein neuer Wert geht erst raus, wenn er sich um mindestens so viel vom zuletzt gesendeten unterscheidet. Mindestabstand: höchstens alle so viele Sekunden. Zurückgehaltene Werte gehen nicht verloren – der neueste kommt später (nach dem Mindestabstand, mit nur Totband nach 5 Minuten, und vor dem Tiefschlaf). Beide sind standardmäßig leer; bei LoRa-Geräten zeigt das Feld einen Vorschlag. Im eigenen Code: `setDeadband()` und `setMinInterval()` an `HaSensor`.
+
 **Tiefschlaf:** Ab 0.15.0 kann ein LoRa-Gerät mit dem Baustein *sleep* schlafen – siehe [Baustein sleep](block-sleep.html#mit-lora).
 
 ## Sicherheit
 
 Jedes Paket ist mit AES-CCM verschlüsselt und signiert und trägt einen Zähler. Das Gateway verwirft Pakete mit falschem Schlüssel oder altem Zähler (Wiederholung), das Gerät genauso Befehle. Der Zähler übersteht Neustarts (im Flash, nur alle 64 Pakete geschrieben). Wird der Flash gelöscht, beginnt der Zähler neu – mit einer neuen Zufallszahl (Epoche), damit sich nichts wiederholt, was die Verschlüsselung schwächen würde. Das Gateway nimmt das Gerät dann wieder an, zeigt den Neubeginn als Diagnose und verwirft alte Mitschnitte.
+
+**Protokoll-Version 2 (0.20.0):** Jedes Paket trägt die Netz-ID seines Gateways. Das Gateway verwirft Pakete anderer LoRa-Netze, bevor es sie entschlüsselt – Nachbarnetze stören so nicht mehr. Die Netz-ID rechnet die App beim Bauen aus; ein Gerät mit 0.20.0 lässt sich nur in der App bauen. **Zuerst das Gateway aktualisieren**, dann die Geräte; ein 0.20-Gerät an einem älteren Gateway lehnt die App ab. Home Assistant behält die Geräte und ihren Verlauf. Details im [Baustein lora_gateway](block-lora_gateway.html#netz-id-0-20-0).
 
 ## Fehlstarts und Safe-Mode
 
