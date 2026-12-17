@@ -24,6 +24,7 @@ public:
   size_t txLen = 0;
   bool up = false;
   uint32_t slowEvery = 0;  // Test: alle n gesendeten Bytes vergeht 1 ms (langsames Netz)
+  bool failWrite = false;  // Test: Schreiben schlägt fehl (Sendepuffer voll)
 
   int connect(const char*, uint16_t) override {
     up = true;
@@ -39,6 +40,7 @@ public:
   }
   void stop() override { up = false; }
   size_t write(uint8_t b) override {
+    if (failWrite) return 0;
     if (txLen < sizeof(tx)) tx[txLen++] = b;
     if (slowEvery && !(txLen % slowEvery)) fakeNow++;
     return 1;

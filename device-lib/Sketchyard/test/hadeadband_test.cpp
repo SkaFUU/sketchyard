@@ -254,6 +254,27 @@ int main() {
   CHECK(d);
   CHECK(!ha.flushHeld());  // 22.2 gilt als gesendet
 
+  // ===== Senden schlägt fehl (Puffer voll): bleibt gemerkt, flushHeld meldet false =====
+  db.setValue("23.0");
+  pump();
+  CHECK(is(st("db"), {"23.0"}));
+  db.setValue("23.1");
+  CHECK(db.isHeld());
+  net.failWrite = true;
+  bool r = ha.flushHeld();
+  net.failWrite = false;
+  CHECK(!r && db.isHeld());
+  if (mq.connected()) {
+    CHECK(ha.flushHeld());  // zweiter Versuch geht
+  } else {                  // Client hat getrennt: Verbinden sendet den aktuellen Wert
+    down();
+    connect();
+    pump(3000);
+  }
+  auto last = st("db");
+  CHECK(!last.empty() && last.back() == "23.1");
+  CHECK(!ha.flushHeld() && !db.isHeld());
+
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

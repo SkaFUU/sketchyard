@@ -646,6 +646,7 @@ protected:
   uint32_t sentBits_ = NONE;  // zuletzt gesendeter Zahlenwert (Bits; loop1 liest für die Deadband)
   uint16_t minIv_ = 0;
   uint8_t held_ = 0;
+  bool pubOk_ = false;  // letztes states() gesendet (nur loop)
   int8_t prec_ = -1;
   uint16_t expire_ = 0;
   bool forceUpd_ = false;
@@ -679,7 +680,9 @@ protected:
     const char* v = sy::core1::acquire(val_);
     if (!v || (sent_ && !strcmp(v, sent_))) return false;  // zurück auf dem gesendeten Wert
     states();
-    return true;
+    if (pubOk_) return true;
+    sy::core1::release(held_, (uint8_t)1);  // nicht gesendet (Puffer voll …): bleibt gemerkt
+    return false;
   }
   void config(sy::HaOut& o) override {
     o.kt("state_topic", 's', "st");
@@ -691,8 +694,9 @@ protected:
     if (forceUpd_) o.kb("force_update", true);
   }
   void states() override {
+    pubOk_ = false;
     if (const char* v = sy::core1::acquire(val_))  // loop1 tauscht den Zeiger
-      if (pub("st", v)) noteSent(v);
+      if ((pubOk_ = pub("st", v))) noteSent(v);
   }
 };
 
