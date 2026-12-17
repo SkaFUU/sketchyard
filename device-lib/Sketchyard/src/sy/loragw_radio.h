@@ -60,6 +60,12 @@
 #undef SY_LORA_GW_DYN
 #define SY_LORA_GW_DYN 0
 #endif
+// A33: Netz-ID eines Gateways ohne Netzschlüssel (die App erzeugt sie einmal, lora_gateway.net_id); mit
+// Netzschlüssel rechnet das Gateway sie selbst. 0 = nur Geräte mit Netz-ID 0 (und v1).
+#ifndef SY_LORA_GW_NET_ID
+#define SY_LORA_GW_NET_ID 0
+#endif
+static_assert(SY_LORA_GW_NET_ID >= 0 && SY_LORA_GW_NET_ID <= 0xFFFF, "Sketchyard lora_gateway: SY_LORA_GW_NET_ID 0..65535");
 #if SY_LORA_GW_N <= 0 && SY_LORA_GW_DYN <= 0
 #error "Sketchyard lora_gateway: no devices - list devices or set a network key (lora_gateway.net_key)"
 #endif
@@ -93,7 +99,7 @@ public:
   const char* begin(Mqtt& m, const lora::GwDevice* devs, size_t n, const char* gw, const char* gwHaId, const char* prefix, bool de,
                     const char* netKey = nullptr) {
     m_ = &m;
-    core_.begin(devs, n, gw, gwHaId, prefix, this, de, netKey);
+    core_.begin(devs, n, gw, gwHaId, prefix, this, de, netKey, (uint16_t)SY_LORA_GW_NET_ID);
     for (size_t i = 0; i < core_.count(); i++)
       if (!core_.keyOk(i)) {
         snprintf(err_, sizeof err_, "key of %s must be 32 hex digits", core_.name(i));
@@ -202,6 +208,9 @@ public:
   uint16_t airtimePermille() { return duty_.usedPermilleOfBudget(millis()); }
   uint32_t frames() const { return frames_; }
   uint32_t foreign() const { return core_.foreign(); }
+  /** A33: fremdes Netz / eigenes Netz, unbekannt (Teilmengen von foreign). */
+  uint32_t foreignNet() const { return core_.foreignNet(); }
+  uint32_t ownUnknown() const { return core_.ownUnknown(); }
   uint32_t crcErrors() const { return crcErr_; }
   /** Antworten, die nicht gingen: Sendezeit aufgebraucht / Fenster des Geräts zu kurz / zu spät. */
   uint32_t blocked() const { return blocked_; }
@@ -247,6 +256,7 @@ public:
     if (!n) return prefs_.remove("dyn") || !prefs_.isKey("dyn");
     return prefs_.putBytes("dyn", ids, n * sizeof *ids) == n * sizeof *ids;
   }
+  bool saveVer(uint32_t dev, uint8_t v) override { return prefs_.putBytes(key('v', dev), &v, 1) == 1; }
   bool saveBlocks(const uint32_t* ids, size_t n) override {
     if (!n) return prefs_.remove("blk") || !prefs_.isKey("blk");
     return prefs_.putBytes("blk", ids, n * sizeof *ids) == n * sizeof *ids;
@@ -277,7 +287,9 @@ private:
     return key_;
   }
   void load(size_t i) {
-    uint32_t id = core_.id(i);
+    uint8_t v = 0;  // A33: Listenplatz auf v2 festgelegt → Stand unter der devId v2
+    if (i < core_.count() && prefs_.isKey(key('v', core_.id(i))) && prefs_.getBytes(key('v', core_.id(i)), &v, 1) == 1) core_.restoreVer(i, v);
+    uint32_t id = core_.storeId(i);
     lora::UpGuard::State g;
     bool hasG = prefs_.getBytes(key('g', id), &g, sizeof g) == sizeof g;
     uint32_t c[3] = {0, 0, 0};  // Epoche, Zähler, Downlink-Epoche
@@ -305,7 +317,7 @@ private:
     core_.restoreBlocks(ids, n);
     if (!core_.netKeyOk()) return;  // ohne Netzschlüssel keine gelernten Geräte (Einträge bleiben im Flash)
     n = prefs_.isKey("dyn") ? prefs_.getBytes("dyn", ids, SY_LORA_GW_DYN * sizeof *ids) / sizeof *ids : 0;
-    static char rec[Core::NAME + Core::LABEL + Core::HAID];
+    static char rec[Core::NAME + Core::LABEL + Core::HAID + 2];
     for (size_t k = 0; k < n; k++) {
       size_t rl = prefs_.isKey(key('n', ids[k])) ? prefs_.getBytes(key('n', ids[k]), rec, sizeof rec) : 0;
       int s = rl ? core_.restoreDyn(ids[k], rec, rl) : -1;

@@ -218,7 +218,7 @@ public:
    *  prioOnly (A33 2b, Befehls-Reserve der Sendezeit): nur Einträge mit Vorrang und eine Abfrage; die übrigen
    *  warten weiter in der Reihenfolge. */
   size_t stage(bool prioOnly = false) {
-    if (staged_) return HDR + staged_ + TAG;
+    if (staged_) return prioOnly && !stagedPrio_ ? 0 : HDR + staged_ + TAG;  // liegender Messwert-Rahmen nicht in die Reserve
     if (open_ || retry_) return 0;  // erst die Wiederholung
     if (prioOnly) return stagePrio();
     Writer w(plain_, MAX_PLAIN);
@@ -254,7 +254,7 @@ public:
       i += 3 + dl;
     }
     if (i) remove(0, i);
-    return finishStage(w, any);
+    return finishStage(w, any, false);
   }
   /** Wartet ein Eintrag mit Vorrang? */
   bool prioPending() const {
@@ -385,7 +385,7 @@ private:
   bool prio_ = false, hasFirst_ = false;
   uint8_t q_[CAP];
   size_t n_ = 0, openAt_ = 0, left_ = 0, fragOff_ = 0, staged_ = 0;
-  bool open_ = false, stagedData_ = false;
+  bool open_ = false, stagedData_ = false, stagedPrio_ = false;
   bool helloReq_ = false;  // A31: Gateway bittet um HELLO + Abos (HELLO_REQ)
   uint8_t msgId_ = 0;
   uint32_t firstAt_ = 0, drops_ = 0, sent_ = 0, rejected_ = 0, dupes_ = 0;
@@ -479,11 +479,12 @@ private:
     size_t i = find(type, nullptr, 0, 0);
     if (i != SIZE_MAX) remove(i, 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8)));
   }
-  size_t finishStage(Writer& w, bool any) {
+  size_t finishStage(Writer& w, bool any, bool prio) {
     if (!n_) hasFirst_ = false;
     if (!any && !poll_) return 0;  // nur ACK, aber keine Abfrage gewünscht
     poll_ = false;
     stagedData_ = any;
+    stagedPrio_ = prio || !any;  // nur Vorrang-Einträge bzw. nur Abfrage: darf in die Befehls-Reserve
     staged_ = w.len();
     return HDR + staged_ + TAG;
   }
@@ -504,7 +505,7 @@ private:
       }
       i += 3 + dl;
     }
-    return finishStage(w, any);
+    return finishStage(w, any, true);
   }
   void remove(size_t at, size_t len) {
     memmove(q_ + at, q_ + at + len, n_ - at - len);

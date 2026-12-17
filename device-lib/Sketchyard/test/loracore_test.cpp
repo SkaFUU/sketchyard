@@ -408,6 +408,19 @@ int main() {
     // Abfrage (nur ACK) geht auch in der Reserve
     c.poll();
     CHECK(c.prioPending() && c.stage(true) == L::HDR + L::ACK_UP + L::TAG);
+    fl = c.seal(f);
+    g.take(f, fl);
+    // liegender Messwert-Rahmen (z. B. nach „Budget reicht nicht“) geht nicht über die Reserve hinaus
+    c.publish("sketchyard/tracker-a12/ha/temp/s/state", (const uint8_t*)"22", 2, false, 0);
+    size_t sl = c.stage();
+    CHECK(sl > 0 && c.stage(true) == 0 && c.stage() == sl);
+    c.dropStaged();
+    // liegender Vorrang-Rahmen geht in der Reserve
+    c.setPrio(true);
+    c.publish("sketchyard/tracker-a12/ha/licht/s/state", (const uint8_t*)"OFF", 3, false, 0);
+    c.setPrio(false);
+    sl = c.stage(true);
+    CHECK(sl > 0 && c.stage(true) == sl);
   }
 
   printf("%d Prüfungen, %d Fehler\n", checks, fails);

@@ -1211,6 +1211,8 @@ private:
   sy::LoraGateway lgw_;
   HaSensor haGwAir_{"sy_lgw_airtime"};
   HaSensor haGwForeign_{"sy_lgw_foreign"};
+  HaSensor haGwForeignNet_{"sy_lgw_foreign_net"};    // A33: fremdes Netz (v2 fremde Netz-ID, v1 ohne passenden Schlüssel)
+  HaSensor haGwOwnUnknown_{"sy_lgw_own_unknown"};    // A33: eigene Netz-ID, Gerät unbekannt oder Tag falsch
   uint32_t lgwDiagAt_ = 0, lgwSaveWarn_ = 0;
 
   void lgwBegin() {
@@ -1249,6 +1251,14 @@ private:
     haGwForeign_.setEntityCategory(HaEntity::Diagnostic);
     haGwForeign_.setIcon("mdi:radio-tower");
     haGwForeign_.setStateClass("total_increasing");
+    haGwForeignNet_.setName(SY_T("LoRa foreign network", "LoRa fremdes Netz"));
+    haGwForeignNet_.setEntityCategory(HaEntity::Diagnostic);
+    haGwForeignNet_.setIcon("mdi:radio-tower");
+    haGwForeignNet_.setStateClass("total_increasing");
+    haGwOwnUnknown_.setName(SY_T("LoRa own network, unknown", "LoRa eigenes Netz, unbekannt"));
+    haGwOwnUnknown_.setEntityCategory(HaEntity::Diagnostic);
+    haGwOwnUnknown_.setIcon("mdi:help-network-outline");
+    haGwOwnUnknown_.setStateClass("total_increasing");
   }
   void lgwDiag() {
     sy::LoraGateway::Core::Ev ev;
@@ -1262,6 +1272,8 @@ private:
     lgwDiagAt_ = millis() | 1;
     haGwAir_.setValue(lgw_.airtimePermille() / 10.0f);
     haGwForeign_.setValue((unsigned long)lgw_.foreign());
+    haGwForeignNet_.setValue((unsigned long)lgw_.foreignNet());
+    haGwOwnUnknown_.setValue((unsigned long)lgw_.ownUnknown());
   }
   /** A31-Ereignisse: nur devId, nie Schlüssel, Nonce oder MAC. */
   void lgwEvent(sy::LoraGateway::Core::Ev ev, uint32_t dev) {
@@ -1288,6 +1300,7 @@ private:
       case C::EV_FORGET_UNKNOWN: log(SyLevel::Info, "LoRa gateway: forget %08lx - no such learned device", id); break;
       case C::EV_BAD_PAYLOAD: log(SyLevel::Warn, "LoRa gateway: control message ignored (format)"); break;
       case C::EV_SAVE_ERR: log(SyLevel::Error, "LoRa gateway: device %08lx state not saved (flash) - valid until restart", id); break;
+      case C::EV_UPGRADED: log(SyLevel::Info, "LoRa gateway: device %08lx moved to protocol v2 (old v1 slot freed, same HA device)", id); break;
       default: break;
     }
   }

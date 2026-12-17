@@ -50,6 +50,8 @@ public:
   virtual bool saveDynList(const uint32_t*, size_t) { return false; }
   /** Sperrliste (devIds). */
   virtual bool saveBlocks(const uint32_t*, size_t) { return false; }
+  /** A33: Platz der Geräteliste auf Version 2 festgelegt (dev = devId v1 des Platzes; nur beim Wechsel). */
+  virtual bool saveVer(uint32_t, uint8_t) { return false; }
 };
 
 /** MQTT-Filter (+, #) passt auf Topic. */
@@ -130,16 +132,20 @@ public:
     EV_FORGET_LIST,    // Gerät aus der Geräteliste – lässt sich nicht vergessen
     EV_FORGET_UNKNOWN, // Gerät hat keinen Platz
     EV_BAD_PAYLOAD,    // Steuer-Nachricht ungültig (Format)
-    EV_SAVE_ERR        // Speichern im Flash ging nicht (gilt bis zum Neustart trotzdem)
+    EV_SAVE_ERR,       // Speichern im Flash ging nicht (gilt bis zum Neustart trotzdem)
+    EV_UPGRADED        // A33: gelerntes Gerät auf Version 2 umgestiegen, alter v1-Platz frei (devId = neuer Platz)
   };
 
   /** gw = Topic-Name des Gateways, gwHaId = seine HA-Kennung (via_device), prefix = Discovery-Präfix,
-   *  netKey = Hauptschlüssel des LoRa-Netzes (32 Hex) oder nullptr/leer (kein Lernen, kein Entsperren). */
-  void begin(const GwDevice* devs, size_t n, const char* gw, const char* gwHaId, const char* prefix, GwIo* io, bool de = false, const char* netKey = nullptr) {
+   *  netKey = Hauptschlüssel des LoRa-Netzes (32 Hex) oder nullptr/leer (kein Lernen, kein Entsperren).
+   *  net = Netz-ID (A33) für ein Gateway ohne Hauptschlüssel (von der App); mit Hauptschlüssel gilt netId(master). */
+  void begin(const GwDevice* devs, size_t n, const char* gw, const char* gwHaId, const char* prefix, GwIo* io, bool de = false, const char* netKey = nullptr,
+             uint16_t net = 0) {
     io_ = io, gw_ = gw, gwHa_ = gwHaId, prefix_ = prefix, de_ = de;
-    gwId_ = devId(gw);
     netOk_ = D > 0 && netKey && *netKey && hexKey(netKey, master_);
     netBad_ = netKey && *netKey && !netOk_;
+    net_ = netOk_ ? ::sy::lora::netId(master_) : net;
+    gwId_ = devId(gw), gwId2_ = devId2(net_, gw);
     n_ = n < N ? n : N;
     for (size_t i = 0; i < n_; i++) {
       Dev& d = d_[i];  // nur einmal nach dem Start (kein großes Temporärobjekt auf dem Stack)
@@ -147,6 +153,8 @@ public:
       d.name = devs[i].name;
       d.label = devs[i].label && *devs[i].label ? devs[i].label : devs[i].name;
       d.id = devId(devs[i].name);
+      d.id2 = devId2(net_, devs[i].name), d.id0 = devId2(0, devs[i].name);
+      d.ver = 0;
       d.keyOk = hexKey(devs[i].key, d.key);
       if (devs[i].haId && *devs[i].haId)
         snprintf(d.haId, sizeof d.haId, "%s", devs[i].haId);
@@ -169,6 +177,16 @@ public:
   const char* name(size_t i) const { return d_[i].name; }
   const char* label(size_t i) const { return d_[i].label; }
   uint32_t id(size_t i) const { return d_[i].id; }
+  /** A33: devId v2 eines Listenplatzes (eigene Netz-ID) / Version des Platzes (0 = Liste, noch v1 und v2;
+   *  1/2 = festgelegt) / Schlüssel im Flash (Wächter, Zähler, Abos: nach dem Wechsel auf v2 die devId v2). */
+  uint32_t id2(size_t i) const { return d_[i].dyn ? d_[i].id : d_[i].id2; }
+  uint8_t version(size_t i) const { return d_[i].ver; }
+  uint32_t storeId(size_t i) const { return sid(d_[i]); }
+  /** Gespeicherte Version eines Listenplatzes laden – vor restore() (das dann den Stand unter storeId lädt). */
+  void restoreVer(size_t i, uint8_t v) {
+    if (i < n_ && v == VERSION2) d_[i].ver = VERSION2;
+  }
+  uint16_t netId() const { return net_; }
   bool keyOk(size_t i) const { return d_[i].keyOk; }
   /** Netzschlüssel gültig (Lernen + Entsperren an) / angegeben, aber kein 32-Hex-Wert. */
   bool netKeyOk() const { return netOk_; }
@@ -180,19 +198,27 @@ public:
     for (size_t i = 0; i < n && nBlk_ < BLOCKS; i++)
       if (!isBlocked(ids[i])) blk_[nBlk_++] = ids[i];
   }
-  /** Gespeichertes gelerntes Gerät ("name\0label\0haId") auf einen freien Platz laden. Platz oder -1 (kein
-   *  Netzschlüssel, kein Platz, Eintrag passt nicht zur devId). Danach restore() für Wächter, Zähler, Abos. */
+  /** Gespeichertes gelerntes Gerät ("name\0label\0haId", A33 v2: "…\0" "2") auf einen freien Platz laden. Platz
+   *  oder -1 (kein Netzschlüssel, kein Platz, Eintrag passt nicht zur devId). Danach restore() für Wächter, Zähler, Abos. */
   int restoreDyn(uint32_t dev, const char* rec, size_t len) {
-    if (!netOk_ || dev == gwId_ || find(dev) >= 0 || isBlocked(dev)) return -1;
-    const char* f[3];
-    size_t fl[3];
-    if (split(rec, len, 0, f, fl, 3) < 3) return -1;
+    if (!netOk_ || isGw(dev) || isBlocked(dev)) return -1;
+    const char* f[4];
+    size_t fl[4];
+    size_t nf = split(rec, len, 0, f, fl, 4);
+    if (nf < 3) return -1;
+    uint8_t v = nf == 4 && fl[3] == 1 && f[3][0] == '2' ? VERSION2 : VERSION;
+    if (v == VERSION2 && netOf(dev) != net_) return -1;  // anderes Netz (Hauptschlüssel gewechselt)
+    bool stale;
+    if (findRx(dev, v, stale) >= 0) return -1;
     int s = freeSlot();
     if (s < 0) return -1;
     Dev& d = d_[s];
-    if (!nameOk(f[0], fl[0], dev) || !labelOk(f[1], fl[1]) || !haIdOk(f[2], fl[2], f[0], fl[0], &d)) return -1;
-    d.used = true, d.id = dev;
-    kdf(master_, dev, d.key);
+    if (!nameOk(f[0], fl[0], dev, v) || !labelOk(f[1], fl[1]) || !haIdOk(f[2], fl[2], f[0], fl[0], &d)) return -1;
+    d.used = true, d.id = dev, d.ver = v;
+    if (v == VERSION2)
+      kdf2(master_, dev, d.key);
+    else
+      kdf(master_, dev, d.key);
     d.keyOk = true;
     d.cmdNum = (uint16_t)io_->random32();
     setIdentity(d, f[0], fl[0], f[1], fl[1]);
@@ -241,8 +267,8 @@ public:
   Rx receive(const uint8_t* frame, size_t len, int16_t rssi, float snr, uint32_t now) {
     reply_ = -1;
     uint32_t dev, epoch, ctr;
-    uint8_t dir;
-    if (!peek(frame, len, dev, epoch, ctr, dir) || dir != Up) {
+    uint8_t dir, ver;
+    if (!peek(frame, len, dev, epoch, ctr, dir, ver) || dir != Up) {
       foreign_++;
       return RX_FOREIGN;
     }
@@ -250,10 +276,24 @@ public:
       blockedRx_++;
       return RX_BLOCKED;
     }
-    int i = find(dev), pl;
+    if (ver == VERSION2 && netOf(dev) != net_ && netOf(dev) != 0) {  // A33: fremdes Netz, vor jeder Krypto
+      foreign_++, foreignNet_++;
+      return RX_FOREIGN;
+    }
+    replyDev_ = dev, replyVer_ = ver;  // Antwort mit derselben devId und Version
+    bool stale = false;
+    int i = findRx(dev, ver, stale), pl;
+    if (stale) {  // Listenplatz ist auf v2 festgelegt: kein Herabstufen, keine alten v1-Mitschnitte
+      d_[i].rejected++;
+      return RX_REPLAY;
+    }
+    if (i >= 0 && !d_[i].dyn && (isBlocked(d_[i].id) || isBlocked(d_[i].id2))) {  // Listengerät unter der anderen devId gesperrt
+      blockedRx_++;
+      return RX_BLOCKED;
+    }
     bool learnt = false;
     if (i < 0) {
-      Rx lr = learn(dev, frame, len, i, pl);
+      Rx lr = learn(dev, ver, frame, len, i, pl);
       if (lr != RX_OK) return lr;
       learnt = true;
       d_[i].learnMs = now;
@@ -264,6 +304,7 @@ public:
         k.rejected++;
         return RX_BAD;
       }
+      if (ver == VERSION2 && !k.dyn && k.ver != VERSION2) pinV2(k);
     }
     Dev& d = d_[i];
     uint32_t prevEpoch = d.guard.epoch(), prevLast = d.guard.last();
@@ -293,7 +334,7 @@ public:
       while (!e || e == d.downEpoch);
       d.downEpoch = e;
     }
-    bool saved = (g != UpGuard::NEW_EPOCH || io_->saveGuard(d.id, d.guard.state())) && io_->saveCounter(d.id, epoch, ctr, d.downEpoch);
+    bool saved = (g != UpGuard::NEW_EPOCH || io_->saveGuard(sid(d), d.guard.state())) && io_->saveCounter(sid(d), epoch, ctr, d.downEpoch);
     if (!saved) saveErr_++;
     if (g == UpGuard::NEW_EPOCH && prevSeen) d.restarts++;
     d.rx++;
@@ -333,7 +374,7 @@ public:
       event(EV_UNBOUND_FREED, dev);
       return g == UpGuard::NEW_EPOCH ? RX_NEW_EPOCH : RX_OK;
     }
-    if (subsChanged && !io_->saveSubs(d.id, d.subs, d.subsLen)) saveErr_++;
+    if (subsChanged && !io_->saveSubs(sid(d), d.subs, d.subsLen)) saveErr_++;
     acked(d, ack, ackVal);
     if (d.bound) {
       if (!d.online) {
@@ -377,7 +418,7 @@ public:
         used += l;
         e.sent = true;
       }
-    size_t n = sealDown(d.key, d.id, d.downEpoch, d.guard.epoch(), replyCtr_, out_, staged_, frame);
+    size_t n = sealDown(d.key, replyDev_, d.downEpoch, d.guard.epoch(), replyCtr_, out_, staged_, frame, replyVer_);
     sentDev_ = reply_, sentCtr_ = replyCtr_, sentAck_ = replyAck_;
     reply_ = -1, staged_ = 0;
     return n;
@@ -478,6 +519,10 @@ public:
 
   // ---------- Diagnose ----------
   uint32_t foreign() const { return foreign_; }
+  /** A33, Teilmengen von foreign(): v2 mit fremder Netz-ID oder v1 ohne passenden Schlüssel / v2 mit eigener
+   *  Netz-ID, aber unbekanntem Gerät oder falschem Tag. */
+  uint32_t foreignNet() const { return foreignNet_; }
+  uint32_t ownUnknown() const { return ownUnknown_; }
   uint32_t saveErrors() const { return saveErr_; }
   uint32_t skipped() const { return skipped_; }
   uint32_t dropped() const { return dropped_; }
@@ -523,7 +568,9 @@ private:
   struct Dev {
     const char* name = "";
     const char* label = "";  // Gerätename in HA
-    uint32_t id = 0;
+    uint32_t id = 0;        // Liste: devId v1 (fnv32); gelernt: devId der Version ver
+    uint32_t id2 = 0, id0 = 0;  // nur Liste: devId v2 mit eigener Netz-ID / mit Netz-ID 0
+    uint8_t ver = 0;        // Liste: 0 = v1 und v2, 2 = auf v2 festgelegt; gelernt: 1 oder 2
     uint8_t key[16] = {};
     bool keyOk = false, online = false, diag = false, statsDue = false;
     bool used = false, dyn = false, bound = false;  // belegt / gelernter Platz / mit Namen gemeldet
@@ -557,6 +604,10 @@ private:
   bool de_ = false, replyAck_ = false, sentAck_ = false, replyHello_ = false;
   int reply_ = -1, sentDev_ = -1;
   uint32_t replyCtr_ = 0, sentCtr_ = 0, foreign_ = 0, saveErr_ = 0, skipped_ = 0, dropped_ = 0, failed_ = 0;
+  // A33
+  uint16_t net_ = 0;
+  uint32_t gwId2_ = 0, replyDev_ = 0, foreignNet_ = 0, ownUnknown_ = 0;
+  uint8_t replyVer_ = VERSION;
   // A31
   uint8_t master_[16] = {};
   bool netOk_ = false, netBad_ = false;
@@ -589,18 +640,20 @@ private:
   /** Neues Gerät lernen (nur mit Netzschlüssel): Rahmen mit abgeleitetem Schlüssel prüfen, erst dann einen
    *  Platz belegen; gespeicherten Replay-Wächter laden (bleibt auch nach „vergessen“). Der Schlüssel liegt
    *  nur im Platz, der Zwischenwert auf dem Stack wird gelöscht. */
-  Rx learn(uint32_t dev, const uint8_t* frame, size_t len, int& slot, int& pl) {
-    if (!netOk_ || dev == gwId_) {  // devId des Gateways: ein Gerät mit seinem Namen dürfte in seine Topics
-      foreign_++;
-      return RX_UNKNOWN;
-    }
+  Rx learn(uint32_t dev, uint8_t ver, const uint8_t* frame, size_t len, int& slot, int& pl) {
+    // A33: v2 lernt nur mit eigener Netz-ID (nie mit 0); v1 lässt sich keinem Netz zuordnen → „fremdes Netz“
+    bool own = ver == VERSION2 && net_ && netOf(dev) == net_;
+    if (!netOk_ || isGw(dev) || (ver == VERSION2 && !own))  // devId des Gateways: ein Gerät mit seinem Namen dürfte in seine Topics
+      return miss(own);
     uint8_t k[16];
-    kdf(master_, dev, k);
+    if (ver == VERSION2)
+      kdf2(master_, dev, k);
+    else
+      kdf(master_, dev, k);
     pl = open(k, frame, len, plain_);
     if (pl < 0) {
       wipe(k, sizeof k);
-      foreign_++;
-      return RX_UNKNOWN;
+      return miss(own);
     }
     int s = freeSlot();
     if (s < 0) {
@@ -610,7 +663,7 @@ private:
       return RX_FULL;
     }
     Dev& d = d_[s];
-    d.used = true, d.id = dev, d.keyOk = true;
+    d.used = true, d.id = dev, d.ver = ver, d.keyOk = true;
     memcpy(d.key, k, sizeof k);
     wipe(k, sizeof k);
     d.cmdNum = (uint16_t)io_->random32();
@@ -621,6 +674,54 @@ private:
     restore((size_t)s, hg ? &g : nullptr, e, c, de, nullptr, 0);
     slot = s;
     return RX_OK;
+  }
+  Rx miss(bool own) {
+    foreign_++;
+    if (own)
+      ownUnknown_++;
+    else
+      foreignNet_++;
+    return RX_UNKNOWN;
+  }
+  bool isGw(uint32_t dev) const { return dev == gwId_ || dev == gwId2_; }
+  /** Schlüssel im Flash: Listenplatz nach dem Wechsel auf v2 unter devId v2 (neuer Replay-Wächter). */
+  static uint32_t sid(const Dev& d) { return !d.dyn && d.ver == VERSION2 ? d.id2 : d.id; }
+  /** Platz für einen Uplink: gelernt = gleiche devId und Version; Liste = v1 über fnv32, v2 über die devId v2
+   *  (eigene Netz-ID oder 0). stale = v1 an einen auf v2 festgelegten Listenplatz. */
+  int findRx(uint32_t dev, uint8_t ver, bool& stale) const {
+    stale = false;
+    for (size_t i = 0; i < SLOTS; i++) {
+      const Dev& d = d_[i];
+      if (!d.used) continue;
+      if (d.dyn) {
+        if (d.id == dev && d.ver == ver) return (int)i;
+      } else if (ver == VERSION2 ? d.id2 == dev || d.id0 == dev : d.id == dev) {
+        stale = ver == VERSION && d.ver == VERSION2;
+        return (int)i;
+      }
+    }
+    return -1;
+  }
+  /** Erster gültiger v2-Rahmen an einen Listenplatz: auf v2 festlegen (gespeichert) und den Stand unter der
+   *  devId v2 laden – keiner gespeichert → leer, der Rahmen kommt als neue Epoche. Der v1-Wächter bleibt im Flash. */
+  void pinV2(Dev& d) {
+    d.ver = VERSION2;
+    if (!io_->saveVer(d.id, VERSION2)) saveErr_++;
+    UpGuard::State g;
+    uint32_t e = 0, c = 0, de = 0;
+    bool hg = io_->loadGuard(d.id2, g);
+    if (!io_->loadCounter(d.id2, e, c, de)) e = c = de = 0;
+    d.guard.restore(hg ? g : UpGuard::State{});
+    d.downEpoch = 0, d.replies = 0;
+    if (hg && e == d.guard.epoch()) d.guard.raise(c), d.downEpoch = de;
+  }
+  /** Gebundener gelernter v1-Platz mit diesem Namen (Umstieg auf v2) oder -1. */
+  int findV1(const char* n, size_t nl) const {
+    for (size_t i = N; i < SLOTS; i++) {
+      const Dev& o = d_[i];
+      if (o.used && o.bound && o.ver == VERSION && strlen(o.nameBuf) == nl && !strncmp(o.nameBuf, n, nl)) return (int)i;
+    }
+    return -1;
   }
   int freeSlot() const {
     for (size_t i = N; i < SLOTS; i++)
@@ -641,7 +742,7 @@ private:
       if (!ok) saveErr_++, event(EV_SAVE_ERR, id);
     }
     wipe(d.key, sizeof d.key);
-    d.id = 0, d.name = d.label = "";
+    d.id = 0, d.ver = 0, d.name = d.label = "";
     d.nameBuf[0] = d.labelBuf[0] = d.haId[0] = d.avail[0] = 0;
     d.guard.restore(UpGuard::State{});
     d.cmdNum = 0, d.downEpoch = 0, d.subsLen = 0, d.replies = 0;
@@ -673,8 +774,9 @@ private:
     }
     return n;
   }
-  /** Name eines gelernten Geräts: [a-z0-9_], 1..NAME-1 Zeichen, devId(Name) = devId im Rahmen. */
-  static bool nameOk(const char* s, size_t l, uint32_t dev) {
+  /** Name eines gelernten Geräts: [a-z0-9_], 1..NAME-1 Zeichen, devId(Name) = devId im Rahmen (v2: devId2 mit
+   *  der eigenen Netz-ID). */
+  bool nameOk(const char* s, size_t l, uint32_t dev, uint8_t ver) const {
     if (!l || l >= NAME) return false;
     char b[NAME];
     for (size_t i = 0; i < l; i++) {
@@ -683,7 +785,7 @@ private:
       b[i] = c;
     }
     b[l] = 0;
-    return devId(b) == dev;
+    return (ver == VERSION2 ? devId2(net_, b) : devId(b)) == dev;
   }
   /** Anzeigename: bis LABEL-1 Byte UTF-8, keine Steuerzeichen (leer = Name). */
   static bool labelOk(const char* s, size_t l) {
@@ -694,15 +796,15 @@ private:
   }
   /** HA-Kennung eines gelernten Geräts: immer sketchyard_<Name> (Namensraum erzwungen, die gemeldete wird nicht
    *  übernommen). Gemeldet werden darf nur genau diese oder leer. Nicht die des Gateways und keine, die ein
-   *  anderer Platz schon hat (sonst überschriebe das Gerät dessen Discovery). */
-  bool haIdOk(const char* s, size_t l, const char* name, size_t nl, const Dev* self) const {
+   *  anderer Platz schon hat (sonst überschriebe das Gerät dessen Discovery). skip = v1-Platz, der beim Umstieg frei wird. */
+  bool haIdOk(const char* s, size_t l, const char* name, size_t nl, const Dev* self, const Dev* skip = nullptr) const {
     char h[HAID];
     int hl = snprintf(h, sizeof h, "sketchyard_%.*s", (int)nl, name);
     if (hl <= 0 || (size_t)hl >= sizeof h || !strcmp(gwHa_, h)) return false;
     if (l && (l != (size_t)hl || memcmp(s, h, l))) return false;
     for (size_t i = 0; i < SLOTS; i++) {
       const Dev& o = d_[i];
-      if (&o != self && o.used && o.bound && !strcmp(o.haId, h)) return false;
+      if (&o != self && &o != skip && o.used && o.bound && !strcmp(o.haId, h)) return false;
     }
     return true;
   }
@@ -718,11 +820,15 @@ private:
   }
   /** HELLO eines gelernten Geräts: lib ‖ 0 ‖ fw ‖ 0 ‖ Name ‖ 0 ‖ Anzeigename ‖ 0 ‖ HA-Kennung. Der Rahmen ist mit
    *  K = kdf(master, devId) geprüft; der Name muss zu genau dieser devId gehören. Gespeichert wird nur, wenn
-   *  sich etwas ändert (nie je Paket). false = HELLO abgelehnt (Gerät bleibt, wie es war). */
+   *  sich etwas ändert (nie je Paket). false = HELLO abgelehnt (Gerät bleibt, wie es war).
+   *  A33 Umstieg: Ein neuer v2-Platz mit dem Namen eines gebundenen gelernten v1-Platzes übernimmt dessen
+   *  HA-Kennung; der v1-Platz wird frei (wie vergessen, sein Replay-Wächter bleibt im Flash). */
   bool bind(Dev& d, const uint8_t* p, uint8_t l) {
     const char* f[3];
     size_t fl[3];
-    bool ok = split((const char*)p, l, 2, f, fl, 3) == 3 && nameOk(f[0], fl[0], d.id) && labelOk(f[1], fl[1]) && haIdOk(f[2], fl[2], f[0], fl[0], &d);
+    bool ok = split((const char*)p, l, 2, f, fl, 3) == 3 && nameOk(f[0], fl[0], d.id, d.ver) && labelOk(f[1], fl[1]);
+    int up = ok && !d.bound && d.ver == VERSION2 ? findV1(f[0], fl[0]) : -1;
+    ok = ok && haIdOk(f[2], fl[2], f[0], fl[0], &d, up >= 0 ? &d_[up] : nullptr);
     if (ok && d.bound && (strlen(d.nameBuf) != fl[0] || strncmp(d.nameBuf, f[0], fl[0]))) ok = false;  // (FNV-Kollision)
     if (!ok) {
       d.rejected++;
@@ -733,16 +839,18 @@ private:
     bool same = d.bound && strlen(d.labelBuf) == fl[1] && !strncmp(d.labelBuf, f[1], fl[1]);  // Name + Kennung stehen fest
     if (same) return true;
     bool was = d.bound;
+    if (up >= 0) release(up, true);  // nicht offline melden: dieselbe HA-Kennung lebt im v2-Platz weiter
     setIdentity(d, f[0], fl[0], f[1], fl[1]);
-    char rec[NAME + LABEL + HAID];  // "name\0label\0haId" – Kennung mitgespeichert, beim Laden wieder geprüft
+    char rec[NAME + LABEL + HAID + 2];  // "name\0label\0haId[\0" "2"] – Kennung mitgespeichert, beim Laden wieder geprüft
     size_t rl = 0, hl = strlen(d.haId);
     memcpy(rec, f[0], fl[0]), rl += fl[0], rec[rl++] = 0;
     memcpy(rec + rl, f[1], fl[1]), rl += fl[1], rec[rl++] = 0;
     memcpy(rec + rl, d.haId, hl), rl += hl;
+    if (d.ver == VERSION2) rec[rl++] = 0, rec[rl++] = '2';
     bool saved = io_->saveDyn(d.id, rec, rl);
     saved = saveDynList() && saved;
     if (!saved) saveErr_++, event(EV_SAVE_ERR, d.id);
-    event(was ? EV_RENAMED : EV_LEARNED, d.id);
+    event(up >= 0 ? EV_UPGRADED : was ? EV_RENAMED : EV_LEARNED, d.id);
     publishDiscovery(d);
     return true;
   }
@@ -898,7 +1006,7 @@ private:
     do e = io_->random32();
     while (!e || e == d.downEpoch);
     d.downEpoch = e;
-    bool saved = io_->saveCounter(d.id, epoch, ctr, e);
+    bool saved = io_->saveCounter(sid(d), epoch, ctr, e);
     if (!saved) saveErr_++;
     d.repeated++;
     d.rssi = rssi, d.snr = snr, d.seenMs = now;
@@ -920,9 +1028,12 @@ private:
   char topic_[192];
   char msg_[RCAP + HAID + 32];
 
+  /** Platz zu einer devId (Steuer-Topics): gelernt über seine devId, Liste über jede ihrer devIds. */
   int find(uint32_t dev) const {
-    for (size_t i = 0; i < SLOTS; i++)
-      if (d_[i].used && d_[i].id == dev) return (int)i;
+    for (size_t i = 0; i < SLOTS; i++) {
+      const Dev& d = d_[i];
+      if (d.used && (d.id == dev || (!d.dyn && (d.id2 == dev || d.id0 == dev)))) return (int)i;
+    }
     return -1;
   }
 
