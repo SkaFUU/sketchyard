@@ -200,6 +200,11 @@ export async function listSerialPorts(): Promise<SerialPort[]> {
     .sort((a, b) => Number(!a.vidpid) - Number(!b.vidpid) || a.address.localeCompare(b.address, undefined, { numeric: true }));
 }
 
+/** Fehler im Upload-Text, auch wenn das Werkzeug mit 0 endet (esp8266 upload.py). */
+export function usbFlashFailed(text: string): boolean {
+  return /A fatal esptool\.py error occurred|Failed to connect to ESP/i.test(text);
+}
+
 /**
  * Per USB flashen (lokal): arduino-cli upload mit dem Profil des Geräts und der gespeicherten
  * Firmware. Gilt für alle Boards gleich (esptool, avrdude, picotool … kommen aus dem Core).
@@ -229,7 +234,8 @@ export function startUsbFlash(device: string, port: string, fwId: string | undef
         ctx.log(line);
       },
     });
-    if (r.code !== 0) {
+    // esp8266-Core: upload.py fängt esptool-Fehler ab und endet trotzdem mit 0 → Meldung selbst erkennen
+    if (r.code !== 0 || usbFlashFailed(r.out + r.err)) {
       await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
       throw new Error(tr('USB flash failed (see log)'));
     }

@@ -158,22 +158,23 @@ export function run(cmd: string, args: string[], o: RunOptions = {}): Promise<{ 
     const child = spawn(cmd, args, { cwd: o.cwd, env: o.env ?? process.env, windowsHide: true, signal: o.signal });
     let out = '';
     let err = '';
-    const split = (stream: 'out' | 'err') => {
-      let buf = '';
-      return (d: Buffer) => {
-        const s = d.toString('utf8');
-        if (stream === 'out') out += s;
-        else err += s;
-        buf += s;
-        const parts = buf.split(/\r\n|\n|\r/);
-        buf = parts.pop() ?? '';
-        for (const l of parts) if (l.trim()) o.onLine?.(l, stream);
-      };
+    const rest = { out: '', err: '' };
+    const split = (stream: 'out' | 'err') => (d: Buffer) => {
+      const s = d.toString('utf8');
+      if (stream === 'out') out += s;
+      else err += s;
+      const parts = (rest[stream] + s).split(/\r\n|\n|\r/);
+      rest[stream] = parts.pop() ?? '';
+      for (const l of parts) if (l.trim()) o.onLine?.(l, stream);
     };
     child.stdout.on('data', split('out'));
     child.stderr.on('data', split('err'));
     child.on('error', reject);
-    child.on('close', (code) => resolve({ code: code ?? -1, out, err }));
+    child.on('close', (code) => {
+      // letzte Zeile ohne Zeilenumbruch nicht verlieren (z. B. Fehlermeldung von esp8266 upload.py)
+      for (const k of ['out', 'err'] as const) if (rest[k].trim()) o.onLine?.(rest[k], k);
+      resolve({ code: code ?? -1, out, err });
+    });
   });
 }
 
