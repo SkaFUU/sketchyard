@@ -4,8 +4,24 @@
 
 <!-- minLib: HA_SEND_LIMIT_MIN_LIB, LORA_V2_MIN_LIB -->
 
-- **LoRa: network ID and airtime (A33).** LoRa protocol version 2 with network ID and new key derivation,
-  airtime display; deadband and minimum interval for values sent to HA. Full notes follow with 0.20.
+- **LoRa: network ID (protocol version 2).** Every packet now carries the network ID of its gateway (computed
+  from the network key, or picked once by the app and stored as `net_id`). The gateway drops packets of other LoRa
+  networks before decrypting them and only learns devices of its own network – neighbouring networks no longer get
+  in the way. New key derivation for version 2 (with test vectors).
+  - **Update order: gateway first, then the devices.** A 0.20 gateway still understands devices with 0.19 or
+    older and answers each in its own version. The app refuses to build a 0.20 device for an older gateway.
+  - Home Assistant keeps the devices and their history. A learned device is learned again once and needs **one
+    free learn slot** on the gateway for that moment; sleeping devices need nothing.
+  - Inside one network every device name must give its own short radio ID. The app checks this over all gateways
+    with the same network ID and refuses to build on a collision – rename one device.
+  - Gateway diagnostics: *LoRa foreign frames* is split into *LoRa foreign network* and *LoRa own network,
+    unknown*.
+  - Two gateways with the same network key are allowed but not tested yet.
+- **LoRa: command reserve.** Measured values use at most 80 % of the airtime budget (`cmd_reserve_pct`, default
+  20 %), so a switch from HA still gets its answer when the budget is nearly used up.
+- **Fewer packets: deadband and minimum interval.** Pin table rows with **HA** and a number value have the new
+  fields *Deadband* and *Min. interval (s)* (empty by default, suggestion shown on LoRa devices). Held values are
+  not lost – the newest one goes out later. In your own code: `setDeadband()` / `setMinInterval()` on `HaSensor`.
 - **Libraries: update hint.** Device → tab *Libraries* → **Check for updates** marks registry libraries with a
   newer version in the Arduino index; **Update** sets it (takes effect with the next build). Only on click, without
   network against the local index.
