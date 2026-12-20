@@ -214,4 +214,38 @@ private:
   }
 };
 
+/**
+ * Ausfallmelder für den Empfänger: meldet einmal, wenn quietMs lang kein gültiger Satz kam
+ * (SILENT = gar keine Bytes, GARBAGE = Bytes, aber kein gültiger Satz → Baudrate?), und einmal,
+ * wenn wieder Sätze kommen (BACK). lastOk/lastByte = Zeitpunkt des letzten Satzes/Bytes, 0 = nie.
+ */
+class NmeaWatch {
+public:
+  enum Event : uint8_t { NONE, SILENT, GARBAGE, BACK };
+  explicit NmeaWatch(uint32_t quietMs = 5000) : quiet_(quietMs) {}
+  /** UART gestartet: ab jetzt zählt die Wartezeit. */
+  void start(uint32_t now) {
+    since_ = now;
+    silent_ = false;
+  }
+  Event step(uint32_t now, uint32_t lastOk, uint32_t lastByte) {
+    uint32_t ref = lastOk ? lastOk : since_;
+    if (!silent_) {
+      if (now - ref < quiet_) return NONE;
+      silent_ = true;
+      return lastByte && now - lastByte < quiet_ ? GARBAGE : SILENT;
+    }
+    if (lastOk && now - lastOk < quiet_) {
+      silent_ = false;
+      return BACK;
+    }
+    return NONE;
+  }
+  bool silent() const { return silent_; }
+
+private:
+  uint32_t quiet_, since_ = 0;
+  bool silent_ = false;
+};
+
 }  // namespace sy

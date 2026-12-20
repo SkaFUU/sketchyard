@@ -4,6 +4,11 @@
 
 <!-- minLib: dfplayer, gnss, hx711, lcd, ld2410, modbus_rtu, pcf8574, ETH_ESP32_MIN_LIB -->
 
+- **GPS: log when no NMEA data arrives.** If no valid NMEA sentence arrives for 5 s, the device logs once
+  *GNSS: no NMEA data - wiring (module TX to RX?), power, baud?*, or *GNSS: bytes but no valid NMEA - wrong
+  baud?* when bytes arrive but no valid sentence. When sentences come again it logs *GNSS: NMEA data again*.
+  Without a fix the module still sends sentences, so this tells wiring faults apart from "no satellites".
+
 - **OTA without an entered address.** If a device has no OTA address but reports its IP over MQTT while online,
   flashing from the app offers that IP as *Address from status*. The question says that the device reports
   this address itself; you confirm exactly this IP, or save it as the fixed address with one click. If the
