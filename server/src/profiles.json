@@ -45,7 +45,7 @@
     "options": { "eesz": "1M64", "FlashMode": "dout" },
     "layout": "esp01",
     "hardware": ["blue LED (GPIO1 on ESP-01, GPIO2 active low on ESP-01S)"],
-    "flash": "Flash with a 3.3 V USB-serial adapter or an ESP-01 USB programmer: GPIO0 to GND while powering up or resetting, CH_PD to 3.3 V. Never 5 V. Without a switch on the adapter: connect GPIO0 to GND (wire bridge) while plugging it in, remove the bridge after flashing and plug it in again. First flash over USB, after that over the air (OTA).",
+    "flash": "Flash with a 3.3 V USB-serial adapter or an ESP-01 USB programmer: GPIO0 to GND while powering up or resetting, CH_PD to 3.3 V. Never 5 V. Without a switch on the adapter: connect GPIO0 to GND (wire bridge) while plugging it in, remove the bridge after flashing and plug it in again. First flash over USB, after that over the air (OTA). WiFi start needs a stable 3.3 V supply with at least 300 mA – USB adapter sticks often are not enough (the USB port drops out, Improv does not answer): supply 3.3 V from outside (common GND) or put 470 µF directly at VCC/GND of the module. Only modules with 1 MB flash (ESP-01S, newer ESP-01); old ESP-01 with 512 KB are not supported.",
     "io": [],
     "fixed": {},
     "absent": {

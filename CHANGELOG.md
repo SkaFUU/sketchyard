@@ -4,6 +4,9 @@
 
 <!-- minLib: dfplayer, gnss, hx711, lcd, ld2410, modbus_rtu, pcf8574, ETH_ESP32_MIN_LIB -->
 
+- **ESP-01 profile: power note.** Tested on a real ESP-01S (build, USB flash, boot, WiFi via Improv, MQTT).
+  The flash note now says that the WiFi start needs a stable 3.3 V supply with at least 300 mA (USB adapter
+  sticks often are not enough), and that old ESP-01 with 512 KB flash are not supported.
 - **GPS: log when no NMEA data arrives.** If no valid NMEA sentence arrives for 5 s, the device logs once
   *GNSS: no NMEA data - wiring (module TX to RX?), power, baud?*, or *GNSS: bytes but no valid NMEA - wrong
   baud?* when bytes arrive but no valid sentence. When sentences come again it logs *GNSS: NMEA data again*.
