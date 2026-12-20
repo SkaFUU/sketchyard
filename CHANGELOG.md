@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – 0.20.0
+
+<!-- minLib: HA_SEND_LIMIT_MIN_LIB, LORA_V2_MIN_LIB -->
+
+- **LoRa: network ID and airtime (A33).** LoRa protocol version 2 with network ID and new key derivation,
+  airtime display; deadband and minimum interval for values sent to HA. Full notes follow with 0.20.
+
 ## 0.19.0 – New modules, pin suggestions, wiring plans, example gallery
 
 <!-- minLib: dfplayer, gnss, hx711, lcd, ld2410, modbus_rtu, pcf8574, ETH_ESP32_MIN_LIB -->
