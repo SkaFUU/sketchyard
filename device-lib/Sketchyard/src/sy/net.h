@@ -157,6 +157,18 @@ RTC_NOINIT_ATTR static wfast::Rec rtcWifiFast;  // nur RTC: nie Flash/NVS, nie L
 
 namespace sy {
 
+/** Netz-Meldungen (Hotspot): Sketchyard leitet sie ins Log (Serial + Ringpuffer → MQTT); ohne Ziel nur Serial. */
+inline void (*&netNote())(char, const char*) {
+  static void (*f)(char, const char*) = nullptr;
+  return f;
+}
+inline void netSay(char lvl, const char* m) {
+  if (netNote())
+    netNote()(lvl, m);
+  else
+    Serial.printf("[%c] %s\n", lvl, m);
+}
+
 class Net {
 public:
   void begin(const char* hostname) {
@@ -592,7 +604,9 @@ private:
     WiFi.mode(WIFI_AP_STA);
 #endif
     if (!WiFi.softAP(apName_, SY_AP_PASSWORD)) {
-      Serial.printf("[W] Hotspot %s could not be started\n", apName_);
+      char m[64];
+      snprintf(m, sizeof(m), "Hotspot %s could not be started", apName_);
+      netSay('W', m);
 #if defined(ARDUINO_ARCH_RP2040)
       WiFi.mode(WIFI_STA);
       startScan();
@@ -613,8 +627,10 @@ private:
     web_.on("/save", HTTP_POST, [this]() { save(); });
     web_.onNotFound([this]() { redirect(); });
     web_.begin();
-    Serial.printf("[W] No WiFi for %lu s - hotspot %s on, setup at http://%s/\n", (unsigned long)((millis() - since_) / 1000), apName_,
-                  ip.toString().c_str());
+    char m[112];
+    snprintf(m, sizeof(m), "No WiFi for %lu s - hotspot %s on, setup at http://%s/", (unsigned long)((millis() - since_) / 1000), apName_,
+             ip.toString().c_str());
+    netSay('W', m);
   }
 
   void apStop() {
@@ -624,7 +640,7 @@ private:
     apOn_ = false;
     apOffAt_ = millis();
     WiFi.mode(WIFI_STA);
-    Serial.println(F("[I] Hotspot off"));
+    netSay('I', "Hotspot off");
     if (!connected()) {
       since_ = millis() - (uint32_t)(SY_AP_AFTER_S) * 1000UL;  // nach der Pause gleich wieder Hotspot
       startScan();

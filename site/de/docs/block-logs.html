@@ -45,6 +45,10 @@ node.log(SyLevel::Warn, "Sensor %s missing", "TEMP");</code></pre>
 <h2 id="grenzen-damit-loggen-das-geraet-nie-aufhaelt">Grenzen – damit Loggen das Gerät nie aufhält</h2>
 <ul><li>höchstens 10 Zeilen pro Sekunde (kurz bis 20); mehr werden verworfen und gezählt</li><li>bis zu 16 Zeilen werden gepuffert, solange der Broker nicht erreichbar ist</li><li>verworfene Zeilen meldet <code>… lines dropped</code></li></ul>
 <p>Die serielle Schnittstelle bekommt immer jede Zeile (115200 Baud).</p>
+<h2 id="wenn-das-netz-weg-war">Wenn das Netz weg war</h2>
+<p>Die neuesten 16 Zeilen warten am Gerät und kommen, sobald der Broker wieder erreichbar ist. Die Bibliothek schreibt dazu, was los war – so sieht man es ohne Kabel:</p>
+<ul><li><code>Network lost</code> / <code>Network back after 95 s</code></li><li><code>Network up only 42 s after start</code> (WLAN brauchte beim Start lange)</li><li><code>MQTT 192.168.1.10:1883 not reachable</code> (oder <code>refused (rc 5)</code> = Anmeldung abgelehnt) – einmal je Ausfall – und später <code>MQTT connected after 120 s (7 attempts failed)</code></li><li>Hotspot an/aus (Baustein Netzwerk, <em>Hotspot</em>)</li></ul>
+<p>Der Puffer liegt im RAM: Zeilen von vor einem Neustart sind weg; die Start-Zeile zeigt den Grund des Neustarts.</p>
 </main>
 </div>
 <footer>

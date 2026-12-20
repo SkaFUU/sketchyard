@@ -26,6 +26,7 @@ public:
   bool connect(const char* host, uint16_t port, const char* clientId, const char* user, const char* pass, const char* willTopic, const char* willMsg) {
     if (!c_) return false;
     up_ = false;
+    lastRc_ = 0;  // 0 = keine Antwort des Brokers (TCP/Zeitüberschreitung)
     c_->stop();
     if (!c_->connect(host, port)) return false;
     uint8_t flags = 0x02;  // clean session

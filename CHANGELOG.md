@@ -12,6 +12,10 @@
 - **Build without network: clear error.** If a library version can not be downloaded (offline), arduino-cli went on
   compiling – the build said “done” without the library or failed with “xyz.h: No such file”. Now the build stops
   with “library … not downloaded”. Builds with libraries already downloaded work offline (tested).
+- **Logs after a network outage.** The device now logs `Network lost` / `Network back after … s`, a slow first
+  connect, `MQTT … not reachable` and `MQTT connected after … s`, plus hotspot on/off. These lines wait in the
+  existing 16-line buffer and reach the app once the broker is back – no cable needed to see what happened.
+  Needs a new build.
 
 ## 0.19.0 – New modules, pin suggestions, wiring plans, example gallery
 

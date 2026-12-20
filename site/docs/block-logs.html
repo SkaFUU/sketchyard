@@ -45,6 +45,10 @@ node.log(SyLevel::Warn, "Sensor %s missing", "TEMP");</code></pre>
 <h2 id="limits-so-logging-never-stalls-the-device">Limits – so logging never stalls the device</h2>
 <ul><li>at most 10 lines per second (bursts up to 20); more are dropped and counted</li><li>up to 16 lines are buffered while the broker is not reachable</li><li>dropped lines are reported as <code>… lines dropped</code></li></ul>
 <p>The serial port always gets every line (115200 baud).</p>
+<h2 id="when-the-network-was-down">When the network was down</h2>
+<p>The newest 16 lines wait on the device and arrive once the broker is reachable again. The library writes what went wrong, so you can see it without a cable:</p>
+<ul><li><code>Network lost</code> / <code>Network back after 95 s</code></li><li><code>Network up only 42 s after start</code> (WiFi took long at boot)</li><li><code>MQTT 192.168.1.10:1883 not reachable</code> (or <code>refused (rc 5)</code> = login rejected) – once per outage – and later <code>MQTT connected after 120 s (7 attempts failed)</code></li><li>hotspot on/off (block network, <em>Hotspot</em>)</li></ul>
+<p>The buffer lives in RAM: lines from before a restart are gone; the start line shows the reset reason.</p>
 </main>
 </div>
 <footer>

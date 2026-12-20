@@ -290,6 +290,7 @@ public:
     SY_DIAG(if (wake_ == sy::Wake::Start) diagDump());
     noteSelf() = this;    // Meldungen der Pin-Tabelle (z. B. falscher I2C-Chip) als Warnung ins Log
     sy::ioNote() = [](const char* m) { noteSelf()->log(SyLevel::Warn, "%s", m); };
+    sy::netNote() = [](char lvl, const char* m) { noteSelf()->emitLog(lvl, m); };  // Hotspot-Meldungen auch übers Netz (Ringpuffer)
     snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
 #if SY_SLEEP
     if (wake_ != sy::Wake::Start)  // Aufwachen: kurz (sonst steht alle paar Minuten eine Start-Zeile im Log)
@@ -1061,6 +1062,25 @@ private:
 #endif
 
   // ---------- Netzwerk, OTA, MQTT ----------
+#if SY_NETWORK
+  // Netz weg/wieder da ins Log: die Zeilen warten im Ringpuffer und kommen nach dem Verbinden über MQTT
+  bool netWas_ = false, netSeen_ = false;
+  uint32_t netAt_ = 0;
+  void netWatch() {
+    bool up = net_.connected();
+    if (up == netWas_) return;
+    uint32_t now = millis();
+    if (!up)
+      log(SyLevel::Warn, "Network lost");
+    else if (netSeen_)
+      log(SyLevel::Info, "Network back after %lu s", (unsigned long)((now - netAt_) / 1000));
+    else if (now - t0_ >= 20000UL)
+      log(SyLevel::Warn, "Network up only %lu s after start", (unsigned long)((now - t0_) / 1000));
+    netAt_ = now;
+    netWas_ = up;
+    if (up) netSeen_ = true;
+  }
+#endif
   void service() {
     sy::wdtFeed();
     net_.loop();
@@ -1096,6 +1116,9 @@ private:
     timeChanged();
 #endif
     SY_DIAG(auto& dg = sy::diag::rec(); if (net_.connected()) sy::diag::at(dg.msNet, millis()); else if (dg.msNet != sy::diag::NEVER) dg.flags |= sy::diag::F_NET_LOST);
+#if SY_NETWORK
+    netWatch();
+#endif
     if (net_.connected()) {
 #if SY_OTA_NET
       if (!otaUp_ && otaAllowed()) startOta();
@@ -1379,8 +1402,8 @@ private:
   WiFiClient tcp_;
   sy::Mqtt mqtt_;
 #endif
-  uint32_t mqttTry_ = 0, mqttWait_ = 2000, lastState_ = 0;
-  bool mqttWarned_ = false;
+  uint32_t mqttTry_ = 0, mqttWait_ = 2000, lastState_ = 0, mqttFailAt_ = 0;
+  uint16_t mqttFails_ = 0;  // Fehlversuche seit dem letzten Verbinden (eine Warnung je Ausfall)
   char avail_[72] = "", cmdTopic_[72] = "";
 #if SY_HA
   bool haActive_ = false, haUp_ = false;
@@ -1428,12 +1451,27 @@ private:
 #endif
       if (!mqtt_.connect(host, SY_MQTT_PORT, cid, user, pass, will, "offline")) {
         mqttWait_ = mqttWait_ < 60000 ? mqttWait_ * 2 : 60000;
-        if (!mqttWarned_) Serial.printf("[W] MQTT %s:%d not reachable (rc %u)\n", host, SY_MQTT_PORT, mqtt_.lastRc());
-        mqttWarned_ = true;
+        if (!mqttFails_) {
+          mqttFailAt_ = millis();
+#if SY_LORA
+          Serial.printf("[W] MQTT %s:%d not reachable (rc %u)\n", host, SY_MQTT_PORT, mqtt_.lastRc());
+#else
+          // Ringpuffer: kommt nach dem Verbinden; rc 0 = keine TCP-Verbindung (sonst Antwort des Brokers, z. B. 5 = Anmeldung)
+          if (mqtt_.lastRc())
+            log(SyLevel::Warn, "MQTT %s:%d refused (rc %u)", host, SY_MQTT_PORT, mqtt_.lastRc());
+          else
+            log(SyLevel::Warn, "MQTT %s:%d not reachable", host, SY_MQTT_PORT);
+#endif
+        }
+        if (mqttFails_ < 0xFFFF) mqttFails_++;
         return;
       }
       mqttWait_ = 2000;
-      mqttWarned_ = false;
+#if !SY_LORA
+      if (mqttFails_)
+        log(SyLevel::Info, "MQTT connected after %lu s (%u attempts failed)", (unsigned long)((millis() - mqttFailAt_) / 1000), (unsigned)mqttFails_);
+#endif
+      mqttFails_ = 0;
       SY_DIAG(auto& dg = sy::diag::rec(); sy::diag::at(dg.msBroker, millis()); if (dg.conns < 255) dg.conns++);
 #if SY_LORA && SY_SLEEP
       lsent0_ = mqtt_.sent();
