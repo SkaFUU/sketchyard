@@ -555,7 +555,7 @@ private:
   WebServer web_{80};
 #endif
   DNSServer dns_;
-  bool apOn_ = false;
+  bool apOn_ = false, apNoted_ = false;
   uint32_t apAt_ = 0, apOffAt_ = 0, apClientAt_ = 0;
   char apName_[33] = "";
   struct Seen {
@@ -630,7 +630,12 @@ private:
     char m[112];
     snprintf(m, sizeof(m), "No WiFi for %lu s - hotspot %s on, setup at http://%s/", (unsigned long)((millis() - since_) / 1000), apName_,
              ip.toString().c_str());
-    netSay('W', m);
+    // ins Log nur einmal je Ausfall (Pico W: an/aus alle ~6 min verdrängte sonst „Network lost“ aus dem Ringpuffer)
+    if (apNoted_)
+      Serial.printf("[W] %s\n", m);
+    else
+      netSay('W', m);
+    apNoted_ = true;
   }
 
   void apStop() {
@@ -640,7 +645,11 @@ private:
     apOn_ = false;
     apOffAt_ = millis();
     WiFi.mode(WIFI_STA);
-    netSay('I', "Hotspot off");
+    if (connected()) {
+      apNoted_ = false;
+      netSay('I', "Hotspot off");
+    } else
+      Serial.println(F("[I] Hotspot off (WiFi search)"));
     if (!connected()) {
       since_ = millis() - (uint32_t)(SY_AP_AFTER_S) * 1000UL;  // nach der Pause gleich wieder Hotspot
       startScan();
