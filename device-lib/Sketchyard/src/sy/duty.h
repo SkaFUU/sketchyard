@@ -61,6 +61,20 @@ struct DutySnap {
   bool valid() const { return magic == MAGIC && cur < 61 && sum == calc(*this); }
 };
 
+/**
+ * Abstand der Abfragen in der Befehls-Reserve (A33): Abfragen belegen höchstens die halbe Reserve je Stunde
+ * (der Rest bleibt für die Antworten auf Befehle), mindestens minMs. budgetMs = Budget je Stunde,
+ * reservePct = Reserve in %, pollAirMs = Sendezeit einer Abfrage. Keine Reserve → nie (0xFFFFFFFF).
+ */
+inline uint32_t reservePollMs(uint32_t budgetMs, uint8_t reservePct, uint32_t pollAirMs, uint32_t minMs) {
+  uint64_t half = (uint64_t)budgetMs * reservePct / 200;
+  if (half <= pollAirMs) return 0xFFFFFFFFUL;
+  // In jeder Stunde (gleitend) liegen höchstens 3600000 / ms + 1 Abfragen; mit (half − air) im Nenner sind das
+  // höchstens half / air Abfragen → zusammen ≤ half. Aufrunden.
+  uint64_t d = half - pollAirMs, ms = (3600000ULL * pollAirMs + d - 1) / d;
+  return ms < minMs ? minMs : ms > 0xFFFFFFFFULL ? 0xFFFFFFFFUL : (uint32_t)ms;
+}
+
 /** Sendezeit-Wächter: gleitendes Fenster (61 Minuten-Fächer), je Minute die belegte Sendezeit. */
 class DutyCycle {
 public:

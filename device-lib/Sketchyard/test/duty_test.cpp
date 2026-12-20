@@ -168,6 +168,32 @@ int main() {
     sy::DutySnap z{};
     CHECK(!z.valid());
   }
+  // A33 Befehls-Reserve: Abfragen belegen in JEDER Stunde höchstens die halbe Reserve (SF12 im 10-%- und 1-%-Band),
+  // mindestens 60 s Abstand; ohne Reserve oder wenn nicht einmal eine Abfrage hineinpasst: nie
+  {
+    struct C {
+      uint16_t permille;
+      uint8_t pct;
+      uint32_t air;
+    } cs[] = {{100, 20, 41}, {100, 20, 1319}, {10, 20, 1319}, {100, 50, 1319}, {10, 50, 41}, {1, 20, 41}};
+    for (const C& c : cs) {
+      uint32_t budget = 3600UL * c.permille, half = budget * c.pct / 200;
+      uint32_t T = sy::reservePollMs(budget, c.pct, c.air, 60000);
+      CHECK(T >= 60000);
+      std::vector<Tx> v;
+      for (uint64_t t = 0; T != 0xFFFFFFFFUL && t < 3 * 3600000ULL; t += T) v.push_back({t, c.air});
+      uint64_t w = worstHour(v);
+      CHECK(w <= half);
+      if (w > half) printf("  %u‰ %u%% air %u: Abfragen %llu ms > %u ms\n", c.permille, c.pct, c.air, (unsigned long long)w, half);
+    }
+    CHECK(sy::reservePollMs(360000, 20, 41, 60000) == 60000);              // SF7, 10 %: Mindestabstand
+    uint32_t t12 = sy::reservePollMs(360000, 20, 1319, 60000);             // SF12, 10 %: ~2,2 min
+    CHECK(t12 > 120000 && t12 < 150000);
+    uint32_t t12b = sy::reservePollMs(36000, 20, 1319, 60000);             // SF12, 1 %: ~35 min
+    CHECK(t12b > 30 * 60000UL && t12b < 40 * 60000UL);
+    CHECK(sy::reservePollMs(360000, 0, 41, 60000) == 0xFFFFFFFFUL);        // keine Reserve
+    CHECK(sy::reservePollMs(3600, 20, 1319, 60000) == 0xFFFFFFFFUL);       // 0,1 %: passt nicht einmal eine
+  }
   // Grenze 0 (kein Band) → nie senden
   {
     sy::DutyCycle d(0);
