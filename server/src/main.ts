@@ -36,7 +36,7 @@ import { getProfile, listProfiles } from './profiles.js';
 import { modulesForWeb } from './modules.js';
 import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, modulesWhere, ownModules, ownModuleZip, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
-import { setupState, wifiSecrets } from './setup.js';
+import { hotspotFallback, setupState, wifiSecrets } from './setup.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyPackage, createPackage, packagePreview, stagePackage, type PackageChoices } from './package.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
@@ -478,6 +478,8 @@ app.post<{
     ha?: boolean;
     /** OTA-Passwort automatisch erzeugen und als Secret <gerät>_ota ablegen (wenn keins angegeben) */
     otaAuto?: boolean;
+    /** Hotspot als Rückfall mit ap_password (Assistent) */
+    hotspot?: boolean;
     /** neues WLAN gleich als Secrets ablegen (sonst wifi_ssid/wifi_password aus secrets.yaml) */
     wifi?: { ssid: string; password?: string } | false;
     /** Assistent (A35): Module mit Anzahl – Pins schlägt der Server vor (nur neues Projekt mit Vorlage) */
@@ -549,6 +551,12 @@ app.post<{
           const { ssid: _s, password: _p, ...rest } = def.sketchyard.network;
           def.sketchyard.network = { ...rest, improv: true };
         } else if (b.wifi?.ssid?.trim()) def.sketchyard.network = { ...def.sketchyard.network, ...(await wifiSecrets(b.name, b.wifi)) };
+        // Hotspot als Rückfall (0.20): nur mit ap_password (8–63 Zeichen) aus secrets.yaml
+        if (b.hotspot) {
+          const hotspot = await hotspotFallback();
+          if (!hotspot) throw new UserError(tr('Hotspot password “{name}” must have 8 to 63 characters', { name: 'ap_password' }));
+          def.sketchyard.network = { ...def.sketchyard.network, hotspot };
+        }
       }
     }
     // Assistent: gewählte Module mit vorgeschlagenen Pins (vorhandene Zeilen bleiben, was nicht passt, bleibt weg)

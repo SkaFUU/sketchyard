@@ -65,3 +65,9 @@ export async function wifiSecrets(name: string, w: { ssid: string; password?: st
   const hasPw = !!w.password || pKey in secrets;
   return { ssid: new store.Secret(sKey), ...(hasPw ? { password: new store.Secret(pKey) } : {}) };
 }
+
+/** Hotspot als Rückfall (Assistent, 0.20): nur mit ap_password (8–63 Zeichen) in secrets.yaml, sonst null */
+export async function hotspotFallback() {
+  const len = String((await store.loadSecrets()).ap_password ?? '').length;
+  return len >= 8 && len <= 63 ? { after_min: 3, password: new store.Secret('ap_password') } : null;
+}

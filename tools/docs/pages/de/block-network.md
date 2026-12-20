@@ -19,6 +19,8 @@ Ein über USB oder den Hotspot eingegebenes WLAN wird am Gerät gespeichert und 
 
 Mehrere Access-Points mit gleichem Namen (Mesh, Repeater): Das Gerät probiert den stärksten zuerst, dann die anderen.
 
+**Hotspot als Rückfall für neue Geräte:** Steht `ap_password` (8–63 Zeichen) in *Einstellungen → Secrets*, bietet der Assistent *Neues Gerät* in Schritt 3 *Hotspot als Rückfall* an und hakt ihn vor (3 Minuten, Passwort `ap_password`). Ohne Hotspot empfiehlt ihn das Geräte-Panel: Ein geändertes WLAN-Passwort hieße sonst Gerät holen und per USB neu einrichten.
+
 ## Ethernet (Pico)
 
 | Einstellung | Bedeutung | Standard |

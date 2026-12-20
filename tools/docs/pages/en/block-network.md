@@ -19,6 +19,8 @@ WiFi entered via USB or the hotspot is stored on the device and tried **before**
 
 Several access points with the same name (mesh, repeater): the device tries the strongest first, then the others.
 
+**Hotspot as fallback for new devices:** once `ap_password` (8–63 characters) is in *Settings → Secrets*, the *New device* assistant offers *Hotspot as fallback* in step 3 and ticks it (3 minutes, password `ap_password`). Without the hotspot, the device panel recommends it: a changed WiFi password would otherwise mean fetching the device and setting it up again via USB.
+
 ## Ethernet (Pico)
 
 | Setting | Meaning | Default |

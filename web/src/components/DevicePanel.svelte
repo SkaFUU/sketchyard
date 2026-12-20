@@ -371,7 +371,7 @@
         improv: !!b.network?.improv,
         ap: !!b.network?.hotspot,
         apAfter: b.network?.hotspot?.after_min ?? 3,
-        apPw: b.network?.hotspot?.password ?? '',
+        apPw: b.network?.hotspot?.password ?? (secretNames.includes('ap_password') ? 'ap_password' : ''),
         ota: !!b.ota,
         window: o.window_s ?? 30,
         wdt: o.watchdog_s ?? 8,
@@ -827,6 +827,8 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                     </label>
                   </div>
                   <p class="muted small">{@html t('An open hotspot is not possible. Add e.g. <code>ap_password</code> in secrets.yaml. While the hotspot runs, the device keeps looking for its WiFi; once it is back, the hotspot goes off after a minute. The restart without network then only applies after 30 minutes.')}</p>
+                {:else}
+                  <div class="notice info small">{@html t('Without the hotspot, a changed WiFi password means fetching the device and setting it up again via USB. Recommended: switch it on (needs <code>ap_password</code> in secrets.yaml, at least 8 characters).')}</div>
                 {/if}
               {:else}
                 <div class="two">

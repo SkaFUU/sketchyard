@@ -43,6 +43,8 @@
   let showWifiPw = $state(false);
   let broker = $state(false);
   let ha = $state(true);
+  // Hotspot als Rückfall (0.20): vorgeschlagen, sobald ap_password in secrets.yaml steht
+  let hotspot = $state(true);
   // Assistent (A35): gewählte Module mit Anzahl – Pins schlägt der Server vor
   let picks = $state<Record<string, number>>({});
 
@@ -136,6 +138,7 @@
           otaAuto: true,
           ha: withLib ? (ha ? undefined : false) : undefined,
           modules: project === '__new' && template === 'modules' && withLib ? Object.entries(picks).filter(([, n]) => n > 0).map(([type, count]) => ({ type, count })) : undefined,
+          hotspot: withLib && wifiBoard && secretNames.includes('ap_password') && hotspot ? true : undefined,
           wifi: !withLib || !wifiBoard ? undefined : wifiMode === 'later' ? false : wifiMode === 'new' && wifiSsid.trim() ? { ssid: wifiSsid.trim(), password: wifiPw || undefined } : undefined,
         }),
       t('Device “{name}” created', { name }),
@@ -276,6 +279,14 @@
             </span>
           </label>
         </div>
+      {/if}
+      {#if secretNames.includes('ap_password')}
+        <label class="switch">
+          <input type="checkbox" bind:checked={hotspot} />
+          <span><strong>{t('Hotspot as fallback')}</strong> – {@html t('if the device cannot find its WiFi for 3 minutes, it opens the hotspot “{name}-setup” (password <code>ap_password</code>); enter the new WiFi there on your phone, no USB needed.', { name: name || '…' })}</span>
+        </label>
+      {:else}
+        <p class="muted small">{@html t('Tip: with <code>ap_password</code> (at least 8 characters) in secrets.yaml, the assistant also switches on the hotspot as fallback – then a new WiFi password needs no USB.')}</p>
       {/if}
     {:else if withLib}
       <p class="muted small">{t('This board connects via network cable (Ethernet, W5500) – no WiFi needed.')}</p>

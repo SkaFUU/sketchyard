@@ -11,7 +11,7 @@ process.env.SKETCHYARD_DATA = data;
 after(() => fs.rmSync(data, { recursive: true, force: true }));
 
 const store = await import('../src/store.js');
-const { setupState, wifiSecrets } = await import('../src/setup.js');
+const { hotspotFallback, setupState, wifiSecrets } = await import('../src/setup.js');
 
 const base = (extra: Partial<import('../src/store.js').DeviceDef> = {}): import('../src/store.js').DeviceDef => ({
   name: 'neu',
@@ -46,6 +46,16 @@ test('wifiSecrets: anderes WLAN → eigene Secrets je Gerät, gemeinsame unverä
   // offenes WLAN: kein Passwort-Secret
   const o = await wifiSecrets('offen', { ssid: 'Gast' });
   assert.equal(o.password, undefined);
+});
+
+test('hotspotFallback: nur mit ap_password 8–63 Zeichen', async () => {
+  assert.equal(await hotspotFallback(), null);
+  await store.setSecret('ap_password', 'kurz', 'Hotspot');
+  assert.equal(await hotspotFallback(), null);
+  await store.setSecret('ap_password', 'SetupGeheim1', 'Hotspot');
+  const h = await hotspotFallback();
+  assert.equal(h?.after_min, 3);
+  assert.equal(h?.password.name, 'ap_password');
 });
 
 test('setupState: WLAN ok / fehlt / aus, HA, Pins, OTA-Passwort', async () => {

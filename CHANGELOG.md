@@ -16,6 +16,9 @@
   connect, `MQTT … not reachable` and `MQTT connected after … s`, plus hotspot on/off. These lines wait in the
   existing 16-line buffer and reach the app once the broker is back – no cable needed to see what happened.
   Needs a new build.
+- **Hotspot as fallback in the assistant.** With `ap_password` (8–63 characters) in secrets.yaml, *New device*
+  ticks *Hotspot as fallback* for WiFi boards (3 minutes, password `ap_password`). Devices without the hotspot show
+  a recommendation in the *Blocks* tab – a new WiFi password then needs no USB.
 
 ## 0.19.0 – New modules, pin suggestions, wiring plans, example gallery
 
