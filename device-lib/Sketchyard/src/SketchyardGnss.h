@@ -93,15 +93,25 @@ public:
       }
       uart_.begin(baud_, SyUart::C8N1, RX_BUF);
       started_ = true;
+      seenAt_ = rxAt_ = 0;
+      watch_.start(now);
     }
     // nur hier lesen (loop), höchstens 512 Byte je Zyklus
     int n = uart_.available();
     if (n > 512) n = 512;
+    if (n > 0) rxAt_ = now ? now : 1;
     while (n-- > 0) {
       if (nmea_.feed((char)uart_.read())) {
         seenAt_ = now ? now : 1;
         if (nmea_.fix().valid) fixAt_ = seenAt_;
       }
+    }
+    // einmal je Ausfall ins Log (auch ohne Fix: Sätze kommen auch ohne Satelliten)
+    switch (watch_.step(now, seenAt_, rxAt_)) {
+      case sy::NmeaWatch::SILENT: sy::ioNoteSend("GNSS: no NMEA data - wiring (module TX to RX?), power, baud?"); break;
+      case sy::NmeaWatch::GARBAGE: sy::ioNoteSend("GNSS: bytes but no valid NMEA - wrong baud?"); break;
+      case sy::NmeaWatch::BACK: sy::ioNoteSend("GNSS: NMEA data again"); break;
+      default: break;
     }
 #if SY_HA
     if (valid() && (!sent_ || now - repAt_ >= every_)) {
@@ -140,8 +150,9 @@ private:
   bool runHigh_, started_ = false, asked_ = false;
   uint32_t baud_;
   SyPower* power_;
-  uint32_t every_, seenAt_ = 0, fixAt_ = 0;
+  uint32_t every_, seenAt_ = 0, fixAt_ = 0, rxAt_ = 0;
   sy::Nmea nmea_;
+  sy::NmeaWatch watch_{5000};
 #if SY_HA
   HaDeviceTracker* haT_ = nullptr;
   HaSensor *haA_ = nullptr, *haS_ = nullptr, *haH_ = nullptr;

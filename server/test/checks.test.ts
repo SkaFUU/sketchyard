@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { preFlashChecks, runningBytes } from '../src/flash.js';
+import { preFlashChecks, runningBytes, usbFlashFailed } from '../src/flash.js';
+import { run } from '../src/util.js';
 import { configHeader, profileYaml, fqbnFull } from '../src/build.js';
 import type { DeviceDef } from '../src/store.js';
 import type { FirmwareMeta } from '../src/build.js';
@@ -74,4 +75,15 @@ test('Profil: fester Core, eigener Index, Bibliotheken', () => {
   assert.match(y, /platform_index_url: http:\/\/127\.0\.0\.1:\d+\/pkgindex\/rp2040_rp2040_5\.6\.1\.json/);
   assert.match(y, /- PubSubClient \(2\.8\.0\)/);
   assert.match(y, /- dir: C:\/x\/lib@1\.0/);
+});
+
+test('USB-Flash: esp8266 upload.py meldet Fehler mit Exit 0', () => {
+  assert.equal(usbFlashFailed('Connecting....\n\nA fatal esptool.py error occurred: Failed to connect to ESP8266: Timed out waiting for packet header'), true);
+  assert.equal(usbFlashFailed('Wrote 365728 bytes\nHash of data verified.\nLeaving...'), false);
+});
+
+test('run: letzte Zeile ohne Zeilenumbruch kommt an', async () => {
+  const lines: string[] = [];
+  await run(process.execPath, ['-e', "process.stdout.write('a\\nb'); process.stderr.write('\\nfatal')"], { onLine: (l) => lines.push(l) });
+  assert.deepEqual(lines.sort(), ['a', 'b', 'fatal']);
 });

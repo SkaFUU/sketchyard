@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased – 0.19.0
+## 0.19.0 – New modules, pin suggestions, wiring plans, example gallery
 
 <!-- minLib: dfplayer, gnss, hx711, lcd, ld2410, modbus_rtu, pcf8574, ETH_ESP32_MIN_LIB -->
+
+- **ESP-01 profile: power note.** Tested on a real ESP-01S (build, USB flash, boot, WiFi via Improv, MQTT).
+  The flash note now says that the WiFi start needs a stable 3.3 V supply with at least 300 mA (USB adapter
+  sticks often are not enough). Old ESP-01 with 512 KB flash (also tested) run with limits: USB flash only,
+  no OTA, small sketch, bridge CH_PD to 3.3 V; recommended is the ESP-01S with 1 MB.
+- **GPS: log when no NMEA data arrives.** If no valid NMEA sentence arrives for 5 s, the device logs once
+  *GNSS: no NMEA data - wiring (module TX to RX?), power, baud?*, or *GNSS: bytes but no valid NMEA - wrong
+  baud?* when bytes arrive but no valid sentence. When sentences come again it logs *GNSS: NMEA data again*.
+  Without a fix the module still sends sentences, so this tells wiring faults apart from "no satellites".
 
 - **OTA without an entered address.** If a device has no OTA address but reports its IP over MQTT while online,
   flashing from the app offers that IP as *Address from status*. The question says that the device reports
@@ -72,7 +81,7 @@
   first ~30 s after a start (outputs stay idle), and that `window_s` shortens this.
 
 - **Flashing from the phone: boards with CH343/CH9102** (many newer ESP32 DevKits) are no longer refused. They
-  show up as USB CDC and use the same path as the ESP32-C3/S3 (not yet tested on hardware). If the automatic
+  show up as USB CDC and use the same path as the ESP32-C3/S3 (tested from an Android phone with a CH9102 board). If the automatic
   reset fails, the error message explains the BOOT button.
 
 - **Presence radar HLK-LD2410C:** a new row type on RX/TX (256000 baud, serial port assigned like GPS) with an

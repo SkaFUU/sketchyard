@@ -116,7 +116,34 @@ static void testBroken() {
   CHECK(m.errors() == 0);
 }
 
+// Ausfallmelder: einmal „keine Daten“ bzw. „Bytes ohne Satz“, einmal „wieder da“
+static void testWatch() {
+  using W = sy::NmeaWatch;
+  W w(5000);
+  w.start(1000);
+  CHECK(w.step(1000, 0, 0) == W::NONE);
+  CHECK(w.step(5999, 0, 0) == W::NONE);
+  CHECK(w.step(6000, 0, 0) == W::SILENT && w.silent());
+  CHECK(w.step(9000, 0, 0) == W::NONE);  // nur einmal
+  CHECK(w.step(9100, 9100, 9100) == W::BACK && !w.silent());
+  CHECK(w.step(14099, 9100, 9100) == W::NONE);
+  // Bytes kommen weiter, aber kein gültiger Satz → Baudrate
+  CHECK(w.step(14100, 9100, 14000) == W::GARBAGE);
+  CHECK(w.step(20000, 9100, 19000) == W::NONE);
+  CHECK(w.step(20100, 20100, 20100) == W::BACK);
+  // Neustart des UART (Schlaf/OTA): Wartezeit beginnt neu
+  w.start(50000);
+  CHECK(w.step(54999, 0, 0) == W::NONE && w.step(55000, 0, 0) == W::SILENT);
+  // Überlauf von millis()
+  W u(5000);
+  u.start(0xFFFFF000u);
+  CHECK(u.step(0xFFFFF000u + 4999, 0, 0) == W::NONE);
+  CHECK(u.step(0xFFFFF000u + 5000, 0, 0) == W::SILENT);
+  CHECK(u.step(100, 100, 100) == W::BACK);
+}
+
 int main() {
+  testWatch();
   testClassic();
   testHemispheresAndTalkers();
   testNoFix();
