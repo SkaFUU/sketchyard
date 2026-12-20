@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased – 0.20.0
+## 0.20.0 – LoRa network ID, logs after outages, hotspot as fallback
 
 <!-- minLib: HA_SEND_LIMIT_MIN_LIB, LORA_V2_MIN_LIB -->
 

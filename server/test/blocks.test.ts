@@ -241,7 +241,8 @@ test('Baustein lora_gateway: Geräteliste mit Schlüssel und HA-Kennung, gleiche
   const wifi = { type: 'wifi' as const, ssid: new store.Secret('wifi_ssid'), password: new store.Secret('wifi_password') };
   // Funkgerät in der App: Schlüssel und HA-Kennung kommen aus seiner Gerätedatei
   await store.createDevice(dev(tr, { name: 'Funk-Garten', sketchyard: { ha: { device_id: 'alt_garten' }, lora: { key: new store.Secret('lora_test') } } }));
-  const gw = (g: unknown, extra: Record<string, unknown> = {}) => dev(tr, { name: 'Gateway-Dach', sketchyard: { network: wifi, ha: true, lora_gateway: g, ...extra } as never });
+  // ab Bibliothek 0.20.0 braucht das Gateway eine Netz-ID (sonst setzt sie das Speichern der Bausteine)
+  const gw = (g: unknown, extra: Record<string, unknown> = {}) => dev(tr, { name: 'Gateway-Dach', sketchyard: { network: wifi, ha: true, lora_gateway: { net_id: 4660, ...(g as object) }, ...extra } as never });
   const v = await blocks.blockDefines(gw({ devices: [{ name: 'Funk-Garten' }, { name: 'Fremd-Teich', key: new store.Secret('lora_test2') }] }));
   assert.equal(v.SY_LORA_GW, 1);
   assert.equal(v.SY_LORA_GW_N, 2);

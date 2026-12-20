@@ -236,8 +236,14 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
-    <h3>0.19.0</h3>
+    <h3>0.20.0</h3>
     <ul>
+      <li>LoRa-Netz-ID (Protokoll-Version 2): Das Gateway verwirft Pakete fremder LoRa-Netze vor dem Entschlüsseln. Erst das Gateway aktualisieren, dann die Geräte.</li>
+      <li>LoRa-Befehlsreserve und für alle Geräte Deadband und Mindestabstand in der Pin-Tabelle – weniger Pakete.</li>
+      <li>Logs nach einem Netz- oder MQTT-Ausfall kommen in die App, sobald das Gerät wieder da ist.</li>
+      <li>Neues Gerät: Hotspot als Rückfall, wenn <code>ap_password</code> gesetzt ist. Bibliotheken: auf Updates prüfen; klarer Fehler beim Bauen ohne Netz.</li>
+    </ul>
+    <h3>0.19.0</h3>    <ul>
       <li>Neue Module für die Pin-Tabelle: Präsenzradar HLK-LD2410C, Modbus RTU (RS485), Port-Expander PCF8574, Waage mit HX711, Text-LCD 1602/2004, MP3-Player DFPlayer Mini; GPS jetzt auch auf ESP8266, ESP32-C3/S3 und Pico.</li>
       <li>Neue Boards: WT32-ETH01 (Ethernet), ESP-01/ESP-01S, WEMOS D1 MINI ESP32; Flashen vom Handy mit CH343/CH9102.</li>
       <li>Neues Gerät: Module ankreuzen, geprüfte Pins bekommen. Schaltplan aus der Pin-Tabelle. Beispiel-Galerie auf der Website.</li>
