@@ -586,6 +586,7 @@ private:
 #endif
       return;
     }
+    if (up) apNoted_ = false;  // Pico W: WLAN in der Suchminute zurück (AP schon aus) → nächster Ausfall wieder ins Log
     if (up || restartAt_) return;
     if (millis() - since_ < (uint32_t)(SY_AP_AFTER_S) * 1000UL) return;
 #if defined(ARDUINO_ARCH_RP2040)
