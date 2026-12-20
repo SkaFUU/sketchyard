@@ -290,7 +290,8 @@ Airtime (device, 0.20):
 
 - Command reserve `SY_LORA_CMD_RESERVE_PCT` (block `lora`, `cmd_reserve_pct`, 0–50, default 20): measured values
   use at most 100 − reserve % of the airtime budget. The rest is kept for the states a command from HA changes
-  and for polls, so a switch still answers when the budget is nearly used up.
+  and for polls, so a switch still answers when the budget is nearly used up. While values wait, the device sends a
+  poll every `SY_LORA_RESERVE_POLL_MS` (default 60 s), so commands waiting at the gateway still arrive.
 - Pin table / `HaSensor`: `setDeadband(d)` sends a new number only if it differs by at least `d` from the last
   sent one; `setMinInterval(s)` sends at most every `s` seconds. Held values are not lost: the newest is sent
   when the minimum interval has passed (with deadband only: after 5 minutes) and before deep sleep. Both are off by default and work on WiFi too.

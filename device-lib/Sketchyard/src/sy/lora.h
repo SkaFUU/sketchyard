@@ -45,6 +45,9 @@
 #ifndef SY_LORA_CMD_RESERVE_PCT
 #define SY_LORA_CMD_RESERVE_PCT 20  // A33 2b: so viel % der Sendezeit bleibt Antworten auf Befehle vorbehalten (0 = aus)
 #endif
+#ifndef SY_LORA_RESERVE_POLL_MS
+#define SY_LORA_RESERVE_POLL_MS 60000UL  // in der Befehls-Reserve: so oft eine Abfrage (Befehle abholen, ~3 s Sendezeit je Stunde)
+#endif
 static_assert(SY_LORA_NET_ID >= 0 && SY_LORA_NET_ID <= 0xFFFF, "SY_LORA_NET_ID: 0..65535");
 static_assert(SY_LORA_CMD_RESERVE_PCT >= 0 && SY_LORA_CMD_RESERVE_PCT <= 50, "SY_LORA_CMD_RESERVE_PCT: 0..50");
 namespace sy {
@@ -188,6 +191,9 @@ public:
         // A33 2b: Befehls-Reserve – ist die Sendezeit bis auf die Reserve verbraucht, gehen nur noch Antworten
         // auf Befehle und Abfragen hinaus (ein Schalter aus HA kommt an, auch wenn Messwerte das Budget füllen)
         bool prioOnly = reserveHit(now);
+        // Messwerte warten: trotzdem je SY_LORA_RESERVE_POLL_MS eine Abfrage (nur ACK), sonst öffnet sich kein
+        // Empfangsfenster und ein Befehl aus HA käme nie an (HW-Test A33)
+        if (prioOnly && (!resPolled_ || now - resPollAt_ >= SY_LORA_RESERVE_POLL_MS)) core_.poll(), resPollAt_ = now, resPolled_ = true;
         size_t fl = core_.stage(prioOnly);
         if (!fl) {
           if (prioOnly && !waiting_) blocked_++, waiting_ = true;  // Messwerte warten auf Sendezeit
@@ -316,7 +322,8 @@ private:
   float snr_ = 0;
   State st_ = Idle;
   uint32_t txAt_ = 0, txAir_ = 0, rxUntil_ = 0, lastDiag_ = 0, lastDown_ = 0;
-  uint32_t blocked_ = 0, txErr_ = 0, saveErr_ = 0, txTimeout_ = 0;
+  uint32_t blocked_ = 0, txErr_ = 0, saveErr_ = 0, txTimeout_ = 0, resPollAt_ = 0;
+  bool resPolled_ = false;
   uint8_t frame_[lora::MAX_FRAME], rx_[lora::MAX_FRAME];
   char err_[48];
   const char* haId_ = nullptr;

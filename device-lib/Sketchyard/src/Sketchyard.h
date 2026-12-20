@@ -290,7 +290,9 @@ public:
     SY_DIAG(if (wake_ == sy::Wake::Start) diagDump());
     noteSelf() = this;    // Meldungen der Pin-Tabelle (z. B. falscher I2C-Chip) als Warnung ins Log
     sy::ioNote() = [](const char* m) { noteSelf()->log(SyLevel::Warn, "%s", m); };
+#if SY_NETWORK != 0  // LoRa-Geräte (SY_NETWORK 0) haben kein net.h-Netz und kein netNote
     sy::netNote() = [](char lvl, const char* m) { noteSelf()->emitLog(lvl, m); };  // Hotspot-Meldungen auch übers Netz (Ringpuffer)
+#endif
     snprintf(topic_, sizeof(topic_), "sketchyard/%s/dev", SKETCHYARD_ID);
 #if SY_SLEEP
     if (wake_ != sy::Wake::Start)  // Aufwachen: kurz (sonst steht alle paar Minuten eine Start-Zeile im Log)
