@@ -114,6 +114,12 @@ With the blocks *status*, *logs* or *ha* the device is connected to the broker a
 
 Device panel → tab **Libraries**: libraries from the Arduino library manager, a ZIP file or a Git repository, each in a fixed version. The libraries a board package brings (WiFi, Ethernet, Wire, SPI …) are always there. Sensors of the pin table add their libraries themselves.
 
+**Updates:** a library stays on its version until you change it. **Check for updates** (under the list) looks up the Arduino index and marks newer versions; **Update** sets the new version, it takes effect with the next build. Without network the check uses the local index.
+
+**Without network:** once a device was built, the next builds need no network – the libraries stay in the data folder. A version that was never downloaded can not be built offline; the build then stops with “library … not downloaded”: build once with network, or go back to the version used before.
+
+**Library or module?** A library is plain code for your own sketch. A [module](own-modules.html) is a building block of the pin table (rows, template, its own libraries in a fixed version) – use it when the part should appear in the pin table and in Home Assistant without code.
+
 ## Without the blocks
 
 The device library also works without the blocks – e.g. on a board that has no Sketchyard network support, or with your own network code. Then call `io.begin()` in `setup()` and `io.loop()` at the start of `loop()` for the pin table. The [PLC helpers](plc.html) work on every board. An Arduino Mega with an Ethernet shield gets Home Assistant entities with `SketchyardHA.h`. AVR (Uno, Nano, Mega): only Home Assistant (`SketchyardHA.h`) and PLC helpers (`SketchyardPLC.h`); pin table (`io`), SyKeep and modules not – see [Switching from ArduinoHA](migrate-arduinoha.html#mega).

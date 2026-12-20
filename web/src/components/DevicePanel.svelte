@@ -541,6 +541,21 @@
       await onchanged();
     }
   }
+  // Update-Hinweis nur auf Klick (kein Netz beim Öffnen des Tabs)
+  let libUpd = $state<{ updates: { name: string; current: string; latest: string }[]; offline: boolean } | null>(null);
+  let checkingUpd = $state(false);
+  const hasRegLibs = $derived(dev.libraries.some((l) => typeof l === 'string'));
+  const updFor = (l: LibSpec) => (typeof l === 'string' ? libUpd?.updates.find((u) => l === `${u.name}@${u.current}`) : undefined);
+  async function checkLibUpdates() {
+    checkingUpd = true;
+    libUpd = (await tryDo(() => get<typeof libUpd>(`api/devices/${enc(name)}/libraries/updates`))) ?? null;
+    checkingUpd = false;
+    if (libUpd && !libUpd.updates.length) toast(libUpd.offline ? t('No network – checked against the local index: all up to date.') : t('All libraries are up to date.'));
+  }
+  async function updateLib(u: { name: string; latest: string }) {
+    await addLib(`${u.name}@${u.latest}`);
+    if (libUpd) libUpd = { ...libUpd, updates: libUpd.updates.filter((x) => x.name !== u.name) };
+  }
   async function removeLib(i: number) {
     if (await tryDo(() => del(`api/devices/${enc(name)}/libraries/${i}`))) await onchanged();
   }
@@ -1068,8 +1083,19 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
       <h3>{t('Used (fixed versions)')}</h3>
       {#if !dev.libraries.length}<p class="muted small">{t('None. Libraries of the core (WiFi, Ethernet …) are included automatically.')}</p>{/if}
       {#each dev.libraries as l, i (i)}
-        <div class="row lib"><span class="mono grow">{specLabel(l)}</span><button class="danger small" onclick={() => removeLib(i)}>{t('Remove')}</button></div>
+        {@const u = updFor(l)}
+        <div class="row lib">
+          <span class="mono grow">{specLabel(l)}{#if u}{' '}<span class="badge info">{t('{v} available', { v: u.latest })}</span>{/if}</span>
+          {#if u}<button class="small" title={t('Sets the new version in the device; it takes effect with the next build.')} onclick={() => updateLib(u)}>{t('Update')}</button>{/if}
+          <button class="danger small" onclick={() => removeLib(i)}>{t('Remove')}</button>
+        </div>
       {/each}
+      {#if hasRegLibs}
+        <div class="row">
+          <button class="small" disabled={checkingUpd} onclick={checkLibUpdates}>{#if checkingUpd}<span class="spin"></span>{/if}{t('Check for updates')}</button>
+          {#if libUpd?.offline}<span class="muted small">{t('No network – local index used.')}</span>{/if}
+        </div>
+      {/if}
       <h3>{t('From the Arduino registry')}</h3>
       <form class="row" onsubmit={(e) => (e.preventDefault(), search())}>
         <input class="grow" bind:value={q} placeholder={t('e.g. PubSubClient')} />

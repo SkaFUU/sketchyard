@@ -272,6 +272,12 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
 
 const DIAG = /^(.*?):(\d+):(?:(\d+):)?\s*(fatal error|error|warning|note):\s*(.*)$/;
 
+/** arduino-cli: „Error downloading library X@1.2.3...“ / „X@1.2.3 Download failed: …“ → „X@1.2.3“. */
+export function libDownloadFailed(line: string): string | undefined {
+  const m = /^Error downloading library (.+?)\.{0,3}$/.exec(line.trim()) ?? /^(\S(?:.*\S)?@[\w.+-]+) Download failed:/.exec(line.trim());
+  return m?.[1];
+}
+
 /**
  * trial (M7 Core-Updates): Probebau mit einer anderen Core-Version, ohne die Definition vorher zu
  * ändern. Nur wenn der Bau klappt, ruft der Job accept() (stellt die Definition um) und speichert die
@@ -307,6 +313,7 @@ export function startBuild(device: string, trial?: { core: string; title: string
     };
     ctx.log(tr('Compiling …'));
     const t0 = Date.now();
+    const libFail = new Set<string>();
     const r = await cli(['compile', '--profile', 'sketchyard', '--build-path', buildPath, '--jobs', '0', '--warnings', 'default', ...buildProps.flatMap((b) => ['--build-property', b]), sketch], {
       onLine: (line) => {
         // Download-Fortschritt von arduino-cli nicht zeilenweise ins Log
@@ -315,6 +322,8 @@ export function startBuild(device: string, trial?: { core: string; title: string
           ctx.progress(Number(dl[4]), 100, dl[1]);
           return;
         }
+        const lf = libDownloadFailed(line);
+        if (lf) libFail.add(lf);
         const m = DIAG.exec(line);
         if (m && !line.startsWith('In file included')) {
           const sev = m[4] === 'warning' ? 'warning' : m[4] === 'note' ? 'note' : 'error';
@@ -342,12 +351,15 @@ export function startBuild(device: string, trial?: { core: string; title: string
       },
     });
     const secs = ((Date.now() - t0) / 1000).toFixed(1);
-    if (r.code !== 0) {
+    // arduino-cli kompiliert weiter, wenn eine Profil-Bibliothek nicht geladen werden kann (z. B. offline) –
+    // dann fehlt sie still bzw. es kommt nur „xyz.h: No such file“ → als Fehler mit klarem Hinweis
+    if (libFail.size) ctx.log(`${tr('NOTE:')} ${tr('Library {list} could not be downloaded (no network?). Build once with network, or go back to the version used before (tab “Libraries”).', { list: [...libFail].join(', ') })}`);
+    if (r.code !== 0 || libFail.size) {
       const out = r.out + r.err;
       if (out.includes('{runtime.tools.')) ctx.log(tr('NOTE: a tool is missing. Set “board: all_tools: true” in the device definition and build again.'));
       // Code nutzt io.*, das Gerät hat aber keine Pin-Tabelle → verständlicher als der Compiler-Fehler
       const noIo = !def.io?.length && diags.some((d) => d.severity === 'error' && /'io' (was not declared|has not been declared)/.test(d.message));
-      const hint = noIo ? ` – ${tr('the code uses io.… (pin table), but this device has none. Enter the pins in the tab “I/O” (names as in the code)')}` : '';
+      const hint = noIo ? ` – ${tr('the code uses io.… (pin table), but this device has none. Enter the pins in the tab “I/O” (names as in the code)')}` : libFail.size ? ` – ${tr('library {list} not downloaded', { list: [...libFail].join(', ') })}` : '';
       if (noIo) { const h = hint.slice(3); ctx.log(`${tr('NOTE:')} ${h[0].toUpperCase()}${h.slice(1)}`); }
       if (trial) ctx.log(tr('Trial build failed – the device stays on {core}.', { core: saved.board.core }));
       else await updateState(device, (s) => (s.lastBuild = { id: '', at: Date.now(), ok: false, version: String(def.defines?.FW_VERSION ?? '') || undefined }));

@@ -1009,6 +1009,8 @@ app.post<{ Params: { name: string }; Body: { spec: store.LibSpec; withDeps?: boo
   return { ok: true, added };
 });
 
+app.get<{ Params: { name: string } }>('/api/devices/:name/libraries/updates', async (req) => libs.checkUpdates(await store.loadDevice(req.params.name)));
+
 app.delete<{ Params: { name: string; idx: string } }>('/api/devices/:name/libraries/:idx', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const list = (def.libraries ?? []).slice();

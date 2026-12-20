@@ -114,6 +114,12 @@ Mit den Bausteinen *status*, *logs* oder *ha* ist das Gerät ohnehin mit dem Bro
 
 Geräte-Panel → Reiter **Bibliotheken**: Bibliotheken aus dem Arduino-Bibliotheksverwalter, als ZIP-Datei oder aus einem Git-Repository, jede in fester Version. Was das Board-Paket mitbringt (WiFi, Ethernet, Wire, SPI …), ist immer da. Sensoren der Pin-Tabelle tragen ihre Bibliotheken selbst ein.
 
+**Updates:** Eine Bibliothek bleibt auf ihrer Version, bis du sie änderst. **Nach Updates suchen** (unter der Liste) schaut im Arduino-Index nach und markiert neuere Versionen; **Aktualisieren** trägt die neue Version ein, sie wirkt mit dem nächsten Build. Ohne Netz prüft die App gegen den lokalen Index.
+
+**Ohne Netz:** Wurde ein Gerät einmal gebaut, brauchen die nächsten Builds kein Netz – die Bibliotheken bleiben im Datenordner. Eine Version, die noch nie geladen wurde, lässt sich offline nicht bauen; der Build bricht dann mit „Bibliothek … nicht geladen“ ab: einmal mit Netz bauen oder zur vorher genutzten Version zurück.
+
+**Bibliothek oder Modul?** Eine Bibliothek ist reiner Code für deinen eigenen Sketch. Ein [Modul](own-modules.html) ist ein Baustein der Pin-Tabelle (Zeilen, Vorlage, eigene Bibliotheken in fester Version) – nimm es, wenn das Teil ohne Code in der Pin-Tabelle und in Home Assistant erscheinen soll.
+
 ## Ohne die Bausteine
 
 Die Geräte-Bibliothek geht auch ohne die Bausteine – z. B. auf einem Board ohne Netzwerk-Unterstützung von Sketchyard oder mit eigenem Netzwerk-Code. Dann für die Pin-Tabelle `io.begin()` in `setup()` und `io.loop()` am Anfang von `loop()` aufrufen. Die [SPS-Bausteine](plc.html) laufen auf jedem Board. Ein Arduino Mega mit Ethernet-Shield bekommt Home-Assistant-Entitäten mit `SketchyardHA.h`. AVR (Uno, Nano, Mega): nur Home Assistant (`SketchyardHA.h`) und SPS-Bausteine (`SketchyardPLC.h`); Pin-Tabelle (`io`), SyKeep und Module nicht – siehe [Umstieg von ArduinoHA](migrate-arduinoha.html#mega).

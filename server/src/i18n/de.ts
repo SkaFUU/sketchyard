@@ -1037,5 +1037,7 @@ const de: Record<string, string> = {
   "the gateway has not reported an unlock code yet (needs the device library {v} and a connection to the broker)": "das Gateway hat noch keinen Entsperr-Code gemeldet (braucht die Geräte-Bibliothek {v} und eine Verbindung zum Broker)",
   "sketchyard.lora.network: name of the gateway": "sketchyard.lora.network: Name des Gateways",
   "sketchyard.lora: either key (own key) or network (derived key), not both": "sketchyard.lora: entweder key (eigener Schlüssel) oder network (abgeleiteter), nicht beides",
+  "Library {list} could not be downloaded (no network?). Build once with network, or go back to the version used before (tab “Libraries”).": "Bibliothek {list} konnte nicht geladen werden (kein Netz?). Einmal mit Netz bauen oder zur vorher genutzten Version zurück (Reiter „Bibliotheken“).",
+  "library {list} not downloaded": "Bibliothek {list} nicht geladen",
 };
 export default de;

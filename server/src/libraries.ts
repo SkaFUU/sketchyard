@@ -243,6 +243,41 @@ export async function registryInfo(name: string): Promise<RegistryLib | undefine
   return res.find((l) => l.name === name) ?? (await searchRegistry(name)).find((l) => l.name === name);
 }
 
+export interface LibUpdate {
+  name: string;
+  current: string;
+  latest: string;
+}
+
+/** Registry-Bibliotheken „Name@Version“ mit neuerer Version im Index. */
+export function findUpdates(specs: LibSpec[], latest: Map<string, string | undefined>): LibUpdate[] {
+  const out: LibUpdate[] = [];
+  for (const s of specs) {
+    if (typeof s !== 'string') continue;
+    const at = s.lastIndexOf('@');
+    if (at <= 0) continue;
+    const name = s.slice(0, at);
+    const current = s.slice(at + 1);
+    const l = latest.get(name);
+    if (l && compareVersions(l, current) > 0) out.push({ name, current, latest: l });
+  }
+  return out;
+}
+
+/** Update-Hinweis nur auf Klick: Index auffrischen (offline → lokaler Index), dann vergleichen.
+ *  Ändert nichts am Gerät – aktualisiert wird erst mit „Aktualisieren“ in der Lib-Liste. */
+export async function checkUpdates(def: DeviceDef): Promise<{ updates: LibUpdate[]; offline: boolean }> {
+  const names = [...new Set((def.libraries ?? []).filter((s): s is string => typeof s === 'string' && s.lastIndexOf('@') > 0).map((s) => s.slice(0, s.lastIndexOf('@'))))];
+  if (!names.length) return { updates: [], offline: false };
+  const offline = (await cli(['lib', 'update-index'])).code !== 0;
+  const latest = new Map<string, string | undefined>();
+  for (const n of names) {
+    const r = await searchRegistry(`name="${n}"`, false).catch(() => [] as RegistryLib[]);
+    latest.set(n, r.find((l) => l.name === n)?.latest);
+  }
+  return { updates: findUpdates(def.libraries ?? [], latest), offline };
+}
+
 // ---------- Auflösen für den Build ----------
 
 export function specLabel(s: LibSpec): string {

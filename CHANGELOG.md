@@ -6,6 +6,12 @@
 
 - **LoRa: network ID and airtime (A33).** LoRa protocol version 2 with network ID and new key derivation,
   airtime display; deadband and minimum interval for values sent to HA. Full notes follow with 0.20.
+- **Libraries: update hint.** Device → tab *Libraries* → **Check for updates** marks registry libraries with a
+  newer version in the Arduino index; **Update** sets it (takes effect with the next build). Only on click, without
+  network against the local index.
+- **Build without network: clear error.** If a library version can not be downloaded (offline), arduino-cli went on
+  compiling – the build said “done” without the library or failed with “xyz.h: No such file”. Now the build stops
+  with “library … not downloaded”. Builds with libraries already downloaded work offline (tested).
 
 ## 0.19.0 – New modules, pin suggestions, wiring plans, example gallery
 

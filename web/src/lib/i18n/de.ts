@@ -1465,5 +1465,11 @@ const de: Record<string, string> = {
   "derived keys off": "abgeleitete Schlüssel aus",
   "Key and radio values (frequency, spreading factor, bandwidth, coding rate, sync word) come from the gateway; the device needs no entry in its list. Renaming the device changes its key – flash it again then.": "Schlüssel und Funkwerte (Frequenz, Spreading-Faktor, Bandbreite, Coding-Rate, Sync-Wort) kommen vom Gateway; das Gerät braucht keinen Eintrag in dessen Liste. Ein anderer Gerätename ändert den Schlüssel – dann neu flashen.",
   "This is the network key of a LoRa gateway: every device with derived key in this network (network:) gets a new key. Flash the gateway and all these devices again – until then they lose the connection.": "Das ist der Netzschlüssel eines LoRa-Gateways: jedes Gerät mit abgeleitetem Schlüssel in diesem Netz (network:) bekommt einen neuen Schlüssel. Gateway und alle diese Geräte neu flashen – bis dahin verlieren sie die Verbindung.",
+  "Check for updates": "Nach Updates suchen",
+  "Update": "Aktualisieren",
+  "Sets the new version in the device; it takes effect with the next build.": "Trägt die neue Version im Gerät ein; wirkt mit dem nächsten Build.",
+  "All libraries are up to date.": "Alle Bibliotheken sind aktuell.",
+  "No network – checked against the local index: all up to date.": "Kein Netz – mit dem lokalen Index geprüft: alles aktuell.",
+  "No network – local index used.": "Kein Netz – lokaler Index verwendet.",
 };
 export default de;
