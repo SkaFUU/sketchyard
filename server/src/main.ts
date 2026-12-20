@@ -537,6 +537,9 @@ app.post<{
       // Display-Bibliotheken der Profil-Zeilen
       def.libraries = [...new Set([...(def.libraries ?? []), ...ioLibs(def.io)])];
     }
+    // Hotspot als Rückfall (0.20): ap_password vor dem Anlegen prüfen – sonst bliebe ein halbes Projekt zurück
+    const hotspot = b.hotspot ? await hotspotFallback() : null;
+    if (b.hotspot && !hotspot) throw new UserError(tr('Hotspot password “{name}” must have 8 to 63 characters', { name: 'ap_password' }));
     if (newProject) await createProjectFrom(b.project, tpl, withLib, example);
     // Bausteine, die das Beispiel braucht (z. B. ha), gleich mit einschalten
     const extra = Object.fromEntries((example?.blocks ?? []).filter((k) => k === 'ha' || k === 'time' || k === 'sleep').map((k) => [k, true]));
@@ -551,12 +554,7 @@ app.post<{
           const { ssid: _s, password: _p, ...rest } = def.sketchyard.network;
           def.sketchyard.network = { ...rest, improv: true };
         } else if (b.wifi?.ssid?.trim()) def.sketchyard.network = { ...def.sketchyard.network, ...(await wifiSecrets(b.name, b.wifi)) };
-        // Hotspot als Rückfall (0.20): nur mit ap_password (8–63 Zeichen) aus secrets.yaml
-        if (b.hotspot) {
-          const hotspot = await hotspotFallback();
-          if (!hotspot) throw new UserError(tr('Hotspot password “{name}” must have 8 to 63 characters', { name: 'ap_password' }));
-          def.sketchyard.network = { ...def.sketchyard.network, hotspot };
-        }
+        if (hotspot) def.sketchyard.network = { ...def.sketchyard.network, hotspot };
       }
     }
     // Assistent: gewählte Module mit vorgeschlagenen Pins (vorhandene Zeilen bleiben, was nicht passt, bleibt weg)
