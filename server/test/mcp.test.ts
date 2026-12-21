@@ -157,7 +157,7 @@ test('neuer Schlüssel macht den alten ungültig', async () => {
 });
 
 test('nur Lesen: keine Schreib-/Bau-/Flash-Werkzeuge', async () => {
-  assert.deepEqual(await toolNames(token), ['get_device', 'get_logs', 'get_pin_table', 'list_devices', 'list_files', 'list_libraries', 'read_file']);
+  assert.deepEqual(await toolNames(token), ['get_device', 'get_logs', 'get_pin_table', 'get_watch', 'list_devices', 'list_files', 'list_libraries', 'read_file']);
 });
 
 test('Secret-Filter: Werte aus secrets.yaml und Datenpfad erscheinen nie', async () => {

@@ -459,6 +459,32 @@ async function buildServer(): Promise<McpServerT> {
     run('get_logs', device, () => api('GET', `/api/devices/${enc(device)}/logs?n=${lines ?? 100}`)),
   );
 
+  server.registerTool(
+    'get_watch',
+    {
+      description:
+        'Live values of the variables the sketch marks with SY_WATCH / SY_WATCH_RW (read only; writing is only possible in the Sketchyard interface). Asks the device to send for 60 s and waits briefly for the values.',
+      inputSchema: { device: z.string() },
+      annotations: ro,
+    },
+    ({ device }) =>
+      run('get_watch', device, async () => {
+        type View = { supported: boolean; reason?: string; connected: boolean; complete: boolean; lastAt?: number; items: { n: string; t: string; rw: boolean; min?: number; max?: number; v: unknown }[] };
+        let v = await api<View>('GET', `/api/devices/${enc(device)}/watch`);
+        if (!v.supported || !v.connected) return { error: v.reason ?? tr('MQTT not connected') };
+        const fresh = v.complete && v.lastAt && Date.now() - v.lastAt < 3000;
+        if (!fresh) {
+          await api('POST', `/api/devices/${enc(device)}/watch`, { on: true });
+          for (let i = 0; i < 6 && !(v.complete && v.lastAt && Date.now() - v.lastAt < 3000); i++) {
+            await new Promise((r) => setTimeout(r, 500));
+            v = await api<View>('GET', `/api/devices/${enc(device)}/watch`);
+          }
+        }
+        if (!v.complete) return { error: tr('no answer from the device (is it online and does the sketch use SY_WATCH?)') };
+        return { items: v.items.map(({ n, t, rw, min, max, v: val }) => ({ name: n, type: t, value: val, ...(rw ? { writable: true, min, max } : {}) })) };
+      }),
+  );
+
   server.registerTool('list_libraries', { description: 'Installed Arduino libraries and which devices use them. Installing is only possible in the Sketchyard interface.', inputSchema: {}, annotations: ro }, () =>
     run('list_libraries', undefined, async () => ({ usage: await api('GET', '/api/libraries/usage'), own: await api('GET', '/api/libraries/own') })),
   );

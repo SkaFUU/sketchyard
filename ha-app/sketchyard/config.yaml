@@ -28,6 +28,8 @@ environment:
 options: {}
 schema:
   mcp_port: "port?"
+  # SY_WATCH_RW: values may be written from the live table (admins only, ingress). Empty = on.
+  watch_write: "bool?"
 services:
   - mqtt:want
 # Read only, two uses: GET /api/config → latitude/longitude as a suggestion for the time block

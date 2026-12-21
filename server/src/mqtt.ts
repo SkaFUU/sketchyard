@@ -15,6 +15,7 @@ import { jobs, type Job } from './jobs.js';
 import { deviceLang, tr } from './i18n.js';
 import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, updateState, type DeviceDef } from './store.js';
 import { UserError } from './util.js';
+import { onWatchMessage } from './watch.js';
 
 export { objectId };
 
@@ -432,8 +433,16 @@ function onLoraMessage(topic: string, payload: string): boolean {
 
 const nameById = async (id: string) => (await listDevices()).find((d) => d.def && objectId(d.def.name) === id)?.def;
 
+/** SY_WATCH: an das Gerät (watch/set, watch/w), nie gehalten. */
+export async function publishWatch(name: string, sub: 'watch/set' | 'watch/w', payload: object) {
+  if (!client?.connected) throw new UserError(tr('MQTT not connected'));
+  await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(name)}/dev/${sub}`, JSON.stringify(payload), { qos: 0 }, (e) => (e ? rej(e) : res())));
+}
+
 async function onMessage(topic: string, payload: string) {
   if (onLoraMessage(topic, payload)) return;
+  const wm = /^sketchyard\/([a-z0-9_]+)\/dev\/(watch|watch\/meta|watch\/ack)$/.exec(topic);
+  if (wm) return onWatchMessage(wm[1], wm[2], payload);
   // Meldungen der Geräte (auch im passiven Betrieb, für die Anzeige)
   const dm = /^sketchyard\/([a-z0-9_]+)\/dev\/(avail|state|log|sync)$/.exec(topic);
   if (dm) {
@@ -518,7 +527,7 @@ export async function startMqtt() {
     statusSent = false;
     retainedStatus = undefined;
     retainedIn = [];
-    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${BASE}/+/dev/sync`, `${BASE}/+/lora/blocked`, `${BASE}/+/lora/unblock/nonce`, `${BASE}/+/in/#`, `${prefix}/status`]);
+    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${BASE}/+/dev/sync`, `${BASE}/+/dev/watch`, `${BASE}/+/dev/watch/meta`, `${BASE}/+/dev/watch/ack`, `${BASE}/+/lora/blocked`, `${BASE}/+/lora/unblock/nonce`, `${BASE}/+/in/#`, `${prefix}/status`]);
     // gehaltene Instanz-Meldung abwarten, dann entscheiden, ob diese Instanz meldet
     await new Promise((r) => setTimeout(r, 1500));
     if (client !== cl) return;

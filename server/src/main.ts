@@ -21,7 +21,10 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
-import { loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, sendDeviceCommand, startMqtt } from './mqtt.js';
+import { loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, publishWatch, sendDeviceCommand, startMqtt } from './mqtt.js';
+import { checkWrite, cleanWho, needsFull, noteRequested, WATCH_SECONDS, watchSupport, watchView, writeEnabled } from './watch.js';
+import { isInternal } from './internal.js';
+import type { FastifyRequest } from 'fastify';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
 import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraFreshNetId, loraGatewayNetIdKnown, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
@@ -1112,6 +1115,58 @@ app.post<{ Params: { name: string }; Body: { cmd: 'restart' | 'normal' | 'safe' 
   // Neustart setzt auch Ausgänge neu → bei geschützten Geräten wie beim Flashen den Namen verlangen
   if (cmd !== 'state' && def.protected && (req.body.confirm ?? '').trim() !== def.name) throw new UserError(tr('“{name}” is protected – type the device name to restart it', { name: def.name }));
   await sendDeviceCommand(def.name, cmd);
+  return { ok: true };
+});
+
+// ---------- SY_WATCH: Live-Wertetabelle (0.21) ----------
+
+/** Wer darf schreiben: HA (Ingress nur für Admins), Docker mit Passwort, sonst nur vom selben Rechner; nie die KI-Schnittstelle. */
+function watchWriter(req: FastifyRequest): { who?: string; why?: string } {
+  if (!writeEnabled(IN_HA)) return { why: tr('Writing is switched off in the app options (watch_write)') };
+  if (isInternal(req)) return { why: tr('The AI interface can only read values') };
+  if (IN_HA) {
+    const h = req.headers['x-remote-user-display-name'] ?? req.headers['x-remote-user-name'];
+    return { who: cleanWho(typeof h === 'string' && h ? h : 'admin') };
+  }
+  if (AUTH) return { who: 'admin' };
+  const ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+  if (ip === '127.0.0.1' || ip === '::1') return { who: 'local' };
+  return { why: tr('Writing needs a password (SKETCHYARD_AUTH=1) or Home Assistant') };
+}
+
+async function watchDevice(name: string) {
+  const def = await store.loadDevice(name);
+  const why = watchSupport(def);
+  if (why) throw new UserError(tr(why));
+  return def;
+}
+
+app.get<{ Params: { name: string } }>('/api/devices/:name/watch', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  const why = watchSupport(def);
+  const w = watchWriter(req);
+  return { supported: !why, reason: why ? tr(why) : undefined, connected: mqttState.connected, seconds: WATCH_SECONDS, canWrite: !w.why, writeReason: w.why, ...watchView(objectId(def.name)) };
+});
+/** Anfordern/verlängern (die App ruft das alle ~30 s, solange die Tabelle offen ist); on:false = aus. */
+app.post<{ Params: { name: string }; Body: { on?: boolean } }>('/api/devices/:name/watch', async (req) => {
+  const def = await watchDevice(req.params.name);
+  const id = objectId(def.name);
+  const on = req.body?.on !== false;
+  await publishWatch(def.name, 'watch/set', on ? { on: WATCH_SECONDS, ...(needsFull(id) ? { full: 1 } : {}) } : { on: 0 });
+  if (on) noteRequested(id);
+  return { ok: true };
+});
+app.post<{ Params: { name: string }; Body: { n?: string; v?: number | boolean } }>('/api/devices/:name/watch/write', async (req) => {
+  const def = await watchDevice(req.params.name);
+  const w = watchWriter(req);
+  if (w.why) throw Object.assign(new UserError(w.why), { statusCode: 403 });
+  const n = String(req.body?.n ?? '');
+  const v = req.body?.v;
+  const err = checkWrite(objectId(def.name), n, v);
+  if (err) throw new UserError(tr('“{n}” cannot be written ({err})', { n, err }));
+  const num = typeof v === 'boolean' ? (v ? 1 : 0) : (v as number);
+  console.log(`SY_WATCH ${def.name}: ${n} := ${num} (by ${w.who})`);
+  await publishWatch(def.name, 'watch/w', { n, v: num, u: w.who });
   return { ok: true };
 });
 
