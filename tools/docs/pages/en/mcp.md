@@ -43,6 +43,7 @@ Then ask, e.g. "Show my Sketchyard devices" or "Why does the build of kitchen-se
 | `list_files`, `read_file` | Files of a project | – |
 | `get_pin_table` | Pin table of the device with its check results | – |
 | `get_logs` | Recent logs of a device | – |
+| `get_watch` | Live values of the variables marked with SY_WATCH ([Watch variables](watch.html)); only the app can write | – |
 | `list_libraries` | Installed Arduino libraries | – |
 | `write_file` | Change or create a file in a project | Changing files and building |
 | `build`, `build_status` | Build the firmware (one build at a time) and show the result | Changing files and building |

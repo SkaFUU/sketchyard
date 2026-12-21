@@ -43,6 +43,7 @@ Dann fragen, z. B. „Zeig meine Sketchyard-Geräte“ oder „Warum schlägt de
 | `list_files`, `read_file` | Dateien eines Projekts | – |
 | `get_pin_table` | Pin-Tabelle des Geräts mit Prüfergebnissen | – |
 | `get_logs` | Letzte Logs eines Geräts | – |
+| `get_watch` | Live-Werte der mit SY_WATCH markierten Variablen ([Variablen beobachten](watch.html)); schreiben kann nur die App | – |
 | `list_libraries` | Installierte Arduino-Bibliotheken | – |
 | `write_file` | Datei in einem Projekt ändern oder anlegen | Dateien ändern und bauen |
 | `build`, `build_status` | Firmware bauen (ein Build gleichzeitig) und das Ergebnis zeigen | Dateien ändern und bauen |

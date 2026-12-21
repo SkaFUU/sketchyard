@@ -61,10 +61,8 @@
       void load();
       if (view?.supported && view.connected && Date.now() - sentAt > 30000) void request(true);
     }, 1000);
-    return () => {
-      clearInterval(tick);
-      if (view?.supported) void post(url(), { on: false }).catch(() => undefined);
-    };
+    // kein on:false beim Schließen: ein anderer Tab/Benutzer schaut evtl. noch zu – das Gerät hört nach 60 s von selbst auf
+    return () => clearInterval(tick);
   });
 
   const live = $derived(!!view?.lastAt && view.now - view.lastAt < 3000 && view.complete);

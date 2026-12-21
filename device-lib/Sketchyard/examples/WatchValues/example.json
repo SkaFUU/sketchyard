@@ -1,0 +1,19 @@
+{
+  "title": "Watch and change values live (SY_WATCH)",
+  "category": "Basics",
+  "description": "A pump waters in intervals. The sketch shows its variables in the app (Log → Watch) like a watch table in a PLC tool; the on and off times can be changed there while it runs – within the limits set in the sketch.",
+  "hardware": ["relay for the pump", "push button to GND (optional): start a watering run now"],
+  "de": {
+    "title": "Werte live beobachten und ändern (SY_WATCH)",
+    "category": "Grundlagen",
+    "description": "Eine Pumpe gießt im Intervall. Der Sketch zeigt seine Variablen in der App (Log → Beobachten) wie eine Beobachtungstabelle im SPS-Programm; Ein- und Auszeit lassen sich dort im laufenden Betrieb ändern – innerhalb der Grenzen aus dem Sketch.",
+    "hardware": ["Relais für die Pumpe", "Taster gegen GND (optional): sofort einmal gießen"]
+  },
+  "boards": ["esp32", "esp8266", "rp2040"],
+  "blocks": [],
+  "order": 14,
+  "io": [
+    { "name": "PUMP", "type": "relay", "pin": { "esp32": 26, "esp32c3": 4, "esp8266": 13, "rp2040": 6 }, "max_on_s": 600, "label": "Pump" },
+    { "name": "BUTTON", "type": "button", "pin": { "esp32": 27, "esp32c3": 5, "esp8266": 12, "rp2040": 7 }, "label": "Water now" }
+  ]
+}

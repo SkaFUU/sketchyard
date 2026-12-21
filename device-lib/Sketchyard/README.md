@@ -237,6 +237,18 @@ Rules: include `Sketchyard.h` only in the main `.ino`; modules use `extern Sketc
 `loop()` must never block longer than the watchdog time – use `millis()`, or call `node.feed()`
 during long initialisation.
 
+## Watch variables (`SY_WATCH`, from 0.21.0)
+
+```cpp
+float level;        SY_WATCH(level, "Level");                  // read only
+int setpoint = 50;  SY_WATCH_RW(setpoint, "Setpoint", 0, 100); // writable from the app, limits checked here
+```
+
+Live table in the app (Log → Watch). Only global or `static` variables; `bool`, integers, `float`/`double`,
+`char[]` (read only). At most `SY_WATCH_MAX` (32), names up to 39 characters. Sent over MQTT only while the app
+asks (blocks logs, status or ha); not on LoRa, not on AVR. Every write is logged; nothing is saved.
+**No passwords or keys** – plain text over MQTT. In own modules: `#include <SketchyardWatch.h>`.
+
 ## Two cores (`setup1()` / `loop1()`)
 
 ESP32, ESP32-S3, RP2040 and RP2350: define `setup1()` and `loop1()` and they run on the second core

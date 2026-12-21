@@ -1,3 +1,625 @@
+=== example WatchValues @ esp32/esp32
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] PUMP: [{"gpio":26,"role":"","need":"out","share":"row"}]
+  pins[1] BUTTON: [{"gpio":27,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    (keine)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   = 26;  // Relais – Pump
+static constexpr uint8_t BUTTON = 27;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{26, false, SyStart::Off};
+  SyButton BUTTON{27, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   = 26;  // Relais – Pump
+static constexpr uint8_t BUTTON = 27;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{26, false, SyStart::Off};
+  SyButton BUTTON{27, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   = 26;  // Relais – Pump
+static constexpr uint8_t BUTTON = 27;  // Taster – Water now
+
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    (keine)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   = 26;  // Relais – Pump
+static constexpr uint8_t BUTTON = 27;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{26, false, SyStart::Off};
+  SyButton BUTTON{27, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   = 26;  // Relais – Pump
+static constexpr uint8_t BUTTON = 27;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{26, false, SyStart::Off};
+  SyButton BUTTON{27, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   = 26;  // Relais – Pump
+static constexpr uint8_t BUTTON = 27;  // Taster – Water now
+
+=== example WatchValues @ esp32c3/nologo_esp32c3_super_mini
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] PUMP: [{"gpio":4,"role":"","need":"out","share":"row"}]
+  pins[1] BUTTON: [{"gpio":5,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: GPIO4: der Code nutzt SPI – Standard-Pin SPI SCK
+    1 warn bus: GPIO5: der Code nutzt SPI – Standard-Pin SPI MISO
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  4;  // Relais – Pump
+static constexpr uint8_t BUTTON =  5;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{4, false, SyStart::Off};
+  SyButton BUTTON{5, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  4;  // Relais – Pump
+static constexpr uint8_t BUTTON =  5;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{4, false, SyStart::Off};
+  SyButton BUTTON{5, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   =  4;  // Relais – Pump
+static constexpr uint8_t BUTTON =  5;  // Taster – Water now
+
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: GPIO4: the code uses SPI – default pin SPI SCK
+    1 warn bus: GPIO5: the code uses SPI – default pin SPI MISO
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  4;  // Relais – Pump
+static constexpr uint8_t BUTTON =  5;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{4, false, SyStart::Off};
+  SyButton BUTTON{5, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  4;  // Relais – Pump
+static constexpr uint8_t BUTTON =  5;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{4, false, SyStart::Off};
+  SyButton BUTTON{5, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   =  4;  // Relais – Pump
+static constexpr uint8_t BUTTON =  5;  // Taster – Water now
+
+=== example WatchValues @ esp32s3: keine Pins
+=== example WatchValues @ esp8266/nodemcuv2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] PUMP: [{"gpio":13,"role":"","need":"out","share":"row"}]
+  pins[1] BUTTON: [{"gpio":12,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: D7 (GPIO13): der Code nutzt SPI – Standard-Pin SPI MOSI
+    1 warn bus: D6 (GPIO12): der Code nutzt SPI – Standard-Pin SPI MISO
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   = 13;  // Relais – Pump
+static constexpr uint8_t BUTTON = 12;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{13, false, SyStart::Off};
+  SyButton BUTTON{12, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   = 13;  // Relais – Pump
+static constexpr uint8_t BUTTON = 12;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{13, false, SyStart::Off};
+  SyButton BUTTON{12, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   = 13;  // Relais – Pump
+static constexpr uint8_t BUTTON = 12;  // Taster – Water now
+
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    0 warn bus: D7 (GPIO13): the code uses SPI – default pin SPI MOSI
+    1 warn bus: D6 (GPIO12): the code uses SPI – default pin SPI MISO
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   = 13;  // Relais – Pump
+static constexpr uint8_t BUTTON = 12;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{13, false, SyStart::Off};
+  SyButton BUTTON{12, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   = 13;  // Relais – Pump
+static constexpr uint8_t BUTTON = 12;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{13, false, SyStart::Off};
+  SyButton BUTTON{12, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (ESP8266).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   = 13;  // Relais – Pump
+static constexpr uint8_t BUTTON = 12;  // Taster – Water now
+
+=== example WatchValues @ rp2040/rpipico
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] PUMP: [{"gpio":6,"role":"","need":"out","share":"row"}]
+  pins[1] BUTTON: [{"gpio":7,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    (keine)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{6, false, SyStart::Off};
+  SyButton BUTTON{7, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{6, false, SyStart::Off};
+  SyButton BUTTON{7, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    (keine)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{6, false, SyStart::Off};
+  SyButton BUTTON{7, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{6, false, SyStart::Off};
+  SyButton BUTTON{7, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2040).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+=== example WatchValues @ rp2350/wiznet_5500_evb_pico2
+  libs: 
+  missing(libs=[OneWire@1.0.0]): 
+  pins[0] PUMP: [{"gpio":6,"role":"","need":"out","share":"row"}]
+  pins[1] BUTTON: [{"gpio":7,"role":"","need":"in","share":"row"}]
+  issues de {"ha":true,"wifi":true}:
+    (keine)
+  issues de {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    (keine)
+  header de withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{6, false, SyStart::Off};
+  SyButton BUTTON{7, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{6, false, SyStart::Off};
+  SyButton BUTTON{7, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header de withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+  issues en {"ha":true,"wifi":true}:
+    (keine)
+  issues en {"ha":false,"wifi":false,"ethernetCs":17,"buses":["Wire","SPI","Serial1"]}:
+    (keine)
+  header en withLib=true ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{6, false, SyStart::Off};
+  SyButton BUTTON{7, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=true ha=false:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <SketchyardIO.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+struct SyIoTable : SyIoControl {
+  SyRelay PUMP{6, false, SyStart::Off};
+  SyButton BUTTON{7, SyPull::Up, true, 30, 500, 400};
+  SyIoTable() {
+    PUMP.setName("Pump");
+    PUMP.setMaxOn(600000UL);
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+
+  header en withLib=false ha=true:
+// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device golden (RP2350).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include <Arduino.h>
+
+static constexpr uint8_t PUMP   =  6;  // Relais – Pump
+static constexpr uint8_t BUTTON =  7;  // Taster – Water now
+
+=== example WatchValues @ avr328: keine Pins
+=== example WatchValues @ avr2560: keine Pins
 === example RelayHA @ esp32/esp32
   libs: 
   missing(libs=[OneWire@1.0.0]): 

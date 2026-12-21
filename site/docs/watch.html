@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch variables (SY_WATCH) – Sketchyard Documentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/docs/watch.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/watch.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/watch.html">
+<link rel="icon" href="../img/logo.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Documentation</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="components.html">All components</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../de/docs/watch.html" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Documentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Overview</a><a href="getting-started.html">Getting started</a><a href="docker.html">Installation with Docker</a><a href="your-code.html">Your code</a><a href="watch.html" aria-current="page">Watch variables</a><a href="examples.html">Examples</a></div>
+<div class="navgroup"><div class="navhead">Pin table</div><a href="components.html">All components</a><a href="own-modules.html">Own modules</a><a href="module-wizard.html">Own module in 10 minutes</a><a href="modbus-tcp.html">Modbus TCP (read)</a><a href="sensor-modules.html">Sensor modules</a><a href="component-input.html">Input</a><a href="component-button.html">Button</a><a href="component-output.html">Output</a><a href="component-relay.html">Relay</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Pulse</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Power switch</a><a href="component-battery.html">Battery</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a><a href="component-pcf8574.html">PCF8574</a><a href="component-hx711.html">HX711 load cell</a><a href="component-lcd.html">Text LCD 16x2/20x4 (I2C)</a><a href="component-dfplayer.html">DFPlayer Mini (MP3)</a><a href="component-modbus_rtu.html">Modbus RTU (read, RS485)</a><a href="component-ld2410.html">Presence radar LD2410C</a></div>
+<div class="navgroup"><div class="navhead">Blocks</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-d1mini32.html">WEMOS D1 MINI ESP32</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-esp01.html">ESP-01 / ESP-01S</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Reference</div><a href="ha-entities.html">Home Assistant entities</a><a href="plc.html">PLC helpers</a><a href="mcp.html">AI interface (MCP)</a><a href="migrate-arduinoha.html">Switching from ArduinoHA</a><a href="phone-flash.html">Flashing from the phone</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Watch variables (SY_WATCH)</h1>
+<p>A live table of the variables in your sketch – like a watch table in a PLC tool. Variables marked as writable can be changed from the app while the device runs. New in library 0.21.</p>
+<h2 id="in-the-sketch">In the sketch</h2>
+<pre><code class="lang-cpp">float level;                SY_WATCH(level, "Level");                 // read only
+int setpoint = 50;          SY_WATCH_RW(setpoint, "Setpoint", 0, 100); // writable, 0…100
+bool pumpOn;                SY_WATCH(pumpOn, "Pump");
+char state[24] = "start";   SY_WATCH(state, "State");                // text, read only</code></pre>
+<ul><li>Only <strong>global or <code>static</code></strong> variables (the address must stay valid).</li><li>Types: <code>bool</code>, all integer types, <code>float</code>, <code>double</code>, <code>char[]</code> (text, read only, up to 32 characters shown).</li><li><code>SY_WATCH_RW(var, "Name", min, max)</code>: the <strong>device</strong> checks the limits and refuses everything outside them. For <code>bool</code> use <code>0, 1</code>.</li><li>Names: up to 39 characters, each name once. At most 32 variables (<code>SY_WATCH_MAX</code>); more are reported in the log and not shown.</li><li>In own modules (<code>src/*.cpp</code>): <code>#include "../sketchyard_config.h"</code> and <code>#include &lt;SketchyardWatch.h&gt;</code>.</li></ul>
+<p><strong>Never passwords, keys or tokens:</strong> the values go over MQTT in plain text.</p>
+<h2 id="which-devices">Which devices</h2>
+<p>ESP32, ESP8266 and Pico W with WiFi or Ethernet, with one of the blocks <em>logs</em>, <em>status</em> or <em>ha</em> (they carry the MQTT connection). Not on LoRa devices (airtime) and not on AVR boards (Mega, Uno) – the build then stops with a clear message.</p>
+<h2 id="in-the-app">In the app</h2>
+<p>Workspace → <strong>Log</strong> at the bottom → <strong>Watch</strong>.</p>
+<ul><li>The device only sends while the table is open: the app asks for 60 s and renews every 30 s. After closing, the device stops by itself after at most 60 s.</li><li>Changed values only, at most twice a second.</li><li>The dot next to the name shows <em>live</em> when values arrived within the last 3 s.</li></ul>
+<h2 id="changing-a-value">Changing a value</h2>
+<ol class="steps"><li><strong>Enable control</strong> – a warning comes once per session (browser tab).</li><li>Numbers: enter the value → <strong>Write</strong> (comma or point). <code>bool</code>: <strong>TRUE</strong> / <strong>FALSE</strong>.</li><li>The device answers: <em>set</em> or <em>refused</em> (out of range, unknown, read only).</li></ol>
+<p>Every change appears in the device log: <code>Watch: Setpoint 50 -&gt; 70 (by Anna)</code>. <em>By</em> is the name the app sends along (Home Assistant user, <code>admin</code> with password, <code>local</code> from the same computer) – the device does not check it.</p>
+<p><strong>Changes are not saved.</strong> After a restart the sketch starts with its own values again. Keep important settings in the sketch, in <a href="block-persist.html">persist</a> or as <a href="block-ha_values.html">values from Home Assistant</a>.</p>
+<h2 id="who-may-write">Who may write</h2>
+<div class="tablewrap"><table><tr><th>Setup</th><th>Writing</th></tr><tr><td>Home Assistant app</td><td>every HA user who can open Sketchyard; <em>by</em> = HA user name</td></tr><tr><td>Docker with password (default)</td><td>after signing in; <em>by</em> = <code>admin</code></td></tr><tr><td>without password (<code>SKETCHYARD_AUTH</code> not <code>1</code>, e.g. started by hand)</td><td>only from the same computer (127.0.0.1)</td></tr><tr><td>AI interface (MCP)</td><td>never – <code>get_watch</code> only reads</td></tr></table></div>
+<p>Switch writing off completely:</p>
+<ul><li><strong>Home Assistant:</strong> Settings → Apps → Sketchyard → <strong>Configuration</strong> → <em>watch_write</em> off, restart the app.</li><li><strong>Docker:</strong> <code>SKETCHYARD_WATCH_WRITE=0</code> in <code>docker-compose.yml</code>, then <code>docker compose up -d</code>.</li></ul>
+<p>Watching stays possible in both cases.</p>
+<p><strong>Docker without password:</strong> a reverse proxy on the same computer forwards everything from 127.0.0.1 – then anyone who reaches the proxy may write. Switch on the password or <code>SKETCHYARD_WATCH_WRITE=0</code>. With a normal port mapping (<code>6062:6062</code>) requests come from the Docker network (e.g. 172.17.0.1), so writing is off there.</p>
+<h2 id="example">Example</h2>
+<p><em>WatchValues</em> (Examples → Basics): a pump waters in intervals, run and pause time can be changed live.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Made by <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Imprint</a></span>
+    <span>No cookies, no tracking, nothing loaded from third parties.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

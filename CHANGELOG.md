@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased – 0.21.0
+
+- **Watch variables live (SY_WATCH).** Mark variables in the sketch with `SY_WATCH(var, "Name")` (read only) or
+  `SY_WATCH_RW(var, "Name", min, max)` (writable). Workspace → **Log** → **Watch** shows them live, like a watch
+  table in a PLC tool – only while the table is open, changed values only, at most twice a second.
+  - Writing: **Enable control** (warning, once per session), then write a value. The device checks the limits,
+    answers and logs every change (`Watch: Setpoint 50 -> 70 (by Anna)`). Changes are not saved.
+  - Who may write: Home Assistant users of the app, or after signing in (Docker). Without a password only from the
+    same computer (127.0.0.1). Switch off: app option *watch_write* or `SKETCHYARD_WATCH_WRITE=0`.
+  - AI interface: new read-only tool `get_watch`.
+  - ESP32, ESP8266, Pico W with WiFi/Ethernet and one of the blocks logs, status or ha. Not on LoRa, not on AVR.
+    At most 32 variables, names up to 39 characters, text up to 32 characters.
+  - **Never passwords or keys in SY_WATCH** – the values go over MQTT in plain text.
+  - New example *WatchValues*, new documentation page *Watch variables*.
 ## 0.20.0 – LoRa network ID, logs after outages, hotspot as fallback
 
 <!-- minLib: HA_SEND_LIMIT_MIN_LIB, LORA_V2_MIN_LIB -->
