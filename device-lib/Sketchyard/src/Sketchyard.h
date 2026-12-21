@@ -238,6 +238,7 @@ struct HaValue {
 #endif
 #include "SketchyardPLC.h"  // plc::TON, TOF, TP, R_TRIG, F_TRIG, SR, RS
 #include "SketchyardIO.h"   // Pin-Tabelle: io.NAME (Ruhepegel in begin(), Zyklus in loop())
+#include "SketchyardWatch.h"  // SY_WATCH/SY_WATCH_RW: Live-Wertetabelle in der App (sy/watch.h)
 #if SY_SLEEP
 #include "sy/sleep.h"
 #endif
@@ -347,6 +348,10 @@ public:
 #if SY_MQTT
     snprintf(avail_, sizeof(avail_), "%s/avail", topic_);
     snprintf(cmdTopic_, sizeof(cmdTopic_), "%s/cmd", topic_);
+#if SY_WATCH_ON
+    snprintf(watchSet_, sizeof(watchSet_), "%s/watch/set", topic_);
+    snprintf(watchW_, sizeof(watchW_), "%s/watch/w", topic_);
+#endif
 #if SY_HA_VALUES
     haValues_.begin(SKETCHYARD_ID);
     if (!haValues_.subTopic()) log(SyLevel::Error, "Values from HA: device ID too long - no values");
@@ -1413,6 +1418,39 @@ private:
 #if SY_HA_VALUES
   sy::HaValues haValues_;
 #endif
+#if SY_WATCH_ON
+  sy::watch::Watch watch_;
+  char watchSet_[80] = "", watchW_[80] = "";
+  bool watchSub_ = false, watchSaid_ = false;
+
+  /** SY_WATCH: Abos (sobald Variablen angemeldet sind), Liste und geänderte Werte senden. */
+  void watchLoop() {
+    if (!watchSaid_) {
+      watchSaid_ = true;
+      if (sy::watch::list().dropped)
+        log(SyLevel::Warn, "SY_WATCH: %u variables more than %u - not shown", (unsigned)sy::watch::list().dropped, (unsigned)SY_WATCH_MAX);
+      if (const char* d = sy::watch::duplicate()) log(SyLevel::Error, "SY_WATCH: name \"%s\" is used twice - writing goes to the first one", d);
+    }
+    if (!sy::watch::count()) return;
+    if (!watchSub_) {
+      mqtt_.subscribe(watchSet_);
+      mqtt_.subscribe(watchW_);
+      watchSub_ = true;
+    }
+    watch_.loop(millis(), [this](const char* sub, const char* p) { return publish(sub, p); });
+  }
+  /** Schreiben aus der App: nur RW-Variablen in ihren Grenzen; jede Änderung ins Log (wer, alt → neu). */
+  void watchWrite(const char* payload) {
+    sy::watch::Watch::Result r = watch_.write(payload);
+    if (r.err == sy::watch::Err::Ok)
+      log(SyLevel::Info, "Watch: %s %s -> %s (by %s)", r.name, r.old_, r.new_, r.who);
+    else
+      log(SyLevel::Warn, "Watch: writing \"%s\" refused (%s)", r.name, sy::watch::errName(r.err));
+    char a[128];
+    sy::watch::Watch::ack(a, sizeof a, r);
+    publish("watch/ack", a);
+  }
+#endif
 
   void mqttLoop() {
     if (!mqtt_.connected()) {
@@ -1501,6 +1539,9 @@ private:
 #endif
       connPending_ = true;
       lastState_ = 0;
+#if SY_WATCH_ON
+      watchSub_ = false;  // Watch-Abos nach setup() (SY_WATCH kann auch erst in setup() stehen)
+#endif
 #if SY_SLEEP_SYNC && !SY_HA
       syncSend();  // ohne HA: Abos stehen, Marke gleich senden
 #endif
@@ -1536,6 +1577,9 @@ private:
       connPending_ = false;
       if (userConn_) userConn_();
     }
+#if SY_WATCH_ON
+    if (ready_ && mqtt_.connected()) watchLoop();
+#endif
 #if SY_STATUS
     if (!lastState_ || millis() - lastState_ > 60000UL) publishState();
 #endif
@@ -1604,6 +1648,16 @@ private:
 #if SY_TIME
     if (!strcmp(topic, "sketchyard/time")) {
       clock_.fromMqtt(payload);
+      return;
+    }
+#endif
+#if SY_WATCH_ON
+    if (!strcmp(topic, watchSet_)) {
+      watch_.set(payload, millis());
+      return;
+    }
+    if (!strcmp(topic, watchW_)) {
+      watchWrite(payload);
       return;
     }
 #endif
