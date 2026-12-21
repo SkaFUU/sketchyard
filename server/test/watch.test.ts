@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { _resetWatch, checkWrite, cleanWho, needsFull, onWatchMessage, watchSupport, watchView, writeEnabled } from '../src/watch.js';
+import Fastify from 'fastify';
+import { internalHeaders } from '../src/internal.js';
+import { _resetWatch, checkWrite, cleanWho, needsFull, onWatchMessage, watchSupport, watchView, watchWriterFor, writeEnabled } from '../src/watch.js';
 
 const meta0 = '{"total":3,"from":0,"items":[{"n":"Pegel","t":"f32","rw":false},{"n":"Sollwert","t":"i32","rw":true,"min":0,"max":100}]}';
 const meta1 = '{"total":3,"from":2,"items":[{"n":"Pumpe","t":"bool","rw":true,"min":0,"max":1}]}';
@@ -99,4 +101,55 @@ test('SY_WATCH: welche Geräte, Schreiben abschaltbar', () => {
   delete process.env.SKETCHYARD_WATCH_WRITE;
   assert.equal(writeEnabled(false), true);
   if (old !== undefined) process.env.SKETCHYARD_WATCH_WRITE = old;
+});
+
+test('SY_WATCH: Schreibfreigabe (watchWriter) über echte Anfragen', async () => {
+  let mode = { inHa: false, auth: false };
+  const app = Fastify();
+  app.get('/w', (req) => watchWriterFor(req, mode.inHa, mode.auth));
+  const ask = async (o: { ip?: string; headers?: Record<string, string> } = {}) =>
+    (await app.inject({ method: 'GET', url: '/w', remoteAddress: o.ip ?? '127.0.0.1', headers: o.headers })).json() as { who?: string; why?: string };
+  delete process.env.SKETCHYARD_WATCH_WRITE;
+
+  // Docker ohne Passwort: nur 127.0.0.1/::1
+  assert.equal((await ask()).who, 'local');
+  assert.equal((await ask({ ip: '::1' })).who, 'local');
+  const far = await ask({ ip: '192.168.16.50' });
+  assert.equal(far.who, undefined);
+  assert.match(far.why ?? '', /SKETCHYARD_AUTH/);
+  assert.equal((await ask({ ip: '172.17.0.1' })).who, undefined, 'Port-Mapping: Docker-Bridge ist nicht lokal');
+
+  // interne Anfrage (MCP) → nie schreiben, auch lokal/mit Passwort/in HA
+  for (const m of [{ inHa: false, auth: false }, { inHa: false, auth: true }, { inHa: true, auth: false }]) {
+    mode = m;
+    const r = await ask({ headers: internalHeaders() });
+    assert.equal(r.who, undefined, JSON.stringify(m));
+    assert.ok(r.why);
+  }
+
+  // mit Passwort: jede Adresse (Anmeldung prüft auth.ts davor)
+  mode = { inHa: false, auth: true };
+  assert.equal((await ask({ ip: '192.168.16.50' })).who, 'admin');
+
+  // HA: Ingress-Benutzer, bereinigt
+  mode = { inHa: true, auth: false };
+  assert.equal((await ask({ headers: { 'x-remote-user-display-name': 'Mi"chael\\ \u0007Admin', 'x-remote-user-name': 'mi' } })).who, cleanWho('Mi"chael\\ \u0007Admin'));
+  assert.doesNotMatch((await ask({ headers: { 'x-remote-user-display-name': 'A"B\\C' } })).who ?? '', /["\\]/);
+  assert.equal((await ask({ headers: { 'x-remote-user-name': 'mi' } })).who, 'mi');
+  assert.equal((await ask()).who, 'admin');
+  assert.ok(((await ask({ headers: { 'x-remote-user-display-name': 'x'.repeat(80) } })).who ?? '').length <= 24);
+
+  // watch_write aus → überall abgelehnt
+  process.env.SKETCHYARD_WATCH_WRITE = '0';
+  try {
+    for (const m of [{ inHa: false, auth: false }, { inHa: false, auth: true }, { inHa: true, auth: false }]) {
+      mode = m;
+      const r = await ask();
+      assert.equal(r.who, undefined, JSON.stringify(m));
+      assert.match(r.why ?? '', /watch_write/);
+    }
+  } finally {
+    delete process.env.SKETCHYARD_WATCH_WRITE;
+  }
+  await app.close();
 });

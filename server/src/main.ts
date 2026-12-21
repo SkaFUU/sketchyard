@@ -22,8 +22,7 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
 import { loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, publishWatch, sendDeviceCommand, startMqtt } from './mqtt.js';
-import { checkWrite, cleanWho, needsFull, noteRequested, WATCH_SECONDS, watchSupport, watchView, writeEnabled } from './watch.js';
-import { isInternal } from './internal.js';
+import { checkWrite, needsFull, noteRequested, WATCH_SECONDS, watchSupport, watchView, watchWriterFor } from './watch.js';
 import type { FastifyRequest } from 'fastify';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
 import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraFreshNetId, loraGatewayNetIdKnown, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
@@ -334,7 +333,7 @@ async function deviceSummary(e: store.DeviceEntry) {
     // was das Gerät selbst meldet (Baustein status bzw. mDNS) – nur dann „läuft“
     runtime: runtime.get(name),
     runningVersion: runningVersion(name),
-    blocks: d?.sketchyard ? { status: !!d.sketchyard.status, logs: !!d.sketchyard.logs, ota: !!d.sketchyard.ota, network: !!d.sketchyard.network, version: d.sketchyard.version, ...(d.sketchyard.lora_gateway ? { loraGw: true, loraNet: !!d.sketchyard.lora_gateway.net_key } : {}) } : undefined,
+    blocks: d?.sketchyard ? { status: !!d.sketchyard.status, logs: !!d.sketchyard.logs, ota: !!d.sketchyard.ota, network: !!d.sketchyard.network, version: d.sketchyard.version, watch: !watchSupport(d), ...(d.sketchyard.lora_gateway ? { loraGw: true, loraNet: !!d.sketchyard.lora_gateway.net_key } : {}) } : undefined,
     running: jobs.jobs.filter((j) => j.device === name && (j.state === 'running' || j.state === 'queued')).map((j) => ({ id: j.id, kind: j.kind })),
     // Übersicht: Klarname des Boards statt ID, veraltete Geräte-Bibliothek
     boardName: d ? await boardNameOf(d.board.core, d.board.fqbn.split(':')[2]) : undefined,
@@ -1121,18 +1120,7 @@ app.post<{ Params: { name: string }; Body: { cmd: 'restart' | 'normal' | 'safe' 
 // ---------- SY_WATCH: Live-Wertetabelle (0.21) ----------
 
 /** Wer darf schreiben: HA (Ingress nur für Admins), Docker mit Passwort, sonst nur vom selben Rechner; nie die KI-Schnittstelle. */
-function watchWriter(req: FastifyRequest): { who?: string; why?: string } {
-  if (!writeEnabled(IN_HA)) return { why: tr('Writing is switched off in the app options (watch_write)') };
-  if (isInternal(req)) return { why: tr('The AI interface can only read values') };
-  if (IN_HA) {
-    const h = req.headers['x-remote-user-display-name'] ?? req.headers['x-remote-user-name'];
-    return { who: cleanWho(typeof h === 'string' && h ? h : 'admin') };
-  }
-  if (AUTH) return { who: 'admin' };
-  const ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
-  if (ip === '127.0.0.1' || ip === '::1') return { who: 'local' };
-  return { why: tr('Writing needs a password (SKETCHYARD_AUTH=1) or Home Assistant') };
-}
+const watchWriter = (req: FastifyRequest) => watchWriterFor(req, IN_HA, AUTH);
 
 async function watchDevice(name: string) {
   const def = await store.loadDevice(name);

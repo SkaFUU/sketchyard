@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from 'node:fs';
 import path from 'node:path';
+import type { FastifyRequest } from 'fastify';
 import { DATA } from './config.js';
+import { tr } from './i18n.js';
+import { isInternal } from './internal.js';
 
 /*
  * SY_WATCH (0.21): Live-Wertetabelle wie „Variable beobachten“ in TIA.
@@ -175,3 +178,17 @@ export function watchSupport(def: { board: { fqbn: string }; sketchyard?: { lora
 
 /** Nur für Tests. */
 export const _resetWatch = () => state.clear();
+
+/** Wer darf schreiben? Nur die App (nie MCP); HA: Ingress-Benutzer; Docker: Passwort oder nur 127.0.0.1. */
+export function watchWriterFor(req: FastifyRequest, inHa: boolean, auth: boolean): { who?: string; why?: string } {
+  if (!writeEnabled(inHa)) return { why: tr('Writing is switched off in the app options (watch_write)') };
+  if (isInternal(req)) return { why: tr('The AI interface can only read values') };
+  if (inHa) {
+    const h = req.headers['x-remote-user-display-name'] ?? req.headers['x-remote-user-name'];
+    return { who: cleanWho(typeof h === 'string' && h ? h : 'admin') };
+  }
+  if (auth) return { who: 'admin' };
+  const ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+  if (ip === '127.0.0.1' || ip === '::1') return { who: 'local' };
+  return { why: tr('Writing needs a password (SKETCHYARD_AUTH=1) or Home Assistant') };
+}

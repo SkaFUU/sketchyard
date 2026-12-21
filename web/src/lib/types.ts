@@ -40,7 +40,7 @@ export interface DeviceSummary {
   /** was das Gerät selbst meldet (Baustein status, mDNS) */
   runtime?: Runtime;
   runningVersion?: string;
-  blocks?: { status: boolean; logs: boolean; ota: boolean; network: boolean; version?: string; loraGw?: boolean; loraNet?: boolean };
+  blocks?: { status: boolean; logs: boolean; ota: boolean; network: boolean; version?: string; loraGw?: boolean; loraNet?: boolean; /** SY_WATCH möglich (0.21) */ watch?: boolean };
   /** Klarname des Boards (nur wenn der Core geladen ist) */
   boardName?: string;
   /** Bibliotheks-Version im Gerät älter als die mitgelieferte */

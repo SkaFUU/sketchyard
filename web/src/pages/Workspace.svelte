@@ -10,6 +10,7 @@
   import { buildDevice, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import { fmtUptime, resetText } from '../lib/types';
   import DevLog from '../components/DevLog.svelte';
+  import DevWatch from '../components/DevWatch.svelte';
   import { monaco, themeName, baseOptions, langFor } from '../lib/monaco';
   import JobLog from '../components/JobLog.svelte';
   import FileTree, { type PFile } from '../components/FileTree.svelte';
@@ -298,6 +299,7 @@
 
   // ---------- Bauen / Flashen / Log ----------
   const LIVE = '__live';
+  const WATCH = '__watch';
   let shownJob = $state<string | null>(null);
   const logJob = $derived(shownJob ?? jobsHere[0]?.id ?? (dev?.blocks?.logs ? LIVE : null));
   // was das Gerät selbst meldet (Baustein status) – nur dann „läuft“
@@ -570,6 +572,9 @@
             <span class="ldot" class:on={rt?.online}></span>{t('Device live')}
           </button>
         {/if}
+        {#if dev?.blocks?.watch}
+          <button class="small chipbtn" class:on={logJob === WATCH} onclick={() => ((shownJob = WATCH), (logOpen = true))} title={t('Live values of the variables marked with SY_WATCH')}>{t('Watch')}</button>
+        {/if}
         {#each jobsHere.slice(0, 5) as j (j.id)}
           <button class="small chipbtn" class:on={logJob === j.id} onclick={() => ((shownJob = j.id), (logOpen = true))}>
             {#if j.state === 'running' || j.state === 'queued'}<span class="spin"></span>{/if}{shortJob(j.kind)} {fmtTime(j.createdAt)}{j.state === 'failed' ? ' ✗' : j.state === 'done' ? ' ✓' : ''}
@@ -581,7 +586,7 @@
       </div>
       {#if logOpen}
         <div class="logbody">
-          {#if logJob === LIVE}{#key device}<DevLog {device} />{/key}{:else if logJob}<JobLog jobId={logJob} {project} height="100%" />{:else}<div class="muted small" style="padding:8px">{t('No build for this device yet. “Build” (Ctrl+B) starts arduino-cli with the device definition.')}</div>{/if}
+          {#if logJob === LIVE}{#key device}<DevLog {device} />{/key}{:else if logJob === WATCH}{#key device}<DevWatch {device} />{/key}{:else if logJob}<JobLog jobId={logJob} {project} height="100%" />{:else}<div class="muted small" style="padding:8px">{t('No build for this device yet. “Build” (Ctrl+B) starts arduino-cli with the device definition.')}</div>{/if}
         </div>
       {/if}
     </div>
