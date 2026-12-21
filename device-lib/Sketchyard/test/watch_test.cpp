@@ -38,6 +38,10 @@ int64_t gross = -5000000000LL;
 SY_WATCH(gross, "Gross");
 uint32_t zaehler = 7;
 SY_WATCH(zaehler, "Zähler");
+int lang = 1;  // Name zu lang: nicht angemeldet, Warnung über list().longName
+SY_WATCH(lang, "0123456789012345678901234567890123456789");
+char langText[60] = "0123456789012345678901234567890123456789";  // angezeigt: 32 Zeichen
+SY_WATCH(langText, "LangText");
 
 struct Out {
   std::string sub, msg;
@@ -62,7 +66,20 @@ static std::string last(const char* sub) {
 
 int main() {
   using namespace sy::watch;
-  CHECK(count() == 8);
+  CHECK(count() == 9);
+  CHECK(list().longName && !strncmp(list().longName, "0123", 4));
+  {
+    Item* t = first();
+    while (t && strcmp(t->name, "LangText")) t = t->next;
+    char b[80];
+    CHECK(t && strLen(*t) == WATCH_TEXT_MAX && value(b, sizeof b, *t) == 34);
+  }
+  {  // Steuerzeichen im Namen/Absender → '?' (keine eingeschleusten Logzeilen)
+    char u[40];
+    CHECK(fieldStr("{\"u\":\"x)\\nI|1\"}", "u", u, sizeof u) && !strcmp(u, "x)?I|1"));
+    CHECK(fieldStr("{\"u\":\"a\\u000Ab\"}", "u", u, sizeof u) && !strcmp(u, "a?b"));
+    CHECK(fieldStr("{\"u\":\"a\rb\"}", "u", u, sizeof u) && !strcmp(u, "a?b"));
+  }
   CHECK(first()->type == Type::F32);
   CHECK(first()->next->type == (sizeof(int) == 4 ? Type::I32 : Type::I16));
   CHECK(!duplicate());
@@ -90,8 +107,8 @@ int main() {
   std::string m;
   for (auto& o : out)
     if (o.sub == "watch/meta") m += o.msg;
-  CHECK(out[0].msg.find("\"total\":8,\"from\":0,") != std::string::npos);
-  CHECK(out[1].msg.find("\"total\":8,\"from\":") != std::string::npos && out[1].sub == "watch/meta");
+  CHECK(out[0].msg.find("\"total\":9,\"from\":0,") != std::string::npos);
+  CHECK(out[1].msg.find("\"total\":9,\"from\":") != std::string::npos && out[1].sub == "watch/meta");
   CHECK(out[1].msg.back() == '}');
   CHECK(m.find("{\"n\":\"Sollwert\",\"t\":\"i32\",\"rw\":true,\"min\":0,\"max\":100}") != std::string::npos || sizeof(int) != 4);
   CHECK(m.find("{\"n\":\"Text\",\"t\":\"str\",\"rw\":false}") != std::string::npos);

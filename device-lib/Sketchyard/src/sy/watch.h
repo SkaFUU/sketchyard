@@ -14,6 +14,7 @@
 //   watch/w    ← {"n":"Sollwert","v":42,"u":"admin"}   nur RW-Variablen, Grenzen prüft das Gerät
 //   watch/ack  → {"n":"Sollwert","ok":true} bzw. {"n":…,"ok":false,"err":"range"}
 // Plattformunabhängig (Host-Tests): Zeit und Senden kommen von außen.
+#include <ctype.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -52,7 +53,12 @@ struct List {
   Item* tail = nullptr;
   uint8_t n = 0;
   uint16_t dropped = 0;  // mehr als SY_WATCH_MAX
+  const char* longName = nullptr;  // erster zu langer Name (nicht angemeldet)
 };
+/** Längster Name (Zeichen); längere werden nicht angemeldet (Warnung im Log). */
+constexpr size_t WATCH_NAME_MAX = 39;
+/** Text-Variablen: angezeigt werden höchstens so viele Zeichen (Rest abgeschnitten). */
+constexpr size_t WATCH_TEXT_MAX = 32;
 inline List& list() {
   static List l;
   return l;
@@ -62,6 +68,10 @@ inline Item* first() { return list().head; }
 
 inline void add(Item& it) {
   List& l = list();
+  if (!it.name || !*it.name || strlen(it.name) > WATCH_NAME_MAX) {
+    if (!l.longName) l.longName = it.name ? it.name : "";
+    return;
+  }
   if (l.n >= SY_WATCH_MAX) {
     if (l.dropped < 0xFFFF) l.dropped++;
     return;
@@ -154,11 +164,11 @@ inline double num(const Item& it) {
   }
 }
 
-/** Länge des Textes im Puffer (ohne Endnull über die Puffergröße hinaus zu lesen). */
+/** Länge des Textes im Puffer (ohne Endnull über die Puffergröße hinaus zu lesen), höchstens WATCH_TEXT_MAX. */
 inline size_t strLen(const Item& it) {
   const char* s = (const char*)it.p;
   size_t n = 0;
-  while (n < it.len && s[n]) n++;
+  while (n < it.len && n < WATCH_TEXT_MAX && s[n]) n++;
   return n;
 }
 
@@ -285,7 +295,8 @@ inline const char* field(const char* js, const char* key) {
   return nullptr;
 }
 
-/** Text-Wert lesen (\" und \\ aufgelöst). false = fehlt/zu lang. */
+/** Text-Wert lesen (\" und \\ aufgelöst). false = fehlt/zu lang. Steuerzeichen werden zu '?'
+ *  (der Text landet im Log: keine eingeschleusten Zeilen). */
 inline bool fieldStr(const char* js, const char* key, char* out, size_t cap) {
   const char* v = field(js, key);
   if (!v || *v != '"') return false;
@@ -296,7 +307,11 @@ inline bool fieldStr(const char* js, const char* key, char* out, size_t cap) {
       v++;
       if (!*v) return false;
       c = *v;
+      if (c == 'u')  // \uXXXX: nicht aufgelöst, ein '?'
+        for (int k = 0; k < 4 && isxdigit((unsigned char)v[1]); k++) v++;
+      if (c == 'n' || c == 'r' || c == 't' || c == 'b' || c == 'f' || c == 'u') c = '?';
     }
+    if ((unsigned char)c < 0x20 || c == 0x7f) c = '?';
     if (n + 1 >= cap) return false;
     out[n++] = c;
   }

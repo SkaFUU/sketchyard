@@ -1429,6 +1429,8 @@ private:
       watchSaid_ = true;
       if (sy::watch::list().dropped)
         log(SyLevel::Warn, "SY_WATCH: %u variables more than %u - not shown", (unsigned)sy::watch::list().dropped, (unsigned)SY_WATCH_MAX);
+      if (const char* ln = sy::watch::list().longName)
+        log(SyLevel::Warn, "SY_WATCH: name \"%.39s...\" is empty or longer than %u characters - not shown", ln, (unsigned)sy::watch::WATCH_NAME_MAX);
       if (const char* d = sy::watch::duplicate()) log(SyLevel::Error, "SY_WATCH: name \"%s\" is used twice - writing goes to the first one", d);
     }
     if (!sy::watch::count()) return;
