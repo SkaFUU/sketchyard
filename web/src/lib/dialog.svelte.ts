@@ -11,6 +11,8 @@ export interface DialogReq {
   /** zweiter Knopf (z. B. „Verwerfen“), liefert 'alt' */
   alt?: string;
   danger?: boolean;
+  /** Zusatz-Häkchen (z. B. „Projekt auch löschen“); angehakt muss `expect` eingetippt werden. `result` bekommt den Zustand bei OK. */
+  check?: { label: string; inputLabel: string; expect: string; result: (on: boolean) => void };
   resolve: (v: string | null) => void;
 }
 
@@ -26,14 +28,28 @@ export function ask(o: Omit<DialogReq, 'resolve'>): Promise<string | null> {
 /** Geschütztes Gerät: Name eintippen lassen. Liefert den Namen oder null (abgebrochen). */
 import { t } from './i18n.svelte';
 
-export function confirmProtected(device: string, action: string) {
+export function confirmProtected(device: string, action: string, check?: DialogReq['check']) {
   return ask({
     title: t('{action}: protected device', { action }),
     message: t('“{device}” is marked as protected (e.g. because it controls blinds, a roof or heating). Flashing restarts the device. Type the device name to confirm.', { device }),
     input: { label: t('Device name'), placeholder: device, expect: device },
     ok: action,
     danger: true,
+    check,
   });
+}
+
+/** Projekt löschen: Namen eintippen. Liefert true bei OK. */
+export async function confirmProjectDelete(project: string) {
+  return (
+    (await ask({
+      title: t('Delete project'),
+      message: t('Delete project “{name}” with all its files? This cannot be undone. Type the project name to confirm.', { name: project }),
+      input: { label: t('Project name'), placeholder: project, expect: project },
+      ok: t('Delete project'),
+      danger: true,
+    })) !== null
+  );
 }
 
 export async function askText(title: string, label: string, value = '', message?: string) {

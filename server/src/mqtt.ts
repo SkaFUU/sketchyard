@@ -480,7 +480,9 @@ async function allowedHaIds(def: DeviceDef): Promise<Set<string>> {
 /** HA-Präfix, unter dem das Gerät selbst seine Discovery schreibt (SY_HA_PREFIX aus dem Baustein ha). */
 export function devHaPrefix(def: DeviceDef): string {
   const ha = def.sketchyard?.ha;
-  return (ha && typeof ha === 'object' && ha.prefix) || 'homeassistant';
+  const p = ha && typeof ha === 'object' ? ha.prefix : undefined;
+  // kein + / # / Leerzeichen: sonst würde das Abo zur Wildcard
+  return typeof p === 'string' && /^[A-Za-z0-9_\-/]+$/.test(p) ? p : 'homeassistant';
 }
 
 /** Verwaiste HA-Einträge eines Geräts (Vorschau). known = das Gerät hat schon eine Liste gemeldet. */

@@ -260,7 +260,8 @@ public:
     // Mit Hotspot kein schneller Neustart (der würde ihn abschalten): erst nach 30 min ohne WLAN,
     // und nie, während jemand am Hotspot hängt
     if (!SY_SLEEP && millis() - since_ > 1800000UL && !apClients() && !restartAt_) {
-      restartAt_ = millis() | 1;  // Neustart ohne Netz (Sketchyard: zählt nicht, Zähler bleibt)
+      restartAt_ = millis();  // Neustart ohne Netz (Sketchyard: zählt nicht, Zähler bleibt)
+      if (!restartAt_) restartAt_ = 1;
       noNet_ = true;
     }
     if (apOn_ && apClients()) return;  // jemand richtet ein → nicht suchen (Kanalwechsel stört)
@@ -271,7 +272,8 @@ public:
     // Neustart ohne Netz über Sketchyard: zählt nicht als Fehlstart (sonst brächte ein Router-Ausfall
     // das Gerät nach wenigen Minuten in den Safe-Mode), setzt den Zähler aber auch nicht zurück
     if (millis() - since_ > SY_NET_RESTART_S * 1000UL && !restartAt_) {
-      restartAt_ = millis() | 1;
+      restartAt_ = millis();
+      if (!restartAt_) restartAt_ = 1;
       noNet_ = true;
     }
 #endif

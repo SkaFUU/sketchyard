@@ -66,4 +66,6 @@ test('devHaPrefix: eigener HA-Präfix des Geräts, sonst homeassistant', () => {
   assert.equal(devHaPrefix({ sketchyard: { ha: { prefix: 'ha2' } } } as any), 'ha2');
   assert.equal(devHaPrefix({ sketchyard: { ha: true } } as any), 'homeassistant');
   assert.equal(devHaPrefix({} as any), 'homeassistant');
+  assert.equal(devHaPrefix({ sketchyard: { ha: { prefix: 'ha/#' } } } as any), 'homeassistant');
+  assert.equal(devHaPrefix({ sketchyard: { ha: { prefix: '+' } } } as any), 'homeassistant');
 });

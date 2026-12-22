@@ -2,12 +2,14 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { get, post, enc } from '../lib/api';
+  import { get, post, del, enc } from '../lib/api';
   import { tryDo, toast } from '../lib/toast.svelte';
   import { t } from '../lib/i18n.svelte';
   import { go } from '../lib/router.svelte';
   import ExamplePicker from '../components/ExamplePicker.svelte';
   import ProjectPackage from '../components/ProjectPackage.svelte';
+  import MoreMenu from '../components/MoreMenu.svelte';
+  import { confirmProjectDelete } from '../lib/dialog.svelte';
 
   let projects = $state<{ name: string; devices: string[] }[]>([]);
   let newName = $state('');
@@ -28,6 +30,11 @@
     platform = info.platform;
     ha = info.ha;
   });
+
+  async function removeProject(p: string) {
+    if (!(await confirmProjectDelete(p))) return;
+    if (await tryDo(() => del(`api/projects/${enc(p)}`, { confirm: p }), t('Project “{name}” deleted', { name: p }))) await load();
+  }
 
   async function create() {
     if (await tryDo(() => post('api/projects', newTpl === 'example' ? { name: newName, example: newExample } : { name: newName, template: newTpl }), t('Project “{name}” created', { name: newName }))) go(`/editor/${enc(newName)}`);
@@ -118,6 +125,7 @@
             <td class="muted small">
               {#if p.devices.length}{t('Devices:')} {#each p.devices as d, i (d)}{i ? ', ' : ''}<a href="#/device/{enc(d)}">{d}</a>{/each}{:else}{t('no device')}{/if}
             </td>
+            <td class="act">{#if !p.devices.length}<MoreMenu items={[{ label: t('Delete project …'), danger: true, run: () => removeProject(p.name) }]} />{/if}</td>
           </tr>
         {/each}
       </tbody>
@@ -224,6 +232,10 @@
     gap: 8px;
     align-items: center;
     padding: 2px 0;
+  }
+  .act {
+    width: 1%;
+    text-align: right;
   }
   .file.off .mono {
     opacity: 0.55;

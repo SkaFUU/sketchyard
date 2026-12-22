@@ -60,7 +60,7 @@
 <script lang="ts">
   import { get, post, put, patch, del, enc, fmtBytes, fwDate } from '../lib/api';
   import { toast, tryDo } from '../lib/toast.svelte';
-  import { confirmBox, confirmProtected } from '../lib/dialog.svelte';
+  import { ask, confirmBox, confirmProtected } from '../lib/dialog.svelte';
   import { flashOta, flashUsb, otaAddr, stateAddrText } from '../lib/actions';
   import { go } from '../lib/router.svelte';
   import CodeBox from './CodeBox.svelte';
@@ -214,12 +214,20 @@
   }
   async function remove() {
     let confirm: string | undefined;
+    // „Projekt auch löschen“ nur anbieten, wenn kein anderes Gerät das Projekt nutzt
+    const proj = dev.project;
+    const projs = proj ? ((await tryDo(() => get<{ name: string; devices: string[] }[]>('api/projects'))) ?? []) : [];
+    const users = projs.find((p) => p.name === proj)?.devices;
+    let delProj = false;
+    const check = proj && users && users.every((u) => u === name) ? { label: t('Also delete project “{name}”', { name: proj }), inputLabel: t('Project name'), expect: proj, result: (on: boolean) => (delProj = on) } : undefined;
     if (dev.protected) {
-      const n = await confirmProtected(name, t('Delete device'));
+      const n = await confirmProtected(name, t('Delete device'), check);
       if (n === null) return;
       confirm = n;
-    } else if (!(await confirmBox(t('Delete device'), t('Delete “{name}”? Project code and firmware versions are kept.', { name }), t('Delete'), true))) return;
-    if (await tryDo(() => del(`api/devices/${enc(name)}`, { confirm }), t('Device deleted'))) go('/');
+    } else if ((await ask({ title: t('Delete device'), message: t('Delete “{name}”? Project code and firmware versions are kept.', { name }), ok: t('Delete'), danger: true, check })) === null) return;
+    if (!(await tryDo(() => del(`api/devices/${enc(name)}`, { confirm }), t('Device deleted')))) return;
+    if (delProj && proj) await tryDo(() => del(`api/projects/${enc(proj)}`, { confirm: proj }), t('Project “{name}” deleted', { name: proj }));
+    go('/');
   }
 
   // ---------- Parameter (defines) ----------

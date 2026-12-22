@@ -5,18 +5,23 @@
   import { dialog } from '../lib/dialog.svelte';
 
   let text = $state('');
+  let checked = $state(false);
+  let text2 = $state('');
   let inputEl = $state<HTMLInputElement>();
   const d = $derived(dialog.cur);
   $effect(() => {
     if (d) {
       text = d.input?.value ?? '';
+      checked = false;
+      text2 = '';
       queueMicrotask(() => inputEl?.focus());
     }
   });
-  const okEnabled = $derived(!d?.input?.expect || text.trim() === d.input.expect);
+  const okEnabled = $derived((!d?.input?.expect || text.trim() === d.input.expect) && (!d?.check || !checked || text2.trim() === d.check.expect));
   function close(v: string | null) {
     const c = dialog.cur;
     dialog.cur = null;
+    if (v !== null) c?.check?.result(checked);
     c?.resolve(v);
   }
   function submit(e: Event) {
@@ -36,6 +41,14 @@
         <label class="field">{d.input.label}
           <input bind:this={inputEl} bind:value={text} placeholder={d.input.placeholder ?? ''} autocomplete="off" spellcheck="false" />
         </label>
+      {/if}
+      {#if d.check}
+        <label class="row"><input type="checkbox" bind:checked /> {d.check.label}</label>
+        {#if checked}
+          <label class="field">{d.check.inputLabel}
+            <input bind:value={text2} placeholder={d.check.expect} autocomplete="off" spellcheck="false" />
+          </label>
+        {/if}
       {/if}
       <div class="row actions">
         <span class="grow"></span>
