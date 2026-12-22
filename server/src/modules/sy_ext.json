@@ -1,6 +1,7 @@
 {
   "id": "sy_ext",
   "text": "Erweiterungsboard (UART)",
+  "minLib": "0.22.0",
   "title": { "en": "Extension board (Nano/Uno/Mega via UART)", "de": "Erweiterungsboard (Nano/Uno/Mega über UART)" },
   "help": {
     "en": "An Arduino Nano, Uno, Pro Mini or Mega with the Sketchyard firmware sy-ext adds pins over UART: inputs, buttons, outputs, relays, PWM and analog. Pick NAME.D5 or NAME.A0 as the pin (NAME = this row). Connection: board TX to the board RX here, board RX to TX, common GND. A 5 V board needs a divider 1 kΩ / 2 kΩ (2 kΩ = two 1 kΩ in series, or a level shifter) in the line extension TX → RX, and 220 Ω in the line TX → extension RX (D0). If the extension board loses the connection for 2 s, its outputs go to the safe state (off). Firmware: tab Flash → USB → section 'Extension board (sy-ext)'; needs the Optiboot bootloader.",

@@ -1,6 +1,7 @@
 {
   "id": "servo",
   "text": "Servo (Erweiterungsboard)",
+  "minLib": "0.22.0",
   "title": { "en": "Servo (extension board)", "de": "Servo (Erweiterungsboard)" },
   "help": {
     "en": "Hobby servo 0–180° on any D pin of the extension board (Nano/Uno max. 4, Mega max. 8). On Nano/Uno a servo switches off PWM on D9/D10 (Mega: D44–D46). Supply the servo from its own 5 V source, not from the board's 5 V pin; common GND. Without connection for 2 s the board stops the pulses.",

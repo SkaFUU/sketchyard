@@ -1,6 +1,7 @@
 {
   "id": "stepper",
   "text": "Schrittmotor (Erweiterungsboard)",
+  "minLib": "0.22.0",
   "title": { "en": "Stepper (extension board, STEP/DIR)", "de": "Schrittmotor (Erweiterungsboard, STEP/DIR)" },
   "help": {
     "en": "Stepper driver (A4988, DRV8825, TMC2208 …) with STEP/DIR and optional EN on the extension board, max. 2. The board makes the ramp and pulses. HA: target position in steps. Supply the motor from its own source; common GND. Without connection for 2 s the board stops and switches EN off.",

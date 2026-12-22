@@ -2,6 +2,8 @@
 
 ## 0.22.0 – Extension board over UART (sy-ext)
 
+<!-- minLib: sy_ext, servo, ext_ds18b20, stepper, ledstrip -->
+
 - **Extension board (sy-ext).** An Arduino Nano, Uno, Pro Mini or Mega 2560 adds pins to an ESP32, ESP8266 or
   Pico over UART. Pin table: add a row *Extension board*, then pick `EXT1.D5` or `EXT1.A0` as the pin.
   - Inputs, buttons, outputs, relays, PWM and analog work as on the main board (debouncing, long/multi press).

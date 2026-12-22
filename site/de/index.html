@@ -236,6 +236,11 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.22.0</h3>
+    <ul>
+      <li>Erweiterungsboard (<code>sy-ext</code>): ein Arduino Nano, Uno, Pro Mini oder Mega bringt einem ESP32, ESP8266 oder Pico über UART weitere Pins – Eingänge, Taster, Ausgänge, PWM, Analog; dazu Servo, DS18B20, Schrittmotor und LED-Streifen nur am Erweiterungsboard.</li>
+      <li>Firmware fürs Erweiterungsboard aus der App (Flashen → USB) oder als HEX-Download; sicherer Zustand, wenn die Verbindung 2 s ausfällt.</li>
+    </ul>
     <h3>0.21.0</h3>
     <ul>
       <li>Variablen live beobachten (<code>SY_WATCH</code>): Variablen im Sketch markieren, Arbeitsbereich → Log → Beobachten zeigt sie live wie eine Beobachtungstabelle in der SPS; beschreibbare Werte (<code>SY_WATCH_RW</code>) mit Grenzen, die das Gerät prüft, jede Änderung im Log.</li>

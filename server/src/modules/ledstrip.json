@@ -1,6 +1,7 @@
 {
   "id": "ledstrip",
   "text": "LED-Streifen (Erweiterungsboard)",
+  "minLib": "0.22.0",
   "title": { "en": "LED strip WS2812 (extension board)", "de": "LED-Streifen WS2812 (Erweiterungsboard)" },
   "help": {
     "en": "WS2812/NeoPixel strip on the extension board, max. 2 strips, together max. 100 LEDs (Nano/Uno) or 500 (Mega). 330 Ω in the data line. Supply the strip from its own 5 V source (about 60 mA per LED at full white), not from the board's 5 V pin; common GND. HA: light with brightness and color.",
