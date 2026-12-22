@@ -16,6 +16,7 @@ import { deviceLang, tr } from './i18n.js';
 import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, updateState, type DeviceDef } from './store.js';
 import { UserError } from './util.js';
 import { onWatchMessage } from './watch.js';
+import { entsDevIds, findOrphans, parseEnts } from './haorphans.js';
 
 export { objectId };
 
@@ -433,6 +434,95 @@ function onLoraMessage(topic: string, payload: string): boolean {
 
 const nameById = async (id: string) => (await listDevices()).find((d) => d.def && objectId(d.def.name) === id)?.def;
 
+// ---- 0.23: verwaiste HA-Einträge (haorphans.ts) ----
+const ORPHAN_GRACE_MS = 30_000; // nach der ersten Liste warten: später angelegte Entitäten schicken eine neue
+const ORPHAN_PENDING_MAX_MS = 3_600_000; // Merker nach dem Flash gilt höchstens 1 h
+const cleanTimers = new Map<string, NodeJS.Timeout>();
+let collectChain: Promise<unknown> = Promise.resolve();
+
+/** Gehaltene, nicht leere Nachrichten zu den Mustern einsammeln (kurz abonnieren, dann wieder abbestellen). */
+function collectRetained(patterns: string[], ms = 1500): Promise<string[]> {
+  const run = async () => {
+    const cl = client;
+    if (!cl?.connected) throw new UserError(tr('MQTT not connected'));
+    const got = new Set<string>();
+    const h = (topic: string, buf: Buffer, packet: { retain?: boolean }) => {
+      if (packet.retain && buf.length) got.add(topic);
+    };
+    cl.on('message', h);
+    try {
+      await new Promise<void>((res) => cl.subscribe(patterns, { qos: 0 }, () => res()));
+      await new Promise((r) => setTimeout(r, ms));
+    } finally {
+      cl.off('message', h);
+      cl.unsubscribe(patterns);
+    }
+    return [...got];
+  };
+  const p = collectChain.then(run, run);
+  collectChain = p.catch(() => undefined);
+  return p;
+}
+
+/** Verwaiste HA-Einträge eines Geräts (Vorschau). known = das Gerät hat schon eine Liste gemeldet. */
+export async function haOrphans(name: string): Promise<{ known: boolean; at?: number; orphans: string[] }> {
+  const all = await getState();
+  const ents = all[name]?.haEnts;
+  if (!ents?.e.length) return { known: false, orphans: [] };
+  const retained = await collectRetained(entsDevIds(ents.e).map((id) => `${prefix}/+/${id}/+/config`));
+  // behalten: eigene App-Einträge aller Geräte + Listen aller Geräte (falls sich zwei eine haDeviceId teilen)
+  const own: string[] = [];
+  for (const [n, s] of Object.entries(all)) {
+    own.push(...discoveryMessages(n, {}, prefix).map((m) => m.topic));
+    if (n !== name && s.haEnts) own.push(...s.haEnts.e.map((x) => `${prefix}/${x}/config`));
+  }
+  return { known: true, at: ents.at, orphans: findOrphans(prefix, ents.e, retained, own) };
+}
+
+/** Verwaiste Einträge löschen (leer + retained); only = nur diese (aus der Vorschau). Vorher Topic und Anzahl loggen. */
+export async function removeHaOrphans(name: string, only?: string[]): Promise<string[]> {
+  if (!active()) throw new UserError(tr('MQTT not connected or this instance does not report to Home Assistant'));
+  let { orphans } = await haOrphans(name);
+  if (only) orphans = orphans.filter((t) => only.includes(t));
+  if (!orphans.length) return [];
+  addLog(name, `I|0|${tr('HA cleanup: removing {n} orphaned entries', { n: orphans.length })}`);
+  for (const t of orphans) {
+    addLog(name, `I|0|${tr('HA cleanup: {topic}', { topic: t })}`);
+    await pub(t, '');
+  }
+  return orphans;
+}
+
+async function onEnts(dev: DeviceDef, payload: string) {
+  const e = parseEnts(payload);
+  if (!e) return; // unvollständig oder kaputt: nichts merken, nichts löschen
+  const name = dev.name;
+  await updateState(name, (s) => (s.haEnts = { at: Date.now(), e }));
+  const pending = (await getState())[name]?.haCleanPending;
+  if (!pending) return;
+  if (Date.now() - pending > ORPHAN_PENDING_MAX_MS) {
+    await updateState(name, (s) => delete s.haCleanPending);
+    return;
+  }
+  // nach dem Flash: einmal automatisch, mit Wartezeit (eine neue Liste startet sie neu)
+  clearTimeout(cleanTimers.get(name));
+  cleanTimers.set(
+    name,
+    setTimeout(() => {
+      cleanTimers.delete(name);
+      void (async () => {
+        try {
+          await removeHaOrphans(name);
+        } catch (err) {
+          addLog(name, `W|0|${tr('HA cleanup:')} ${(err as Error).message}`);
+          return; // Merker bleibt: nächste Liste versucht es noch einmal (bis 1 h)
+        }
+        await updateState(name, (s) => delete s.haCleanPending);
+      })();
+    }, ORPHAN_GRACE_MS),
+  );
+}
+
 /** SY_WATCH: an das Gerät (watch/set, watch/w), nie gehalten. */
 export async function publishWatch(name: string, sub: 'watch/set' | 'watch/w', payload: object) {
   if (!client?.connected) throw new UserError(tr('MQTT not connected'));
@@ -444,12 +534,13 @@ async function onMessage(topic: string, payload: string) {
   const wm = /^sketchyard\/([a-z0-9_]+)\/dev\/(watch|watch\/meta|watch\/ack)$/.exec(topic);
   if (wm) return onWatchMessage(wm[1], wm[2], payload);
   // Meldungen der Geräte (auch im passiven Betrieb, für die Anzeige)
-  const dm = /^sketchyard\/([a-z0-9_]+)\/dev\/(avail|state|log|sync)$/.exec(topic);
+  const dm = /^sketchyard\/([a-z0-9_]+)\/dev\/(avail|state|log|sync|ents)$/.exec(topic);
   if (dm) {
     if (dm[2] === 'log') noteUnblockLog(dm[1], payload);
     const dev = await nameById(dm[1]);
     if (!dev) return;
-    if (dm[2] === 'sync') {
+    if (dm[2] === 'ents') await onEnts(dev, payload);
+    else if (dm[2] === 'sync') {
       // Baustein sleep: das Gerät bestätigt „Wach bleiben“ (die Abgleich-Marken selbst sind nur Zahlen)
       if (payload === 'awake') devEvents.emit('awake', dev.name);
     } else if (dm[2] === 'avail') setAvail(dev.name, payload === 'online');
@@ -527,7 +618,7 @@ export async function startMqtt() {
     statusSent = false;
     retainedStatus = undefined;
     retainedIn = [];
-    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${BASE}/+/dev/sync`, `${BASE}/+/dev/watch`, `${BASE}/+/dev/watch/meta`, `${BASE}/+/dev/watch/ack`, `${BASE}/+/lora/blocked`, `${BASE}/+/lora/unblock/nonce`, `${BASE}/+/in/#`, `${prefix}/status`]);
+    cl.subscribe([statusTopic, pingTopic, pongTopic, `${BASE}/instance`, `${BASE}/+/update/install`, `${BASE}/+/build`, `${BASE}/+/dev/avail`, `${BASE}/+/dev/state`, `${BASE}/+/dev/log`, `${BASE}/+/dev/sync`, `${BASE}/+/dev/ents`, `${BASE}/+/dev/watch`, `${BASE}/+/dev/watch/meta`, `${BASE}/+/dev/watch/ack`, `${BASE}/+/lora/blocked`, `${BASE}/+/lora/unblock/nonce`, `${BASE}/+/in/#`, `${prefix}/status`]);
     // gehaltene Instanz-Meldung abwarten, dann entscheiden, ob diese Instanz meldet
     await new Promise((r) => setTimeout(r, 1500));
     if (client !== cl) return;

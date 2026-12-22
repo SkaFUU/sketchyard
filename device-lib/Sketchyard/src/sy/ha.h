@@ -303,8 +303,10 @@ public:
       restored_ = true;
       if (!skipDisc_)
         allPending(true);
-      else
+      else {
         cursor_ = haFirst();  // nur was vor dem Verbinden gesetzt wurde (F_STATE, Attribute/Verfügbarkeit)
+        entsHead_ = haFirst();  // 0.23: keine Discovery-Runde → keine Liste (entsSent_ bleibt)
+      }
       return;
     }
     char t[72];
@@ -404,14 +406,16 @@ private:
   HaDevice dev_;
   bool up_ = false, restoring_ = false, restored_ = false;
   bool sleep_ = false, skipDisc_ = false, syncWait_ = false, inCmd_ = false, cfgSkipped_ = false;
-  bool retainCmd_ = true, quiet_ = false, capFull_ = false;
+  bool retainCmd_ = true, quiet_ = false, capFull_ = false, entsSent_ = true;
   uint8_t* capBuf_ = nullptr;  // saveCmdStates: publishState schreibt hierhin
   size_t capMax_ = 0, capLen_ = 0;
   uint16_t expire_ = 0, resume_ = 0;
   uint32_t restoreUntil_ = 0, syncUntil_ = 0;
   HaEntity* cursor_ = nullptr;  // nächste Entität, deren Discovery/Zustand noch fehlt
+  HaEntity* entsHead_ = nullptr;  // 0.23: Listenkopf beim letzten Abgleich (neue Entitäten erkennen)
 
   void allPending(bool cfg = true);
+  bool publishEnts();
   void endRestore();
   void dispatch(HaEntity* e, const char* what, const char* payload, bool restore);
 };
@@ -1745,7 +1749,51 @@ inline void Ha::allPending(bool cfg) {
     e->flag(HaEntity::F_AVAIL_SENT | HaEntity::F_ATTR_SENT, false);
   }
   cfgSkipped_ = !cfg;
+  entsSent_ = !cfg;  // 0.23: nach einer vollständigen Discovery-Runde die Liste melden
+  entsHead_ = haFirst();
   cursor_ = haFirst();
+}
+
+/** 0.23: Liste der eigenen Discovery-Topics an die App (sketchyard/<id>/dev/ents, nicht retained):
+ *  ["comp/devId/key",…]. Die App löscht damit verwaiste Einträge (gelöschte Pin-Zeilen). */
+inline bool Ha::publishEnts() {
+  if (!avail_ || !m_ || !m_->connected()) return false;
+  const char* a = strrchr(avail_, '/');
+  if (!a || strcmp(a, "/avail")) return true;  // fremdes Topic-Schema: nichts melden
+  char t[72];
+  int n = snprintf(t, sizeof(t), "%.*s/ents", (int)(a - avail_), avail_);
+  if (n <= 0 || n >= (int)sizeof(t)) return true;
+  uint16_t cnt = 0;
+  for (HaEntity* e = haFirst(); e; e = e->next_) cnt++;
+  for (uint8_t pass = 0; pass < 2; pass++) {
+    HaOut o(pass ? m_->client() : nullptr);
+    o.open();
+    o.ki("n", cnt);  // Anzahl: die App prüft, ob die Liste vollständig ankam
+    o.key("e");
+    o.ch('[');
+    bool any = false;
+    for (HaEntity* e = haFirst(); e; e = e->next_) {
+      const HaDevice* d = e->dev_ ? e->dev_ : &dev_;
+      if (any) o.ch(',');
+      any = true;
+      o.ch('"');
+      o.raw(e->comp_);
+      o.ch('/');
+      o.raw(d->id_);
+      o.ch('/');
+      o.raw(e->key_);
+      o.ch('"');
+    }
+    o.ch(']');
+    o.close();
+    if (!pass) {
+      if (!m_->beginPublish(t, o.size(), false)) return false;
+    } else {
+      o.flush();
+      m_->endPublish();
+    }
+  }
+  return true;
 }
 
 inline uint16_t Ha::configsSentCount() const {
@@ -1891,6 +1939,19 @@ inline void Ha::loop() {
     cursor_ = e->next_;
   }
   if (cursor_ || restoring_) return;
+  if (haFirst() != entsHead_) {
+    // 0.23: nach dem Verbinden neu angelegte Entitäten (Konstruktor hängt vorne an): Discovery
+    // nachholen und die Liste neu senden – sonst hielte die App sie für verwaist
+    for (HaEntity* e = haFirst(); e && e != entsHead_; e = e->next_) {
+      e->flag(HaEntity::F_CFG, !cfgSkipped_);
+      e->flag(HaEntity::F_STATE, e->hasState());
+    }
+    entsHead_ = haFirst();
+    if (!cfgSkipped_) entsSent_ = false;
+    cursor_ = haFirst();
+    return;
+  }
+  if (!entsSent_ && configsSent()) entsSent_ = publishEnts();
   // Erzwungenes Senden (setForceInterval), auch ohne Änderung
   uint32_t now = millis();
   for (HaEntity* e = haFirst(); e; e = e->next_)

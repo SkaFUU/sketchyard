@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/*
+ * 0.23: verwaiste HA-Discovery-Einträge (z. B. gelöschte Pin-Zeilen). Das Gerät (Bibliothek ≥ 0.23)
+ * meldet nach jeder vollständigen Discovery-Runde unter sketchyard/<id>/dev/ents seine Liste
+ * {"n":N,"e":["comp/devId/key",…]}. Verwaist ist ein gehaltener <prefix>/<comp>/<devId>/<key>/config
+ * mit einer devId aus dieser Liste, der weder in der Liste noch unter den Einträgen der App selbst steht.
+ */
+
+const PART = /^[A-Za-z0-9_-]+$/;
+
+/** Liste aus dev/ents prüfen: nur vollständig (Anzahl stimmt) und wohlgeformt, sonst null. */
+export function parseEnts(payload: string): string[] | null {
+  let j: unknown;
+  try {
+    j = JSON.parse(payload);
+  } catch {
+    return null;
+  }
+  if (!j || typeof j !== 'object') return null;
+  const { n, e } = j as { n?: unknown; e?: unknown };
+  if (typeof n !== 'number' || !Array.isArray(e) || e.length !== n || n < 1) return null;
+  for (const x of e) {
+    if (typeof x !== 'string') return null;
+    const p = x.split('/');
+    if (p.length !== 3 || !p.every((s) => PART.test(s))) return null;
+  }
+  return e as string[];
+}
+
+/** Geräte-Kennungen (devId) aus der Liste – nur unter diesen wird gesucht. */
+export const entsDevIds = (ents: string[]) => [...new Set(ents.map((x) => x.split('/')[1]))];
+
+/**
+ * Verwaiste Topics: retained = gehaltene, nicht leere config-Topics unter den devIds der Liste;
+ * own = Topics, die die App selbst für das Gerät meldet (Online, Firmware, Diagnose …).
+ */
+export function findOrphans(prefix: string, ents: string[], retained: string[], own: string[]): string[] {
+  const keep = new Set([...ents.map((x) => `${prefix}/${x}/config`), ...own]);
+  const ids = new Set(entsDevIds(ents));
+  const out: string[] = [];
+  for (const t of retained) {
+    if (!t.startsWith(`${prefix}/`) || !t.endsWith('/config')) continue;
+    const p = t.slice(prefix.length + 1, -'/config'.length).split('/');
+    if (p.length !== 3 || !ids.has(p[1])) continue;
+    if (!keep.has(t)) out.push(t);
+  }
+  return [...new Set(out)].sort();
+}

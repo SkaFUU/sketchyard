@@ -445,6 +445,10 @@ export interface DeviceState {
   installed?: FirmwareRef;
   /** Version der Geräte-Bibliothek, die das Gerät zuletzt gemeldet hat (Baustein status) */
   lib?: string;
+  /** 0.23: zuletzt gemeldete Liste der eigenen Discovery-Topics ("comp/devId/key", dev/ents) */
+  haEnts?: { at: number; e: string[] };
+  /** 0.23: nach einem Flash verwaiste HA-Einträge einmal automatisch entfernen (bis die Liste kommt) */
+  haCleanPending?: number;
   /** M7: Core-Version vor der letzten Umstellung – Rückweg „alte Version wieder verwenden“ */
   prevCore?: string;
 }

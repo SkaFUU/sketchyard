@@ -76,6 +76,9 @@
     margin: 0;
     color: var(--text2);
     line-height: 1.45;
+    white-space: pre-wrap;
+    max-height: 60vh;
+    overflow: auto;
   }
   .warnbtn {
     background: var(--err);

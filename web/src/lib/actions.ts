@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gerätaktionen, überall gleich: Bauen, per OTA/USB flashen – mit Schutz-Bestätigung.
-import { enc, fwDate, patch, post } from './api';
+import { enc, fwDate, get, patch, post } from './api';
 import { ask, confirmBox, confirmProtected } from './dialog.svelte';
-import { tryDo } from './toast.svelte';
+import { toast, tryDo } from './toast.svelte';
 import { t } from './i18n.svelte';
 
 export interface DevRef {
@@ -89,6 +89,20 @@ export async function deviceCommand(d: DevRef, cmd: keyof typeof CMD_TEXT) {
     confirm = n;
   } else if (!(await confirmBox(title, text, title))) return false;
   return !!(await tryDo(() => post(`api/devices/${enc(d.name)}/command`, { cmd, confirm }), t('{title}: sent to {device}', { title, device: d.name })));
+}
+
+/** 0.23: verwaiste HA-Einträge (gelöschte Pin-Zeilen): Vorschau, dann entfernen. */
+export async function cleanHaOrphans(d: DevRef) {
+  const r = await tryDo(() => get<{ known: boolean; orphans: string[] }>(`api/devices/${enc(d.name)}/ha-orphans`));
+  if (!r) return;
+  const title = t('Remove orphaned entries');
+  if (!r.known) return void (await confirmBox(title, t('“{device}” has not reported its entity list yet – it needs firmware with library 0.23 or newer and a connection to MQTT.', { device: d.name })));
+  if (!r.orphans.length) return void (await confirmBox(title, t('No orphaned Home Assistant entries for “{device}”.', { device: d.name })));
+  const list = r.orphans.map((x) => '• ' + x.split('/').slice(1, 4).join('/')).join('\n');
+  const msg = t('These {n} entries in Home Assistant belong to “{device}”, but the device no longer has them (e.g. deleted pin rows). Remove them?', { n: r.orphans.length, device: d.name });
+  if (!(await confirmBox(title, `${msg}\n\n${list}`, t('Remove'), true))) return;
+  const done = await tryDo(() => post<{ removed: string[] }>(`api/devices/${enc(d.name)}/ha-orphans`, { topics: r.orphans }));
+  if (done) toast(t('{n} entries removed', { n: done.removed.length }));
 }
 
 export async function flashUsb(d: DevRef, port: string, fw?: FwRef) {

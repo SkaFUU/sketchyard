@@ -202,6 +202,11 @@ deadband only after 5 min, and before deep sleep). Off by default – useful for
 - Discovery JSON is streamed (length first, then written) – no RAM buffer for it.
 - Starts after the OTA window, never in safe mode. HA restart (`homeassistant/status`) → everything
   is sent again.
+- After each complete discovery round the device sends its entity list (not retained) on
+  `sketchyard/<id>/dev/ents`: `{"n":<count>,"e":["<type>/<device-id>/<key>",…]}`; an entity registered
+  later sends the list again. The app uses it to remove orphaned entries (e.g. deleted pin rows):
+  automatically once after a flash, or via ⋯ → „Remove orphaned entries …“ with a preview. Only a
+  complete list (count matches) counts. (Library 0.23)
 - Without the other blocks, on any board with a network `Client` (e.g. Mega + Ethernet):
   `#include <SketchyardHA.h>`, `SketchyardHA ha(ethClient, "id", "Name"); ha.begin(ip, user, pass);
   ha.loop();`

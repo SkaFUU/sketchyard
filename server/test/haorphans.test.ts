@@ -1,0 +1,43 @@
+// SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
+// SPDX-License-Identifier: AGPL-3.0-only
+// 0.23: verwaiste HA-Einträge – Liste prüfen, Waisen finden (reine Funktionen).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { entsDevIds, findOrphans, parseEnts } from '../src/haorphans.js';
+
+test('parseEnts: nur vollständige, wohlgeformte Listen', () => {
+  assert.deepEqual(parseEnts('{"n":2,"e":["switch/sketchyard_t/relay","sensor/sketchyard_t/temp"]}'), ['switch/sketchyard_t/relay', 'sensor/sketchyard_t/temp']);
+  assert.equal(parseEnts('{"n":3,"e":["switch/a/b","sensor/a/c"]}'), null, 'Anzahl passt nicht → nichts löschen');
+  assert.equal(parseEnts('{"n":0,"e":[]}'), null);
+  assert.equal(parseEnts('{"e":["switch/a/b"]}'), null);
+  assert.equal(parseEnts('{"n":1,"e":["switch/a"]}'), null);
+  assert.equal(parseEnts('{"n":1,"e":["switch/a/+"]}'), null, 'keine Wildcards');
+  assert.equal(parseEnts('{"n":1,"e":["switch/../b"]}'), null);
+  assert.equal(parseEnts('{"n":1,"e":[1]}'), null);
+  assert.equal(parseEnts('kaputt'), null);
+  assert.equal(parseEnts('null'), null);
+});
+
+test('entsDevIds: eindeutig', () => {
+  assert.deepEqual(entsDevIds(['switch/a/x', 'sensor/a/y', 'sensor/b/z']), ['a', 'b']);
+});
+
+test('findOrphans: nur unter den devIds der Liste, ohne eigene und gelistete', () => {
+  const ents = ['switch/sketchyard_t/relay', 'sensor/sketchyard_t/temp'];
+  const retained = [
+    'homeassistant/switch/sketchyard_t/relay/config', // gelistet
+    'homeassistant/sensor/sketchyard_t/temp/config', // gelistet
+    'homeassistant/binary_sensor/sketchyard_t/online/config', // eigener App-Eintrag
+    'homeassistant/switch/sketchyard_t/old_pin/config', // verwaist
+    'homeassistant/sensor/sketchyard_t/hum/config', // verwaist
+    'homeassistant/sensor/anderes_geraet/hum/config', // fremde devId
+    'homeassistant/sensor/sketchyard_t/x/y/config', // falsche Form
+    'other/sensor/sketchyard_t/hum/config', // anderes Präfix
+  ];
+  const own = ['homeassistant/binary_sensor/sketchyard_t/online/config'];
+  assert.deepEqual(findOrphans('homeassistant', ents, retained, own), ['homeassistant/sensor/sketchyard_t/hum/config', 'homeassistant/switch/sketchyard_t/old_pin/config']);
+});
+
+test('findOrphans: nichts gehalten → nichts verwaist', () => {
+  assert.deepEqual(findOrphans('homeassistant', ['switch/a/b'], [], []), []);
+});

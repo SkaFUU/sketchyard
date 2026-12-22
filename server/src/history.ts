@@ -7,7 +7,7 @@ import path from 'node:path';
 import git from 'isomorphic-git';
 import { clearBlocksDelivered, listFirmware, firmwareDir, type FirmwareMeta } from './build.js';
 import { hit, projectNeedles } from './secretscan.js';
-import { getState, installedOf, listDevices, projectDir } from './store.js';
+import { getState, installedOf, listDevices, projectDir, updateState } from './store.js';
 import { exists, gitLike, refNameOk, UserError, winSafe, writeFileAtomic, writeJson } from './util.js';
 import { tr } from './i18n.js';
 
@@ -477,6 +477,12 @@ export async function historyAfterFlash(device: string, fw: { id: string }, log:
     log(`${tr('History:')} ${(e as Error).message.split('\n')[0]}`);
   }
   await clearBlocksDelivered(device, fw.id, log);
+  // 0.23: nach dem Flash einmal verwaiste HA-Einträge entfernen, sobald das Gerät seine Liste meldet (mqtt.ts)
+  try {
+    await updateState(device, (s) => (s.haCleanPending = Date.now()));
+  } catch {
+    /* nur ein Merker */
+  }
 }
 
 /** Zurück auf einen Stand: vorher den aktuellen merken, dann Dateien wie im Eintrag (ausgenommene bleiben). */

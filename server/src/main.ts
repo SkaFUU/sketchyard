@@ -23,7 +23,7 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
-import { loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, publishWatch, sendDeviceCommand, startMqtt } from './mqtt.js';
+import { haOrphans, loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, publishWatch, removeHaOrphans, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { checkWrite, needsFull, noteRequested, WATCH_SECONDS, watchSupport, watchView, watchWriterFor } from './watch.js';
 import type { FastifyRequest } from 'fastify';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
@@ -1130,6 +1130,17 @@ app.post<{ Params: { name: string }; Body: { cmd: 'restart' | 'normal' | 'safe' 
   if (cmd !== 'state' && def.protected && (req.body.confirm ?? '').trim() !== def.name) throw new UserError(tr('“{name}” is protected – type the device name to restart it', { name: def.name }));
   await sendDeviceCommand(def.name, cmd);
   return { ok: true };
+});
+
+// ---------- 0.23: verwaiste HA-Einträge (Vorschau, dann entfernen) ----------
+app.get<{ Params: { name: string } }>('/api/devices/:name/ha-orphans', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  return haOrphans(def.name);
+});
+app.post<{ Params: { name: string }; Body: { topics?: string[] } }>('/api/devices/:name/ha-orphans', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  const only = Array.isArray(req.body?.topics) ? req.body.topics.map(String) : undefined;
+  return { removed: await removeHaOrphans(def.name, only) };
 });
 
 // ---------- SY_WATCH: Live-Wertetabelle (0.21) ----------

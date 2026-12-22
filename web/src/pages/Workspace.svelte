@@ -7,7 +7,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { route, go } from '../lib/router.svelte';
   import { askText, confirmBox } from '../lib/dialog.svelte';
-  import { buildDevice, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
+  import { buildDevice, cleanHaOrphans, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import { fmtUptime, resetText } from '../lib/types';
   import DevLog from '../components/DevLog.svelte';
   import DevWatch from '../components/DevWatch.svelte';
@@ -522,6 +522,7 @@
             { label: `${t('Build only (check)')}  Ctrl+B`, run: build, disabled: busy('build') },
             dev.ota ? { label: t('Flash newest over WiFi'), run: flash, disabled: !fws.length || !otaAddr(dev) || busy('flash'), title: !otaAddr(dev) ? t('OTA address missing (definition)') : undefined } : null,
             { label: t('Firmware versions and USB …'), run: async () => { if (panelTab === 'io' && !(await leaveOk())) return; panelTab = 'fw'; panelOpen = true; pane = 'device'; } },
+            { label: t('Remove orphaned entries …'), run: () => cleanHaOrphans(dev!), title: t('Home Assistant entries of deleted pin rows: preview, then remove') },
             dev.blocks?.status && !rt?.report?.safe_mode ? { label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
           ].filter((x) => x)}
         />
