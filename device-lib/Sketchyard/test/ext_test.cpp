@@ -37,7 +37,8 @@ static const uint8_t PWM[3] = {0x68, 0x0E, 0x00};  // 3 5 6 | 9 10 11
 static const uint8_t ADC[3] = {0x00, 0xC0, 0x3F};  // 14..21
 static const uint8_t ADC_ONLY[3] = {0x00, 0x00, 0x30};  // 20 21
 static const uint8_t LINK[3] = {0x03, 0x00, 0x00};  // 0 1
-static const syext::Profile NANO = {B_328P, 22, PWM, ADC, ADC_ONLY, LINK, 60};
+static const uint8_t SERVO_KILL[3] = {0x00, 0x06, 0x00};  // 9 10 (Timer1)
+static const syext::Profile NANO = {B_328P, 22, PWM, ADC, ADC_ONLY, LINK, SERVO_KILL, 100};
 static const uint32_t ALL = F_DIO | F_ADC | F_PWM | F_EVT | F_SERVO | F_DS18B20 | F_STEPPER | F_LEDSTRIP;
 
 struct Wire {
@@ -78,7 +79,8 @@ struct SimHal : syext::Hal {
     c = temp_[p];
     return dsOk_[p];
   }
-  bool stripBegin(uint8_t, uint8_t n) override { return n <= 60; }
+  bool stripBegin(uint8_t, uint8_t n) override { return n <= 100; }
+  void stripEnd(uint8_t) override {}
   void stripSet(uint8_t p, uint8_t i, uint8_t r, uint8_t g, uint8_t b) override {
     if (i == 0) {
       strip_[p][0] = r;
@@ -322,26 +324,95 @@ static void testBoardRestart() {
   CHECK(r.hal.out_[13] == 1 && r.hal.mode_[13] == M_OUT);
 }
 
+static void boardFrame(syext::Core& b, uint8_t seq, uint8_t cmd, const uint8_t* d, uint8_t n) {
+  uint8_t f[FRAME_MAX];
+  const uint8_t len = encode(f, seq, cmd, d, n);
+  for (uint8_t i = 0; i < len; i++) b.rx(f[i]);
+}
+
+/** Ein abgelehnter Pin: nichts in Betrieb, Sentinel-Ausgang 2 (Start EIN, sicher AUS) sofort sicher, kein neuer Versuch. */
+template <class F>
+static void reject(const char* what, F add, uint8_t pin, uint8_t err, uint8_t offPin = 0xFF) {
+  if (offPin == 0xFF) offPin = pin;  // Pin, der danach aus sein muss (bei Konflikt: der abgelehnte Eintrag)
+  now += 100000;
+  Rig r;
+  r.main.add(2, M_OUT, 0x01);
+  add(r.main);
+  r.run(300);
+  const bool ok = r.main.failed() && !r.main.online() && r.main.lastErrPin == pin && r.main.lastErr == err &&
+                  r.board.state() == S_SAFE && r.hal.out_[2] == 0 && r.board.modeOf(offPin) == M_OFF;
+  r.run(12000);
+  if (!ok || r.main.online() || r.main.sessions != 0 || r.hal.out_[2] != 0) printf("  abgelehnt: %s\n", what);
+  CHECK(ok && !r.main.online() && r.main.sessions == 0 && r.hal.out_[2] == 0);
+}
+
 static void testMissingFeature() {
-  printf("Funktion fehlt, Pin abgelehnt, Version zu neu\n");
+  printf("Funktion fehlt, Pin abgelehnt, Watchdog ohne RUN, Version zu neu\n");
+  // Funktion fehlt → keine Teil-Anlage: gar kein CONFIG, auch nicht für OUT 13
   now = 30000;
   Rig r(F_DIO | F_EVT | F_ADC | F_PWM);  // ohne SERVO
   r.main.add(9, M_SERVO, 90);
-  r.main.add(13, M_OUT);
-  r.main.add(4, M_PWM, 0);  // Pin 4 hat kein PWM → Board lehnt ab
-  r.main.add(20, M_IN);     // A6: nur analog → Board lehnt ab
-  r.main.add(1, M_OUT);     // Verbindungs-UART → Board lehnt ab
-  r.run(5000);
-  CHECK(r.main.online());
-  CHECK(r.main.missing() == F_SERVO);
-  CHECK(!r.main.active(9) && r.board.modeOf(9) == M_OFF && !r.hal.servoOn_[9]);
-  CHECK(r.main.active(13) && r.board.modeOf(13) == M_OUT);
-  CHECK(!r.main.active(4) && !r.main.active(20) && !r.main.active(1));
-  CHECK(r.board.modeOf(4) == M_OFF && r.board.modeOf(20) == M_OFF && r.board.modeOf(1) == M_OFF);
-  r.main.servo(9, 10);  // inaktiver Pin → wird verworfen, kein Fehler
-  r.run(20);
-  CHECK(r.main.online());
+  r.main.add(13, M_OUT, 0x01);
+  r.run(12000);
+  CHECK(!r.main.online() && r.main.failed() && r.main.missing() == F_SERVO);
+  CHECK(r.board.modeOf(13) == M_OFF && r.hal.mode_[13] != M_OUT && r.hal.out_[13] == 0 && r.board.state() == S_WAIT);
+  CHECK(!r.main.active(13) && !r.main.active(9));
+  // neue Firmware mit SERVO (andere INFO) → jetzt in Betrieb
+  const uint8_t fw[3] = {0, 22, 0};
+  syext::Core fresh(r.hal, NANO, fw, ALL, 0x12345678u);
+  r.w.toBoard.clear();
+  for (int i = 0; i < 6000; i++) {
+    now++;
+    while (!r.w.toBoard.empty()) {
+      fresh.rx(r.w.toBoard.front());
+      r.w.toBoard.pop_front();
+    }
+    fresh.loop();
+    r.main.loop();
+  }
+  CHECK(r.main.online() && !r.main.failed() && r.main.missing() == 0 && r.hal.out_[13] == 1 && r.hal.servoOn_[9]);
 
+  reject("PWM auf Pin ohne Timer", [](Main& m) { m.add(4, M_PWM); }, 4, E_MODE);
+  reject("A6 nur analog", [](Main& m) { m.add(20, M_IN); }, 20, E_MODE);
+  reject("Link-Pin TX", [](Main& m) { m.add(1, M_OUT); }, 1, E_PIN);
+  reject("Servo + PWM 10", [](Main& m) { m.add(5, M_SERVO); m.add(10, M_PWM); }, 10, E_MODE);
+  reject("LED-Summe > 100", [](Main& m) { m.add(6, M_LEDSTRIP, 60); m.add(7, M_LEDSTRIP, 60); }, 7, E_RANGE);
+  reject("Stepper DIR = Link-Pin", [](Main& m) { m.add(4, M_STEPPER, 1, NO_PIN); }, 1, E_PIN);
+  reject("Stepper DIR = A6", [](Main& m) { m.add(4, M_STEPPER, 20, NO_PIN); }, 20, E_PIN);
+  reject("Stepper EN zugleich OUT (danach)", [](Main& m) { m.add(4, M_STEPPER, 5, 7); m.add(7, M_OUT); }, 7, E_PIN);
+  reject("Stepper EN zugleich OUT (davor)", [](Main& m) { m.add(3, M_OUT); m.add(4, M_STEPPER, 5, 3); }, 3, E_PIN, 4);
+  reject("Stepper DIR = EN", [](Main& m) { m.add(4, M_STEPPER, 5, 5); }, 5, E_PIN);
+
+  // Servo + PWM 3 (kein Timer1-Pin) und LED 60 + 40 gehen
+  now += 100000;
+  Rig r3;
+  r3.main.add(5, M_SERVO, 90);
+  r3.main.add(3, M_PWM);
+  r3.main.add(6, M_LEDSTRIP, 60);
+  r3.main.add(7, M_LEDSTRIP, 40);
+  r3.run(300);
+  CHECK(r3.main.online() && r3.board.modeOf(5) == M_SERVO && r3.board.modeOf(3) == M_PWM && r3.board.modeOf(7) == M_LEDSTRIP);
+
+  // Watchdog ab CONFIG: CONFIG ohne RUN, dann Stille → sicherer Zustand
+  now += 100000;
+  {
+    Wire w;
+    SimHal h(w);
+    const uint8_t fw2[3] = {0, 22, 0};
+    syext::Core b(h, NANO, fw2, ALL, 1);
+    boardFrame(b, 1, HELLO, nullptr, 0);
+    const uint8_t cfg[4] = {5, M_OUT, 0x01, 0};  // Start EIN, sicher AUS
+    boardFrame(b, 2, CONFIG, cfg, 4);
+    CHECK(h.out_[5] == 1 && b.state() == S_WAIT);
+    for (int i = 0; i < 1900; i++, now++) b.loop();
+    CHECK(h.out_[5] == 1 && b.state() == S_WAIT);
+    for (int i = 0; i < 200; i++, now++) b.loop();
+    CHECK(h.out_[5] == 0 && b.state() == S_SAFE);
+    // nur HELLO (ohne CONFIG) → kein Watchdog nötig, bleibt WAIT
+    boardFrame(b, 3, HELLO, nullptr, 0);
+    for (int i = 0; i < 3000; i++, now++) b.loop();
+    CHECK(b.state() == S_WAIT);
+  }
   // Pin hinter der Pinzahl des Boards (Mega-Pin am Nano) → nicht aktiv
   now = 40000;
   Rig r2;

@@ -16,8 +16,9 @@ struct Profile {
   const uint8_t* pwm;     // PWM möglich
   const uint8_t* adc;     // analog möglich
   const uint8_t* adcOnly; // nur analog (Nano A6/A7)
-  const uint8_t* link;    // Verbindungs-UART – gesperrt
-  uint8_t ledMax;     // höchstens so viele LEDs je Board (RAM)
+  const uint8_t* link;    // Verbindungs-UART (und Debug-UART) – gesperrt
+  const uint8_t* servoKill; // PWM, das wegfällt, sobald ein Servo läuft (Timer der Servo-Bibliothek)
+  uint16_t ledMax;    // höchstens so viele LEDs je Board, alle Streifen zusammen (RAM)
 };
 inline bool bit(const uint8_t* m, uint8_t p) { return m && (m[p >> 3] >> (p & 7)) & 1; }
 
@@ -39,6 +40,7 @@ public:
   virtual void dsStart(uint8_t pin) = 0;                 // Wandlung starten (750 ms)
   virtual bool dsRead(uint8_t pin, int16_t& centi) = 0;  // false = kein Sensor / CRC
   virtual bool stripBegin(uint8_t pin, uint8_t n) = 0;   // false = kein RAM
+  virtual void stripEnd(uint8_t pin) = 0;
   virtual void stripSet(uint8_t pin, uint8_t i, uint8_t r, uint8_t g, uint8_t b) = 0;
   virtual void stripShow(uint8_t pin) = 0;
 };
@@ -86,7 +88,8 @@ public:
   /** Jeder loop(): Watchdog, Eingänge, Analog, Temperatur, Stepper. */
   void loop() {
     const uint32_t now = h_.ms();
-    if (st_ == S_RUN && (uint32_t)(now - lastRx_) > WATCHDOG_MS) goSafe();
+    // Watchdog ab CONFIG: auch ohne RUN dürfen gesetzte Ausgänge nicht stehen bleiben
+    if ((st_ == S_RUN || (st_ == S_WAIT && configured_)) && (uint32_t)(now - lastRx_) > WATCHDOG_MS) goSafe();
     for (uint8_t p = 0; p < pins_; p++) {
       Pin& x = pin_[p];
       switch (x.mode) {
@@ -288,16 +291,24 @@ private:
   /** Einen Pin einrichten; 0 = ok, sonst Err (pin = betroffener Pin). */
   uint8_t configure(uint8_t p, uint8_t m, uint8_t a, uint8_t b, uint8_t& bad) {
     bad = p;
-    if (p >= pins_ || bit(p_.link, p)) return E_PIN;
+    if (!usable(p) || stepperAux(p)) return E_PIN;
     if (m > M_LEDSTRIP) return E_MODE;
     const uint32_t need = featureOf(m) & ~(uint32_t)F_EVT;  // EVT ist optional (dann nur PONG/READ)
     if ((features_ & need) != need) return E_FEATURE;
     if (bit(p_.adcOnly, p) && m != M_ADC && m != M_OFF) return E_MODE;
     if (m == M_ADC && !bit(p_.adc, p)) return E_MODE;
     if (m == M_PWM && !bit(p_.pwm, p)) return E_MODE;
-    if (m == M_LEDSTRIP && (!a || a > p_.ledMax)) return E_RANGE;
     Pin& x = pin_[p];
     release(p);
+    if (m == M_LEDSTRIP) {
+      if (!a || ledsUsed() + a > p_.ledMax) return E_RANGE;
+      if (count(M_LEDSTRIP) >= MAX_STRIPS) return E_FULL;
+    }
+    // Servo-Bibliothek belegt einen Timer: dessen PWM-Pins gehen nicht zusammen mit Servos
+    if (m == M_PWM && bit(p_.servoKill, p) && count(M_SERVO)) return E_MODE;
+    if (m == M_SERVO)
+      for (uint8_t q = 0; q < pins_; q++)
+        if (pin_[q].mode == M_PWM && bit(p_.servoKill, q)) return bad = q, E_MODE;
     x.mode = m;
     x.a = a;
     x.b = b;
@@ -328,7 +339,12 @@ private:
         break;
       case M_DS18B20: x.t = h_.ms() - 60000u; break;  // gleich messen
       case M_STEPPER: {
-        if (a >= pins_ || (b != NO_PIN && b >= pins_)) return x.mode = M_OFF, E_PIN;
+        // DIR/EN: gleiche Prüfung wie jeder Pin (kein Link-Pin, nicht nur-analog) und noch frei
+        auto freeOut = [&](uint8_t q) {
+          return q != p && usable(q) && !bit(p_.adcOnly, q) && pin_[q].mode == M_OFF && !stepperAux(q);
+        };
+        if (!freeOut(a)) return bad = a, x.mode = M_OFF, E_PIN;
+        if (b != NO_PIN && (b == a || !freeOut(b))) return bad = b, x.mode = M_OFF, E_PIN;
         Stepper* s = nullptr;
         for (uint8_t i = 0; i < MAX_STEPPERS && !s; i++)
           if (st[i].step == NO_PIN) s = &st[i];
@@ -358,11 +374,32 @@ private:
   void release(uint8_t p) {
     Pin& x = pin_[p];
     if (x.mode == M_SERVO) h_.servoDetach(p);
+    if (x.mode == M_LEDSTRIP) h_.stripEnd(p);
     if (x.mode == M_STEPPER)
       for (uint8_t i = 0; i < MAX_STEPPERS; i++)
         if (st[i].step == p) st[i] = Stepper();
     x.mode = M_OFF;
     x.lvl = 0;
+  }
+
+  bool usable(uint8_t q) const { return q < pins_ && !bit(p_.link, q); }
+  /** Pin ist DIR oder EN eines Steppers. */
+  bool stepperAux(uint8_t q) const {
+    for (uint8_t i = 0; i < MAX_STEPPERS; i++)
+      if (st[i].step != NO_PIN && (st[i].dir == q || st[i].en == q)) return true;
+    return false;
+  }
+
+  uint8_t count(uint8_t mode) const {
+    uint8_t n = 0;
+    for (uint8_t q = 0; q < pins_; q++) n += pin_[q].mode == mode;
+    return n;
+  }
+  uint16_t ledsUsed() const {
+    uint16_t n = 0;
+    for (uint8_t q = 0; q < pins_; q++)
+      if (pin_[q].mode == M_LEDSTRIP) n += pin_[q].a;
+    return n;
   }
 
   void setOut(uint8_t p, Pin& x, bool high) {
@@ -447,7 +484,7 @@ private:
     }
     const uint32_t now = h_.us();
     const int32_t left = s.target - s.pos;
-    const float vmin = s.acc ? 20.f : s.vmax;  // Startgeschwindigkeit
+    const float vmin = (s.acc && s.vmax > 20) ? 20.f : s.vmax;  // Startgeschwindigkeit, nie über vmax
     if (s.v < vmin) s.v = vmin;
     if ((uint32_t)(now - s.lastUs) < (uint32_t)(1e6f / s.v)) return;
     const float dt = (now - s.lastUs) / 1e6f;

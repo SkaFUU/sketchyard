@@ -8,6 +8,7 @@
 // Im Betrieb: immer nur eine Anfrage unterwegs; Antwort binnen REPLY_MS, sonst bis RETRIES Mal wiederholen,
 // danach offline und neuer Handshake. PING alle PING_MS hält den Board-Watchdog ruhig; PONG trägt die Pegel
 // aller Pins und heilt so verlorene EVT.
+#include <string.h>
 #include "extproto.h"
 
 namespace sy {
@@ -26,6 +27,7 @@ public:
   static constexpr uint16_t REPLY_MS = 100;
   static constexpr uint8_t RETRIES = 3;
   static constexpr uint16_t HELLO_EVERY_MS = 1000;
+  static constexpr uint16_t FAIL_RETRY_MS = 5000;  // nach Fehler: nur neu versuchen, wenn sich die Firmware ändert
   static constexpr uint8_t QUEUE = 8;
 
   enum Phase : uint8_t { P_OFF, P_HELLO, P_CONFIG, P_RUN, P_ONLINE };
@@ -61,7 +63,7 @@ public:
     }
     switch (phase_) {
       case P_OFF:
-        if (helloAt_ && (uint32_t)(now - helloAt_) < HELLO_EVERY_MS) return;
+        if (helloAt_ && (uint32_t)(now - helloAt_) < (failed_ ? FAIL_RETRY_MS : HELLO_EVERY_MS)) return;
         helloAt_ = now ? now : 1;
         phase_ = P_HELLO;
         return request(HELLO, nullptr, 0);
@@ -82,10 +84,13 @@ public:
   Phase phase() const { return phase_; }
   bool hasInfo() const { return hasInfo_; }
   const Info& info() const { return info_; }
-  /** Fähigkeiten, die angemeldete Pins brauchen, die Firmware aber nicht hat (diese Pins bleiben aus). */
+  /** Fähigkeiten, die angemeldete Pins brauchen, die Firmware aber nicht hat. Dann setzt die Erweiterung gar keine Pins. */
   uint32_t missing() const { return missing_; }
   /** Firmware spricht eine neuere Protokollversion → Hauptcontroller (Sketchyard) aktualisieren. */
   bool protoTooNew() const { return protoBad_; }
+  /** Keine Teil-Anlage: Funktion fehlt (missing) oder Board lehnt einen Pin ab (lastErr/lastErrPin) → nicht in Betrieb,
+   *  alle Pins im sicheren Zustand. Neuer Versuch erst, wenn das Board eine andere INFO meldet (neue Firmware). */
+  bool failed() const { return failed_; }
   /** Letzter NAK: Fehler + Pin (Log/Diagnose). */
   uint8_t lastErr = E_OK, lastErrPin = NO_PIN;
   uint16_t timeouts = 0, sessions = 0;
@@ -203,7 +208,7 @@ private:
     missing_ = 0;
     for (uint8_t p = 0; p < PINS; p++) {
       on_[p] = false;
-      if (mode_[p] == M_OFF || skip_[p]) continue;
+      if (mode_[p] == M_OFF) continue;
       const uint32_t need = featureOf(mode_[p]) & ~(uint32_t)F_EVT;
       if ((info_.features & need) != need) {
         missing_ |= need & ~info_.features;
@@ -281,7 +286,13 @@ private:
           return;
         }
         protoBad_ = false;
+        if (failed_ && memcmp(failInfo_, d, Info::SIZE) == 0) {  // gleiche Firmware → gleicher Fehler
+          phase_ = P_OFF;
+          return;
+        }
+        failed_ = false;
         plan();
+        if (missing_) return fail(d, false);
         phase_ = P_CONFIG;
         return;
       case CONFIG:
@@ -290,11 +301,13 @@ private:
           cfgPin_ = cfgNext_;
           return;
         }
-        // Board lehnt einen Pin ab (Modus/Pin nicht möglich) → ohne ihn neu beginnen
-        if (cmd == NAK && n == 2 && d[1] < PINS) skip_[d[1]] = true;
-        phase_ = P_OFF;
-        helloAt_ = 0;
-        return;
+        // Board lehnt einen Pin ab → keine Teil-Anlage: sicheren Zustand verlangen, nicht in Betrieb
+        if (cmd == NAK) {
+          uint8_t ib[Info::SIZE];
+          info_.write(ib);
+          return fail(ib, true);
+        }
+        return offline();
       case RUN:
         done();
         if (cmd != ACK) return offline();
@@ -310,10 +323,19 @@ private:
           if (on_[p] && mode_[p] == M_IN) setLvl(p, (d[1 + (p >> 3)] >> (p & 7)) & 1);
         return;
       default:
-        if (cmd == ACK || cmd == NAK || cmd == VAL) done();
+        if (cmd == ACK || cmd == NAK || (cmd == VAL && pendCmd_ == READ)) done();  // VAL-Push mit gleicher seq ist keine Antwort
         if (cmd == NAK && n == 2 && d[0] == E_STATE) offline();
         return;
     }
+  }
+
+  void fail(const uint8_t* info, bool safe) {
+    failed_ = true;
+    memcpy(failInfo_, info, Info::SIZE);
+    for (uint8_t i = 0; i < PINS; i++) on_[i] = false;
+    phase_ = P_OFF;
+    helloAt_ = p_.ms() ? p_.ms() : 1;
+    if (safe) request(SAFE, nullptr, 0);  // schon gesetzte Pins sofort sicher, nicht erst nach dem Watchdog
   }
 
   void setLvl(uint8_t p, bool v) {
@@ -329,7 +351,8 @@ private:
   bool hasInfo_ = false, protoBad_ = false;
   uint32_t missing_ = 0;
   uint8_t mode_[PINS], a_[PINS] = {}, b_[PINS] = {};
-  bool on_[PINS] = {}, skip_[PINS] = {}, lvl_[PINS] = {}, busy_[PINS] = {};
+  bool on_[PINS] = {}, lvl_[PINS] = {}, busy_[PINS] = {}, failed_ = false;
+  uint8_t failInfo_[Info::SIZE] = {};
   uint8_t want_[PINS] = {}, dirty_[(PINS + 7) / 8] = {};
   uint16_t val_[PINS] = {};
   int16_t temp_[PINS];
