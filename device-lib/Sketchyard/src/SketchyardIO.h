@@ -89,26 +89,49 @@ public:
   Expander* next() const { return next_; }
   uint8_t channels() const { return n_; }
 
-  /** Kanal als Ausgang mit Startpegel (ab dem nächsten flush). */
-  void chOutput(uint8_t ch, bool high) {
+  /** Kanal als Ausgang mit Startpegel (ab dem nächsten flush). idleHigh: Pegel „aus“ (Erweiterungsboard:
+   *  sicherer Zustand bei Verbindungsverlust; I2C-Expander brauchen ihn nicht). */
+  virtual void chOutput(uint8_t ch, bool high, bool idleHigh) {
+    (void)idleHigh;
     if (ch >= n_) return;
     out_ |= (uint16_t)1 << ch;
     chWrite(ch, high);
   }
-  /** Kanal als Eingang (Pull-up des Expanders, falls er einen hat). */
-  void chInput(uint8_t ch) {
+  /** Kanal als Eingang (Pull-up des Expanders, falls er einen hat; pull: 0 aus, 1 Pull-up). */
+  virtual void chInput(uint8_t ch, uint8_t pull) {
+    (void)pull;
     if (ch >= n_) return;
     out_ &= (uint16_t)~((uint16_t)1 << ch);
     chWrite(ch, true);
   }
   /** Pegel eines Ausgangs-Kanals: nur Schattenspeicher + dirty, kein I2C (siehe oben). */
-  void chWrite(uint8_t ch, bool high) {
+  virtual void chWrite(uint8_t ch, bool high) {
     if (ch >= n_) return;
     __atomic_store_n(&lvl_[ch], (uint8_t)(high ? 1 : 0), __ATOMIC_RELAXED);
     __atomic_store_n(&dirty_, (uint8_t)1, __ATOMIC_RELEASE);
   }
   /** Zuletzt gelesener Pegel am Kanal (aus poll()). */
-  bool chRead(uint8_t ch) const { return ch < n_ && ((in_ >> ch) & 1); }
+  virtual bool chRead(uint8_t ch) const { return ch < n_ && ((in_ >> ch) & 1); }
+
+  // A34: Funktionen über Ein/Aus hinaus (nur das Erweiterungsboard; I2C-Expander: ohne Wirkung).
+  // Gleiche Regel: nur Schattenspeicher + dirty, Busverkehr ausschließlich aus loop().
+  // Modi = sy::ext::Mode (extproto.h; hier nicht eingebunden, weil dessen Namen wie LED/READ mit
+  // #define im Sketch kollidieren könnten – sy/extboard.h prüft die Werte per static_assert).
+  static constexpr uint8_t EXT_PWM = 3, EXT_ADC = 4;
+  /** Kanal anmelden (Modus/a/b wie sy::ext::Mode, aus begin() der Zeile). false = kann dieser Expander nicht. */
+  virtual bool chMode(uint8_t ch, uint8_t mode, uint8_t a, uint8_t b) {
+    (void)ch, (void)mode, (void)a, (void)b;
+    return false;
+  }
+  /** Stellwert 0..255 (PWM) bzw. Winkel 0..180 (Servo). */
+  virtual void chPut(uint8_t ch, uint8_t v) { (void)ch, (void)v; }
+  /** Messwert (ADC 0..1023; DS18B20: int16 in 1/100 °C). */
+  virtual uint16_t chValue(uint8_t ch) const {
+    (void)ch;
+    return 0;
+  }
+  /** Erweiterungsboard (Stepper, LED-Streifen: sy/extboard.h) oder nullptr. */
+  virtual class ExtBoard* asExt() { return nullptr; }
   /** Antwortet der Chip (letzter Zugriff ok)? */
   bool online() const { return ok_; }
 
@@ -129,6 +152,13 @@ protected:
   bool level(uint8_t ch) const { return __atomic_load_n(&lvl_[ch], __ATOMIC_ACQUIRE) != 0; }
   bool isOut(uint8_t ch) const { return (out_ >> ch) & 1; }
   void markDirty() { __atomic_store_n(&dirty_, (uint8_t)1, __ATOMIC_RELEASE); }
+  /** Erweiterungsboard: mehr als MAX_CH Kanäle, eigener Schattenspeicher (lvl_/out_/in_ unbenutzt). */
+  struct Big {};
+  Expander(uint8_t channels, Big) : n_(channels) {
+    for (uint8_t i = 0; i < MAX_CH; i++) lvl_[i] = 1;
+    next_ = first();
+    first() = this;
+  }
   uint8_t n_;
   uint16_t out_ = 0, in_ = 0xFFFF;
   bool ok_ = false;
@@ -192,7 +222,7 @@ protected:
   Expander* ex_ = nullptr;
 
   // Digitale Ein-/Ausgänge: GPIO oder Expander-Kanal (Zeilen-Code bleibt gleich)
-  void pinOutput(bool high);
+  void pinOutput(bool high, bool idleHigh);
   void pinInput(uint8_t pull);
   void pinWrite(bool high) {
     if (ex_) ex_->chWrite(pin_, high);
@@ -275,12 +305,12 @@ inline void inputWithPull(uint8_t pin, uint8_t pull) {
 #endif
 }
 
-inline void IoItem::pinOutput(bool high) {
-  if (ex_) ex_->chOutput(pin_, high);
+inline void IoItem::pinOutput(bool high, bool idleHigh) {
+  if (ex_) ex_->chOutput(pin_, high, idleHigh);
   else outputWithLevel(pin_, high);
 }
 inline void IoItem::pinInput(uint8_t pull) {
-  if (ex_) ex_->chInput(pin_);  // Pull-up des Expanders; Pull-down gibt es dort nicht (prüft die App)
+  if (ex_) ex_->chInput(pin_, pull);  // Pull-up des Expanders; Pull-down gibt es dort nicht (prüft die App)
   else inputWithPull(pin_, pull);
 }
 
@@ -359,7 +389,7 @@ public:
 
   void begin() override {
     bool v = start_ == SyStart::On;
-    pinOutput(level(v));
+    pinOutput(level(v), level(false));
     on_ = v;
     onAt_ = millis();
     offAt_ = millis() - 0x10000UL;  // Pause gilt beim Start als abgelaufen
@@ -437,7 +467,9 @@ public:
 class SyPwm : public sy::IoItem {
 public:
   static constexpr uint16_t RANGE = 1000;  // 0,1 %-Schritte
-  SyPwm(uint8_t pin, bool activeHigh = false, uint32_t freqHz = 1000, SyStart start = SyStart::Off, float startPct = 100)
+  /** pin: GPIO oder Kanal des Erweiterungsboards (SyPin(&ext, 5)). Dort ist PWM immer aktiv high
+   *  (sicherer Zustand = 0 %), activeHigh und freqHz gelten nicht – die App erlaubt nur aktiv high. */
+  SyPwm(SyPin pin, bool activeHigh = false, uint32_t freqHz = 1000, SyStart start = SyStart::Off, float startPct = 100)
       : IoItem(pin), high_(activeHigh), freq_(freqHz), start_(start), last_(startPct > 0 ? startPct : 100) {}
 
   /** Stellwert 0–100 %. */
@@ -480,7 +512,10 @@ public:
 #endif
 
   void begin() override {
-    sy::outputWithLevel(pin_, !high_);  // Ruhepegel = aus
+    if (ex_) {
+      ex_->chMode(pin_, sy::Expander::EXT_PWM, 0, 0);
+    } else {
+      sy::outputWithLevel(pin_, !high_);  // Ruhepegel = aus
 #if defined(ESP32)
     analogWriteResolution(pin_, 10);
     analogWriteFrequency(pin_, freq_);
@@ -488,6 +523,7 @@ public:
     analogWriteRange(RANGE);
     analogWriteFreq(freq_);
 #endif
+    }
     started_ = true;
     pct_ = 0;
     if (start_ == SyStart::On) set(last_);
@@ -514,6 +550,7 @@ protected:
   void out() {
     if (!started_) return;
     uint32_t duty = (uint32_t)(pct_ * RANGE / 100 + 0.5f);
+    if (ex_) return ex_->chPut(pin_, (uint8_t)((duty * 255 + RANGE / 2) / RANGE));
     if (!high_) duty = RANGE - duty;
 #if defined(ESP32)
     analogWrite(pin_, duty * 1023 / RANGE);
@@ -701,8 +738,9 @@ public:
 #else
   static constexpr int RAW_MAX = 4095;  // RP2040/RP2350, ESP32: 12 Bit
 #endif
-  /** inMin/inMax: Rohwerte, outMin/outMax: Messwerte; filter 0 = aus … 0,9 = stark geglättet. */
-  SyAnalog(uint8_t pin, float inMin = 0, float inMax = RAW_MAX, float outMin = 0, float outMax = RAW_MAX, float filter = 0, uint16_t intervalMs = 200)
+  /** inMin/inMax: Rohwerte, outMin/outMax: Messwerte; filter 0 = aus … 0,9 = stark geglättet.
+   *  pin: GPIO oder A-Pin des Erweiterungsboards (SyPin(&ext, 14)) – dort Rohwert 0..1023 (10 Bit). */
+  SyAnalog(SyPin pin, float inMin = 0, float inMax = RAW_MAX, float outMin = 0, float outMax = RAW_MAX, float filter = 0, uint16_t intervalMs = 200)
       : IoItem(pin), inMin_(inMin), inMax_(inMax), outMin_(outMin), outMax_(outMax), filter_(filter), every_(intervalMs) {}
 
   /** Skalierter, gefilterter Messwert. */
@@ -733,10 +771,14 @@ public:
 #endif
 
   void begin() override {
+    if (ex_) {
+      ex_->chMode(pin_, sy::Expander::EXT_ADC, 0, EXT_CYCLE_S);  // Board meldet ab 4 Zählwerten Änderung und alle 5 s
+    } else {
 #if defined(ESP32) || defined(ARDUINO_ARCH_RP2040)
-    analogReadResolution(12);
+      analogReadResolution(12);
 #endif
-    pinMode(pin_, INPUT);
+      pinMode(pin_, INPUT);
+    }
     sample();
     val_ = scaled(raw_);
   }
@@ -771,7 +813,12 @@ protected:
 #if SY_HA
   HaSensor* sens_ = nullptr;
 #endif
+  static constexpr uint8_t EXT_CYCLE_S = 5;
   void sample() {
+    if (ex_) {
+      raw_ = ex_->chValue(pin_);
+      return;
+    }
 #if SY_ADC_MV
     raw_ = mv_ ? (int)analogReadMilliVolts(pin_) : analogRead(pin_);
 #else

@@ -100,6 +100,10 @@ public:
 
   // --- Werte vom Board ---
   bool level(uint8_t pin) const { return pin < PINS && lvl_[pin]; }
+  /** Pegel des Eingangs schon einmal vom Board gemeldet (EVT/PONG)? Vorher ist level() nur ein Platzhalter. */
+  bool seen(uint8_t pin) const { return pin < PINS && seen_[pin]; }
+  /** Angemeldeter Modus (M_OFF = keiner). */
+  uint8_t mode(uint8_t pin) const { return pin < PINS ? mode_[pin] : (uint8_t)M_OFF; }
   uint16_t value(uint8_t pin) const { return pin < PINS ? val_[pin] : 0; }
   int16_t temp(uint8_t pin) const { return pin < PINS ? temp_[pin] : TEMP_ERR; }
   int32_t stepPos(uint8_t pin) const { return pin < PINS ? pos_[pin] : 0; }
@@ -339,6 +343,7 @@ private:
   }
 
   void setLvl(uint8_t p, bool v) {
+    seen_[p] = true;
     if (lvl_[p] == v) return;
     lvl_[p] = v;
     gen_++;
@@ -351,7 +356,7 @@ private:
   bool hasInfo_ = false, protoBad_ = false;
   uint32_t missing_ = 0;
   uint8_t mode_[PINS], a_[PINS] = {}, b_[PINS] = {};
-  bool on_[PINS] = {}, lvl_[PINS] = {}, busy_[PINS] = {}, failed_ = false;
+  bool on_[PINS] = {}, lvl_[PINS] = {}, seen_[PINS] = {}, busy_[PINS] = {}, failed_ = false;
   uint8_t failInfo_[Info::SIZE] = {};
   uint8_t want_[PINS] = {}, dirty_[(PINS + 7) / 8] = {};
   uint16_t val_[PINS] = {};
