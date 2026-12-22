@@ -33,7 +33,7 @@ enum Cmd : uint8_t {
   STEP = 0x06,    // pin, Ziel i32, v u16 Schritte/s, a u16 Schritte/s² → ACK; später STEPDONE
   LED = 0x07,     // pin, start, count, r, g, b  → ACK / NAK
   READ = 0x08,    // pin                         → VAL (gleiche seq) / NAK
-  PING = 0x09,    // -                          → PONG
+  PING_REQ = 0x09,    // -                          → PONG
   SAFE = 0x0A,    // -                          → ACK, danach wieder HELLO/CONFIG/RUN nötig
   // Board → Hauptcontroller
   INFO = 0x81,      // proto, fw[3], board, features u32, pins, build u32

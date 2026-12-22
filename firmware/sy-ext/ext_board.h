@@ -20,7 +20,7 @@ struct Profile {
   const uint8_t* servoKill; // PWM, das wegfällt, sobald ein Servo läuft (Timer der Servo-Bibliothek)
   uint16_t ledMax;    // höchstens so viele LEDs je Board, alle Streifen zusammen (RAM)
 };
-inline bool bit(const uint8_t* m, uint8_t p) { return m && (m[p >> 3] >> (p & 7)) & 1; }
+inline bool pinBit(const uint8_t* m, uint8_t p) { return m && (m[p >> 3] >> (p & 7)) & 1; }
 
 /** Hardware des Boards. Die Firmware setzt das mit Arduino-Funktionen um, der Test mit einer Simulation. */
 class Hal {
@@ -169,7 +169,7 @@ private:
         if (n) return nak(seq, E_LEN);
         // neue Sitzung (z. B. Hauptcontroller neu gestartet): erst sicherer Zustand, dann Konfiguration vergessen.
         // Die Pins behalten den sicheren Pegel, bis CONFIG sie neu einrichtet.
-        if (st_ == S_RUN) goSafe();
+        if (st_ == S_RUN || configured_) goSafe();
         for (uint8_t p = 0; p < pins_; p++) release(p);
         st_ = S_WAIT;
         configured_ = false;
@@ -202,7 +202,7 @@ private:
         if (st_ != S_WAIT || !configured_) return nak(seq, E_STATE);
         st_ = S_RUN;
         return ack(seq);
-      case PING: {
+      case PING_REQ: {
         uint8_t b[1 + (MAX_PINS + 7) / 8] = {(uint8_t)st_};
         const uint8_t bytes = (uint8_t)((pins_ + 7) / 8);
         for (uint8_t p = 0; p < pins_; p++)
@@ -295,9 +295,9 @@ private:
     if (m > M_LEDSTRIP) return E_MODE;
     const uint32_t need = featureOf(m) & ~(uint32_t)F_EVT;  // EVT ist optional (dann nur PONG/READ)
     if ((features_ & need) != need) return E_FEATURE;
-    if (bit(p_.adcOnly, p) && m != M_ADC && m != M_OFF) return E_MODE;
-    if (m == M_ADC && !bit(p_.adc, p)) return E_MODE;
-    if (m == M_PWM && !bit(p_.pwm, p)) return E_MODE;
+    if (pinBit(p_.adcOnly, p) && m != M_ADC && m != M_OFF) return E_MODE;
+    if (m == M_ADC && !pinBit(p_.adc, p)) return E_MODE;
+    if (m == M_PWM && !pinBit(p_.pwm, p)) return E_MODE;
     Pin& x = pin_[p];
     release(p);
     if (m == M_LEDSTRIP) {
@@ -305,10 +305,10 @@ private:
       if (count(M_LEDSTRIP) >= MAX_STRIPS) return E_FULL;
     }
     // Servo-Bibliothek belegt einen Timer: dessen PWM-Pins gehen nicht zusammen mit Servos
-    if (m == M_PWM && bit(p_.servoKill, p) && count(M_SERVO)) return E_MODE;
+    if (m == M_PWM && pinBit(p_.servoKill, p) && count(M_SERVO)) return E_MODE;
     if (m == M_SERVO)
       for (uint8_t q = 0; q < pins_; q++)
-        if (pin_[q].mode == M_PWM && bit(p_.servoKill, q)) return bad = q, E_MODE;
+        if (pin_[q].mode == M_PWM && pinBit(p_.servoKill, q)) return bad = q, E_MODE;
     x.mode = m;
     x.a = a;
     x.b = b;
@@ -341,7 +341,7 @@ private:
       case M_STEPPER: {
         // DIR/EN: gleiche Prüfung wie jeder Pin (kein Link-Pin, nicht nur-analog) und noch frei
         auto freeOut = [&](uint8_t q) {
-          return q != p && usable(q) && !bit(p_.adcOnly, q) && pin_[q].mode == M_OFF && !stepperAux(q);
+          return q != p && usable(q) && !pinBit(p_.adcOnly, q) && pin_[q].mode == M_OFF && !stepperAux(q);
         };
         if (!freeOut(a)) return bad = a, x.mode = M_OFF, E_PIN;
         if (b != NO_PIN && (b == a || !freeOut(b))) return bad = b, x.mode = M_OFF, E_PIN;
@@ -382,7 +382,7 @@ private:
     x.lvl = 0;
   }
 
-  bool usable(uint8_t q) const { return q < pins_ && !bit(p_.link, q); }
+  bool usable(uint8_t q) const { return q < pins_ && !pinBit(p_.link, q); }
   /** Pin ist DIR oder EN eines Steppers. */
   bool stepperAux(uint8_t q) const {
     for (uint8_t i = 0; i < MAX_STEPPERS; i++)

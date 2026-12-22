@@ -6,7 +6,7 @@
 //
 // Ablauf: HELLO → INFO (Version + Fähigkeiten prüfen) → CONFIG (in Stücken) → RUN → Betrieb.
 // Im Betrieb: immer nur eine Anfrage unterwegs; Antwort binnen REPLY_MS, sonst bis RETRIES Mal wiederholen,
-// danach offline und neuer Handshake. PING alle PING_MS hält den Board-Watchdog ruhig; PONG trägt die Pegel
+// danach offline und neuer Handshake. PING_REQ alle PING_MS hält den Board-Watchdog ruhig; PONG trägt die Pegel
 // aller Pins und heilt so verlorene EVT.
 #include <string.h>
 #include "extproto.h"
@@ -72,7 +72,7 @@ public:
         if (sendWrites() || sendQueued()) return;
         if ((uint32_t)(now - pingAt_) >= PING_MS) {
           pingAt_ = now;
-          request(PING, nullptr, 0);
+          request(PING_REQ, nullptr, 0);
         }
         return;
       default: return;
@@ -315,7 +315,7 @@ private:
         sessions++;
         pingAt_ = p_.ms();
         return;
-      case PING:
+      case PING_REQ:
         if (cmd != PONG || n < 1) return;
         done();
         if (d[0] != S_RUN) return offline();  // Board neu gestartet oder Watchdog → neuer Handshake

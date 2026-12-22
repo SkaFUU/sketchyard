@@ -164,7 +164,7 @@ static void testFrames() {
   // leerer Rahmen + zwei Rahmen direkt hintereinander, Müll davor
   uint8_t g[2 * FRAME_MAX + 3] = {0x00, 0x13, 0x37};
   uint8_t m = 3;
-  m += encode(g + m, 1, PING, nullptr, 0);
+  m += encode(g + m, 1, PING_REQ, nullptr, 0);
   m += encode(g + m, 2, RUN, nullptr, 0);
   int got = 0;
   for (uint8_t i = 0; i < m; i++)
@@ -412,6 +412,13 @@ static void testMissingFeature() {
     boardFrame(b, 3, HELLO, nullptr, 0);
     for (int i = 0; i < 3000; i++, now++) b.loop();
     CHECK(b.state() == S_WAIT);
+    // CONFIG ohne RUN, dann neues HELLO (Hauptcontroller neu gestartet) → sofort sicherer Pegel
+    boardFrame(b, 4, CONFIG, cfg, 4);
+    CHECK(h.out_[5] == 1);
+    boardFrame(b, 5, HELLO, nullptr, 0);
+    CHECK(h.out_[5] == 0 && b.state() == S_WAIT);
+    for (int i = 0; i < 10000; i++, now++) b.loop();
+    CHECK(h.out_[5] == 0);
   }
   // Pin hinter der Pinzahl des Boards (Mega-Pin am Nano) → nicht aktiv
   now = 40000;
