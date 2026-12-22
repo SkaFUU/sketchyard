@@ -390,6 +390,7 @@ const de: Record<string, string> = {
   "Checksum of {file} wrong – the app package is damaged": "Prüfsumme von {file} falsch – das App-Paket ist beschädigt",
   "Unknown extension board {board}": "Unbekanntes Erweiterungsboard {board}",
   "Flash extension board {board}": "Erweiterungsboard {board} flashen",
+  "Not in sync? Unplug the wire at D0 (RX, from the main controller) while flashing – if that is not enough, disconnect the main controller from power.": "Kein Sync? Beim Flashen das Kabel an D0 (RX, vom Hauptcontroller) abziehen – reicht das nicht, den Hauptcontroller vom Strom trennen.",
   "Old bootloader? sy-ext needs Optiboot (Nano: “ATmega328P”, not “Old Bootloader”).": "Alter Bootloader? sy-ext braucht Optiboot (Nano: „ATmega328P“, nicht „Old Bootloader“).",
   "Flashing the extension board from the app only works on a PC instance – in Home Assistant use the HEX download.": "Das Erweiterungsboard aus der App flashen geht nur in einer PC-Instanz – in Home Assistant den HEX-Download nehmen.",
   "Port {port} is not connected to this computer.": "Port {port} ist an diesem Rechner nicht angeschlossen.",

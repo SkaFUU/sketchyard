@@ -83,6 +83,7 @@ export function startExtFlash(board: string, port: string): Job {
       },
     });
     if (r.code !== 0) {
+      ctx.log(tr('Not in sync? Unplug the wire at D0 (RX, from the main controller) while flashing – if that is not enough, disconnect the main controller from power.'));
       ctx.log(tr('Old bootloader? sy-ext needs Optiboot (Nano: “ATmega328P”, not “Old Bootloader”).'));
       throw new Error(tr('USB flash failed (see log)'));
     }

@@ -15,7 +15,8 @@ Without USB on the server (e.g. Home Assistant): **Download HEX** and flash it w
   The old bootloader loops after a watchdog reset – not supported. Pro Mini clones often ship the old
   bootloader: burn Optiboot once via ISP (e.g. "Burn Bootloader" with board "Arduino Uno").
   The Mega 2560 is not affected.
-- Unplug the wire at **D0 (RX)** while flashing, otherwise the ESP disturbs the upload.
+- Unplug the wire at **D0 (RX)** while flashing, otherwise the ESP disturbs the upload. Still "not in sync"?
+  Disconnect the main controller from power while flashing (seen on an ESP32-C3).
 - Sketchyard refuses ports that are not connected and the port where a **protected** device was last
   flashed over USB. It only knows ports used for flashing from Sketchyard – a controller flashed elsewhere
   (e.g. with the Arduino IDE) is not recognised: check the port before flashing.

@@ -15,7 +15,8 @@ Ohne USB am Server (z. B. Home Assistant): **HEX herunterladen** und mit der Ard
   Der alte Bootloader hängt nach einem Watchdog-Reset in einer Schleife – nicht unterstützt.
   Pro-Mini-Klone haben oft den alten Bootloader: einmal Optiboot per ISP brennen (z. B. „Bootloader brennen“
   mit Board „Arduino Uno“). Der Mega 2560 ist nicht betroffen.
-- Beim Flashen den Draht an **D0 (RX)** abziehen, sonst stört der ESP den Upload.
+- Beim Flashen den Draht an **D0 (RX)** abziehen, sonst stört der ESP den Upload. Trotzdem „not in sync“?
+  Den Hauptcontroller beim Flashen vom Strom trennen (beim ESP32-C3 beobachtet).
 - Sketchyard verweigert Ports, die nicht angeschlossen sind, und den Port, an dem zuletzt ein **geschütztes**
   Gerät per USB geflasht wurde. Es kennt nur Ports, über die aus Sketchyard geflasht wurde – ein anderswo
   (z. B. mit der Arduino IDE) geflashter Controller wird nicht erkannt: vor dem Flashen den Port prüfen.
