@@ -24,12 +24,16 @@ const targets = [
 const run = (args) => execFileSync(cli, args, { encoding: 'utf8', maxBuffer: 1 << 24 });
 
 const wanted = ['Servo', 'OneWire', 'Adafruit NeoPixel'];
-const libs = {};
+const found = {};
 for (const l of JSON.parse(run(['lib', 'list', '--format', 'json'])).installed_libraries ?? []) {
   const name = l.library?.name;
-  if (wanted.includes(name)) libs[name] = l.library.version;
+  if (wanted.includes(name)) found[name] = l.library.version;
 }
-for (const w of wanted) if (!libs[w]) throw new Error(`Bibliothek fehlt: ${w}`);
+const libs = {};  // feste Reihenfolge (wanted), damit das manifest stabil bleibt
+for (const w of wanted) {
+  if (!found[w]) throw new Error(`Bibliothek fehlt: ${w}`);
+  libs[w] = found[w];
+}
 
 const fw = /FW\[3\]\s*=\s*\{\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(readFileSync(join(sketch, 'sy-ext.ino'), 'utf8'));
 if (!fw) throw new Error('FW-Version in sy-ext.ino nicht gefunden');
