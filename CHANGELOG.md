@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.2 – Delete project from the overview, ext board reset reason with Optiboot
+
+- **Delete project** is now also in the **⋯** menu of every device card in the overview, with the same dialog as in
+  the workspace. Before leaving the workspace to delete a project, unsaved changes are asked about first.
+- **Expansion board firmware 0.22.1:** the reset reason (e.g. "restarted by watchdog" on the Mega) is now read
+  correctly with the Optiboot bootloader too (Optiboot clears MCUSR and hands the value over in r2). No functional
+  change on Nano/Uno/Pro Mini; reflashing is not required.
+
 ## 0.23.1 – Delete project from every ⋯ menu
 
 - **Delete project** is now always in the **⋯** menu: in the workspace (code view of a project or device) and in the
