@@ -101,7 +101,13 @@ export async function cleanHaOrphans(d: DevRef) {
   const list = r.orphans.map((x) => '• ' + x.split('/').slice(1, 4).join('/')).join('\n');
   const msg = t('These {n} entries in Home Assistant belong to “{device}”, but the device no longer has them (e.g. deleted pin rows). Remove them?', { n: r.orphans.length, device: d.name });
   if (!(await confirmBox(title, `${msg}\n\n${list}`, t('Remove'), true))) return;
-  const done = await tryDo(() => post<{ removed: string[] }>(`api/devices/${enc(d.name)}/ha-orphans`, { topics: r.orphans }));
+  let confirm: string | undefined;
+  if (d.protected) {
+    const n = await confirmProtected(d.name, title);
+    if (n === null) return;
+    confirm = n;
+  }
+  const done = await tryDo(() => post<{ removed: string[] }>(`api/devices/${enc(d.name)}/ha-orphans`, { topics: r.orphans, confirm }));
   if (done) toast(t('{n} entries removed', { n: done.removed.length }));
 }
 

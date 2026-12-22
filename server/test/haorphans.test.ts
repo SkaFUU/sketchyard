@@ -3,7 +3,7 @@
 // 0.23: verwaiste HA-Einträge – Liste prüfen, Waisen finden (reine Funktionen).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { entsDevIds, findOrphans, parseEnts } from '../src/haorphans.js';
+import { checkEnts, entsDevIds, findOrphans, HA_COMPS, parseEnts } from '../src/haorphans.js';
 
 test('parseEnts: nur vollständige, wohlgeformte Listen', () => {
   assert.deepEqual(parseEnts('{"n":2,"e":["switch/sketchyard_t/relay","sensor/sketchyard_t/temp"]}'), ['switch/sketchyard_t/relay', 'sensor/sketchyard_t/temp']);
@@ -36,6 +36,25 @@ test('findOrphans: nur unter den devIds der Liste, ohne eigene und gelistete', (
   ];
   const own = ['homeassistant/binary_sensor/sketchyard_t/online/config'];
   assert.deepEqual(findOrphans('homeassistant', ents, retained, own), ['homeassistant/sensor/sketchyard_t/hum/config', 'homeassistant/switch/sketchyard_t/old_pin/config']);
+});
+
+test('checkEnts: fremde devId und unbekannte Komponente werden verworfen', () => {
+  const r = checkEnts(['switch/sketchyard_t/relay', 'sensor/zigbee2mqtt_0x00124b0012345678/temperature', 'vacuum2/sketchyard_t/x', 'sensor/sketchyard_t/temp'], new Set(['sketchyard_t']));
+  assert.deepEqual(r.ok, ['switch/sketchyard_t/relay', 'sensor/sketchyard_t/temp']);
+  assert.deepEqual(r.bad, ['sensor/zigbee2mqtt_0x00124b0012345678/temperature', 'vacuum2/sketchyard_t/x']);
+  assert.ok(HA_COMPS.has('device_automation') && !HA_COMPS.has('vacuum2'));
+});
+
+test('checkEnts: Gateway darf die devIds seiner LoRa-Knoten melden, sonst nichts', () => {
+  const allowed = new Set(['sketchyard_gw', 'sketchyard_knoten1']);
+  const r = checkEnts(['sensor/sketchyard_gw/rssi', 'sensor/sketchyard_knoten1/temp', 'sensor/sketchyard_knoten9/temp'], allowed);
+  assert.deepEqual(r.ok, ['sensor/sketchyard_gw/rssi', 'sensor/sketchyard_knoten1/temp']);
+  assert.deepEqual(r.bad, ['sensor/sketchyard_knoten9/temp']);
+});
+
+test('findOrphans: retained configs fremder Komponenten bleiben unberührt', () => {
+  const retained = ['homeassistant/vacuum/sketchyard_t/x/config', 'homeassistant/switch/sketchyard_t/old/config'];
+  assert.deepEqual(findOrphans('homeassistant', ['switch/sketchyard_t/relay'], retained, []), ['homeassistant/switch/sketchyard_t/old/config']);
 });
 
 test('findOrphans: nichts gehalten → nichts verwaist', () => {

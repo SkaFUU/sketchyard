@@ -29,6 +29,23 @@ export function parseEnts(payload: string): string[] | null {
   return e as string[];
 }
 
+/** HA-Komponenten, die die Bibliothek meldet (sy/ha.h) – andere werden nie angefasst. */
+export const HA_COMPS = new Set(['sensor', 'binary_sensor', 'switch', 'button', 'scene', 'number', 'select', 'text', 'light', 'cover', 'fan', 'climate', 'lock', 'event', 'device_automation', 'tag', 'device_tracker']);
+
+/**
+ * B1 (Sicherheit): nur Einträge mit erlaubter devId (haDeviceId des Geräts, beim Gateway auch seiner
+ * LoRa-Knoten) und bekannter Komponente – sonst könnte eine Liste fremde Einträge (z. B. zigbee2mqtt) löschen.
+ */
+export function checkEnts(ents: string[], allowed: Set<string>): { ok: string[]; bad: string[] } {
+  const ok: string[] = [];
+  const bad: string[] = [];
+  for (const x of ents) {
+    const [comp, id] = x.split('/');
+    (HA_COMPS.has(comp) && allowed.has(id) ? ok : bad).push(x);
+  }
+  return { ok, bad };
+}
+
 /** Geräte-Kennungen (devId) aus der Liste – nur unter diesen wird gesucht. */
 export const entsDevIds = (ents: string[]) => [...new Set(ents.map((x) => x.split('/')[1]))];
 
@@ -43,7 +60,7 @@ export function findOrphans(prefix: string, ents: string[], retained: string[], 
   for (const t of retained) {
     if (!t.startsWith(`${prefix}/`) || !t.endsWith('/config')) continue;
     const p = t.slice(prefix.length + 1, -'/config'.length).split('/');
-    if (p.length !== 3 || !ids.has(p[1])) continue;
+    if (p.length !== 3 || !ids.has(p[1]) || !HA_COMPS.has(p[0])) continue;
     if (!keep.has(t)) out.push(t);
   }
   return [...new Set(out)].sort();

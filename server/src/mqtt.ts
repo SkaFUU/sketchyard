@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import mqtt, { type MqttClient } from 'mqtt';
 import { APP_VERSION } from './config.js';
 import { listFirmware, startBuild } from './build.js';
-import { haDeviceId, LORA_KDF_MIN_LIB, objectId } from './blocks.js';
+import { haDeviceId, LORA_KDF_MIN_LIB, loraNetMembers, objectId } from './blocks.js';
 import { isDevIdHex, LORA_BLOCK_MAX, unblockPayload } from './loranet.js';
 import { addLog, devEvents, runningVersion, runtime, setAvail, setReport, type DevReport } from './devstate.js';
 import { events as discEvents, status } from './discovery.js';
@@ -16,7 +16,7 @@ import { deviceLang, tr } from './i18n.js';
 import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, updateState, type DeviceDef } from './store.js';
 import { UserError } from './util.js';
 import { onWatchMessage } from './watch.js';
-import { entsDevIds, findOrphans, parseEnts } from './haorphans.js';
+import { checkEnts, entsDevIds, findOrphans, parseEnts } from './haorphans.js';
 
 export { objectId };
 
@@ -464,11 +464,27 @@ function collectRetained(patterns: string[], ms = 1500): Promise<string[]> {
   return p;
 }
 
+/** B1: erlaubte HA-devIds eines Geräts – eigene haDeviceId, beim Gateway dazu die seiner LoRa-Knoten. */
+async function allowedHaIds(def: DeviceDef): Promise<Set<string>> {
+  const ids = new Set([haDeviceId(def)]);
+  if (def.sketchyard?.lora_gateway) {
+    const all = await listDevices();
+    for (const m of loraNetMembers(def, all)) {
+      const md = all.find((e) => e.def && objectId(e.def.name) === m.id)?.def;
+      if (md) ids.add(haDeviceId(md));
+    }
+  }
+  return ids;
+}
+
 /** Verwaiste HA-Einträge eines Geräts (Vorschau). known = das Gerät hat schon eine Liste gemeldet. */
 export async function haOrphans(name: string): Promise<{ known: boolean; at?: number; orphans: string[] }> {
   const all = await getState();
-  const ents = all[name]?.haEnts;
-  if (!ents?.e.length) return { known: false, orphans: [] };
+  const def = (await listDevices()).find((d) => d.def?.name === name)?.def;
+  // gespeicherte Liste noch einmal gegen die erlaubten devIds prüfen (Gerätedaten können sich geändert haben)
+  const e = def && all[name]?.haEnts ? checkEnts(all[name].haEnts!.e, await allowedHaIds(def)).ok : [];
+  const ents = e.length ? { at: all[name].haEnts!.at, e } : undefined;
+  if (!ents) return { known: false, orphans: [] };
   const retained = await collectRetained(entsDevIds(ents.e).map((id) => `${prefix}/+/${id}/+/config`));
   // behalten: eigene App-Einträge aller Geräte + Listen aller Geräte (falls sich zwei eine haDeviceId teilen)
   const own: string[] = [];
@@ -494,9 +510,13 @@ export async function removeHaOrphans(name: string, only?: string[]): Promise<st
 }
 
 async function onEnts(dev: DeviceDef, payload: string) {
-  const e = parseEnts(payload);
-  if (!e) return; // unvollständig oder kaputt: nichts merken, nichts löschen
+  const all = parseEnts(payload);
+  if (!all) return; // unvollständig oder kaputt: nichts merken, nichts löschen
   const name = dev.name;
+  // B1: fremde devIds / unbekannte Komponenten verwerfen und loggen (gesucht wird nur unter erlaubten devIds)
+  const { ok: e, bad } = checkEnts(all, await allowedHaIds(dev));
+  if (bad.length) addLog(name, `W|0|${tr('HA cleanup: {n} foreign entries ignored (e.g. {x})', { n: bad.length, x: bad[0] })}`);
+  if (!e.length) return;
   await updateState(name, (s) => (s.haEnts = { at: Date.now(), e }));
   const pending = (await getState())[name]?.haCleanPending;
   if (!pending) return;

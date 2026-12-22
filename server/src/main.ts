@@ -1148,8 +1148,9 @@ app.get<{ Params: { name: string } }>('/api/devices/:name/ha-orphans', async (re
   const def = await store.loadDevice(req.params.name);
   return haOrphans(def.name);
 });
-app.post<{ Params: { name: string }; Body: { topics?: string[] } }>('/api/devices/:name/ha-orphans', async (req) => {
+app.post<{ Params: { name: string }; Body: { topics?: string[]; confirm?: string } }>('/api/devices/:name/ha-orphans', async (req) => {
   const def = await store.loadDevice(req.params.name);
+  if (def.protected && (req.body?.confirm ?? '').trim() !== def.name) throw new UserError(tr('Protected device: type the device name to remove its orphaned entries'));
   const only = Array.isArray(req.body?.topics) ? req.body.topics.map(String) : undefined;
   return { removed: await removeHaOrphans(def.name, only) };
 });

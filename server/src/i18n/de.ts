@@ -452,6 +452,8 @@ const de: Record<string, string> = {
   "HA cleanup: removing {n} orphaned entries": "HA-Aufräumen: entferne {n} verwaiste Einträge",
   "HA cleanup: {topic}": "HA-Aufräumen: {topic}",
   "HA cleanup:": "HA-Aufräumen:",
+  "HA cleanup: {n} foreign entries ignored (e.g. {x})": "HA-Aufräumen: {n} fremde Einträge ignoriert (z. B. {x})",
+  "Protected device: type the device name to remove its orphaned entries": "Geschütztes Gerät: Gerätename eingeben, um seine verwaisten Einträge zu entfernen",
   "{type} works only on an extension board – add a row “{ext}” and choose NAME.D2 … as pin": "{type} geht nur an einer Erweiterungsplatine – Zeile „{ext}“ anlegen und NAME.D2 … als Pin wählen",
   "Supply {type} from its own source, not from the 5 V pin of the extension board – common GND": "{type} aus eigener Quelle versorgen, nicht vom 5-V-Pin der Erweiterungsplatine – GND gemeinsam",
   "{board}: at most {n} of this type – {name} is one too many": "{board}: höchstens {n} dieser Art – {name} ist einer zu viel",
