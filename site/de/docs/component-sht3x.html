@@ -51,8 +51,8 @@
 <h2 id="code">Im Code</h2>
 <p>Aus der Zeile wird ein Objekt <code>io.CELLAR</code> und eine Konstante <code>CELLAR</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
 <div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
-<tr><td><code>io.CELLAR.temperature()</code></td><td>Temperatur °C</td></tr>
-<tr><td><code>io.CELLAR.humidity()</code></td><td>Feuchte %</td></tr>
+<tr><td><code>io.CELLAR.t()</code></td><td></td></tr>
+<tr><td><code>io.CELLAR.h()</code></td><td></td></tr>
 <tr><td><code>io.CELLAR.ok()</code></td><td>Messwert gültig?</td></tr>
 </table></div>
 <h2 id="home-assistant">Home Assistant</h2>
@@ -87,8 +87,8 @@ void loop() {
   node.loop();  // reads all inputs of the pin table for this pass
 
   static bool damp = false;
-  if (io.CELLAR.ok() &amp;&amp; io.CELLAR.humidity() &gt; 70 &amp;&amp; !damp) node.log(SyLevel::Warn, "Cellar damp: %.0f %%", io.CELLAR.humidity());
-  damp = io.CELLAR.ok() &amp;&amp; io.CELLAR.humidity() &gt; 65;
+  if (io.CELLAR.ok() &amp;&amp; io.CELLAR.h() &gt; 70 &amp;&amp; !damp) node.log(SyLevel::Warn, "Cellar damp: %.0f %%", io.CELLAR.h());
+  damp = io.CELLAR.ok() &amp;&amp; io.CELLAR.h() &gt; 65;
 }
 </code></pre>
 <h2 id="libraries">Bibliotheken</h2>

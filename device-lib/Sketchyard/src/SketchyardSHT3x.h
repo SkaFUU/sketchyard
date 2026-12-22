@@ -4,7 +4,7 @@
 // SHT30/SHT31/SHT35 (Temperatur, Feuchte) am I2C-Bus – Bibliothek: Adafruit SHT31 Library (BSD).
 // Eine Messung hält ~20 ms an (Wartezeit in der Bibliothek).
 //   SySHT3x raum{Wire, 4, 5, 0x44};      // Adresse 0x44 oder 0x45
-//   raum.temperature()  raum.humidity()
+//   raum.t()  raum.h()
 #include <Adafruit_SHT31.h>
 #include "sy/i2c.h"
 

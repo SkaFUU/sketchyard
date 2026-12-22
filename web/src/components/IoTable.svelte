@@ -502,7 +502,7 @@
       : DISPLAYS.includes(r.type)
       ? `io.${r.name}.line(0, "Akku %.2f V", v)  .value(1, "Sat", n, 0)  .page()`
       : SENSORS.includes(r.type)
-      ? `io.${r.name}.temperature()${['dht22', 'bme280', 'sht3x'].includes(r.type) ? '  .humidity()' : ''}${['bme280', 'bmp280'].includes(r.type) ? '  .pressure()' : ''}  .ok()`
+      ? `io.${r.name}.t()${['dht22', 'bme280', 'sht3x'].includes(r.type) ? '  .h()' : ''}${['bme280', 'bmp280'].includes(r.type) ? '  .p()' : ''}  .ok()`
       : r.type === 'button'
       ? `io.${r.name}.clicked()  .longPressed()  .isOn()`
       : r.type === 'input'

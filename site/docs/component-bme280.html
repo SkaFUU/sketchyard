@@ -52,9 +52,9 @@
 <h2 id="code">In your code</h2>
 <p>The row becomes an object <code>io.WEATHER</code> and a constant <code>WEATHER</code> (the GPIO number). The calls also appear in the editor palette (tab I/O next to the files).</p>
 <div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr>
-<tr><td><code>io.WEATHER.temperature()</code></td><td>temperature °C</td></tr>
-<tr><td><code>io.WEATHER.humidity()</code></td><td>humidity %</td></tr>
-<tr><td><code>io.WEATHER.pressure()</code></td><td>air pressure hPa</td></tr>
+<tr><td><code>io.WEATHER.t()</code></td><td></td></tr>
+<tr><td><code>io.WEATHER.h()</code></td><td></td></tr>
+<tr><td><code>io.WEATHER.p()</code></td><td></td></tr>
 <tr><td><code>io.WEATHER.ok()</code></td><td>reading valid?</td></tr>
 </table></div>
 <h2 id="home-assistant">Home Assistant</h2>
@@ -94,8 +94,8 @@ void loop() {
   static uint32_t last = 0;
   if (io.WEATHER.ok() &amp;&amp; millis() - last &gt;= 3600000UL) {  // once an hour
     last = millis();
-    falling = !isnan(ref) &amp;&amp; io.WEATHER.pressure() &lt; ref - 1.5;
-    ref = io.WEATHER.pressure();
+    falling = !isnan(ref) &amp;&amp; io.WEATHER.p() &lt; ref - 1.5;
+    ref = io.WEATHER.p();
     if (falling) node.log(SyLevel::Info, "Pressure falling: %.1f hPa", ref);
   }
 }

@@ -3,7 +3,7 @@
 #pragma once
 // Gemeinsame Basis der Sensoren in der Pin-Tabelle (DS18B20, DHT22, BME280, BMP280, SHT3x).
 // Messen ohne Blockieren: update() startet alle intervalMs eine Messung und fragt sie in den
-// folgenden Zyklen ab. Werte: temperature() °C, humidity() %, pressure() hPa – NAN ohne Messwert.
+// folgenden Zyklen ab. Werte: t() °C, h() %, p() hPa – NAN ohne Messwert.
 // Nach 3 Fehlmessungen hintereinander: ok() = false, Werte NAN, HA-Entitäten „nicht verfügbar“.
 #include "../SketchyardIO.h"
 #include <math.h>
@@ -12,6 +12,11 @@ class SySensor : public sy::IoItem {
 public:
   SySensor(uint8_t pin, uint32_t intervalMs) : IoItem(pin), every_(intervalMs) {}
 
+  /** Temperatur °C, Feuchte %, Luftdruck hPa (wie die Sensor-Module) */
+  float t() const { return t_; }
+  float h() const { return h_; }
+  float p() const { return p_; }
+  // veraltet (bis 0.22): bleiben für bestehende Sketche, neu bitte t()/h()/p()
   float temperature() const { return t_; }
   float humidity() const { return h_; }
   float pressure() const { return p_; }

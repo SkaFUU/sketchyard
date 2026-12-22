@@ -2,7 +2,7 @@
 
 The four sensor types of the pin table in one device. Each sensor is a row in the table (device →
 tab I/O) – Sketchyard takes care of libraries, bus and HA entities. The code only contains the
-values: `io.BASEMENT.humidity()`, `io.FLOW.temperature()`, `io.ROOM.pressure()` …
+values: `io.BASEMENT.h()`, `io.FLOW.t()`, `io.ROOM.p()` …
 
 | Name | Sensor | Pin (ESP32 / C3 / ESP8266 / Pico) | in HA |
 |---|---|---|---|

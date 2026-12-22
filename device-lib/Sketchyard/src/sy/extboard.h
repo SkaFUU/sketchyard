@@ -259,7 +259,7 @@ private:
 };
 
 /** DS18B20 an einem Pin des Erweiterungsboards (ein Fühler je Pin). Das Board misst alle intervalMs;
- *  Werte wie bei den übrigen Sensoren: temperature(), ok(), attachT(). */
+ *  Werte wie bei den übrigen Sensoren: t(), ok(), attachT(). */
 class SyDs18 : public SySensor {
 public:
   SyDs18(SyPin pin, uint32_t intervalMs = 10000) : SySensor(pin.n, intervalMs < 1000 ? 1000 : intervalMs), boardMs_(intervalMs) {

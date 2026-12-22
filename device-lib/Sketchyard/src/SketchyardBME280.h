@@ -3,7 +3,7 @@
 #pragma once
 // BME280 (Temperatur, Feuchte, Luftdruck) am I2C-Bus – Bibliothek: Adafruit BME280 Library (BSD).
 //   SyBME280 klima{Wire, 4, 5, 0x76};      // SDA, SCL, Adresse (0x76 oder 0x77)
-//   klima.temperature()  klima.humidity()  klima.pressure()   // °C, %, hPa
+//   klima.t()  klima.h()  klima.p()   // °C, %, hPa
 #include <Adafruit_BME280.h>
 #include "sy/i2c.h"
 

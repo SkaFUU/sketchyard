@@ -51,8 +51,8 @@
 <h2 id="code">In your code</h2>
 <p>The row becomes an object <code>io.AIR</code> and a constant <code>AIR</code> (the GPIO number). The calls also appear in the editor palette (tab I/O next to the files).</p>
 <div class="tablewrap"><table><tr><th>Call</th><th>Meaning</th></tr>
-<tr><td><code>io.AIR.temperature()</code></td><td>temperature °C</td></tr>
-<tr><td><code>io.AIR.pressure()</code></td><td>air pressure hPa</td></tr>
+<tr><td><code>io.AIR.t()</code></td><td></td></tr>
+<tr><td><code>io.AIR.p()</code></td><td></td></tr>
 <tr><td><code>io.AIR.ok()</code></td><td>reading valid?</td></tr>
 </table></div>
 <h2 id="home-assistant">Home Assistant</h2>
@@ -89,7 +89,7 @@ void loop() {
   static uint32_t last = 0;
   if (io.AIR.ok() &amp;&amp; millis() - last &gt;= 600000UL) {
     last = millis();
-    node.log(SyLevel::Info, "%.1f °C, %.1f hPa", io.AIR.temperature(), io.AIR.pressure());
+    node.log(SyLevel::Info, "%.1f °C, %.1f hPa", io.AIR.t(), io.AIR.p());
   }
 }
 </code></pre>

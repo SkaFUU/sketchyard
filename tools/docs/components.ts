@@ -293,8 +293,8 @@ export const COMPONENTS: DocComponent[] = [
     sketch: `${head('DS18B20 TEMP from the pin table: temperature in Home Assistant.')}
   // ok() is false while the sensor is missing – then the value is NAN and HA shows "unavailable"
   static bool hot = false;
-  if (io.TEMP.ok() && io.TEMP.temperature() > 60 && !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.temperature());
-  hot = io.TEMP.ok() && io.TEMP.temperature() > 58;
+  if (io.TEMP.ok() && io.TEMP.t() > 60 && !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.t());
+  hot = io.TEMP.ok() && io.TEMP.t() > 58;
 }
 `,
   },
@@ -306,7 +306,7 @@ export const COMPONENTS: DocComponent[] = [
   static uint32_t last = 0;
   if (io.ROOM.ok() && millis() - last >= 60000) {
     last = millis();
-    node.log(SyLevel::Info, "Room %.1f °C, %.0f %%", io.ROOM.temperature(), io.ROOM.humidity());
+    node.log(SyLevel::Info, "Room %.1f °C, %.0f %%", io.ROOM.t(), io.ROOM.h());
   }
 }
 `,
@@ -325,8 +325,8 @@ export const COMPONENTS: DocComponent[] = [
   static uint32_t last = 0;
   if (io.WEATHER.ok() && millis() - last >= 3600000UL) {  // once an hour
     last = millis();
-    falling = !isnan(ref) && io.WEATHER.pressure() < ref - 1.5;
-    ref = io.WEATHER.pressure();
+    falling = !isnan(ref) && io.WEATHER.p() < ref - 1.5;
+    ref = io.WEATHER.p();
     if (falling) node.log(SyLevel::Info, "Pressure falling: %.1f hPa", ref);
   }
 }
@@ -340,7 +340,7 @@ export const COMPONENTS: DocComponent[] = [
   static uint32_t last = 0;
   if (io.AIR.ok() && millis() - last >= 600000UL) {
     last = millis();
-    node.log(SyLevel::Info, "%.1f °C, %.1f hPa", io.AIR.temperature(), io.AIR.pressure());
+    node.log(SyLevel::Info, "%.1f °C, %.1f hPa", io.AIR.t(), io.AIR.p());
   }
 }
 `,
@@ -351,8 +351,8 @@ export const COMPONENTS: DocComponent[] = [
     options: [...SENSOR_OPTS(true, 0x44), ...HA_OPTS(false)],
     sketch: `${head('SHT3x CELLAR from the pin table: temperature and humidity in Home Assistant.')}
   static bool damp = false;
-  if (io.CELLAR.ok() && io.CELLAR.humidity() > 70 && !damp) node.log(SyLevel::Warn, "Cellar damp: %.0f %%", io.CELLAR.humidity());
-  damp = io.CELLAR.ok() && io.CELLAR.humidity() > 65;
+  if (io.CELLAR.ok() && io.CELLAR.h() > 70 && !damp) node.log(SyLevel::Warn, "Cellar damp: %.0f %%", io.CELLAR.h());
+  damp = io.CELLAR.ok() && io.CELLAR.h() > 65;
 }
 `,
   },
@@ -726,9 +726,9 @@ void loop() {
     options: [{ key: 'interval_ms', label: 'interval', def: '10000', ctor: 10000 }, { key: 'offset', label: 'offset', def: '0' }, { key: 'precision', label: 'precision', def: '1' }, ...HA_OPTS(false)],
     sketch: `${head('DS18B20 WATER on the extension board: warning below 4 °C.')}
   static bool cold = false;
-  if (io.WATER.ok() && (io.WATER.temperature() < 4) != cold) {
+  if (io.WATER.ok() && (io.WATER.t() < 4) != cold) {
     cold = !cold;
-    node.log(cold ? SyLevel::Warn : SyLevel::Info, "Water %.1f °C", io.WATER.temperature());
+    node.log(cold ? SyLevel::Warn : SyLevel::Info, "Water %.1f °C", io.WATER.t());
   }
 }
 `,

@@ -110,8 +110,8 @@ void setup() {
 void loop() {
   node.loop();
   static bool hot = false;
-  if (io.TEMP.ok() && io.TEMP.temperature() > 30 && !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.temperature());
-  hot = io.TEMP.ok() && io.TEMP.temperature() > 29;
+  if (io.TEMP.ok() && io.TEMP.t() > 30 && !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.t());
+  hot = io.TEMP.ok() && io.TEMP.t() > 29;
 }
 ```
 

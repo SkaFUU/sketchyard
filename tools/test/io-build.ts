@@ -98,9 +98,9 @@ void loop() {
   if (lang(io.EIN, 2000)) io.AUF.off();  // SPS-Baustein direkt mit io.*
   io.DIMMER.set(io.DRUCK.value() * 10);
   modulUpdate();
-  if (io.KLIMA.ok() && io.KLIMA.humidity() > 90 && io.VORLAUF.temperature() > io.RUECKLAUF.temperature() + 5) io.LAMPE.on();
-  (void)io.RAUM.humidity();
-  (void)io.DRUCK_AUSSEN.pressure();
+  if (io.KLIMA.ok() && io.KLIMA.h() > 90 && io.VORLAUF.t() > io.RUECKLAUF.t() + 5) io.LAMPE.on();
+  (void)io.RAUM.h();
+  (void)io.DRUCK_AUSSEN.p();
   if (io.GPS.valid() && io.GPS.satellites() > 12) io.LAMPE.on();
   if (digitalRead(EIN) == LOW && io.ZAEHLER.total() > 1e9f) io.AB.off();  // roh geht auch
 }
@@ -120,7 +120,7 @@ void modulUpdate() {
   (void)io.ZAEHLER.restoredFrom();
   char rom[17];
   io.VORLAUF.romText(rom, sizeof(rom));
-  io.LCD.print(0, "Vorlauf %d°C", (int)io.VORLAUF.temperature());
+  io.LCD.print(0, "Vorlauf %d°C", (int)io.VORLAUF.t());
   io.LCD.print(3, 15, "%5lu", (unsigned long)(millis() / 1000));
   if (!io.LCD.online()) io.LCD.clear();
 ${p.mp3 ? `  if (!io.MP3.playing() && io.MP3.error() == 0) io.MP3.playFolder(1, (uint8_t)(io.MP3.doneCount() % 3 + 1));\n  if (io.MP3.ok()) io.MP3.volume(io.MP3.volume());\n` : ''}}

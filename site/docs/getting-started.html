@@ -82,8 +82,8 @@ void setup() {
 void loop() {
   node.loop();
   static bool hot = false;
-  if (io.TEMP.ok() &amp;&amp; io.TEMP.temperature() &gt; 30 &amp;&amp; !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.temperature());
-  hot = io.TEMP.ok() &amp;&amp; io.TEMP.temperature() &gt; 29;
+  if (io.TEMP.ok() &amp;&amp; io.TEMP.t() &gt; 30 &amp;&amp; !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.t());
+  hot = io.TEMP.ok() &amp;&amp; io.TEMP.t() &gt; 29;
 }</code></pre>
 <p><strong>Build</strong>, then <strong>Flash</strong> – the board is updated over WiFi; no cable needed. Home Assistant can do the same: the <strong>Firmware</strong> entity offers <em>Install</em> when a newer build exists.</p>
 <h2 id="next-steps">Next steps</h2>

@@ -53,7 +53,7 @@
 <h2 id="code">Im Code</h2>
 <p>Aus der Zeile wird ein Objekt <code>io.TEMP</code> und eine Konstante <code>TEMP</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
 <div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
-<tr><td><code>io.TEMP.temperature()</code></td><td>Temperatur °C</td></tr>
+<tr><td><code>io.TEMP.t()</code></td><td></td></tr>
 <tr><td><code>io.TEMP.ok()</code></td><td>Messwert gültig?</td></tr>
 </table></div>
 <h2 id="home-assistant">Home Assistant</h2>
@@ -86,8 +86,8 @@ void loop() {
 
   // ok() is false while the sensor is missing – then the value is NAN and HA shows "unavailable"
   static bool hot = false;
-  if (io.TEMP.ok() &amp;&amp; io.TEMP.temperature() &gt; 60 &amp;&amp; !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.temperature());
-  hot = io.TEMP.ok() &amp;&amp; io.TEMP.temperature() &gt; 58;
+  if (io.TEMP.ok() &amp;&amp; io.TEMP.t() &gt; 60 &amp;&amp; !hot) node.log(SyLevel::Warn, "Hot: %.1f °C", io.TEMP.t());
+  hot = io.TEMP.ok() &amp;&amp; io.TEMP.t() &gt; 58;
 }
 </code></pre>
 <h2 id="libraries">Bibliotheken</h2>

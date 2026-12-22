@@ -2,7 +2,7 @@
 
 Die vier Sensor-Arten der Pin-Tabelle in einem Gerät. Jeder Fühler ist eine Zeile in der Tabelle
 (Gerät → Reiter E/A) – Bibliotheken, Bus und HA-Entitäten erledigt Sketchyard. Im Code stehen nur
-noch die Werte: `io.BASEMENT.humidity()`, `io.FLOW.temperature()`, `io.ROOM.pressure()` …
+noch die Werte: `io.BASEMENT.h()`, `io.FLOW.t()`, `io.ROOM.p()` …
 
 | Name | Sensor | Pin (ESP32 / C3 / ESP8266 / Pico) | in HA |
 |---|---|---|---|

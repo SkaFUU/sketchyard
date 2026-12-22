@@ -453,6 +453,7 @@ static void testSensor() {
   CHECK(s.starts == 1 && !s.ok());  // läuft noch
   tick(800);
   CHECK(s.ok() && s.temperature() == 21.5f && s.humidity() == 55.0f && isnan(s.pressure()));
+  CHECK(s.t() == 21.5f && s.h() == 55.0f && isnan(s.p()));  // 0.23: kurze Namen wie die Sensor-Module
   tick(5000);
   CHECK(s.starts == 1);  // Intervall 10 s
   tick(5000);

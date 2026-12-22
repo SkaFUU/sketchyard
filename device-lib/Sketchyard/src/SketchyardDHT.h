@@ -5,7 +5,7 @@
 // Eine Messung sperrt ~5 ms die Interrupts (Protokoll des Sensors); höchstens alle 2 s.
 // Daten-Pin braucht einen Pull-up (4,7–10 kΩ auf 3,3 V; viele Module haben ihn schon).
 //   SyDHT22 luft{14};
-//   luft.temperature()  luft.humidity()
+//   luft.t()  luft.h()
 #include <DHT.h>
 #include "sy/sensor.h"
 

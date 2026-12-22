@@ -47,7 +47,7 @@ void loop() {
 
   // flow/return: temperature spread to the log (only to show how to use values in the code)
   if (io.FLOW.ok() && io.RETURN.ok())
-    node.log(SyLevel::Debug, "Spread %.1f K", io.FLOW.temperature() - io.RETURN.temperature());
+    node.log(SyLevel::Debug, "Spread %.1f K", io.FLOW.t() - io.RETURN.t());
 
   if (!io.BASEMENT.ok() || !io.OUTDOOR.ok()) {
     if (autoOn && io.FAN.isOn()) {
@@ -56,15 +56,15 @@ void loop() {
     }
     return;
   }
-  float inside = absHumidity(io.BASEMENT.temperature(), io.BASEMENT.humidity());
-  float outside = absHumidity(io.OUTDOOR.temperature(), io.OUTDOOR.humidity());
+  float inside = absHumidity(io.BASEMENT.t(), io.BASEMENT.h());
+  float outside = absHumidity(io.OUTDOOR.t(), io.OUTDOOR.h());
   float d = inside - outside;
   diffAbs.setValue(d);
   if (!autoOn) return;  // automatic off: fan only by hand (HA)
 
   bool want = io.FAN.isOn();
-  if (d >= DIFF_ON && io.BASEMENT.humidity() >= BASEMENT_MIN_RH && io.OUTDOOR.temperature() >= OUTDOOR_MIN_C) want = true;
-  if (d <= DIFF_OFF || io.OUTDOOR.temperature() < OUTDOOR_MIN_C - 1) want = false;
+  if (d >= DIFF_ON && io.BASEMENT.h() >= BASEMENT_MIN_RH && io.OUTDOOR.t() >= OUTDOOR_MIN_C) want = true;
+  if (d <= DIFF_OFF || io.OUTDOOR.t() < OUTDOOR_MIN_C - 1) want = false;
   if (want != io.FAN.isOn()) {
     io.FAN.set(want);  // reports the new state to HA itself
     node.log(SyLevel::Info, "Fan %s (basement %.1f g/m³, outdoor %.1f g/m³)", want ? "on" : "off", inside, outside);

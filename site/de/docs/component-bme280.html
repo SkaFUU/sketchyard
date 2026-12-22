@@ -52,9 +52,9 @@
 <h2 id="code">Im Code</h2>
 <p>Aus der Zeile wird ein Objekt <code>io.WEATHER</code> und eine Konstante <code>WEATHER</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
 <div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
-<tr><td><code>io.WEATHER.temperature()</code></td><td>Temperatur °C</td></tr>
-<tr><td><code>io.WEATHER.humidity()</code></td><td>Feuchte %</td></tr>
-<tr><td><code>io.WEATHER.pressure()</code></td><td>Luftdruck hPa</td></tr>
+<tr><td><code>io.WEATHER.t()</code></td><td></td></tr>
+<tr><td><code>io.WEATHER.h()</code></td><td></td></tr>
+<tr><td><code>io.WEATHER.p()</code></td><td></td></tr>
 <tr><td><code>io.WEATHER.ok()</code></td><td>Messwert gültig?</td></tr>
 </table></div>
 <h2 id="home-assistant">Home Assistant</h2>
@@ -94,8 +94,8 @@ void loop() {
   static uint32_t last = 0;
   if (io.WEATHER.ok() &amp;&amp; millis() - last &gt;= 3600000UL) {  // once an hour
     last = millis();
-    falling = !isnan(ref) &amp;&amp; io.WEATHER.pressure() &lt; ref - 1.5;
-    ref = io.WEATHER.pressure();
+    falling = !isnan(ref) &amp;&amp; io.WEATHER.p() &lt; ref - 1.5;
+    ref = io.WEATHER.p();
     if (falling) node.log(SyLevel::Info, "Pressure falling: %.1f hPa", ref);
   }
 }

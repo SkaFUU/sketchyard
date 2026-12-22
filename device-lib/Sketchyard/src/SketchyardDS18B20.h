@@ -7,7 +7,7 @@
 // Messen ohne Warten: Wandlung anstoßen, ~750 ms später lesen. Pull-up 4,7 kΩ auf 3,3 V nötig.
 //   SyDS18B20 vorlauf{4};          // erster Fühler am GPIO4
 //   SyDS18B20 ruecklauf{4, 1};     // zweiter Fühler am selben Pin
-//   vorlauf.temperature()
+//   vorlauf.t()
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include "sy/sensor.h"

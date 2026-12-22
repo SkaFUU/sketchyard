@@ -22,7 +22,7 @@ struct House {
       }
       return;
     }
-    float t = temp.temperature();
+    float t = temp.t();
     int8_t next = last;
     if (t >= setpoint + HYSTERESIS / 2) next = 1;
     else if (t <= setpoint - HYSTERESIS / 2) next = 0;

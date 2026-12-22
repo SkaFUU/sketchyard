@@ -4,7 +4,7 @@
 // BMP280 (Temperatur, Luftdruck) am I2C-Bus – Bibliothek: Adafruit BMP280 Library (MIT).
 // Viele billige „BMP280“-Platinen tragen einen BME280 (mit Feuchte) – dann SyBME280 nehmen.
 //   SyBMP280 druck{Wire, 4, 5, 0x76};
-//   druck.temperature()  druck.pressure()   // °C, hPa
+//   druck.t()  druck.p()   // °C, hPa
 #include <Adafruit_BMP280.h>
 #include "sy/i2c.h"
 

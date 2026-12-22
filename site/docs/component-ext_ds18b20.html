@@ -88,9 +88,9 @@ void loop() {
   node.loop();  // reads all inputs of the pin table for this pass
 
   static bool cold = false;
-  if (io.WATER.ok() &amp;&amp; (io.WATER.temperature() &lt; 4) != cold) {
+  if (io.WATER.ok() &amp;&amp; (io.WATER.t() &lt; 4) != cold) {
     cold = !cold;
-    node.log(cold ? SyLevel::Warn : SyLevel::Info, "Water %.1f °C", io.WATER.temperature());
+    node.log(cold ? SyLevel::Warn : SyLevel::Info, "Water %.1f °C", io.WATER.t());
   }
 }
 </code></pre>

@@ -80,7 +80,7 @@ void loop() {
   if (!sampled || millis() - lastSample >= 5UL * 60 * 1000) {
     sampled = true;
     lastSample = millis();
-    if (io.WEATHER.ok()) trend.add(io.WEATHER.pressure());
+    if (io.WEATHER.ok()) trend.add(io.WEATHER.p());
     else trend.clear();
   }
 
@@ -102,7 +102,7 @@ void loop() {
     return;
   }
 
-  float t = io.WEATHER.temperature(), h = io.WEATHER.humidity(), p = io.WEATHER.pressure();
+  float t = io.WEATHER.t(), h = io.WEATHER.h(), p = io.WEATHER.p();
   float d = dewPoint(t, h);
   float tr = trend.trend();
   bool mm = minMax(t);

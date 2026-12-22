@@ -360,11 +360,11 @@ void loop() {
 | pwm | `SyPwm` | `set(0…100)` `on()` `off()` `value()` | number or light |
 | analog | `SyAnalog` | `value()` (scaled, filtered) `raw()` `setScale(rawMin, rawMax, min, max)` (calibration at runtime) | sensor |
 | pulse | `SyPulse` | `total()` `count()` `perHour()` `setTotal(x)` `restoredFrom()` | sensor, total_increasing |
-| ds18b20 | `SyDS18B20` | `temperature()` `ok()` `romText()` | sensor (°C) |
-| dht22 | `SyDHT22` | `temperature()` `humidity()` `ok()` | 2 sensors |
-| bme280 | `SyBME280` | `temperature()` `humidity()` `pressure()` (hPa) `ok()` | 3 sensors |
-| bmp280 | `SyBMP280` | `temperature()` `pressure()` `ok()` | 2 sensors |
-| sht3x | `SySHT3x` | `temperature()` `humidity()` `ok()` | 2 sensors |
+| ds18b20 | `SyDS18B20` | `t()` `ok()` `romText()` | sensor (°C) |
+| dht22 | `SyDHT22` | `t()` `h()` `ok()` | 2 sensors |
+| bme280 | `SyBME280` | `t()` `h()` `p()` (hPa) `ok()` | 3 sensors |
+| bmp280 | `SyBMP280` | `t()` `p()` `ok()` | 2 sensors |
+| sht3x | `SySHT3x` | `t()` `h()` `ok()` | 2 sensors |
 
 **Pulse counter** keeps its count across restart, crash, OTA update and power loss (`keep`, on by
 default): every change goes to reset-proof RAM (ESP32 RTC, ESP8266 RTC user memory, RP2040

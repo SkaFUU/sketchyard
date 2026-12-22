@@ -196,7 +196,7 @@ static void testAll() {
   CHECK(poti.raw() == 512);
   CHECK(poti.value() > 50.0f && poti.value() < 50.1f);
   CHECK(wasser.ok());
-  CHECK(wasser.temperature() > 21.49f && wasser.temperature() < 21.51f);
+  CHECK(wasser.t() > 21.49f && wasser.t() < 21.51f);
 
   // Stepper
   CHECK(achse.position() == 0 && !achse.busy());
