@@ -14,7 +14,7 @@
 #include <avr/wdt.h>
 #include "ext_profiles.h"
 
-static const uint8_t FW[3] = {0, 22, 0};
+static const uint8_t FW[3] = {0, 22, 1};
 static const uint32_t FEATURES = sy::ext::F_DIO | sy::ext::F_ADC | sy::ext::F_PWM | sy::ext::F_EVT |
                                  sy::ext::F_SERVO | sy::ext::F_DS18B20 | sy::ext::F_STEPPER |
                                  sy::ext::F_LEDSTRIP;
@@ -34,11 +34,16 @@ static const uint32_t BUILD = 0;  // 0 = Universal-Firmware (Stufe 3: Kennung de
 #endif
 #endif
 
-// Watchdog nach einem WDT-Reset sofort aus, sonst startet der Chip mit 15 ms WDT in einer Schleife neu
+// Watchdog nach einem WDT-Reset sofort aus, sonst startet der Chip mit 15 ms WDT in einer Schleife neu.
+// Reset-Grund: Optiboot löscht MCUSR und übergibt den alten Wert in r2 (bis hier unberührt);
+// ältere Bootloader lassen MCUSR stehen → MCUSR zuerst, bei 0 der Wert aus r2.
 uint8_t syextMcusr __attribute__((section(".noinit")));
 void syextEarly() __attribute__((naked, used, section(".init3")));
 void syextEarly() {
-  syextMcusr = MCUSR;
+  uint8_t r2;
+  asm volatile("mov %0, r2" : "=r"(r2));
+  uint8_t m = MCUSR;
+  syextMcusr = m ? m : r2;
   MCUSR = 0;
   wdt_disable();
 }

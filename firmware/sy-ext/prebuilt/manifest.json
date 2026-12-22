@@ -1,5 +1,5 @@
 {
-  "firmware": "0.22.0",
+  "firmware": "0.22.1",
   "libraries": {
     "Servo": "1.3.0",
     "OneWire": "2.3.8",
@@ -14,11 +14,11 @@
         "uno",
         "promini5v"
       ],
-      "flash": 15352,
+      "flash": 15354,
       "flashMax": 30720,
       "ram": 1003,
       "ramMax": 2048,
-      "sha256": "4aa072bdca15e706fbec2cc821929d510cad4385ba6ce601b1107112c3f4e4a6"
+      "sha256": "df873dc40e382201891d57e4dc62c9607ed10a94afaaa35cdfc4526fa1519773"
     },
     {
       "file": "sy-ext-328p-8mhz.hex",
@@ -26,11 +26,11 @@
       "boards": [
         "promini3v3"
       ],
-      "flash": 15780,
+      "flash": 15784,
       "flashMax": 30720,
       "ram": 1003,
       "ramMax": 2048,
-      "sha256": "44cfd0b7a00c00da89621dad97e8067d81214737aead501c2d0ca853a0a4c268"
+      "sha256": "74bc407f565b75d2327b4546cd9f7d9c5a75fcc1aacf60c5a169ce2373715e65"
     },
     {
       "file": "sy-ext-mega2560.hex",
@@ -38,11 +38,11 @@
       "boards": [
         "mega"
       ],
-      "flash": 18186,
+      "flash": 18198,
       "flashMax": 253952,
       "ram": 1968,
       "ramMax": 8192,
-      "sha256": "99e39a5c9f3119e3029f4d9c932d911cff4d9ce79794ba0a9f4ba22900f38494"
+      "sha256": "e99238367ec8eda951c8f9510d0439c05499d72d97b548e4a35cab6eb3806524"
     }
   ]
 }

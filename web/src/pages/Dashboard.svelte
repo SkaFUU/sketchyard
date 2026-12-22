@@ -6,7 +6,7 @@
   import { live, onJobFinished } from '../lib/live.svelte';
   import { tryDo } from '../lib/toast.svelte';
   import { go } from '../lib/router.svelte';
-  import { buildDevice, flashOta, otaAddr, stateAddrText } from '../lib/actions';
+  import { buildDevice, deleteProject, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
   import { fmtAgo, fmtUptime, resetText, type DeviceSummary } from '../lib/types';
   import MoreMenu from '../components/MoreMenu.svelte';
@@ -54,6 +54,12 @@
     if (!otaAddr(d)) return t('OTA address missing');
     if (!d.latestFirmware) return t('build first');
     return '';
+  }
+
+  /** ⋯ → „Projekt löschen …“ wie im Gerätekopf: wird es noch genutzt, erklärt ein Hinweis den Weg übers Gerät. */
+  async function removeProject(project: string) {
+    const ps = await get<{ name: string; devices: string[] }[]>('api/projects');
+    if (await deleteProject(project, ps.find((p) => p.name === project)?.devices ?? [])) await load();
   }
 
   async function refresh() {
@@ -201,8 +207,11 @@
               items={[
                 { label: t('Build only (check)'), run: () => build(d), disabled: busy(d, 'build') },
                 { label: `${d.protected ? '🔒 ' : ''}${t('Flash newest over WiFi')}`, run: () => flash(d), disabled: !!why || busy(d, 'flash'), title: why },
+                ...(d.project ? [null, { label: t('Delete project …'), danger: true, run: () => removeProject(d.project!) }] : []),
               ]}
             />
+          {:else if d.project}
+            <MoreMenu items={[{ label: t('Delete project …'), danger: true, run: () => removeProject(d.project!) }]} />
           {/if}
         </div>
       </div>

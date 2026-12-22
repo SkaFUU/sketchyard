@@ -101,6 +101,7 @@
     if (!ps.some((p) => p.name === project)) loadErr = t('Project “{name}” does not exist', { name: project });
   }
   async function removeProject() {
+    if (!(await leaveOk())) return;
     await loadProjectDevices();
     if (await deleteProject(project, devices)) go('/projects');
   }
