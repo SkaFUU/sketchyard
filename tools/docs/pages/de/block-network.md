@@ -40,6 +40,8 @@ Das Board hat kein USB: Das **erste Flashen** geht über einen USB-Seriell-Adapt
 
 **Hängt beim Einschalten:** Das kann vorkommen – der 50-MHz-Oszillator (eingeschaltet über IO16) treibt beim Booten IO0, dann startet der ESP32 nicht richtig. Abhilfe laut Erfahrungsberichten: ein Elko mit etwa **470 µF** zwischen EN und GND (100 µF reicht oft nicht). Keine langen Steckbrücken an IO0 – dort liegt der 50-MHz-Takt.
 
+**WLAN als Rückfall** (Gerätebibliothek 0.23.0 oder neuer): Unter dem Chip LAN8720 *WLAN als Rückfall* einschalten und die WLAN-Secrets wählen. Ist das LAN länger weg als *WLAN nach* (Standard 20 s, 5–600 s), verbindet sich das Gerät per WLAN; ist das LAN 10 s wieder da, schaltet es das WLAN wieder ab. MQTT verbindet sich nach jedem Wechsel sofort neu. Nur am WT32-ETH01; die IP-Adresse wechselt mit der Schnittstelle (DHCP).
+
 ## Lange ohne Netz
 
 Nach **60 s** ohne Verbindung startet das Gerät neu (`restart_s` in der Gerätedatei). Mit eingeschaltetem Hotspot gilt das erst nach 30 Minuten. Die Ausgänge der Pin-Tabelle behalten bei Neuverbindungen ihren Zustand; ein Neustart setzt sie auf ihren Wert *Nach dem Start*.

@@ -136,6 +136,8 @@ const WIFI_BOARD = (fqbn: string) => (/^esp(8266|32):/.test(fqbn) && !LAN8720_BO
 
 /** Ab dieser Version kann die Geräte-Bibliothek Ethernet am ESP32 (LAN8720, WT32-ETH01). */
 export const ETH_ESP32_MIN_LIB = '0.19.0';
+/** 0.23: LAN→WLAN-Rückfall am WT32-ETH01 */
+export const ETH_FALLBACK_MIN_LIB = '0.23.0';
 
 /** Vorschlag je Board, wenn man die Bausteine einschaltet. */
 export async function defaultBlocks(def: DeviceDef): Promise<Blocks> {
@@ -201,6 +203,13 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
       }
     } else {
       Object.assign(out, await ethernetDefines(def));
+      // 0.23: WLAN-Rückfall (nur WT32/LAN8720, ethernetDefines prüft das)
+      const fbSsid = val(n.ssid, tr('WiFi name'));
+      if (fbSsid) {
+        out.SY_ETH_WIFI_SSID = fbSsid;
+        out.SY_ETH_WIFI_PASSWORD = val(n.password, tr('WiFi password')) ?? '';
+        if (n.fallback_s !== undefined && n.fallback_s !== null) out.SY_ETH_FALLBACK_S = Number(n.fallback_s);
+      }
     }
     if (n.restart_s !== undefined) out.SY_NET_RESTART_S = n.restart_s;
   }
@@ -289,8 +298,11 @@ export async function ethernetDefines(def: DeviceDef): Promise<Record<string, un
     const ver = String(b.version ?? bundled);
     if (ver !== bundled && compareVersions(ver, ETH_ESP32_MIN_LIB) < 0)
       throw bad(tr('needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: ETH_ESP32_MIN_LIB, cur: ver }));
+    if (n.ssid && ver !== bundled && compareVersions(ver, ETH_FALLBACK_MIN_LIB) < 0)
+      throw bad(tr('WiFi fallback needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: ETH_FALLBACK_MIN_LIB, cur: ver }));
     return { SY_ETH_CHIP: 8720 };
   }
+  if (n.ssid) throw bad(tr('WiFi fallback only on the ESP32 with LAN8720 (WT32-ETH01)'));
   if (n.chip === 'lan8720') throw bad(tr('LAN8720 only on the classic ESP32 (e.g. WT32-ETH01) – on the Pico use W5500, W5100S or ENC28J60'));
   return { SY_ETH_CHIP: n.chip === 'w5100s' ? 5100 : n.chip === 'enc28j60' ? 28 : 5500, SY_ETH_CS: n.cs ?? 17 };
 }

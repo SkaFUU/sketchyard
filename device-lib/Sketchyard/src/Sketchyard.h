@@ -1072,7 +1072,7 @@ private:
 #if SY_NETWORK
   // Netz weg/wieder da ins Log: die Zeilen warten im Ringpuffer und kommen nach dem Verbinden über MQTT
   bool netWas_ = false, netSeen_ = false;
-  uint32_t netAt_ = 0;
+  uint32_t netAt_ = 0, netGen_ = 0;
   void netWatch() {
     bool up = net_.connected();
     if (up == netWas_) return;
@@ -1125,6 +1125,14 @@ private:
     SY_DIAG(auto& dg = sy::diag::rec(); if (net_.connected()) sy::diag::at(dg.msNet, millis()); else if (dg.msNet != sy::diag::NEVER) dg.flags |= sy::diag::F_NET_LOST);
 #if SY_NETWORK
     netWatch();
+#endif
+#if SY_ETH_FALLBACK && SY_MQTT && !SY_LORA
+    // LAN↔WLAN gewechselt: die alte Verbindung hängt an der anderen Schnittstelle → sofort neu
+    if (net_.gen() != netGen_) {
+      netGen_ = net_.gen();
+      mqtt_.disconnect();
+      mqttTry_ = millis() - mqttWait_;
+    }
 #endif
     if (net_.connected()) {
 #if SY_OTA_NET

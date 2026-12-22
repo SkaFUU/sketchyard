@@ -43,7 +43,7 @@
   export type Tab = 'def' | 'params' | 'io' | 'blocks' | 'libs' | 'fw';
   export interface BlocksRaw {
     version?: string;
-    network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: string; password?: string; restart_s?: number; tx_power?: number; improv?: boolean; hotspot?: { after_min?: number; password?: string } };
+    network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: string; password?: string; restart_s?: number; tx_power?: number; fallback_s?: number; improv?: boolean; hotspot?: { after_min?: number; password?: string } };
     ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
     status?: boolean;
     logs?: boolean | { level?: string };
@@ -263,6 +263,8 @@
     wpw: string;
     netRestart: number;
     txPower: string;
+    fb: boolean;
+    fbS: number;
     improv: boolean;
     ap: boolean;
     apAfter: number;
@@ -321,7 +323,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraNet: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', loraReserve: '', gw: false, gwDevs: [], gwNet: false, gwNetKey: '', gwClear: false, sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false, haValues: [] };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', fb: false, fbS: 20, improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraNet: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', loraReserve: '', gw: false, gwDevs: [], gwNet: false, gwNetKey: '', gwClear: false, sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false, haValues: [] };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -368,6 +370,8 @@
         wpw: b.network?.password ?? '',
         netRestart: b.network?.restart_s ?? 60,
         txPower: b.network?.tx_power != null ? String(b.network.tx_power) : '',
+        fb: b.network?.type === 'ethernet' && !!b.network?.ssid,
+        fbS: b.network?.fallback_s ?? 20,
         improv: !!b.network?.improv,
         ap: !!b.network?.hotspot,
         apAfter: b.network?.hotspot?.after_min ?? 3,
@@ -411,7 +415,7 @@
             network: f.net
               ? f.netType === 'wifi'
                 ? { type: 'wifi', ssid: f.ssid ? { secret: f.ssid } : null, password: f.wpw ? { secret: f.wpw } : null, restart_s: f.netRestart, tx_power: f.txPower ? Number(f.txPower) : null, improv: f.improv, hotspot: f.ap ? { after_min: Number(f.apAfter), password: f.apPw ? { secret: f.apPw } : null } : null }
-                : { type: 'ethernet', chip: f.chip, cs: Number(f.cs), restart_s: f.netRestart }
+                : { type: 'ethernet', chip: f.chip, cs: Number(f.cs), restart_s: f.netRestart, ...(f.chip === 'lan8720' && f.fb ? { ssid: f.ssid ? { secret: f.ssid } : null, password: f.wpw ? { secret: f.wpw } : null, fallback_s: Number(f.fbS) } : { ssid: null, password: null }) }
               : null,
             ota: f.ota ? (f.window !== 30 || f.wdt !== 8 || f.boots !== 3 ? { window_s: Number(f.window), watchdog_s: Number(f.wdt), safe_boots: Number(f.boots) } : true) : false,
             status: f.status,
@@ -851,6 +855,20 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                   </label>
                   {#if bf.chip !== 'lan8720'}<label class="field">{t('CS pin')}<input type="number" min="0" bind:value={bf.cs} /></label>{/if}
                 </div>
+                {#if bf.chip === 'lan8720'}
+                  <label class="switch"><input type="checkbox" bind:checked={bf.fb} /><span><strong>{t('WiFi as fallback')}</strong> – {t('without LAN (cable pulled, switch off) the device connects to the WiFi; when the LAN is back, it switches back')}</span></label>
+                  {#if bf.fb}
+                    <div class="two">
+                      <label class="field">{t('WiFi name (secret)')}
+                        <select bind:value={bf.ssid}><option value="">{t('– choose –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                      </label>
+                      <label class="field">{t('WiFi password (secret)')}
+                        <select bind:value={bf.wpw}><option value="">{t('no password')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                      </label>
+                    </div>
+                    <label class="field">{t('WiFi after (s without LAN)')}<input type="number" min="5" max="600" bind:value={bf.fbS} /></label>
+                  {/if}
+                {/if}
               {/if}
             {/if}
           </section>

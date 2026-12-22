@@ -57,6 +57,20 @@ test('WT32-ETH01 (LAN8720): Vorschlag Ethernet, SY_ETH_CHIP 8720 ohne CS, Prüfu
   assert.throws(() => store.validateDevice(dev('esp32:esp32:wt32-eth01', { sketchyard: { network: { type: 'ethernet', chip: 'lan9999' as 'lan8720' } } })), /oder lan8720/);
 });
 
+test('0.23: WLAN-Rückfall am WT32 – Defines nur mit SSID, am Pico abgelehnt, ältere Bibliothek abgelehnt', async () => {
+  const wt = dev('esp32:esp32:wt32-eth01');
+  const fb = { type: 'ethernet' as const, chip: 'lan8720' as const, ssid: new store.Secret('wifi_ssid'), password: new store.Secret('wifi_password'), fallback_s: 30 };
+  const v = await blocks.blockDefines({ ...wt, sketchyard: { network: fb } });
+  assert.equal(v.SY_ETH_CHIP, 8720);
+  assert.equal(v.SY_ETH_WIFI_SSID, 'MeinNetz');
+  assert.equal(v.SY_ETH_WIFI_PASSWORD, 'WlanGeheim1');
+  assert.equal(v.SY_ETH_FALLBACK_S, 30);
+  const plain = await blocks.blockDefines({ ...wt, sketchyard: { network: { type: 'ethernet', chip: 'lan8720' } } });
+  assert.equal(plain.SY_ETH_WIFI_SSID, undefined);
+  await assert.rejects(blocks.blockDefines(dev('rp2040:rp2040:wiznet_5500_evb_pico2', { sketchyard: { network: { type: 'ethernet', chip: 'w5500', cs: 17, ssid: new store.Secret('wifi_ssid') } } })), /WLAN-Rückfall nur am ESP32/);
+  await assert.rejects(blocks.blockDefines({ ...wt, sketchyard: { version: '0.21.0', network: fb } }), /0\.23\.0 oder neuer/);
+});
+
 test('SY_*-Werte: Secrets aufgelöst, Geräte-Broker aus den Einstellungen', async () => {
   const d = dev('esp32:esp32:esp32c3', { sketchyard: { network: { type: 'wifi', ssid: new store.Secret('wifi_ssid'), password: new store.Secret('wifi_password') }, ota: { window_s: 10 }, status: true, logs: { level: 'debug' } } });
   await assert.rejects(blocks.blockDefines(d), /MQTT für Geräte/);

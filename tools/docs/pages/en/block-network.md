@@ -40,6 +40,8 @@ The board has no USB: the **first flash** goes through a USB-serial adapter with
 
 **Hangs at power-up:** this can happen – the 50 MHz oscillator (switched on via IO16) drives IO0 during boot, and the ESP32 then does not start properly. Remedy according to user reports: an electrolytic capacitor of about **470 µF** between EN and GND (100 µF is often not enough). No long jumper wires on IO0 – it carries the 50 MHz clock.
 
+**WiFi as fallback** (device library 0.23.0 or newer): switch on *WiFi as fallback* under the chip LAN8720 and choose the WiFi secrets. If the LAN is gone for longer than *WiFi after* (default 20 s, 5–600 s), the device connects via WiFi; once the LAN has been back for 10 s, it switches WiFi off again. MQTT reconnects right away after each change. Only on the WT32-ETH01; the IP address changes with the interface (DHCP).
+
 ## Without network for a long time
 
 After **60 s** without a link the device restarts (`restart_s` in the device file). With the hotspot on, this only applies after 30 minutes. The outputs of the pin table keep their state during reconnects; a restart sets them to their *After start* value.

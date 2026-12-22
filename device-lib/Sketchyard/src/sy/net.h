@@ -155,6 +155,22 @@ RTC_NOINIT_ATTR static wfast::Rec rtcWifiFast;  // nur RTC: nie Flash/NVS, nie L
 #endif  // ESP32 / arduino-pico
 #endif
 
+// 0.23: LAN→WLAN-Rückfall (nur ESP32 mit LAN8720): nach SY_ETH_FALLBACK_S ohne LAN ins WLAN, LAN wieder
+// da und 10 s stabil → WLAN aus, MQTT neu über LAN. Ein Neustart ohne Netz erst, wenn beide fehlen.
+#if SY_NETWORK == 2 && defined(ESP32) && defined(SY_ETH_WIFI_SSID)
+#define SY_ETH_FALLBACK 1
+#ifndef SY_ETH_WIFI_PASSWORD
+#define SY_ETH_WIFI_PASSWORD ""
+#endif
+#ifndef SY_ETH_FALLBACK_S
+#define SY_ETH_FALLBACK_S 20
+#endif
+#elif defined(SY_ETH_WIFI_SSID)
+#error "Sketchyard network: WiFi fallback only with Ethernet on the ESP32 (LAN8720, e.g. WT32-ETH01)"
+#else
+#define SY_ETH_FALLBACK 0
+#endif
+
 namespace sy {
 
 /** Netz-Meldungen (Hotspot): Sketchyard leitet sie ins Log (Serial + Ringpuffer → MQTT); ohne Ziel nur Serial. */
@@ -213,6 +229,9 @@ public:
 #if SY_HOTSPOT
     hotspotLoop();
 #endif
+#if SY_ETH_FALLBACK
+    fallbackStep();
+#endif
     bool up = connected();
     if (up) {
       since_ = millis();
@@ -268,7 +287,10 @@ public:
 #endif
     return WiFi.status() == WL_CONNECTED;
 #elif defined(ESP32)
-    return !hwError_ && ETH.linkUp() && ETH.hasIP();
+#if SY_ETH_FALLBACK
+    if (fbOn_ && !ethUp()) return WiFi.status() == WL_CONNECTED;
+#endif
+    return ethUp();
 #else
     return !hwError_ && eth_.connected();
 #endif
@@ -277,6 +299,9 @@ public:
 #if SY_NETWORK == 1
     return WiFi.localIP();
 #elif defined(ESP32)
+#if SY_ETH_FALLBACK
+    if (fbOn_ && !ethUp()) return WiFi.localIP();
+#endif
     return ETH.localIP();
 #else
     return eth_.localIP();
@@ -285,8 +310,20 @@ public:
   int rssi() {
 #if SY_NETWORK == 1
     return connected() ? WiFi.RSSI() : 0;
+#elif SY_ETH_FALLBACK
+    return fbOn_ && !ethUp() && WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0;
 #else
     return 0;
+#endif
+  }
+  /** Zählt Wechsel der Schnittstelle (LAN↔WLAN-Rückfall): Sketchyard verbindet MQTT dann neu. */
+  uint32_t gen() const { return gen_; }
+  /** Gerade im WLAN-Rückfall (LAN fehlt)? */
+  bool onFallback() const {
+#if SY_ETH_FALLBACK
+    return fbOn_;
+#else
+    return false;
 #endif
   }
   bool hardwareError() const { return hwError_; }
@@ -398,7 +435,43 @@ private:
   uint32_t since_ = 0, upAt_ = 0, restartAt_ = 0;
   bool wasUp_ = false, noNet_ = false;
   bool hwError_ = false;
-  uint32_t connects_ = 0;
+  uint32_t connects_ = 0, gen_ = 0;
+
+#if SY_NETWORK == 2 && defined(ESP32)
+  bool ethUp() { return !hwError_ && ETH.linkUp() && ETH.hasIP(); }
+#endif
+#if SY_ETH_FALLBACK
+  bool fbOn_ = false;
+  uint32_t ethDownAt_ = 0, ethUpAt_ = 0;
+  void fallbackStep() {
+    uint32_t now = millis();
+    if (ethUp()) {
+      ethDownAt_ = 0;
+      if (!ethUpAt_) ethUpAt_ = now | 1;
+      if (fbOn_ && now - ethUpAt_ > 10000UL) {  // LAN stabil zurück → WLAN aus
+        WiFi.disconnect(true);
+        WiFi.mode(WIFI_OFF);
+        fbOn_ = false;
+        ++gen_;
+        netSay('I', "LAN back - WiFi fallback off");
+      }
+      return;
+    }
+    ethUpAt_ = 0;
+    if (!ethDownAt_) ethDownAt_ = now | 1;
+    if (!fbOn_ && now - ethDownAt_ > (uint32_t)(SY_ETH_FALLBACK_S) * 1000UL) {
+      WiFi.mode(WIFI_STA);
+      WiFi.setSleep(false);
+      WiFi.setAutoReconnect(true);
+      WiFi.begin(SY_ETH_WIFI_SSID, SY_ETH_WIFI_PASSWORD);
+      fbOn_ = true;
+      ++gen_;
+      char m[56];
+      snprintf(m, sizeof(m), "No LAN for %u s - WiFi fallback on", (unsigned)(SY_ETH_FALLBACK_S));
+      netSay('W', m);
+    }
+  }
+#endif
 
 #if SY_NETWORK == 1
   struct Cred {

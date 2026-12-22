@@ -656,7 +656,7 @@ function radioForm(r: RadioBody, block: string) {
 }
 app.put<{
   Params: { name: string };
-  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; persist?: { interval_s?: number | string } | null; lora?: LoraBody | null; lora_gateway?: LoraGwBody | null; sleep?: SleepBody | null; ha_values?: Record<string, string | { entity: string; attribute?: string }> | null };
+  Body: { enabled: boolean; version?: string; network?: { type: 'wifi' | 'ethernet'; chip?: string; cs?: number; ssid?: SecretRef; password?: SecretRef; restart_s?: number; tx_power?: number | null; fallback_s?: number | null; hotspot?: { after_min?: number | string; password?: SecretRef } | null; improv?: boolean } | null; ota?: boolean | Record<string, number>; status?: boolean; logs?: boolean | { level?: string }; ha?: boolean | { device_id?: string; prefix?: string }; time?: boolean | { tz?: string; ntp?: string[]; lat?: number | string | null; lon?: number | string | null; ha?: boolean } | null; persist?: { interval_s?: number | string } | null; lora?: LoraBody | null; lora_gateway?: LoraGwBody | null; sleep?: SleepBody | null; ha_values?: Record<string, string | { entity: string; attribute?: string }> | null };
 }>('/api/devices/:name/blocks', async (req) => {
   const def = await store.loadDevice(req.params.name);
   const b = req.body;
@@ -681,8 +681,19 @@ app.put<{
       n.type === 'wifi'
         ? { type: 'wifi', ...(b.network ? { ssid: ref(b.network.ssid as SecretRef, tr('WiFi name')), password: ref(b.network.password as SecretRef, tr('WiFi password')) } : { ssid: n.ssid, password: n.password }) }
         : n.chip === 'lan8720'
-          ? { type: 'ethernet', chip: 'lan8720' }
+          ? // 0.23: WLAN als Rückfall (nur ESP32/LAN8720), aktiv nur mit WLAN-Namen
+            { type: 'ethernet', chip: 'lan8720', ...(b.network ? { ssid: ref(b.network.ssid as SecretRef, tr('WiFi name')), password: ref(b.network.password as SecretRef, tr('WiFi password')) } : { ssid: n.ssid, password: n.password }) }
           : { type: 'ethernet', chip: (n.chip as 'w5500') ?? 'w5500', cs: n.cs ?? 17 };
+    if (next.network.type === 'ethernet') {
+      if (!next.network.ssid) delete next.network.ssid, delete next.network.password;
+      else if (!next.network.password) delete next.network.password;
+      const fs = b.network ? b.network.fallback_s : n.fallback_s;
+      if (next.network.ssid && fs !== undefined && fs !== null) {
+        const s = Number(fs);
+        if (!Number.isInteger(s) || s < 5 || s > 600) throw new UserError(tr('WiFi fallback after 5 to 600 s without LAN'));
+        next.network.fallback_s = s;
+      }
+    }
     if (n.restart_s !== undefined && n.restart_s !== null) next.network.restart_s = Number(n.restart_s);
     if (next.network.type === 'wifi') {
       // Sendeleistung: aus dem Formular (null = Standard), sonst bisheriger Wert
