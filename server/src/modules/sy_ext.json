@@ -3,8 +3,8 @@
   "text": "Erweiterungsboard (UART)",
   "title": { "en": "Extension board (Nano/Uno/Mega via UART)", "de": "Erweiterungsboard (Nano/Uno/Mega über UART)" },
   "help": {
-    "en": "An Arduino Nano, Uno, Pro Mini or Mega with the Sketchyard firmware sy-ext adds pins over UART: inputs, buttons, outputs, relays, PWM and analog. Pick NAME.D5 or NAME.A0 as the pin (NAME = this row). Connection: board TX to the board RX here, board RX to TX, common GND. A 5 V board needs a divider 1 kΩ / 2 kΩ (or a level shifter) in the line extension TX → RX. If the extension board loses the connection for 2 s, its outputs go to the safe state (off).",
-    "de": "Ein Arduino Nano, Uno, Pro Mini oder Mega mit der Sketchyard-Firmware sy-ext bringt Pins über UART: Eingänge, Taster, Ausgänge, Relais, PWM und Analog. Als Pin NAME.D5 oder NAME.A0 wählen (NAME = diese Zeile). Verbindung: TX dieses Boards an RX der Erweiterung, RX an TX, gemeinsame Masse. Ein 5-V-Board braucht in der Leitung Erweiterung-TX → RX einen Teiler 1 kΩ / 2 kΩ (oder einen Pegelwandler). Verliert die Erweiterung 2 s lang die Verbindung, gehen ihre Ausgänge in den sicheren Zustand (aus)."
+    "en": "An Arduino Nano, Uno, Pro Mini or Mega with the Sketchyard firmware sy-ext adds pins over UART: inputs, buttons, outputs, relays, PWM and analog. Pick NAME.D5 or NAME.A0 as the pin (NAME = this row). Connection: board TX to the board RX here, board RX to TX, common GND. A 5 V board needs a divider 1 kΩ / 2 kΩ (2 kΩ = two 1 kΩ in series, or a level shifter) in the line extension TX → RX, and 220 Ω in the line TX → extension RX (D0). If the extension board loses the connection for 2 s, its outputs go to the safe state (off). Firmware: tab Flash → USB → section 'Extension board (sy-ext)'; needs the Optiboot bootloader.",
+    "de": "Ein Arduino Nano, Uno, Pro Mini oder Mega mit der Sketchyard-Firmware sy-ext bringt Pins über UART: Eingänge, Taster, Ausgänge, Relais, PWM und Analog. Als Pin NAME.D5 oder NAME.A0 wählen (NAME = diese Zeile). Verbindung: TX dieses Boards an RX der Erweiterung, RX an TX, gemeinsame Masse. Ein 5-V-Board braucht in der Leitung Erweiterung-TX → RX einen Teiler 1 kΩ / 2 kΩ (2 kΩ = zwei 1 kΩ in Reihe, oder einen Pegelwandler), in der Leitung TX → Erweiterung-RX (D0) 220 Ω. Verliert die Erweiterung 2 s lang die Verbindung, gehen ihre Ausgänge in den sicheren Zustand (aus). Firmware: Reiter Flashen → USB → Abschnitt „Erweiterungsboard (sy-ext)“; Bootloader Optiboot nötig."
   },
   "group": "hardware",
   "class": "SyExtBoard",
@@ -31,6 +31,12 @@
   "ctor": ["{@uart}", "{name|str}", "{board=nano|map}"],
   "maps": {
     "board": { "nano": "115200", "uno": "115200", "promini5": "115200", "promini3": "57600", "mega": "115200" }
+  },
+  "ha": {
+    "entities": [
+      { "suffix": "_on", "name": { "en": "online", "de": "online" }, "cls": "HaBinarySensor", "attach": "attachOnline" },
+      { "suffix": "_fw", "name": { "en": "firmware", "de": "Firmware" }, "attach": "attachFirmware" }
+    ]
   },
   "calls": [
     { "code": ".online()", "text": { "en": "extension board answers", "de": "Erweiterungsboard antwortet" } }

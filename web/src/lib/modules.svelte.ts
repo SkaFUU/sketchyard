@@ -52,6 +52,8 @@ export interface WebModule {
   expander?: number;
   /** nur am Erweiterungsboard (A34) statt GPIO: PWM, Analog */
   onExt?: boolean;
+  /** nur am Erweiterungsboard (Servo, DS18B20, Schrittmotor, LED-Streifen): alle Pins sind Kanäle */
+  extOnly?: boolean;
   /** Erweiterungsboard (sy_ext): Pins je Board-Art (Kanal = Arduino-Pin, Link-Pins fehlen) */
   ext?: Record<string, { title: string; pins: ExtPin[] }>;
   pins: ModPin[];

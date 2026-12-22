@@ -1,0 +1,25 @@
+{
+  "id": "servo",
+  "text": "Servo (Erweiterungsboard)",
+  "title": { "en": "Servo (extension board)", "de": "Servo (Erweiterungsboard)" },
+  "help": {
+    "en": "Hobby servo 0–180° on any D pin of the extension board (Nano/Uno max. 4, Mega max. 8). On Nano/Uno a servo switches off PWM on D9/D10 (Mega: D44–D46). Supply the servo from its own 5 V source, not from the board's 5 V pin; common GND. Without connection for 2 s the board stops the pulses.",
+    "de": "Modellbau-Servo 0–180° an einem beliebigen D-Pin des Erweiterungsboards (Nano/Uno max. 4, Mega max. 8). Am Nano/Uno schaltet ein Servo PWM an D9/D10 ab (Mega: D44–D46). Servo aus eigener 5-V-Quelle versorgen, nicht vom 5-V-Pin des Boards; gemeinsame Masse. Ohne Verbindung für 2 s stoppt das Board die Impulse."
+  },
+  "group": "hardware",
+  "class": "SyServo",
+  "include": "SketchyardExt.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040", "rp2350"],
+  "check": "kind",
+  "features": ["extonly"],
+  "pins": [{ "key": "pin", "role": "Signal", "need": "out" }],
+  "params": {
+    "start_deg": { "type": "int", "min": 0, "max": 180, "title": { "en": "Start angle (°)", "de": "Startwinkel (°)" } }
+  },
+  "ctor": ["{pin}", "{start_deg=90}"],
+  "ha": { "entity": "HaNumber" },
+  "calls": [
+    { "code": ".write(90)", "text": { "en": "move to 90°", "de": "auf 90° fahren" }, "action": true },
+    { "code": ".value()", "text": { "en": "current angle", "de": "aktueller Winkel" } }
+  ]
+}

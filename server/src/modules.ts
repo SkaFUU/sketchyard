@@ -32,9 +32,13 @@ import dfplayer from './modules/dfplayer.json' with { type: 'json' };
 import ld2410 from './modules/ld2410.json' with { type: 'json' };
 import modbusRtu from './modules/modbus_rtu.json' with { type: 'json' };
 import syExt from './modules/sy_ext.json' with { type: 'json' };
+import servo from './modules/servo.json' with { type: 'json' };
+import extDs18b20 from './modules/ext_ds18b20.json' with { type: 'json' };
+import stepper from './modules/stepper.json' with { type: 'json' };
+import ledstrip from './modules/ledstrip.json' with { type: 'json' };
 import { EXT_CHANNELS, extBoardsForWeb } from './extboards.js';
 
-const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbusRtu, ld2410, syExt];
+const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbusRtu, ld2410, syExt, servo, extDs18b20, stepper, ledstrip];
 
 export type Text = { en: string; de: string };
 export type PinNeed = 'in' | 'out' | 'adc' | 'i2c';
@@ -109,7 +113,8 @@ export interface ModuleDef {
   check: 'basic' | 'sensor' | 'kind' | 'net';
   /** expander: die Zeile kann statt eines GPIO einen Kanal eines Port-Expanders nutzen (exp + pin = Kanal) */
   /** ext: nur auf einem Erweiterungsboard (A34, sy_ext) statt eines GPIO – PWM, Analog */
-  features?: ('switch' | 'precision' | 'offset' | 'keep' | 'rom' | 'expander' | 'ext')[];
+  /** extonly: nur auf einem Erweiterungsboard (Servo, DS18B20, Schrittmotor, LED-Streifen) – alle Pins sind Kanäle */
+  features?: ('switch' | 'precision' | 'offset' | 'keep' | 'rom' | 'expander' | 'ext' | 'extonly')[];
   refs?: ('power' | 'button')[];
   pins: PinSpec[];
   i2c?: { addresses: string[] };
@@ -151,7 +156,7 @@ export function isHost(v: unknown): boolean {
   return v.split('.').every((l) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(l)) && /[A-Za-z]/.test(v);
 }
 const NEEDS = ['in', 'out', 'adc', 'i2c'];
-const FEATURES = ['switch', 'precision', 'offset', 'keep', 'rom', 'expander', 'ext'];
+const FEATURES = ['switch', 'precision', 'offset', 'keep', 'rom', 'expander', 'ext', 'extonly'];
 const REFS = ['power', 'button'];
 const PARAM_TYPES = ['int', 'number', 'enum', 'bool', 'text', 'host'];
 /** Hilfs-Platzhalter im Konstruktor ({@name}) */
@@ -237,6 +242,9 @@ export function loadModules(list: unknown[]): ModuleDef[] {
     if (m.features?.includes('expander') && (m.check !== 'basic' || m.pins[0].cap || (m.pins[0].need !== 'in' && m.pins[0].need !== 'out'))) fail('features expander: only check basic with need in | out, no cap');
     if (m.features?.includes('ext') && (m.check !== 'basic' || m.features.includes('expander') || !((m.pins[0].need === 'out' && m.pins[0].cap === 'pwm') || m.pins[0].need === 'adc')))
       fail('features ext: only check basic PWM (need out, cap pwm) or analog (need adc), not together with expander');
+    // nur Erweiterungsboard: eingebaut, check kind, alle Pins Ein-/Ausgänge (Kanäle), keine Busse
+    if (m.features?.includes('extonly') && (m.check !== 'kind' || m.own || m.uart || m.i2c || m.expander || m.features.some((f) => f === 'ext' || f === 'expander') || m.pins.some((p) => p.share || p.cap || (p.need !== 'in' && p.need !== 'out'))))
+      fail('features extonly: built-in only, check kind, pins need in | out without share/cap, no uart/i2c/expander/ext');
     if (m.expander !== undefined) {
       const e = m.expander;
       if (!e || typeof e !== 'object' || Array.isArray(e) || Object.keys(e).some((k) => k !== 'channels' && k !== 'weakHigh' && k !== 'ext')) fail('expander: {channels, weakHigh?, ext?}');
@@ -244,7 +252,8 @@ export function loadModules(list: unknown[]): ModuleDef[] {
       const max = e.ext ? EXT_CHANNELS : 16;
       if (!Number.isInteger(e.channels) || e.channels < 1 || e.channels > max) fail(`expander.channels: 1-${max}`);
       if (e.weakHigh !== undefined && typeof e.weakHigh !== 'boolean') fail('expander.weakHigh: true/false');
-      if (m.check !== 'kind' || m.ha) fail('expander: needs check kind and no ha');
+      // Erweiterungsboard: Diagnose-Entitäten (online, Firmware) erlaubt
+      if (m.check !== 'kind' || (m.ha && !(e.ext && m.ha.entities))) fail('expander: needs check kind and no ha (extension board: ha.entities only)');
       // Erweiterungsboard: nur eingebaut (Profile in extboards.ts), eigener UART, Feld board
       if (e.ext && (!m.uart || m.uart.share || m.params?.board?.type !== 'enum' || m.own)) fail('expander.ext: built-in only, needs uart (no share) and param board');
       if (!e.ext && !m.i2c) fail('expander: needs i2c');
@@ -289,7 +298,7 @@ export function loadModules(list: unknown[]): ModuleDef[] {
       const h = m.ha;
       if (!h || typeof h !== 'object' || !!h.entity === !!h.entities) fail('ha: entity or entities');
       if (h.entity !== undefined && !/^Ha[A-Za-z]+$/.test(h.entity)) fail('ha.entity: HA class (Ha...)');
-      for (const v of h.variants ?? []) if (!v?.if || typeof v.if !== 'object' || !/^Ha[A-Za-z]+$/.test(v.entity ?? '') || (v.extra !== undefined && !/^[A-Za-z0-9_:]+$/.test(v.extra))) fail('ha.variants: {if, entity, extra?}');
+      for (const v of h.variants ?? []) if (!v?.if || typeof v.if !== 'object' || !/^Ha[A-Za-z]+$/.test(v.entity ?? '') || (v.extra !== undefined && !/^[A-Za-z0-9_:]+( \| [A-Za-z0-9_:]+)*$/.test(v.extra))) fail('ha.variants: {if, entity, extra?}');
       if (h.entities) {
         if (!Array.isArray(h.entities) || !h.entities.length) fail('ha.entities: list');
         const sfx = new Set<string>();
@@ -371,6 +380,7 @@ export function modulesForWeb() {
     ...(m.features?.includes('switch') ? { switch: true } : {}),
     ...(m.features?.includes('expander') ? { onExp: true } : {}),
     ...(m.features?.includes('ext') ? { onExt: true } : {}),
+    ...(m.features?.includes('extonly') ? { extOnly: true } : {}),
     ...(m.expander ? { expander: m.expander.channels } : {}),
     // Erweiterungsboard: Pins je Board mit Beschriftung (D5, A0) und Fähigkeit
     ...(m.expander?.ext ? { ext: extBoardsForWeb() } : {}),

@@ -91,6 +91,23 @@ public:
   int32_t stepPos(uint8_t ch) const { return main_.stepPos(ch); }
   bool stepBusy(uint8_t ch) const { return main_.stepBusy(ch); }
 
+  /** Firmware-Version des Boards „1.0.0“ (leer, bis es einmal online war). */
+  const char* firmware() const { return fw_; }
+#if SY_HA
+  /** Diagnose: Verbindung zum Board (connectivity). */
+  void attachOnline(HaBinarySensor& b) {
+    haOn_ = &b;
+    b.setEntityCategory(HaEntity::Diagnostic);
+    b.setDeviceClass("connectivity");
+  }
+  /** Diagnose: Firmware-Version des Boards. */
+  void attachFirmware(HaSensor& s) {
+    haFw_ = &s;
+    s.setEntityCategory(HaEntity::Diagnostic);
+    s.setIcon("mdi:chip");
+  }
+#endif
+
 protected:
   /** Schattenspeicher → Main (läuft offline auf; Main sendet online bzw. nimmt es in den nächsten Handshake mit). */
   bool writePort() override {
@@ -115,6 +132,11 @@ protected:
 
 private:
   const char* name_;
+  char fw_[12] = {0};
+#if SY_HA
+  HaBinarySensor* haOn_ = nullptr;
+  HaSensor* haFw_ = nullptr;
+#endif
   uint8_t lvl_[CH], put_[CH], chg_[CH];
   bool said_ = false, failSaid_ = false, protoSaid_ = false;
   uint16_t toSeen_ = 0;
@@ -130,8 +152,12 @@ private:
     if (on && !ok_) {
       const ext::Info& i = main_.info();
       char m[64];
-      snprintf(m, sizeof(m), "online (firmware %u.%u.%u, %u pins)", i.fw[0], i.fw[1], i.fw[2], i.pins);
+      snprintf(fw_, sizeof(fw_), "%u.%u.%u", i.fw[0], i.fw[1], i.fw[2]);
+      snprintf(m, sizeof(m), "online (firmware %s, %u pins)", fw_, i.pins);
       note(m);
+#if SY_HA
+      if (haFw_) haFw_->setValue(fw_);
+#endif
       said_ = failSaid_ = false;
       // Board hat neu konfiguriert: Servos stehen auf dem Startwinkel → aktuellen Winkel nachschicken
       // (OUT/PWM nimmt Main als Startwert in den Handshake mit)
@@ -144,6 +170,9 @@ private:
       if (any) markDirty();
     }
     ok_ = on;
+#if SY_HA
+    if (haOn_) haOn_->setState(on);  // sendet nur bei Wechsel (und einmal am Anfang)
+#endif
     if (!on && !said_ && main_.timeouts != toSeen_) {
       said_ = true;
       note("no answer - wiring TX/RX/GND, baud, sy-ext firmware flashed?");

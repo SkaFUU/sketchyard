@@ -36,6 +36,10 @@ export interface ExtProfile {
 
 const P328 = { a0: 14, pwm: [3, 5, 6, 9, 10, 11], adc: [14, 15, 16, 17, 18, 19, 20, 21], adcOnly: [20, 21], link: [0, 1], servoKill: [9, 10], ledMax: 100, maxServos: 4, maxDs: 4 };
 
+/** Firmware-Grenzen (ext_board.h MAX_STEPPERS/MAX_STRIPS) */
+export const EXT_MAX_STEPPERS = 2;
+export const EXT_MAX_STRIPS = 2;
+
 export const EXT_BOARDS: Record<ExtBoardId, ExtProfile> = {
   nano: { id: 'nano', title: 'Arduino Nano', pins: 22, ...P328, baud: 115200, v5: true, hex: 'sy-ext-328p-16mhz.hex' },
   uno: { id: 'uno', title: 'Arduino Uno', pins: 20, ...P328, adc: [14, 15, 16, 17, 18, 19], adcOnly: [], baud: 115200, v5: true, hex: 'sy-ext-328p-16mhz.hex' },

@@ -15,6 +15,8 @@ import * as pk from './packages.js';
 import * as libs from './libraries.js';
 import { clearBlocksDelivered, firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
 import * as bulk from './bulk.js';
+import { EXT_BOARDS } from './extboards.js';
+import { extImage, extManifest, startExtFlash } from './extflash.js';
 import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, runningBytes, startFlash, startUsbFlash, stateHost } from './flash.js';
 import { events as discEvents, found, refreshNow, startDiscovery, status } from './discovery.js';
 import { importProject, importZip, previewImport, previewZip, stageZip, type ImportOptions } from './importer.js';
@@ -1088,6 +1090,22 @@ app.post<{ Params: { name: string }; Body: { port: string; firmware?: string; co
 });
 
 app.get('/api/serial-ports', async () => listSerialPorts());
+// A34: Erweiterungsboard (sy-ext) – vorgebaute Firmware flashen oder herunterladen
+app.get('/api/ext-firmware', async () => {
+  const m = extManifest();
+  return { version: m.firmware, boards: Object.values(EXT_BOARDS).map((p) => ({ id: p.id, title: p.title, file: p.hex })) };
+});
+app.get<{ Params: { file: string } }>('/api/ext-firmware/:file', async (req, reply) => {
+  const p = Object.values(EXT_BOARDS).find((b) => b.hex === req.params.file);
+  if (!p) throw new UserError(tr('Unknown extension board {board}', { board: req.params.file }));
+  const img = await extImage(p);
+  reply.header('content-type', 'application/octet-stream').header('content-disposition', `attachment; filename="sy-ext-${img.version}-${p.hex.replace(/^sy-ext-/, '')}"`);
+  return reply.send(await fs.promises.readFile(img.path));
+});
+app.post<{ Body: { board: string; port: string } }>('/api/ext-flash', async (req) => {
+  if (!req.body?.port) throw new UserError(tr('Port missing'));
+  return { job: startExtFlash(String(req.body.board ?? ''), req.body.port).id };
+});
 
 // ---------- USB-Flash im Browser (Web Serial) ----------
 app.get<{ Params: { name: string }; Querystring: { firmware?: string } }>('/api/devices/:name/webflash', async (req) => planWebFlash(req.params.name, req.query.firmware));

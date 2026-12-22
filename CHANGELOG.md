@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.22.0 – Extension board over UART (sy-ext)
+
+- **Extension board (sy-ext).** An Arduino Nano, Uno, Pro Mini or Mega 2560 adds pins to an ESP32, ESP8266 or
+  Pico over UART. Pin table: add a row *Extension board*, then pick `EXT1.D5` or `EXT1.A0` as the pin.
+  - Inputs, buttons, outputs, relays, PWM and analog work as on the main board (debouncing, long/multi press).
+  - New types only on the extension board: **servo**, **DS18B20**, **stepper** (STEP/DIR/EN, acceleration) and
+    **LED strip** (WS2812, light with brightness and colour in HA).
+  - The pin table checks the limits per board (servos, DS18B20, steppers, LED count, PWM lost to the servo timer,
+    the link pins D0/D1, analog-only A6/A7).
+  - If the link is lost for 2 s, the extension board goes to the safe state. HA shows *online* and *firmware*
+    as diagnostic entities.
+  - Firmware from the app: Flash → USB → *Extension board (sy-ext)*, or *Download HEX*. Needs the Optiboot
+    bootloader (Nano: "ATmega328P", not "Old Bootloader"). Wiring and limits: `firmware/sy-ext/README.md`.
+
 ## 0.21.0 – Watch variables live (SY_WATCH)
 
 - **Watch variables live (SY_WATCH).** Mark variables in the sketch with `SY_WATCH(var, "Name")` (read only) or

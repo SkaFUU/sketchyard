@@ -236,7 +236,8 @@
   const expRows = $derived(rows.filter((x) => !!modOf(x.type)?.expander && NAME_RE.test(x.name)));
   const onExp = (ty: string) => !!modOf(ty)?.onExp;
   // ---- Erweiterungsboard (A34, sy_ext): Kanal = Arduino-Pin, Name D5/A0, Fähigkeit je Board
-  const onExt = (ty: string) => !!modOf(ty)?.onExt;
+  const onExt = (ty: string) => !!modOf(ty)?.onExt || !!modOf(ty)?.extOnly;
+  const extOnly = (ty: string) => !!modOf(ty)?.extOnly;
   const extBoard = (e: IoRow) => modOf(e.type)?.ext?.[String(param(e, 'board') ?? 'nano')] ?? modOf(e.type)?.ext?.nano;
   const isExtRow = (e: IoRow | undefined) => !!e && !!modOf(e.type)?.ext;
   /** Expander-Zeilen, die für diese Art Kanäle anbieten (PWM/Analog nur am Erweiterungsboard) */
@@ -255,7 +256,7 @@
   /** Wert der Pin-Auswahl: GPIO-Nummer oder „EXP.3“ */
   const pinValue = (r: IoRow) => (r.exp ? `${r.exp}.${r.pin}` : r.pin === null ? '' : String(r.pin));
   function expText(e: IoRow, ch: number, label: string, row: number): string {
-    const used = rows.findIndex((x, i) => i !== row && x.exp === e.name && x.pin === ch);
+    const used = rows.findIndex((x, i) => i !== row && x.exp === e.name && (x.pin === ch || x.pin2 === ch || Object.values(x.pins ?? {}).includes(ch)));
     return `${e.name}.${label}${used >= 0 ? ` – ${T.pinHint.busy}: ${rows[used].name || '?'}` : ''}`;
   }
   function setPin(r: IoRow, v: string) {
@@ -285,7 +286,7 @@
     rows.push({ name: uniqueName(type), pin: null, type, ha: true });
     const r = rows[rows.length - 1];
     setType(r, type);
-    if (r.pin === null && !isPinless(type)) r.pin = freePin(type);
+    if (r.pin === null && !isPinless(type) && !extOnly(type)) r.pin = freePin(type);
     const i = rows.length - 1;
     open[i] = true;
     await tick();
@@ -334,6 +335,15 @@
       delete r.pin2;
     } else if (r.exp) {
       // Kanal bleibt
+    } else if (extOnly(t)) {
+      // nur am Erweiterungsboard: erstes Board, erster freier Kanal
+      const e = expRows.find((x) => isExtRow(x));
+      const used = (ch: number) => rows.some((x) => x !== r && x.exp === e?.name && (x.pin === ch || x.pin2 === ch || Object.values(x.pins ?? {}).includes(ch)));
+      const ch = e ? channels(e, t).find(([c]) => !used(c))?.[0] : undefined;
+      if (e && ch !== undefined) {
+        r.exp = e.name;
+        r.pin = ch;
+      } else r.pin = null;
     } else if (!p || !fits(p, t)) r.pin = freePin(t);
     if (!OUT.includes(t)) {
       delete r.interlock;
@@ -541,7 +551,7 @@
           <div class="pin" class:two={isI2c(r.type)}>
             <select class:ferr={fieldErr?.row === i && fieldErr.field === 'pin'} value={pinValue(r)} aria-label={isI2c(r.type) ? T.f.sda : T.colPin} title={isI2c(r.type) ? T.f.sda : undefined} onchange={(e) => (setPin(r, (e.target as HTMLSelectElement).value), fieldErr?.row === i && (fieldErr = null))}>
               <option value="" disabled>{isI2c(r.type) ? T.f.sdaChoose : T.pinChoose}</option>
-              {#each pins as bp (bp.gpio)}<option value={String(bp.gpio)} disabled={!fits(bp, r.type)}>{isI2c(r.type) ? 'SDA ' : ''}{pinText(bp, i)}</option>{/each}
+              {#if !extOnly(r.type)}{#each pins as bp (bp.gpio)}<option value={String(bp.gpio)} disabled={!fits(bp, r.type)}>{isI2c(r.type) ? 'SDA ' : ''}{pinText(bp, i)}</option>{/each}{/if}
               {#each expFor(r.type) as e (e.name)}
                 <optgroup label={`${isExtRow(e) ? t('Extension board') : t('Port expander')} ${e.name}`}>
                   {#each channels(e, r.type) as [ch, label] (ch)}<option value={`${e.name}.${ch}`}>{expText(e, ch, label, i)}</option>{/each}
@@ -686,7 +696,12 @@
               <label class="field">{label}
                 <select value={value ?? ''} onchange={(e) => set((e.target as HTMLSelectElement).value)}>
                   <option value="" disabled={!optional}>{optional ? T.f.noneRow : T.pinChoose}</option>
-                  {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, kind)}>{pinText(bp, i)}</option>{/each}
+                  {#if r.exp && extOnly(r.type)}
+                    {@const e = rows.find((x) => x.name === r.exp)}
+                    {#if e}{#each channels(e, r.type) as [ch, lab] (ch)}<option value={ch}>{expText(e, ch, lab, i)}</option>{/each}{/if}
+                  {:else}
+                    {#each pins as bp (bp.gpio)}<option value={bp.gpio} disabled={!fits(bp, kind)}>{pinText(bp, i)}</option>{/each}
+                  {/if}
                 </select>
               </label>
             {/snippet}

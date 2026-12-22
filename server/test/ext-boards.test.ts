@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardPins, checkIo, ioHeader, uartBuses, validateIo, type IoItem } from '../src/io.js';
-import { EXT_BOARDS, EXT_CHANNELS, extLabel, extPins, extProfile } from '../src/extboards.js';
+import { EXT_BOARDS, EXT_CHANNELS, EXT_MAX_STEPPERS, EXT_MAX_STRIPS, extLabel, extPins, extProfile } from '../src/extboards.js';
+import { assistModules } from '../src/assign.js';
 import { loadModules, modulesForWeb } from '../src/modules.js';
 import type { DeviceDef } from '../src/store.js';
 
@@ -146,4 +147,90 @@ test('ext: sketchyard_io.h – SyExtBoard mit Baud je Board, SyPin(&EXT1, n), Ko
   assert.ok(!/constexpr uint8_t LUEFTER\b/.test(h));
   const pm = ioHeader(def, [ext('promini3')], { withLib: true, ha: false, family: 'esp32c3' });
   assert.match(pm, /"EXT1", 57600\}/);
+});
+
+// ---- d2: Servo, DS18B20, Schrittmotor, LED-Streifen nur am Erweiterungsboard ----
+const x = (it: Partial<IoItem>): IoItem => ({ name: 'X', pin: 2, type: 'servo', exp: 'EXT1', ...it } as IoItem);
+
+test('ext d2: Grenzen gleich wie firmware/sy-ext/ext_board.h', () => {
+  const h = fs.readFileSync(path.join(here, '../../firmware/sy-ext/ext_board.h'), 'utf8');
+  const def = (n: string) => Number(h.match(new RegExp(`constexpr uint8_t ${n} = (\\d+);`))![1]);
+  assert.equal(EXT_MAX_STEPPERS, def('MAX_STEPPERS'));
+  assert.equal(EXT_MAX_STRIPS, def('MAX_STRIPS'));
+  const ids = modulesForWeb().filter((m) => (m as { extOnly?: boolean }).extOnly).map((m) => m.id).sort();
+  assert.deepEqual(ids, ['ext_ds18b20', 'ledstrip', 'servo', 'stepper']);
+  assert.ok(!assistModules('esp32c3', {}).some((m) => ids.includes(m.id)));
+});
+
+test('ext d2: Manifest-Regel extonly', () => {
+  const sv = JSON.parse(fs.readFileSync(path.join(here, '../src/modules/servo.json'), 'utf8'));
+  loadModules([sv]);
+  const m = structuredClone(sv);
+  m.check = 'basic';
+  assert.throws(() => loadModules([m]), /extonly/);
+  const m2 = structuredClone(sv);
+  m2.pins[0].need = 'adc';
+  assert.throws(() => loadModules([m2]), /extonly/);
+});
+
+test('ext d2: Prüfungen', () => {
+  const r = (it: Partial<IoItem>, board = 'nano', more: IoItem[] = []) => codes([ext(board), x(it), ...more]).filter((c) => !c.startsWith('0:'));
+  assert.deepEqual(r({}), ['1:warn:extsupply']);
+  assert.deepEqual(r({ type: 'ext_ds18b20' }), []);
+  assert.deepEqual(codes([{ name: 'X', pin: 4, type: 'servo' } as IoItem]), ['0:error:extonly']);
+  assert.ok(r({ pin: 1 }).includes('1:error:extlink'));
+  assert.ok(r({ pin: 20 }).includes('1:error:extadconly'));
+  // Schrittmotor: DIR Pflicht, EN optional, STEP/DIR/EN doppelt
+  assert.ok(r({ type: 'stepper', pin2: undefined }).includes('1:error:pinmissing'));
+  assert.deepEqual(r({ type: 'stepper', pin2: 3 }), ['1:warn:extsupply']);
+  assert.ok(r({ type: 'stepper', pin2: 3, pins: { en: 3 } }).includes('1:error:expdouble'));
+  assert.ok(r({ type: 'stepper', pin2: 3 }, 'nano', [x({ name: 'Y', pin: 3, type: 'output' })]).includes('2:error:expdouble'));
+  // Anzahl je Board
+  const servos = (n: number, board = 'nano') => Array.from({ length: n }, (_, i) => x({ name: `S${i}`, pin: 2 + i }));
+  assert.ok(!codes([ext(), ...servos(4)]).some((c) => c.endsWith(':extfull')));
+  assert.ok(codes([ext(), ...servos(5)]).includes('5:error:extfull'));
+  assert.ok(!codes([ext('mega'), ...servos(8)]).some((c) => c.endsWith(':extfull')));
+  const st = (n: number) => Array.from({ length: n }, (_, i) => x({ name: `M${i}`, type: 'stepper', pin: 2 + 2 * i, pin2: 3 + 2 * i }));
+  assert.ok(codes([ext(), ...st(3)]).includes('3:error:extfull'));
+  // LED-Summe
+  const strip = (name: string, pin: number, count: number) => x({ name, pin, type: 'ledstrip', count } as Partial<IoItem>);
+  assert.ok(!codes([ext(), strip('L1', 2, 50), strip('L2', 3, 50)]).some((c) => c.endsWith(':extleds')));
+  assert.ok(codes([ext(), strip('L1', 2, 60), strip('L2', 3, 50)]).includes('2:error:extleds'));
+  assert.ok(!codes([ext('mega'), strip('L1', 2, 300), strip('L2', 3, 200)]).some((c) => c.endsWith(':extleds')));
+  // PWM auf D9/D10 nur ohne Servo
+  const pwm = (pin: number) => ({ name: 'P', pin, type: 'pwm', exp: 'EXT1', active: 'high' } as IoItem);
+  assert.deepEqual(row1([ext(), pwm(9)]), []);
+  assert.ok(codes([ext(), pwm(9), x({ pin: 2 })]).includes('1:error:extservopwm'));
+  assert.ok(!codes([ext(), pwm(11), x({ pin: 2 })]).includes('1:error:extservopwm'));
+});
+
+test('ext d2: Generator – SyPin(&EXT1, n), EN fehlt → SyPin(255), Streifen RGB, Diagnose', () => {
+  const items: IoItem[] = [ext(), x({ name: 'KLAPPE' }), x({ name: 'TEMP', pin: 3, type: 'ext_ds18b20' }),
+    x({ name: 'ACHSE', pin: 4, type: 'stepper', pin2: 5 }), x({ name: 'ACHSE2', pin: 6, type: 'stepper', pin2: 7, pins: { en: 8 } }),
+    x({ name: 'STREIFEN', pin: 12, type: 'ledstrip', count: 30 } as Partial<IoItem>)];
+  validateIo(items);
+  const h = ioHeader(def, items, { withLib: true, ha: false, family: 'esp32c3' });
+  assert.match(h, /SyServo KLAPPE\{SyPin\(&EXT1, 2\), 90\}/);
+  assert.match(h, /SyDs18 TEMP\{SyPin\(&EXT1, 3\), 10000\}/);
+  assert.match(h, /SyStepper ACHSE\{SyPin\(&EXT1, 4\), SyPin\(&EXT1, 5\), SyPin\(255\), 400, 800\}/);
+  assert.match(h, /SyStepper ACHSE2\{SyPin\(&EXT1, 6\), SyPin\(&EXT1, 7\), SyPin\(&EXT1, 8\)/);
+  assert.match(h, /SyStrip STREIFEN\{SyPin\(&EXT1, 12\), 30\}/);
+  assert.match(h, /EXT1\.D4 DIR EXT1\.D5/);
+  const ha = ioHeader(def, items.map((i) => ({ ...i, ha: true })), { withLib: true, ha: true, family: 'esp32c3' });
+  assert.match(ha, /HaLight::Brightness \| HaLight::Rgb/);
+  assert.match(ha, /attachOnline/);
+  assert.match(ha, /attachFirmware/);
+  assert.match(ha, /attachT/);
+});
+test('ext d3: vorgebaute HEX – Prüfsumme, Upload-Profil je Board, im App-Paket', async () => {
+  const { EXT_FQBN, extImage, extManifest } = await import('../src/extflash.js');
+  const m = extManifest();
+  assert.match(m.firmware, /^\d+\.\d+\.\d+$/);
+  for (const p of Object.values(EXT_BOARDS)) {
+    assert.ok(EXT_FQBN[p.id], `fqbn ${p.id}`);
+    const img = await extImage(p);
+    assert.ok(img.image.flash < img.image.flashMax, p.id);
+  }
+  assert.ok(!/atmega328old/.test(Object.values(EXT_FQBN).join()), 'kein alter Nano-Bootloader');
+  assert.match(fs.readFileSync(path.join(here, '../../tools/pack-ha-app.mjs'), 'utf8'), /'firmware\/sy-ext\/prebuilt'/);
 });

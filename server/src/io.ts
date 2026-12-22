@@ -19,7 +19,7 @@ import esp32s3 from './pins/esp32s3.json' with { type: 'json' };
 import avr328 from './pins/avr328.json' with { type: 'json' };
 import avr2560 from './pins/avr2560.json' with { type: 'json' };
 import { UserError } from './util.js';
-import { extProfile, extLabel, extPins, type ExtNeed } from './extboards.js';
+import { extProfile, extLabel, extPins, EXT_MAX_STEPPERS, EXT_MAX_STRIPS, type ExtNeed, type ExtProfile } from './extboards.js';
 import { curLang, deviceLang, tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
 import { MODULES, moduleOf, hasFeature, parseAddr, onModulesChanged, ownUnavailable, TOKEN_RE, isHost, entityActive, type ModuleDef, type EntitySpec } from './modules.js';
@@ -318,8 +318,8 @@ export function validateIo(list: unknown, defines: string[] = []) {
     const x = items.find((r) => r.name === it.exp);
     const xe = x ? moduleOf(String(x.type))?.expander : undefined;
     // Erweiterungsboard (A34) nimmt zusätzlich PWM/Analog (feature ext)
-    if (!hasFeature(it.type, 'expander') && !(xe?.ext && hasFeature(it.type, 'ext')))
-      throw new UserError(`io ${it.name}: ${tr('“exp” only for {list}', { list: ids((m) => !!m.features?.includes('expander') || (!!xe?.ext && !!m.features?.includes('ext'))).join(', ') })}`);
+    if (!hasFeature(it.type, 'expander') && !(xe?.ext && (hasFeature(it.type, 'ext') || hasFeature(it.type, 'extonly'))))
+      throw new UserError(`io ${it.name}: ${tr('“exp” only for {list}', { list: ids((m) => !!m.features?.includes('expander') || (!!xe?.ext && (!!m.features?.includes('ext') || !!m.features?.includes('extonly')))).join(', ') })}`);
     const ch = xe?.channels;
     if (!x || !ch) throw new UserError(`io ${it.name}: ${tr('“exp” must name a port expander row – “{name}” is none', { name: it.exp })}`);
     if (!Number.isInteger(it.pin) || it.pin < 0 || it.pin >= ch) throw new UserError(`io ${it.name}: ${tr('{name} has channels 0–{max}', { name: it.exp, max: ch - 1 })}`);
@@ -578,6 +578,9 @@ export const ioTypeText = (t: IoType) => moduleOf(t)?.text ?? t;
 
 /** Wert eines Pins der Zeile: pin, pin2 oder pins.<name> */
 const pinValue = (it: IoItem, key: string): number | undefined => (key === 'pin' ? it.pin : key === 'pin2' ? it.pin2 : it.pins?.[key.slice(5)]);
+/** Kanäle einer exp-Zeile (Schrittmotor: STEP, DIR, EN) – nur belegte Pins */
+export const expChannels = (it: IoItem): { key: string; role: string; ch: number }[] =>
+  !it.exp ? [] : (moduleOf(it.type)?.pins ?? []).map((s) => ({ key: s.key, role: s.role ?? '', ch: pinValue(it, s.key)! })).filter((x) => x.ch !== undefined);
 
 /**
  * Alle Pins einer Zeile mit Aufgabe (role, für Meldungen), Fähigkeit (need) und Bus-Kennung (share:
@@ -681,6 +684,8 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     else if (m.check === 'net') {
       if (ctx.lora) add(i, 'error', 'nonet', tr('{type} needs WiFi or Ethernet – a LoRa device has no network', { type: m.text }));
       else if (!(ctx.net ?? (ctx.wifi || ctx.ethernetCs !== undefined))) add(i, 'error', 'nonet', tr('{type} needs a network connection – choose WiFi or Ethernet in the tab Blocks', { type: m.text }));
+    } else if (m.features?.includes('extonly') && !it.exp) {
+      add(i, 'error', 'extonly', tr('{type} works only on an extension board – add a row “{ext}” and choose NAME.D2 … as pin', { type: m.text, ext: moduleOf('sy_ext')?.text ?? 'sy_ext' }));
     } else if (it.exp) {
       // Kanal eines Port-Expanders: keine GPIO-Prüfung (Boot-Pin, fehlend/gesperrt, doppelt, ADC …) – pin ist der Kanal
       const x = items.find((r) => r.name === it.exp);
@@ -705,6 +710,20 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     if (it.type === 'analog') {
       if (!p.adc.includes(it.pin)) add(i, 'error', 'noadc', `${at} ${tr('is not an analog pin –')} ${list('adc')}`);
       if (it.mv) add(i, 'error', 'mv', tr('Read in mV does not work on the extension board – switch it off (the value is then 0–1023)'));
+      return;
+    }
+    if (hasFeature(it.type, 'extonly')) {
+      // Servo, DS18B20, Schrittmotor, Streifen: jeder Pin der Zeile ist ein Kanal desselben Boards
+      const miss = mod(it.type).pins.filter((s) => s.required && pinValue(it, s.key) === undefined).map((s) => s.role ?? s.key);
+      if (miss.length) add(i, 'error', 'pinmissing', tr('pins missing: {list}', { list: miss.join(', ') }));
+      for (const c of expChannels(it)) {
+        const lab = `${x.name}.${extLabel(p, c.ch)}`;
+        const role = c.role ? `${tr(c.role)} ` : '';
+        if (c.ch >= p.pins) add(i, 'error', 'nopin', role + tr('{pin} does not exist on the {board}', { pin: `${x.name}.${c.ch}`, board: p.title }));
+        else if (p.link.includes(c.ch)) add(i, 'error', 'extlink', role + tr('{pin}: connection to the main controller (RX/TX) – choose another pin', { pin: lab }));
+        else if (p.adcOnly.includes(c.ch)) add(i, 'error', 'extadconly', role + tr('{pin} is analog only – choose another pin', { pin: lab }));
+      }
+      if (it.type !== 'ext_ds18b20') add(i, 'warn', 'extsupply', tr('Supply {type} from its own source, not from the 5 V pin of the extension board – common GND', { type: mod(it.type).text }));
       return;
     }
     if (p.adcOnly.includes(it.pin)) return add(i, 'error', 'extadconly', tr('{pin} is analog only – choose another pin', { pin: at }));
@@ -839,15 +858,19 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
   const expUse = new Map<string, number>();
   items.forEach((it, i) => {
     if (it.exp) {
-      const k = `${it.exp}.${it.pin}`;
-      const other = expUse.get(k);
-      if (other !== undefined) add(i, 'error', 'expdouble', tr('{pin} used twice ({list})', { pin: k, list: `${items[other].name}, ${it.name}` }));
-      else expUse.set(k, i);
+      // alle Kanäle der Zeile (Schrittmotor: STEP/DIR/EN), auch innerhalb der Zeile
+      for (const ch of expChannels(it).map((c) => c.ch)) {
+        const k = `${it.exp}.${ch}`;
+        const other = expUse.get(k);
+        if (other !== undefined) add(i, 'error', 'expdouble', tr('{pin} used twice ({list})', { pin: k, list: `${items[other].name}, ${it.name}` }));
+        else expUse.set(k, i);
+      }
     }
     if (!moduleOf(it.type)?.expander) return;
     if (moduleOf(it.type)!.expander!.ext) {
-      // 5-V-AVR an einem 3,3-V-Hauptcontroller: Board-TX über Teiler/Pegelwandler
       const p = extProfile(it.board);
+      checkExtLimits(it, p);
+      // 5-V-AVR an einem 3,3-V-Hauptcontroller: Board-TX über Teiler/Pegelwandler
       if (p.v5) add(i, 'warn', 'extlevel', tr('{board} runs on 5 V: put a divider 1 kΩ / 2 kΩ (or a level shifter) in the line extension TX → RX {pin} – 5 V would damage this board', { board: p.title, pin: b.pins.find((x) => x.gpio === it.pin)?.label ?? String(it.pin) }));
       return;
     }
@@ -856,6 +879,25 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
     const ip = it.pins?.int !== undefined ? b.pins.find((x) => x.gpio === it.pins!.int) : undefined;
     if (ip && !ip.error && ip.caps.includes('in') && !ip.caps.includes('pu')) add(i, 'warn', 'intpu', `INT ${ip.label}: ${tr('no internal pull-up – put 10 kΩ from INT to 3.3 V')}`);
   });
+  /** Grenzen je Erweiterungsboard (ext_board.h configure): Servos, DS18B20, Schrittmotoren, Streifen/LEDs, PWM neben Servo */
+  function checkExtLimits(x: IoItem, p: ExtProfile) {
+    const on = items.map((r, j) => ({ r, j })).filter((e) => e.r.exp === x.name);
+    const of = (type: string) => on.filter((e) => e.r.type === type);
+    const limit = (type: string, max: number) => {
+      for (const e of of(type).slice(max)) add(e.j, 'error', 'extfull', tr('{board}: at most {n} of this type – {name} is one too many', { board: `${x.name} (${p.title})`, n: max, name: e.r.name }));
+    };
+    limit('servo', p.maxServos);
+    limit('ext_ds18b20', p.maxDs);
+    limit('stepper', EXT_MAX_STEPPERS);
+    limit('ledstrip', EXT_MAX_STRIPS);
+    const leds = of('ledstrip').reduce((s, e) => s + (Number(e.r.count) || 0), 0);
+    if (leds > p.ledMax) for (const e of of('ledstrip')) add(e.j, 'error', 'extleds', tr('LED strips on {board} together {n} LEDs – at most {max}', { board: x.name, n: leds, max: p.ledMax }));
+    // Servo-Bibliothek belegt den Timer dieser PWM-Pins
+    if (of('servo').length)
+      for (const e of on) if (mod(e.r.type).pins[0]?.cap === 'pwm' && p.servoKill.includes(e.r.pin))
+        add(e.j, 'error', 'extservopwm', tr('{pin}: no PWM while a servo runs on this board (servo timer) – choose another PWM pin', { pin: `${x.name}.${extLabel(p, e.r.pin)}` }));
+  }
+
   if (owPins.size > 4) add(-1, 'error', 'owpins', tr('DS18B20 on at most 4 different pins – put several sensors on one pin'));
   if (pwmFreqs.size > 1 && (b.family === 'rp2040' || b.family === 'rp2350' || b.family === 'esp8266'))
     add(-1, 'warn', 'pwmfreq', `${b.title}: ${tr('one PWM frequency for all pins – {hz} Hz applies', { hz: [...pwmFreqs].pop() ?? '' })}`);
@@ -1124,7 +1166,11 @@ function ctorArgs(it: IoItem, wire?: string, uart?: string): string {
       arg.replace(TOKEN_RE, (_t, key: string, dflt: string | undefined, filter: string | undefined) => {
         if (key.startsWith('@')) return helper(key.slice(1));
         // Kanal eines Port-Expanders statt GPIO
-        if (key === 'pin' && it.exp) return `SyPin(&${it.exp}, ${it.pin})`;
+        // Kanal eines Port-Expanders/Erweiterungsboards statt GPIO (Schrittmotor: auch DIR/EN; EN leer = 255 = kein Pin)
+        if (it.exp && (key === 'pin' || key === 'pin2' || key.startsWith('pins.'))) {
+          const ch = field(key) as number | undefined;
+          return ch === undefined ? `SyPin(${dflt ?? 255})` : `SyPin(&${it.exp}, ${ch})`;
+        }
         const raw = field(key);
         const v = raw ?? (dflt === undefined ? undefined : filter === 'f' && /^-?[\d.]+$/.test(dflt) ? Number(dflt) : dflt);
         if (filter === 'f') return num(v as number);
@@ -1162,7 +1208,8 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
       // Erweiterungsboard: Beschriftung der Platine (ext1.D5) statt Kanalnummer
       const x = items.find((r) => r.name === it.exp);
       const ext = !!x && !!moduleOf(String(x.type))?.expander?.ext;
-      const at = ext ? `${it.exp}.${extLabel(extProfile(x!.board), it.pin)}` : `${it.exp}.${it.pin}`;
+      const lab = (ch: number) => (ext ? `${it.exp}.${extLabel(extProfile(x!.board), ch)}` : `${it.exp}.${ch}`);
+      const at = expChannels(it).map((c, k) => (k ? `${c.role} ${lab(c.ch)}` : lab(c.ch))).join(' ');
       L.push(`// ${it.name.padEnd(w)}   ${at}  // ${ioTypeText(it.type)} on the ${ext ? 'extension board' : 'port expander'} – only via io.${it.name}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
     }
     else if (it.pin === undefined) L.push(`// ${it.name.padEnd(w)}   (no pin)  // ${ioTypeText(it.type)}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);

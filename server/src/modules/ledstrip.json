@@ -1,0 +1,25 @@
+{
+  "id": "ledstrip",
+  "text": "LED-Streifen (Erweiterungsboard)",
+  "title": { "en": "LED strip WS2812 (extension board)", "de": "LED-Streifen WS2812 (Erweiterungsboard)" },
+  "help": {
+    "en": "WS2812/NeoPixel strip on the extension board, max. 2 strips, together max. 100 LEDs (Nano/Uno) or 500 (Mega). 330 Ω in the data line. Supply the strip from its own 5 V source (about 60 mA per LED at full white), not from the board's 5 V pin; common GND. HA: light with brightness and color.",
+    "de": "WS2812/NeoPixel-Streifen am Erweiterungsboard, max. 2 Streifen, zusammen max. 100 LEDs (Nano/Uno) bzw. 500 (Mega). 330 Ω in die Datenleitung. Streifen aus eigener 5-V-Quelle versorgen (etwa 60 mA je LED bei vollem Weiß), nicht vom 5-V-Pin des Boards; gemeinsame Masse. HA: Licht mit Helligkeit und Farbe."
+  },
+  "group": "hardware",
+  "class": "SyStrip",
+  "include": "SketchyardExt.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040", "rp2350"],
+  "check": "kind",
+  "features": ["extonly"],
+  "pins": [{ "key": "pin", "role": "DIN", "need": "out" }],
+  "params": {
+    "count": { "type": "int", "min": 1, "max": 255, "required": true, "title": { "en": "Number of LEDs", "de": "Anzahl LEDs" } }
+  },
+  "ctor": ["{pin}", "{count}"],
+  "ha": { "entity": "HaLight", "variants": [{ "if": {}, "entity": "HaLight", "extra": "HaLight::Brightness | HaLight::Rgb" }] },
+  "calls": [
+    { "code": ".fill(255, 80, 0)", "text": { "en": "all LEDs orange", "de": "alle LEDs orange" }, "action": true },
+    { "code": ".off()", "text": { "en": "all LEDs off", "de": "alle LEDs aus" }, "action": true }
+  ]
+}

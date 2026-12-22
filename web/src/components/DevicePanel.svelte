@@ -594,6 +594,20 @@
     const j = await flashUsb(dev, usbPort, f);
     if (j) onjob(j);
   }
+  // A34: Erweiterungsboard (sy-ext) – vorgebaute Firmware
+  let extInfo = $state<{ version: string; boards: { id: string; title: string; file: string }[] } | null>(null);
+  let extBoard = $state('nano');
+  async function extOpen(e: Event) {
+    if ((e.currentTarget as HTMLDetailsElement).open && !extInfo) extInfo = (await tryDo(() => get<typeof extInfo>('api/ext-firmware'))) ?? null;
+  }
+  async function extFlash() {
+    const b = extInfo?.boards.find((x) => x.id === extBoard);
+    if (!b || !usbPort) return;
+    const title = t('Flash extension board');
+    if (!(await confirmBox(title, t('Flash sy-ext {version} for {board} over USB ({port})? Only the extension board may be plugged into this port.', { version: extInfo!.version, board: b.title, port: usbPort }), title))) return;
+    const r = await tryDo(() => post<{ job: string }>('api/ext-flash', { board: b.id, port: usbPort }));
+    if (r?.job) onjob(r.job);
+  }
 
   /** Reiter wechseln; ungespeicherte Pin-Zeilen nur nach Rückfrage (M2) */
   async function pick(x: Tab): Promise<boolean> {
@@ -1177,6 +1191,22 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
           <button class="small" disabled={!usbPort || !fws.length || busyFlash} onclick={() => usb()}>{t('Flash newest via USB')}</button>
         </div>
       {/if}
+      <details ontoggle={extOpen}>
+        <summary class="small">{t('Extension board (sy-ext)')}</summary>
+        {#if !extInfo}<p class="muted small"><span class="spin"></span></p>
+        {:else}
+          <p class="muted small">{t('Firmware {version} for Arduino Nano, Uno, Pro Mini or Mega. Needs the Optiboot bootloader (Nano: “ATmega328P”, not “Old Bootloader”). Unplug the wire at D0 (RX) while flashing.', { version: extInfo.version })}</p>
+          <select bind:value={extBoard} style="width:100%">
+            {#each extInfo.boards as b (b.id)}<option value={b.id}>{b.title}</option>{/each}
+          </select>
+          <div class="row">
+            <a class="small" href={`api/ext-firmware/${enc(extInfo.boards.find((x) => x.id === extBoard)?.file ?? '')}`} download>{t('Download HEX')}</a><span class="grow"></span>
+            {#if serverLocal && usbWay === 'server' && usbOpen}
+              <button class="small" disabled={!usbPort || busyFlash} onclick={extFlash}>{t('Flash extension board')}</button>
+            {/if}
+          </div>
+        {/if}
+      </details>
     {/if}
   </div>
 </div>

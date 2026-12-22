@@ -79,7 +79,7 @@ function uniqueName(type: string, rows: IoItem[], skipped: { name: string }[]): 
 /** Module, die der Assistent für dieses Board anbietet (Familie passt, Netz-Module nur mit Netz). */
 export function assistModules(family: string, ctx: Pick<IoContext, 'net' | 'lora'>): ModuleDef[] {
   return MODULES.filter((m) => {
-    if (m.own) return false;
+    if (m.own || m.features?.includes('extonly')) return false;
     if (m.esp32Only && !family.startsWith('esp32')) return false;
     if (m.families && !m.families.includes(family)) return false;
     if (m.check === 'net') return !!ctx.net && !ctx.lora;

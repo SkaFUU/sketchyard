@@ -1,0 +1,20 @@
+{
+  "id": "ext_ds18b20",
+  "text": "DS18B20 (Erweiterungsboard)",
+  "title": { "en": "DS18B20 (extension board)", "de": "DS18B20 (Erweiterungsboard)" },
+  "help": {
+    "en": "One DS18B20 per pin on the extension board (Nano/Uno max. 4, Mega max. 8), 4.7 kΩ from DATA to 5 V. The board measures, the value comes over UART.",
+    "de": "Ein DS18B20 je Pin am Erweiterungsboard (Nano/Uno max. 4, Mega max. 8), 4,7 kΩ von DATA an 5 V. Das Board misst, der Wert kommt über UART."
+  },
+  "group": "sensor",
+  "class": "SyDs18",
+  "include": "SketchyardExt.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040", "rp2350"],
+  "check": "kind",
+  "features": ["extonly", "precision", "offset"],
+  "pins": [{ "key": "pin", "role": "DATA", "need": "in" }],
+  "ctor": ["{pin}", "{interval_ms=10000}"],
+  "ha": {
+    "entities": [{ "v": "t", "suffix": "_t", "name": "Temperature", "attach": "attachT", "icon": true }]
+  }
+}

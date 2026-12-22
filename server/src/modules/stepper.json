@@ -1,0 +1,30 @@
+{
+  "id": "stepper",
+  "text": "Schrittmotor (Erweiterungsboard)",
+  "title": { "en": "Stepper (extension board, STEP/DIR)", "de": "Schrittmotor (Erweiterungsboard, STEP/DIR)" },
+  "help": {
+    "en": "Stepper driver (A4988, DRV8825, TMC2208 …) with STEP/DIR and optional EN on the extension board, max. 2. The board makes the ramp and pulses. HA: target position in steps. Supply the motor from its own source; common GND. Without connection for 2 s the board stops and switches EN off.",
+    "de": "Schrittmotor-Treiber (A4988, DRV8825, TMC2208 …) mit STEP/DIR und optional EN am Erweiterungsboard, max. 2. Rampe und Takt macht das Board. HA: Zielposition in Schritten. Motor aus eigener Quelle versorgen; gemeinsame Masse. Ohne Verbindung für 2 s hält das Board an und schaltet EN aus."
+  },
+  "group": "hardware",
+  "class": "SyStepper",
+  "include": "SketchyardExt.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040", "rp2350"],
+  "check": "kind",
+  "features": ["extonly"],
+  "pins": [
+    { "key": "pin", "role": "STEP", "need": "out" },
+    { "key": "pin2", "role": "DIR", "need": "out", "required": true },
+    { "key": "pins.en", "role": "EN", "need": "out" }
+  ],
+  "params": {
+    "speed": { "type": "int", "min": 1, "max": 4000, "title": { "en": "Speed (steps/s)", "de": "Geschwindigkeit (Schritte/s)" } },
+    "accel": { "type": "int", "min": 1, "max": 20000, "title": { "en": "Acceleration (steps/s²)", "de": "Beschleunigung (Schritte/s²)" } }
+  },
+  "ctor": ["{pin}", "{pin2}", "{pins.en=255}", "{speed=400}", "{accel=800}"],
+  "ha": { "entity": "HaNumber" },
+  "calls": [
+    { "code": ".moveTo(200)", "text": { "en": "move to position 200", "de": "auf Position 200 fahren" }, "action": true },
+    { "code": ".busy()", "text": { "en": "still moving", "de": "fährt noch" } }
+  ]
+}
