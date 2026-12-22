@@ -4,7 +4,7 @@
 // Aufruf: node tools/build-sy-ext.mjs   (arduino-cli aus ARDUINO_CLI oder PATH; Bibliotheken Servo, OneWire, Adafruit NeoPixel)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,9 +40,9 @@ for (const t of targets) {
   const build = mkdtempSync(join(tmpdir(), 'sy-ext-'));
   try {
     const res = JSON.parse(run(['compile', '-b', t.fqbn, '--output-dir', build, '--format', 'json', sketch]));
-    const hex = join(build, 'sy-ext.ino.hex');
-    copyFileSync(hex, join(out, t.file));
-    const data = readFileSync(hex);
+    // LF wie im Repo, damit sha256 zur ausgecheckten Datei passt
+    const data = Buffer.from(readFileSync(join(build, 'sy-ext.ino.hex'), 'latin1').replace(/\r\n/g, '\n'), 'latin1');
+    writeFileSync(join(out, t.file), data);
     const sec = res.builder_result?.executable_sections_size ?? [];
     const size = (n) => sec.find((s) => s.name === n);
     manifest.images.push({

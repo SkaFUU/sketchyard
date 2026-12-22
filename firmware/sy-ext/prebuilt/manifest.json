@@ -1,8 +1,8 @@
 {
   "firmware": "0.22.0",
   "libraries": {
-    "Adafruit NeoPixel": "1.15.6",
     "OneWire": "2.3.8",
+    "Adafruit NeoPixel": "1.15.6",
     "Servo": "1.3.0"
   },
   "images": [
@@ -18,7 +18,7 @@
       "flashMax": 30720,
       "ram": 1001,
       "ramMax": 2048,
-      "sha256": "dad885e2de9feadeae3e6d3d36f5cc1e620963320a09b67f3a3c1bc74c82ab67"
+      "sha256": "87a18e626f2da5b930a0bada10ac38cadf04ff75cf290c71b6417b3eafdec6f9"
     },
     {
       "file": "sy-ext-328p-8mhz.hex",
@@ -30,7 +30,7 @@
       "flashMax": 30720,
       "ram": 1001,
       "ramMax": 2048,
-      "sha256": "8f79597c75fcaa48ac8bf46328102a5e1cf11f041311749e2b8d433ee5b54d84"
+      "sha256": "f66e894f6ee147a1dd89ee8354a9c48a3e1b9def5b203575468113a5adcb7a97"
     },
     {
       "file": "sy-ext-mega2560.hex",
@@ -42,7 +42,7 @@
       "flashMax": 253952,
       "ram": 1966,
       "ramMax": 8192,
-      "sha256": "deffd87d45c8ce86a289ec6c9e505bd5c57d732c88d607fcdc7f92c8f6e0bf0f"
+      "sha256": "444803c54d5a3a59438504a6b1ea6effbefb59e5ee74d5717f56670f14bda5b6"
     }
   ]
 }
