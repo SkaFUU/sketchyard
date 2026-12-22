@@ -59,7 +59,8 @@
     });
     const tick = setInterval(() => {
       void load();
-      if (view?.supported && view.connected && Date.now() - sentAt > 30000) void request(true);
+      // noch keine vollständige Liste: alle 5 s neu anfragen (erstes watch/set direkt nach dem Verbinden kann verloren gehen), sonst alle 30 s verlängern
+      if (view?.supported && view.connected && Date.now() - sentAt > (view.complete ? 30000 : 5000)) void request(true);
     }, 1000);
     // kein on:false beim Schließen: ein anderer Tab/Benutzer schaut evtl. noch zu – das Gerät hört nach 60 s von selbst auf
     return () => clearInterval(tick);

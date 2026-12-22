@@ -13,6 +13,8 @@
     as diagnostic entities.
   - Firmware from the app: Flash → USB → *Extension board (sy-ext)*, or *Download HEX*. Needs the Optiboot
     bootloader (Nano: "ATmega328P", not "Old Bootloader"). Wiring and limits: `firmware/sy-ext/README.md`.
+- **SY_WATCH:** if the first request right after connecting gets no answer, the app asks again after 5 s instead
+  of 30 s.
 
 ## 0.21.0 – Watch variables live (SY_WATCH)
 
