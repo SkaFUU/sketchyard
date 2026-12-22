@@ -235,6 +235,11 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.21.0</h3>
+    <ul>
+      <li>Watch variables live (<code>SY_WATCH</code>): mark variables in the sketch, Workspace → Log → Watch shows them live like a PLC watch table; writable values (<code>SY_WATCH_RW</code>) with limits checked by the device, every change in the log.</li>
+      <li>Writing only for Home Assistant users, after signing in, or from the same computer; switch off with <code>watch_write</code>. New example <em>WatchValues</em> and AI tool <code>get_watch</code>.</li>
+    </ul>
     <h3>0.20.0</h3>
     <ul>
       <li>LoRa network ID (protocol version 2): the gateway drops packets of other LoRa networks before decrypting. Update the gateway first, then the devices.</li>

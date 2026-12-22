@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased – 0.21.0
+## 0.21.0 – Watch variables live (SY_WATCH)
 
 - **Watch variables live (SY_WATCH).** Mark variables in the sketch with `SY_WATCH(var, "Name")` (read only) or
   `SY_WATCH_RW(var, "Name", min, max)` (writable). Workspace → **Log** → **Watch** shows them live, like a watch
@@ -14,6 +14,7 @@
     At most 32 variables, names up to 39 characters, text up to 32 characters.
   - **Never passwords or keys in SY_WATCH** – the values go over MQTT in plain text.
   - New example *WatchValues*, new documentation page *Watch variables*.
+
 ## 0.20.0 – LoRa network ID, logs after outages, hotspot as fallback
 
 <!-- minLib: HA_SEND_LIMIT_MIN_LIB, LORA_V2_MIN_LIB -->

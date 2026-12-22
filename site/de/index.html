@@ -236,6 +236,11 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>0.21.0</h3>
+    <ul>
+      <li>Variablen live beobachten (<code>SY_WATCH</code>): Variablen im Sketch markieren, Arbeitsbereich → Log → Beobachten zeigt sie live wie eine Beobachtungstabelle in der SPS; beschreibbare Werte (<code>SY_WATCH_RW</code>) mit Grenzen, die das Gerät prüft, jede Änderung im Log.</li>
+      <li>Schreiben nur für Home-Assistant-Benutzer, nach Anmeldung oder vom selben Rechner; abschalten mit <code>watch_write</code>. Neues Beispiel <em>WatchValues</em> und KI-Werkzeug <code>get_watch</code>.</li>
+    </ul>
     <h3>0.20.0</h3>
     <ul>
       <li>LoRa-Netz-ID (Protokoll-Version 2): Das Gateway verwirft Pakete fremder LoRa-Netze vor dem Entschlüsseln. Erst das Gateway aktualisieren, dann die Geräte.</li>
