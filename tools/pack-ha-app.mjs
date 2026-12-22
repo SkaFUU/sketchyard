@@ -41,7 +41,31 @@ console.log(`HA-App bereit: ${out} (${(size / 1024 / 1024).toFixed(1)} MB, Versi
 if (process.argv.includes('--release')) {
   const tgz = path.join(root, 'dist-ha', `sketchyard-app-${version}.tar.gz`);
   fs.rmSync(tgz, { force: true });
-  const r = spawnSync('tar', ['-czf', tgz, '-C', app, '.'], { stdio: 'inherit' });
+  // reproduzierbar (0.23): feste Zeit (SOURCE_DATE_EPOCH oder Zeit des letzten Commits) für alle
+  // Dateien, kein gzip-Zeitstempel, Besitzer 0 – sonst unterscheidet sich jedes Archiv in den Bytes
+  let epoch = Number(process.env.SOURCE_DATE_EPOCH);
+  if (!Number.isFinite(epoch) || epoch <= 0) {
+    const g = spawnSync('git', ['log', '-1', '--format=%ct'], { cwd: root, encoding: 'utf8' });
+    epoch = Number(String(g.stdout ?? '').trim()) || 0;
+  }
+  let args = ['-czf', tgz, '-C', app, '.'];
+  if (epoch > 0) {
+    const stamp = (d) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) stamp(p);
+        fs.utimesSync(p, epoch, epoch);
+      }
+    };
+    stamp(app);
+    fs.utimesSync(app, epoch, epoch);
+    const bsd = /bsdtar/.test(String(spawnSync('tar', ['--version'], { encoding: 'utf8' }).stdout ?? ''));
+    args = bsd
+      ? ['--options', 'gzip:!timestamp', '--uid', '0', '--gid', '0', '--uname', '', '--gname', '', ...args]
+      : ['--sort=name', '--owner=0', '--group=0', '--numeric-owner', `--mtime=@${epoch}`, ...args];
+    if (!bsd) process.env.GZIP = '-n';
+  }
+  const r = spawnSync('tar', args, { stdio: 'inherit' });
   if (r.status !== 0) throw new Error('tar fehlgeschlagen');
   console.log(`Release-Archiv: ${tgz} (${(fs.statSync(tgz).size / 1024 / 1024).toFixed(1)} MB)`);
   // docker-compose.yml für die Docker-Installation hängt ebenfalls am Release
