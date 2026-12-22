@@ -477,6 +477,12 @@ async function allowedHaIds(def: DeviceDef): Promise<Set<string>> {
   return ids;
 }
 
+/** HA-Präfix, unter dem das Gerät selbst seine Discovery schreibt (SY_HA_PREFIX aus dem Baustein ha). */
+export function devHaPrefix(def: DeviceDef): string {
+  const ha = def.sketchyard?.ha;
+  return (ha && typeof ha === 'object' && ha.prefix) || 'homeassistant';
+}
+
 /** Verwaiste HA-Einträge eines Geräts (Vorschau). known = das Gerät hat schon eine Liste gemeldet. */
 export async function haOrphans(name: string): Promise<{ known: boolean; at?: number; orphans: string[] }> {
   const all = await getState();
@@ -485,14 +491,16 @@ export async function haOrphans(name: string): Promise<{ known: boolean; at?: nu
   const e = def && all[name]?.haEnts ? checkEnts(all[name].haEnts!.e, await allowedHaIds(def)).ok : [];
   const ents = e.length ? { at: all[name].haEnts!.at, e } : undefined;
   if (!ents) return { known: false, orphans: [] };
-  const retained = await collectRetained(entsDevIds(ents.e).map((id) => `${prefix}/+/${id}/+/config`));
+  // das Gerät schreibt unter SEINEM Präfix (Baustein ha.prefix, Vorgabe homeassistant), nicht unter dem der App
+  const dp = devHaPrefix(def!);
+  const retained = await collectRetained(entsDevIds(ents.e).map((id) => `${dp}/+/${id}/+/config`));
   // behalten: eigene App-Einträge aller Geräte + Listen aller Geräte (falls sich zwei eine haDeviceId teilen)
   const own: string[] = [];
   for (const [n, s] of Object.entries(all)) {
     own.push(...discoveryMessages(n, {}, prefix).map((m) => m.topic));
-    if (n !== name && s.haEnts) own.push(...s.haEnts.e.map((x) => `${prefix}/${x}/config`));
+    if (n !== name && s.haEnts) own.push(...s.haEnts.e.map((x) => `${dp}/${x}/config`));
   }
-  return { known: true, at: ents.at, orphans: findOrphans(prefix, ents.e, retained, own) };
+  return { known: true, at: ents.at, orphans: findOrphans(dp, ents.e, retained, own) };
 }
 
 /** Verwaiste Einträge löschen (leer + retained); only = nur diese (aus der Vorschau). Vorher Topic und Anzahl loggen. */

@@ -1175,7 +1175,8 @@ private:
   uint32_t loraDiagAt_ = 0;
   void loraDiag() {
     if (!haActive_ || (loraDiagAt_ && millis() - loraDiagAt_ < 300000UL)) return;  // alle 5 min (Sendezeit)
-    loraDiagAt_ = millis() | 1;
+    loraDiagAt_ = millis();
+    if (!loraDiagAt_) loraDiagAt_ = 1;  // nicht |1: kann > millis() sein → Überlauf, doppelte Sendung
     uint16_t pm = mqtt_.airtimePermille();
     haAir_.setValue(pm / 10.0f);
     haRej_.setValue((unsigned long)mqtt_.rejected());
@@ -1312,7 +1313,8 @@ private:
       log(SyLevel::Error, "LoRa gateway: state not saved (flash) - commands wait until it works");
     }
     if (!haActive_ || (lgwDiagAt_ && millis() - lgwDiagAt_ < 60000UL)) return;
-    lgwDiagAt_ = millis() | 1;
+    lgwDiagAt_ = millis();
+    if (!lgwDiagAt_) lgwDiagAt_ = 1;
     haGwAir_.setValue(lgw_.airtimePermille() / 10.0f);
     haGwForeign_.setValue((unsigned long)lgw_.foreign());
     haGwForeignNet_.setValue((unsigned long)lgw_.foreignNet());

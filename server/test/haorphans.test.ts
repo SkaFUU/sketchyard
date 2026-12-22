@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkEnts, entsDevIds, findOrphans, HA_COMPS, parseEnts } from '../src/haorphans.js';
+import { devHaPrefix } from '../src/mqtt.js';
 
 test('parseEnts: nur vollständige, wohlgeformte Listen', () => {
   assert.deepEqual(parseEnts('{"n":2,"e":["switch/sketchyard_t/relay","sensor/sketchyard_t/temp"]}'), ['switch/sketchyard_t/relay', 'sensor/sketchyard_t/temp']);
@@ -59,4 +60,10 @@ test('findOrphans: retained configs fremder Komponenten bleiben unberührt', () 
 
 test('findOrphans: nichts gehalten → nichts verwaist', () => {
   assert.deepEqual(findOrphans('homeassistant', ['switch/a/b'], [], []), []);
+});
+
+test('devHaPrefix: eigener HA-Präfix des Geräts, sonst homeassistant', () => {
+  assert.equal(devHaPrefix({ sketchyard: { ha: { prefix: 'ha2' } } } as any), 'ha2');
+  assert.equal(devHaPrefix({ sketchyard: { ha: true } } as any), 'homeassistant');
+  assert.equal(devHaPrefix({} as any), 'homeassistant');
 });

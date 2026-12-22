@@ -447,7 +447,7 @@ private:
     uint32_t now = millis();
     if (ethUp()) {
       ethDownAt_ = 0;
-      if (!ethUpAt_) ethUpAt_ = now | 1;
+      if (!ethUpAt_) ethUpAt_ = now ? now : 1;  // nicht now|1: das kann > now sein → now - x läuft über
       if (fbOn_ && now - ethUpAt_ > 10000UL) {  // LAN stabil zurück → WLAN aus
         WiFi.disconnect(true);
         WiFi.mode(WIFI_OFF);
@@ -458,7 +458,7 @@ private:
       return;
     }
     ethUpAt_ = 0;
-    if (!ethDownAt_) ethDownAt_ = now | 1;
+    if (!ethDownAt_) ethDownAt_ = now ? now : 1;
     if (!fbOn_ && now - ethDownAt_ > (uint32_t)(SY_ETH_FALLBACK_S) * 1000UL) {
       WiFi.mode(WIFI_STA);
       WiFi.setSleep(false);
