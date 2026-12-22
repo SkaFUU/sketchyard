@@ -1,0 +1,76 @@
+{
+ "proto": 1,
+ "crc": "CRC-16/MODBUS over len..payload, low byte first",
+ "frames": [
+  {
+   "name": "HELLO",
+   "seq": 1,
+   "cmd": 1,
+   "payload": "",
+   "frame": "a5000101b190"
+  },
+  {
+   "name": "CONFIG OUT13 + IN2 pull-up",
+   "seq": 2,
+   "cmd": 2,
+   "payload": "0d02020002010001",
+   "frame": "a50802020d02020002010001e62d"
+  },
+  {
+   "name": "RUN",
+   "seq": 3,
+   "cmd": 3,
+   "payload": "",
+   "frame": "a50003033131"
+  },
+  {
+   "name": "WRITE 13=1 3=128",
+   "seq": 4,
+   "cmd": 4,
+   "payload": "0d010380",
+   "frame": "a50404040d010380fcb8"
+  },
+  {
+   "name": "PING",
+   "seq": 5,
+   "cmd": 9,
+   "payload": "",
+   "frame": "a5000509b296"
+  },
+  {
+   "name": "INFO 0.22.0 328P alle 22 Pins build 0x12345678",
+   "seq": 1,
+   "cmd": 129,
+   "payload": "0100160001ff0000001678563412",
+   "frame": "a50e01810100160001ff00000016785634126e5a"
+  },
+  {
+   "name": "NAK E_MODE pin 4",
+   "seq": 2,
+   "cmd": 131,
+   "payload": "0404",
+   "frame": "a50202830404ae93"
+  },
+  {
+   "name": "EVT pin 2 = 1",
+   "seq": 0,
+   "cmd": 132,
+   "payload": "0201",
+   "frame": "a50200840201dd49"
+  },
+  {
+   "name": "TEMP pin 10 = 21.50",
+   "seq": 1,
+   "cmd": 134,
+   "payload": "0a6608",
+   "frame": "a50301860a66081ec4"
+  },
+  {
+   "name": "STEP pin 4 -> -10 v200 a0",
+   "seq": 6,
+   "cmd": 6,
+   "payload": "04f6ffffffc8000000",
+   "frame": "a509060604f6ffffffc80000000a53"
+  }
+ ]
+}
