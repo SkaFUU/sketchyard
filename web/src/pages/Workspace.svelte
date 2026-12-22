@@ -7,7 +7,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { route, go } from '../lib/router.svelte';
   import { askText, confirmBox } from '../lib/dialog.svelte';
-  import { buildDevice, cleanHaOrphans, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
+  import { buildDevice, cleanHaOrphans, deleteProject, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import { fmtUptime, resetText } from '../lib/types';
   import DevLog from '../components/DevLog.svelte';
   import DevWatch from '../components/DevWatch.svelte';
@@ -99,6 +99,10 @@
     const ps = await get<{ name: string; devices: string[] }[]>('api/projects');
     devices = ps.find((p) => p.name === project)?.devices ?? [];
     if (!ps.some((p) => p.name === project)) loadErr = t('Project “{name}” does not exist', { name: project });
+  }
+  async function removeProject() {
+    await loadProjectDevices();
+    if (await deleteProject(project, devices)) go('/projects');
   }
   const st = $derived(dev ? (live.status[dev.name] ?? dev.status) : undefined);
   const jobsHere = $derived(live.jobs.filter((j) => j.device === device));
@@ -524,9 +528,12 @@
             { label: t('Firmware versions and USB …'), run: async () => { if (panelTab === 'io' && !(await leaveOk())) return; panelTab = 'fw'; panelOpen = true; pane = 'device'; } },
             { label: t('Remove orphaned entries …'), run: () => cleanHaOrphans(dev!), title: t('Home Assistant entries of deleted pin rows: preview, then remove') },
             dev.blocks?.status && !rt?.report?.safe_mode ? { label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
+            project ? { label: t('Delete project …'), danger: true, run: removeProject } : null,
           ].filter((x) => x)}
         />
         </span>
+      {:else if project}
+        <MoreMenu items={[{ label: t('Delete project …'), danger: true, run: removeProject }]} />
       {/if}
       {#if !narrow}
         <button class="flat icon" onclick={async () => { if (panelOpen && !narrow && !(await leaveOk())) return; panelOpen = !panelOpen; }} title={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')} aria-label={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')}>{panelOpen ? '⇥' : '⇤'}</button>

@@ -1,10 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gerätaktionen, überall gleich: Bauen, per OTA/USB flashen – mit Schutz-Bestätigung.
-import { enc, fwDate, get, patch, post } from './api';
-import { ask, confirmBox, confirmProtected } from './dialog.svelte';
+import { del, enc, fwDate, get, patch, post } from './api';
+import { ask, confirmBox, confirmProjectDelete, confirmProtected } from './dialog.svelte';
 import { toast, tryDo } from './toast.svelte';
 import { t } from './i18n.svelte';
+
+/** ⋯ → „Projekt löschen …“: immer im Menü; nutzt ein Gerät das Projekt, erklärt ein Hinweis den Weg übers Gerät.
+ *  Liefert true, wenn gelöscht. */
+export async function deleteProject(project: string, devices: string[]) {
+  if (devices.length) {
+    await ask({
+      title: t('Delete project'),
+      message: t('“{name}” is still used by {list}. Delete the device first: device → tab Definition → Delete device, tick “Also delete project”.', { name: project, list: devices.join(', ') }),
+      ok: 'OK',
+    });
+    return false;
+  }
+  if (!(await confirmProjectDelete(project))) return false;
+  return !!(await tryDo(() => del(`api/projects/${enc(project)}`, { confirm: project }), t('Project “{name}” deleted', { name: project })));
+}
 
 export interface DevRef {
   name: string;

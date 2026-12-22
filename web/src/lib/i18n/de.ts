@@ -602,6 +602,7 @@ const de: Record<string, string> = {
   "Project “{name}” deleted": "Projekt „{name}“ gelöscht",
   "Delete project": "Projekt löschen",
   "Delete project …": "Projekt löschen …",
+  "“{name}” is still used by {list}. Delete the device first: device → tab Definition → Delete device, tick “Also delete project”.": "„{name}“ wird noch von {list} genutzt. Erst das Gerät löschen: Gerät → Reiter Definition → Gerät löschen, Häkchen „Projekt auch löschen“ setzen.",
   "Delete project “{name}” with all its files? This cannot be undone. Type the project name to confirm.": "Projekt „{name}“ mit allen Dateien löschen? Das lässt sich nicht rückgängig machen. Zum Bestätigen den Projektnamen eintippen.",
   "{key}: not a number": "{key}: keine Zahl",
   "Parameters saved": "Parameter gespeichert",

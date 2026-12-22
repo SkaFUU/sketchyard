@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.1 – Delete project from every ⋯ menu
+
+- **Delete project** is now always in the **⋯** menu: in the workspace (code view of a project or device) and in the
+  project list. If a device still uses the project, a note shows the way: device → tab *Definition* → *Delete
+  device*, tick *Also delete project*. In 0.23.0 the entry was only in the project list and only for projects
+  without a device.
+
 ## 0.23.0 – Cleanup: orphaned HA entries, LAN → WiFi fallback, delete projects
 
 <!-- minLib: ETH_FALLBACK_MIN_LIB -->
