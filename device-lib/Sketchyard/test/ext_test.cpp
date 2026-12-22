@@ -80,7 +80,9 @@ struct SimHal : syext::Hal {
     return dsOk_[p];
   }
   bool stripBegin(uint8_t, uint8_t n) override { return n <= 100; }
-  void stripEnd(uint8_t) override {}
+  void stripEnd(uint8_t) override { stripEnds++; }
+  void dsEnd(uint8_t) override { dsEnds++; }
+  int stripEnds = 0, dsEnds = 0;
   void stripSet(uint8_t p, uint8_t i, uint8_t r, uint8_t g, uint8_t b) override {
     if (i == 0) {
       strip_[p][0] = r;
@@ -503,6 +505,14 @@ static void testMotorsTemp() {
   const int st = r.hal.steps;
   r.run(100);
   CHECK(r.hal.steps == st);
+
+  // Verbindung wieder da → neue Sitzung: LED-Streifen und DS-Platz freigeben (kein doppelter Speicher), dann neu anlegen
+  r.w.cutToBoard = false;
+  r.hal.dsOk_[10] = true;
+  r.run(3000);
+  CHECK(r.main.online() && r.hal.stripEnds == 1 && r.hal.dsEnds == 1);
+  r.run(2500);
+  CHECK(r.main.temp(10) == 2150);
 }
 
 /** Feste Vektoren (ext_vectors.json, unabhängig in JS erzeugt): encode + Parser müssen genau diese Bytes liefern. */

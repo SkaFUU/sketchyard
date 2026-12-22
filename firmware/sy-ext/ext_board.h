@@ -39,6 +39,7 @@ public:
   virtual void servoDetach(uint8_t pin) = 0;
   virtual void dsStart(uint8_t pin) = 0;                 // Wandlung starten (750 ms)
   virtual bool dsRead(uint8_t pin, int16_t& centi) = 0;  // false = kein Sensor / CRC
+  virtual void dsEnd(uint8_t) {}                         // Pin nicht mehr DS18B20 (Platz frei)
   virtual bool stripBegin(uint8_t pin, uint8_t n) = 0;   // false = kein RAM
   virtual void stripEnd(uint8_t pin) = 0;
   virtual void stripSet(uint8_t pin, uint8_t i, uint8_t r, uint8_t g, uint8_t b) = 0;
@@ -375,6 +376,7 @@ private:
     Pin& x = pin_[p];
     if (x.mode == M_SERVO) h_.servoDetach(p);
     if (x.mode == M_LEDSTRIP) h_.stripEnd(p);
+    if (x.mode == M_DS18B20) h_.dsEnd(p);
     if (x.mode == M_STEPPER)
       for (uint8_t i = 0; i < MAX_STEPPERS; i++)
         if (st[i].step == p) st[i] = Stepper();
