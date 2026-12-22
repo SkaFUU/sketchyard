@@ -53,7 +53,7 @@ console.log(`Seiten: ${files.size}, Sketche: ${sketches.length}`);
 
 // ---------- 2. Standardwerte = Generator ----------
 const DEV = { name: 'd', project: 'd', board: { core: '', fqbn: 'esp32:esp32:esp32c3', options: {} } } as unknown as DeviceDef;
-const hdr = (it: IoItem) => ioHeader(DEV, [it], { withLib: true, ha: true, family: 'esp32c3' });
+const hdr = (it: IoItem, pre: IoItem[] = []) => ioHeader(DEV, [...pre, it], { withLib: true, ha: true, family: 'esp32c3' });
 let nDef = 0;
 for (const c of COMPONENTS)
   for (const o of c.options) {
@@ -63,7 +63,8 @@ for (const c of COMPONENTS)
     delete without[o.key];
     const withDef = { ...base, [o.key]: o.ctor };
     nDef++;
-    ok(hdr(without as unknown as IoItem) === hdr(withDef as unknown as IoItem), `${c.type}.${o.key}: Standard ${String(o.ctor)} laut Doku ≠ Standard des Generators`);
+    const pre = (c.pre ?? []).map((r) => rowFor(r, 'esp32c3'));
+    ok(hdr(without as unknown as IoItem, pre) === hdr(withDef as unknown as IoItem, pre), `${c.type}.${o.key}: Standard ${String(o.ctor)} laut Doku ≠ Standard des Generators`);
   }
 console.log(`Standardwerte geprüft: ${nDef}`);
 
@@ -224,8 +225,8 @@ if (BAUEN) {
         const rows = u.io.map((t) => {
           const c = COMPONENTS.find((x) => x.type === t);
           if (!c) throw new Error(`io=${t}: keine Komponente`);
-          return rowFor(c.row, b.family);
-        });
+          return [...(c.pre ?? []).map((r) => rowFor(r, b.family)), rowFor(c.row, b.family)];
+        }).flat();
         if (rows.length) await api('PUT', `api/devices/${name}/io`, { io: rows });
         await api('PUT', `api/projects/${name}/file?path=${encodeURIComponent(`${name}.ino`)}`, { content: u.code });
         const { job } = await api<{ job: string }>('POST', `api/devices/${name}/build`, {});

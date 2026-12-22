@@ -439,6 +439,8 @@ export interface DeviceState {
   lastBuild?: FirmwareRef & { ok: boolean };
   /** letzter Flash-Versuch (auch fehlgeschlagen) */
   lastFlash?: FirmwareRef & { ok: boolean };
+  /** USB-Port des letzten USB-Flashs (A34: /api/ext-flash verweigert ihn bei geschützten Geräten) */
+  usbPort?: string;
   /** letzter erfolgreicher Flash = was auf dem Gerät läuft (soweit Sketchyard es weiß) */
   installed?: FirmwareRef;
   /** Version der Geräte-Bibliothek, die das Gerät zuletzt gemeldet hat (Baustein status) */

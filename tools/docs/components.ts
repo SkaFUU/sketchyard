@@ -32,6 +32,8 @@ export interface DocComponent {
   /** Nicht auf ESP8266 (docs-check --voll baut den Sketch dort nicht) */
   noEsp8266?: boolean;
   row: DocRow;
+  /** Zeilen davor (z. B. das Erweiterungsboard für Typen, die es nur dort gibt) */
+  pre?: DocRow[];
   wiring?: L;
   /** Zusätzlicher Hinweis unter den Optionen */
   note?: L;
@@ -56,7 +58,12 @@ void loop() {
   node.loop();  // reads all inputs of the pin table for this pass
 `;
 
-const I2C_PINS = { sda: { esp32: 21, esp32c3: 6, esp8266: 4, rp2040: 4 }, scl: { esp32: 22, esp32c3: 7, esp8266: 5, rp2040: 5 } };
+/** Gleicher Pin auf allen Familien (Pins des Erweiterungsboards) */
+const at = (n: number): PinByFamily => ({ esp32: n, esp32c3: n, esp8266: n, rp2040: n });
+/** Erweiterungsboard, Vorzeile der Typen, die es nur dort gibt */
+const EXT_ROW: DocRow = { name: 'EXT1', type: 'sy_ext', pin: { esp32: 16, esp32c3: 20, esp8266: 14, rp2040: 1 }, pin2: { esp32: 17, esp32c3: 21, esp8266: 12, rp2040: 0 }, board: 'nano', label: 'Extension', ha: true } as DocRow;
+
+const I2C_PINS ={ sda: { esp32: 21, esp32c3: 6, esp8266: 4, rp2040: 4 }, scl: { esp32: 22, esp32c3: 7, esp8266: 5, rp2040: 5 } };
 
 const SENSOR_OPTS = (i2c: boolean, first?: number): DocOption[] => [
   ...(i2c ? [{ key: 'address' as const, label: 'address', def: `0x${first!.toString(16)}`, ctor: first }] : []),
@@ -662,6 +669,108 @@ void loop() {
   uint32_t s = millis() / 1000;
   io.LCD.print(0, "Up %lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));  // only changes are sent
   io.LCD.print(1, "%s", node.mqttConnected() ? "MQTT ok" : "no MQTT");
+}
+`,
+  },
+  {
+    type: 'sy_ext',
+    row: EXT_ROW,
+    wiring: {
+      en: 'Arduino Nano, Uno, Pro Mini or Mega with the firmware *sy-ext* (tab *Flash* → *USB* → *Extension board (sy-ext)*, needs the Optiboot bootloader). Extension D1 (TX) → voltage divider 1 kΩ / 2 kΩ (2 kΩ = two 1 kΩ in series, or a level shifter) → *RX* pin of the ESP/Pico; *TX* pin → 220 Ω → extension D0 (RX); GND common. Unplug D0 while flashing the extension over USB. Never put 5 V straight on an ESP or Pico pin.',
+      de: 'Arduino Nano, Uno, Pro Mini oder Mega mit der Firmware *sy-ext* (Reiter *Flashen* → *USB* → *Erweiterungsboard (sy-ext)*, braucht den Optiboot-Bootloader). D1 (TX) der Erweiterung → Spannungsteiler 1 kΩ / 2 kΩ (2 kΩ = zwei 1 kΩ in Reihe, oder ein Pegelwandler) → *RX*-Pin des ESP/Pico; *TX*-Pin → 220 Ω → D0 (RX) der Erweiterung; GND gemeinsam. Beim Flashen der Erweiterung über USB D0 abziehen. Nie 5 V direkt an einen Pin eines ESP oder Pico legen.',
+    },
+    note: {
+      en: 'The extension board gives the pins of the Arduino as extra pins: in the rows *Input*, *Button*, *Output*, *Relay*, *PWM* and *Analog* choose `EXT1.D2` … as the pin; *Servo*, *DS18B20 (extension)*, *Stepper* and *LED strip* exist only there. If the link breaks, the extension puts every output into its safe state (idle level, PWM 0, steppers stop with EN off, strips dark, servos limp). In Home Assistant *online* and the *firmware* version are diagnostics. Not a safety component – an emergency stop belongs in hardware.',
+      de: 'Das Erweiterungsboard bringt die Pins des Arduino als zusätzliche Pins: In den Zeilen *Eingang*, *Taster*, *Ausgang*, *Relais*, *PWM* und *Analog* als Pin `EXT1.D2` … wählen; *Servo*, *DS18B20 (Erweiterung)*, *Schrittmotor* und *LED-Streifen* gibt es nur dort. Reißt die Verbindung ab, setzt die Erweiterung alle Ausgänge in den sicheren Zustand (Ruhepegel, PWM 0, Schrittmotoren stoppen mit EN aus, Streifen dunkel, Servos kraftlos). In Home Assistant sind *online* und die *Firmware*-Version Diagnosen. Kein Sicherheitsbauteil – ein Not-Halt gehört in die Hardware.',
+    },
+    options: [{ key: 'board' as never, label: 'board', def: 'nano', ctor: 'nano' }],
+    sketch: `${head('Extension board EXT1 from the pin table: report when the link breaks or comes back.')}
+  static bool was = false;
+  if (io.EXT1.online() != was) {
+    was = io.EXT1.online();
+    node.log(was ? SyLevel::Info : SyLevel::Warn, "Extension %s", was ? "online" : "offline");
+  }
+}
+`,
+  },
+  {
+    type: 'servo',
+    pre: [EXT_ROW],
+    row: { name: 'FLAP', type: 'servo', exp: 'EXT1', pin: at(9), label: 'Flap', ha: true } as DocRow,
+    wiring: {
+      en: 'Servo signal (orange/yellow) to a pin of the extension board, brown/black to GND. **Own 5 V supply** for the servo (1–2 A per servo), its GND joined with the extension – never from the 5 V pin of the Arduino. On Nano/Uno a servo blocks PWM on D9/D10, on the Mega on D44–D46 (the app warns).',
+      de: 'Signal des Servos (orange/gelb) an einen Pin des Erweiterungsboards, braun/schwarz an GND. **Eigene 5-V-Versorgung** für den Servo (1–2 A je Servo), GND mit der Erweiterung verbunden – nie aus dem 5-V-Pin des Arduino. Am Nano/Uno sperrt ein Servo PWM auf D9/D10, am Mega auf D44–D46 (die App warnt).',
+    },
+    note: {
+      en: 'Only on an extension board (Nano/Uno up to 4 servos, Mega up to 8). In Home Assistant the angle is a number 0–180. When the link breaks the servo goes limp – a flap under load needs a mechanical brake or a self-locking gear.',
+      de: 'Nur am Erweiterungsboard (Nano/Uno bis 4 Servos, Mega bis 8). In Home Assistant ist der Winkel eine Zahl 0–180. Reißt die Verbindung ab, wird der Servo kraftlos – eine Klappe unter Last braucht eine mechanische Bremse oder ein selbsthemmendes Getriebe.',
+    },
+    options: [{ key: 'start_deg' as never, label: 'start_deg', def: '90', ctor: 90 }, ...HA_OPTS(false)],
+    sketch: `${head('Servo FLAP on the extension board: open and close it once a minute.')}
+  static uint32_t last = 0;
+  if (millis() - last >= 60000) {
+    last = millis();
+    io.FLAP.write(io.FLAP.value() < 90 ? 180 : 0);
+  }
+}
+`,
+  },
+  {
+    type: 'ext_ds18b20',
+    pre: [EXT_ROW],
+    row: { name: 'WATER', type: 'ext_ds18b20', exp: 'EXT1', pin: at(4), label: 'Water', ha: true } as DocRow,
+    wiring: {
+      en: 'DS18B20 to a pin of the extension board: data to the pin, **4.7 kΩ from data to 5 V** (the Arduino supply), VDD to 5 V, GND to GND. One sensor per pin (Nano/Uno up to 4, Mega up to 8) – the extension measures and sends only the value.',
+      de: 'DS18B20 an einen Pin des Erweiterungsboards: Daten an den Pin, **4,7 kΩ von Daten nach 5 V** (Versorgung des Arduino), VDD an 5 V, GND an GND. Ein Fühler je Pin (Nano/Uno bis 4, Mega bis 8) – die Erweiterung misst und schickt nur den Wert.',
+    },
+    options: [{ key: 'interval_ms', label: 'interval', def: '10000', ctor: 10000 }, { key: 'offset', label: 'offset', def: '0' }, { key: 'precision', label: 'precision', def: '1' }, ...HA_OPTS(false)],
+    sketch: `${head('DS18B20 WATER on the extension board: warning below 4 °C.')}
+  static bool cold = false;
+  if (io.WATER.ok() && (io.WATER.temperature() < 4) != cold) {
+    cold = !cold;
+    node.log(cold ? SyLevel::Warn : SyLevel::Info, "Water %.1f °C", io.WATER.temperature());
+  }
+}
+`,
+  },
+  {
+    type: 'stepper',
+    pre: [EXT_ROW],
+    row: { name: 'DOOR', type: 'stepper', exp: 'EXT1', pin: at(2), pin2: at(3), pins: { en: 8 }, label: 'Door', ha: true } as DocRow,
+    wiring: {
+      en: 'Driver with STEP/DIR input (A4988, DRV8825, TMC2208, TB6600): STEP and DIR to two pins of the extension board, EN optional to a third (low = on). **Own motor supply** at the driver (e.g. 12–24 V with 100 µF at the driver), GND joined with the extension. Set the current limit at the driver before the first run.',
+      de: 'Treiber mit STEP/DIR-Eingang (A4988, DRV8825, TMC2208, TB6600): STEP und DIR an zwei Pins des Erweiterungsboards, EN optional an einen dritten (low = ein). **Eigene Motorversorgung** am Treiber (z. B. 12–24 V mit 100 µF am Treiber), GND mit der Erweiterung verbunden. Den Strom am Treiber vor dem ersten Lauf einstellen.',
+    },
+    note: {
+      en: 'Only on an extension board, up to 2 steppers. The extension creates the steps with ramp (speed in steps/s, acceleration in steps/s²); the ESP only sends the target. In Home Assistant the target position is a number. When the link breaks the motor stops and EN switches the driver off.',
+      de: 'Nur am Erweiterungsboard, bis 2 Schrittmotoren. Die Erweiterung erzeugt die Schritte mit Rampe (Geschwindigkeit in Schritten/s, Beschleunigung in Schritten/s²); der ESP schickt nur das Ziel. In Home Assistant ist die Zielposition eine Zahl. Reißt die Verbindung ab, stoppt der Motor und EN schaltet den Treiber ab.',
+    },
+    options: [{ key: 'speed' as never, label: 'speed', def: '400', ctor: 400 }, { key: 'accel' as never, label: 'accel', def: '800', ctor: 800 }, ...HA_OPTS(false)],
+    sketch: `${head('Stepper DOOR on the extension board: back and forth between 0 and 2000 steps.')}
+  if (!io.DOOR.busy()) io.DOOR.moveTo(io.DOOR.position() == 0 ? 2000 : 0);
+}
+`,
+  },
+  {
+    type: 'ledstrip',
+    pre: [EXT_ROW],
+    row: { name: 'STRIP', type: 'ledstrip', exp: 'EXT1', pin: at(6), count: 30, label: 'Strip', ha: true } as DocRow,
+    wiring: {
+      en: 'WS2812B/NeoPixel strip: DIN through 330 Ω to a pin of the extension board, GND joined. **Own 5 V supply** at the strip (up to 60 mA per LED at full white), 1000 µF across the supply at the strip. Nano/Uno up to 100 LEDs in all, Mega up to 500.',
+      de: 'WS2812B/NeoPixel-Streifen: DIN über 330 Ω an einen Pin des Erweiterungsboards, GND verbunden. **Eigene 5-V-Versorgung** am Streifen (bis 60 mA je LED bei vollem Weiß), 1000 µF über der Versorgung am Streifen. Nano/Uno bis 100 LEDs gesamt, Mega bis 500.',
+    },
+    note: {
+      en: 'Only on an extension board, up to 2 strips. In Home Assistant the strip is a light with brightness and colour; all LEDs show the same colour. When the link breaks the strip goes dark.',
+      de: 'Nur am Erweiterungsboard, bis 2 Streifen. In Home Assistant ist der Streifen ein Licht mit Helligkeit und Farbe; alle LEDs zeigen dieselbe Farbe. Reißt die Verbindung ab, wird der Streifen dunkel.',
+    },
+    options: [{ key: 'count' as never, label: 'count', def: '–' }, ...HA_OPTS(false)],
+    sketch: `${head('LED strip STRIP on the extension board: orange while MQTT is not connected.')}
+  static bool was = true;
+  if (node.mqttConnected() != was) {
+    was = node.mqttConnected();
+    if (was) io.STRIP.off();
+    else io.STRIP.fill(255, 80, 0);
+  }
 }
 `,
   },

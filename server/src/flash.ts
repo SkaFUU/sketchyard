@@ -227,6 +227,7 @@ export function startUsbFlash(device: string, port: string, fwId: string | undef
     await ensureDir(input);
     for (const f of fw.files) await fsp.copyFile(path.join(firmwareDir(device), fw.id, f), path.join(input, f.replace(/^firmware/, `${def.project}.ino`)));
     ctx.log(`Firmware ${fw.id}${fw.version ? ` (Version ${fw.version})` : ''} → ${port}`);
+    await updateState(device, (s) => { s.usbPort = port; });
     const r = await cli(['upload', '--profile', 'sketchyard', '-p', port, '--input-dir', input, sketch], {
       onLine: (line) => {
         const pct = /(\d+(?:\.\d+)?) ?%/.exec(line);

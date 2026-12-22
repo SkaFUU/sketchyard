@@ -114,7 +114,7 @@ test('SY_WATCH: Schreibfreigabe (watchWriter) über echte Anfragen', async () =>
   // Docker ohne Passwort: nur 127.0.0.1/::1
   assert.equal((await ask()).who, 'local');
   assert.equal((await ask({ ip: '::1' })).who, 'local');
-  const far = await ask({ ip: '192.168.16.50' });
+  const far = await ask({ ip: '198.51.100.50' });
   assert.equal(far.who, undefined);
   assert.match(far.why ?? '', /SKETCHYARD_AUTH/);
   assert.equal((await ask({ ip: '172.17.0.1' })).who, undefined, 'Port-Mapping: Docker-Bridge ist nicht lokal');
@@ -129,7 +129,7 @@ test('SY_WATCH: Schreibfreigabe (watchWriter) über echte Anfragen', async () =>
 
   // mit Passwort: jede Adresse (Anmeldung prüft auth.ts davor)
   mode = { inHa: false, auth: true };
-  assert.equal((await ask({ ip: '192.168.16.50' })).who, 'admin');
+  assert.equal((await ask({ ip: '198.51.100.50' })).who, 'admin');
 
   // HA: Ingress-Benutzer, bereinigt
   mode = { inHa: true, auth: false };

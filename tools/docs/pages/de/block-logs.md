@@ -31,7 +31,7 @@ Die neuesten 16 Zeilen warten am Gerät und kommen, sobald der Broker wieder err
 
 - `Network lost` / `Network back after 95 s`
 - `Network up only 42 s after start` (WLAN brauchte beim Start lange)
-- `MQTT 192.168.1.10:1883 not reachable` (oder `refused (rc 5)` = Anmeldung abgelehnt) – einmal je Ausfall – und später `MQTT connected after 120 s (7 attempts failed)`
+- `MQTT 192.0.2.10:1883 not reachable` (oder `refused (rc 5)` = Anmeldung abgelehnt) – einmal je Ausfall – und später `MQTT connected after 120 s (7 attempts failed)`
 - Hotspot an/aus (Baustein Netzwerk, *Hotspot*)
 
 Der Puffer liegt im RAM: Zeilen von vor einem Neustart sind weg; die Start-Zeile zeigt den Grund des Neustarts.

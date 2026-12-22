@@ -57,7 +57,7 @@ Switch writing off completely:
 
 Watching stays possible in both cases.
 
-**Docker without password:** a reverse proxy on the same computer forwards everything from 127.0.0.1 – then anyone who reaches the proxy may write. Switch on the password or `SKETCHYARD_WATCH_WRITE=0`. With a normal port mapping (`6062:6062`) requests come from the Docker network (e.g. 172.17.0.1), so writing is off there.
+**Docker without password:** a reverse proxy on the same computer forwards everything from 127.0.0.1 – then anyone who reaches the proxy may write. Switch on the password or `SKETCHYARD_WATCH_WRITE=0`. With a normal port mapping (`6062:6062`) requests come from the Docker network (e.g. 172.17.x.x), so writing is off there.
 
 ## Example
 

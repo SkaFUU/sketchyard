@@ -174,9 +174,9 @@ function showValue(key: keyof IoItem, v: unknown, l: Lang): string {
   return `<code>${esc(String(v))}</code>`;
 }
 
-function yamlRow(it: IoItem): string {
-  const val = (v: unknown) => (Array.isArray(v) ? `[${v.join(', ')}]` : typeof v === 'string' && /[:#\s]|^\d/.test(v) ? JSON.stringify(v) : String(v));
-  const lines = Object.entries(it).map(([k, v], i) => `${i ? '    ' : '  - '}${k}: ${val(v)}`);
+function yamlRow(...items: IoItem[]): string {
+  const val = (v: unknown): string => (Array.isArray(v) ? `[${v.join(', ')}]` : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${k}: ${val(x)}`).join(', ')} }` : typeof v === 'string' && /[:#\s]|^\d/.test(v) ? JSON.stringify(v) : String(v));
+  const lines = items.flatMap((it) => Object.entries(it).map(([k, v], i) => `${i ? '    ' : '  - '}${k}: ${val(v)}`));
   return `io:\n${lines.join('\n')}\n`;
 }
 
@@ -188,6 +188,12 @@ function entities(h: string) {
     out.push({ cls: m[1], key: m[3], name });
   }
   return out;
+}
+
+/** Entitäten ohne die der Vorzeilen (z. B. Erweiterungsboard) */
+function ownEntities(h: string, pre: IoItem[]) {
+  const mine = (k: string) => !pre.some((p) => { const n = p.name.toLowerCase(); return k === n || k.startsWith(`${n}_`); });
+  return entities(h).filter((e) => mine(e.key));
 }
 
 export interface DocSketch {
@@ -209,6 +215,7 @@ function callsOf(ty: string, l: Lang): [string, string, boolean][] {
 
 function componentPage(c: DocComponent, l: Lang, sketches: DocSketch[]): { title: string; body: string } {
   const it = rowFor(c.row, 'esp32c3');
+  const pre = (c.pre ?? []).map((r) => rowFor(r, 'esp32c3'));
   const name = typeName(c.type, l);
   const title = `${name}${name !== c.type.toUpperCase() && name !== c.type ? ` <small>${c.type}</small>` : ''}`;
   const help = typeHelpOf(c.type, l);
@@ -245,15 +252,15 @@ function componentPage(c: DocComponent, l: Lang, sketches: DocSketch[]): { title
     '</table></div>',
   );
 
-  const h = ioHeader(DEVICE, [it], { withLib: true, ha: true, boardTitle: 'ESP32-C3', family: 'esp32c3' });
+  const h = ioHeader(DEVICE, [...pre, it], { withLib: true, ha: true, boardTitle: 'ESP32-C3', family: 'esp32c3' });
   P.push(`<h2 id="home-assistant">${u('ha', l)}</h2>`, `<p>${inline(u('haIntro', l))}</p>`);
   P.push(
     `<div class="tablewrap"><table><tr><th>${u('entity', l)}</th><th>${u('name', l)}</th><th>${u('id', l)}</th></tr>`,
-    ...entities(h).map((e) => `<tr><td><code>${HA_CLASS[e.cls]?.domain ?? e.cls}</code> – ${esc(HA_CLASS[e.cls]?.text[l] ?? '')}</td><td>${esc(e.name)}</td><td><code>${e.key}</code></td></tr>`),
+    ...ownEntities(h, pre).map((e) => `<tr><td><code>${HA_CLASS[e.cls]?.domain ?? e.cls}</code> – ${esc(HA_CLASS[e.cls]?.text[l] ?? '')}</td><td>${esc(e.name)}</td><td><code>${e.key}</code></td></tr>`),
     '</table></div>',
   );
 
-  P.push(`<h2 id="example">${u('example', l)}</h2>`, `<p>${u('exampleIntro', l)}</p>`, `<pre><code class="lang-yaml">${esc(yamlRow(it))}</code></pre>`);
+  P.push(`<h2 id="example">${u('example', l)}</h2>`, `<p>${u('exampleIntro', l)}</p>`, `<pre><code class="lang-yaml">${esc(yamlRow(...pre, it))}</code></pre>`);
   P.push(`<p>${u('sketch', l)}</p>`, `<pre><code class="lang-cpp">${esc(c.sketch)}</code></pre>`);
   sketches.push({ page: `component-${c.type}`, lang: l, code: c.sketch, io: [c.type] });
 
@@ -267,8 +274,9 @@ function componentPage(c: DocComponent, l: Lang, sketches: DocSketch[]): { title
 
 function componentsIndex(l: Lang): string {
   const rows = COMPONENTS.map((c) => {
-    const h = ioHeader(DEVICE, [rowFor(c.row, 'esp32c3')], { withLib: true, ha: true, family: 'esp32c3' });
-    const ents = [...new Set(entities(h).map((e) => HA_CLASS[e.cls]?.domain ?? e.cls))].join(', ');
+    const pre = (c.pre ?? []).map((r) => rowFor(r, 'esp32c3'));
+    const h = ioHeader(DEVICE, [...pre, rowFor(c.row, 'esp32c3')], { withLib: true, ha: true, family: 'esp32c3' });
+    const ents = [...new Set(ownEntities(h, pre).map((e) => HA_CLASS[e.cls]?.domain ?? e.cls))].join(', ');
     return `<tr><td><a href="component-${c.type}.html">${esc(typeName(c.type, l))}</a></td><td>${esc(typeHelpOf(c.type, l))}</td><td><code>${ents}</code></td></tr>`;
   });
   return [

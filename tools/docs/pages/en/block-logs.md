@@ -31,7 +31,7 @@ The newest 16 lines wait on the device and arrive once the broker is reachable a
 
 - `Network lost` / `Network back after 95 s`
 - `Network up only 42 s after start` (WiFi took long at boot)
-- `MQTT 192.168.1.10:1883 not reachable` (or `refused (rc 5)` = login rejected) – once per outage – and later `MQTT connected after 120 s (7 attempts failed)`
+- `MQTT 192.0.2.10:1883 not reachable` (or `refused (rc 5)` = login rejected) – once per outage – and later `MQTT connected after 120 s (7 attempts failed)`
 - hotspot on/off (block network, *Hotspot*)
 
 The buffer lives in RAM: lines from before a restart are gone; the start line shows the reset reason.

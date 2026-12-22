@@ -16,7 +16,9 @@ import { EXT_BOARDS, type ExtProfile } from './extboards.js';
 import { tr } from './i18n.js';
 import { jobs, type Job } from './jobs.js';
 import { ensureCoreDefs, prepareToolset } from './packages.js';
-import type { DeviceDef } from './store.js';
+import type { FastifyInstance } from 'fastify';
+import { listSerialPorts } from './flash.js';
+import { getState, listDevices, type DeviceDef } from './store.js';
 import { ensureDir, UserError } from './util.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -86,5 +88,47 @@ export function startExtFlash(board: string, port: string): Job {
     }
     ctx.log(tr('Flash successful'));
     return { firmware: img.version };
+  });
+}
+
+/** USB-Ports, an denen zuletzt ein geschütztes Gerät geflasht wurde (Kleinbuchstaben → Gerätename). */
+export async function protectedUsbPorts(): Promise<Map<string, string>> {
+  const st = await getState();
+  const out = new Map<string, string>();
+  for (const e of await listDevices()) {
+    const port = e.def?.protected ? st[e.def.name]?.usbPort : undefined;
+    if (port) out.set(port.toLowerCase(), e.def!.name);
+  }
+  return out;
+}
+
+export interface ExtFlashDeps {
+  /** Sketchyard läuft als HA-App: der USB-Port gehört nicht dem Rechner des Anwenders */
+  inHa: boolean;
+  listPorts?: () => Promise<{ address: string }[]>;
+  protectedPorts?: () => Promise<Map<string, string>>;
+  start?: (board: string, port: string) => { id: string };
+}
+
+const forbidden = (msg: string) => Object.assign(new UserError(msg), { statusCode: 403 });
+
+/**
+ * Serverseitige Sperren vor dem Flashen (die Oberfläche zeigt den Knopf nur lokal – das allein reicht nicht):
+ * nur ohne HA, nur ein Port, den der Server gerade sieht, nie der zuletzt benutzte USB-Port eines geschützten Geräts.
+ */
+export async function assertExtFlashAllowed(port: string, d: ExtFlashDeps): Promise<void> {
+  if (d.inHa) throw forbidden(tr('Flashing the extension board from the app only works on a PC instance – in Home Assistant use the HEX download.'));
+  const ports = await (d.listPorts ?? listSerialPorts)();
+  if (!ports.some((p) => p.address.toLowerCase() === port.toLowerCase())) throw forbidden(tr('Port {port} is not connected to this computer.', { port }));
+  const dev = (await (d.protectedPorts ?? protectedUsbPorts)()).get(port.toLowerCase());
+  if (dev) throw forbidden(tr('{port} was last used for the protected device “{name}” – not flashed. Plug the extension board into another port.', { port, name: dev }));
+}
+
+export function registerExtFlash(app: FastifyInstance, d: ExtFlashDeps) {
+  app.post<{ Body: { board?: string; port?: string } }>('/api/ext-flash', async (req) => {
+    const port = String(req.body?.port ?? '');
+    if (!port) throw new UserError(tr('Port missing'));
+    await assertExtFlashAllowed(port, d);
+    return { job: (d.start ?? startExtFlash)(String(req.body?.board ?? ''), port).id };
   });
 }

@@ -57,7 +57,7 @@ Schreiben ganz abschalten:
 
 Beobachten geht in beiden Fällen weiter.
 
-**Docker ohne Passwort:** ein Reverse-Proxy auf demselben Rechner leitet alles von 127.0.0.1 weiter – dann darf jeder schreiben, der den Proxy erreicht. Passwort einschalten oder `SKETCHYARD_WATCH_WRITE=0` setzen. Bei normalem Port-Mapping (`6062:6062`) kommen die Anfragen aus dem Docker-Netz (z. B. 172.17.0.1), Schreiben ist dort also aus.
+**Docker ohne Passwort:** ein Reverse-Proxy auf demselben Rechner leitet alles von 127.0.0.1 weiter – dann darf jeder schreiben, der den Proxy erreicht. Passwort einschalten oder `SKETCHYARD_WATCH_WRITE=0` setzen. Bei normalem Port-Mapping (`6062:6062`) kommen die Anfragen aus dem Docker-Netz (z. B. 172.17.x.x), Schreiben ist dort also aus.
 
 ## Beispiel
 

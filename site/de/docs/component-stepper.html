@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schrittmotor (Erweiterungsboard, STEP/DIR) – Sketchyard Dokumentation</title>
+<link rel="canonical" href="https://skafuu.github.io/sketchyard/de/docs/component-stepper.html">
+<link rel="alternate" hreflang="en" href="https://skafuu.github.io/sketchyard/docs/component-stepper.html">
+<link rel="alternate" hreflang="de" href="https://skafuu.github.io/sketchyard/de/docs/component-stepper.html">
+<link rel="icon" href="../../img/logo.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body class="docs">
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../"><img src="../../img/logo.png" alt="">Sketchyard</a>
+    <nav class="menu">
+      <a href="index.html">Dokumentation</a>
+      <a href="getting-started.html">Erste Schritte</a>
+      <a href="components.html">Alle Komponenten</a>
+      <a href="faq.html">FAQ</a>
+      <a href="https://github.com/SkaFUU/sketchyard">GitHub</a>
+    </nav>
+    <a class="lang" href="../../docs/component-stepper.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<div class="wrap wide docgrid">
+<nav class="side" aria-label="Dokumentation">
+<div class="navgroup"><div class="navhead">Start</div><a href="index.html">Überblick</a><a href="getting-started.html">Erste Schritte</a><a href="docker.html">Installation mit Docker</a><a href="your-code.html">Dein Code</a><a href="watch.html">Variablen beobachten</a><a href="examples.html">Beispiele</a></div>
+<div class="navgroup"><div class="navhead">Pin-Tabelle</div><a href="components.html">Alle Komponenten</a><a href="own-modules.html">Eigene Module</a><a href="module-wizard.html">Eigenes Modul in 10 Minuten</a><a href="modbus-tcp.html">Modbus TCP (lesen)</a><a href="sensor-modules.html">Sensor-Module</a><a href="component-input.html">Eingang</a><a href="component-button.html">Taster</a><a href="component-output.html">Ausgang</a><a href="component-relay.html">Relais</a><a href="component-pwm.html">PWM</a><a href="component-analog.html">Analog</a><a href="component-pulse.html">Impuls</a><a href="component-ds18b20.html">DS18B20</a><a href="component-dht22.html">DHT22</a><a href="component-bme280.html">BME280</a><a href="component-bmp280.html">BMP280</a><a href="component-sht3x.html">SHT3x</a><a href="component-power.html">Versorgung</a><a href="component-battery.html">Akku</a><a href="component-gnss.html">GPS</a><a href="component-st7735.html">TFT ST7735</a><a href="component-ssd1306.html">OLED SSD1306</a><a href="component-pcf8574.html">PCF8574</a><a href="component-hx711.html">Wägezelle HX711</a><a href="component-lcd.html">Text-LCD 16x2/20x4 (I2C)</a><a href="component-dfplayer.html">DFPlayer Mini (MP3)</a><a href="component-modbus_rtu.html">Modbus RTU (lesen, RS485)</a><a href="component-ld2410.html">Präsenzradar LD2410C</a><a href="component-sy_ext.html">Erweiterungsboard (Nano/Uno/Mega über UART)</a><a href="component-servo.html">Servo (Erweiterungsboard)</a><a href="component-ext_ds18b20.html">DS18B20 (Erweiterungsboard)</a><a href="component-stepper.html" aria-current="page">Schrittmotor (Erweiterungsboard, STEP/DIR)</a><a href="component-ledstrip.html">LED-Streifen WS2812 (Erweiterungsboard)</a></div>
+<div class="navgroup"><div class="navhead">Bausteine</div><a href="block-network.html" class="mono">network</a><a href="block-ota.html" class="mono">ota</a><a href="block-status.html" class="mono">status</a><a href="block-logs.html" class="mono">logs</a><a href="block-ha.html" class="mono">ha</a><a href="block-ha_values.html" class="mono">ha_values</a><a href="block-time.html" class="mono">time</a><a href="block-persist.html" class="mono">persist</a><a href="block-sleep.html" class="mono">sleep</a><a href="block-lora.html" class="mono">lora</a><a href="block-lora_gateway.html" class="mono">lora_gateway</a></div>
+<div class="navgroup"><div class="navhead">Boards</div><a href="boards.html">Board-Pinouts</a><a href="board-pico.html">Raspberry Pi Pico / Pico W</a><a href="board-pico-w5500.html">WIZnet W5500-EVB-Pico</a><a href="board-pico2.html">Raspberry Pi Pico 2 / Pico 2 W</a><a href="board-pico2-w5500.html">WIZnet W5500-EVB-Pico 2</a><a href="board-d1mini32.html">WEMOS D1 MINI ESP32</a><a href="board-devkitc38.html">ESP32-DevKitC (38 pins)</a><a href="board-devkit30.html">ESP32 DevKit V1 (30 pins)</a><a href="board-supermini.html">ESP32-C3 SuperMini</a><a href="board-devkitc1.html">ESP32-S3-DevKitC-1</a><a href="board-heltec-lora32-v3.html">Heltec WiFi LoRa 32 (V3)</a><a href="board-heltec-tracker.html">Heltec Wireless Tracker (V1.x)</a><a href="board-d1mini.html">Wemos/LOLIN D1 mini</a><a href="board-nodemcu.html">NodeMCU v2/v3 (ESP-12E)</a><a href="board-esp01.html">ESP-01 / ESP-01S</a><a href="board-nano.html">Arduino Nano</a></div>
+<div class="navgroup"><div class="navhead">Nachschlagen</div><a href="ha-entities.html">Home-Assistant-Entitäten</a><a href="plc.html">SPS-Bausteine</a><a href="mcp.html">KI-Schnittstelle (MCP)</a><a href="migrate-arduinoha.html">Umstieg von ArduinoHA</a><a href="phone-flash.html">Flashen vom Handy</a><a href="faq.html">FAQ</a></div>
+</nav>
+<main class="doc">
+<h1>Schrittmotor (Erweiterungsboard, STEP/DIR) <small>stepper</small></h1>
+<p class="lead">Schrittmotor-Treiber (A4988, DRV8825, TMC2208 …) mit STEP/DIR und optional EN am Erweiterungsboard, max. 2. Rampe und Takt macht das Board. HA: Zielposition in Schritten. Motor aus eigener Quelle versorgen; gemeinsame Masse. Ohne Verbindung für 2 s hält das Board an und schaltet EN aus.</p>
+<h2 id="wiring">Anschluss</h2>
+<p>Treiber mit STEP/DIR-Eingang (A4988, DRV8825, TMC2208, TB6600): STEP und DIR an zwei Pins des Erweiterungsboards, EN optional an einen dritten (low = ein). <strong>Eigene Motorversorgung</strong> am Treiber (z. B. 12–24 V mit 100 µF am Treiber), GND mit der Erweiterung verbunden. Den Strom am Treiber vor dem ersten Lauf einstellen.</p>
+<h2 id="pin-table">In der Pin-Tabelle</h2>
+<p>Geräte-Panel → Reiter <strong>E/A</strong> → <strong>+ Zeile</strong>: Name, Pin, Art und das Häkchen <strong>HA</strong>. Alles andere steht unter <strong>Optionen</strong>. Die App bietet nur Pins an, die diese Art können, und warnt vor Boot-Pins und Konflikten.</p>
+<h3 id="options">Optionen</h3>
+<div class="tablewrap"><table><tr><th>Feld in der App</th><th>Schlüssel in der Gerätedatei</th><th>Standard</th><th>Beispiel</th></tr>
+<tr><td>Anzeigename</td><td><code>label</code></td><td>wie Name</td><td><code>Door</code></td></tr>
+<tr><td>Geschwindigkeit (Schritte/s)</td><td><code>speed</code></td><td><code>400</code></td><td></td></tr>
+<tr><td>Beschleunigung (Schritte/s²)</td><td><code>accel</code></td><td><code>800</code></td><td></td></tr>
+<tr><td>Symbol (mdi:…)</td><td><code>icon</code></td><td>–</td><td></td></tr>
+</table></div>
+<div class="callout"><p>Nur am Erweiterungsboard, bis 2 Schrittmotoren. Die Erweiterung erzeugt die Schritte mit Rampe (Geschwindigkeit in Schritten/s, Beschleunigung in Schritten/s²); der ESP schickt nur das Ziel. In Home Assistant ist die Zielposition eine Zahl. Reißt die Verbindung ab, stoppt der Motor und EN schaltet den Treiber ab.</p></div>
+<h2 id="code">Im Code</h2>
+<p>Aus der Zeile wird ein Objekt <code>io.DOOR</code> und eine Konstante <code>DOOR</code> (die GPIO-Nummer). Die Aufrufe stehen auch in der Palette im Editor (Reiter E/A neben den Dateien).</p>
+<div class="tablewrap"><table><tr><th>Aufruf</th><th>Bedeutung</th></tr>
+<tr><td><code>io.DOOR.moveTo(200);</code></td><td>auf Position 200 fahren</td></tr>
+<tr><td><code>io.DOOR.busy()</code></td><td>fährt noch</td></tr>
+</table></div>
+<h2 id="home-assistant">Home Assistant</h2>
+<p>Mit dem Häkchen <strong>HA</strong> (und eingeschaltetem Baustein <a href="block-ha.html">ha</a>) legt Sketchyard diese Entitäten am Gerät an – ohne Code:</p>
+<div class="tablewrap"><table><tr><th>Entität</th><th>Name</th><th>Schlüssel (Teil der unique_id)</th></tr>
+<tr><td><code>number</code> – Zahl 0–100 %</td><td>Door</td><td><code>door</code></td></tr>
+</table></div>
+<h2 id="example">Beispiel</h2>
+<p>Die Zeile in der Gerätedatei (Pins für einen ESP32-C3 – die App trägt die Pins deines Boards ein):</p>
+<pre><code class="lang-yaml">io:
+  - name: EXT1
+    pin: 20
+    pin2: 21
+    type: sy_ext
+    board: nano
+    label: Extension
+    ha: true
+  - name: DOOR
+    pin: 2
+    pin2: 3
+    type: stepper
+    exp: EXT1
+    pins: { en: 8 }
+    label: Door
+    ha: true
+</code></pre>
+<p>Ein vollständiger Sketch damit:</p>
+<pre><code class="lang-cpp">// Stepper DOOR on the extension board: back and forth between 0 and 2000 steps.
+#include "sketchyard_config.h"
+#include &lt;Sketchyard.h&gt;
+
+Sketchyard node;
+
+void setup() {
+  node.begin();  // network, OTA, Home Assistant – and the pin table (idle levels first)
+}
+
+void loop() {
+  node.loop();  // reads all inputs of the pin table for this pass
+
+  if (!io.DOOR.busy()) io.DOOR.moveTo(io.DOOR.position() == 0 ? 2000 : 0);
+}
+</code></pre>
+<details class="gen"><summary>Was Sketchyard erzeugt</summary><p><code>sketchyard_io.h</code> entsteht bei jedem Bauen aus der Pin-Tabelle und wird von <code>sketchyard_config.h</code> eingebunden. Du bearbeitest sie nie – sie steht hier, damit nichts versteckt ist.</p><pre><code class="lang-cpp">// Generated automatically by Sketchyard – do not edit by hand.
+// Pin table (I/O) of device my-device (ESP32-C3).
+// In code:  io.NAME.on() / .off() / .isOn() / .clicked() / .value() …   or raw: digitalRead(NAME)
+// node.begin() sets the idle levels first thing (without blocks: io.begin() in setup(), io.loop() in loop()).
+#pragma once
+#include &lt;SketchyardIO.h&gt;
+#include &lt;SketchyardExt.h&gt;
+
+static constexpr uint8_t EXT1 = 20;  // Erweiterungsboard (UART) – Extension
+// DOOR   EXT1.D2 DIR EXT1.D3 EN EXT1.D8  // Schrittmotor (Erweiterungsboard) on the extension board – only via io.DOOR – Door
+
+struct SyIoTable : SyIoControl {
+  SyUart sy_uart0{SyUart::HW, 1, 20, 21};  // EXT1
+  SyExtBoard EXT1{sy_uart0, "EXT1", 115200};
+  SyStepper DOOR{SyPin(&amp;EXT1, 2), SyPin(&amp;EXT1, 3), SyPin(&amp;EXT1, 8), 400, 800};
+#if SY_HA
+  struct {
+    HaBinarySensor ext1_on{"ext1_on"};
+    HaSensor ext1_fw{"ext1_fw"};
+    HaNumber door{"door"};
+  } ha;
+#endif
+  SyIoTable() {
+#if SY_HA
+    ha.ext1_on.setName("Extension online");
+    EXT1.attachOnline(ha.ext1_on);
+    ha.ext1_fw.setName("Extension Firmware");
+    EXT1.attachFirmware(ha.ext1_fw);
+    ha.door.setName("Door");
+    DOOR.attach(ha.door);
+#endif
+  }
+};
+/** The pin table: io.NAME */
+inline SyIoTable io;
+</code></pre></details>
+<p class="muted small">Diese Seite ist aus den Quellen von Sketchyard erzeugt (Texte der App, Generator der Pin-Tabelle, Geräte-Bibliothek).</p>
+</main>
+</div>
+<footer>
+  <div class="wrap wide">
+    <span>Gemacht von <a href="https://www.mt-automation.at/">MT-Automation</a> · <a href="https://www.mt-automation.at/impressum.html">Impressum</a></span>
+    <span>Keine Cookies, kein Tracking, nichts von Dritten geladen.</span>
+    <span><a href="https://github.com/SkaFUU/sketchyard">GitHub</a> · <a href="https://github.com/SkaFUU/sketchyard/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>
