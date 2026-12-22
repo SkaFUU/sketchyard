@@ -31,7 +31,7 @@ export async function deleteDevice(d: { name: string; project?: string; protecte
     ? t('Delete “{name}”? Removes the device, its update entry in Home Assistant and project “{project}”. The firmware on the controller stays and keeps sending its own values to Home Assistant.', { name: d.name, project: d.project })
     : t('Delete “{name}”? Removes the device and its update entry in Home Assistant. The firmware on the controller stays and keeps sending its own values to Home Assistant.', { name: d.name });
   if (d.project && others.length) msg += '\n\n' + t('Project “{project}” stays, it is still used by {list}.', { project: d.project, list: others.join(', ') });
-  if (d.protected) msg += '\n\n' + t('Caution: “{name}” is marked as protected (e.g. blinds, roof or heating). Home Assistant loses its entries and automations with this device stop working.', { name: d.name });
+  if (d.protected) msg += '\n\n' + t('Caution: “{name}” is marked as protected (e.g. blinds, roof or heating). Sketchyard no longer manages it afterwards; updates and flashing only after creating it again.', { name: d.name });
   if (!(await confirmBox(t('Delete'), msg, t('Delete'), true))) return false;
   const r = await tryDo(() => del<{ projectDeleted?: string }>(`api/devices/${enc(d.name)}`, { withProject: true }));
   if (!r) return false;

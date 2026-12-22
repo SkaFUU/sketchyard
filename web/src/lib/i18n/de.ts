@@ -605,7 +605,7 @@ const de: Record<string, string> = {
   "Delete “{name}”? Removes the device, its update entry in Home Assistant and project “{project}”. The firmware on the controller stays and keeps sending its own values to Home Assistant.": "„{name}“ löschen? Entfernt das Gerät, seinen Update-Eintrag in Home Assistant und das Projekt „{project}“. Die Firmware auf dem Controller bleibt und sendet ihre eigenen Werte weiter an Home Assistant.",
   "Delete “{name}”? Removes the device and its update entry in Home Assistant. The firmware on the controller stays and keeps sending its own values to Home Assistant.": "„{name}“ löschen? Entfernt das Gerät und seinen Update-Eintrag in Home Assistant. Die Firmware auf dem Controller bleibt und sendet ihre eigenen Werte weiter an Home Assistant.",
   "Project “{project}” stays, it is still used by {list}.": "Das Projekt „{project}“ bleibt erhalten, es wird noch von {list} genutzt.",
-  "Caution: “{name}” is marked as protected (e.g. blinds, roof or heating). Home Assistant loses its entries and automations with this device stop working.": "Achtung: „{name}“ ist als geschützt markiert (z. B. Rollläden, Dach oder Heizung). Home Assistant verliert seine Einträge, Automationen mit diesem Gerät funktionieren nicht mehr.",
+  "Caution: “{name}” is marked as protected (e.g. blinds, roof or heating). Sketchyard no longer manages it afterwards; updates and flashing only after creating it again.": "Achtung: „{name}“ ist als geschützt markiert (z. B. Rollläden, Dach oder Heizung). Sketchyard verwaltet es danach nicht mehr, Updates und Flashen sind nur nach neuem Anlegen möglich.",
   "“{name}” and project deleted": "„{name}“ und Projekt gelöscht",
   "Install …": "Installieren …",
   "Live values (SY_WATCH)": "Live-Werte (SY_WATCH)",

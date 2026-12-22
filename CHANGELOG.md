@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.24.0 – New overview, simple delete
+
+- **New overview.** Each device is a card: status icon, name, project, board, version and online state. Below it are
+  the buttons **Update** (only when a new build or library version is due), **Install** (never installed yet),
+  **Edit** and **Logs**. Logs opens the device messages in a window over the overview. The **⋯** menu has icons:
+  open, build only, install …, flash over WiFi, live values (SY_WATCH), firmware versions and USB …, remove
+  orphaned entries, restart and, at the bottom in red, **Delete …**. New device: the **+ New device** button bottom
+  right.
+- **Delete a device in one step.** **⋯** → *Delete …* removes the device, its update entry in Home Assistant and its
+  project. If another device uses the same project, the project stays, and the dialog says so. The firmware on
+  the controller stays and keeps sending its own values to Home Assistant.
+- **No more typing names to delete.** Deleting devices and projects asks only *Cancel / Delete*. Protected devices
+  get an extra warning sentence. Flashing a protected device still needs its name typed.
+- API: `DELETE /api/devices/:name` takes `{ "withProject": true }`; `confirm` is no longer needed for devices or
+  projects. Deleted project files are written to the log.
 ## 0.23.2 – Delete project from the overview, ext board reset reason with Optiboot
 
 - **Delete project** is now also in the **⋯** menu of every device card in the overview, with the same dialog as in
