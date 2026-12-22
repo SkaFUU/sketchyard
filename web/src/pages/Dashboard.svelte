@@ -207,10 +207,10 @@
         {/if}
 
         <div class="actions">
-          {#if upd}<a class="act primary" href="#/device/{enc(d.name)}?do=install" title={t('Build and put it on the device')}><Icon name="update" />{t('Update')}</a>{/if}
-          {#if !d.error && !d.installed && !upd}<a class="act primary" href="#/device/{enc(d.name)}?do=install"><Icon name="install" />{t('Install')}</a>{/if}
-          <a class="act" href="#/device/{enc(d.name)}"><Icon name="edit" />{t('Edit')}</a>
-          <button class="act" disabled={!!d.error || !d.blocks?.logs} onclick={() => (logDev = d.name)} title={d.blocks?.logs ? t('Messages from the device (block logs)') : t('Messages from the device need the block “logs”')}><Icon name="logs" />{t('Logs')}</button>
+          {#if upd}<a class="cact primary" href="#/device/{enc(d.name)}?do=install" title={t('Build and put it on the device')}><Icon name="update" />{t('Update')}</a>{/if}
+          {#if !d.error && !d.installed && !upd}<a class="cact primary" href="#/device/{enc(d.name)}?do=install"><Icon name="install" />{t('Install')}</a>{/if}
+          <a class="cact" href="#/device/{enc(d.name)}"><Icon name="edit" />{t('Edit')}</a>
+          <button class="cact" disabled={!!d.error || !d.blocks?.logs} onclick={() => (logDev = d.name)} title={d.blocks?.logs ? t('Messages from the device (block logs)') : t('Messages from the device need the block “logs”')}><Icon name="logs" />{t('Logs')}</button>
         </div>
       </div>
     {/each}
@@ -407,14 +407,16 @@
     border-top: 1px solid var(--divider);
     padding: 4px 6px;
     display: flex;
+    flex-wrap: wrap;
     gap: 2px;
   }
-  .act {
+  .cact {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 8px 10px;
+    padding: 8px 8px;
     border: 0;
+    white-space: nowrap;
     border-radius: 6px;
     background: none;
     color: var(--primary);
@@ -426,18 +428,18 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .act:hover:not(:disabled) {
+  .cact:hover:not(:disabled) {
     background: color-mix(in srgb, var(--primary) 10%, transparent);
   }
-  .act:disabled {
+  .cact:disabled {
     color: var(--text2);
     opacity: 0.5;
     cursor: default;
   }
-  .act.primary {
+  .cact.primary {
     color: var(--ok);
   }
-  .act.primary:hover {
+  .cact.primary:hover {
     background: color-mix(in srgb, var(--ok) 12%, transparent);
   }
   .fab {

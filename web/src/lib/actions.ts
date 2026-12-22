@@ -28,8 +28,8 @@ export async function deleteDevice(d: { name: string; project?: string; protecte
   const projs = d.project ? ((await tryDo(() => get<{ name: string; devices: string[] }[]>('api/projects'))) ?? []) : [];
   const others = (projs.find((p) => p.name === d.project)?.devices ?? []).filter((u) => u !== d.name);
   let msg = d.project && !others.length
-    ? t('Delete “{name}”? Removes device, Home Assistant entries and project “{project}”. The firmware on the controller stays.', { name: d.name, project: d.project })
-    : t('Delete “{name}”? Removes device and Home Assistant entries. The firmware on the controller stays.', { name: d.name });
+    ? t('Delete “{name}”? Removes the device, its update entry in Home Assistant and project “{project}”. The firmware on the controller stays and keeps sending its own values to Home Assistant.', { name: d.name, project: d.project })
+    : t('Delete “{name}”? Removes the device and its update entry in Home Assistant. The firmware on the controller stays and keeps sending its own values to Home Assistant.', { name: d.name });
   if (d.project && others.length) msg += '\n\n' + t('Project “{project}” stays, it is still used by {list}.', { project: d.project, list: others.join(', ') });
   if (d.protected) msg += '\n\n' + t('Caution: “{name}” is marked as protected (e.g. blinds, roof or heating). Home Assistant loses its entries and automations with this device stop working.', { name: d.name });
   if (!(await confirmBox(t('Delete'), msg, t('Delete'), true))) return false;
