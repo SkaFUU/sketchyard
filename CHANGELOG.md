@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.23.0 – Cleanup: orphaned HA entries, LAN → WiFi fallback, delete projects
+
+<!-- minLib: ETH_FALLBACK_MIN_LIB -->
+
+- **Orphaned Home Assistant entries.** After a pin was renamed or removed, the old entity stayed in HA. Device panel
+  → **⋯** → *Remove orphaned entries …* shows them and removes them; after a flash the app does it on its own. Only
+  entries of this device (for a LoRa gateway also its nodes) and only known HA types are touched; protected devices
+  need the device name. Needs device library 0.23.0 (the device reports its own list of entities).
+- **WiFi as fallback for the WT32-ETH01.** Block *network* → chip LAN8720 → *WiFi as fallback*: if the LAN is gone
+  longer than *WiFi after* (default 20 s), the device goes online via WiFi, and back to LAN once the cable is back.
+- **Delete projects.** *Delete device* offers *Also delete project* if no other device uses it; the project list has
+  **⋯** → *Delete project …* for projects without a device. Both need the project name.
+- Sensor modules: short calls `t()`, `h()`, `p()` for temperature, humidity and pressure (the long names still work).
+- The release archive is reproducible (same content → same file).
+
 ## 0.22.0 – Extension board over UART (sy-ext)
 
 <!-- minLib: sy_ext, servo, ext_ds18b20, stepper, ledstrip -->
