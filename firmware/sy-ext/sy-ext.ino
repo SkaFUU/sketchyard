@@ -157,6 +157,7 @@ private:
   }
 
 public:
+  bool dsBegin(uint8_t p) override { return ds(p) != nullptr; }
   void dsEnd(uint8_t p) override {
     int8_t i = slot(dsPin_, p, false);
     if (i >= 0) dsPin_[i] = NO_PIN;

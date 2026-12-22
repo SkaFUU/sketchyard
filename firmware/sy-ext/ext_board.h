@@ -39,6 +39,7 @@ public:
   virtual void servoDetach(uint8_t pin) = 0;
   virtual void dsStart(uint8_t pin) = 0;                 // Wandlung starten (750 ms)
   virtual bool dsRead(uint8_t pin, int16_t& centi) = 0;  // false = kein Sensor / CRC
+  virtual bool dsBegin(uint8_t) { return true; }         // false = kein Platz (maxDs)
   virtual void dsEnd(uint8_t) {}                         // Pin nicht mehr DS18B20 (Platz frei)
   virtual bool stripBegin(uint8_t pin, uint8_t n) = 0;   // false = kein RAM
   virtual void stripEnd(uint8_t pin) = 0;
@@ -338,7 +339,10 @@ private:
         x.val = a;
         x.lvl = 1;
         break;
-      case M_DS18B20: x.t = h_.ms() - 60000u; break;  // gleich messen
+      case M_DS18B20:
+        if (!h_.dsBegin(p)) return x.mode = M_OFF, E_FULL;
+        x.t = h_.ms() - 60000u;  // gleich messen
+        break;
       case M_STEPPER: {
         // DIR/EN: gleiche Prüfung wie jeder Pin (kein Link-Pin, nicht nur-analog) und noch frei
         auto freeOut = [&](uint8_t q) {

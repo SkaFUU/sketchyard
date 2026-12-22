@@ -82,6 +82,8 @@ struct SimHal : syext::Hal {
   bool stripBegin(uint8_t, uint8_t n) override { return n <= 100; }
   void stripEnd(uint8_t) override { stripEnds++; }
   void dsEnd(uint8_t) override { dsEnds++; }
+  bool dsBegin(uint8_t) override { return !dsFull; }
+  bool dsFull = false;
   int stripEnds = 0, dsEnds = 0;
   void stripSet(uint8_t p, uint8_t i, uint8_t r, uint8_t g, uint8_t b) override {
     if (i == 0) {
@@ -513,6 +515,13 @@ static void testMotorsTemp() {
   CHECK(r.main.online() && r.hal.stripEnds == 1 && r.hal.dsEnds == 1);
   r.run(2500);
   CHECK(r.main.temp(10) == 2150);
+
+  // mehr DS18B20 als das Board kann → CONFIG abgelehnt (E_FULL), nicht dauerhaft TEMP_ERR
+  Rig r4;
+  r4.hal.dsFull = true;
+  r4.main.add(10, M_DS18B20, 2);
+  r4.run(500);
+  CHECK(!r4.main.online() && r4.main.lastErr == E_FULL && r4.main.lastErrPin == 10 && r4.board.modeOf(10) == M_OFF);
 }
 
 /** Feste Vektoren (ext_vectors.json, unabhängig in JS erzeugt): encode + Parser müssen genau diese Bytes liefern. */

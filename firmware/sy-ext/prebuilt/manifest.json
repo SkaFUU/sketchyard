@@ -1,8 +1,8 @@
 {
   "firmware": "0.22.0",
   "libraries": {
-    "OneWire": "2.3.8",
     "Adafruit NeoPixel": "1.15.6",
+    "OneWire": "2.3.8",
     "Servo": "1.3.0"
   },
   "images": [
@@ -14,11 +14,11 @@
         "uno",
         "promini5v"
       ],
-      "flash": 15306,
+      "flash": 15352,
       "flashMax": 30720,
-      "ram": 1001,
+      "ram": 1003,
       "ramMax": 2048,
-      "sha256": "87a18e626f2da5b930a0bada10ac38cadf04ff75cf290c71b6417b3eafdec6f9"
+      "sha256": "4aa072bdca15e706fbec2cc821929d510cad4385ba6ce601b1107112c3f4e4a6"
     },
     {
       "file": "sy-ext-328p-8mhz.hex",
@@ -26,11 +26,11 @@
       "boards": [
         "promini3v3"
       ],
-      "flash": 15734,
+      "flash": 15780,
       "flashMax": 30720,
-      "ram": 1001,
+      "ram": 1003,
       "ramMax": 2048,
-      "sha256": "f66e894f6ee147a1dd89ee8354a9c48a3e1b9def5b203575468113a5adcb7a97"
+      "sha256": "44cfd0b7a00c00da89621dad97e8067d81214737aead501c2d0ca853a0a4c268"
     },
     {
       "file": "sy-ext-mega2560.hex",
@@ -38,11 +38,11 @@
       "boards": [
         "mega"
       ],
-      "flash": 18136,
+      "flash": 18186,
       "flashMax": 253952,
-      "ram": 1966,
+      "ram": 1968,
       "ramMax": 8192,
-      "sha256": "444803c54d5a3a59438504a6b1ea6effbefb59e5ee74d5717f56670f14bda5b6"
+      "sha256": "99e39a5c9f3119e3029f4d9c932d911cff4d9ce79794ba0a9f4ba22900f38494"
     }
   ]
 }
