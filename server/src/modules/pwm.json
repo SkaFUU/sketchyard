@@ -5,6 +5,7 @@
   "group": "basic",
   "class": "SyPwm",
   "check": "basic",
+  "features": ["ext"],
   "pins": [{ "key": "pin", "need": "out", "cap": "pwm" }],
   "ctor": ["{pin}", "{active=low|is:high}", "{freq=1000}", "{start=off|map}"],
   "maps": { "start": { "off": "SyStart::Off", "on": "SyStart::On", "restore": "SyStart::Restore" } },

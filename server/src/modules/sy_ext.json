@@ -1,0 +1,38 @@
+{
+  "id": "sy_ext",
+  "text": "Erweiterungsboard (UART)",
+  "title": { "en": "Extension board (Nano/Uno/Mega via UART)", "de": "Erweiterungsboard (Nano/Uno/Mega über UART)" },
+  "help": {
+    "en": "An Arduino Nano, Uno, Pro Mini or Mega with the Sketchyard firmware sy-ext adds pins over UART: inputs, buttons, outputs, relays, PWM and analog. Pick NAME.D5 or NAME.A0 as the pin (NAME = this row). Connection: board TX to the board RX here, board RX to TX, common GND. A 5 V board needs a divider 1 kΩ / 2 kΩ (or a level shifter) in the line extension TX → RX. If the extension board loses the connection for 2 s, its outputs go to the safe state (off).",
+    "de": "Ein Arduino Nano, Uno, Pro Mini oder Mega mit der Sketchyard-Firmware sy-ext bringt Pins über UART: Eingänge, Taster, Ausgänge, Relais, PWM und Analog. Als Pin NAME.D5 oder NAME.A0 wählen (NAME = diese Zeile). Verbindung: TX dieses Boards an RX der Erweiterung, RX an TX, gemeinsame Masse. Ein 5-V-Board braucht in der Leitung Erweiterung-TX → RX einen Teiler 1 kΩ / 2 kΩ (oder einen Pegelwandler). Verliert die Erweiterung 2 s lang die Verbindung, gehen ihre Ausgänge in den sicheren Zustand (aus)."
+  },
+  "group": "hardware",
+  "class": "SyExtBoard",
+  "include": "SketchyardExt.h",
+  "families": ["esp32", "esp32c3", "esp32s3", "esp8266", "rp2040", "rp2350"],
+  "check": "kind",
+  "uart": {},
+  "pins": [
+    { "key": "pin", "role": "RX", "need": "in" },
+    { "key": "pin2", "role": "TX", "need": "out", "required": true }
+  ],
+  "expander": { "channels": 70, "ext": true },
+  "params": {
+    "board": {
+      "type": "enum",
+      "values": ["nano", "uno", "promini5", "promini3", "mega"],
+      "title": { "en": "Extension board", "de": "Erweiterungsboard" },
+      "help": {
+        "en": "nano/uno/promini5: ATmega328P 16 MHz (115200 baud), promini3: Pro Mini 3.3 V / 8 MHz (57600 baud), mega: Mega 2560 (Serial1 = pins 18/19). Needs the Optiboot bootloader (Nano: “ATmega328P”, not “Old Bootloader”).",
+        "de": "nano/uno/promini5: ATmega328P 16 MHz (115200 Baud), promini3: Pro Mini 3,3 V / 8 MHz (57600 Baud), mega: Mega 2560 (Serial1 = Pins 18/19). Braucht den Optiboot-Bootloader (Nano: „ATmega328P“, nicht „Old Bootloader“)."
+      }
+    }
+  },
+  "ctor": ["{@uart}", "{name|str}", "{board=nano|map}"],
+  "maps": {
+    "board": { "nano": "115200", "uno": "115200", "promini5": "115200", "promini3": "57600", "mega": "115200" }
+  },
+  "calls": [
+    { "code": ".online()", "text": { "en": "extension board answers", "de": "Erweiterungsboard antwortet" } }
+  ]
+}

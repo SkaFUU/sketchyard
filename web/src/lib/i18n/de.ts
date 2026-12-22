@@ -942,6 +942,7 @@ const de: Record<string, string> = {
   "Pins of the chip": "Pins des Chips",
   "cannot be used here": "hier nicht nutzbar",
   "Port expander": "Port-Expander",
+  "Extension board": "Erweiterungsboard",
   "chip answers on the bus?": "Chip antwortet am Bus?",
   "last read port byte (bit 0 = P0)": "zuletzt gelesenes Port-Byte (Bit 0 = P0)",
   "Port expander: 8 extra pins over I2C for inputs, buttons, outputs and relays (pick NAME.0–7 as pin)": "Port-Expander: 8 zusätzliche Pins über I2C für Eingänge, Taster, Ausgänge und Relais (als Pin NAME.0–7 wählen)",

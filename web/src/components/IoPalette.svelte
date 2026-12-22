@@ -39,7 +39,14 @@
   /** Konstante = SDA-Pin bei I2C-Zeilen (eingebaute Sensoren wie bisher, neue Module nach Manifest) */
   const sda = (ty: string) => I2C.includes(ty) || (!(ty in ioText.types) && isI2c(ty));
   /** „4“, „21/22“ oder leer (Zeile ohne Pin) */
-  const pinsOf = (r: Row) => (r.exp ? `${r.exp}.${r.pin}` : r.pin === undefined ? '' : `${r.pin}${r.pin2 !== undefined ? `/${r.pin2}` : ''}`);
+  const pinsOf = (r: Row) => (r.exp ? `${r.exp}.${chLabel(r)}` : r.pin === undefined ? '' : `${r.pin}${r.pin2 !== undefined ? `/${r.pin2}` : ''}`);
+  /** Kanal am Erweiterungsboard als D5/A0 (A34), am Port-Expander als Zahl */
+  function chLabel(r: Row): string {
+    const e = rows?.find((x) => x.name === r.exp);
+    const b = e && modOf(e.type)?.ext;
+    const board = e ? String((e as unknown as Record<string, unknown>).board ?? 'nano') : 'nano';
+    return (b && (b[board] ?? b.nano)?.pins.find((p) => p.n === r.pin)?.label) || String(r.pin);
+  }
   const main = (r: Row) => calls(r)[0]?.code ?? `io.${r.name}`;
   const drag = (e: DragEvent, code: string) => {
     e.dataTransfer?.setData('text/plain', code);

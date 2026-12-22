@@ -103,7 +103,7 @@
   import AnalogTemplate, { type AnalogFill } from './AnalogTemplate.svelte';
   import { ANALOG_MV_MIN_LIB, verLess } from '../lib/analogcalc';
   import { fits, pinMarks, rowUses } from '../lib/iomarks';
-  import { loadModules, modOf, modules, groupIds, isI2c, i2cAddr, extraPins, hasHa, refsOf, pinSpec, txt, isPinless } from '../lib/modules.svelte';
+  import { loadModules, modOf, modules, groupIds, isI2c, i2cAddr, extraPins, hasHa, refsOf, pinSpec, txt, isPinless, type ExtPin } from '../lib/modules.svelte';
   import { t } from '../lib/i18n.svelte';
   import { pendingSaves, unsaved, ioFocus, type SaveProblem, type SaveResult } from '../lib/pending';
 
@@ -235,11 +235,28 @@
   // ---- Port-Expander (PCF8574): Kanäle als weitere Pins für Ein-/Ausgang, Taster, Relais
   const expRows = $derived(rows.filter((x) => !!modOf(x.type)?.expander && NAME_RE.test(x.name)));
   const onExp = (ty: string) => !!modOf(ty)?.onExp;
+  // ---- Erweiterungsboard (A34, sy_ext): Kanal = Arduino-Pin, Name D5/A0, Fähigkeit je Board
+  const onExt = (ty: string) => !!modOf(ty)?.onExt;
+  const extBoard = (e: IoRow) => modOf(e.type)?.ext?.[String(param(e, 'board') ?? 'nano')] ?? modOf(e.type)?.ext?.nano;
+  const isExtRow = (e: IoRow | undefined) => !!e && !!modOf(e.type)?.ext;
+  /** Expander-Zeilen, die für diese Art Kanäle anbieten (PWM/Analog nur am Erweiterungsboard) */
+  const expFor = (ty: string) => expRows.filter((e) => (isExtRow(e) ? onExp(ty) || onExt(ty) : onExp(ty)));
+  /** Kanäle einer Expander-Zeile für eine Art: [Kanal, Anzeige] */
+  function channels(e: IoRow, ty: string): [number, string][] {
+    const b = isExtRow(e) ? extBoard(e) : undefined;
+    if (!b) return Array.from({ length: modOf(e.type)?.expander ?? 0 }, (_, ch) => [ch, String(ch)]);
+    const ok = ty === 'pwm' ? (p: ExtPin) => !!p.pwm : ty === 'analog' ? (p: ExtPin) => !!p.adc : (p: ExtPin) => !p.adcOnly;
+    return b.pins.filter(ok).map((p) => [p.n, p.label]);
+  }
+  /** PWM am Erweiterungsboard ist immer aktiv high */
+  function extFix(r: IoRow) {
+    if (r.type === 'pwm' && isExtRow(rows.find((x) => x.name === r.exp))) r.active = 'high';
+  }
   /** Wert der Pin-Auswahl: GPIO-Nummer oder „EXP.3“ */
   const pinValue = (r: IoRow) => (r.exp ? `${r.exp}.${r.pin}` : r.pin === null ? '' : String(r.pin));
-  function expText(e: IoRow, ch: number, row: number): string {
+  function expText(e: IoRow, ch: number, label: string, row: number): string {
     const used = rows.findIndex((x, i) => i !== row && x.exp === e.name && x.pin === ch);
-    return `${e.name}.${ch}${used >= 0 ? ` – ${T.pinHint.busy}: ${rows[used].name || '?'}` : ''}`;
+    return `${e.name}.${label}${used >= 0 ? ` – ${T.pinHint.busy}: ${rows[used].name || '?'}` : ''}`;
   }
   function setPin(r: IoRow, v: string) {
     const m = /^([A-Z][A-Z0-9_]*)\.(\d+)$/.exec(v);
@@ -247,6 +264,7 @@
       r.exp = m[1];
       r.pin = Number(m[2]);
       if (r.pull === 'down') delete r.pull;
+      extFix(r);
     } else {
       delete r.exp;
       r.pin = Number(v);
@@ -296,10 +314,12 @@
     const wasExp = !!modOf(r.type)?.expander;
     r.type = t;
     // Kanal am Expander nur bei Arten, die das können; sonst wieder ein GPIO
-    if (r.exp && !onExp(t)) {
+    const target = r.exp ? rows.find((x) => x.name === r.exp) : undefined;
+    if (r.exp && (!(onExp(t) || (onExt(t) && isExtRow(target))) || (target && !channels(target, t).some(([ch]) => ch === r.pin)))) {
       delete r.exp;
       r.pin = null;
     }
+    extFix(r);
     // war Expander, ist es nicht mehr: seine Kanäle brauchen einen neuen Pin
     if (wasExp && !modOf(t)?.expander)
       for (const x of rows)
@@ -522,13 +542,11 @@
             <select class:ferr={fieldErr?.row === i && fieldErr.field === 'pin'} value={pinValue(r)} aria-label={isI2c(r.type) ? T.f.sda : T.colPin} title={isI2c(r.type) ? T.f.sda : undefined} onchange={(e) => (setPin(r, (e.target as HTMLSelectElement).value), fieldErr?.row === i && (fieldErr = null))}>
               <option value="" disabled>{isI2c(r.type) ? T.f.sdaChoose : T.pinChoose}</option>
               {#each pins as bp (bp.gpio)}<option value={String(bp.gpio)} disabled={!fits(bp, r.type)}>{isI2c(r.type) ? 'SDA ' : ''}{pinText(bp, i)}</option>{/each}
-              {#if onExp(r.type)}
-                {#each expRows as e (e.name)}
-                  <optgroup label={`${t('Port expander')} ${e.name}`}>
-                    {#each Array.from({ length: modOf(e.type)?.expander ?? 0 }, (_, ch) => ch) as ch (ch)}<option value={`${e.name}.${ch}`}>{expText(e, ch, i)}</option>{/each}
-                  </optgroup>
-                {/each}
-              {/if}
+              {#each expFor(r.type) as e (e.name)}
+                <optgroup label={`${isExtRow(e) ? t('Extension board') : t('Port expander')} ${e.name}`}>
+                  {#each channels(e, r.type) as [ch, label] (ch)}<option value={`${e.name}.${ch}`}>{expText(e, ch, label, i)}</option>{/each}
+                </optgroup>
+              {/each}
             </select>
             {#if isI2c(r.type)}
               <select value={r.pin2 ?? ''} aria-label={T.f.scl} title={T.f.scl} onchange={(e) => (r.pin2 = Number((e.target as HTMLSelectElement).value))}>
@@ -633,7 +651,7 @@
                 {/each}
               </div>
               <div class="row">
-                {#if data.board?.family.startsWith('esp32')}
+                {#if data.board?.family.startsWith('esp32') && (!r.exp || r.mv)}
                   <label class="switch small" title={mvOk ? '' : t('needs the device library {v} or newer', { v: ANALOG_MV_MIN_LIB })}><input type="checkbox" checked={!!r.mv} disabled={!mvOk && !r.mv} onchange={(e) => ((e.target as HTMLInputElement).checked ? (r.mv = true) : delete r.mv)} />{t('Read in mV (calibrated)')}</label>
                 {/if}
                 <span class="grow"></span>

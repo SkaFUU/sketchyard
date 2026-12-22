@@ -7,7 +7,7 @@ de 5: io Zeile 1 (PUMPE): „PUMPE“ ist schon ein Parameter (defines) des Ger�
 de 6: io Zeile 2 (A): Name doppelt
 de 7: io Zeile 1 (A): „pin“ muss die GPIO-Nummer sein
 de 8: io Zeile 1 (A): „pin“ muss die GPIO-Nummer sein
-de 9: io Zeile 1 (A): „type“ ist eins von input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbus_rtu, ld2410
+de 9: io Zeile 1 (A): „type“ ist eins von input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbus_rtu, ld2410, sy_ext
 de 10: io Zeile 1 (A): „pull“ ist eins von up, down, none
 de 11: io Zeile 1 (A): „active“ ist eins von low, high
 de 12: io Zeile 1 (A): „start“ ist eins von off, on, restore
@@ -139,7 +139,7 @@ en 5: io row 1 (PUMPE): “PUMPE” is already a parameter (defines) of the devi
 en 6: io row 2 (A): name twice
 en 7: io row 1 (A): “pin” must be the GPIO number
 en 8: io row 1 (A): “pin” must be the GPIO number
-en 9: io row 1 (A): “type” is one of input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbus_rtu, ld2410
+en 9: io row 1 (A): “type” is one of input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbus_rtu, ld2410, sy_ext
 en 10: io row 1 (A): “pull” is one of up, down, none
 en 11: io row 1 (A): “active” is one of low, high
 en 12: io row 1 (A): “start” is one of off, on, restore

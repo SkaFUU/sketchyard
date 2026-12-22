@@ -65,5 +65,5 @@ test('UART-Module: RX ist Board-Eingang, TX Board-Ausgang (sonst stimmt der Pfei
       if (p.role === 'RX' || p.role === 'TX') uart.push(m.id);
     }
   }
-  assert.deepEqual([...new Set(uart)].sort(), ['dfplayer', 'gnss', 'ld2410', 'modbus_rtu']);
+  assert.deepEqual([...new Set(uart)].sort(), ['dfplayer', 'gnss', 'ld2410', 'modbus_rtu', 'sy_ext']);
 });

@@ -63,6 +63,7 @@ function prefix(type: string): string {
     st7735: 'DISPLAY',
     ssd1306: 'DISPLAY',
     pcf8574: 'EXP',
+    sy_ext: 'EXT',
   };
   const m = moduleOf(type);
   return p[type] ?? (m?.check === 'sensor' ? 'TEMP' : type.toUpperCase().replace(/[^A-Z0-9_]/g, ''));

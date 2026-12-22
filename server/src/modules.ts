@@ -31,8 +31,10 @@ import lcd from './modules/lcd.json' with { type: 'json' };
 import dfplayer from './modules/dfplayer.json' with { type: 'json' };
 import ld2410 from './modules/ld2410.json' with { type: 'json' };
 import modbusRtu from './modules/modbus_rtu.json' with { type: 'json' };
+import syExt from './modules/sy_ext.json' with { type: 'json' };
+import { EXT_CHANNELS, extBoardsForWeb } from './extboards.js';
 
-const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbusRtu, ld2410];
+const MANIFESTS: unknown[] = [input, button, output, relay, pwm, analog, pulse, ds18b20, dht22, bme280, bmp280, sht3x, power, battery, gnss, st7735, ssd1306, pcf8574, hx711, lcd, dfplayer, modbusRtu, ld2410, syExt];
 
 export type Text = { en: string; de: string };
 export type PinNeed = 'in' | 'out' | 'adc' | 'i2c';
@@ -106,13 +108,15 @@ export interface ModuleDef {
    *  net (keine Pins, braucht Netzwerk – z. B. Modbus TCP) */
   check: 'basic' | 'sensor' | 'kind' | 'net';
   /** expander: die Zeile kann statt eines GPIO einen Kanal eines Port-Expanders nutzen (exp + pin = Kanal) */
-  features?: ('switch' | 'precision' | 'offset' | 'keep' | 'rom' | 'expander')[];
+  /** ext: nur auf einem Erweiterungsboard (A34, sy_ext) statt eines GPIO – PWM, Analog */
+  features?: ('switch' | 'precision' | 'offset' | 'keep' | 'rom' | 'expander' | 'ext')[];
   refs?: ('power' | 'button')[];
   pins: PinSpec[];
   i2c?: { addresses: string[] };
   /** Port-Expander (PCF8574 …): stellt channels Kanäle für Zeilen mit feature expander bereit (exp = Name dieser Zeile).
    *  weakHigh: High ist nur ein schwacher Strom (quasi-bidirektional) – Hinweis bei Ausgängen „aktiv high“. */
-  expander?: { channels: number; weakHigh?: boolean };
+  /** ext: Erweiterungsboard über UART (A34) – Kanal = Arduino-Pin, Fähigkeit je Board (extboards.ts) */
+  expander?: { channels: number; weakHigh?: boolean; ext?: boolean };
   /** UART-Modul: pin = RX (Board empfängt), pin2 = TX (optional). Die App teilt einen UART zu ({@uart}).
    *  share: Zeilen am selben RX/TX-Paar teilen sich den UART (Bus, z. B. Modbus RTU). */
   uart?: { share?: boolean };
@@ -147,7 +151,7 @@ export function isHost(v: unknown): boolean {
   return v.split('.').every((l) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(l)) && /[A-Za-z]/.test(v);
 }
 const NEEDS = ['in', 'out', 'adc', 'i2c'];
-const FEATURES = ['switch', 'precision', 'offset', 'keep', 'rom', 'expander'];
+const FEATURES = ['switch', 'precision', 'offset', 'keep', 'rom', 'expander', 'ext'];
 const REFS = ['power', 'button'];
 const PARAM_TYPES = ['int', 'number', 'enum', 'bool', 'text', 'host'];
 /** Hilfs-Platzhalter im Konstruktor ({@name}) */
@@ -231,12 +235,19 @@ export function loadModules(list: unknown[]): ModuleDef[] {
       for (const a of m.i2c!.addresses) if (typeof a !== 'string' || !/^0x[0-7][0-9a-f]$/.test(a)) fail(`i2c.addresses: 0x08-0x77, lower case (${String(a)})`);
     }
     if (m.features?.includes('expander') && (m.check !== 'basic' || m.pins[0].cap || (m.pins[0].need !== 'in' && m.pins[0].need !== 'out'))) fail('features expander: only check basic with need in | out, no cap');
+    if (m.features?.includes('ext') && (m.check !== 'basic' || m.features.includes('expander') || !((m.pins[0].need === 'out' && m.pins[0].cap === 'pwm') || m.pins[0].need === 'adc')))
+      fail('features ext: only check basic PWM (need out, cap pwm) or analog (need adc), not together with expander');
     if (m.expander !== undefined) {
       const e = m.expander;
-      if (!e || typeof e !== 'object' || Array.isArray(e) || Object.keys(e).some((k) => k !== 'channels' && k !== 'weakHigh')) fail('expander: {channels, weakHigh?}');
-      if (!Number.isInteger(e.channels) || e.channels < 1 || e.channels > 16) fail('expander.channels: 1-16');
+      if (!e || typeof e !== 'object' || Array.isArray(e) || Object.keys(e).some((k) => k !== 'channels' && k !== 'weakHigh' && k !== 'ext')) fail('expander: {channels, weakHigh?, ext?}');
+      if (e.ext !== undefined && e.ext !== true) fail('expander.ext: true');
+      const max = e.ext ? EXT_CHANNELS : 16;
+      if (!Number.isInteger(e.channels) || e.channels < 1 || e.channels > max) fail(`expander.channels: 1-${max}`);
       if (e.weakHigh !== undefined && typeof e.weakHigh !== 'boolean') fail('expander.weakHigh: true/false');
-      if (!m.i2c || m.check !== 'kind' || m.ha) fail('expander: needs i2c, check kind and no ha');
+      if (m.check !== 'kind' || m.ha) fail('expander: needs check kind and no ha');
+      // Erweiterungsboard: nur eingebaut (Profile in extboards.ts), eigener UART, Feld board
+      if (e.ext && (!m.uart || m.uart.share || m.params?.board?.type !== 'enum' || m.own)) fail('expander.ext: built-in only, needs uart (no share) and param board');
+      if (!e.ext && !m.i2c) fail('expander: needs i2c');
     }
     if (m.uart !== undefined) {
       if (!m.uart || typeof m.uart !== 'object' || Array.isArray(m.uart) || Object.keys(m.uart).some((k) => k !== 'share') || (m.uart.share !== undefined && typeof m.uart.share !== 'boolean')) fail('uart: {share?: true/false}');
@@ -359,7 +370,10 @@ export function modulesForWeb() {
     ...(haSensorModule(m) ? { sensor: true } : {}),
     ...(m.features?.includes('switch') ? { switch: true } : {}),
     ...(m.features?.includes('expander') ? { onExp: true } : {}),
+    ...(m.features?.includes('ext') ? { onExt: true } : {}),
     ...(m.expander ? { expander: m.expander.channels } : {}),
+    // Erweiterungsboard: Pins je Board mit Beschriftung (D5, A0) und Fähigkeit
+    ...(m.expander?.ext ? { ext: extBoardsForWeb() } : {}),
     pins: m.pins.map((p) => ({ key: p.key, ...(p.role ? { role: p.role } : {}), ...(p.peer ? { peer: p.peer } : {}), need: p.need, ...(p.share ? { share: p.share } : {}), ...(p.cap ? { cap: p.cap } : {}), ...(p.required ? { required: true } : {}) })),
     ...(m.i2c ? { addresses: m.i2c.addresses.map(parseAddr) } : {}),
     ...(m.refs ? { refs: m.refs } : {}),

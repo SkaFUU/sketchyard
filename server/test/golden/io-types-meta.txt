@@ -1,4 +1,4 @@
-IO_TYPES ["input","button","output","relay","pwm","analog","pulse","ds18b20","dht22","bme280","bmp280","sht3x","power","battery","gnss","st7735","ssd1306","pcf8574","hx711","lcd","dfplayer","modbus_rtu","ld2410"]
+IO_TYPES ["input","button","output","relay","pwm","analog","pulse","ds18b20","dht22","bme280","bmp280","sht3x","power","battery","gnss","st7735","ssd1306","pcf8574","hx711","lcd","dfplayer","modbus_rtu","ld2410","sy_ext"]
 SENSOR_TYPES ["ds18b20","dht22","bme280","bmp280","sht3x"]
 I2C_TYPES ["bme280","bmp280","sht3x","ssd1306","pcf8574","lcd"]
 DISPLAY_TYPES ["st7735","ssd1306"]
@@ -33,6 +33,7 @@ text lcd: Text-LCD (I2C)
 text dfplayer: MP3 DFPlayer
 text modbus_rtu: Modbus RTU
 text ld2410: LD2410C
+text sy_ext: Erweiterungsboard (UART)
 key RETURN: return return_ Return
 key CLASS: class class_ Class
 key PUMPE_1: pumpe_1 pumpe_1 Pumpe 1

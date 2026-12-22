@@ -19,6 +19,7 @@ import esp32s3 from './pins/esp32s3.json' with { type: 'json' };
 import avr328 from './pins/avr328.json' with { type: 'json' };
 import avr2560 from './pins/avr2560.json' with { type: 'json' };
 import { UserError } from './util.js';
+import { extProfile, extLabel, extPins, type ExtNeed } from './extboards.js';
 import { curLang, deviceLang, tr } from './i18n.js';
 import type { DeviceDef } from './store.js';
 import { MODULES, moduleOf, hasFeature, parseAddr, onModulesChanged, ownUnavailable, TOKEN_RE, isHost, entityActive, type ModuleDef, type EntitySpec } from './modules.js';
@@ -314,11 +315,14 @@ export function validateIo(list: unknown, defines: string[] = []) {
   for (const it of items) {
     if (it.exp === undefined) continue;
     if (typeof it.exp !== 'string' || !it.exp) throw new UserError(`io ${it.name}: ${tr('“{key}” = name of another row', { key: 'exp' })}`);
-    if (!hasFeature(it.type, 'expander')) throw new UserError(`io ${it.name}: ${tr('“exp” only for {list}', { list: ids((m) => !!m.features?.includes('expander')).join(', ') })}`);
     const x = items.find((r) => r.name === it.exp);
-    const ch = x ? moduleOf(String(x.type))?.expander?.channels : undefined;
+    const xe = x ? moduleOf(String(x.type))?.expander : undefined;
+    // Erweiterungsboard (A34) nimmt zusätzlich PWM/Analog (feature ext)
+    if (!hasFeature(it.type, 'expander') && !(xe?.ext && hasFeature(it.type, 'ext')))
+      throw new UserError(`io ${it.name}: ${tr('“exp” only for {list}', { list: ids((m) => !!m.features?.includes('expander') || (!!xe?.ext && !!m.features?.includes('ext'))).join(', ') })}`);
+    const ch = xe?.channels;
     if (!x || !ch) throw new UserError(`io ${it.name}: ${tr('“exp” must name a port expander row – “{name}” is none', { name: it.exp })}`);
-    if (it.pin >= ch) throw new UserError(`io ${it.name}: ${tr('{name} has channels 0–{max}', { name: it.exp, max: ch - 1 })}`);
+    if (!Number.isInteger(it.pin) || it.pin < 0 || it.pin >= ch) throw new UserError(`io ${it.name}: ${tr('{name} has channels 0–{max}', { name: it.exp, max: ch - 1 })}`);
     if (it.pull === 'down') throw new UserError(`io ${it.name}: ${tr('pull-down is not possible on a port expander – use pull “up” (contact to GND)')}`);
   }
   // Verriegelung: Partner muss ein Ausgang sein und darf nicht schon mit einem dritten verriegelt sein
@@ -679,15 +683,40 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
       else if (!(ctx.net ?? (ctx.wifi || ctx.ethernetCs !== undefined))) add(i, 'error', 'nonet', tr('{type} needs a network connection – choose WiFi or Ethernet in the tab Blocks', { type: m.text }));
     } else if (it.exp) {
       // Kanal eines Port-Expanders: keine GPIO-Prüfung (Boot-Pin, fehlend/gesperrt, doppelt, ADC …) – pin ist der Kanal
-      if (it.active === 'high' && isOut(it.type) && moduleOf(String(items.find((x) => x.name === it.exp)?.type))?.expander?.weakHigh)
+      const x = items.find((r) => r.name === it.exp);
+      if (x && moduleOf(String(x.type))?.expander?.ext) checkExtPin(i, it, x);
+      else if (it.active === 'high' && isOut(it.type) && moduleOf(String(x?.type))?.expander?.weakHigh)
         add(i, 'warn', 'expweak', tr('{name}.{ch}: high gives only about 0.1 mA on this expander – connect the load against VCC and use “active low”', { name: it.exp, ch: it.pin }));
     } else if (m.check === 'sensor') checkSensorPins(i, it, m);
     else if (m.check === 'kind') checkKindPins(i, it, m);
     else if (!checkBasicPin(i, it, m)) return;
-    if (it.type === 'analog' && it.mv && !b.family.startsWith('esp32')) add(i, 'error', 'mv', tr('Read in mV works only on ESP32 boards – switch it off (the value is then 0–{max})', { max: b.adcMax }));
+    if (it.type === 'analog' && it.mv && !b.family.startsWith('esp32') && !it.exp) add(i, 'error', 'mv', tr('Read in mV works only on ESP32 boards – switch it off (the value is then 0–{max})', { max: b.adcMax }));
     if (it.ha && !ctx.ha && m.ha) add(i, 'warn', 'noha', tr('HA checkbox: switch on the block “ha” for it (otherwise no entity)'));
-    if (m.pins[0]?.cap === 'pwm') pwmFreqs.add(it.freq ?? 1000);
+    if (m.pins[0]?.cap === 'pwm' && !it.exp) pwmFreqs.add(it.freq ?? 1000);
   });
+
+  /** Pin auf dem Erweiterungsboard (A34): gleiche Regeln wie die Firmware (ext_profiles.h), dazu die Grenzen der Bibliothek. */
+  function checkExtPin(i: number, it: IoItem, x: IoItem) {
+    const p = extProfile(x.board);
+    const at = `${x.name}.${extLabel(p, it.pin)}`;
+    if (it.pin >= p.pins) return add(i, 'error', 'nopin', tr('{pin} does not exist on the {board}', { pin: `${x.name}.${it.pin}`, board: p.title }));
+    if (p.link.includes(it.pin)) return add(i, 'error', 'extlink', tr('{pin}: connection to the main controller (RX/TX) – choose another pin', { pin: at }));
+    const list = (need: ExtNeed) => extPins(p, need).map((n) => extLabel(p, n)).join(', ');
+    if (it.type === 'analog') {
+      if (!p.adc.includes(it.pin)) add(i, 'error', 'noadc', `${at} ${tr('is not an analog pin –')} ${list('adc')}`);
+      if (it.mv) add(i, 'error', 'mv', tr('Read in mV does not work on the extension board – switch it off (the value is then 0–1023)'));
+      return;
+    }
+    if (p.adcOnly.includes(it.pin)) return add(i, 'error', 'extadconly', tr('{pin} is analog only – choose another pin', { pin: at }));
+    if (mod(it.type).pins[0]?.cap === 'pwm') {
+      if (!p.pwm.includes(it.pin)) add(i, 'error', 'noout', `${at}: ${tr('cannot do PWM')} (${list('pwm')})`);
+      if (it.active !== 'high') add(i, 'error', 'extpwmhigh', tr('{pin}: PWM on the extension board is always active high – choose “active high” (low side: N-MOSFET)', { pin: at }));
+      if (it.freq !== undefined && it.freq !== 1000) add(i, 'warn', 'extfreq', tr('{pin}: the extension board has a fixed PWM frequency (about 490/980 Hz) – the frequency is ignored', { pin: at }));
+      return;
+    }
+    // Eingänge: Kontakt gegen GND (aktiv low) – vor der ersten Meldung des Boards liest die Bibliothek „offen“ = High
+    if ((it.type === 'input' || it.type === 'button') && it.invert === false) add(i, 'error', 'extactive', tr('{pin}: inputs on the extension board switch against GND (active low) – an active-high input would read as pressed until the board answers', { pin: at }));
+  }
 
   /** Ein Pin (Eingang, Ausgang, PWM, Analog, Impuls): Fähigkeit nach need/cap. false = Pin unbrauchbar. */
   function checkBasicPin(i: number, it: IoItem, m: ModuleDef): boolean {
@@ -816,7 +845,13 @@ export function checkIo(items: IoItem[], ctx: IoContext): IoIssue[] {
       else expUse.set(k, i);
     }
     if (!moduleOf(it.type)?.expander) return;
-    if (!b.family.startsWith('avr')) add(i, 'warn', 'vcc33', tr('Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board'));
+    if (moduleOf(it.type)!.expander!.ext) {
+      // 5-V-AVR an einem 3,3-V-Hauptcontroller: Board-TX über Teiler/Pegelwandler
+      const p = extProfile(it.board);
+      if (p.v5) add(i, 'warn', 'extlevel', tr('{board} runs on 5 V: put a divider 1 kΩ / 2 kΩ (or a level shifter) in the line extension TX → RX {pin} – 5 V would damage this board', { board: p.title, pin: b.pins.find((x) => x.gpio === it.pin)?.label ?? String(it.pin) }));
+      return;
+    }
+    if (!b.family.startsWith('avr')) add(i, 'warn', 'vcc33',tr('Supply the expander with 3.3 V – at 5 V its pull-ups put SDA/SCL at 5 V, too much for this board'));
     // INT ist Open-Drain: braucht den internen Pull-up (oder einen Widerstand)
     const ip = it.pins?.int !== undefined ? b.pins.find((x) => x.gpio === it.pins!.int) : undefined;
     if (ip && !ip.error && ip.caps.includes('in') && !ip.caps.includes('pu')) add(i, 'warn', 'intpu', `INT ${ip.label}: ${tr('no internal pull-up – put 10 kΩ from INT to 3.3 V')}`);
@@ -912,7 +947,8 @@ function uartExtraPins(it: IoItem): string {
     .map((p) => `${p.role ?? p.key} ${pinValue(it, p.key) ?? '-'}`)
     .join(', ');
 }
-const uartBaud = (it: IoItem) => Number(uartSetting(it).split('/')[0]) || 0;
+// Erweiterungsboard: Baudrate fest nach Board (Firmware sy-ext)
+const uartBaud = (it: IoItem) => (moduleOf(it.type)?.expander?.ext ? extProfile(it.board).baud : Number(uartSetting(it).split('/')[0]) || 0);
 
 /** Höchste Baudrate, die SoftwareSerial auf dem ESP8266 neben WLAN sicher empfängt. */
 export const ESP8266_SOFT_MAX_BAUD = 19200;
@@ -1076,6 +1112,8 @@ function ctorArgs(it: IoItem, wire?: string, uart?: string): string {
         return `0x${(it.address ?? I2C_ADDR[it.type][0]).toString(16)}`;
       case 'scale': {
         const s = it.scale;
+        // Erweiterungsboard (nur Analog über exp): 10 Bit, 0–1023 statt RAW_MAX des Hauptcontrollers
+        if (!s && it.exp) return '0, 1023, 0, 1023';
         return s ? s.map(num).join(', ') : `0, ${m.class}::RAW_MAX, 0, ${m.class}::RAW_MAX`;
       }
     }
@@ -1120,7 +1158,13 @@ export function ioHeader(def: DeviceDef, items: IoItem[], opts: { withLib: boole
   L.push('');
   const w = Math.max(...items.map((i) => i.name.length));
   for (const it of items)
-    if (it.exp) L.push(`// ${it.name.padEnd(w)}   ${`${it.exp}.${it.pin}`}  // ${ioTypeText(it.type)} on the port expander – only via io.${it.name}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
+    if (it.exp) {
+      // Erweiterungsboard: Beschriftung der Platine (ext1.D5) statt Kanalnummer
+      const x = items.find((r) => r.name === it.exp);
+      const ext = !!x && !!moduleOf(String(x.type))?.expander?.ext;
+      const at = ext ? `${it.exp}.${extLabel(extProfile(x!.board), it.pin)}` : `${it.exp}.${it.pin}`;
+      L.push(`// ${it.name.padEnd(w)}   ${at}  // ${ioTypeText(it.type)} on the ${ext ? 'extension board' : 'port expander'} – only via io.${it.name}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
+    }
     else if (it.pin === undefined) L.push(`// ${it.name.padEnd(w)}   (no pin)  // ${ioTypeText(it.type)}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
     else L.push(`static constexpr uint8_t ${it.name.padEnd(w)} = ${String(it.pin).padStart(2)};  // ${ioTypeText(it.type)}${isI2c(it.type) ? ` SDA (SCL ${it.pin2})` : ''}${it.label && it.label !== ioTypeText(it.type) ? ` – ${it.label}` : ''}`);
   if (!opts.withLib) return L.join('\n') + '\n';

@@ -28,6 +28,13 @@ export interface ModParam {
   title?: Txt;
   help?: Txt;
 }
+export interface ExtPin {
+  n: number;
+  label: string;
+  pwm?: true;
+  adc?: true;
+  adcOnly?: true;
+}
 export interface WebModule {
   id: string;
   title: Txt;
@@ -43,6 +50,10 @@ export interface WebModule {
   onExp?: boolean;
   /** Port-Expander: Anzahl Kanäle */
   expander?: number;
+  /** nur am Erweiterungsboard (A34) statt GPIO: PWM, Analog */
+  onExt?: boolean;
+  /** Erweiterungsboard (sy_ext): Pins je Board-Art (Kanal = Arduino-Pin, Link-Pins fehlen) */
+  ext?: Record<string, { title: string; pins: ExtPin[] }>;
   pins: ModPin[];
   addresses?: number[];
   refs?: ('power' | 'button')[];
