@@ -2,11 +2,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- „⋯“-Menü für seltenere Aktionen (Gerätekopf, Karten der Übersicht). -->
 <script module lang="ts">
-  export type MenuItem = { label: string; run: () => unknown; disabled?: boolean; title?: string; danger?: boolean } | null;
+  import type { IconName } from './Icon.svelte';
+  export type MenuItem = { label: string; run: () => unknown; disabled?: boolean; title?: string; danger?: boolean; icon?: IconName } | null;
 </script>
 
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
+  import Icon from './Icon.svelte';
 
   let { items, label }: { items: MenuItem[]; label?: string } = $props();
   let open = $state(false);
@@ -31,7 +33,7 @@
     <div class="pop card" role="menu">
       {#each items as it, i (i)}
         {#if it}
-          <button role="menuitem" class="flat" class:danger={it.danger} disabled={it.disabled} title={it.title} onclick={() => ((open = false), it.run())}>{it.label}</button>
+          <button role="menuitem" class="flat" class:danger={it.danger} disabled={it.disabled} title={it.title} onclick={() => ((open = false), it.run())}>{#if it.icon}<Icon name={it.icon} />{/if}<span>{it.label}</span></button>
         {:else}
           <hr />
         {/if}
@@ -65,8 +67,17 @@
   .pop button {
     justify-content: flex-start;
     text-align: left;
-    min-height: 32px;
+    min-height: 34px;
     color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .pop button :global(.ic) {
+    color: var(--text2);
+  }
+  .pop button.danger :global(.ic) {
+    color: var(--err);
   }
   .pop button.danger {
     color: var(--err);

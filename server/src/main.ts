@@ -979,12 +979,19 @@ app.put<{ Params: { name: string }; Body: { io: IoItem[] } }>('/api/devices/:nam
   return { ok: true, issues: await ioIssues(def), addedLibs: addLibs, removedLibs: dropLibs };
 });
 
-app.delete<{ Params: { name: string }; Body: { confirm?: string } }>('/api/devices/:name', async (req) => {
+// withProject=true (explizit, kein stilles Kaskadieren): Projekt mit löschen, außer ein anderes Gerät nutzt es noch.
+// Löschen ohne Namen-Eintippen (0.24, User): Dialog Abbrechen/Löschen reicht, auch bei geschützten Geräten.
+app.delete<{ Params: { name: string }; Body: { withProject?: boolean } }>('/api/devices/:name', async (req) => {
   const def = await store.loadDevice(req.params.name).catch(() => null);
-  if (def?.protected && (req.body?.confirm ?? '').trim() !== def.name) throw new UserError(tr('Protected device: type the device name to delete it'));
-  await store.deleteDevice(req.params.name);
+  if (req.body?.withProject !== true) {
+    await store.deleteDevice(req.params.name);
+    void publishAll();
+    return { ok: true };
+  }
+  const r = await store.deleteDeviceAndProject(req.params.name, def?.project);
   void publishAll();
-  return { ok: true };
+  if (r.projectDeleted) console.log(`Delete ${req.params.name}: project ${r.projectDeleted} removed (${r.files!.length} files): ${r.files!.join(', ')}`);
+  return { ok: true, ...r };
 });
 
 app.patch<{ Params: { name: string }; Body: { core: string; fqbn: string; options: Record<string, string> } }>('/api/devices/:name/board', async (req) => {
@@ -1246,9 +1253,8 @@ app.post<{ Body: { name: string; template?: ProjectTemplate; example?: string } 
   await createProjectFrom(req.body.name, t === 'empty' || t === 'ha-demo' ? t : 'modules', true, example);
   return { ok: true };
 });
-app.delete<{ Params: { p: string }; Body: { confirm?: string } }>('/api/projects/:p', async (req) => {
+app.delete<{ Params: { p: string } }>('/api/projects/:p', async (req) => {
   const p = req.params.p;
-  if ((req.body?.confirm ?? '').trim() !== p) throw new UserError(tr('Type the project name to delete the project'));
   const users = (await store.listDevices()).map((d) => d.def).filter((d) => d?.project === p).map((d) => d!.name);
   if (users.length) throw new UserError(tr('Project “{name}” is still used by {list}', { name: p, list: users.join(', ') }));
   await fs.promises.rm(store.projectDir(p), { recursive: true, force: true });

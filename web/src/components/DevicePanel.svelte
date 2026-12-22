@@ -60,8 +60,8 @@
 <script lang="ts">
   import { get, post, put, patch, del, enc, fmtBytes, fwDate } from '../lib/api';
   import { toast, tryDo } from '../lib/toast.svelte';
-  import { ask, confirmBox, confirmProtected } from '../lib/dialog.svelte';
-  import { flashOta, flashUsb, otaAddr, stateAddrText } from '../lib/actions';
+  import { confirmBox, confirmProtected } from '../lib/dialog.svelte';
+  import { deleteDevice, flashOta, flashUsb, otaAddr, stateAddrText } from '../lib/actions';
   import { go } from '../lib/router.svelte';
   import CodeBox from './CodeBox.svelte';
   import BoardPicker from './BoardPicker.svelte';
@@ -212,22 +212,9 @@
     }
     if (await tryDo(() => patch(`api/devices/${enc(name)}/protected`, { protected: on, confirm }), on ? t('Device is now protected') : t('Protection removed'))) await onchanged();
   }
+  // 0.24: derselbe Dialog wie ⋯ → „Löschen …“ (Gerät + HA-Einträge + Projekt)
   async function remove() {
-    let confirm: string | undefined;
-    // „Projekt auch löschen“ nur anbieten, wenn kein anderes Gerät das Projekt nutzt
-    const proj = dev.project;
-    const projs = proj ? ((await tryDo(() => get<{ name: string; devices: string[] }[]>('api/projects'))) ?? []) : [];
-    const users = projs.find((p) => p.name === proj)?.devices;
-    let delProj = false;
-    const check = proj && users && users.every((u) => u === name) ? { label: t('Also delete project “{name}”', { name: proj }), inputLabel: t('Project name'), expect: proj, result: (on: boolean) => (delProj = on) } : undefined;
-    if (dev.protected) {
-      const n = await confirmProtected(name, t('Delete device'), check);
-      if (n === null) return;
-      confirm = n;
-    } else if ((await ask({ title: t('Delete device'), message: t('Delete “{name}”? Project code and firmware versions are kept.', { name }), ok: t('Delete'), danger: true, check })) === null) return;
-    if (!(await tryDo(() => del(`api/devices/${enc(name)}`, { confirm }), t('Device deleted')))) return;
-    if (delProj && proj) await tryDo(() => del(`api/projects/${enc(proj)}`, { confirm: proj }), t('Project “{name}” deleted', { name: proj }));
-    go('/');
+    if (await deleteDevice({ name, project: dev.project, protected: dev.protected })) go('/');
   }
 
   // ---------- Parameter (defines) ----------
@@ -750,7 +737,7 @@
         </section>
 
         <section>
-          <div class="row"><span class="grow"></span><button class="danger small" onclick={remove}>{t('Delete device')}</button></div>
+          <div class="row"><span class="grow"></span><button class="danger small" onclick={remove}>{t('Delete …')}</button></div>
         </section>
       {/if}
     {:else if tab === 'params'}

@@ -2,23 +2,41 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gerätaktionen, überall gleich: Bauen, per OTA/USB flashen – mit Schutz-Bestätigung.
 import { del, enc, fwDate, get, patch, post } from './api';
-import { ask, confirmBox, confirmProjectDelete, confirmProtected } from './dialog.svelte';
+import { ask, confirmBox, confirmProtected } from './dialog.svelte';
 import { toast, tryDo } from './toast.svelte';
 import { t } from './i18n.svelte';
 
-/** ⋯ → „Projekt löschen …“: immer im Menü; nutzt ein Gerät das Projekt, erklärt ein Hinweis den Weg übers Gerät.
- *  Liefert true, wenn gelöscht. */
+/** Projektliste ⋯ → „Löschen …“ (Projekt ohne Gerät). Nutzt ein Gerät das Projekt, erklärt ein Hinweis den Weg übers Gerät.
+ *  Liefert true, wenn gelöscht. 0.24: kein Namen-Eintippen mehr. */
 export async function deleteProject(project: string, devices: string[]) {
   if (devices.length) {
     await ask({
       title: t('Delete project'),
-      message: t('“{name}” is still used by {list}. Delete the device first: device → tab Definition → Delete device, tick “Also delete project”.', { name: project, list: devices.join(', ') }),
+      message: t('“{name}” is still used by {list}. Delete the device instead: ⋯ on the device → Delete. That also removes the project.', { name: project, list: devices.join(', ') }),
       ok: 'OK',
     });
     return false;
   }
-  if (!(await confirmProjectDelete(project))) return false;
-  return !!(await tryDo(() => del(`api/projects/${enc(project)}`, { confirm: project }), t('Project “{name}” deleted', { name: project })));
+  if (!(await confirmBox(t('Delete project'), t('Delete project “{name}” with all its files? This cannot be undone.', { name: project }), t('Delete'), true))) return false;
+  return !!(await tryDo(() => del(`api/projects/${enc(project)}`), t('Project “{name}” deleted', { name: project })));
+}
+
+/** ⋯ → „Löschen …“ (0.24, wie ESPHome): Gerät + eigene HA-Einträge + Projekt in einem Schritt.
+ *  Nutzt ein anderes Gerät das Projekt, bleibt es (Server: withProject, kein stilles Kaskadieren). Firmware am Controller bleibt.
+ *  Liefert true, wenn gelöscht. */
+export async function deleteDevice(d: { name: string; project?: string; protected?: boolean }) {
+  const projs = d.project ? ((await tryDo(() => get<{ name: string; devices: string[] }[]>('api/projects'))) ?? []) : [];
+  const others = (projs.find((p) => p.name === d.project)?.devices ?? []).filter((u) => u !== d.name);
+  let msg = d.project && !others.length
+    ? t('Delete “{name}”? Removes device, Home Assistant entries and project “{project}”. The firmware on the controller stays.', { name: d.name, project: d.project })
+    : t('Delete “{name}”? Removes device and Home Assistant entries. The firmware on the controller stays.', { name: d.name });
+  if (d.project && others.length) msg += '\n\n' + t('Project “{project}” stays, it is still used by {list}.', { project: d.project, list: others.join(', ') });
+  if (d.protected) msg += '\n\n' + t('Caution: “{name}” is marked as protected (e.g. blinds, roof or heating). Home Assistant loses its entries and automations with this device stop working.', { name: d.name });
+  if (!(await confirmBox(t('Delete'), msg, t('Delete'), true))) return false;
+  const r = await tryDo(() => del<{ projectDeleted?: string }>(`api/devices/${enc(d.name)}`, { withProject: true }));
+  if (!r) return false;
+  toast(r.projectDeleted ? t('“{name}” and project deleted', { name: d.name }) : t('Device deleted'));
+  return true;
 }
 
 export interface DevRef {

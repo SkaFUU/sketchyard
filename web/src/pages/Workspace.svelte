@@ -7,7 +7,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { route, go } from '../lib/router.svelte';
   import { askText, confirmBox } from '../lib/dialog.svelte';
-  import { buildDevice, cleanHaOrphans, deleteProject, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
+  import { buildDevice, cleanHaOrphans, deleteDevice, deleteProject, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import { fmtUptime, resetText } from '../lib/types';
   import DevLog from '../components/DevLog.svelte';
   import DevWatch from '../components/DevWatch.svelte';
@@ -18,7 +18,7 @@
   import { paletteText } from '../lib/texts';
   import DevicePanel, { type Detail, type Fw, type Tab } from '../components/DevicePanel.svelte';
   import InstallDialog from '../components/InstallDialog.svelte';
-  import MoreMenu from '../components/MoreMenu.svelte';
+  import MoreMenu, { type MenuItem } from '../components/MoreMenu.svelte';
   import HistoryDialog from '../components/HistoryDialog.svelte';
   import { savePending, leaveOk, unsaved, ioFocus, type SaveResult } from '../lib/pending';
   import { t } from '../lib/i18n.svelte';
@@ -104,6 +104,11 @@
     if (!(await leaveOk())) return;
     await loadProjectDevices();
     if (await deleteProject(project, devices)) go('/projects');
+  }
+  /** ⋯ → „Löschen …“ (0.24): Gerät + HA-Einträge + Projekt (bleibt, wenn ein anderes Gerät es nutzt) */
+  async function removeDevice() {
+    if (!dev || !(await leaveOk())) return;
+    if (await deleteDevice({ name: dev.name, project: dev.project, protected: dev.protected })) go('/');
   }
   const st = $derived(dev ? (live.status[dev.name] ?? dev.status) : undefined);
   const jobsHere = $derived(live.jobs.filter((j) => j.device === device));
@@ -379,9 +384,13 @@
     didQuery = true;
     const what = untrack(() => route.query.do);
     if (what === 'install') installOpen = true;
-    else if (what === 'log') {
-      shownJob = LIVE;
+    else if (what === 'log' || what === 'watch') {
+      shownJob = what === 'log' ? LIVE : WATCH;
       logOpen = true;
+    } else if (what === 'fw') {
+      panelTab = 'fw';
+      panelOpen = true;
+      pane = 'device';
     } else if (untrack(() => route.query.setup)) {
       // gerade angelegt: der nächste Schritt sind die Pins (A15-Neuling-Weg)
       panelTab = 'io';
@@ -524,17 +533,18 @@
         </button>
         <MoreMenu
           items={[
-            { label: `${t('Build only (check)')}  Ctrl+B`, run: build, disabled: busy('build') },
-            dev.ota ? { label: t('Flash newest over WiFi'), run: flash, disabled: !fws.length || !otaAddr(dev) || busy('flash'), title: !otaAddr(dev) ? t('OTA address missing (definition)') : undefined } : null,
-            { label: t('Firmware versions and USB …'), run: async () => { if (panelTab === 'io' && !(await leaveOk())) return; panelTab = 'fw'; panelOpen = true; pane = 'device'; } },
-            { label: t('Remove orphaned entries …'), run: () => cleanHaOrphans(dev!), title: t('Home Assistant entries of deleted pin rows: preview, then remove') },
-            dev.blocks?.status && !rt?.report?.safe_mode ? { label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
-            project ? { label: t('Delete project …'), danger: true, run: removeProject } : null,
-          ].filter((x) => x)}
+            { icon: 'check', label: `${t('Build only (check)')}  Ctrl+B`, run: build, disabled: busy('build') },
+            dev.ota ? { icon: 'install', label: t('Flash newest over WiFi'), run: flash, disabled: !fws.length || !otaAddr(dev) || busy('flash'), title: !otaAddr(dev) ? t('OTA address missing (definition)') : undefined } : null,
+            { icon: 'chip', label: t('Firmware versions and USB …'), run: async () => { if (panelTab === 'io' && !(await leaveOk())) return; panelTab = 'fw'; panelOpen = true; pane = 'device'; } },
+            dev.blocks?.watch ? { icon: 'watch', label: t('Live values (SY_WATCH)'), run: () => ((shownJob = WATCH), (logOpen = true)) } : null,
+            { icon: 'broom', label: t('Remove orphaned entries …'), run: () => cleanHaOrphans(dev!), title: t('Home Assistant entries of deleted pin rows: preview, then remove') },
+            dev.blocks?.status && !rt?.report?.safe_mode ? { icon: 'restart', label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
+            { icon: 'trash', label: t('Delete …'), danger: true, run: removeDevice },
+          ].filter((x) => x) as MenuItem[]}
         />
         </span>
       {:else if project}
-        <MoreMenu items={[{ label: t('Delete project …'), danger: true, run: removeProject }]} />
+        <MoreMenu items={[{ icon: 'trash', label: t('Delete project …'), danger: true, run: removeProject }]} />
       {/if}
       {#if !narrow}
         <button class="flat icon" onclick={async () => { if (panelOpen && !narrow && !(await leaveOk())) return; panelOpen = !panelOpen; }} title={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')} aria-label={panelOpen ? t('Collapse sidebar') : t('Expand sidebar')}>{panelOpen ? '⇥' : '⇤'}</button>

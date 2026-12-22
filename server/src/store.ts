@@ -234,6 +234,28 @@ export async function deleteDevice(name: string) {
   await fsp.rm(path.join(P.builds, path.basename(name)), { recursive: true, force: true });
 }
 
+/** „Löschen“ wie bei ESPHome (0.24): Gerät + Projekt. Das Projekt bleibt, wenn ein anderes Gerät es nutzt. */
+export async function deleteDeviceAndProject(name: string, project: string | undefined): Promise<{ projectKept?: string; usedBy?: string[]; projectDeleted?: string; files?: string[] }> {
+  await deleteDevice(name);
+  if (!project) return {};
+  const usedBy = (await listDevices()).map((d) => d.def).filter((d) => d?.project === project).map((d) => d!.name);
+  if (usedBy.length) return { projectKept: project, usedBy };
+  const dir = projectDir(project);
+  const files = await listFilesRel(dir);
+  await fsp.rm(dir, { recursive: true, force: true });
+  return { projectDeleted: project, files };
+}
+
+async function listFilesRel(dir: string, base = ''): Promise<string[]> {
+  const out: string[] = [];
+  for (const e of await fsp.readdir(path.join(dir, base), { withFileTypes: true }).catch(() => [])) {
+    const rel = base ? `${base}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await listFilesRel(dir, rel)));
+    else out.push(rel);
+  }
+  return out;
+}
+
 /** Ändert einzelne Felder, Kommentare und !secret-Einträge bleiben erhalten. */
 export async function patchDevice(name: string, fn: (doc: YAML.Document) => void | Promise<void>): Promise<DeviceDef> {
   const file = devFile(name);

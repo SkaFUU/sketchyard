@@ -6,10 +6,12 @@
   import { live, onJobFinished } from '../lib/live.svelte';
   import { tryDo } from '../lib/toast.svelte';
   import { go } from '../lib/router.svelte';
-  import { buildDevice, deleteProject, flashOta, otaAddr, stateAddrText } from '../lib/actions';
+  import { buildDevice, cleanHaOrphans, deleteDevice, deviceCommand, flashOta, otaAddr } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
-  import { fmtAgo, fmtUptime, resetText, type DeviceSummary } from '../lib/types';
-  import MoreMenu from '../components/MoreMenu.svelte';
+  import { fmtAgo, type DeviceSummary } from '../lib/types';
+  import MoreMenu, { type MenuItem } from '../components/MoreMenu.svelte';
+  import Icon from '../components/Icon.svelte';
+  import DevLog from '../components/DevLog.svelte';
   import UpdateAll from '../components/UpdateAll.svelte';
   import { t } from '../lib/i18n.svelte';
 
@@ -56,11 +58,30 @@
     return '';
   }
 
-  /** ⋯ → „Projekt löschen …“ wie im Gerätekopf: wird es noch genutzt, erklärt ein Hinweis den Weg übers Gerät. */
-  async function removeProject(project: string) {
-    const ps = await get<{ name: string; devices: string[] }[]>('api/projects');
-    if (await deleteProject(project, ps.find((p) => p.name === project)?.devices ?? [])) await load();
+  /** ⋯ → „Löschen …“ (0.24): Gerät + HA-Einträge + Projekt in einem Schritt */
+  async function remove(d: DeviceSummary) {
+    if (await deleteDevice(d)) await load();
   }
+  const dev = (d: DeviceSummary, q = '') => go(`/device/${enc(d.name)}${q}`);
+  /** ⋯ der Karte (0.24): alles Seltenere, mit Icons; Löschen rot unten */
+  function menu(d: DeviceSummary, online: boolean, safe: boolean): MenuItem[] {
+    const why = d.ota ? flashBlock(d) : t('Flashing via USB only');
+    const ok = !d.error;
+    return [
+      { icon: 'open', label: t('Open'), run: () => dev(d) },
+      ok ? { icon: 'check', label: t('Build only (check)'), run: () => build(d), disabled: busy(d, 'build') } : null,
+      ok ? { icon: 'install', label: t('Install …'), run: () => dev(d, '?do=install') } : null,
+      ok && d.ota ? { icon: 'update', label: `${d.protected ? '🔒 ' : ''}${t('Flash newest over WiFi')}`, run: () => flash(d), disabled: !!why || busy(d, 'flash'), title: why } : null,
+      ok && d.blocks?.watch ? { icon: 'watch', label: t('Live values (SY_WATCH)'), run: () => dev(d, '?do=watch') } : null,
+      ok ? { icon: 'chip', label: t('Firmware versions and USB …'), run: () => dev(d, '?do=fw') } : null,
+      ok ? { icon: 'broom', label: t('Remove orphaned entries …'), run: () => cleanHaOrphans(d), title: t('Home Assistant entries of deleted pin rows: preview, then remove') } : null,
+      ok && d.blocks?.status && !safe ? { icon: 'restart', label: t('Restart'), run: () => deviceCommand(d, 'restart'), disabled: !online, title: online ? undefined : t('Device does not report') } : null,
+      null,
+      { icon: 'trash', label: t('Delete …'), danger: true, run: () => remove(d) },
+    ].filter((x, i, a) => x !== null || (i > 0 && a[i - 1] !== null)) as MenuItem[];
+  }
+  // Log als Fenster über der Übersicht (0.24)
+  let logDev = $state<string | null>(null);
 
   async function refresh() {
     await tryDo(() => post('api/status/refresh'), t('Status updated'));
@@ -113,11 +134,13 @@
 
 <div class="row head">
   <h1 class="grow">{t('Devices')}</h1>
-  <button class="flat" onclick={refresh}>{t('Check status')}</button>
-  {#if devices?.length}<button class="flat" onclick={() => (showUpdateAll = !showUpdateAll)}>{t('Update all')} …</button>{/if}
-  <a class="btn flat" href="#/projects">{t('Import sketch')}</a>
-  <a class="btn" href="#/new">+ {t('Device')}</a>
+  <button class="flat ib" onclick={refresh}><Icon name="refresh" />{t('Check status')}</button>
+  {#if devices?.length}<button class="flat ib" onclick={() => (showUpdateAll = !showUpdateAll)}><Icon name="all" />{t('Update all')} …</button>{/if}
+  <a class="btn flat ib" href="#/projects"><Icon name="import" />{t('Import sketch')}</a>
 </div>
+
+<!-- großer Knopf „Neues Gerät“ (0.24), unten rechts schwebend -->
+<a class="btn fab" href="#/new" title={t('Add device')}><Icon name="plus" size={22} /><span>{t('New device')}</span></a>
 
 {#if showUpdateAll}<UpdateAll onclose={() => (showUpdateAll = false)} />{/if}
 
@@ -139,18 +162,22 @@
       {@const seen = Math.max(s?.lastOnline ?? 0, r?.reportAt ?? 0)}
       {@const safe = !!r?.report?.safe_mode}
       {@const ver = running ?? d.installed?.version}
-      <div class="card dev" class:prot={d.protected} class:safe>
+      {@const upd = !d.error && (d.updateDue || d.libOutdated)}
+      {@const working = busy(d, 'build') || busy(d, 'flash')}
+      <!-- Karte (0.24): Status, Name, Projekt; darunter kurz Board/Version/Zustand; unten 2–3 Hauptaktionen + ⋯ -->
+      <div class="card dev" class:prot={d.protected} class:safe class:bad={!!d.error}>
         <div class="top">
-          <span class="dot" class:on={isOn} title={r?.online ? t('online (reports via MQTT)') : s?.online ? `online (${s.via})` : 'offline'}></span>
-          <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
-          {#if d.protected}<span class="badge lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}>🔒</span>{/if}
-          <span class="grow"></span>
-          {#if d.error}<span class="badge err">{t('Definition faulty')}</span>
-          {:else if safe}<span class="badge err">{t('Safe mode')}</span>
-          {:else if d.lastBuild && !d.lastBuild.ok}<span class="badge err" title={t('Last build {time}', { time: fmtTime(d.lastBuild.at) })}>{t('Build failed')}</span>{/if}
-          {#if d.libOutdated && !d.error}<span class="badge warn" title={t('The Sketchyard library in the device is older than the bundled one – install again to update it.')}>{t('Library outdated')}</span>{/if}
+          <span class="stat" class:on={isOn && !safe} class:err={!!d.error || safe} title={r?.online ? t('online (reports via MQTT)') : s?.online ? `online (${s.via})` : 'offline'}>
+            {#if working}<span class="spin"></span>{:else}<Icon name="chip" size={20} />{/if}
+          </span>
+          <div class="ttl">
+            <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
+            <div class="sub small">{#if d.project}<Icon name="file" size={14} />{d.project}{:else}<span class="muted">{t('no project')}</span>{/if}</div>
+          </div>
+          {#if d.protected}<span class="lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}><Icon name="lock" size={16} /></span>{/if}
+          <MoreMenu items={menu(d, !!r?.online, safe)} />
         </div>
-        <!-- Kurzzeile: Board · Version · Zustand (B8) -->
+
         <div class="meta small">
           <span title={d.fqbn}>{d.boardName ?? d.board ?? '–'}</span>
           {#if !d.error}
@@ -162,60 +189,46 @@
         </div>
 
         {#if d.error}
-          <div class="notice err small">{d.error}</div>
+          <div class="notice err small">{t('Definition faulty')}: {d.error}</div>
         {:else}
-          {#if d.updateDue}
+          {#if safe}<div class="notice err small">{t('Safe mode')}{#if r?.report} – {t('own code is not running ({why}). Flash new firmware or use “Start normally” on the device.', { why: r.report.boots ? t('{n} failed starts', { n: r.report.boots - 1 }) : t('on command') })}{/if}</div>{/if}
+          {#if d.lastBuild && !d.lastBuild.ok}<div class="tag err small" title={t('Last build {time}', { time: fmtTime(d.lastBuild.at) })}>{t('Build failed')}</div>{/if}
+          {#if d.lastFlash && !d.lastFlash.ok}<div class="tag err small" title={fmtTime(d.lastFlash.at)}>{t('last flash failed')}</div>{/if}
+          {#if running && d.installed?.version && running !== d.installed.version && (r?.reportAt ?? 0) > d.installed.at}
+            <div class="notice small">{t('Device reports v{running}, v{flashed} was flashed – the new firmware probably crashed and the device fell back to the previous one (rollback). Check the log.', { running, flashed: d.installed.version })}</div>
+          {/if}
+          {#if d.knownBad}<div class="tag warn small" title={d.knownBad}>⚠ {t('core problem')}</div>{/if}
+          {#if upd}
             <div class="update small">
-              <strong>{t('Update available')}</strong>
-              {#if d.latestFirmware?.version}v{d.latestFirmware.version}{/if}
-              <span class="muted">· {t('built')} {d.latestFirmware ? fwDate(d.latestFirmware.id) : ''}</span>
+              {#if d.updateDue}<strong>{t('Update available')}</strong>{#if d.latestFirmware?.version}&nbsp;v{d.latestFirmware.version}{/if}<span class="muted">&nbsp;· {t('built')} {d.latestFirmware ? fwDate(d.latestFirmware.id) : ''}</span>
+              {:else}<strong>{t('Library outdated')}</strong><span class="muted">&nbsp;· {t('install again to update it')}</span>{/if}
             </div>
           {/if}
-          {#if running && d.installed?.version && running !== d.installed.version && (r?.reportAt ?? 0) > d.installed.at}
-            <div class="notice small det">{t('Device reports v{running}, v{flashed} was flashed – the new firmware probably crashed and the device fell back to the previous one (rollback). Check the log.', { running, flashed: d.installed.version })}</div>
-          {/if}
-          {#if safe && r?.report}
-            <div class="notice err small det">{t('own code is not running ({why}). Flash new firmware or use “Start normally” on the device.', { why: r.report.boots ? t('{n} failed starts', { n: r.report.boots - 1 }) : t('on command') })}</div>
-          {/if}
-          {#if d.lastFlash && !d.lastFlash.ok}<div class="small det"><span class="badge err">{t('last flash failed')}</span> <span class="muted">{fmtTime(d.lastFlash.at)}</span></div>{/if}
-          <dl class="det">
-            {#if r?.report?.uptime !== undefined}
-              <dt>{t('Running')}</dt>
-              <dd>{t('for {time}', { time: fmtUptime(r.report.uptime) })}</dd>
-            {/if}
-            {#if r?.report?.reset}
-              <dt title={t('Reason of the last start, reported by the device')}>{t('Start')}</dt>
-              <dd class:warn-text={/watchdog|absturz|unterspannung|crash|brownout/i.test(r.report.reset)}>{resetText(r.report.reset)}{#if r.report.at}&nbsp;<span class="muted small">({t('last at: {at}', { at: r.report.at })})</span>{/if}</dd>
-            {/if}
-            {#if r?.report?.wake}
-              <dt title={t('Block sleep: why the device woke up last, wake-ups since power-on')}>{t('Sleep')}</dt>
-              <dd>{r.report.wake === 'timer' ? t('woke by timer') : r.report.wake === 'pin' ? t('woke by pin') : t('power-on/reset')}{#if r.report.wakes}&nbsp;<span class="muted small">({t('{n}× since power-on', { n: r.report.wakes })})</span>{/if}{#if r.report.stay_awake}&nbsp;<span class="badge warn">{t('stays awake')}</span>{/if}</dd>
-            {/if}
-            <dt>{t('Address')}</dt>
-            <dd>{#if d.host}{d.host}{#if s?.ip && s.ip !== d.host}&nbsp;<span class="muted">({s.ip})</span>{/if}{:else if d.hostState}{stateAddrText(d.hostState)}{:else}<span class="muted">{t('not set')}</span>{/if}</dd>
-            {#if d.knownBad}<dt>Core</dt><dd><span class="badge warn" title={d.knownBad}>⚠ {t('core problem')}</span></dd>{/if}
-          </dl>
         {/if}
-        <div class="row actions">
-          <a class="btn" class:flat={!d.updateDue && !!d.installed} class:disabled={!!d.error} href="#/device/{enc(d.name)}?do=install">{#if busy(d, 'build') || busy(d, 'flash')}<span class="spin"></span>{/if}{t('Install')}</a>
-          <a class="btn flat" class:disabled={!!d.error || !d.blocks?.logs} href="#/device/{enc(d.name)}?do=log" title={d.blocks?.logs ? t('Messages from the device (block logs)') : t('Messages from the device need the block “logs”')}>{t('Logs')}</a>
-          <a class="btn flat" href="#/device/{enc(d.name)}">{t('Edit')}</a>
-          <span class="grow"></span>
-          {#if !d.error}
-            {@const why = d.ota ? flashBlock(d) : t('Flashing via USB only')}
-            <MoreMenu
-              items={[
-                { label: t('Build only (check)'), run: () => build(d), disabled: busy(d, 'build') },
-                { label: `${d.protected ? '🔒 ' : ''}${t('Flash newest over WiFi')}`, run: () => flash(d), disabled: !!why || busy(d, 'flash'), title: why },
-                ...(d.project ? [null, { label: t('Delete project …'), danger: true, run: () => removeProject(d.project!) }] : []),
-              ]}
-            />
-          {:else if d.project}
-            <MoreMenu items={[{ label: t('Delete project …'), danger: true, run: () => removeProject(d.project!) }]} />
-          {/if}
+
+        <div class="actions">
+          {#if upd}<a class="act primary" href="#/device/{enc(d.name)}?do=install" title={t('Build and put it on the device')}><Icon name="update" />{t('Update')}</a>{/if}
+          {#if !d.error && !d.installed && !upd}<a class="act primary" href="#/device/{enc(d.name)}?do=install"><Icon name="install" />{t('Install')}</a>{/if}
+          <a class="act" href="#/device/{enc(d.name)}"><Icon name="edit" />{t('Edit')}</a>
+          <button class="act" disabled={!!d.error || !d.blocks?.logs} onclick={() => (logDev = d.name)} title={d.blocks?.logs ? t('Messages from the device (block logs)') : t('Messages from the device need the block “logs”')}><Icon name="logs" />{t('Logs')}</button>
         </div>
       </div>
     {/each}
+  </div>
+{/if}
+
+<svelte:window onkeydown={(e) => { if (logDev && e.key === 'Escape') logDev = null; }} />
+{#if logDev}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="backdrop" onclick={() => (logDev = null)}>
+    <div class="logwin card" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('Live log {device}', { device: logDev })} tabindex="-1">
+      <div class="logbody">{#key logDev}<DevLog device={logDev} />{/key}</div>
+      <div class="row logfoot">
+        <a class="btn flat" href="#/device/{enc(logDev)}?do=log">{t('Open')}</a>
+        <span class="grow"></span>
+        <button onclick={() => (logDev = null)}>{t('Close')}</button>
+      </div>
+    </div>
   </div>
 {/if}
 
@@ -279,6 +292,7 @@
     {#if hiddenCount}<button class="small flat" onclick={() => (showHidden = !showHidden)}>{showHidden ? t('Hide hidden ones') : t('Show {n} hidden', { n: hiddenCount })}</button>{/if}
   </div>
 {/if}
+<div class="fabspace"></div>
 
 <style>
   .head {
@@ -292,34 +306,75 @@
     grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
     gap: 16px;
   }
+  .ib {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  /* Karte (0.24): flach, Statusring links, Aktionen als Textknöpfe unten */
   .dev {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
+    padding: 14px 14px 0;
+    border-left: 4px solid transparent;
   }
   .dev.prot {
-    border-top: 3px solid var(--warn);
+    border-left-color: var(--warn);
+  }
+  .dev.safe,
+  .dev.bad {
+    border-left-color: var(--err);
   }
   .top {
     display: flex;
     align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .stat {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--text2);
+    background: color-mix(in srgb, var(--text2) 14%, transparent);
+  }
+  .stat.on {
+    color: var(--ok);
+    background: color-mix(in srgb, var(--ok) 16%, transparent);
+  }
+  .stat.err {
+    color: var(--err);
+    background: color-mix(in srgb, var(--err) 16%, transparent);
+  }
+  .ttl {
+    flex: 1;
+    min-width: 0;
   }
   .name {
+    display: block;
     font-size: 16px;
     font-weight: 500;
     color: var(--text);
-    word-break: break-all;
+    overflow-wrap: anywhere;
   }
-  .dev.safe {
-    border-top: 3px solid var(--err);
+  .sub {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--text2);
+    overflow-wrap: anywhere;
+  }
+  .lock {
+    color: var(--warn-text);
+    display: inline-flex;
   }
   .meta {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 6px;
-    margin-top: -6px;
     color: var(--text2);
   }
   .sep {
@@ -328,34 +383,97 @@
   .ok-text {
     color: var(--ok);
   }
+  .tag {
+    align-self: flex-start;
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+  .tag.err {
+    background: color-mix(in srgb, var(--err) 16%, transparent);
+    color: var(--err);
+  }
+  .tag.warn {
+    background: color-mix(in srgb, var(--warn) 20%, transparent);
+    color: var(--warn-text);
+  }
   .update {
     padding: 8px 12px;
     border-radius: 8px;
     background: color-mix(in srgb, var(--primary) 14%, transparent);
     color: var(--primary);
   }
-  .actions a.disabled {
-    pointer-events: none;
-    opacity: 0.45;
-  }
-  dl {
-    display: grid;
-    grid-template-columns: 64px 1fr;
-    gap: 4px 10px;
-    margin: 0;
-  }
-  dt {
-    color: var(--text2);
-  }
-  dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
   .actions {
-    margin-top: auto;
+    margin: auto -14px 0;
     border-top: 1px solid var(--divider);
-    padding-top: 10px;
-    flex-wrap: nowrap;
+    padding: 4px 6px;
+    display: flex;
+    gap: 2px;
+  }
+  .act {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--primary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .act:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+  }
+  .act:disabled {
+    color: var(--text2);
+    opacity: 0.5;
+    cursor: default;
+  }
+  .act.primary {
+    color: var(--ok);
+  }
+  .act.primary:hover {
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+  }
+  .fab {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 90;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px 12px 16px;
+    border-radius: 28px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  }
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    display: grid;
+    place-items: center;
+    z-index: 200;
+    padding: 16px;
+  }
+  .logwin {
+    width: min(960px, 100%);
+    height: min(640px, 90vh);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .logbody {
+    flex: 1;
+    min-height: 0;
   }
   .empty {
     max-width: 640px;
@@ -389,13 +507,18 @@
     }
     .dev {
       gap: 8px;
-      padding: 10px 12px;
-    }
-    .dev .det {
-      display: none;
+      padding: 10px 12px 0;
     }
     .actions {
-      padding-top: 6px;
+      margin: auto -12px 0;
+    }
+    .fab {
+      right: 16px;
+      bottom: 16px;
+      padding: 14px;
+    }
+    .fab span {
+      display: none;
     }
     .found thead {
       display: none;
@@ -432,8 +555,8 @@
   tr.dim td {
     opacity: 0.55;
   }
-  .badge.lock {
-    background: color-mix(in srgb, var(--warn) 22%, transparent);
-    color: var(--warn-text);
+  /* Platz, damit der schwebende Knopf nichts verdeckt */
+  .fabspace {
+    height: 72px;
   }
 </style>
