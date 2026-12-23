@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.24.1 – Look: logo turquoise, compact cards, network bar at the bottom
+
+- **Accent colour from the logo.** Buttons, links, active tabs, focus ring and the online dot use the Sketchyard
+  turquoise, in light and dark mode with readable contrast.
+- **Compact device cards.** More air, softer shadow, hover effect. Name large, project · board · version small and
+  grey below. Status as a small icon next to the name: turquoise dot = online, crossed-out WiFi or plug = offline
+  (tooltip "offline · last seen …"). Offline cards are slightly greyed out; their buttons keep full contrast.
+- **"Found on the network" as a bar at the bottom.** Collapsible, with a count badge; expanded it shows the list
+  with **Take over**. **+ New device** sits in the same bar. On the phone the bar covers nothing.
+- Empty overview shows an icon.
 ## 0.24.0 – New overview, simple delete
 
 - **New overview.** Each device is a card: status icon, name, project, board, version and online state. Below it are
