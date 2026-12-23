@@ -367,11 +367,13 @@
     border-top-color: var(--err);
   }
   /* offline: leicht ausgegraut, beim Darüberfahren wieder voll */
-  .dev.off {
-    opacity: 0.72;
+  /* nur Kopf ausgrauen – Knöpfe behalten vollen Kontrast */
+  .dev.off .top {
+    opacity: 0.65;
+    transition: opacity 0.15s;
   }
-  .dev.off:hover,
-  .dev.off:focus-within {
+  .dev.off:hover .top,
+  .dev.off:focus-within .top {
     opacity: 1;
   }
   .top {
@@ -621,8 +623,30 @@
     .cact {
       padding: 8px;
     }
+    /* Handy: fix am unteren Rand; dockgap hält den Platz frei */
     .dock {
-      margin: auto -12px -12px;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      margin: 0;
+    }
+    .dockgap {
+      height: calc(72px + env(safe-area-inset-bottom, 0px));
+    }
+    .fbtn {
+      min-width: 0;
+      flex: 0 1 auto;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .newbtn {
+      flex: none;
+      padding: 8px;
+      border-radius: 50%;
+    }
+    .newbtn span {
+      display: none;
     }
     .dockbar,
     .found {
