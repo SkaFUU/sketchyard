@@ -775,7 +775,7 @@
     display: inline-block;
   }
   .ldot.on {
-    background: var(--ok);
+    background: var(--brand);
   }
   .chipbtn.on {
     background: color-mix(in srgb, var(--primary) 16%, transparent);

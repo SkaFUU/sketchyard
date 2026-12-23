@@ -200,7 +200,7 @@
   .count {
     margin-left: auto;
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     border-radius: 10px;
     padding: 0 7px;
     font-size: 11px;

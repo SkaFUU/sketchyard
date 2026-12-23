@@ -1141,6 +1141,8 @@ const de: Record<string, string> = {
   "reported by the device": "vom Gerät gemeldet",
   "not installed yet": "noch nicht installiert",
   "last seen {ago}": "zuletzt gesehen {ago}",
+  "offline · last seen {ago}": "offline · zuletzt gesehen {ago}",
+  "offline · not seen yet": "offline · noch nie gesehen",
   "Update available": "Update verfügbar",
   "Running": "Läuft",
   "Messages from the device need the block “logs”": "Meldungen vom Gerät brauchen den Baustein „logs“",

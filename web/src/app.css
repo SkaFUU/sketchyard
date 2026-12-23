@@ -1,9 +1,12 @@
 /* SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation) */
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Ruhige Optik angelehnt an Home Assistant, hell/dunkel nach System */
+/* Ruhige Optik, hell/dunkel nach System. Akzent = Türkis aus dem Sketchyard-Logo (0.24.1).
+   --brand = Logo-Farbe (Flächen, Punkte, Ränder); --primary = Text/Knöpfe mit Kontrast ≥ 4,5:1 */
 :root {
-  --primary: #03a9f4;
-  --primary-dark: #0288d1;
+  --brand: #00979d;
+  --primary: #00777c;
+  --primary-dark: #005f63;
+  --on-primary: #ffffff;
   --bg: #fafafa;
   --card: #ffffff;
   --text: #212121;
@@ -16,8 +19,9 @@
   --err: #db4437;
   --off: #9e9e9e;
   --code-bg: #f3f3f3;
-  --radius: 12px;
-  --shadow: 0 2px 2px rgba(0, 0, 0, 0.06), 0 1px 5px rgba(0, 0, 0, 0.06);
+  --radius: 14px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 14px rgba(0, 0, 0, 0.06);
+  --shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.1);
   font-family: Roboto, 'Segoe UI', system-ui, -apple-system, sans-serif;
   font-size: 14px;
   color: var(--text);
@@ -32,7 +36,12 @@
     --divider: rgba(255, 255, 255, 0.12);
     --hover: rgba(255, 255, 255, 0.05);
     --code-bg: #161616;
-    --shadow: none;
+    --brand: #19b3b8;
+    --primary: #3cc8cc;
+    --primary-dark: #6fd9dc;
+    --on-primary: #042a2c;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.55);
     --warn-text: #ffb733;
   }
 }
@@ -99,7 +108,7 @@ button,
   border-radius: 8px;
   padding: 7px 14px;
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   cursor: pointer;
   font-weight: 500;
   display: inline-flex;
@@ -295,7 +304,12 @@ code,
   flex: none;
 }
 .dot.on {
-  background: var(--ok);
+  background: var(--brand);
+}
+/* Fokus sichtbar in Akzentfarbe (Tastatur) */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 .tabs {
   display: flex;

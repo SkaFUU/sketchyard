@@ -21,6 +21,11 @@
     import: 'M12 4v10 M8 10l4 4 4-4 M4 20h16',
     all: 'M4 6h16 M4 12h16 M4 18h10 M17 16l2 2 3-4',
     close: 'M6 6l12 12 M18 6L6 18',
+    'wifi-off': 'M2.5 8.5a15 15 0 0 1 19 0 M5.5 12a10 10 0 0 1 13 0 M8.8 15.3a5 5 0 0 1 6.4 0 M12 19h.01 M3 3l18 18',
+    'plug-off': 'M9 3v5 M15 3v5 M6 8h12v4a6 6 0 0 1-12 0z M12 18v3 M3 3l18 18',
+    search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z M15.5 15.5L20 20',
+    up: 'M6 15l6-6 6 6',
+    down: 'M6 9l6 6 6-6',
   } as const;
   export type IconName = keyof typeof P;
   export const iconPath = (n: IconName) => P[n];

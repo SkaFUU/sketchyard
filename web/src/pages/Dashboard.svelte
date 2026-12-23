@@ -80,6 +80,14 @@
       { icon: 'trash', label: t('Delete …'), danger: true, run: () => remove(d) },
     ].filter((x, i, a) => x !== null || (i > 0 && a[i - 1] !== null)) as MenuItem[];
   }
+  /** Kabel-Gerät (LAN) → Stecker-Symbol statt WLAN, wenn offline */
+  const wired = (d: DeviceSummary) => /eth|w5[15]00|wiznet|lan8720/i.test(`${d.fqbn ?? ''} ${d.board ?? ''} ${d.boardName ?? ''}`);
+  // „Im Netzwerk gefunden“ (0.24.1): fixierte Leiste unten, einklappbar, Zustand pro Browser
+  let foundOpen = $state(localStorage.getItem('sy-found-open') === '1');
+  function toggleFound() {
+    foundOpen = !foundOpen;
+    localStorage.setItem('sy-found-open', foundOpen ? '1' : '0');
+  }
   // Log als Fenster über der Übersicht (0.24)
   let logDev = $state<string | null>(null);
 
@@ -132,6 +140,8 @@
   }
 </script>
 
+<svelte:window onkeydown={(e) => { if (logDev && e.key === 'Escape') logDev = null; }} />
+<div class="page">
 <div class="row head">
   <h1 class="grow">{t('Devices')}</h1>
   <button class="flat ib" onclick={refresh}><Icon name="refresh" />{t('Check status')}</button>
@@ -139,15 +149,13 @@
   <a class="btn flat ib" href="#/projects"><Icon name="import" />{t('Import sketch')}</a>
 </div>
 
-<!-- großer Knopf „Neues Gerät“ (0.24), unten rechts schwebend -->
-<a class="btn fab" href="#/new" title={t('Add device')}><Icon name="plus" size={22} /><span>{t('New device')}</span></a>
-
 {#if showUpdateAll}<UpdateAll onclose={() => (showUpdateAll = false)} />{/if}
 
 {#if devices === null}
   <p class="muted">{t('Loading …')}</p>
 {:else if devices.length === 0}
   <div class="card empty stack">
+    <div class="emptyic"><Icon name="chip" size={40} /></div>
     <h2>{t('No devices yet')}</h2>
     <p class="muted">{t('A device is a board with a fixed core, libraries and OTA address that uses a project (sketch). Devices on the network with ArduinoOTA show up below and can be taken over.')}</p>
     <div class="row"><a class="btn" href="#/projects">{t('Import sketch')}</a><a class="btn flat" href="#/new">{t('Add device')}</a></div>
@@ -164,28 +172,26 @@
       {@const ver = running ?? d.installed?.version}
       {@const upd = !d.error && (d.updateDue || d.libOutdated)}
       {@const working = busy(d, 'build') || busy(d, 'flash')}
-      <!-- Karte (0.24): Status, Name, Projekt; darunter kurz Board/Version/Zustand; unten 2–3 Hauptaktionen + ⋯ -->
-      <div class="card dev" class:prot={d.protected} class:safe class:bad={!!d.error}>
+      {@const offTip = seen ? t('offline · last seen {ago}', { ago: fmtAgo(seen) }) : t('offline · not seen yet')}
+      <!-- Karte (0.24.1): kompakt – Name + Status-Icon, darunter Projekt/Board/Version klein; unten schmale Textknöpfe + ⋯ -->
+      <div class="card dev" class:on={isOn && !safe} class:off={!isOn && !d.error} class:prot={d.protected} class:safe class:bad={!!d.error}>
         <div class="top">
-          <span class="stat" class:on={isOn && !safe} class:err={!!d.error || safe} title={r?.online ? t('online (reports via MQTT)') : s?.online ? `online (${s.via})` : 'offline'}>
-            {#if working}<span class="spin"></span>{:else}<Icon name="chip" size={20} />{/if}
-          </span>
           <div class="ttl">
-            <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
-            <div class="sub small">{#if d.project}<Icon name="file" size={14} />{d.project}{:else}<span class="muted">{t('no project')}</span>{/if}</div>
+            <div class="nrow">
+              <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
+              {#if working}<span class="spin st" title={t('busy')}></span>
+              {:else if d.error}<span class="st err" title={t('Definition faulty')}><Icon name="close" size={15} /></span>
+              {:else if isOn}<span class="st ondot" title={safe ? t('Safe mode') : r?.online ? t('online (reports via MQTT)') : `online (${s?.via ?? ''})`} class:safe></span>
+              {:else}<span class="st offi" title={offTip}><Icon name={wired(d) ? 'plug-off' : 'wifi-off'} size={15} /></span>{/if}
+              {#if d.protected}<span class="lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}><Icon name="lock" size={14} /></span>{/if}
+            </div>
+            <div class="sub">
+              {#if d.project}<span class="proj">{d.project}</span>{:else}<span>{t('no project')}</span>{/if}
+              <span class="sep">·</span><span title={d.fqbn}>{d.boardName ?? d.board ?? '–'}</span>
+              {#if !d.error}<span class="sep">·</span><span title={running ? t('reported by the device') : t('Last flashed via Sketchyard – the device does not report whether it is still running (block status)')}>{ver ? `v${ver}` : d.installed ? t('no version') : t('not installed yet')}</span>{/if}
+            </div>
           </div>
-          {#if d.protected}<span class="lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}><Icon name="lock" size={16} /></span>{/if}
           <MoreMenu items={menu(d, !!r?.online, safe)} />
-        </div>
-
-        <div class="meta small">
-          <span title={d.fqbn}>{d.boardName ?? d.board ?? '–'}</span>
-          {#if !d.error}
-            <span class="sep">·</span>
-            <span title={running ? t('reported by the device') : t('Last flashed via Sketchyard – the device does not report whether it is still running (block status)')}>{ver ? `v${ver}` : d.installed ? t('no version') : t('not installed yet')}</span>
-            <span class="sep">·</span>
-            <span class:ok-text={isOn} class:muted={!isOn}>{isOn ? 'online' : seen ? t('last seen {ago}', { ago: fmtAgo(seen) }) : t('not seen yet')}</span>
-          {/if}
         </div>
 
         {#if d.error}
@@ -217,7 +223,6 @@
   </div>
 {/if}
 
-<svelte:window onkeydown={(e) => { if (logDev && e.key === 'Escape') logDev = null; }} />
 {#if logDev}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="backdrop" onclick={() => (logDev = null)}>
@@ -232,9 +237,12 @@
   </div>
 {/if}
 
-{#if unknownAll.length}
-  <h2 class="sect">{t('Found on the network')} <span class="muted small">{t('ArduinoOTA via mDNS, not yet assigned to a device – first check whether it already exists as a device')}</span></h2>
-  <div class="card found">
+<div class="dockgap"></div>
+<!-- Leiste unten (0.24.1): „Im Netzwerk gefunden“ einklappbar + „Neues Gerät“; sticky = verdeckt nichts, auch am Handy -->
+<div class="dock" class:open={foundOpen && unknownAll.length > 0}>
+  {#if foundOpen && unknownAll.length}
+  <div class="found">
+    <p class="muted small fhint">{t('ArduinoOTA via mDNS, not yet assigned to a device – first check whether it already exists as a device')}</p>
     {#if unknown.length}
       <table>
         <thead><tr><th>{t('Name')}</th><th>{t('Address')}</th><th>Board</th><th>{t('Password')}</th><th class="act">{t('What to do?')}</th></tr></thead>
@@ -277,8 +285,7 @@
                       </select>
                     {/if}
                     <span class="links small">
-                      <button class="link" onclick={() => adopt(f)} title={t('Only if there is no device for it yet')}>{t('add new')}</button>
-                      ·
+                      <button class="small" onclick={() => adopt(f)} title={t('Only if there is no device for it yet')}><Icon name="plus" size={14} />{t('Take over')}</button>
                       <button class="link" onclick={() => setHidden(f, !isHidden)} title={t('Foreign device (not managed with Sketchyard) – only in this browser')}>{isHidden ? t('show') : t('hide')}</button>
                     </span>
                   </div>
@@ -291,19 +298,40 @@
     {/if}
     {#if hiddenCount}<button class="small flat" onclick={() => (showHidden = !showHidden)}>{showHidden ? t('Hide hidden ones') : t('Show {n} hidden', { n: hiddenCount })}</button>{/if}
   </div>
-{/if}
-<div class="fabspace"></div>
+  {/if}
+  <div class="dockbar">
+    {#if unknownAll.length}
+      <button class="flat fbtn" onclick={toggleFound} aria-expanded={foundOpen}>
+        <Icon name="search" size={16} />{t('Found on the network')}
+        {#if unknown.length}<span class="nbadge">{unknown.length}</span>{/if}
+        <Icon name={foundOpen ? 'down' : 'up'} size={16} />
+      </button>
+    {/if}
+    <span class="grow"></span>
+    <a class="btn newbtn" href="#/new" title={t('Add device')}><Icon name="plus" size={18} /><span>{t('New device')}</span></a>
+  </div>
+</div>
+</div>
 
 <style>
+  .page {
+    display: flex;
+    flex-direction: column;
+  }
+  @media (min-width: 761px) {
+    .page {
+      min-height: calc(100vh - 40px);
+    }
+  }
   .head {
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
   .head h1 {
     margin: 0;
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
     gap: 16px;
   }
   .ib {
@@ -311,77 +339,115 @@
     align-items: center;
     gap: 6px;
   }
-  /* Karte (0.24): flach, Statusring links, Aktionen als Textknöpfe unten */
+  /* Karte (0.24.1): kompakt, weicher Schatten, Akzentlinie oben (Türkis = online) */
   .dev {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 14px 14px 0;
-    border-left: 4px solid transparent;
+    gap: 8px;
+    padding: 12px 10px 0 16px;
+    border-top: 3px solid var(--divider);
+    transition:
+      box-shadow 0.15s,
+      transform 0.15s,
+      border-color 0.15s,
+      opacity 0.15s;
+  }
+  .dev:hover {
+    box-shadow: var(--shadow-hover);
+    transform: translateY(-1px);
+  }
+  .dev.on {
+    border-top-color: var(--brand);
   }
   .dev.prot {
-    border-left-color: var(--warn);
+    border-top-color: var(--warn);
   }
   .dev.safe,
   .dev.bad {
-    border-left-color: var(--err);
+    border-top-color: var(--err);
+  }
+  /* offline: leicht ausgegraut, beim Darüberfahren wieder voll */
+  .dev.off {
+    opacity: 0.72;
+  }
+  .dev.off:hover,
+  .dev.off:focus-within {
+    opacity: 1;
   }
   .top {
     display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .stat {
-    flex: none;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    color: var(--text2);
-    background: color-mix(in srgb, var(--text2) 14%, transparent);
-  }
-  .stat.on {
-    color: var(--ok);
-    background: color-mix(in srgb, var(--ok) 16%, transparent);
-  }
-  .stat.err {
-    color: var(--err);
-    background: color-mix(in srgb, var(--err) 16%, transparent);
+    align-items: flex-start;
+    gap: 6px;
   }
   .ttl {
     flex: 1;
     min-width: 0;
   }
-  .name {
-    display: block;
-    font-size: 16px;
-    font-weight: 500;
-    color: var(--text);
-    overflow-wrap: anywhere;
-  }
-  .sub {
+  .nrow {
     display: flex;
     align-items: center;
-    gap: 4px;
-    color: var(--text2);
-    overflow-wrap: anywhere;
+    gap: 8px;
+    min-width: 0;
+  }
+  .name {
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .name:hover {
+    color: var(--primary);
+    text-decoration: none;
+  }
+  .st {
+    flex: none;
+    display: inline-flex;
+  }
+  .ondot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent);
+  }
+  .ondot.safe {
+    background: var(--err);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--err) 22%, transparent);
+  }
+  .offi {
+    color: var(--err);
+    opacity: 0.85;
+  }
+  .st.err {
+    color: var(--err);
+  }
+  .spin.st {
+    width: 11px;
+    height: 11px;
+    color: var(--brand);
   }
   .lock {
     color: var(--warn-text);
     display: inline-flex;
   }
-  .meta {
+  .sub {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 6px;
+    gap: 2px 6px;
+    margin-top: 1px;
+    font-size: 12.5px;
     color: var(--text2);
+    overflow-wrap: anywhere;
+  }
+  .proj {
+    color: var(--text2);
+    font-weight: 500;
   }
   .sep {
-    color: var(--divider);
-  }
-  .ok-text {
-    color: var(--ok);
+    opacity: 0.5;
   }
   .tag {
     align-self: flex-start;
@@ -397,31 +463,33 @@
     color: var(--warn-text);
   }
   .update {
-    padding: 8px 12px;
+    padding: 6px 10px;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    background: color-mix(in srgb, var(--brand) 12%, transparent);
     color: var(--primary);
   }
+  /* schmale Textzeile unten */
   .actions {
-    margin: auto -14px 0;
+    margin: auto -10px 0 -16px;
     border-top: 1px solid var(--divider);
-    padding: 4px 6px;
+    padding: 2px 6px;
     display: flex;
     flex-wrap: wrap;
-    gap: 2px;
+    gap: 0;
   }
   .cact {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 8px 8px;
+    gap: 5px;
+    padding: 6px 8px;
+    min-height: 0;
     border: 0;
     white-space: nowrap;
     border-radius: 6px;
     background: none;
     color: var(--primary);
     font: inherit;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -429,7 +497,8 @@
     cursor: pointer;
   }
   .cact:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    background: color-mix(in srgb, var(--brand) 12%, transparent);
+    text-decoration: none;
   }
   .cact:disabled {
     color: var(--text2);
@@ -437,25 +506,12 @@
     cursor: default;
   }
   .cact.primary {
-    color: var(--ok);
+    color: var(--on-primary);
+    background: var(--primary);
+    margin-right: 4px;
   }
   .cact.primary:hover {
-    background: color-mix(in srgb, var(--ok) 12%, transparent);
-  }
-  .fab {
-    position: fixed;
-    right: 24px;
-    bottom: 24px;
-    z-index: 90;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 20px 12px 16px;
-    border-radius: 28px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    background: var(--primary-dark);
   }
   .backdrop {
     position: fixed;
@@ -479,17 +535,67 @@
   }
   .empty {
     max-width: 640px;
+    text-align: left;
   }
-  .sect {
-    margin: 28px 0 10px;
+  .emptyic {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    color: var(--brand);
+    background: color-mix(in srgb, var(--brand) 12%, transparent);
+  }
+  /* Leiste unten: sticky am unteren Rand des Inhalts – nimmt eigenen Platz ein, verdeckt keine Karte */
+  .dockgap {
+    height: 24px;
+    flex: none;
+  }
+  .dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 90;
+    margin: auto -24px -20px;
+    top: auto;
+    background: var(--card);
+    border-top: 1px solid var(--divider);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+  }
+  .dockbar {
     display: flex;
-    gap: 10px;
-    align-items: baseline;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 24px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .fbtn {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .nbadge {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 20px;
+    text-align: center;
+  }
+  .newbtn {
+    border-radius: 20px;
+    padding: 8px 16px 8px 12px;
+    font-weight: 600;
   }
   .found {
-    padding: 4px 8px;
-    overflow-x: auto;
+    max-height: min(50vh, 420px);
+    overflow: auto;
+    padding: 4px 24px 0;
+    border-bottom: 1px solid var(--divider);
+  }
+  .fhint {
+    margin: 8px 0 4px;
   }
   .found td {
     vertical-align: middle;
@@ -497,30 +603,31 @@
   .act {
     text-align: right;
   }
-  /* Handy: jede Fundstelle als Block statt 5 Spalten */
+  .links {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
   @media (max-width: 700px) {
-    .name {
-      display: inline-block;
-      padding: 6px 0;
-    }
-    /* B14: Handy = kompakte Liste – Einzelheiten nur auf der Geräteseite */
     .grid {
-      gap: 8px;
+      gap: 10px;
     }
     .dev {
-      gap: 8px;
-      padding: 10px 12px 0;
+      padding: 10px 8px 0 12px;
     }
     .actions {
-      margin: auto -12px 0;
+      margin: auto -8px 0 -12px;
     }
-    .fab {
-      right: 16px;
-      bottom: 16px;
-      padding: 14px;
+    .cact {
+      padding: 8px;
     }
-    .fab span {
-      display: none;
+    .dock {
+      margin: auto -12px -12px;
+    }
+    .dockbar,
+    .found {
+      padding-left: 12px;
+      padding-right: 12px;
     }
     .found thead {
       display: none;
@@ -556,9 +663,5 @@
   }
   tr.dim td {
     opacity: 0.55;
-  }
-  /* Platz, damit der schwebende Knopf nichts verdeckt */
-  .fabspace {
-    height: 72px;
   }
 </style>
