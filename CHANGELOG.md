@@ -4,9 +4,10 @@
 
 - **Legacy restore:** `haLegacyRestore("<prefix>/<device>")` takes over the retained ArduinoHA states once
   (switch, number, select, light incl. brightness/colour, fan, HVAC …); new topics and `setState()` win, a start
-  value from `setCurrentState()` does not. Number commands (`cmd_t`, ArduinoHA ×10^precision) are scaled back.
+  value from `setCurrentState()` does not. Number commands and HVAC target temperature commands (`cmd_t`, ArduinoHA ×10^precision) are scaled back.
 - **App: ⋯ → "Remove old topics …"** deletes the retained messages of the old firmware (e.g. `aha/<device>/#`)
-  after the migration – with preview, only while the device is online, protected devices need the name.
+  after the migration – with preview, only while the device is online, protected devices need the name; the
+  last level of the prefix must be the device ID or the device name.
 - **No optimistic echo:** `setFollowCommand(false)` on command entities.
 - **Safe connecting:** `onMqttWait(fn)` during the broker wait, TCP connect on RP2040 limited to 2.5 s (stays
   below the 8 s watchdog), `onMqttWait` also right before the TCP connect (W5100 with `Ethernet.h`: 1 s), `mqttReconnect()`,

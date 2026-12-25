@@ -520,13 +520,17 @@ export async function removeHaOrphans(name: string, only?: string[]): Promise<st
 }
 
 // ---- 0.25: alte gehaltene Topics nach der Migration (z. B. ArduinoHA "aha/<Gerät>") ----
-/** Präfix prüfen: mind. zwei Ebenen, keine Wildcards, nicht Sketchyard/HA-Discovery. */
+/** Präfix prüfen: mind. zwei Ebenen, keine Wildcards, nicht Sketchyard/HA-Discovery; letzte Ebene = ha.device_id
+ *  oder Gerätename (sonst ließen sich fremde retained Topics am gemeinsamen Broker löschen). */
 export function legacyBase(raw: unknown, def?: DeviceDef): string {
   const s = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
   if (!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)+$/.test(s)) throw new UserError(tr('Old topic prefix: e.g. aha/MyDevice (letters, digits, _ and -, at least two levels)'));
   const first = s.split('/')[0];
   const taken = [BASE, prefix, 'homeassistant', def ? devHaPrefix(def).split('/')[0] : ''];
   if (taken.includes(first)) throw new UserError(tr('This prefix belongs to Sketchyard or Home Assistant'));
+  const last = s.split('/').pop();
+  if (!def || (last !== def.name && last !== haDeviceId(def)))
+    throw new UserError(tr('The last level of the prefix must be the device ID or the device name (e.g. aha/{device})', { device: def ? haDeviceId(def) : 'MyDevice' }));
   return s;
 }
 

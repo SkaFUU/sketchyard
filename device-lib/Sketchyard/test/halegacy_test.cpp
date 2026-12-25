@@ -53,6 +53,7 @@ static HaNumber num("num");     // Startwert aus setCurrentState → alter Wert 
 static HaNumber numP("np");     // Precision 1: cmd_t "10" (×10) → 1,0
 static HaNumber numPs("nps");   // Precision 1: stat_t dezimal "1.5" → 1,5
 static HaNumber numSet("nset"); // setState() vor dem Fenster → Sketch gewinnt
+static HaClimate clim("cl");    // Schritt 0,5 → Precision 1: temp_cmd_t "215" → 21,5
 static HaLight light("lt", HaLight::Brightness | HaLight::Rgb);
 static HaLight lightNew("ln", HaLight::Brightness);  // neue Topics: st + bri (F_SET-Fix)
 static HaSwitch late("late");    // altes Topic nach dem Fenster → ignoriert
@@ -69,13 +70,14 @@ int main() {
   ha.setLegacyRestore("aha/T");
   for (HaEntity* e : {(HaEntity*)&sw, (HaEntity*)&swNew, (HaEntity*)&swNew2, (HaEntity*)&statCmd,
                       (HaEntity*)&num, (HaEntity*)&light, (HaEntity*)&lightNew, (HaEntity*)&late,
-                      (HaEntity*)&numP, (HaEntity*)&numPs, (HaEntity*)&numSet})
+                      (HaEntity*)&numP, (HaEntity*)&numPs, (HaEntity*)&numSet, (HaEntity*)&clim})
     static_cast<HaCommandEntity*>(e)->setRestore(true);
 
   num.setCurrentState(3);
   numP.setPrecision(1);
   numPs.setPrecision(1);
   numSet.setState(7);
+  clim.setTempStep(0.5f);
   const uint8_t ack[] = {0x20, 2, 0, 0};
   net.feed(ack, 4);
   CHECK(mq.connect("b", 1883, "sy-t", nullptr, nullptr, nullptr, nullptr));
@@ -96,6 +98,7 @@ int main() {
   msg("aha/T/nps/stat_t", "1.5");
   msg("aha/T/nps/cmd_t", "40");
   msg("aha/T/nset/cmd_t", "9");
+  msg("aha/T/cl/temp_cmd_t", "215");
   msg("aha/T/lt/stat_t", "ON");
   msg("aha/T/lt/bri_stat_t", "77");
   msg("aha/T/lt/rgb_stat_t", "1,2,3");
@@ -117,6 +120,7 @@ int main() {
   CHECK(numP.getCurrentState() > 0.99f && numP.getCurrentState() < 1.01f);
   CHECK(numPs.getCurrentState() > 1.49f && numPs.getCurrentState() < 1.51f);
   CHECK(numSet.getCurrentState() == 7);
+  CHECK(clim.getTargetTemperature() > 21.49f && clim.getTargetTemperature() < 21.51f);
   CHECK(light.getCurrentState());
   CHECK(light.getCurrentBrightness() == 77);
   CHECK(light.getCurrentRGBColor().r == 1 && light.getCurrentRGBColor().g == 2 && light.getCurrentRGBColor().b == 3);

@@ -542,7 +542,7 @@ protected:
   /** Befehl (c) oder Wiederherstellen (s, nur mit setRestore). */
   virtual void command(const char*, const char*, bool) {}
   /** 0.25: Nachkommastellen, mit denen ArduinoHA den Befehl (cmd_t) als Ganzzahl ×10^p schickte. */
-  virtual int8_t legacyCmdPrecision() const { return 0; }
+  virtual int8_t legacyCmdPrecision(const char*) const { return 0; }
   /** A33: zurückgehaltenen Wert nachsenden, wenn fällig (now) bzw. sofort (now == 0). true = gesendet. */
   virtual bool sendHeld(uint32_t) { return false; }
   virtual bool hasState() const { return true; }  // button, scene … senden keinen Zustand
@@ -922,7 +922,7 @@ protected:
   void states() override {
     if (has(F_HASVAL)) pubNum("st", val_, prec_);
   }
-  int8_t legacyCmdPrecision() const override { return prec_ > 0 ? prec_ : 0; }
+  int8_t legacyCmdPrecision(const char* what) const override { return !strcmp(what, "st") && prec_ > 0 ? prec_ : 0; }
   void command(const char* what, const char* p, bool restore) override {
     if (strcmp(what, "st") || !restoreOk(restore) || !*p) return;
     float v = (float)atof(p);
@@ -1423,6 +1423,8 @@ protected:
     return changed();
   }
   int8_t prec() const { return step_ < 0.5f ? 2 : step_ < 1 ? 1 : 0; }
+  // ArduinoHA HAHVAC: temp_cmd_t ebenfalls ×10^p
+  int8_t legacyCmdPrecision(const char* what) const override { return !strcmp(what, "tgt") ? prec() : 0; }
   void config(sy::HaOut& o) override {
     o.kt("current_temperature_topic", 's', "cur");
     if (target_) {
@@ -1928,13 +1930,13 @@ inline void Ha::legacyApply() {
     Legacy* r = rev;
     rev = r->next;
     if (r->e) {
-      int8_t p = r->stat ? 0 : r->e->legacyCmdPrecision();
+      int8_t p = r->stat ? 0 : r->e->legacyCmdPrecision(r->what);
       if (p > 0) {
         // ArduinoHA: Befehl bei Precision p als Ganzzahl ×10^p (command_template), Zustand dezimal
         float v = (float)atof(r->payload);
         while (p--) v /= 10;
         char b[24];
-        sy::fmtNum(b, sizeof(b), v, r->e->legacyCmdPrecision());
+        sy::fmtNum(b, sizeof(b), v, r->e->legacyCmdPrecision(r->what));
         dispatch(r->e, r->what, b, true);
       } else {
         dispatch(r->e, r->what, r->payload, true);

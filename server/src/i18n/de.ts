@@ -451,6 +451,7 @@ const de: Record<string, string> = {
   "HA cleanup: {topic}": "HA-Aufräumen: {topic}",
   "Old topic prefix: e.g. aha/MyDevice (letters, digits, _ and -, at least two levels)": "Präfix der alten Topics: z. B. aha/MeinGeraet (Buchstaben, Ziffern, _ und -, mindestens zwei Ebenen)",
   "This prefix belongs to Sketchyard or Home Assistant": "Dieses Präfix gehört Sketchyard oder Home Assistant",
+  "The last level of the prefix must be the device ID or the device name (e.g. aha/{device})": "Die letzte Ebene des Präfixes muss die Geräte-ID oder der Gerätename sein (z. B. aha/{device})",
   "“{device}” is not online – remove old topics only when the new firmware runs": "„{device}“ ist nicht online – Alt-Topics erst entfernen, wenn die neue Firmware läuft",
   "Old topics: removing {n} retained messages under {base}": "Alt-Topics: entferne {n} gehaltene Nachrichten unter {base}",
   "Protected device: type the device name to remove its old topics": "Geschütztes Gerät: Gerätename eingeben, um seine Alt-Topics zu entfernen",
