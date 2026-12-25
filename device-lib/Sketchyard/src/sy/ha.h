@@ -229,7 +229,11 @@ public:
   void setViaDevice(HaDevice& d) { via_ = &d; }
   /** unique_id = <geräte-id>_<schlüssel> (Standard). false = nur <schlüssel> wie ArduinoHA ohne
    *  enableExtendedUniqueIds() – für den Umstieg, damit HA die alten Entitäten behält. */
+#ifdef SY_HA_CLONE
+  void setExtendedUniqueIds(bool) { plain_ = false; }  // Test-Klon: nie die IDs des Produktivgeräts
+#else
   void setExtendedUniqueIds(bool on) { plain_ = !on; }
+#endif
   void enableExtendedUniqueIds() { plain_ = false; }
   const char* uniqueId() const { return id_; }
 
@@ -292,6 +296,15 @@ public:
   }
   HaDevice& device() { return dev_; }
   void setDiscoveryPrefix(const char* p) { prefix_ = p; }
+  /** Umstieg von ArduinoHA: alte retained Werte <base>/<key>/[bri_|rgb_|…]stat_t bzw. cmd_t beim
+   *  ersten Wiederherstellen mitlesen (nur Entitäten mit Wiederherstellen; neue Topics gewinnen). */
+  void setLegacyRestore(const char* base) {
+#ifndef SY_HA_CLONE  // Test-Klon: keine Werte des Produktivgeräts übernehmen
+    legacy_ = base;
+#else
+    (void)base;
+#endif
+  }
 
   /** Nach jeder (Neu-)Verbindung zum Broker. */
   void connected() {
@@ -317,6 +330,7 @@ public:
     if (!restored_) {
       snprintf(t, sizeof(t), "%s/+/s/#", base_);
       m_->subscribe(t);
+      if (legacySub(t, sizeof(t))) m_->subscribe(t);
       restoreUntil_ = millis() + 2500;
       restoring_ = true;
     }
@@ -418,6 +432,26 @@ private:
   bool publishEnts();
   void endRestore();
   void dispatch(HaEntity* e, const char* what, const char* payload, bool restore);
+
+  // ---- Umstieg von ArduinoHA (setLegacyRestore) ----
+  // Alte Werte werden bis zum Ende des Wiederherstellens gesammelt und nur dort angewendet, wo unter
+  // dem neuen Topic nichts kam – so gewinnt das neue Topic unabhängig von der Reihenfolge am Broker.
+  struct Legacy {
+    Legacy* next;
+    HaEntity* e;
+    char what[5];
+    bool stat;       // aus stat_t (Zustand des Geräts) – gewinnt gegen cmd_t (letzter Befehl)
+    char payload[1]; // Text folgt (malloc mit Länge)
+  };
+  const char* legacy_ = nullptr;
+  Legacy* legacyList_ = nullptr;
+  bool legacySub(char* t, size_t n) const {
+    if (!legacy_ || strlen(legacy_) + 5 > n) return false;
+    snprintf(t, n, "%s/+/+", legacy_);
+    return true;
+  }
+  bool legacyMsg(const char* topic, const char* payload);
+  void legacyApply();
 };
 
 }  // namespace sy
@@ -746,8 +780,14 @@ public:
     flag(F_RESTORE, on);
     flag(F_NOREST, !on);
   }
+  /** false: einen Befehl aus HA nie selbst als Zustand übernehmen – nur der Callback entscheidet, der
+   *  Sketch meldet den echten Zustand per setState (Geräte mit Rückmeldung, z. B. CAN/Optolink).
+   *  Standard true (wie ArduinoHA: übernehmen, wenn der Callback nichts setzt). */
+  void setFollowCommand(bool on) { noFollow_ = !on; }
 
 protected:
+  bool noFollow_ = false;
+  bool takeCmd() const { return !noFollow_ && HaEntity::takeCmd(); }
   bool retainsCommand() const override { return true; }
   void common(sy::HaOut& o) {
     if (has(F_OPT)) o.kb("optimistic", true);
@@ -1810,12 +1850,85 @@ inline bool Ha::configsSent() const {
   return true;
 }
 
+inline bool Ha::legacyMsg(const char* topic, const char* payload) {
+  size_t ll = strlen(legacy_);
+  if (strncmp(topic, legacy_, ll) || topic[ll] != '/') return false;
+  if (!restoring_ || !*payload) return true;
+  const char* k = topic + ll + 1;
+  const char* s = strchr(k, '/');
+  if (!s || strchr(s + 1, '/')) return true;
+  s++;
+  // ArduinoHA-Endungen → Sketchyard-Attribut; stat_t (Gerätezustand) gewinnt gegen cmd_t
+  static const char* const map[][2] = {{"", "st"}, {"bri_", "bri"}, {"clr_temp_", "ct"}, {"rgb_", "rgb"},
+                                       {"temp_", "tgt"}, {"mode_", "mode"}, {"pct_", "spd"}};
+  const char* what = nullptr;
+  bool stat = false;
+  for (auto& m : map) {
+    size_t pl = strlen(m[0]);
+    if (strncmp(s, m[0], pl)) continue;
+    if (!strcmp(s + pl, "stat_t")) stat = true;
+    else if (strcmp(s + pl, "cmd_t")) continue;
+    what = m[1];
+    break;
+  }
+  if (!what) return true;
+  size_t kl = (size_t)(s - 1 - k);
+  HaEntity* e = haFirst();
+  for (; e; e = e->next_)
+    if (strlen(e->key_) == kl && !strncmp(e->key_, k, kl)) break;
+  if (!e || !e->restoreWanted()) return true;
+  Legacy** pp = &legacyList_;
+  for (; *pp; pp = &(*pp)->next)
+    if ((*pp)->e == e && !strcmp((*pp)->what, what)) break;
+  if (*pp) {
+    if ((*pp)->stat && !stat) return true;  // Zustand schon da, alter Befehl zählt nicht
+    Legacy* o = *pp;
+    *pp = o->next;
+    free(o);
+  }
+  size_t n = strlen(payload);
+  Legacy* r = (Legacy*)malloc(sizeof(Legacy) + n);
+  if (!r) return true;
+  r->e = e, r->stat = stat;
+  strncpy(r->what, what, sizeof(r->what) - 1);
+  r->what[sizeof(r->what) - 1] = 0;
+  memcpy(r->payload, payload, n + 1);
+  r->next = legacyList_;
+  legacyList_ = r;
+  return true;
+}
+
+inline void Ha::legacyApply() {
+  // Umgekehrte Reihenfolge der Ankunft: st vor bri/rgb… (Liste ist LIFO). Hat die Entität schon
+  // einen Wert (neues Topic oder Sketch), gewinnt der – unabhängig von der Reihenfolge am Broker.
+  Legacy* rev = nullptr;
+  while (legacyList_) {
+    Legacy* r = legacyList_;
+    legacyList_ = r->next;
+    if (r->e->has(HaEntity::F_HASVAL)) r->e = nullptr;
+    r->next = rev;
+    rev = r;
+  }
+  restoring_ = true;  // dispatch mit restore wie vom Broker
+  while (rev) {
+    Legacy* r = rev;
+    rev = r->next;
+    if (r->e) dispatch(r->e, r->what, r->payload, true);
+    free(r);
+  }
+  restoring_ = false;
+}
+
 inline void Ha::endRestore() {
   restoring_ = false;
   restored_ = true;
   char t[72];
   snprintf(t, sizeof(t), "%s/+/s/#", base_);
   m_->unsubscribe(t);
+  if (legacySub(t, sizeof(t))) {
+    m_->unsubscribe(t);
+    legacyApply();
+  }
   // Nichts gespeichert (erster Start, Broker leer) → Startwert melden statt leer lassen
   for (HaEntity* e = haFirst(); e; e = e->next_)
     if (e->restoreWanted() && !e->has(HaEntity::F_HASVAL)) e->flag(HaEntity::F_HASVAL, true);
@@ -1834,7 +1947,11 @@ inline void Ha::synced() {
 
 inline void Ha::dispatch(HaEntity* e, const char* what, const char* payload, bool restore) {
   inCmd_ = true;  // Änderungen im Callback zählen nicht als lokale Änderung
+  // Wiederherstellen setzt keinen „echten“ Wert: sonst käme bei Licht/Lüfter/Klima nur das erste
+  // Attribut (st) durch und bri/rgb/ct… würden verworfen
+  bool had = e->has(HaEntity::F_SET);
   e->command(what, payload, restore);
+  if (restore && !had) e->flag(HaEntity::F_SET, false);
   inCmd_ = false;
 }
 
@@ -1887,6 +2004,7 @@ inline bool Ha::message(const char* topic, const char* payload) {
     if (!strcmp(payload, "online") && up_) allPending();  // HA neu gestartet → alles neu melden
     return true;
   }
+  if (legacy_ && legacyMsg(topic, payload)) return true;
   if (strncmp(topic, base_, bl) || topic[bl] != '/') return false;
   const char* k = topic + bl + 1;
   const char* s = strchr(k, '/');

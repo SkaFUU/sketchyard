@@ -242,6 +242,41 @@ Rules: include `Sketchyard.h` only in the main `.ino`; modules use `extern Sketc
 `loop()` must never block longer than the watchdog time – use `millis()`, or call `node.feed()`
 during long initialisation.
 
+## Switching from ArduinoHA (from 0.25.0)
+
+Keep the device in HA (same entities, same history) and the last states:
+
+- **Same IDs:** `node.haDevice().setExtendedUniqueIds(false)` keeps ArduinoHA's unique IDs
+  (`<key>` instead of `<device>_<key>`); use the old object IDs as keys (upper case is allowed).
+- **Take over the old states once:** `node.haLegacyRestore("aha/MyDevice")` (ArduinoHA's
+  `<prefix>/<deviceId>`). In the restore window after the first connect the lib also reads the retained
+  `…/<key>/stat_t` (and `cmd_t`, `bri_*`, `rgb_*`, `clr_temp_*`, `temp_*`, `mode_*`, `pct_*`) of entities
+  with `setRestore(true)`. A value under the new topics always wins. Remove the old retained topics only when the new firmware runs well (until then the old
+  firmware can still go back).
+  `SketchyardHA`: `ha.legacyRestore(...)`.
+- **Hysteresis / heartbeat:** `setDeadband(d)`, `setMinInterval(ms)`, `setForceInterval(ms)` on `HaSensor`;
+  everything is sent again after a reconnect and when HA comes online.
+- **No optimistic echo:** `select.setFollowCommand(false)` (also switch, number …) – an HA command is not
+  taken as state; the sketch reports the real state with `setState()`.
+- **Own topics:** `node.subscribe(topic)` / `onMessage`; `SY_MAX_SUBS` (32, AVR 12). `SketchyardHA`:
+  `ha.subscribe(topic)`, `ha.onMessage(fn)`, `onConnected`, `onDisconnected` (`SY_HA_SUBS`, 4).
+- **Safety while connecting:** `node.onMqttWait(fn)` is called about every 5 ms while waiting for the broker
+  (feed safety logic here); the TCP connect itself is limited to `SY_MQTT_CONNECT_MS` (2500, RP2040) so
+  it stays below the 8 s watchdog. `node.onOtaStart(fn)`: outputs to a safe state before an OTA.
+  `node.mqttReconnect()` forces a new connection.
+- **MQTT:** `SY_MQTT_KEEPALIVE` (30 s), `SY_MQTT_BUF` (384; Mega: 128 saves 256 B RAM),
+  `SY_MQTT_CONNACK_MS` (3000) as defines.
+- **W5500/W5100 on RP2040:** `SY_ETH_RST <pin>` resets the chip at start; `node.ethReset()` at run time
+  (`ethResets()` counts). Without `SY_ETH_MAC` the MAC comes from the flash ID – set it to keep the old
+  DHCP lease.
+- **Second core:** `node.loop1Free()` – the lib leaves core 1 alone.
+- **EEPROM / own flash data:** the lib uses no EEPROM; keep the same flash/partition option so the old data
+  stays. Watchdog scratch registers are all taken (lib 0–3, boot ROM 4–7).
+- **Rescue:** after a restart OTA is open for `SY_OTA_WINDOW_S` (30 s) even if the sketch hangs later;
+  3 failed boots → safe mode.
+- **Clone hardware for tests:** `SY_HA_CLONE` keeps the extended unique IDs and skips the legacy restore,
+  so a test board does not take over the real device's entities or states. Give it its own device ID.
+
 ## Watch variables (`SY_WATCH`, from 0.21.0)
 
 ```cpp

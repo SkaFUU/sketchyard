@@ -72,8 +72,12 @@
 #ifndef SY_TIME_HA
 #define SY_TIME_HA 1  // mit ha: Diagnose „Zeit gültig“ und „letzte Synchronisation“
 #endif
-#ifndef SY_MAX_SUBS
+#ifndef SY_MAX_SUBS  // node.subscribe(): Anzahl fremder Topics (je ein Zeiger RAM); in der YAML unter defines änderbar
+#if defined(__AVR__)
 #define SY_MAX_SUBS 12
+#else
+#define SY_MAX_SUBS 32
+#endif
 #endif
 #ifndef SY_MQTT_PORT
 #define SY_MQTT_PORT 1883
@@ -381,6 +385,7 @@ public:
     if (safe_) mqtt_.silence();  // Funkchip zurückgesetzt und schlafen gelegt (begin) – im Safe-Mode kein Senden
 #else
     mqtt_.setClient(tcp_);
+    mqtt_.setWaitHook(&Sketchyard::mqttWait);
 #endif
     mqtt_.onMessage(&Sketchyard::onMsgStatic, this);
 #endif
@@ -493,6 +498,17 @@ public:
       sy::core1::beat();
     }
   }
+  /** Statt node.loop1(), wenn loop1 schon während des OTA-Fensters laufen muss (z. B. CAN-Empfang,
+   *  der keine Nachricht verlieren darf). Wartet nicht auf das Ende von node.begin(); Watchdog-Kopplung
+   *  bleibt, im Safe-Mode steht Kern 1 trotzdem. Bis node.begin() fertig ist: HA-Werte aus loop1 gelten
+   *  und gehen danach raus, Schalt-Wünsche an SyOutput werden verworfen. RP2040/RP2350; beim ESP32
+   *  startet der Task loop1 immer erst nach node.begin(). */
+  void loop1Free() {
+    sy::core1::beat();
+#if defined(SY_CORE1_RP)
+    if (sy::core1::halted()) sy::core1::park();
+#endif
+  }
 
   /** Am Anfang von loop() aufrufen. Dauert nur wenige Millisekunden. */
   void loop() {
@@ -603,7 +619,10 @@ public:
    *  Neuverbindung. Nur feste Texte (String-Literale) übergeben. Max. SY_MAX_SUBS Topics. */
   bool subscribe(const char* topic) {
 #if SY_MQTT
-    if (nSubs_ >= SY_MAX_SUBS) return false;
+    if (nSubs_ >= SY_MAX_SUBS) {
+      log(SyLevel::Error, "subscribe: SY_MAX_SUBS %u full - %s", (unsigned)SY_MAX_SUBS, topic);
+      return false;
+    }
     subs_[nSubs_++] = topic;
     if (mqtt_.connected()) mqtt_.subscribe(topic);
     return true;
@@ -635,6 +654,39 @@ public:
   }
   /** Wird nach jedem (Neu-)Verbinden mit dem Broker aufgerufen (nach der HA-Discovery). */
   void onConnected(void (*fn)()) { userConn_ = fn; }
+  /** Beim Start eines OTA-Updates (nach dem Ruhepegel der Pin-Tabelle): eigene Ausgänge sicher
+   *  abschalten, die nicht über SyOutput laufen (während des Updates läuft loop() nicht). Kurz halten,
+   *  kein Netz, kein delay. */
+  void onOtaStart(void (*fn)()) { otaUser() = fn; }
+  /** Während der Verbindungsaufbau zum Broker blockiert (Antwort abwarten, bis SY_MQTT_CONNACK_MS):
+   *  alle ~5 ms aufgerufen – Schutzlogik des Sketches (Endlagen, Pumpenschutz). Kurz halten, kein Netz.
+   *  Den TCP-Aufbau selbst kann kein Hook unterbrechen (RP: SY_MQTT_CONNECT_MS begrenzt ihn). */
+  void onMqttWait(void (*fn)()) { waitUser() = fn; }
+#if SY_MQTT && !SY_LORA
+  /** Broker-Verbindung trennen; node.loop() verbindet nach ~2 s neu (eigene Wächter, z. B. „seit
+   *  10 min kein Wert vom Fremd-Topic“). Ein toter Broker wird ohnehin nach 1,5 × SY_MQTT_KEEPALIVE erkannt. */
+  void mqttReconnect() {
+    mqtt_.disconnect();
+    mqttTry_ = millis();
+  }
+#endif
+#if SY_NETWORK == 2 && !defined(ESP32)
+  /** Ethernet-Chip zur Laufzeit neu starten (RP2040/RP2350 + W5500/W5100/ENC28J60), mit RSTn-Pin
+   *  über defines SY_ETH_RST. Zähler: ethResets(). */
+  bool ethReset() {
+    log(SyLevel::Warn, "Ethernet: chip reset");
+    return net_.ethReset();
+  }
+  uint32_t ethResets() const { return net_.ethResets(); }
+#endif
+#if SY_HA
+  /** Umstieg von ArduinoHA: beim ersten Verbinden nach dem Start einmal die alten retained Werte
+   *  <base>/<key>/cmd_t bzw. stat_t (auch bri_, rgb_, clr_temp_, temp_, mode_, pct_) lesen, z. B.
+   *  base = "aha/Vitocal" (Data-Prefix/Geräte-ID wie in der alten Firmware). Gilt nur für Entitäten mit
+   *  setRestore(true) und nur, wenn unter dem neuen Sketchyard-Topic nichts liegt (das gewinnt immer).
+   *  Die alten Topics bleiben am Broker (Rückweg zur alten Firmware). Fester Text, vor node.begin(). */
+  void haLegacyRestore(const char* base) { sy::Ha::get().setLegacyRestore(base); }
+#endif
 
   /** Neustart ohne als Fehlstart zu zählen. */
   void restart() {
@@ -649,6 +701,19 @@ private:
   static Sketchyard*& noteSelf() {
     static Sketchyard* s = nullptr;
     return s;
+  }
+  typedef void (*OtaFn)();
+  static OtaFn& waitUser() {
+    static OtaFn f = nullptr;
+    return f;
+  }
+  static void mqttWait() {
+    sy::wdtFeed();
+    if (waitUser()) waitUser()();
+  }
+  static OtaFn& otaUser() {  // onOtaStart (statisch: ArduinoOTA.onStart nimmt Lambdas ohne Erfassung)
+    static OtaFn f = nullptr;
+    return f;
   }
   sy::Net net_;
 #if SY_IMPROV
@@ -1369,6 +1434,7 @@ private:
     ArduinoOTA.onStart([]() {
       sy::ioSaveAll();  // Zählerstände in den Flash, bevor die neue Firmware kommt
       sy::ioIdleAll();  // während des Updates läuft kein loop() → Ausgänge sicher aus
+      if (otaUser()) otaUser()();  // eigene Ausgänge außerhalb der Pin-Tabelle
       otaPos_ = 0;
       otaLast_ = millis();
       add_repeating_timer_ms(-1000, &Sketchyard::otaTick, nullptr, &otaTimer_);
@@ -1378,6 +1444,7 @@ private:
     ArduinoOTA.onStart([]() {
       sy::ioSaveAll();  // Zählerstände in den Flash, bevor die neue Firmware kommt
       sy::ioIdleAll();  // während des Updates läuft kein loop() → Ausgänge sicher aus
+      if (otaUser()) otaUser()();  // eigene Ausgänge außerhalb der Pin-Tabelle
       sy::wdtFeed();
     });
 #endif

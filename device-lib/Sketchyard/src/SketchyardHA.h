@@ -19,14 +19,32 @@
 #ifndef FW_VERSION
 #define FW_VERSION nullptr
 #endif
+#ifndef SY_HA_SUBS  // subscribe(): Anzahl fremder Topics (je ein Zeiger RAM)
+#define SY_HA_SUBS 4
+#endif
 
 class SketchyardHA {
 public:
+  typedef void (*MsgFn)(const char* topic, const char* payload);
   /** id: Topic-Name (a-z 0-9 _), name: Anzeigename in HA */
   SketchyardHA(Client& c, const char* id, const char* name = nullptr) : id_(id), name_(name ? name : id) { mqtt_.setClient(c); }
 
   HaDevice& device() { return sy::Ha::get().device(); }
   void setDiscoveryPrefix(const char* p) { sy::Ha::get().setDiscoveryPrefix(p); }
+  /** Umstieg von ArduinoHA: alte retained Werte "<prefix>/<geräte-id>" einmal übernehmen (vor begin). */
+  void legacyRestore(const char* base) { sy::Ha::get().setLegacyRestore(base); }
+  /** Fremdes Topic abonnieren (fester Text, bleibt über Neuverbindungen); Nachrichten an onMessage. */
+  bool subscribe(const char* topic) {
+    if (nSubs_ >= SY_HA_SUBS) return false;
+    subs_[nSubs_++] = topic;
+    if (mqtt_.connected()) mqtt_.subscribe(topic);
+    return true;
+  }
+  void onMessage(MsgFn fn) { msg_ = fn; }
+  void onConnected(void (*fn)()) { conn_ = fn; }
+  void onDisconnected(void (*fn)()) { disc_ = fn; }
+  /** Während des Wartens auf den Broker alle ~5 ms (Schutzlogik: Endlagen, Motor aus …). */
+  void onMqttWait(void (*fn)()) { mqtt_.setWaitHook(fn); }
 
   bool begin(const IPAddress& host, const char* user = nullptr, const char* pass = nullptr, uint16_t port = 1883) {
     ip_ = host;
@@ -42,7 +60,10 @@ public:
   void loop() {
     if (!started_) return;
     if (!mqtt_.connected()) {
-      if (up_) sy::Ha::get().disconnected();
+      if (up_) {
+        sy::Ha::get().disconnected();
+        if (disc_) disc_();
+      }
       up_ = false;
       if (millis() - try_ < wait_) return;
       try_ = millis();
@@ -56,7 +77,9 @@ public:
     if (!mqtt_.connected()) return;
     if (!up_) {
       sy::Ha::get().connected();
+      for (uint8_t i = 0; i < nSubs_; i++) mqtt_.subscribe(subs_[i]);
       up_ = true;
+      if (conn_) conn_();
     }
     sy::Ha::get().loop();
   }
@@ -73,6 +96,11 @@ private:
   char avail_[64] = "";
   bool started_ = false, up_ = false;
   uint32_t try_ = 0, wait_ = 2000;
+  const char* subs_[SY_HA_SUBS];
+  uint8_t nSubs_ = 0;
+  MsgFn msg_ = nullptr;
+  void (*conn_)() = nullptr;
+  void (*disc_)() = nullptr;
 
   bool start(const char* user, const char* pass, uint16_t port) {
     user_ = user;
@@ -99,5 +127,9 @@ private:
     mqtt_.publish(avail_, "online", true);
     return true;
   }
-  static void onMsg(const char* topic, const char* payload, void*) { sy::Ha::get().message(topic, payload); }
+  static void onMsg(const char* topic, const char* payload, void* ctx) {
+    if (sy::Ha::get().message(topic, payload)) return;
+    SketchyardHA* self = static_cast<SketchyardHA*>(ctx);
+    if (self->msg_) self->msg_(topic, payload);
+  }
 };

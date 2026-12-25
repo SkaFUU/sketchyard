@@ -9,6 +9,20 @@
 #include <Arduino.h>
 #include <Client.h>
 
+// In der YAML unter defines änderbar:
+#ifndef SY_MQTT_KEEPALIVE  // s; toter Broker wird nach 1,5 × erkannt und neu verbunden
+#define SY_MQTT_KEEPALIVE 30
+#endif
+#ifndef SY_MQTT_BUF  // größte eingehende Nachricht (Topic + Text); AVR: kleiner spart RAM
+#define SY_MQTT_BUF 384
+#endif
+#ifndef SY_MQTT_CONNACK_MS  // max. Wartezeit auf die Antwort des Brokers
+#define SY_MQTT_CONNACK_MS 3000
+#endif
+#ifndef SY_MQTT_CONNECT_MS  // RP2040/RP2350: max. Zeit für Namensauflösung und TCP-Aufbau (je)
+#define SY_MQTT_CONNECT_MS 2500
+#endif
+
 namespace sy {
 
 class Mqtt {
@@ -21,14 +35,21 @@ public:
     ctx_ = ctx;
   }
   bool connected() { return c_ && up_ && c_->connected(); }
+  /** Wird beim Warten auf den Broker alle 5 ms aufgerufen (Watchdog, Schutzlogik des Sketches). */
+  void setWaitHook(void (*fn)()) { wait_ = fn; }
 
-  /** Verbindet (blockiert höchstens die Verbindungszeit des Clients). */
+  /** Verbindet (blockiert höchstens die Verbindungszeit des Clients + SY_MQTT_CONNACK_MS). */
   bool connect(const char* host, uint16_t port, const char* clientId, const char* user, const char* pass, const char* willTopic, const char* willMsg) {
     if (!c_) return false;
     up_ = false;
     lastRc_ = 0;  // 0 = keine Antwort des Brokers (TCP/Zeitüberschreitung)
     c_->stop();
+#if defined(ARDUINO_ARCH_RP2040)
+    // lwIP-Client: Standard je 5 s für DNS und TCP – zusammen über dem 8-s-Watchdog
+    c_->setTimeout(SY_MQTT_CONNECT_MS);
+#endif
     if (!c_->connect(host, port)) return false;
+    if (wait_) wait_();
     uint8_t flags = 0x02;  // clean session
     size_t len = 10 + str(clientId);
     if (willTopic) {
@@ -44,7 +65,7 @@ public:
       }
     }
     head(0x10, len);
-    const uint8_t v[] = {0, 4, 'M', 'Q', 'T', 'T', 4, flags, 0, KEEPALIVE};
+    const uint8_t v[] = {0, 4, 'M', 'Q', 'T', 'T', 4, flags, (uint8_t)(KEEPALIVE >> 8), (uint8_t)KEEPALIVE};
     c_->write(v, sizeof(v));
     put(clientId);
     if (willTopic) {
@@ -53,14 +74,15 @@ public:
     }
     if (flags & 0x80) put(user);
     if (flags & 0x40) put(pass);
-    // CONNACK abwarten (max. 3 s)
+    // CONNACK abwarten
     uint32_t t0 = millis();
     while (c_->available() < 4) {
-      if (millis() - t0 > 3000 || !c_->connected()) {
+      if (millis() - t0 > SY_MQTT_CONNACK_MS || !c_->connected()) {
         c_->stop();
         return false;
       }
       delay(5);
+      if (wait_) wait_();
     }
     uint8_t a[4];
     c_->read(a, 4);
@@ -140,7 +162,8 @@ public:
     uint32_t now = millis();
     // Ping, wenn lange nichts vom Broker kam – auch wenn wir selbst laufend senden (sonst
     // fehlt die Antwort, an der wir einen toten Broker erkennen)
-    if ((now - lastOut_ > KEEPALIVE * 1000UL / 2 || now - lastIn_ > KEEPALIVE * 1000UL / 2) && now - lastPing_ > 10000UL) {
+    if ((now - lastOut_ > KEEPALIVE * 1000UL / 2 || now - lastIn_ > KEEPALIVE * 1000UL / 2) &&
+        now - lastPing_ > (KEEPALIVE < 20 ? KEEPALIVE * 500UL : 10000UL)) {
       const uint8_t ping[] = {0xC0, 0};
       c_->write(ping, 2);
       lastOut_ = lastPing_ = now;
@@ -181,9 +204,10 @@ public:
   }
 
 private:
-  static constexpr uint8_t KEEPALIVE = 30;
-  static constexpr size_t BUF = 384;
+  static constexpr uint16_t KEEPALIVE = SY_MQTT_KEEPALIVE;
+  static constexpr size_t BUF = SY_MQTT_BUF;
   Client* c_ = nullptr;
+  void (*wait_)() = nullptr;
   bool up_ = false, lastRetained_ = false, pong_ = false;
   uint8_t pid_ = 0;
   uint8_t lastRc_ = 0;

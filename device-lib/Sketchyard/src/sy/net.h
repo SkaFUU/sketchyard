@@ -219,10 +219,43 @@ public:
     uint8_t fixed[6];
     if (sy::macFrom(SY_ETH_MAC, fixed)) memcpy(mac, fixed, 6);
 #endif
+    memcpy(mac_, mac, 6);
     eth_.setHostname(host_);
+    ethHwReset();
     if (!eth_.begin(mac)) hwError_ = true;
 #endif
   }
+
+#if SY_NETWORK == 2 && !defined(ESP32)
+  /** Laufzeit-Neustart des Ethernet-Chips (z. B. nach langer Funkstille / hängendem W5500): lwIP-
+   *  Schnittstelle beenden, Chip per RSTn zurücksetzen (defines: SY_ETH_RST, W5500-EVB-Pico: 20),
+   *  neu starten. Blockiert ~0,3 s; MQTT verbindet danach selbst neu. true = Chip antwortet. */
+  bool ethReset() {
+    eth_.end();
+    ethHwReset();
+    hwError_ = !eth_.begin(mac_);
+    ++ethResets_;
+    return !hwError_;
+  }
+  uint32_t ethResets() const { return ethResets_; }
+#endif
+
+private:
+#if SY_NETWORK == 2 && !defined(ESP32)
+  uint8_t mac_[6] = {0};
+  uint32_t ethResets_ = 0;
+  void ethHwReset() {
+#ifdef SY_ETH_RST
+    pinMode(SY_ETH_RST, OUTPUT);
+    digitalWrite(SY_ETH_RST, LOW);
+    delay(2);
+    digitalWrite(SY_ETH_RST, HIGH);
+    delay(150);  // W5500: PLL stabil nach ≤ 1 ms, Register nach ~50 ms sicher
+#endif
+  }
+#endif
+
+public:
 
   /** Bei jedem Durchlauf: Zustand weiterschalten, nie lange warten. */
   void loop() {

@@ -62,6 +62,9 @@ struct BootState {
 RTC_NOINIT_ATTR static BootState rtcPersist;
 #endif
 
+// RP2040/RP2350: Sketchyard belegt watchdog scratch[0..3] (Startzähler, Marke, Flags); scratch[4..7]
+// nutzt das Pico-SDK (watchdog_reboot / Bootrom-Sprung). Für Sketches ist KEIN Register frei – eigene
+// Werte über einen Neustart: Variable mit __attribute__((section(".uninitialized_data"))) oder SyPersist.
 inline void persistRead(BootState& p) {
 #if defined(ARDUINO_ARCH_RP2040)
   p.magic = watchdog_hw->scratch[0];
