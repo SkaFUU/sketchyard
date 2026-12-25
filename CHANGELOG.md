@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.25.0 (in progress) – Migration helpers for ArduinoHA sketches
+## 0.25.0 – Migration helpers for ArduinoHA sketches, AI interface creates devices
 
 - **Legacy restore:** `haLegacyRestore("<prefix>/<device>")` takes over the retained ArduinoHA states once
   (switch, number, select, light incl. brightness/colour, fan, HVAC …); new topics and `setState()` win, a start

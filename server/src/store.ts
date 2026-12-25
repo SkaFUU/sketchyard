@@ -133,7 +133,7 @@ export function validateDevice(d: DeviceDef) {
   checkName(d.name, tr('Device name'));
   if (!d.project) throw new UserError(tr('“{key}” missing', { key: 'project' }));
   checkName(d.project, tr('Project name'));
-  if (!d.board?.core || !/^[^:@\s]+:[^:@\s]+@\S+$/.test(d.board.core))
+  if (!d.board?.core || !/^[^:@\s#]+:[^:@\s#]+@[\w.+-]+$/.test(d.board.core))
     throw new UserError(tr('“board.core” missing or wrong, example: rp2040:rp2040@5.6.1'));
   if (typeof d.board.fqbn !== 'string' || !/^[^:\s#]+:[^:\s#]+:[^:\s#]+$/.test(d.board.fqbn))
     throw new UserError(tr('“board.fqbn” missing or wrong, example: rp2040:rp2040:wiznet_5500_evb_pico2'));
