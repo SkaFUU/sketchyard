@@ -135,11 +135,22 @@ export function validateDevice(d: DeviceDef) {
   checkName(d.project, tr('Project name'));
   if (!d.board?.core || !/^[^:@\s]+:[^:@\s]+@\S+$/.test(d.board.core))
     throw new UserError(tr('“board.core” missing or wrong, example: rp2040:rp2040@5.6.1'));
-  if (!d.board.fqbn || d.board.fqbn.split(':').length !== 3)
+  if (typeof d.board.fqbn !== 'string' || !/^[^:\s#]+:[^:\s#]+:[^:\s#]+$/.test(d.board.fqbn))
     throw new UserError(tr('“board.fqbn” missing or wrong, example: rp2040:rp2040:wiznet_5500_evb_pico2'));
   const [pk, ar] = d.board.fqbn.split(':');
   if (!d.board.core.startsWith(`${pk}:${ar}@`)) throw new UserError(tr('“board.core” does not match “board.fqbn”'));
+  // Alles, was roh in die erzeugte sketch.yaml kommt, ohne Zeilenumbruch/Steuerzeichen und ohne YAML-Sonderzeichen
+  for (const [k, v] of Object.entries(d.board.options ?? {}))
+    if (!/^[\w.+-]+$/.test(k) || !/^[\w.+-]+$/.test(String(v))) throw new UserError(tr('Invalid board option “{name}”', { name: `${k}=${String(v)}` }));
   if (d.libraries && !Array.isArray(d.libraries)) throw new UserError(tr('“libraries” must be a list'));
+  for (const l of d.libraries ?? []) {
+    if (typeof l === 'string') {
+      if (!/^[^\x00-\x1f\x7f:#]+@[\w.+-]+$/.test(l)) throw new UserError(tr('Library “{name}”: write Name@Version (no “:”, “#” or line breaks)', { name: l }));
+    } else if (l && typeof l === 'object' && ('git' in l || 'local' in l)) {
+      const v = 'git' in l ? l.git : l.local;
+      if (typeof v !== 'string' || !v || /[\x00-\x1f\x7f]/.test(v)) throw new UserError(tr('Library entry not understood: {s}', { s: JSON.stringify(l) }));
+    } else throw new UserError(tr('Library entry not understood: {s}', { s: JSON.stringify(l) }));
+  }
   if (d.protected !== undefined && typeof d.protected !== 'boolean') throw new UserError(tr('“protected” must be true or false'));
   if (d.defines && (typeof d.defines !== 'object' || Array.isArray(d.defines))) throw new UserError(tr('“defines” must be a mapping NAME: value'));
   for (const k of Object.keys(d.defines ?? {})) if (!/^[A-Za-z_]\w*$/.test(k)) throw new UserError(tr('Invalid define name “{name}”', { name: k }));

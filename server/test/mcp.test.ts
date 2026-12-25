@@ -399,6 +399,24 @@ test('Anlegen: set_definition – Klartext-Passwort nein, Schutz bleibt, Hinweis
   for (const u of ['http://github.com/a/b.git', 'https://example.com/a/b.git', 'https://github.com.evil.io/a/b.git', 'file:///etc/x']) {
     assert.equal((await call(token, 'set_definition', { device: 'git1', yaml: devYaml('git1', `libraries:\n  - git: ${u}\n`) })).isError, true, u);
   }
+  // Abnahme 72369d6: nichts darf als rohe Zeile in die erzeugte sketch.yaml (dir:-Einschleusen)
+  const inj = [
+    'libraries:\n  - "Foo@1)\\n      - dir: /x\\n      - Bar (1"\n',
+    'libraries:\n  - "Foo: bar@1.0"\n',
+    'libraries:\n  - "Foo#x@1.0"\n',
+    'libraries:\n  - "Foo@1.0 x"\n',
+    'libraries:\n  - local: "a\\nb"\n',
+    'libraries:\n  - git: "https://github.com/a/b\\n  - dir: /x"\n',
+    'libraries:\n  - 42\n',
+  ];
+  for (const x of inj) assert.equal((await call(token, 'set_definition', { device: 'git1', yaml: devYaml('git1', x) })).isError, true, x);
+  for (const x of ['  options:\n    PartitionScheme: "a\\n      - dir: /x"\n', '  options:\n    "a: b": c\n']) {
+    const y = devYaml('git1').replace('  fqbn: esp32:esp32:esp32c3\n', `  fqbn: esp32:esp32:esp32c3\n${x}`);
+    assert.equal((await call(token, 'set_definition', { device: 'git1', yaml: y })).isError, true, x);
+  }
+  assert.equal((await call(token, 'set_definition', { device: 'git1', yaml: devYaml('git1').replace('fqbn: esp32:esp32:esp32c3', 'fqbn: "esp32:esp32:esp32c3\\n      - dir: /x"') })).isError, true, 'fqbn');
+  const lib = await call(token, 'set_definition', { device: 'git1', yaml: devYaml('git1', 'libraries:\n  - Adafruit NeoPixel@1.12.3\n  - local: MeineLib@1.0.0\n').replace('  fqbn: esp32:esp32:esp32c3\n', '  fqbn: esp32:esp32:esp32c3\n  options:\n    PartitionScheme: huge_app\n    FlashSize: 4M\n') });
+  assert.equal(lib.isError, false, lib.text);
   for (const u of ['https://github.com/a/b.git#v1.0', 'https://gitlab.com/a/b.git', 'https://codeberg.org/a/b.git']) {
     const g = await call(token, 'set_definition', { device: 'git1', yaml: devYaml('git1', `libraries:\n  - git: ${u}\n`) });
     assert.equal(g.isError, false, `${u}: ${g.text}`);

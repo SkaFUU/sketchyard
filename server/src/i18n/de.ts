@@ -1095,6 +1095,8 @@ const de: Record<string, string> = {
   "sketch.yaml: package index {url} is new - add it in the Sketchyard interface (Settings) first": "sketch.yaml: Paketindex {url} ist neu – zuerst in der Sketchyard-Oberfläche (Einstellungen) eintragen",
   "The ZIP is empty or not base64": "Das ZIP ist leer oder kein Base64",
   "ZIP too large for the AI interface (max. 3 MB)": "ZIP zu groß für die KI-Schnittstelle (max. 3 MB)",
+  "Invalid board option “{name}”": "Ungültige Board-Option „{name}“",
+  "Library “{name}”: write Name@Version (no “:”, “#” or line breaks)": "Bibliothek „{name}“: als Name@Version schreiben (ohne „:“, „#“ oder Zeilenumbruch)",
   "ZIP too large for the AI interface (max. 20 MB unpacked)": "ZIP zu groß für die KI-Schnittstelle (max. 20 MB entpackt)",
   "Git library {url}: through the AI interface only https://github.com, gitlab.com or codeberg.org - other sources only in the Sketchyard interface": "Git-Bibliothek {url}: über die KI-Schnittstelle nur https://github.com, gitlab.com oder codeberg.org – andere Quellen nur in der Sketchyard-Oberfläche",
 };
