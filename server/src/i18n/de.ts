@@ -1083,5 +1083,17 @@ const de: Record<string, string> = {
   "sketchyard.lora: either key (own key) or network (derived key), not both": "sketchyard.lora: entweder key (eigener Schlüssel) oder network (abgeleiteter), nicht beides",
   "Library {list} could not be downloaded (no network?). Build once with network, or go back to the version used before (tab “Libraries”).": "Bibliothek {list} konnte nicht geladen werden (kein Netz?). Einmal mit Netz bauen oder zur vorher genutzten Version zurück (Reiter „Bibliotheken“).",
   "library {list} not downloaded": "Bibliothek {list} nicht geladen",
+  "{file}: not allowed through the AI interface - secrets belong into Sketchyard (Settings → Secrets)": "{file}: über die KI-Schnittstelle nicht erlaubt – Secrets gehören in Sketchyard (Einstellungen → Secrets)",
+  "“{field}” must be a secret (!secret name) - plain values are refused": "„{field}“ muss ein Secret sein (!secret name) – Klartext wird abgelehnt",
+  "“{name}” has no address": "„{name}“ hat keine Adresse",
+  "“{name}” is protected - the protection can only be removed in the Sketchyard interface": "„{name}“ ist geschützt – der Schutz lässt sich nur in der Sketchyard-Oberfläche entfernen",
+  "“{name}” was not found in the network (see list_discovered)": "„{name}“ wurde im Netzwerk nicht gefunden (siehe list_discovered)",
+  "Give either zip_base64 or files": "Entweder zip_base64 oder files angeben",
+  "Protected device: its definition was replaced. Nothing was flashed - check the definition in the Sketchyard interface before the next flash.": "Geschütztes Gerät: Definition wurde ersetzt. Nichts geflasht – Definition vor dem nächsten Flashen in der Sketchyard-Oberfläche prüfen.",
+  "Protected device: OTA address changed. Nothing was flashed.": "Geschütztes Gerät: OTA-Adresse geändert. Nichts geflasht.",
+  "sketch.yaml: libraries with “dir:” (a folder on the server) are not allowed through the AI interface - import the library as ZIP (import_library)": "sketch.yaml: Bibliotheken mit „dir:“ (Ordner am Server) sind über die KI-Schnittstelle nicht erlaubt – Bibliothek als ZIP importieren (import_library)",
+  "sketch.yaml: package index {url} is new - add it in the Sketchyard interface (Settings) first": "sketch.yaml: Paketindex {url} ist neu – zuerst in der Sketchyard-Oberfläche (Einstellungen) eintragen",
+  "The ZIP is empty or not base64": "Das ZIP ist leer oder kein Base64",
+  "ZIP too large for the AI interface (max. 3 MB)": "ZIP zu groß für die KI-Schnittstelle (max. 3 MB)",
 };
 export default de;

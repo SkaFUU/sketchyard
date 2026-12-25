@@ -12,7 +12,10 @@ import type { StreamableHTTPServerTransport as TransportT } from '@modelcontextp
 import type { z as zT } from 'zod';
 import { APP_VERSION, DATA, PORT } from './config.js';
 import { jobs, redact } from './jobs.js';
-import { hit, needle, projectNeedles, secretPairs } from './secretscan.js';
+import AdmZip from 'adm-zip';
+import YAML from 'yaml';
+import { hit, needle, projectNeedles, secretPairs, sensitivePaths } from './secretscan.js';
+import { getDevice, getSettings, parseDeviceYaml, Secret } from './store.js';
 import { langOf, tr, withLang } from './i18n.js';
 import { readJson, UserError, writeJson } from './util.js';
 import { internalHeaders } from './internal.js';
@@ -40,6 +43,8 @@ export interface McpSwitches {
   write: boolean;
   /** Flash-Anfragen (Freigabe in der Oberfläche) */
   flash: boolean;
+  /** 0.25: Projekte importieren, Geräte anlegen/ändern, zuordnen, eigene Bibliotheken (kein Löschen) */
+  create: boolean;
 }
 interface McpData extends McpSwitches {
   tokenHash?: string;
@@ -72,13 +77,17 @@ export interface McpDeps {
   checkFlash(device: string): Promise<void>;
   /** Startet das Flashen (Quelle „mcp“), gibt die Aufgaben-ID zurück */
   startFlash(device: string, firmware: string): string;
+  /** ZIP eines Sketch-Ordners bereitlegen (wie „Sketch importieren“), gibt die Upload-ID zurück */
+  stageProjectZip?(buf: Buffer): Promise<string>;
+  /** Eigene Bibliothek aus einer ZIP übernehmen (gleicher Inhalt → vorhandene, sonst Zusatz -2 …) */
+  importLibraryZip?(buf: Buffer): Promise<{ id: string; name: string; version: string }>;
 }
 
 /** Ereignisse für die Oberfläche (SSE „mcp“): offene Flash-Anfragen, Aktivität, Zustand */
 export const mcpEvents = new EventEmitter();
 
 const FILE = () => path.join(DATA, 'mcp.json');
-let data: McpData = { enabled: false, write: false, flash: false, activity: [] };
+let data: McpData = { enabled: false, write: false, flash: false, create: false, activity: [] };
 let loaded = false;
 let saveTimer: NodeJS.Timeout | null = null;
 const requests: FlashRequest[] = [];
@@ -94,7 +103,7 @@ const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 async function load() {
   if (loaded) return;
   const d = await readJson<Partial<McpData>>(FILE(), {});
-  data = { enabled: !!d.enabled, write: !!d.write, flash: !!d.flash, tokenHash: d.tokenHash, tokenAt: d.tokenAt, activity: Array.isArray(d.activity) ? d.activity.slice(0, MAX_ACTIVITY) : [] };
+  data = { enabled: !!d.enabled, write: !!d.write, flash: !!d.flash, create: !!d.create, tokenHash: d.tokenHash, tokenAt: d.tokenAt, activity: Array.isArray(d.activity) ? d.activity.slice(0, MAX_ACTIVITY) : [] };
   loaded = true;
 }
 async function saveNow() {
@@ -190,6 +199,7 @@ export async function mcpState() {
     enabled: data.enabled,
     write: data.write,
     flash: data.flash,
+    create: data.create,
     hasToken: !!data.tokenHash,
     tokenAt: data.tokenAt,
     port: ps.port,
@@ -204,7 +214,7 @@ export async function mcpState() {
 
 export async function setSwitches(s: Partial<McpSwitches>) {
   await load();
-  for (const k of ['enabled', 'write', 'flash'] as const) if (typeof s[k] === 'boolean') data[k] = s[k]!;
+  for (const k of ['enabled', 'write', 'flash', 'create'] as const) if (typeof s[k] === 'boolean') data[k] = s[k]!;
   await saveNow();
   await syncListener();
   mcpEvents.emit('state');
@@ -362,7 +372,7 @@ export function loadSdk(): Promise<Sdk> {
 }
 
 /** Interne API-Anfrage – dieselben Routen und Prüfungen wie die Oberfläche. */
-async function api<T = unknown>(method: 'GET' | 'PUT' | 'POST', url: string, body?: unknown): Promise<T> {
+async function api<T = unknown>(method: 'GET' | 'PUT' | 'POST' | 'PATCH', url: string, body?: unknown): Promise<T> {
   if (!mainApp) throw new UserError(tr('AI interface not ready'));
   const r = await mainApp.inject({ method, url, headers: { ...internalHeaders(), 'x-sy-lang': 'en' }, ...(body === undefined ? {} : { payload: body as object }) });
   const j = r.body ? JSON.parse(r.body) : undefined;
@@ -377,6 +387,86 @@ function checkPath(p: string) {
   if (!p || p.startsWith('/') || /^[A-Za-z]:/.test(p) || parts.some((s) => s === '..' || s === '')) throw new UserError(tr('Invalid path'));
   if (parts.some((s) => s.toLowerCase() === 'secrets.yaml')) throw new UserError(tr('secrets.yaml cannot be read or written through the AI interface'));
 }
+
+// ---------- Anlegen (0.25, Schalter „create“) ----------
+
+const MAX_ZIP = 3 * 1024 * 1024;
+const MAX_UNZIPPED = 20 * 1024 * 1024;
+/** Offizielle Paketverzeichnisse der unterstützten Cores (sketch.yaml darf sie beim Import eintragen) */
+const KNOWN_INDEX = [
+  'https://arduino.esp8266.com/stable/package_esp8266com_index.json',
+  'https://espressif.github.io/arduino-esp32/package_esp32_index.json',
+  'https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json',
+  'https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json',
+];
+
+function zipFromBase64(b64: string): Buffer {
+  const buf = Buffer.from(b64, 'base64');
+  if (!buf.length) throw new UserError(tr('The ZIP is empty or not base64'));
+  if (buf.length > MAX_ZIP) throw new UserError(tr('ZIP too large for the AI interface (max. 3 MB)'));
+  return buf;
+}
+
+function zipFromFiles(project: string, files: { path: string; content: string }[]): Buffer {
+  const zip = new AdmZip();
+  for (const f of files) {
+    checkPath(f.path);
+    if (f.content.length > MAX_FILE) throw new UserError(tr('File too large for the AI interface'));
+    zip.addFile(`${project}/${f.path.replace(/\\/g, '/')}`, Buffer.from(f.content, 'utf8'));
+  }
+  return zip.toBuffer();
+}
+
+/**
+ * ZIP vor dem Übernehmen prüfen: kein secrets.yaml (Projekt: auch kein secrets.h), keine Secret-Werte
+ * oder Schlüssel in Textdateien, sketch.yaml ohne Bibliotheks-Ordner (dir: wäre ein Pfad auf dem Server).
+ */
+async function checkZip(project: string, buf: Buffer, kind: 'project' | 'library') {
+  let zip: AdmZip;
+  try {
+    zip = new AdmZip(buf);
+  } catch {
+    throw new UserError(tr('Not a valid ZIP file'));
+  }
+  let total = 0;
+  for (const e of zip.getEntries()) {
+    if (e.isDirectory) continue;
+    const name = e.entryName.replace(/\\/g, '/');
+    const base = (name.split('/').pop() ?? '').toLowerCase();
+    if (base === 'secrets.yaml' || (kind === 'project' && base === 'secrets.h'))
+      throw new UserError(tr('{file}: not allowed through the AI interface - secrets belong into Sketchyard (Settings → Secrets)', { file: name }));
+    total += e.header.size;
+    if (total > MAX_UNZIPPED) throw new UserError(tr('ZIP too large for the AI interface (max. 3 MB)'));
+    if (e.header.size > MAX_FILE) continue;
+    const data = e.getData();
+    if (data.includes(0)) continue; // Binärdatei
+    const text = data.toString('utf8');
+    try {
+      await checkWrite(project, text);
+    } catch (err) {
+      throw new UserError(`${name}: ${(err as Error).message}`);
+    }
+    if (kind === 'project' && base === 'sketch.yaml') {
+      let y: { profiles?: Record<string, { libraries?: unknown[]; platforms?: { platform_index_url?: string }[] }> } | undefined;
+      try {
+        y = YAML.parse(text);
+      } catch {
+        y = undefined;
+      }
+      const profs = Object.values(y?.profiles ?? {});
+      const dirLib = profs.some((p) => (p?.libraries ?? []).some((l) => !!l && typeof l === 'object' && 'dir' in l));
+      if (dirLib) throw new UserError(tr('sketch.yaml: libraries with “dir:” (a folder on the server) are not allowed through the AI interface - import the library as ZIP (import_library)'));
+      // Paketverzeichnis = woher Sketchyard Compiler und Werkzeuge lädt: nur bekannte oder schon eingetragene
+      const known = new Set([...KNOWN_INDEX, ...(await getSettings()).indexUrls]);
+      const url = profs.flatMap((p) => (p?.platforms ?? []).map((x) => x?.platform_index_url)).find((u) => u && !known.has(u));
+      if (url) throw new UserError(tr('sketch.yaml: package index {url} is new - add it in the Sketchyard interface (Settings) first', { url }));
+    }
+  }
+}
+
+const getIn = (o: unknown, p: (string | number)[]) => p.reduce<unknown>((a, k) => (a && typeof a === 'object' ? (a as Record<string | number, unknown>)[k] : undefined), o);
+
+type Found = { instance: string; host?: string; ip?: string; port?: number; txt?: Record<string, string>; device?: string };
 
 type Diag = { file?: string; line?: number; col?: number; severity: string; message: string };
 const relFile = (f?: string) => (f ? f.replace(/\\/g, '/').replace(/^.*?\/(sketch|src|libraries)\//, '$1/') : f);
@@ -405,7 +495,8 @@ async function buildServer(): Promise<McpServerT> {
       instructions:
         'Sketchyard manages Arduino C++ firmware for ESP32/ESP8266/Pico devices. Devices belong to projects (sketch folders). ' +
         'Secrets never appear: values are shown as •••• and device files only name the secret (!secret name). Never write secret values into files. ' +
-        'Flashing is not possible directly: request_flash asks the user, who must allow it in the Sketchyard interface.',
+        'Flashing is not possible directly: request_flash asks the user, who must allow it in the Sketchyard interface. ' +
+        'If allowed, new devices are added with import_project (sketch) and set_definition (device YAML); own libraries with import_library. Deleting is only possible in the interface.',
     },
   );
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: scrub(typeof v === 'string' ? v : JSON.stringify(v, null, 2)) }] });
@@ -534,6 +625,112 @@ async function buildServer(): Promise<McpServerT> {
         if (!job || job.kind !== 'build') throw new UserError(tr('Job not found'));
         return buildResult(job);
       }),
+    );
+  }
+
+  if (data.create) {
+    const cr = { openWorldHint: false };
+    server.registerTool(
+      'list_secrets',
+      { description: 'Names of the secrets stored in Sketchyard - never values. Device definitions refer to them as !secret name. Only the user can set values (Sketchyard → Settings → Secrets).', inputSchema: {}, annotations: ro },
+      () => run('list_secrets', undefined, () => api('GET', '/api/secrets/names')),
+    );
+
+    server.registerTool(
+      'list_discovered',
+      { description: 'Devices found in the network (OTA/mDNS) with address, port and the Sketchyard device they belong to (device), if any.', inputSchema: {}, annotations: ro },
+      () =>
+        run('list_discovered', undefined, async () =>
+          (await api<Found[]>('GET', '/api/discovered')).map((f) => ({ instance: f.instance, host: f.host, ip: f.ip, port: f.port, board: f.txt?.board, device: f.device })),
+        ),
+    );
+
+    server.registerTool(
+      'import_library',
+      {
+        description:
+          'Add an own Arduino library from a ZIP (base64, max. 3 MB), like Libraries → ZIP in the interface. Returns the id for the device definition (libraries: - local: <id>). The same library with the same content is not added twice. Libraries from the Arduino library manager need no import: name them in the definition as Name@Version.',
+        inputSchema: { zip_base64: z.string() },
+        annotations: cr,
+      },
+      ({ zip_base64 }) =>
+        run('import_library', undefined, async () => {
+          if (!deps?.importLibraryZip) throw new UserError(tr('AI interface not ready'));
+          const buf = zipFromBase64(zip_base64);
+          await checkZip('', buf, 'library');
+          const lib = await deps.importLibraryZip(buf);
+          return { id: lib.id, name: lib.name, version: lib.version, definition: `libraries:\n  - local: ${lib.id}` };
+        }),
+    );
+
+    server.registerTool(
+      'import_project',
+      {
+        description:
+          'Import a sketch as a new project, like “Import sketch” in the interface. Give either zip_base64 (ZIP with the sketch folder, max. 3 MB) or files (paths relative to the sketch folder; the main file is <project>.ino). A sketch.yaml (arduino-cli profile) creates a device named like the project; then set its full definition with set_definition. Refused: secrets.yaml, secrets.h, secret values, library folders (dir:) in sketch.yaml. Existing projects are not overwritten.',
+        inputSchema: { project: z.string(), zip_base64: z.string().optional(), files: z.array(z.object({ path: z.string(), content: z.string() })).max(200).optional() },
+        annotations: cr,
+      },
+      ({ project, zip_base64, files }) =>
+        run('import_project', project, async () => {
+          if (!deps?.stageProjectZip) throw new UserError(tr('AI interface not ready'));
+          if (!zip_base64 === !files?.length) throw new UserError(tr('Give either zip_base64 or files'));
+          const buf = zip_base64 ? zipFromBase64(zip_base64) : zipFromFiles(project, files!);
+          await checkZip(project, buf, 'project');
+          const upload = await deps.stageProjectZip(buf);
+          return api('POST', '/api/projects/import', { upload, name: project });
+        }),
+    );
+
+    server.registerTool(
+      'set_definition',
+      {
+        description:
+          'Create a device or replace its definition (the device YAML, as in the “Definition” tab). Secrets only as !secret name (see list_secrets) - plain passwords and keys are refused. A protected device keeps its protection (removing it is only possible in the interface); replacing its definition is reported in the result. Never flashes.',
+        inputSchema: { device: z.string(), yaml: z.string() },
+        annotations: { destructiveHint: true, openWorldHint: false },
+      },
+      ({ device, yaml }) =>
+        run('set_definition', device, async () => {
+          if (yaml.length > MAX_FILE) throw new UserError(tr('File too large for the AI interface'));
+          const def = parseDeviceYaml(yaml);
+          if (def.name !== device) throw new UserError(tr('“name” in the file ({found}) must be “{name}”', { found: def.name, name: device }));
+          for (const s of sensitivePaths(def)) {
+            const v = getIn(def, s.path);
+            if (v != null && v !== '' && !(v instanceof Secret)) throw new UserError(tr('“{field}” must be a secret (!secret name) - plain values are refused', { field: s.path.join('.') }));
+          }
+          await checkWrite(def.project, yaml);
+          const cur = await getDevice(device).catch(() => undefined);
+          const wasProtected = !!cur && (cur.def ? !!cur.def.protected : /^protected:\s*true\b/m.test(cur.yaml));
+          if (wasProtected && def.protected !== true) throw new UserError(tr('“{name}” is protected - the protection can only be removed in the Sketchyard interface', { name: device }));
+          await api('PUT', `/api/devices/${enc(device)}`, { yaml });
+          return {
+            ok: true,
+            created: !cur,
+            ...(wasProtected ? { warning: tr('Protected device: its definition was replaced. Nothing was flashed - check the definition in the Sketchyard interface before the next flash.') } : {}),
+          };
+        }),
+    );
+
+    server.registerTool(
+      'assign_discovered',
+      {
+        description:
+          'Assign a device found in the network (list_discovered, by instance) to an existing Sketchyard device: writes only its OTA address and port into the definition, like “assign to existing device” in the interface. Never flashes.',
+        inputSchema: { device: z.string(), instance: z.string() },
+        annotations: cr,
+      },
+      ({ device, instance }) =>
+        run('assign_discovered', device, async () => {
+          const f = (await api<Found[]>('GET', '/api/discovered')).find((x) => x.instance === instance);
+          if (!f) throw new UserError(tr('“{name}” was not found in the network (see list_discovered)', { name: instance }));
+          // wie die Oberfläche: Name (mDNS) bevorzugt, bei HTTP-OTA (65280) oder ohne Namen die IP
+          const host = f.port === 65280 || !f.host ? (f.ip ?? '') : f.host.replace(/\.$/, '');
+          if (!host) throw new UserError(tr('“{name}” has no address', { name: instance }));
+          const cur = await getDevice(device);
+          await api('PATCH', `/api/devices/${enc(device)}/ota`, { host, port: f.port ?? null });
+          return { ok: true, device, host, port: f.port, ...(cur.def?.protected ? { warning: tr('Protected device: OTA address changed. Nothing was flashed.') } : {}) };
+        }),
     );
   }
 

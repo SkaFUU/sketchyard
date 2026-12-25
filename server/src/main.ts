@@ -1413,6 +1413,8 @@ console.log(`Sketchyard ${APP_VERSION} running on http://localhost:${PORT}  (dat
 await mcp.initMcp(app, {
   checkFlash: (device) => assertFlashAllowed(device, { source: 'mcp' }),
   startFlash: (device, firmware) => startFlash(device, firmware, { source: 'mcp' }).id,
+  stageProjectZip: (buf) => stageZip(buf),
+  importLibraryZip: (buf) => libs.importZip(buf),
 });
 setBackgroundLang((await store.getSettings()).deviceLang);
 

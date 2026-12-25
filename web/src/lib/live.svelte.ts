@@ -40,6 +40,7 @@ export interface McpState {
   enabled: boolean;
   write: boolean;
   flash: boolean;
+  create: boolean;
   hasToken: boolean;
   tokenAt?: string;
   port?: number;

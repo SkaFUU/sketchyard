@@ -21,7 +21,7 @@
     loaded = await get<McpState>('api/mcp').catch(() => null);
   });
 
-  async function setSwitch(key: 'enabled' | 'write' | 'flash', v: boolean) {
+  async function setSwitch(key: 'enabled' | 'write' | 'flash' | 'create', v: boolean) {
     const r = await tryDo(() => put<McpState>('api/mcp', { [key]: v }), t('Saved'));
     if (r) loaded = r;
   }
@@ -55,6 +55,10 @@
     return '';
   });
   const cmd = $derived(url ? `claude mcp add --transport http sketchyard ${url} --header "Authorization: Bearer ${token || '<key>'}"` : '');
+  /** Alternative ohne `claude`-Befehl: Eintrag für .mcp.json im Projektordner */
+  const json = $derived(
+    url ? JSON.stringify({ mcpServers: { sketchyard: { type: 'http', url, headers: { Authorization: `Bearer ${token || '<key>'}` } } } }, null, 2) : ''
+  );
   const fmt = (s: string) => new Date(s).toLocaleString(locale());
 </script>
 
@@ -66,6 +70,7 @@
     {#if m.enabled}
       <label class="check"><input type="checkbox" checked={m.write} onchange={(e) => setSwitch('write', (e.target as HTMLInputElement).checked)} /> {t('Allow changing files and building')}</label>
       <label class="check"><input type="checkbox" checked={m.flash} onchange={(e) => setSwitch('flash', (e.target as HTMLInputElement).checked)} /> {t('Allow flash requests (you allow each one here; protected devices never)')}</label>
+      <label class="check"><input type="checkbox" checked={m.create} onchange={(e) => setSwitch('create', (e.target as HTMLInputElement).checked)} /> {t('Allow creating devices (import projects, set device definitions, assign found devices - no deleting)')}</label>
 
       <h3>{t('Key')}</h3>
       {#if token}
@@ -89,6 +94,8 @@
         {#if m.hasToken}
           <p class="muted small">{t('Claude Code:')}</p>
           <div class="row"><code class="grow tok">{cmd}</code><button class="flat small" onclick={() => copy(cmd)}>{t('Copy')}</button></div>
+          <p class="muted small">{t('Or paste key and address directly into the Claude Code session - the session sets it up. Or as .mcp.json in the project folder:')}</p>
+          <div class="row"><pre class="grow tok">{json}</pre><button class="flat small" onclick={() => copy(json)}>{t('Copy')}</button></div>
         {/if}
       {:else if info?.ha}
         <p class="muted small">{t('Reachable from your network only with its own port: Home Assistant → Settings → Apps → Sketchyard → Configuration → mcp_port (e.g. 6063), then restart the app.')}</p>

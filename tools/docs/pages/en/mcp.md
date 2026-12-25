@@ -10,6 +10,7 @@ The interface is **off** by default.
 2. Choose what the AI may do:
    - **Allow changing files and building** – the tools `write_file`, `build` and `build_status`.
    - **Allow flash requests** – the tools `request_flash` and `flash_status`. Each request appears as a banner at the top of Sketchyard with **Allow** and **Reject** and expires after 10 minutes. Protected devices are never flashed this way.
+   - **Allow creating devices** – the tools `import_project`, `set_definition`, `assign_discovered`, `import_library`, `list_secrets` and `list_discovered`. Deleting is only possible in the interface.
 3. **Create key** and copy it right away – it is shown only once. Sketchyard keeps only a fingerprint of it. **New key** makes the old one invalid at once.
 
 Without a key the interface stays closed.
@@ -32,6 +33,8 @@ Settings → AI interface shows the command with the address, for example:
 claude mcp add --transport http sketchyard http://homeassistant.local:6063/mcp --header "Authorization: Bearer <key>"
 ```
 
+Without the `claude` command (e.g. only the VS Code extension): paste key and address directly into the Claude Code session, the session sets it up. Or put the shown entry as `.mcp.json` into the project folder.
+
 Then ask, e.g. "Show my Sketchyard devices" or "Why does the build of kitchen-sensor fail?".
 
 ## What the AI can do
@@ -48,12 +51,18 @@ Then ask, e.g. "Show my Sketchyard devices" or "Why does the build of kitchen-se
 | `write_file` | Change or create a file in a project | Changing files and building |
 | `build`, `build_status` | Build the firmware (one build at a time) and show the result | Changing files and building |
 | `request_flash`, `flash_status` | Ask to flash the last built firmware | Flash requests |
+| `import_project` | Import a sketch as a new project (ZIP or files), like "Import sketch" | Creating devices |
+| `set_definition` | Create a device or replace its definition (device YAML) – never flashes | Creating devices |
+| `list_discovered`, `assign_discovered` | Assign a device found in the network – writes only OTA address and port | Creating devices |
+| `import_library` | Add an own library as ZIP | Creating devices |
+| `list_secrets` | Names of the secrets (never values) | Creating devices |
 
-The AI cannot install libraries. If one is missing, the build result says so: install it in Sketchyard → Libraries.
+The AI does not install libraries from the library manager itself; naming them as `Name@Version` in the definition is enough. If one is missing, the build result says so: install it in Sketchyard → Libraries.
 
 ## Secrets and protection
 
 - `secrets.yaml` cannot be read or written through the interface. Secret values in other files and logs are hidden (`••••`).
 - `write_file` refuses content with the value of one of your secrets or with something that looks like a key or token – use the secret name instead (`!secret`, `SECRET_…`).
 - After 5 wrong keys from one address, the app accepts no more wrong keys from there for 5 minutes. The right key always gets through – also behind a reverse proxy, where all requests come from the same address.
+- Refused when creating: `secrets.yaml` and `secrets.h` in the ZIP, secret values and keys, plain text in password and key fields of the definition (only `!secret name`), library folders (`dir:`) and unknown package indexes in `sketch.yaml`, removing the protection. If the AI replaces the definition of a protected device, the result says so.
 - **Activity** in Settings → AI interface lists each call (time, tool, device or file, ok) – without contents.

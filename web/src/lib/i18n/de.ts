@@ -1282,6 +1282,8 @@ const de: Record<string, string> = {
   "AI interface on": "KI-Schnittstelle an",
   "Allow changing files and building": "Dateien ändern und bauen erlauben",
   "Allow flash requests (you allow each one here; protected devices never)": "Flash-Anfragen erlauben (jede gibst du hier frei; geschützte Geräte nie)",
+  "Allow creating devices (import projects, set device definitions, assign found devices - no deleting)": "Geräte anlegen erlauben (Projekte importieren, Gerätedefinitionen setzen, gefundene Geräte zuordnen – kein Löschen)",
+  "Or paste key and address directly into the Claude Code session - the session sets it up. Or as .mcp.json in the project folder:": "Oder Schlüssel und Adresse direkt in die Claude-Code-Session einfügen, die Session richtet es ein. Oder als .mcp.json im Projektordner:",
   "Key": "Schlüssel",
   "Copy the key now - it is shown only once. Sketchyard stores only a fingerprint of it.": "Schlüssel jetzt kopieren – er wird nur einmal gezeigt. Sketchyard speichert nur einen Fingerabdruck davon.",
   "Copy": "Kopieren",

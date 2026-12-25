@@ -23,6 +23,11 @@
 - Fix: a restore of several attributes (e.g. light state + brightness) no longer marks the entity as set by
   the sketch after the first attribute.
 - README: section "Switching from ArduinoHA".
+- **AI interface: create devices** (new switch "Allow creating devices", default off): `import_project`
+  (ZIP or files), `set_definition` (device YAML), `assign_discovered` (writes only the OTA address),
+  `import_library`, `list_secrets` (names only), `list_discovered`. Refused: secrets.yaml/secrets.h, secret
+  values and keys, plain passwords in secret fields, `dir:` libraries and unknown package indexes in sketch.yaml,
+  removing the protection. No deleting, no flashing. The settings page also shows a `.mcp.json` snippet.
 
 ## 0.24.1 – Look: logo turquoise, compact cards, network bar at the bottom
 

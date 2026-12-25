@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
+import AdmZip from 'adm-zip';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-mcp-'));
@@ -76,9 +77,35 @@ app.post<{ Params: { id: string } }>('/api/devices/:id/build', async (req) => {
   });
   return { job: job.id };
 });
+// 0.25 Anlegen: Attrappen wie main.ts (PUT speichert echt, damit getDevice den Stand kennt)
+const imported: { upload: string; name: string }[] = [];
+const staged: Buffer[] = [];
+const otaSet: { device: string; host: string; port: number | null }[] = [];
+app.get('/api/secrets/names', async () => ['wifi_password']);
+app.get('/api/discovered', async () => [
+  { instance: 'lampe-c3', host: 'lampe-c3.local.', ip: '192.168.1.50', port: 3232, txt: { board: 'esp32c3' } },
+  { instance: 'mega', ip: '192.168.1.17', port: 65280, txt: {} },
+]);
+app.post<{ Body: { upload: string; name: string } }>('/api/projects/import', async (req) => {
+  imported.push(req.body);
+  return { project: req.body.name, device: req.body.name, notes: [] };
+});
+app.put<{ Params: { id: string }; Body: { yaml: string } }>('/api/devices/:id', async (req) => {
+  await store.saveDeviceYaml(req.params.id, req.body.yaml);
+  return { ok: true };
+});
+app.patch<{ Params: { id: string }; Body: { host: string; port: number | null } }>('/api/devices/:id/ota', async (req) => {
+  otaSet.push({ device: req.params.id, ...req.body });
+  return { ok: true };
+});
 app.route({ method: ['GET', 'POST', 'DELETE'], url: '/mcp', handler: mcp.handleMcp });
 await app.ready();
 await mcp.initMcp(app, {
+  stageProjectZip: async (buf) => {
+    staged.push(buf);
+    return `upload-${staged.length}`;
+  },
+  importLibraryZip: async () => ({ id: 'MeineLib@1.0.0', name: 'MeineLib', version: '1.0.0' }),
   checkFlash: async (device) => {
     if (device === 'pergola') throw new UserError('protected device');
   },
@@ -287,6 +314,100 @@ test('Flashen nur als Anfrage: geschützt nie, Freigabe in der Oberfläche, Abla
     Date.now = realNow;
   }
   assert.deepEqual(flashed, ['kueche'], 'abgelehnt/abgelaufen flasht nicht');
+});
+
+// ---------- Anlegen (0.25, Schalter create) ----------
+
+const devYaml = (name: string, extra = '') => `name: ${name}\nproject: ${name}\nboard:\n  core: esp32:esp32@3.3.5\n  fqbn: esp32:esp32:esp32c3\n${extra}`;
+const zipB64 = (files: Record<string, string>) => {
+  const z = new AdmZip();
+  for (const [p, c] of Object.entries(files)) z.addFile(p, Buffer.from(c, 'utf8'));
+  return z.toBuffer().toString('base64');
+};
+
+test('Anlegen: Werkzeuge nur mit Schalter, kein Löschen', async () => {
+  const off = await toolNames(token);
+  for (const n of ['import_project', 'set_definition', 'assign_discovered', 'list_secrets', 'import_library']) assert.equal(off.includes(n), false, n);
+  await mcp.setSwitches({ create: true });
+  assert.equal((await mcp.mcpState()).create, true);
+  const on = await toolNames(token);
+  for (const n of ['import_project', 'set_definition', 'assign_discovered', 'list_secrets', 'list_discovered', 'import_library']) assert.ok(on.includes(n), n);
+  assert.equal(on.some((n) => /delete|remove/.test(n)), false, 'kein Lösch-Werkzeug');
+});
+
+test('Anlegen: list_secrets nur Namen', async () => {
+  const r = await call(token, 'list_secrets');
+  assert.equal(r.isError, false, r.text);
+  assert.ok(r.text.includes('wifi_password'));
+  assert.equal(r.text.includes(SECRET), false);
+});
+
+test('Anlegen: import_project lehnt Secrets, dir: und fremde Paketquellen ab', async () => {
+  const bad: [string, Record<string, string>][] = [
+    ['secrets.h', { 'neu/neu.ino': 'void setup(){}', 'neu/secrets.h': '#define X 1' }],
+    ['secrets.yaml', { 'neu/neu.ino': 'void setup(){}', 'neu/secrets.yaml': 'a: b' }],
+    ['Secret-Wert', { 'neu/neu.ino': `const char* pw = "${SECRET}";` }],
+    ['dir:', { 'neu/neu.ino': 'x', 'neu/sketch.yaml': 'profiles:\n  p:\n    fqbn: esp32:esp32:esp32c3\n    libraries:\n      - dir: C:/Users\n' }],
+    ['Paketquelle', { 'neu/neu.ino': 'x', 'neu/sketch.yaml': 'profiles:\n  p:\n    platforms:\n      - platform: x:y (1.0.0)\n        platform_index_url: https://example.invalid/index.json\n' }],
+  ];
+  for (const [what, files] of bad) {
+    const r = await call(token, 'import_project', { project: 'neu', zip_base64: zipB64(files) });
+    assert.equal(r.isError, true, what);
+  }
+  assert.equal((await call(token, 'import_project', { project: 'neu' })).isError, true, 'weder ZIP noch Dateien');
+  assert.equal((await call(token, 'import_project', { project: 'neu', files: [{ path: '../x.ino', content: 'x' }] })).isError, true, 'Pfad');
+  assert.equal(staged.length, 0, 'nichts übernommen');
+
+  const ok = await call(token, 'import_project', {
+    project: 'neu',
+    files: [
+      { path: 'neu.ino', content: 'void setup(){}\nvoid loop(){}\n' },
+      { path: 'sketch.yaml', content: 'profiles:\n  p:\n    fqbn: esp32:esp32:esp32c3\n    platforms:\n      - platform: esp32:esp32 (3.3.5)\n        platform_index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json\n    libraries:\n      - ArduinoJson (7.4.2)\n' },
+    ],
+  });
+  assert.equal(ok.isError, false, ok.text);
+  assert.deepEqual(imported, [{ upload: 'upload-1', name: 'neu' }]);
+  // Pfade mit Backslash im ZIP (Windows) gehen auch
+  const win = await call(token, 'import_project', { project: 'neu2', zip_base64: zipB64({ 'neu2\\neu2.ino': 'void setup(){}' }) });
+  assert.equal(win.isError, false, win.text);
+});
+
+test('Anlegen: import_library prüft und gibt die Kennung zurück', async () => {
+  assert.equal((await call(token, 'import_library', { zip_base64: zipB64({ 'MeineLib/src/a.h': `// ${'ghp_' + 'C'.repeat(36)}` }) })).isError, true, 'Token');
+  const r = await call(token, 'import_library', { zip_base64: zipB64({ 'MeineLib/library.properties': 'name=MeineLib\nversion=1.0.0\n' }) });
+  assert.equal(r.isError, false, r.text);
+  assert.ok(r.text.includes('local: MeineLib@1.0.0'));
+});
+
+test('Anlegen: set_definition – Klartext-Passwort nein, Schutz bleibt, Hinweis bei geschützt', async () => {
+  assert.equal((await call(token, 'set_definition', { device: 'neu', yaml: devYaml('neu', 'ota:\n  password: klartext1\n') })).isError, true, 'Klartext');
+  assert.equal((await call(token, 'set_definition', { device: 'neu', yaml: devYaml('anders') })).isError, true, 'Name');
+  const a = await call(token, 'set_definition', { device: 'neu', yaml: devYaml('neu', 'ota:\n  password: !secret wifi_password\n') });
+  assert.equal(a.isError, false, a.text);
+  assert.equal(JSON.parse(a.text).created, true);
+  assert.equal(JSON.parse(a.text).warning, undefined);
+
+  await store.saveDeviceYaml('schutz', devYaml('schutz', 'protected: true\n'));
+  const off = await call(token, 'set_definition', { device: 'schutz', yaml: devYaml('schutz') });
+  assert.equal(off.isError, true, 'Schutz entfernen nur in der Oberfläche');
+  assert.match((await store.getDevice('schutz')).yaml, /protected: true/);
+  const keep = await call(token, 'set_definition', { device: 'schutz', yaml: devYaml('schutz', 'protected: true\ndefines:\n  X: 1\n') });
+  assert.equal(keep.isError, false, keep.text);
+  assert.ok(JSON.parse(keep.text).warning);
+});
+
+test('Anlegen: assign_discovered schreibt nur OTA-Adresse und Port', async () => {
+  assert.equal((await call(token, 'assign_discovered', { device: 'neu', instance: 'gibtsnicht' })).isError, true);
+  assert.equal((await call(token, 'assign_discovered', { device: 'gibtsnicht', instance: 'lampe-c3' })).isError, true);
+  const r = await call(token, 'assign_discovered', { device: 'neu', instance: 'lampe-c3' });
+  assert.equal(r.isError, false, r.text);
+  const m = await call(token, 'assign_discovered', { device: 'schutz', instance: 'mega' });
+  assert.ok(JSON.parse(m.text).warning);
+  assert.deepEqual(otaSet, [
+    { device: 'neu', host: 'lampe-c3.local', port: 3232 },
+    { device: 'schutz', host: '192.168.1.17', port: 65280 },
+  ]);
+  await mcp.setSwitches({ create: false });
 });
 
 // ---------- eigener Port (HA: einziger Weg aus dem LAN) ----------
