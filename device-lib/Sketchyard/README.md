@@ -194,7 +194,7 @@ category, enabled by default, expire after, JSON attributes, retain, force inter
 availability, free `unique_id`/entity id, sub-devices (`HaDevice` + `setDevice`, `via_device`).
 `HaSensor` from 0.20.0: `setDeadband(d)` (send a number only when it differs by at least `d`) and
 `setMinInterval(s)` (at most every `s` seconds); held values are sent later (after the interval, with
-deadband only after 5 min, and before deep sleep). Off by default – useful for LoRa airtime.
+deadband only after 5 min – `setHoldTime(s)` from 0.25.0 – and before deep sleep). Off by default – useful for LoRa airtime.
 
 - Discovery `homeassistant/<type>/<device-id>/<key>/config`, unique_id `<device-id>_<key>` – the
   same scheme as ArduinoHA, so devices can move without new IDs
@@ -251,18 +251,23 @@ Keep the device in HA (same entities, same history) and the last states:
 - **Take over the old states once:** `node.haLegacyRestore("aha/MyDevice")` (ArduinoHA's
   `<prefix>/<deviceId>`). In the restore window after the first connect the lib also reads the retained
   `…/<key>/stat_t` (and `cmd_t`, `bri_*`, `rgb_*`, `clr_temp_*`, `temp_*`, `mode_*`, `pct_*`) of entities
-  with `setRestore(true)`. A value under the new topics always wins. Remove the old retained topics only when the new firmware runs well (until then the old
-  firmware can still go back).
+  with `setRestore(true)`. A value under the new topics or set with `setState()` before the window ends wins;
+  a start value from `setCurrentState()` does not. ArduinoHA sends number commands with precision `p` as an integer
+  ×10^p, so `cmd_t` of an `HaNumber` is divided by 10^p (`setPrecision(p)` as in the old sketch); `stat_t` is decimal.
+  Remove the old retained topics only when the new firmware runs well (until then the old firmware can still go
+  back): in the app ⋯ → „Remove old topics …“ (preview, device must be online).
   `SketchyardHA`: `ha.legacyRestore(...)`.
-- **Hysteresis / heartbeat:** `setDeadband(d)`, `setMinInterval(ms)`, `setForceInterval(ms)` on `HaSensor`;
+- **Hysteresis / heartbeat:** `setDeadband(d)`, `setMinInterval(s)`, `setForceInterval(s)`, `setHoldTime(s)` (held
+  deadband values at the latest after `s` seconds, default 300; large jumps still go out at once) on `HaSensor`;
   everything is sent again after a reconnect and when HA comes online.
 - **No optimistic echo:** `select.setFollowCommand(false)` (also switch, number …) – an HA command is not
   taken as state; the sketch reports the real state with `setState()`.
 - **Own topics:** `node.subscribe(topic)` / `onMessage`; `SY_MAX_SUBS` (32, AVR 12). `SketchyardHA`:
   `ha.subscribe(topic)`, `ha.onMessage(fn)`, `onConnected`, `onDisconnected` (`SY_HA_SUBS`, 4).
-- **Safety while connecting:** `node.onMqttWait(fn)` is called about every 5 ms while waiting for the broker
+- **Safety while connecting:** `node.onMqttWait(fn)` is called right before the TCP connect and about every 5 ms while waiting for the broker
   (feed safety logic here); the TCP connect itself is limited to `SY_MQTT_CONNECT_MS` (2500, RP2040) so
-  it stays below the 8 s watchdog. `node.onOtaStart(fn)`: outputs to a safe state before an OTA.
+  it stays below the 8 s watchdog. With `Ethernet.h` (Mega + W5100) the connect is limited to 1 s by the
+  library (`eth.setConnectionTimeout(ms)` to change it); use an IP address for the broker, a host name adds DNS time. `node.onOtaStart(fn)`: outputs to a safe state before an OTA; `node.onOtaError(fn)`: OTA aborted, the old firmware runs on.
   `node.mqttReconnect()` forces a new connection.
 - **MQTT:** `SY_MQTT_KEEPALIVE` (30 s), `SY_MQTT_BUF` (384; Mega: 128 saves 256 B RAM),
   `SY_MQTT_CONNACK_MS` (3000) as defines.

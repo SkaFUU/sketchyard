@@ -6,7 +6,7 @@
   import { live, onJobFinished } from '../lib/live.svelte';
   import { tryDo } from '../lib/toast.svelte';
   import { go } from '../lib/router.svelte';
-  import { buildDevice, cleanHaOrphans, deleteDevice, deviceCommand, flashOta, otaAddr } from '../lib/actions';
+  import { buildDevice, cleanHaOrphans, cleanLegacyTopics, deleteDevice, deviceCommand, flashOta, otaAddr } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
   import { fmtAgo, type DeviceSummary } from '../lib/types';
   import MoreMenu, { type MenuItem } from '../components/MoreMenu.svelte';
@@ -75,6 +75,7 @@
       ok && d.blocks?.watch ? { icon: 'watch', label: t('Live values (SY_WATCH)'), run: () => dev(d, '?do=watch') } : null,
       ok ? { icon: 'chip', label: t('Firmware versions and USB …'), run: () => dev(d, '?do=fw') } : null,
       ok ? { icon: 'broom', label: t('Remove orphaned entries …'), run: () => cleanHaOrphans(d), title: t('Home Assistant entries of deleted pin rows: preview, then remove') } : null,
+      ok ? { icon: 'broom', label: t('Remove old topics …'), run: () => cleanLegacyTopics(d), title: t('Retained messages of the old firmware (e.g. ArduinoHA) after the migration') } : null,
       ok && d.blocks?.status && !safe ? { icon: 'restart', label: t('Restart'), run: () => deviceCommand(d, 'restart'), disabled: !online, title: online ? undefined : t('Device does not report') } : null,
       null,
       { icon: 'trash', label: t('Delete …'), danger: true, run: () => remove(d) },

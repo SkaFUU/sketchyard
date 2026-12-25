@@ -3,10 +3,15 @@
 ## 0.25.0 (in progress) – Migration helpers for ArduinoHA sketches
 
 - **Legacy restore:** `haLegacyRestore("<prefix>/<device>")` takes over the retained ArduinoHA states once
-  (switch, number, select, light incl. brightness/colour, fan, HVAC …); new topics always win.
+  (switch, number, select, light incl. brightness/colour, fan, HVAC …); new topics and `setState()` win, a start
+  value from `setCurrentState()` does not. Number commands (`cmd_t`, ArduinoHA ×10^precision) are scaled back.
+- **App: ⋯ → "Remove old topics …"** deletes the retained messages of the old firmware (e.g. `aha/<device>/#`)
+  after the migration – with preview, only while the device is online, protected devices need the name.
 - **No optimistic echo:** `setFollowCommand(false)` on command entities.
 - **Safe connecting:** `onMqttWait(fn)` during the broker wait, TCP connect on RP2040 limited to 2.5 s (stays
-  below the 8 s watchdog), `mqttReconnect()`, `onOtaStart(fn)`.
+  below the 8 s watchdog), `onMqttWait` also right before the TCP connect (W5100 with `Ethernet.h`: 1 s), `mqttReconnect()`,
+  `onOtaStart(fn)`, `onOtaError(fn)`.
+- **HaSensor:** `setHoldTime(s)` – deadband values held at most `s` seconds (default 300), large jumps at once.
 - **Configurable MQTT:** `SY_MQTT_KEEPALIVE`, `SY_MQTT_BUF`, `SY_MQTT_CONNACK_MS`, `SY_MQTT_CONNECT_MS`;
   `SY_MAX_SUBS` 32 (AVR 12) with a log on overflow.
 - **W5500 on RP2040:** `SY_ETH_RST` hardware reset at start, `ethReset()` / `ethResets()` at run time.

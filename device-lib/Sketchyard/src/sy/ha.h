@@ -440,7 +440,7 @@ private:
     Legacy* next;
     HaEntity* e;
     char what[5];
-    bool stat;       // aus stat_t (Zustand des Geräts) – gewinnt gegen cmd_t (letzter Befehl)
+    uint8_t stat;    // 0 cmd_t (letzter Befehl), 1 stat_t (Zustand, gewinnt gegen cmd_t), 2 Marke: neues Topic kam
     char payload[1]; // Text folgt (malloc mit Länge)
   };
   const char* legacy_ = nullptr;
@@ -452,6 +452,7 @@ private:
   }
   bool legacyMsg(const char* topic, const char* payload);
   void legacyApply();
+  void legacyPut(HaEntity* e, const char* what, uint8_t stat, const char* payload);
 };
 
 }  // namespace sy
@@ -540,6 +541,8 @@ protected:
   virtual void states() {}
   /** Befehl (c) oder Wiederherstellen (s, nur mit setRestore). */
   virtual void command(const char*, const char*, bool) {}
+  /** 0.25: Nachkommastellen, mit denen ArduinoHA den Befehl (cmd_t) als Ganzzahl ×10^p schickte. */
+  virtual int8_t legacyCmdPrecision() const { return 0; }
   /** A33: zurückgehaltenen Wert nachsenden, wenn fällig (now) bzw. sofort (now == 0). true = gesendet. */
   virtual bool sendHeld(uint32_t) { return false; }
   virtual bool hasState() const { return true; }  // button, scene … senden keinen Zustand
@@ -637,10 +640,12 @@ public:
   void setExpireAfter(uint16_t s) { expire_ = s; }
   void setForceUpdate(bool on) { forceUpd_ = on; }
   /** A33: Zahlenwerte, die sich um weniger als d vom zuletzt gesendeten Wert unterscheiden, nur merken
-   *  (0 = aus). Gemerkte Werte gehen spätestens nach der Mindestzeit (ohne: 5 min) und vor dem Schlafen raus. */
+   *  (0 = aus). Gemerkte Werte gehen spätestens nach der Mindestzeit (ohne: setHoldTime, Vorgabe 5 min) und vor dem Schlafen raus. */
   void setDeadband(float d) { db_ = d > 0 ? d : 0; }
   /** A33: höchstens alle s Sekunden senden; dazwischen nur merken, danach den neuesten senden (0 = aus). */
   void setMinInterval(uint16_t s) { minIv_ = s; }
+  /** 0.25: Deadband-Werte spätestens nach s Sekunden senden (Vorgabe 300; ohne Sperre für große Sprünge wie setMinInterval). */
+  void setHoldTime(uint16_t s) { holdS_ = s ? s : 300; }
 
   bool setValue(float v, bool force = false) {
     char b[24];
@@ -683,6 +688,7 @@ protected:
   float db_ = 0;
   uint32_t sentBits_ = NONE;  // zuletzt gesendeter Zahlenwert (Bits; loop1 liest für die Deadband)
   uint16_t minIv_ = 0;
+  uint16_t holdS_ = 300;
   uint8_t held_ = 0;
   bool pubOk_ = false;  // letztes states() gesendet (nur loop)
   int8_t prec_ = -1;
@@ -713,7 +719,7 @@ protected:
   }
   bool sendHeld(uint32_t now) override {
     if (!sy::core1::acquire(held_)) return false;
-    if (now && now - lastPub_ < (minIv_ ? minIv_ : 300u) * 1000UL) return false;
+    if (now && now - lastPub_ < (uint32_t)(minIv_ ? minIv_ : holdS_) * 1000UL) return false;
     sy::core1::release(held_, (uint8_t)0);  // vor dem Lesen: ein neuerer Wert aus loop1 setzt es wieder
     const char* v = sy::core1::acquire(val_);
     if (!v || (sent_ && !strcmp(v, sent_))) return false;  // zurück auf dem gesendeten Wert
@@ -916,6 +922,7 @@ protected:
   void states() override {
     if (has(F_HASVAL)) pubNum("st", val_, prec_);
   }
+  int8_t legacyCmdPrecision() const override { return prec_ > 0 ? prec_ : 0; }
   void command(const char* what, const char* p, bool restore) override {
     if (strcmp(what, "st") || !restoreOk(restore) || !*p) return;
     float v = (float)atof(p);
@@ -1877,35 +1884,42 @@ inline bool Ha::legacyMsg(const char* topic, const char* payload) {
   for (; e; e = e->next_)
     if (strlen(e->key_) == kl && !strncmp(e->key_, k, kl)) break;
   if (!e || !e->restoreWanted()) return true;
+  legacyPut(e, what, stat ? 1 : 0, payload);
+  return true;
+}
+
+inline void Ha::legacyPut(HaEntity* e, const char* what, uint8_t stat, const char* payload) {
   Legacy** pp = &legacyList_;
   for (; *pp; pp = &(*pp)->next)
-    if ((*pp)->e == e && !strcmp((*pp)->what, what)) break;
+    if ((*pp)->e == e && !strncmp((*pp)->what, what, sizeof((*pp)->what) - 1)) break;
   if (*pp) {
-    if ((*pp)->stat && !stat) return true;  // Zustand schon da, alter Befehl zählt nicht
+    if ((*pp)->stat == 2) return;           // neues Topic schon da, alter Wert zählt nicht
+    if ((*pp)->stat > stat) return;         // Zustand schon da, alter Befehl zählt nicht
     Legacy* o = *pp;
     *pp = o->next;
     free(o);
   }
+  if (stat == 2) payload = "";              // Marke braucht keinen Text
   size_t n = strlen(payload);
   Legacy* r = (Legacy*)malloc(sizeof(Legacy) + n);
-  if (!r) return true;
+  if (!r) return;
   r->e = e, r->stat = stat;
   strncpy(r->what, what, sizeof(r->what) - 1);
   r->what[sizeof(r->what) - 1] = 0;
   memcpy(r->payload, payload, n + 1);
   r->next = legacyList_;
   legacyList_ = r;
-  return true;
 }
 
 inline void Ha::legacyApply() {
-  // Umgekehrte Reihenfolge der Ankunft: st vor bri/rgb… (Liste ist LIFO). Hat die Entität schon
-  // einen Wert (neues Topic oder Sketch), gewinnt der – unabhängig von der Reihenfolge am Broker.
+  // Liste ist LIFO: umdrehen = Ankunftsreihenfolge (ersetzte Einträge stehen hinten). Kam unter dem neuen
+  // Topic etwas (Marke) oder setzte der Sketch selbst (setState → F_SET), gewinnt das – unabhängig von der
+  // Reihenfolge am Broker. Ein Startwert aus setCurrentState() verliert gegen den alten Wert.
   Legacy* rev = nullptr;
   while (legacyList_) {
     Legacy* r = legacyList_;
     legacyList_ = r->next;
-    if (r->e->has(HaEntity::F_HASVAL)) r->e = nullptr;
+    if (r->stat == 2 || r->e->has(HaEntity::F_SET)) r->e = nullptr;
     r->next = rev;
     rev = r;
   }
@@ -1913,7 +1927,19 @@ inline void Ha::legacyApply() {
   while (rev) {
     Legacy* r = rev;
     rev = r->next;
-    if (r->e) dispatch(r->e, r->what, r->payload, true);
+    if (r->e) {
+      int8_t p = r->stat ? 0 : r->e->legacyCmdPrecision();
+      if (p > 0) {
+        // ArduinoHA: Befehl bei Precision p als Ganzzahl ×10^p (command_template), Zustand dezimal
+        float v = (float)atof(r->payload);
+        while (p--) v /= 10;
+        char b[24];
+        sy::fmtNum(b, sizeof(b), v, r->e->legacyCmdPrecision());
+        dispatch(r->e, r->what, b, true);
+      } else {
+        dispatch(r->e, r->what, r->payload, true);
+      }
+    }
     free(r);
   }
   restoring_ = false;
@@ -1925,10 +1951,8 @@ inline void Ha::endRestore() {
   char t[72];
   snprintf(t, sizeof(t), "%s/+/s/#", base_);
   m_->unsubscribe(t);
-  if (legacySub(t, sizeof(t))) {
-    m_->unsubscribe(t);
-    legacyApply();
-  }
+  if (legacySub(t, sizeof(t))) m_->unsubscribe(t);
+  if (legacyList_) legacyApply();
   // Nichts gespeichert (erster Start, Broker leer) → Startwert melden statt leer lassen
   for (HaEntity* e = haFirst(); e; e = e->next_)
     if (e->restoreWanted() && !e->has(HaEntity::F_HASVAL)) e->flag(HaEntity::F_HASVAL, true);
@@ -2022,6 +2046,7 @@ inline bool Ha::message(const char* topic, const char* payload) {
         m_->publish(topic, "", true);
         break;
       }
+      if (restore && legacy_ && *payload) legacyPut(e, s + 3, 2, "");  // neues Topic gewinnt gegen alten Wert
       dispatch(e, s + 3, payload, restore);
       break;
     }

@@ -23,7 +23,7 @@ import { importProject, importZip, previewImport, previewZip, stageZip, type Imp
 
 const cleanPath = (p: string) => (p ?? '').trim().replace(/^"|"$/g, '');
 import { ensureDir, safeJoin, UserError } from './util.js';
-import { haOrphans, loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, publishWatch, removeHaOrphans, sendDeviceCommand, startMqtt } from './mqtt.js';
+import { haOrphans, legacyTopics, loraBlock, loraBlockState, loraForget, loraUnblock, mqttInfo, mqttState, publishAll, publishWatch, removeHaOrphans, removeLegacyTopics, sendDeviceCommand, startMqtt } from './mqtt.js';
 import { checkWrite, needsFull, noteRequested, WATCH_SECONDS, watchSupport, watchView, watchWriterFor } from './watch.js';
 import type { FastifyRequest } from 'fastify';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
@@ -1154,6 +1154,16 @@ app.post<{ Params: { name: string }; Body: { cmd: 'restart' | 'normal' | 'safe' 
 app.get<{ Params: { name: string } }>('/api/devices/:name/ha-orphans', async (req) => {
   const def = await store.loadDevice(req.params.name);
   return haOrphans(def.name);
+});
+app.get<{ Params: { name: string }; Querystring: { base?: string } }>('/api/devices/:name/legacy-topics', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  return { topics: await legacyTopics(def.name, req.query.base) };
+});
+app.post<{ Params: { name: string }; Body: { base?: string; topics?: string[]; confirm?: string } }>('/api/devices/:name/legacy-topics', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  if (def.protected && (req.body?.confirm ?? '').trim() !== def.name) throw new UserError(tr('Protected device: type the device name to remove its old topics'));
+  const only = Array.isArray(req.body?.topics) ? req.body.topics.filter((x): x is string => typeof x === 'string') : undefined;
+  return { removed: await removeLegacyTopics(def.name, req.body?.base, only) };
 });
 app.post<{ Params: { name: string }; Body: { topics?: string[]; confirm?: string } }>('/api/devices/:name/ha-orphans', async (req) => {
   const def = await store.loadDevice(req.params.name);

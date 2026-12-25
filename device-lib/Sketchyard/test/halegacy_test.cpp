@@ -33,6 +33,15 @@ static void pump(uint32_t ms) {
     sy::Ha::get().loop();
   }
 }
+static void wait(uint32_t s) {  // Sekunden; Broker lebt (PINGRESP)
+  for (uint32_t k = 0; k < s; k++) {
+    if (k % 10 == 0) {
+      const uint8_t pong[] = {0xD0, 0};
+      net.feed(pong, 2);
+    }
+    pump(1000);
+  }
+}
 static void msg(const char* t, const char* p) { sy::Ha::get().message(t, p); }
 
 static HaSwitch sw("sw");        // nur altes Topic → übernehmen
@@ -40,10 +49,17 @@ static HaSwitch swNew("swn");    // neues + altes → neu gewinnt (alt kommt zue
 static HaSwitch swNew2("swn2");  // neues + altes → neu gewinnt (alt kommt danach)
 static HaSwitch noRest("nr");    // ohne setRestore → ignoriert
 static HaSwitch statCmd("sc");   // stat_t gewinnt gegen cmd_t
-static HaNumber num("num");
+static HaNumber num("num");     // Startwert aus setCurrentState → alter Wert gewinnt
+static HaNumber numP("np");     // Precision 1: cmd_t "10" (×10) → 1,0
+static HaNumber numPs("nps");   // Precision 1: stat_t dezimal "1.5" → 1,5
+static HaNumber numSet("nset"); // setState() vor dem Fenster → Sketch gewinnt
 static HaLight light("lt", HaLight::Brightness | HaLight::Rgb);
 static HaLight lightNew("ln", HaLight::Brightness);  // neue Topics: st + bri (F_SET-Fix)
 static HaSwitch late("late");    // altes Topic nach dem Fenster → ignoriert
+static HaSwitch echo("echo");    // Vorgabe: HA-Befehl wird Zustand
+static HaSwitch noEcho("ne");    // setFollowCommand(false): nur setState() zählt
+static int cmds = 0;
+static HaSensor hs("hs");        // setHoldTime(600): Deadband-Wert erst nach 600 s
 
 int main() {
   mq.setClient(net);
@@ -52,9 +68,14 @@ int main() {
   ha.begin(mq, "t", "sketchyard/t/dev/avail", "T", "1.0");
   ha.setLegacyRestore("aha/T");
   for (HaEntity* e : {(HaEntity*)&sw, (HaEntity*)&swNew, (HaEntity*)&swNew2, (HaEntity*)&statCmd,
-                      (HaEntity*)&num, (HaEntity*)&light, (HaEntity*)&lightNew, (HaEntity*)&late})
+                      (HaEntity*)&num, (HaEntity*)&light, (HaEntity*)&lightNew, (HaEntity*)&late,
+                      (HaEntity*)&numP, (HaEntity*)&numPs, (HaEntity*)&numSet})
     static_cast<HaCommandEntity*>(e)->setRestore(true);
 
+  num.setCurrentState(3);
+  numP.setPrecision(1);
+  numPs.setPrecision(1);
+  numSet.setState(7);
   const uint8_t ack[] = {0x20, 2, 0, 0};
   net.feed(ack, 4);
   CHECK(mq.connect("b", 1883, "sy-t", nullptr, nullptr, nullptr, nullptr));
@@ -71,6 +92,10 @@ int main() {
   msg("aha/T/sc/stat_t", "ON");
   msg("aha/T/sc/cmd_t", "OFF");
   msg("aha/T/num/cmd_t", "42.5");
+  msg("aha/T/np/cmd_t", "10");
+  msg("aha/T/nps/stat_t", "1.5");
+  msg("aha/T/nps/cmd_t", "40");
+  msg("aha/T/nset/cmd_t", "9");
   msg("aha/T/lt/stat_t", "ON");
   msg("aha/T/lt/bri_stat_t", "77");
   msg("aha/T/lt/rgb_stat_t", "1,2,3");
@@ -89,6 +114,9 @@ int main() {
   CHECK(!noRest.getCurrentState());
   CHECK(statCmd.getCurrentState());
   CHECK(num.getCurrentState() > 42.4f && num.getCurrentState() < 42.6f);
+  CHECK(numP.getCurrentState() > 0.99f && numP.getCurrentState() < 1.01f);
+  CHECK(numPs.getCurrentState() > 1.49f && numPs.getCurrentState() < 1.51f);
+  CHECK(numSet.getCurrentState() == 7);
   CHECK(light.getCurrentState());
   CHECK(light.getCurrentBrightness() == 77);
   CHECK(light.getCurrentRGBColor().r == 1 && light.getCurrentRGBColor().g == 2 && light.getCurrentRGBColor().b == 3);
@@ -98,6 +126,34 @@ int main() {
   msg("aha/T/late/cmd_t", "ON");
   pump(100);
   CHECK(!late.getCurrentState());
+
+  // setFollowCommand(false): Befehl kommt an, Zustand bleibt bis setState()
+  noEcho.setFollowCommand(false);
+  noEcho.onCommand([](bool, HaSwitch*) { cmds++; });
+  echo.onCommand([](bool, HaSwitch*) { cmds++; });
+  msg("sketchyard/t/ha/ne/c/st", "ON");
+  msg("sketchyard/t/ha/echo/c/st", "ON");
+  pump(50);
+  CHECK(cmds == 2);
+  CHECK(!noEcho.getCurrentState());
+  CHECK(echo.getCurrentState());
+  noEcho.setState(true);
+  CHECK(noEcho.getCurrentState());
+
+  // setHoldTime: gemerkter Deadband-Wert nicht nach 300 s, aber nach 600 s; großer Sprung sofort
+  hs.setDeadband(1);
+  hs.setHoldTime(600);
+  hs.setValue(10.0f);
+  pump(50);
+  tx();
+  hs.setValue(10.5f);
+  wait(301);
+  CHECK(tx().find("10.5") == std::string::npos);
+  wait(300);
+  CHECK(tx().find("10.5") != std::string::npos);
+  hs.setValue(20.0f);
+  pump(50);
+  CHECK(tx().find("20") != std::string::npos);
 
   // Zustände werden unter dem neuen Topic gemeldet
   CHECK(s.find("sketchyard/t/ha/sw/s/stON") != std::string::npos);

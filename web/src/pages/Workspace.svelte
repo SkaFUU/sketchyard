@@ -7,7 +7,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { route, go } from '../lib/router.svelte';
   import { askText, confirmBox } from '../lib/dialog.svelte';
-  import { buildDevice, cleanHaOrphans, deleteDevice, deleteProject, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
+  import { buildDevice, cleanHaOrphans, cleanLegacyTopics, deleteDevice, deleteProject, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import { fmtUptime, resetText } from '../lib/types';
   import DevLog from '../components/DevLog.svelte';
   import DevWatch from '../components/DevWatch.svelte';
@@ -538,6 +538,7 @@
             { icon: 'chip', label: t('Firmware versions and USB …'), run: async () => { if (panelTab === 'io' && !(await leaveOk())) return; panelTab = 'fw'; panelOpen = true; pane = 'device'; } },
             dev.blocks?.watch ? { icon: 'watch', label: t('Live values (SY_WATCH)'), run: () => ((shownJob = WATCH), (logOpen = true)) } : null,
             { icon: 'broom', label: t('Remove orphaned entries …'), run: () => cleanHaOrphans(dev!), title: t('Home Assistant entries of deleted pin rows: preview, then remove') },
+            { icon: 'broom', label: t('Remove old topics …'), run: () => cleanLegacyTopics(dev!), title: t('Retained messages of the old firmware (e.g. ArduinoHA) after the migration') },
             dev.blocks?.status && !rt?.report?.safe_mode ? { icon: 'restart', label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
             { icon: 'trash', label: t('Delete …'), danger: true, run: removeDevice },
           ].filter((x) => x) as MenuItem[]}

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gerätaktionen, überall gleich: Bauen, per OTA/USB flashen – mit Schutz-Bestätigung.
 import { del, enc, fwDate, get, patch, post } from './api';
-import { ask, confirmBox, confirmProtected } from './dialog.svelte';
+import { ask, askText, confirmBox, confirmProtected } from './dialog.svelte';
 import { toast, tryDo } from './toast.svelte';
 import { t } from './i18n.svelte';
 
@@ -141,6 +141,30 @@ export async function cleanHaOrphans(d: DevRef) {
     confirm = n;
   }
   const done = await tryDo(() => post<{ removed: string[] }>(`api/devices/${enc(d.name)}/ha-orphans`, { topics: r.orphans, confirm }));
+  if (done) toast(t('{n} entries removed', { n: done.removed.length }));
+}
+
+/** 0.25: alte gehaltene Topics nach der Migration (z. B. ArduinoHA): Präfix eingeben, Vorschau, entfernen. */
+export async function cleanLegacyTopics(d: DevRef) {
+  const title = t('Remove old topics');
+  const key = `sketchyard.legacy.${d.name}`;
+  const base = await askText(title, t('Old topic prefix'), localStorage.getItem(key) ?? 'aha/', t('Retained messages of the old firmware, e.g. ArduinoHA “aha/<device>”. Remove them only when the new firmware runs well – until then the old firmware can still go back.'));
+  if (!base) return;
+  localStorage.setItem(key, base.trim());
+  const r = await tryDo(() => get<{ topics: string[] }>(`api/devices/${enc(d.name)}/legacy-topics?base=${enc(base.trim())}`));
+  if (!r) return;
+  if (!r.topics.length) return void (await confirmBox(title, t('No retained messages under “{base}”.', { base: base.trim() })));
+  const more = r.topics.length > 30 ? `\n… +${r.topics.length - 30}` : '';
+  const list = r.topics.slice(0, 30).map((x) => '• ' + x).join('\n') + more;
+  const msg = t('Remove these {n} retained messages from the broker? Home Assistant entities of “{device}” are not affected.', { n: r.topics.length, device: d.name });
+  if (!(await confirmBox(title, `${msg}\n\n${list}`, t('Remove'), true))) return;
+  let confirm: string | undefined;
+  if (d.protected) {
+    const n = await confirmProtected(d.name, title);
+    if (n === null) return;
+    confirm = n;
+  }
+  const done = await tryDo(() => post<{ removed: string[] }>(`api/devices/${enc(d.name)}/legacy-topics`, { base: base.trim(), topics: r.topics, confirm }));
   if (done) toast(t('{n} entries removed', { n: done.removed.length }));
 }
 

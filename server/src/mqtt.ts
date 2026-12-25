@@ -519,6 +519,36 @@ export async function removeHaOrphans(name: string, only?: string[]): Promise<st
   return orphans;
 }
 
+// ---- 0.25: alte gehaltene Topics nach der Migration (z. B. ArduinoHA "aha/<Gerät>") ----
+/** Präfix prüfen: mind. zwei Ebenen, keine Wildcards, nicht Sketchyard/HA-Discovery. */
+export function legacyBase(raw: unknown, def?: DeviceDef): string {
+  const s = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
+  if (!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)+$/.test(s)) throw new UserError(tr('Old topic prefix: e.g. aha/MyDevice (letters, digits, _ and -, at least two levels)'));
+  const first = s.split('/')[0];
+  const taken = [BASE, prefix, 'homeassistant', def ? devHaPrefix(def).split('/')[0] : ''];
+  if (taken.includes(first)) throw new UserError(tr('This prefix belongs to Sketchyard or Home Assistant'));
+  return s;
+}
+
+/** Vorschau: gehaltene, nicht leere Topics unter <base>/# */
+export async function legacyTopics(name: string, base: unknown): Promise<string[]> {
+  const def = (await listDevices()).find((d) => d.def?.name === name)?.def;
+  const b = legacyBase(base, def);
+  return (await collectRetained([`${b}/#`], 2000)).sort();
+}
+
+/** Löschen (leer + retained). Nur wenn das Gerät mit der neuen Firmware online ist – vorher bleibt der Rückweg zur alten. */
+export async function removeLegacyTopics(name: string, base: unknown, only?: string[]): Promise<string[]> {
+  if (!active()) throw new UserError(tr('MQTT not connected or this instance does not report to Home Assistant'));
+  if (!runtime.get(name)?.online) throw new UserError(tr('“{device}” is not online – remove old topics only when the new firmware runs', { device: name }));
+  let t = await legacyTopics(name, base);
+  if (only) t = t.filter((x) => only.includes(x));
+  if (!t.length) return [];
+  addLog(name, `I|0|${tr('Old topics: removing {n} retained messages under {base}', { n: t.length, base: String(base).trim() })}`);
+  for (const x of t) await pub(x, '');
+  return t;
+}
+
 async function onEnts(dev: DeviceDef, payload: string) {
   const all = parseEnts(payload);
   if (!all) return; // unvollständig oder kaputt: nichts merken, nichts löschen

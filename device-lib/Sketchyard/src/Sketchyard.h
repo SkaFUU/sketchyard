@@ -658,6 +658,9 @@ public:
    *  abschalten, die nicht über SyOutput laufen (während des Updates läuft loop() nicht). Kurz halten,
    *  kein Netz, kein delay. */
   void onOtaStart(void (*fn)()) { otaUser() = fn; }
+  /** OTA-Update abgebrochen (Netz weg, falsches Passwort, Flash-Fehler): die alte Firmware läuft weiter,
+   *  loop() kommt zurück. Gegenstück zu onOtaStart, z. B. eigene Sperre wieder lösen. Kurz halten, kein Netz. */
+  void onOtaError(void (*fn)()) { otaErrUser() = fn; }
   /** Während der Verbindungsaufbau zum Broker blockiert (Antwort abwarten, bis SY_MQTT_CONNACK_MS):
    *  alle ~5 ms aufgerufen – Schutzlogik des Sketches (Endlagen, Pumpenschutz). Kurz halten, kein Netz.
    *  Den TCP-Aufbau selbst kann kein Hook unterbrechen (RP: SY_MQTT_CONNECT_MS begrenzt ihn). */
@@ -682,7 +685,7 @@ public:
 #if SY_HA
   /** Umstieg von ArduinoHA: beim ersten Verbinden nach dem Start einmal die alten retained Werte
    *  <base>/<key>/cmd_t bzw. stat_t (auch bri_, rgb_, clr_temp_, temp_, mode_, pct_) lesen, z. B.
-   *  base = "aha/Vitocal" (Data-Prefix/Geräte-ID wie in der alten Firmware). Gilt nur für Entitäten mit
+   *  base = "aha/Heizung" (Data-Prefix/Geräte-ID wie in der alten Firmware). Gilt nur für Entitäten mit
    *  setRestore(true) und nur, wenn unter dem neuen Sketchyard-Topic nichts liegt (das gewinnt immer).
    *  Die alten Topics bleiben am Broker (Rückweg zur alten Firmware). Fester Text, vor node.begin(). */
   void haLegacyRestore(const char* base) { sy::Ha::get().setLegacyRestore(base); }
@@ -712,6 +715,10 @@ private:
     if (waitUser()) waitUser()();
   }
   static OtaFn& otaUser() {  // onOtaStart (statisch: ArduinoOTA.onStart nimmt Lambdas ohne Erfassung)
+    static OtaFn f = nullptr;
+    return f;
+  }
+  static OtaFn& otaErrUser() {  // onOtaError
     static OtaFn f = nullptr;
     return f;
   }
@@ -1439,8 +1446,14 @@ private:
       otaLast_ = millis();
       add_repeating_timer_ms(-1000, &Sketchyard::otaTick, nullptr, &otaTimer_);
     });
-    ArduinoOTA.onError([](ota_error_t) { cancel_repeating_timer(&otaTimer_); });
+    ArduinoOTA.onError([](ota_error_t) {
+      cancel_repeating_timer(&otaTimer_);
+      if (otaErrUser()) otaErrUser()();
+    });
 #else
+    ArduinoOTA.onError([](ota_error_t) {
+      if (otaErrUser()) otaErrUser()();
+    });
     ArduinoOTA.onStart([]() {
       sy::ioSaveAll();  // Zählerstände in den Flash, bevor die neue Firmware kommt
       sy::ioIdleAll();  // während des Updates läuft kein loop() → Ausgänge sicher aus

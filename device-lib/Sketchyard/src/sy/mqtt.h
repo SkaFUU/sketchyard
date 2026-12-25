@@ -48,6 +48,9 @@ public:
     // lwIP-Client: Standard je 5 s für DNS und TCP – zusammen über dem 8-s-Watchdog
     c_->setTimeout(SY_MQTT_CONNECT_MS);
 #endif
+    // Schutzlogik direkt vor dem (blockierenden) TCP-Aufbau; W5100/W5500 mit Ethernet.h: höchstens
+    // 1 s (EthernetClient::setConnectionTimeout, Vorgabe 1000 ms)
+    if (wait_) wait_();
     if (!c_->connect(host, port)) return false;
     if (wait_) wait_();
     uint8_t flags = 0x02;  // clean session
