@@ -400,6 +400,9 @@ const KNOWN_INDEX = [
   'https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json',
 ];
 
+/** Git-Bibliotheken über MCP nur von diesen Hosts (Planung 0.25), andere nur in der Oberfläche */
+const GIT_HOSTS = /^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//i;
+
 function zipFromBase64(b64: string): Buffer {
   const buf = Buffer.from(b64, 'base64');
   if (!buf.length) throw new UserError(tr('The ZIP is empty or not base64'));
@@ -436,11 +439,14 @@ async function checkZip(project: string, buf: Buffer, kind: 'project' | 'library
     if (base === 'secrets.yaml' || (kind === 'project' && base === 'secrets.h'))
       throw new UserError(tr('{file}: not allowed through the AI interface - secrets belong into Sketchyard (Settings → Secrets)', { file: name }));
     total += e.header.size;
-    if (total > MAX_UNZIPPED) throw new UserError(tr('ZIP too large for the AI interface (max. 3 MB)'));
-    if (e.header.size > MAX_FILE) continue;
+    if (total > MAX_UNZIPPED) throw new UserError(tr('ZIP too large for the AI interface (max. 20 MB unpacked)'));
+    // Jede Datei prüfen, auch große: UTF-16 (BOM) als Text, Binärdateien byteweise (latin1) – Secret-Werte und Schlüssel fallen so auch dort auf
     const data = e.getData();
-    if (data.includes(0)) continue; // Binärdatei
-    const text = data.toString('utf8');
+    const text =
+      data[0] === 0xff && data[1] === 0xfe ? data.subarray(2).toString('utf16le')
+      : data[0] === 0xfe && data[1] === 0xff ? Buffer.from(data.subarray(2)).swap16().toString('utf16le')
+      : data.includes(0) ? data.toString('latin1')
+      : data.toString('utf8');
     try {
       await checkWrite(project, text);
     } catch (err) {
@@ -450,8 +456,8 @@ async function checkZip(project: string, buf: Buffer, kind: 'project' | 'library
       let y: { profiles?: Record<string, { libraries?: unknown[]; platforms?: { platform_index_url?: string }[] }> } | undefined;
       try {
         y = YAML.parse(text);
-      } catch {
-        y = undefined;
+      } catch (err) {
+        throw new UserError(`${name}: ${(err as Error).message}`);
       }
       const profs = Object.values(y?.profiles ?? {});
       const dirLib = profs.some((p) => (p?.libraries ?? []).some((l) => !!l && typeof l === 'object' && 'dir' in l));
@@ -698,6 +704,10 @@ async function buildServer(): Promise<McpServerT> {
           for (const s of sensitivePaths(def)) {
             const v = getIn(def, s.path);
             if (v != null && v !== '' && !(v instanceof Secret)) throw new UserError(tr('“{field}” must be a secret (!secret name) - plain values are refused', { field: s.path.join('.') }));
+          }
+          for (const l of def.libraries ?? []) {
+            const g = l && typeof l === 'object' && 'git' in l ? String(l.git) : undefined;
+            if (g !== undefined && !GIT_HOSTS.test(g)) throw new UserError(tr('Git library {url}: through the AI interface only https://github.com, gitlab.com or codeberg.org - other sources only in the Sketchyard interface', { url: g }));
           }
           await checkWrite(def.project, yaml);
           const cur = await getDevice(device).catch(() => undefined);

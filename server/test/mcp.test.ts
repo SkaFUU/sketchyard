@@ -354,6 +354,20 @@ test('Anlegen: import_project lehnt Secrets, dir: und fremde Paketquellen ab', a
     const r = await call(token, 'import_project', { project: 'neu', zip_base64: zipB64(files) });
     assert.equal(r.isError, true, what);
   }
+  // Abnahme-Nits: UTF-16, Binärdatei und große Dateien werden auch geprüft, kaputte sketch.yaml abgelehnt
+  const raw = (files: Record<string, Buffer>) => {
+    const z = new AdmZip();
+    for (const [p, c] of Object.entries(files)) z.addFile(p, c);
+    return z.toBuffer().toString('base64');
+  };
+  const u16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`pw=${SECRET}`, 'utf16le')]);
+  const bin = Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(SECRET, 'utf8'), Buffer.from([0])]);
+  const big = Buffer.from('x'.repeat(600 * 1024) + SECRET, 'utf8');
+  for (const [what, b] of [['UTF-16', u16], ['binär', bin], ['groß', big]] as const) {
+    const r = await call(token, 'import_project', { project: 'neu', zip_base64: raw({ 'neu/neu.ino': Buffer.from('x'), 'neu/data.txt': b }) });
+    assert.equal(r.isError, true, what);
+  }
+  assert.equal((await call(token, 'import_project', { project: 'neu', zip_base64: zipB64({ 'neu/neu.ino': 'x', 'neu/sketch.yaml': 'profiles: [\n  - dir: x\n' }) })).isError, true, 'kaputte sketch.yaml');
   assert.equal((await call(token, 'import_project', { project: 'neu' })).isError, true, 'weder ZIP noch Dateien');
   assert.equal((await call(token, 'import_project', { project: 'neu', files: [{ path: '../x.ino', content: 'x' }] })).isError, true, 'Pfad');
   assert.equal(staged.length, 0, 'nichts übernommen');
@@ -382,6 +396,13 @@ test('Anlegen: import_library prüft und gibt die Kennung zurück', async () => 
 test('Anlegen: set_definition – Klartext-Passwort nein, Schutz bleibt, Hinweis bei geschützt', async () => {
   assert.equal((await call(token, 'set_definition', { device: 'neu', yaml: devYaml('neu', 'ota:\n  password: klartext1\n') })).isError, true, 'Klartext');
   assert.equal((await call(token, 'set_definition', { device: 'neu', yaml: devYaml('anders') })).isError, true, 'Name');
+  for (const u of ['http://github.com/a/b.git', 'https://example.com/a/b.git', 'https://github.com.evil.io/a/b.git', 'file:///etc/x']) {
+    assert.equal((await call(token, 'set_definition', { device: 'git1', yaml: devYaml('git1', `libraries:\n  - git: ${u}\n`) })).isError, true, u);
+  }
+  for (const u of ['https://github.com/a/b.git#v1.0', 'https://gitlab.com/a/b.git', 'https://codeberg.org/a/b.git']) {
+    const g = await call(token, 'set_definition', { device: 'git1', yaml: devYaml('git1', `libraries:\n  - git: ${u}\n`) });
+    assert.equal(g.isError, false, `${u}: ${g.text}`);
+  }
   const a = await call(token, 'set_definition', { device: 'neu', yaml: devYaml('neu', 'ota:\n  password: !secret wifi_password\n') });
   assert.equal(a.isError, false, a.text);
   assert.equal(JSON.parse(a.text).created, true);
