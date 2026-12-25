@@ -10,7 +10,7 @@ const def = { name: 'lampe', sketchyard: { ha: { device_id: 'Lampe' } } } as unk
 
 test('legacyBase: letzte Ebene = Geräte-ID oder Gerätename', () => {
   assert.equal(legacyBase('aha/Lampe', def), 'aha/Lampe');
-  assert.equal(legacyBase(' ArduinoHA/lampe/ ', def), 'ArduinoHA/bettlicht');
+  assert.equal(legacyBase(' ArduinoHA/lampe/ ', def), 'ArduinoHA/lampe');
   assert.throws(() => legacyBase('zigbee2mqtt/bridge', def), /Geräte-ID oder der Gerätename/);
   assert.throws(() => legacyBase('aha/Heizung', def), /Geräte-ID oder der Gerätename/);
   assert.throws(() => legacyBase('aha/Lampe', undefined), /Geräte-ID oder der Gerätename/);
