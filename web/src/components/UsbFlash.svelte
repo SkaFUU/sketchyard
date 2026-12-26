@@ -4,7 +4,7 @@
   import { untrack } from 'svelte';
   import { get, post, enc, fmtBytes, fwDate } from '../lib/api';
   import { confirmProtected, confirmBox } from '../lib/dialog.svelte';
-  import { usbSupport, openTopLevel } from '../lib/usb/support';
+  import { usbSupport, openTopLevel, chromeIntent, topUrl } from '../lib/usb/support';
   import type { Plan } from '../lib/usb/types';
   import { t } from '../lib/i18n.svelte';
 
@@ -211,8 +211,8 @@
     };
   });
 
-  // AVR (Uno/Mega/Nano) am Handy: kein Testboard, kein Weg → ehrlich „nicht unterstützt“
-  const noPhone = $derived(phone && plan?.kind === 'avr');
+  // 0.26: AVR geht am Handy (STK500 über WebUSB). Ausnahme Leonardo/Micro (ATmega32U4: avr109 + 1200-Baud-Reset)
+  const noPhone = $derived(phone && plan?.kind === 'avr' && plan.mcu === 'atmega32u4');
 
   async function finish(ok: boolean, error?: string) {
     releaseAwake?.();
@@ -438,11 +438,16 @@
   {#if !sup.ok}
     <div class="notice small">{sup.reason}</div>
     {#if sup.newTab}<button class="small" onclick={openTopLevel}>{t('Open Sketchyard in a new tab')}</button>{/if}
+    {#if sup.chrome}
+      {@const intent = chromeIntent(topUrl())}
+      {#if intent}<a class="btn small" href={intent} target="_top">{t('Open in Chrome')}</a>
+      {:else}<p class="muted small">{t('For this you need the HTTPS address of Home Assistant (e.g. Nabu Casa or https://…ts.net) – over http:// Chrome cannot use USB either.')}</p>{/if}
+    {/if}
     <p class="muted small">{t('Way out: download the firmware below and flash it with the Arduino IDE, esptool or by dragging it onto the Pico drive.')}</p>
   {:else if err && !plan}
     <div class="notice err small">{err}</div>
   {:else if plan && noPhone}
-    <div class="notice small">{t('Arduino boards with AVR (Uno, Mega, Nano) cannot be flashed from the phone. Flash from a computer – or download the firmware below.')}</div>
+    <div class="notice small">{t('Arduino Leonardo and Micro (ATmega32U4) cannot be flashed from the phone yet. Flash from a computer – or download the firmware below.')}</div>
   {:else if plan}
     <p class="muted small">
       {@html phone ? t('Plug the board into <strong>this phone</strong> (USB-OTG cable or adapter). Keep the screen on while flashing.') : t('Plug the board into <strong>this</strong> computer via USB.')} Firmware {fwDate(plan.firmware.id)}{plan.firmware.version ? ` (v${plan.firmware.version})` : ''} ·

@@ -11,7 +11,20 @@ process.env.SKETCHYARD_DATA ??= fs.mkdtempSync(path.join(os.tmpdir(), 'sy-mqttau
 const { mqttAuthMissing } = await import('../src/blocks.js');
 const { ImprovClient } = await import('../../web/src/lib/usb/improv.js');
 
+const { otaSecretMissing } = await import('../src/build.js');
+const { Secret } = await import('../src/store.js');
+
 const dev = (sy: Record<string, unknown> | undefined) => ({ name: 'd', project: 'p', board: { core: 'esp32:esp32@3.3.12', fqbn: 'esp32:esp32:esp32', options: {} }, ota: { host: '' }, ...(sy ? { sketchyard: sy } : {}) }) as never;
+
+test('0.26 otaSecretMissing: !secret ohne Wert → Warnung, bei protected Stopp; Klartext/kein Passwort → nichts', () => {
+  const s = { ota: { host: 'x', password: new Secret('dev_ota') } } as never;
+  assert.deepEqual(otaSecretMissing(s, undefined), { name: 'dev_ota', stop: false });
+  assert.deepEqual(otaSecretMissing(s, ''), { name: 'dev_ota', stop: false });
+  assert.deepEqual(otaSecretMissing({ ...(s as object), protected: true } as never, undefined), { name: 'dev_ota', stop: true });
+  assert.equal(otaSecretMissing(s, 'geheim'), null);
+  assert.equal(otaSecretMissing({ ota: { host: 'x' } } as never, undefined), null, 'ohne OTA-Passwort gewollt');
+  assert.equal(otaSecretMissing({ ota: { host: 'x', password: 'klartext' } } as never, 'klartext'), null);
+});
 
 test('mqttAuthMissing: nur MQTT-Geräte mit Broker, aber ohne Benutzer oder Passwort-Secret', () => {
   const m = { host: '192.0.2.1', username: 'dev', passwordSecret: 'pw' };

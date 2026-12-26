@@ -4,7 +4,7 @@ Mit **Chrome für Android** lässt sich ein Board direkt am Handy flashen – oh
 
 ## Was du brauchst {#voraussetzungen}
 
-- Chrome für Android (andere Browser am Handy können kein WebUSB).
+- Chrome für Android. Andere Browser und die **Home-Assistant-App** können kein WebUSB – dort zeigt Sketchyard den Knopf **In Chrome öffnen** (siehe [unten](#chrome)).
 - Sketchyard über **HTTPS**: Home Assistant über seine HTTPS-Adresse öffnen (Nabu Casa, eigenes Zertifikat oder Tailscale `https://…ts.net`). Bei [Docker](docker.html#usb): ein Reverse-Proxy mit HTTPS (z. B. Caddy) vor Sketchyard. Über `http://` geht es nicht.
 - Ein USB-OTG-Kabel oder -Adapter und ein USB-**Daten**kabel.
 - Bildschirm anlassen: Sketchyard hält ihn während des Flashens wach. Nicht zu einer anderen App wechseln, bis „fertig“ erscheint.
@@ -20,20 +20,37 @@ Mit **Chrome für Android** lässt sich ein Board direkt am Handy flashen – oh
 | ESP32 klassisch | CH340 | gleicher Weg wie ESP8266, ungetestet |
 | Raspberry Pi Pico / Pico W (RP2040) | USB direkt am Chip | geht (getestet) |
 | Boards mit CH343/CH9102 (z. B. neuere ESP32-DevKits) | USB-Seriell-Wandler, meldet sich als USB-CDC | gleicher Weg wie C3/S3, ungetestet. Klappt der automatische Reset nicht: BOOT-Knopf (siehe unten) |
-| Boards mit CP2102/CP210x, FTDI | USB-Seriell-Wandler | geht nicht – der Browser hat dafür keinen Treiber. Vom Rechner aus flashen |
-| Arduino Uno, Mega, Nano (AVR) | – | nicht unterstützt. Vom Rechner aus flashen oder die Firmware herunterladen |
+| Boards mit CP2102/CP210x (z. B. ESP32-DevKit V1) | USB-Seriell-Wandler (Silicon Labs) | geht (ab 0.26, eigener Treiber in Sketchyard) |
+| Boards mit FTDI (FT232R, FT231X) | USB-Seriell-Wandler | geht (ab 0.26, eigener Treiber in Sketchyard) |
+| Arduino Nano (Optiboot) | CH340 oder FTDI | geht (ab 0.26) |
+| Arduino Uno, Mega 2560 (Original) | ATmega16U2, meldet sich als USB-CDC | geht (ab 0.26) |
+| Arduino Uno/Mega-Nachbauten | CH340 | geht (ab 0.26) |
+| Arduino Leonardo, Micro (ATmega32U4) | USB direkt am Chip | **noch nicht** – vom Rechner aus flashen oder die Firmware herunterladen |
 
 Welcher Wandler auf dem Board sitzt, steht meist auf dem kleinen Chip neben der USB-Buchse.
+
+Ein alter Nano-Bootloader (vor Optiboot) wird nicht unterstützt – einmal am Rechner den Bootloader neu brennen (Optiboot), danach geht auch das Handy.
 
 ## So geht's {#ablauf}
 
 1. Board per OTG-Kabel ans Handy stecken.
 2. Geräte-Panel → Reiter **Firmware** → **Per USB flashen** (falls gefragt: *Über den Browser*) → **Flashen starten**.
 3. Chrome fragt nach dem Board – wählen. Die Erlaubnis merkt sich Chrome für dieses Board.
-4. ESP: Sketchyard schreibt die Firmware und prüft sie (MD5). Klappt die erste Verbindung nicht, weil sich das Board gerade neu anmeldet, versucht es Sketchyard selbst ein zweites Mal.
+4. Arduino (AVR): Sketchyard setzt das Board zurück, spricht den Bootloader an, prüft die Chip-Signatur und schreibt die Firmware.
+5. ESP: Sketchyard schreibt die Firmware und prüft sie (MD5). Klappt die erste Verbindung nicht, weil sich das Board gerade neu anmeldet, versucht es Sketchyard selbst ein zweites Mal.
    Dabei nimmt Sketchyard das Board nur von selbst, wenn es eindeutig dasselbe ist. Stecken mehrere gleiche Boards an, erscheint **Board wählen**.
    Vor dem Schreiben vergleicht Sketchyard Chip und Kennung mit dem ersten Verbinden. Passt etwas nicht, bricht es ab, ohne zu schreiben.
-5. Danach geht wie am Rechner *WLAN einrichten* (Improv) über dasselbe Kabel.
+6. Danach geht wie am Rechner *WLAN einrichten* (Improv) über dasselbe Kabel.
+
+## Aus der Home-Assistant-App: „In Chrome öffnen“ {#chrome}
+
+Die Home-Assistant-App (und z. B. Firefox oder Samsung Internet) kann nicht auf USB zugreifen. Sketchyard zeigt dort den Knopf **In Chrome öffnen**. Er öffnet dieselbe Seite in Chrome:
+
+1. **In Chrome öffnen** tippen.
+2. Nur beim ersten Mal: in Chrome bei Home Assistant **anmelden** – Chrome hat eine eigene Anmeldung, die der App gilt dort nicht.
+3. Weiter wie unten unter *So geht's*.
+
+Der Knopf braucht die **HTTPS-Adresse** von Home Assistant. Ist die App über `http://` verbunden, steht statt des Knopfs ein Hinweis – über `http://` kann auch Chrome kein USB.
 
 ## Pico am Handy {#pico}
 
@@ -49,9 +66,9 @@ Sketchyard löscht und beschreibt nur die 4-KB-Abschnitte des Flash, die in der 
 
 ## Wenn es nicht klappt {#probleme}
 
-- *Dieser Browser kann nicht per USB flashen*: kein Chrome oder keine HTTPS-Adresse (siehe oben).
+- *Diese App bzw. dieser Browser kann nicht per USB flashen*: **In Chrome öffnen** tippen (siehe [oben](#chrome)). Fehlt der Knopf: keine HTTPS-Adresse.
 - Board fehlt in der Auswahl: Datenkabel und OTG-Adapter prüfen; manche Handys schalten OTG erst in den Einstellungen ein.
-- *Dieser USB-Chip … geht vom Handy aus nicht*: CP210x oder FTDI – vom Rechner aus flashen.
+- Arduino: *Kein Bootloader gefunden*: noch einmal flashen; hilft das nicht, Board kurz abstecken. Alter Nano-Bootloader → siehe oben (Optiboot).
 - ESP32 ohne Auto-Reset (auch bei CH343/CH9102, falls *Kein ESP-Chip gefunden* erscheint): *BOOT* halten, *RESET* drücken, *BOOT* loslassen, dann flashen.
 - Im Log steht bei einem CH340-Board *Flash ID: 0* und *WARNING: Failed to communicate with the flash chip*: harmlos. Entscheidend ist die MD5-Prüfung am Ende (*Hash of data verified*).
 - Mitten im Flashen abgebrochen (Bildschirm aus, App gewechselt): noch einmal flashen. Ein ESP startet mit der alten oder gar keiner Firmware, ein Pico bleibt im BOOTSEL-Modus – beides lässt sich einfach neu beschreiben.

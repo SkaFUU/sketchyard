@@ -12,7 +12,7 @@ import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { moduleHash, ownModuleDirs } from './ownmodules.js';
 import { ensureCoreDefs, esp8266OtaSpace, flashModeProps, indexUrlFor, profileFlashMode, knownBadFor, parseCore, prepareToolset } from './packages.js';
-import { getSettings, getState, installedOf, loadDevice, patchDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
+import { getSettings, getState, installedOf, loadDevice, patchDevice, projectDir, resolveSecrets, Secret, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 import { tr } from './i18n.js';
 import { snapshotForBuild } from './history.js';
@@ -198,6 +198,13 @@ export function profileYaml(def: DeviceDef, libs: { line: string }[], flash: 'me
   return out.join('\n');
 }
 
+/** 0.26: OTA-Passwort als !secret angegeben, aber das Secret fehlt/ist leer → Name + ob der Build stoppt (protected). */
+export function otaSecretMissing(def: Pick<DeviceDef, 'ota' | 'protected'>, otaPw: unknown): { name: string; stop: boolean } | null {
+  const pw = def.ota?.password;
+  if (!(pw instanceof Secret) || (otaPw !== undefined && otaPw !== null && otaPw !== '')) return null;
+  return { name: pw.name, stop: !!def.protected };
+}
+
 /** Gerät für den Build vorbereiten: Projekt spiegeln, sketch.yaml und sketchyard_config.h erzeugen. */
 export async function stage(def: DeviceDef, ctx?: Ctx) {
   const src = projectDir(def.project);
@@ -211,6 +218,11 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   const defines = await resolveSecrets((def.defines ?? {}) as Record<string, unknown>);
   // OTA-Passwort/-Port aus der Definition, damit der Sketch dasselbe verwendet wie das Flashen
   const otaPw = await resolveSecrets({ p: def.ota?.password }).then((r) => r.p, () => undefined);
+  // 0.26: OTA-Passwort als Secret angegeben, aber das Secret fehlt/leer → Firmware hätte kein OTA-Passwort.
+  // Geschützte (produktive) Geräte: Build stoppt. Sonst deutliche Warnung im Build-Ergebnis.
+  const otaMiss = otaSecretMissing(def, otaPw);
+  if (otaMiss?.stop) throw new UserError(tr('Secret “{name}” (OTA password) is missing – protected devices are not built without an OTA password. Create the secret under Settings.', { name: otaMiss.name }));
+  if (otaMiss) ctx?.log(tr('WARNING: secret “{name}” (OTA password) is missing – this firmware has NO OTA password. Create the secret under Settings and build again before flashing.', { name: otaMiss.name }));
   const extra: Record<string, unknown> = {};
   if (otaPw !== undefined && otaPw !== null && otaPw !== '') extra.SKETCHYARD_OTA_PASSWORD = String(otaPw);
   if (def.ota?.port) extra.SKETCHYARD_OTA_PORT = def.ota.port;

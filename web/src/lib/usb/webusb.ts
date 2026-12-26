@@ -8,13 +8,14 @@
 //            Pico mit arduino-pico,
 //            CH343/CH9102 1a86:55d3/55d4)
 //   Pico im BOOTSEL-Modus               → PICOBOOT (picoboot.ts), kein serieller Port
-//   CP210x (10c4), FTDI (0403)          → nicht unterstützt (kein Treiber im Browser)
+//   CP210x (10c4), FTDI (0403)          → eigene kleine Treiber (vendorserial.ts, 0.26)
+//   Arduino Uno/Mega (2341, 2a03, 16U2) → USB-CDC über die Polyfill (0.26)
 import { t } from '../i18n';
 import { bootselChip, type PicoChip } from './picoboot';
 
-export const USB_FILTERS: USBDeviceFilter[] = [{ vendorId: 0x303a }, { vendorId: 0x1a86 }, { vendorId: 0x2e8a }, { vendorId: 0x10c4 }, { vendorId: 0x0403 }];
+export const USB_FILTERS: USBDeviceFilter[] = [{ vendorId: 0x303a }, { vendorId: 0x1a86 }, { vendorId: 0x2e8a }, { vendorId: 0x10c4 }, { vendorId: 0x0403 }, { vendorId: 0x2341 }, { vendorId: 0x2a03 }];
 
-export type UsbKind = { kind: 'ch34x' } | { kind: 'cdc' } | { kind: 'bootsel'; chip: PicoChip } | { kind: 'unsupported'; reason: string };
+export type UsbKind = { kind: 'ch34x' } | { kind: 'cdc' } | { kind: 'cp210x' } | { kind: 'ftdi' } | { kind: 'bootsel'; chip: PicoChip } | { kind: 'unsupported'; reason: string };
 type DevInfo = Pick<USBDevice, 'vendorId' | 'productId' | 'configuration' | 'configurations'>;
 
 function hasCdc(dev: DevInfo) {
@@ -31,8 +32,8 @@ export function usbKind(dev: DevInfo): UsbKind {
     if (dev.productId === 0x55d3 || dev.productId === 0x55d4) return hasCdc(dev) ? { kind: 'cdc' } : { kind: 'unsupported', reason: t('This board has no serial USB port that the phone can use. Please flash from a computer.') };
     return { kind: 'ch34x' };
   }
-  if (dev.vendorId === 0x10c4 || dev.vendorId === 0x0403)
-    return { kind: 'unsupported', reason: t('This USB chip ({chip}) cannot be used from the phone. Flash from a computer.', { chip: dev.vendorId === 0x10c4 ? 'CP210x' : 'FTDI' }) };
+  if (dev.vendorId === 0x10c4) return { kind: 'cp210x' };
+  if (dev.vendorId === 0x0403) return { kind: 'ftdi' };
   if (hasCdc(dev)) return { kind: 'cdc' };
   return { kind: 'unsupported', reason: t('This board has no serial USB port that the phone can use.') };
 }
@@ -50,6 +51,9 @@ export async function wrapUsb(dev: USBDevice): Promise<SerialPort> {
   if (k.kind === 'ch34x') {
     const { WebUSBSerialPort } = await import('esptool-js');
     port = new WebUSBSerialPort(dev).asSerialPort() as unknown as SerialPort;
+  } else if (k.kind === 'cp210x' || k.kind === 'ftdi') {
+    const v = await import('./vendorserial');
+    port = (k.kind === 'cp210x' ? new v.Cp210xPort(dev) : new v.FtdiPort(dev)) as unknown as SerialPort;
   } else if (k.kind === 'cdc') {
     const { SerialPort: Poly } = await import('web-serial-polyfill');
     port = new Poly(dev) as unknown as SerialPort;

@@ -14,6 +14,8 @@ export interface UsbSupport {
   mode?: UsbMode;
   /** Seite läuft in einem Rahmen ohne USB-Erlaubnis → in neuem Tab öffnen hilft */
   newTab?: boolean;
+  /** 0.26: Android ohne WebUSB (HA-App, Firefox, Samsung Internet) → „In Chrome öffnen“ */
+  chrome?: boolean;
   reason?: string;
 }
 
@@ -51,8 +53,9 @@ export function decideUsb(e: Env): UsbSupport {
   // Android: Web Serial gibt es dort zwar, es findet aber keine USB-Boards → WebUSB
   const mode: UsbMode | undefined = e.android ? (e.usb ? 'webusb' : undefined) : e.serial ? 'serial' : e.usb ? 'webusb' : undefined;
   if (!mode) {
+    if (e.android) return { ok: false, chrome: true, reason: t('This app or browser cannot flash via USB. Chrome for Android can – open Sketchyard there (log in to Home Assistant once).') };
     if (e.inFrame) return { ok: false, newTab: true, reason: t('USB is blocked in the embedded Home Assistant window.') };
-    return { ok: false, reason: e.android ? t('This browser cannot flash via USB. On the phone use Chrome for Android – or download the firmware.') : t('This browser cannot do Web Serial. Use Chrome or Edge – or download the firmware.') };
+    return { ok: false, reason: t('This browser cannot do Web Serial. Use Chrome or Edge – or download the firmware.') };
   }
   if (e.inFrame && e.allows && !e.allows(mode === 'serial' ? 'serial' : 'usb')) return { ok: false, newTab: true, reason: t('USB is blocked in the embedded Home Assistant window.') };
   return { ok: true, mode };
@@ -60,6 +63,38 @@ export function decideUsb(e: Env): UsbSupport {
 
 export function usbSupport(): UsbSupport {
   return decideUsb(env());
+}
+
+/**
+ * Adresse für „In Chrome öffnen“: die oberste Seite (bei HA-Ingress das Sketchyard-Panel von Home
+ * Assistant, z. B. https://ha.example/app/…; der Ingress-Token im Rahmen gilt nur für die Sitzung dieser
+ * App und wird nicht verwendet). Bei Docker die Seite selbst. Ein Fremd-Rahmen (nicht lesbar) → eigene Adresse.
+ */
+export function topUrl(w: { top: { location: { href: string } } | null; location: { href: string } } = window): string {
+  try {
+    const h = w.top?.location.href;
+    if (h) return h;
+  } catch {
+    /* Rahmen einer anderen Herkunft */
+  }
+  return w.location.href;
+}
+
+/**
+ * Android-Intent, der die Adresse in Chrome öffnet (auch aus der HA-App/WebView heraus). Nur https –
+ * über http kann Chrome ohnehin nicht per USB flashen. Ein #Anker der Adresse fällt weg (das Intent-
+ * Format belegt den Anker selbst). Ist Chrome nicht installiert, öffnet Android die Adresse normal.
+ */
+export function chromeIntent(href: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(href);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:') return null;
+  const plain = `${u.origin}${u.pathname}${u.search}`;
+  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(plain)};end`;
 }
 
 /** Gleiche Seite auf oberster Ebene öffnen (HA-Ingress-Adresse funktioniert auch im eigenen Tab). */

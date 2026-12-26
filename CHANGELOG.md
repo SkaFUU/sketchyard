@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.26.0 – Every board from the phone
+
+- **Arduino from the phone:** Nano (Optiboot), Uno and Mega 2560 (original with ATmega16U2 and CH340 clones) can
+  now be flashed from Chrome for Android over USB OTG. Exception for now: Leonardo/Micro (ATmega32U4) – flash
+  from a computer or download the firmware.
+- **CP210x and FTDI on the phone:** own WebUSB drivers for Silicon Labs CP210x (e.g. ESP32 DevKit V1) and FTDI
+  FT232R/FT231X/FT2232 – ESP and AVR boards with these converters flash from the phone like CH340 boards.
+- **"Open in Chrome":** in the Home Assistant app (and other browsers without WebUSB) the USB dialog shows a
+  button that opens the same page in Chrome. Needs the HTTPS address of Home Assistant; log in once in Chrome.
+- **OTA password secret missing:** if the YAML references an OTA password secret that does not exist, the build
+  log shows a clear warning (the firmware would have no OTA password). Protected devices are not built.
+- Docs: phone flashing table updated; new board checklist – a board counts as supported only when phone flashing
+  works and was tested on hardware.
+
 ## 0.25.1 – Default credentials, WiFi per device, MQTT errors on "Set up WiFi"
 
 - **Settings → Default credentials** (new card at the top): WiFi (name, password) and MQTT for devices (broker,

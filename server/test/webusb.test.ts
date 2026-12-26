@@ -8,7 +8,8 @@ import { picoCommand, u32, uf2Sectors, flashPicoboot, bootselChip, PC, PICOBOOT_
 import { usbKind, waitPick, pickSame, reacquire, waitBootsel, waitPicoBack } from '../../web/src/lib/usb/webusb.js';
 import { flashEsp, sameEsp, redactMac, type EspId, type EspOpts } from '../../web/src/lib/usb/esp.js';
 import type { Plan } from '../../web/src/lib/usb/types.js';
-import { decideUsb } from '../../web/src/lib/usb/support.js';
+import { decideUsb, chromeIntent, topUrl } from '../../web/src/lib/usb/support.js';
+import { cp210xMhs, ftdiDivisor, ftdiBaudArgs, ftdiStrip, Cp210xPort, FtdiPort } from '../../web/src/lib/usb/vendorserial.js';
 import { touch1200 } from '../../web/src/lib/usb/pico.js';
 import { setLangSource } from '../../web/src/lib/i18n.js';
 
@@ -125,12 +126,106 @@ test('Weg-Wahl: CH340, USB-JTAG, Pico, BOOTSEL, CH343/CH9102; CP210x/FTDI nicht 
   assert.deepEqual(usbKind(desc(0x2e8a, 0x000f, bootIfaces)), { kind: 'bootsel', chip: 'rp2350' });
   assert.deepEqual(usbKind(desc(0x2e8a, 0x0003, bootIfaces)), { kind: 'bootsel', chip: 'rp2040' });
   assert.equal(bootselChip(desc(0x2e8a, 0x000f, cdcIfaces)), undefined, 'BOOTSEL-PID ohne PICOBOOT-Schnittstelle');
-  for (const [v, p] of [[0x10c4, 0xea60], [0x0403, 0x6001]]) {
-    const k = usbKind(desc(v, p));
-    assert.equal(k.kind, 'unsupported');
-    assert.match((k as { reason: string }).reason, /Handy/);
-  }
+  // 0.26: CP210x/FTDI über eigene Treiber, Arduino Uno/Mega (16U2) über CDC
+  assert.equal(usbKind(desc(0x10c4, 0xea60)).kind, 'cp210x');
+  assert.equal(usbKind(desc(0x0403, 0x6001)).kind, 'ftdi');
+  assert.equal(usbKind(desc(0x0403, 0x6015)).kind, 'ftdi');
+  assert.equal(usbKind(desc(0x2341, 0x0043, cdcIfaces)).kind, 'cdc');
+  assert.equal(usbKind(desc(0x2a03, 0x0042, cdcIfaces)).kind, 'cdc');
   assert.equal(usbKind(desc(0x303a, 0x0002)).kind, 'unsupported'); // ohne CDC
+});
+
+// ---------- 0.26 CP210x / FTDI ----------
+test('CP210x: Modem-Steuerung DTR/RTS mit Masken-Bits', () => {
+  assert.equal(cp210xMhs(false, false), 0x0300);
+  assert.equal(cp210xMhs(true, false), 0x0301);
+  assert.equal(cp210xMhs(false, true), 0x0302);
+  assert.equal(cp210xMhs(true, true), 0x0303);
+});
+
+test('FTDI: Baud-Teiler (48 MHz, Achtel-Bruchteile), Port-Index, Statusbytes je Paket', () => {
+  assert.equal(ftdiDivisor(115200), 0x1a); // 26
+  assert.equal(ftdiDivisor(57600), 0xc034); // 52 + ⅛ (Code 3)
+  assert.equal(ftdiDivisor(9600), 0x4138); // 312,5 → 312 + ½
+  assert.equal(ftdiDivisor(3000000), 0); // Sonderwert
+  assert.equal(ftdiDivisor(2000000), 1);
+  assert.deepEqual(ftdiBaudArgs(115200), { value: 0x1a, index: 0 });
+  assert.deepEqual(ftdiBaudArgs(9600), { value: 0x4138, index: 0 });
+  assert.deepEqual(ftdiBaudArgs(115200, 2), { value: 0x1a, index: 2 });
+  const pkt = Uint8Array.of(0x01, 0x60, 1, 2, 3, 0x01, 0x60, 4);
+  assert.deepEqual([...ftdiStrip(pkt, 5)], [1, 2, 3, 4]);
+  assert.deepEqual([...ftdiStrip(Uint8Array.of(0x01, 0x60), 64)], []);
+});
+
+function fakeVendorDev(vid: number, ifaces = 1) {
+  const ctrl: { request: number; value: number; index: number; recipient: string; data?: number[] }[] = [];
+  const out: number[][] = [];
+  const conf = {
+    interfaces: Array.from({ length: ifaces }, (_, i) => ({
+      interfaceNumber: i,
+      alternates: [{ interfaceClass: 0xff, endpoints: [{ direction: 'in', type: 'bulk', endpointNumber: 1 + 2 * i, packetSize: 64 }, { direction: 'out', type: 'bulk', endpointNumber: 2 + 2 * i, packetSize: 64 }] }],
+    })),
+  };
+  const dev = {
+    vendorId: vid,
+    productId: 1,
+    opened: false,
+    configuration: conf,
+    configurations: [conf],
+    open: async () => void (dev.opened = true),
+    close: async () => void (dev.opened = false),
+    selectConfiguration: async () => undefined,
+    claimInterface: async () => undefined,
+    releaseInterface: async () => undefined,
+    controlTransferOut: async (s: { request: number; value: number; index: number; recipient: string }, d?: BufferSource) => {
+      ctrl.push({ ...s, data: d ? [...new Uint8Array(d as ArrayBuffer)] : undefined });
+      return { status: 'ok', bytesWritten: 0 };
+    },
+    transferIn: () => new Promise(() => undefined),
+    transferOut: async (_ep: number, d: Uint8Array) => (out.push([...d]), { status: 'ok', bytesWritten: d.length }),
+  };
+  return { dev: dev as unknown as USBDevice, ctrl, out };
+}
+
+test('CP210x-Port: öffnen setzt Schnittstelle, 8N1, Baud (LE); Signale; Schließen schaltet ab', async () => {
+  const f = fakeVendorDev(0x10c4);
+  const p = new Cp210xPort(f.dev) as unknown as SerialPort;
+  await p.open({ baudRate: 115200 });
+  const req = f.ctrl.map((c) => c.request);
+  assert.deepEqual(req.slice(0, 2), [0x00, 0x03]);
+  const baud = f.ctrl.find((c) => c.request === 0x1e)!;
+  assert.deepEqual(baud.data, [0x00, 0xc2, 0x01, 0x00]);
+  assert.ok(f.ctrl.every((c) => c.recipient === 'interface' && c.index === 0));
+  await p.setSignals({ dataTerminalReady: true, requestToSend: false });
+  assert.equal(f.ctrl.at(-1)!.value, 0x0301);
+  await p.close();
+  assert.deepEqual([f.ctrl.at(-1)!.request, f.ctrl.at(-1)!.value], [0x00, 0]);
+});
+
+test('FTDI-Port: Reset, 8N1, Baud-Teiler; FT2232 → Port-Index; Signale', async () => {
+  const f = fakeVendorDev(0x0403);
+  const p = new FtdiPort(f.dev) as unknown as SerialPort;
+  await p.open({ baudRate: 115200 });
+  assert.equal(f.ctrl[0].request, 0x00);
+  const baud = f.ctrl.find((c) => c.request === 0x03)!;
+  assert.deepEqual([baud.value, baud.index], [0x1a, 0]);
+  await p.setSignals({ dataTerminalReady: false, requestToSend: true });
+  assert.equal(f.ctrl.at(-1)!.value, 0x0302);
+  await p.close();
+  const g = fakeVendorDev(0x0403, 2);
+  await (new FtdiPort(g.dev) as unknown as SerialPort).open({ baudRate: 115200 });
+  assert.deepEqual([g.ctrl.find((c) => c.request === 0x03)!.index], [1], 'Mehrfach-Chip: Port A = Index 1');
+});
+
+// ---------- 0.26 „In Chrome öffnen“ ----------
+test('Chrome-Intent: nur https, Anker fällt weg, Fallback-Adresse kodiert; oberste Adresse', () => {
+  const i = chromeIntent('https://ha.example:8123/app/abc_sketchyard?x=1#frag')!;
+  assert.equal(i, 'intent://ha.example:8123/app/abc_sketchyard?x=1#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=https%3A%2F%2Fha.example%3A8123%2Fapp%2Fabc_sketchyard%3Fx%3D1;end');
+  assert.equal(chromeIntent('http://192.168.1.2:8123/app/x'), null);
+  assert.equal(chromeIntent('kein url'), null);
+  assert.equal(topUrl({ top: { location: { href: 'https://top/' } }, location: { href: 'https://frame/' } }), 'https://top/');
+  const foreign = { get location(): { href: string } { throw new Error('cross-origin'); } };
+  assert.equal(topUrl({ top: foreign, location: { href: 'https://frame/' } }), 'https://frame/');
 });
 
 // ---------- nachgebautes Board im BOOTSEL ----------
@@ -564,6 +659,9 @@ test('Weg: PC → Web Serial, Android → WebUSB, ohne HTTPS Hinweis, Rahmen ohn
   assert.match(http.reason!, /HTTPS.*Nabu Casa.*Tailscale.*Caddy/s);
   const noUsb = decideUsb({ ...base, android: true, usb: false });
   assert.match(noUsb.reason!, /Chrome für Android/);
+  assert.equal(noUsb.chrome, true, '0.26: HA-App/WebView → „In Chrome öffnen“');
+  assert.equal(decideUsb({ ...base, android: true, usb: false, inFrame: true }).chrome, true);
+  assert.equal(decideUsb({ ...base, serial: false, usb: false }).chrome, undefined, 'PC: kein Chrome-Knopf');
   assert.deepEqual(decideUsb({ ...base, android: true, inFrame: true, allows: (f) => f !== 'usb' }).newTab, true);
   assert.equal(decideUsb({ ...base, inFrame: true, allows: (f) => f === 'serial' }).ok, true);
 });
