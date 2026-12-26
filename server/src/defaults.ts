@@ -57,7 +57,7 @@ export async function setDefaults(b: DefaultsBody) {
     const host = String(b.mqtt.host ?? '').trim();
     if (host && !/^[\w.-]+$/.test(host)) throw new UserError(tr('Broker for devices: IP or name only, e.g. 192.168.1.10'));
     const port = b.mqtt.port === undefined || b.mqtt.port === null || b.mqtt.port === '' ? undefined : Number(b.mqtt.port);
-    if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new UserError('Port 1–65535');
+    if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new UserError(tr('MQTT port: 1 to 65535'));
     // eigenes Secret, falls das bisherige auch die App-Anmeldung (MQTT Home Assistant) ist – sonst änderte sich die mit
     let pwName = cur?.passwordSecret;
     if (b.mqtt.password) {
