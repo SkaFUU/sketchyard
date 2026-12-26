@@ -670,6 +670,8 @@ const de: Record<string, string> = {
   "Several access points with the same name: the strongest first, then tried one by one.": "Mehrere Access-Points mit gleichem Namen: der stärkste zuerst, dann einzeln durchprobiert.",
   "Transmit power (ESP32/ESP8266)": "Sendeleistung (ESP32/ESP8266)",
   "full (default)": "voll (Standard)",
+  "8.5 dBm (default for the C3 SuperMini)": "8,5 dBm (Standard beim C3 SuperMini)",
+  "full": "voll",
   "Only on WiFi problems: less transmit power can help boards with a poorly matched antenna (e.g. ESP32-C3 SuperMini, try 8.5 dBm), but can also make it worse. Compare, otherwise keep the default.": "Nur bei WLAN-Problemen: Weniger Sendeleistung kann bei Boards mit schlecht angepasster Antenne helfen (z. B. ESP32-C3 SuperMini, 8,5 dBm probieren), kann es aber auch verschlechtern. Vergleichen, sonst Standard lassen.",
   "Set up WiFi via USB": "WLAN über USB einrichten",
   "after flashing in the browser “Set up WiFi”; the device only listens on the serial port in the first 30 s after start, in safe mode and without WiFi": "nach dem Flashen im Browser „WLAN einrichten“; das Gerät hört nur in den ersten 30 s nach dem Start, im Safe-Mode und ohne WLAN auf die serielle Schnittstelle",

@@ -87,10 +87,10 @@ safe mode and while it has no WLAN; otherwise the serial port belongs to your sk
 over the USB cable only and are stored like those from the hotspot page (same order, same
 `wifi_forget`). Wrong credentials are rejected after 40 s and not kept.
 
-**Weak signal on the ESP32-C3 SuperMini:** many reconnects or a signal below about −75 dBm are
-often caused by the poorly matched antenna, not by distance. Only then try `tx_power: 8.5`
-(Sendeleistung 8,5 dBm) and compare – on some boards it helps, on others the connection gets
-worse (slower reconnects after deep sleep). Keep the default otherwise.
+**ESP32-C3 SuperMini:** the poorly matched antenna often fails to connect at full power. With the
+board "Nologo ESP32C3 Super Mini" the library therefore uses 8.5 dBm unless `tx_power` (or
+`SY_WIFI_TX_QDBM`) is set; `tx_power: 20.5` = full power again. On other C3 boards with the same
+problem (many reconnects, signal below about −75 dBm) try `tx_power: 8.5` and compare.
 
 ## Deep sleep over WLAN: reconnect and sending (from 0.17.0)
 

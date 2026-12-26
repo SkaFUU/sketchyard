@@ -30,6 +30,11 @@
 #ifndef SY_IMPROV
 #define SY_IMPROV 0
 #endif
+// ESP32-C3 SuperMini: schlecht abgestimmte Antenne, mit voller Sendeleistung scheitert oft der WLAN-Aufbau.
+// Standard 8,5 dBm (34 × 0,25 dBm); die App-Option tx_power überschreibt das.
+#if defined(ARDUINO_NOLOGO_ESP32C3_SUPER_MINI) && !defined(SY_WIFI_TX_QDBM)
+#define SY_WIFI_TX_QDBM 34
+#endif
 
 #if SY_NETWORK == 0
 #include "net0.h"  // ohne Netzwerk (z. B. nur LoRa)

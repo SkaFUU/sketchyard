@@ -523,6 +523,9 @@
   // Baustein sleep: nur ESP32/ESP8266; ESP8266 wacht per Brücke GPIO16→RST bzw. RST-Taster (kein Weck-Pin)
   const isEsp8266 = $derived(!!dev.fqbn?.startsWith('esp8266:'));
   /** LAN8720 vorerst nur am WT32-ETH01 (N1/N3, wie die Prüfung im Server) */
+  // C3 SuperMini: die Lib begrenzt ohne Auswahl auf 8,5 dBm (Antenne) → "voll" als eigene Stufe
+  const isSuperMini = $derived(!!dev.fqbn && /^esp32:esp32:nologo_esp32c3_super_mini(:|$)/.test(dev.fqbn));
+  const txSteps = $derived(isSuperMini ? ['20.5', '15', '11', '5'] : ['15', '11', '8.5', '5']);
   const isWt32 = $derived(!!dev.fqbn && /^esp32:esp32:wt32-eth01(:|$)/.test(dev.fqbn));
   const sleepOk = $derived(!!dev.fqbn && /^(esp32|esp8266):/.test(dev.fqbn));
   // C3/C6: interner Pull wirkte im Tiefschlaf nicht (A20-Test am C3) → Hinweis immer sichtbar, keine Sperre
@@ -865,9 +868,9 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                 <p class="muted small">{t('Several access points with the same name: the strongest first, then tried one by one.')}</p>
                 <label class="field">{t('Transmit power (ESP32/ESP8266)')}
                   <select bind:value={bf.txPower}>
-                    <option value="">{t('full (default)')}</option>
-                    {#each ['15', '11', '8.5', '5'] as p (p)}<option value={p}>{Number(p).toLocaleString(locale())} dBm</option>{/each}
-                    {#if bf.txPower && !['15', '11', '8.5', '5'].includes(bf.txPower)}<option value={bf.txPower}>{Number(bf.txPower).toLocaleString(locale())} dBm</option>{/if}
+                    <option value="">{isSuperMini ? t('8.5 dBm (default for the C3 SuperMini)') : t('full (default)')}</option>
+                    {#each txSteps as p (p)}<option value={p}>{p === '20.5' ? t('full') : `${Number(p).toLocaleString(locale())} dBm`}</option>{/each}
+                    {#if bf.txPower && !txSteps.includes(bf.txPower)}<option value={bf.txPower}>{Number(bf.txPower).toLocaleString(locale())} dBm</option>{/if}
                   </select>
                 </label>
                 <p class="muted small">{t('Only on WiFi problems: less transmit power can help boards with a poorly matched antenna (e.g. ESP32-C3 SuperMini, try 8.5 dBm), but can also make it worse. Compare, otherwise keep the default.')}</p>

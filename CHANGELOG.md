@@ -16,6 +16,8 @@
   not reachable are shown in the dialog instead of "will show up in the app".
 - **C3 SuperMini:** listed under "Common"; the Dev Modules of C3/C6/H2/S3 with "USB CDC On Boot" off show a hint
   with "Switch on" / "Choose C3 SuperMini" – without it Improv over USB stays silent.
+- **C3 SuperMini transmit power 8.5 dBm by default** (library, board "Nologo ESP32C3 Super Mini"): the poorly
+  matched antenna often failed to connect at full power. "Transmit power → full" in the network block switches back.
 - Docs (AI interface): Git libraries only via https on GitHub/GitLab/Codeberg.
 
 ## 0.25.0 – Migration helpers for ArduinoHA sketches, AI interface creates devices
