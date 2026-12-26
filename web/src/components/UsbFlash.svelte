@@ -291,29 +291,22 @@
       } else if (s.plan.kind === 'avr' && s.plan.protocol === 'avr109') {
         // Leonardo/Micro: 1200-Baud-Reset → Bootloader meldet sich als neues Gerät (nur ~8 s)
         const { flashAvr109 } = await import('../lib/usb/avr');
-        const { touch1200 } = await import('../lib/usb/pico');
-        const { snapshot, waitAvrBoot } = await import('../lib/usb/webusb');
-        cb.status(t('Board restarts into the bootloader (1200 baud reset) …'));
-        const before = await snapshot(port);
-        await touch1200(port!);
-        // Knopf sofort zeigen (8 s sind knapp) – parallel sucht der Browser selbst (klappt am PC mit Erlaubnis)
-        const bl = await new Promise<SerialPort | undefined>((res) => {
-          let done = false;
-          const end = (p: SerialPort | undefined) => {
-            if (done) return;
-            done = true;
-            waitChoose = null;
-            chosen = null;
-            res(p);
-          };
-          status = '';
-          waitChoose = { doubt: false, boot: true };
-          chosen = end;
-          waitAvrBoot(port!, before, 8000).then((p) => p && end(p), () => {});
-        });
-        if (!bl) throw new Error(t('cancelled'));
-        usedPort = null;
+        const bl = await bootPort(port!);
         await flashAvr109(bl, s.plan, files, cb);
+        await finish(true);
+      } else if (s.plan.kind === 'sam') {
+        // Arduino Due: 1200-Baud-Reset löscht den Chip und startet SAM-BA im ROM.
+        // Programming Port: SAM-BA antwortet über denselben Port (16U2). Native-Port: neues Gerät (03eb:6124).
+        const { flashSam } = await import('../lib/usb/sam');
+        const { touch1200 } = await import('../lib/usb/pico');
+        let sp = port!;
+        if (s.plan.native) sp = await bootPort(port!);
+        else {
+          cb.status(t('Board is erased and starts SAM-BA (1200 baud reset) …'));
+          await touch1200(sp).catch(() => {});
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        await flashSam(sp, s.plan, files, cb);
         await finish(true);
       } else if (s.plan.kind === 'avr') {
         const { flashAvr } = await import('../lib/usb/avr');
@@ -342,6 +335,35 @@
       log(t('ERROR: {msg}', { msg: errText(e) }));
       await finish(false, friendly(e as Error));
     }
+  }
+
+  /**
+   * 1200-Baud-Reset → Bootloader meldet sich als neues USB-Gerät (Leonardo/Micro, Due nativ). Der Knopf
+   * „Board wählen“ erscheint sofort (beim ersten Mal fehlt die Erlaubnis), parallel sucht der Browser selbst.
+   */
+  async function bootPort(port: SerialPort): Promise<SerialPort> {
+    const { touch1200 } = await import('../lib/usb/pico');
+    const { snapshot, waitAvrBoot } = await import('../lib/usb/webusb');
+    cb.status(t('Board restarts into the bootloader (1200 baud reset) …'));
+    const before = await snapshot(port);
+    await touch1200(port);
+    const bl = await new Promise<SerialPort | undefined>((res) => {
+      let done = false;
+      const end = (p: SerialPort | undefined) => {
+        if (done) return;
+        done = true;
+        waitChoose = null;
+        chosen = null;
+        res(p);
+      };
+      status = '';
+      waitChoose = { doubt: false, boot: true };
+      chosen = end;
+      waitAvrBoot(port, before, 8000).then((p) => p && end(p), () => {});
+    });
+    if (!bl) throw new Error(t('cancelled'));
+    usedPort = null;
+    return bl;
   }
 
   /**
@@ -393,10 +415,10 @@
       const p = await pickAgain(sup.mode);
       if (waitChoose?.boot) {
         // Leonardo: nur der Bootloader (neue PID) taugt – das laufende Programm wäre der falsche Port
-        const { isAvrBoot, usbDeviceOf } = await import('../lib/usb/webusb');
+        const { isBootPort, usbDeviceOf } = await import('../lib/usb/webusb');
         const d = usbDeviceOf(p);
         const i = d ? { usbVendorId: d.vendorId, usbProductId: d.productId } : p.getInfo();
-        if (!isAvrBoot(i.usbVendorId, i.usbProductId)) {
+        if (!isBootPort(i.usbVendorId, i.usbProductId)) {
           // 8 s vorbei – das laufende Programm gleich nochmal in den Bootloader schicken
           const { touch1200 } = await import('../lib/usb/pico');
           await touch1200(p).catch(() => {});
@@ -488,7 +510,7 @@
   {:else if plan}
     <p class="muted small">
       {@html phone ? t('Plug the board into <strong>this phone</strong> (USB-OTG cable or adapter). Keep the screen on while flashing.') : t('Plug the board into <strong>this</strong> computer via USB.')} Firmware {fwDate(plan.firmware.id)}{plan.firmware.version ? ` (v${plan.firmware.version})` : ''} ·
-      {plan.kind === 'uf2' ? 'Pico' : plan.kind === 'avr' ? t('AVR bootloader ({p}, {baud} baud)', { p: plan.protocol ?? '', baud: plan.baud ?? '' }) : t('ESP: esptool in the browser')}{plan.kind === 'esp32' ? ' · ' + t('settings on the device (NVS) are kept') : ''}
+      {plan.kind === 'uf2' ? 'Pico' : plan.kind === 'avr' ? t('AVR bootloader ({p}, {baud} baud)', { p: plan.protocol ?? '', baud: plan.baud ?? '' }) : plan.kind === 'sam' ? (plan.native ? t('SAM-BA (Due, native USB port)') : t('SAM-BA (Due, programming port)')) : t('ESP: esptool in the browser')}{plan.kind === 'esp32' ? ' · ' + t('settings on the device (NVS) are kept') : ''}
     </p>
     {#if plan.note && !busy && result === null}<div class="notice info small">{plan.note}</div>{/if}
     {#if !busy && !waitDrive}

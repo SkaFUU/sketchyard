@@ -19,7 +19,7 @@ import { getProfile } from './profiles.js';
  * am Rechner, an dem das Board steckt (in HA ist das nicht der Server).
  */
 
-export type WebFlashKind = 'esp32' | 'esp8266' | 'uf2' | 'avr';
+export type WebFlashKind = 'esp32' | 'esp8266' | 'uf2' | 'avr' | 'sam';
 
 export interface WebFlashPlan {
   device: string;
@@ -29,6 +29,8 @@ export interface WebFlashPlan {
   /** AVR: STK500-Variante und Baudrate des Bootloaders */
   protocol?: 'stk500v1' | 'stk500v2' | 'avr109';
   baud?: number;
+  /** SAM (Arduino Due): true = Native-USB-Port, false = Programming Port (16U2) */
+  native?: boolean;
   /** Dateien (unter api/devices/<gerät>/firmware/<id>/<datei>) mit Ziel-Adresse */
   files: { file: string; role: 'bootloader' | 'partitions' | 'app' | 'uf2' | 'bin'; offset?: number; size: number }[];
   /** Bereiche, die mit 0xFF überschrieben werden (ESP32: otadata → startet die neue App) */
@@ -67,7 +69,7 @@ export async function planWebFlash(device: string, fwId?: string): Promise<WebFl
   const dir = path.join(firmwareDir(device), fw.id);
   const size = async (f: string) => (await fsp.stat(path.join(dir, f))).size;
   const has = (f: string) => fw.files.includes(f);
-  const info = await uploadInfo(def).catch(() => ({ mcu: '', protocol: '', speed: undefined, maxSize: undefined }));
+  const info = await uploadInfo(def).catch(() => ({ mcu: '', protocol: '', speed: undefined, maxSize: undefined, nativeUsb: false }));
   const [packager, arch] = def.board.fqbn.split(':');
   const plan: WebFlashPlan = { device, firmware: { id: fw.id, version: fw.version }, kind: 'esp32', mcu: info.mcu, files: [], erase: [], warnings: [], protected: !!def.protected, improv: def.sketchyard?.network?.type === 'wifi' && !!def.sketchyard.network.improv };
 
@@ -104,6 +106,11 @@ export async function planWebFlash(device: string, fwId?: string): Promise<WebFl
     plan.protocol = info.protocol === 'avr109' ? 'avr109' : info.protocol === 'wiring' || info.protocol === 'stk500v2' ? 'stk500v2' : 'stk500v1';
     plan.baud = info.speed ?? (plan.protocol === 'avr109' ? 57600 : 115200);
     plan.files.push({ file: 'firmware.bin', role: 'bin', offset: 0, size: await size('firmware.bin') });
+  } else if (arch === 'sam') {
+    // Arduino Due (SAM3X8E): SAM-BA im ROM – 1200-Baud-Reset löscht den Chip und startet SAM-BA
+    plan.kind = 'sam';
+    plan.native = info.nativeUsb;
+    plan.files.push({ file: 'firmware.bin', role: 'bin', offset: 0x80000, size: await size('firmware.bin') });
   } else throw new UserError(tr('There is no flashing in the browser for {fqbn} yet – download the firmware', { fqbn: def.board.fqbn }));
 
   // Gleiche Prüfungen wie beim OTA – beim USB-Flash als Hinweis (USB ist auch der Rettungsweg)

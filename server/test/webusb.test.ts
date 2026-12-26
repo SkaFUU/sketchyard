@@ -12,7 +12,8 @@ import { decideUsb, chromeIntent, topUrl } from '../../web/src/lib/usb/support.j
 import { cp210xMhs, ftdiDivisor, ftdiBaudArgs, ftdiStrip, Cp210xPort, FtdiPort, CdcPort, cdcLineCoding } from '../../web/src/lib/usb/vendorserial.js';
 import { touch1200 } from '../../web/src/lib/usb/pico.js';
 import { flashAvr109 } from '../../web/src/lib/usb/avr.js';
-import { isAvrBoot } from '../../web/src/lib/usb/webusb.js';
+import { isAvrBoot, isBootPort, isSamBoot } from '../../web/src/lib/usb/webusb.js';
+import { flashSam, samChip } from '../../web/src/lib/usb/sam.js';
 import { setLangSource } from '../../web/src/lib/i18n.js';
 
 setLangSource(() => 'de'); // deutsche Meldungen prüfen (deckt die Übersetzung mit ab)
@@ -808,4 +809,99 @@ test('isAvrBoot: nur Caterina-PIDs (Leonardo/Micro), nicht das laufende Programm
   assert.ok(!isAvrBoot(0x2341, 0x8036));
   assert.ok(!isAvrBoot(0x2341, 0x0043)); // Uno
   assert.ok(!isAvrBoot(0x1a86, 0x0036));
+});
+
+// ---------- 0.26: Arduino Due (SAM-BA im ROM) ----------
+function samba(cidr = 0x285e0a60) {
+  const flash = new Uint8Array(512 * 1024).fill(0xff);
+  const latch = new Map<number, number>();
+  const st = { gpnvm: 0, reset: false };
+  const out: number[][] = [];
+  let wake: (() => void) | null = null;
+  let acc = '';
+  const push = (b: number[]) => {
+    out.push(b);
+    wake?.();
+    wake = null;
+  };
+  const word = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, v >>> 24];
+  const run = (cmd: string) => {
+    if (cmd === 'N') return push([0x0a, 0x0d]);
+    const m = /^([Ww])([0-9A-F]{8}),([0-9A-F]+)$/.exec(cmd);
+    if (!m) return;
+    const a = parseInt(m[2], 16);
+    const v = parseInt(m[3], 16);
+    if (m[1] === 'w') {
+      if (a === 0x400e0940) return push(word(cidr));
+      if (a === 0x400e0a08 || a === 0x400e0c08) return push(word(1));
+      const o = a - 0x80000;
+      return push([...flash.subarray(o, o + 4)]);
+    }
+    if (a >= 0x80000 && a < 0x100000) latch.set(a, v);
+    else if (a === 0x400e0a04 || a === 0x400e0c04) {
+      assert.equal(v >>> 24, 0x5a, 'Schlüssel 0x5A');
+      const op = v & 0xff;
+      const arg = (v >>> 8) & 0xffff;
+      if (op === 0x0b) st.gpnvm |= 1 << arg;
+      else if (op === 0x03) {
+        const base = 0x80000 + (a === 0x400e0c04 ? 0x40000 : 0) + arg * 256;
+        for (let i = 0; i < 256; i += 4) flash.set(word(latch.get(base + i) ?? 0xffffffff), base - 0x80000 + i);
+        latch.clear();
+      }
+    } else if (a === 0x400e1a00 && v === 0xa500000d) st.reset = true;
+  };
+  const port = {
+    readable: null as unknown as ReadableStream<Uint8Array>,
+    writable: null as unknown as WritableStream<Uint8Array>,
+    async open() {
+      port.readable = new ReadableStream<Uint8Array>({
+        async pull(c) {
+          while (!out.length) await new Promise<void>((r) => (wake = r));
+          c.enqueue(Uint8Array.from(out.shift()!));
+        },
+      });
+      port.writable = new WritableStream<Uint8Array>({
+        write(ch) {
+          acc += new TextDecoder().decode(ch);
+          let i;
+          while ((i = acc.indexOf('#')) >= 0) {
+            run(acc.slice(0, i));
+            acc = acc.slice(i + 1);
+          }
+        },
+      });
+    },
+    async close() {},
+    async setSignals() {},
+    getInfo: () => ({}),
+  };
+  return { port: port as unknown as SerialPort, flash, st };
+}
+const duePlan: Plan = { device: 'due', firmware: { id: 'x' }, kind: 'sam', mcu: 'cortex-m3', native: false, files: [{ file: 'firmware.bin', role: 'bin', offset: 0x80000, size: 0 }], erase: [], warnings: [], protected: false, improv: false };
+
+test('SAM-BA (Due): schreibt seitenweise über beide Bänke, prüft, setzt Boot-Bit, startet neu', async () => {
+  const n = 0x40000 + 700; // über die Grenze zu Bank 1
+  const fw = Uint8Array.from({ length: n }, (_, i) => (i * 13 + (i >> 8)) & 0xff);
+  const s = samba();
+  await flashSam(s.port, duePlan, { 'firmware.bin': fw }, noCb);
+  assert.deepEqual(s.flash.subarray(0, n), fw);
+  assert.ok(s.flash.subarray(n, n + 100).every((b) => b === 0xff), 'Rest der Seite 0xFF');
+  assert.equal(s.st.gpnvm, 2, 'GPNVM1 = Start aus dem Flash');
+  assert.ok(s.st.reset);
+});
+
+test('SAM-BA: falscher Chip → nichts geschrieben', async () => {
+  const s = samba(0x0a000000);
+  await assert.rejects(flashSam(s.port, duePlan, { 'firmware.bin': new Uint8Array(10) }, noCb), /SAM3X/);
+  assert.equal(s.st.gpnvm, 0);
+  assert.ok(s.flash.every((b) => b === 0xff));
+});
+
+test('samChip / isSamBoot: Due erkannt, Bootloader-Port 03eb:6124', () => {
+  assert.equal(samChip(0x285e0a60), 512 * 1024);
+  assert.equal(samChip(0x0a000000), undefined); // anderer Chip
+  assert.ok(isSamBoot(0x03eb, 0x6124) && isBootPort(0x03eb, 0x6124) && isBootPort(0x2341, 0x0036));
+  assert.ok(!isBootPort(0x2341, 0x003d)); // Due Programming Port = 16U2, kein Bootloader
+  const cdcIfs = { interfaces: [{ alternates: [{ interfaceClass: 2 }] }, { alternates: [{ interfaceClass: 10 }] }] };
+  assert.equal(usbKind({ vendorId: 0x03eb, productId: 0x6124, configuration: cdcIfs } as never).kind, 'cdc');
 });

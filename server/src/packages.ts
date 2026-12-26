@@ -424,6 +424,8 @@ export async function uploadInfo(def: DeviceDef) {
     protocol: p.get('upload.protocol') ?? '',
     speed: Number(p.get('upload.speed')) || undefined,
     maxSize: Number(p.get('upload.maximum_size')) || undefined,
+    /** Arduino Due: Native-USB-Port (SAM-BA meldet sich als neues Gerät) statt Programming Port */
+    nativeUsb: p.get('upload.native_usb') === 'true',
   };
 }
 

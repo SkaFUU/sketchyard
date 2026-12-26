@@ -8,6 +8,8 @@
   from the computer (before, the browser used the wrong protocol for these boards). The bootloader shows up as a new
   USB device for 8 seconds; the first time, choose it again in the browser dialog (too slow → the board
   restarts into the bootloader again by itself).
+- **Arduino Due (SAM3X8E):** new SAM-BA flasher – from the phone and from the computer. Programming Port tested;
+  Native USB Port built in (bootloader shows up as a new device). Writes, verifies and sets the boot-from-flash bit.
 - **CP210x and FTDI on the phone:** own WebUSB drivers for Silicon Labs CP210x (e.g. ESP32 DevKit V1) and FTDI
   FT232R/FT231X/FT2232 – ESP and AVR boards with these converters flash from the phone like CH340 boards.
 - **"Open in Chrome":** in the Home Assistant app (and other browsers without WebUSB) the USB dialog shows a

@@ -10,10 +10,11 @@
 //   Pico im BOOTSEL-Modus               → PICOBOOT (picoboot.ts), kein serieller Port
 //   CP210x (10c4), FTDI (0403)          → eigene kleine Treiber (vendorserial.ts, 0.26)
 //   Arduino Uno/Mega (2341, 2a03, 16U2) → eigener CDC-Treiber (vendorserial.ts, 0.26)
+//   Arduino Due: SAM-BA (03eb:6124)    → derselbe CDC-Treiber
 import { t } from '../i18n';
 import { bootselChip, type PicoChip } from './picoboot';
 
-export const USB_FILTERS: USBDeviceFilter[] = [{ vendorId: 0x303a }, { vendorId: 0x1a86 }, { vendorId: 0x2e8a }, { vendorId: 0x10c4 }, { vendorId: 0x0403 }, { vendorId: 0x2341 }, { vendorId: 0x2a03 }];
+export const USB_FILTERS: USBDeviceFilter[] = [{ vendorId: 0x303a }, { vendorId: 0x1a86 }, { vendorId: 0x2e8a }, { vendorId: 0x10c4 }, { vendorId: 0x0403 }, { vendorId: 0x2341 }, { vendorId: 0x2a03 }, { vendorId: 0x03eb, productId: 0x6124 }];
 
 export type UsbKind = { kind: 'ch34x' } | { kind: 'cdc' } | { kind: 'cp210x' } | { kind: 'ftdi' } | { kind: 'bootsel'; chip: PicoChip } | { kind: 'unsupported'; reason: string };
 type DevInfo = Pick<USBDevice, 'vendorId' | 'productId' | 'configuration' | 'configurations'>;
@@ -54,7 +55,7 @@ export async function wrapUsb(dev: USBDevice): Promise<SerialPort> {
   } else if (k.kind === 'cp210x' || k.kind === 'ftdi') {
     const v = await import('./vendorserial');
     port = (k.kind === 'cp210x' ? new v.Cp210xPort(dev) : new v.FtdiPort(dev)) as unknown as SerialPort;
-  } else if (k.kind === 'cdc' && (dev.vendorId === 0x2341 || dev.vendorId === 0x2a03)) {
+  } else if (k.kind === 'cdc' && (dev.vendorId === 0x2341 || dev.vendorId === 0x2a03 || dev.vendorId === 0x03eb)) {
     const { CdcPort } = await import('./vendorserial');
     port = new CdcPort(dev) as unknown as SerialPort;
   } else if (k.kind === 'cdc') {
@@ -206,20 +207,24 @@ export async function waitPicoBack(before: unknown[], ms = 20000, usb: Usb = nav
 // Caterina-Bootloader (Leonardo 0036, Micro 0037, Esplora 003c, Yún 0041) – eigene PID statt 80xx
 const AVR_BOOT = [0x0036, 0x0037, 0x003c, 0x0041];
 export const isAvrBoot = (vid?: number, pid?: number) => (vid === 0x2341 || vid === 0x2a03) && pid !== undefined && AVR_BOOT.includes(pid);
+/** SAM-BA im ROM des Arduino Due (Native-USB-Port nach dem 1200-Baud-Reset) */
+export const isSamBoot = (vid?: number, pid?: number) => vid === 0x03eb && pid === 0x6124;
+/** Bootloader-Port, der nach dem 1200-Baud-Reset als neues Gerät auftaucht (Leonardo/Micro, Due nativ) */
+export const isBootPort = (vid?: number, pid?: number) => isAvrBoot(vid, pid) || isSamBoot(vid, pid);
 
 /**
- * Leonardo/Micro nach dem 1200-Baud-Reset: Bootloader-Port abwarten (schon erlaubt, genau einer, neu
+ * Leonardo/Micro/Due nativ nach dem 1200-Baud-Reset: Bootloader-Port abwarten (schon erlaubt, genau einer, neu
  * aufgetaucht). Beim ersten Mal fehlt die Erlaubnis → undefined, der Anwender wählt ihn (8 s Zeit).
  */
 export async function waitAvrBoot(port: SerialPort, before: unknown[], ms = 3000, usb: Usb | undefined = globalThis.navigator?.usb): Promise<SerialPort | undefined> {
   if (usbDeviceOf(port)) {
-    const r = await waitPick(async () => (await usb?.getDevices()) ?? [], (now) => pickOnlyNew(now, before as USBDevice[], (d) => isAvrBoot(d.vendorId, d.productId)), ms, usb);
+    const r = await waitPick(async () => (await usb?.getDevices()) ?? [], (now) => pickOnlyNew(now, before as USBDevice[], (d) => isBootPort(d.vendorId, d.productId)), ms, usb);
     return r.hit ? wrapUsb(r.hit) : undefined;
   }
   if (!globalThis.navigator || !('serial' in navigator)) return undefined;
   const r = await waitPick(
     () => navigator.serial.getPorts(),
-    (now) => pickOnlyNew(now, before as SerialPort[], (p) => isAvrBoot(p.getInfo().usbVendorId, p.getInfo().usbProductId)),
+    (now) => pickOnlyNew(now, before as SerialPort[], (p) => isBootPort(p.getInfo().usbVendorId, p.getInfo().usbProductId)),
     ms,
   );
   return r.hit;

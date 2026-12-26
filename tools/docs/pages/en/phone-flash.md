@@ -26,6 +26,8 @@ With **Chrome for Android** you can flash a board right from the phone – no co
 | Arduino Uno, Mega 2560 (original) | ATmega16U2, shows up as USB CDC | works (from 0.26) |
 | Arduino Uno/Mega clones | CH340 | works (from 0.26) |
 | Arduino Leonardo, Micro (ATmega32U4) | USB directly on the chip | works (from 0.26). The board restarts into the bootloader and shows up as a new device – the first time Chrome asks for it: choose the board again within 8 seconds. Too slow? The board then restarts into the bootloader by itself – tap “Choose the board” again right away |
+| Arduino Due (SAM3X8E) | Programming Port (ATmega16U2) | works (from 0.26, tested). Choose the interface “Arduino Due Prog. Port” – the board is erased, written and verified |
+| Arduino Due, Native USB Port | USB directly on the chip | built in from 0.26, untested. Choose the board “Arduino Due (Native USB Port)”; the bootloader shows up as a new device – choose it again, like the Leonardo |
 
 Which converter the board has is usually printed on the small chip next to the USB socket.
 

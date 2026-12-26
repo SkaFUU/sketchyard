@@ -4,10 +4,12 @@
 export interface Plan {
   device: string;
   firmware: { id: string; version?: string };
-  kind: 'esp32' | 'esp8266' | 'uf2' | 'avr';
+  kind: 'esp32' | 'esp8266' | 'uf2' | 'avr' | 'sam';
   mcu: string;
   protocol?: 'stk500v1' | 'stk500v2' | 'avr109';
   baud?: number;
+  /** SAM (Arduino Due): true = Native-USB-Port, false = Programming Port */
+  native?: boolean;
   files: { file: string; role: 'bootloader' | 'partitions' | 'app' | 'uf2' | 'bin'; offset?: number; size: number }[];
   erase: { offset: number; size: number; what: string }[];
   warnings: string[];
