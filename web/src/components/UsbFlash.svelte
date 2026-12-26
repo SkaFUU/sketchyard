@@ -12,6 +12,8 @@
   // presetPort: im „Installieren“-Dialog schon vor dem Bau gewählt → sofort schreiben, ohne zweiten Klick (A15)
   let { device, fwId, onjob, ondone, presetPort = null }: { device: string; fwId?: string; onjob?: (id: string) => void; ondone?: () => void; presetPort?: SerialPort | null } = $props();
 
+  // web-serial-polyfill meldet Fehler als String, nicht als Error → sonst „undefined“ im Log
+  const errText = (e: unknown) => (e instanceof Error ? e.message : typeof e === 'string' ? e : String(e));
   const sup = usbSupport();
   const phone = sup.mode === 'webusb'; // A21: WebUSB (Handy) – Pico ohne Laufwerk, per PICOBOOT
   let plan = $state<Plan | null>(null);
@@ -30,7 +32,7 @@
   );
   let waitBoot = $state(false); // Handy: BOOTSEL-Pico nicht von selbst gefunden → Anwender wählt ihn
   // ESP nach dem Neustart nicht eindeutig wiedergefunden → Anwender wählt (A21 M1); doubt = mehrere Kandidaten
-  let waitChoose = $state<{ doubt: boolean } | null>(null);
+  let waitChoose = $state<{ doubt: boolean; boot?: boolean } | null>(null); // boot: Leonardo-Bootloader wählen
   let chosen: ((p: SerialPort | undefined) => void) | null = null;
   // Wer war beim ersten Verbinden in diesem Dialog dran? Nur im Speicher, MAC nie angezeigt/geloggt
   let espId: import('../lib/usb/esp').EspId | undefined;
@@ -140,7 +142,7 @@
   // vorgewählter Port: einmal von selbst starten, sobald der Plan da ist
   let autoDone = false;
   $effect(() => {
-    if (autoDone || !plan || !presetPort || plan.kind === 'uf2' || !sup.ok || noPhone) return;
+    if (autoDone || !plan || !presetPort || plan.kind === 'uf2' || !sup.ok) return;
     autoDone = true;
     untrack(() => void start());
   });
@@ -210,9 +212,6 @@
       }
     };
   });
-
-  // 0.26: AVR geht am Handy (STK500 über WebUSB). Ausnahme Leonardo/Micro (ATmega32U4: avr109 + 1200-Baud-Reset)
-  const noPhone = $derived(phone && plan?.kind === 'avr' && plan.mcu === 'atmega32u4');
 
   async function finish(ok: boolean, error?: string) {
     releaseAwake?.();
@@ -289,6 +288,33 @@
             }),
         });
         await finish(true);
+      } else if (s.plan.kind === 'avr' && s.plan.protocol === 'avr109') {
+        // Leonardo/Micro: 1200-Baud-Reset → Bootloader meldet sich als neues Gerät (nur ~8 s)
+        const { flashAvr109 } = await import('../lib/usb/avr');
+        const { touch1200 } = await import('../lib/usb/pico');
+        const { snapshot, waitAvrBoot } = await import('../lib/usb/webusb');
+        cb.status(t('Board restarts into the bootloader (1200 baud reset) …'));
+        const before = await snapshot(port);
+        await touch1200(port!);
+        // Knopf sofort zeigen (8 s sind knapp) – parallel sucht der Browser selbst (klappt am PC mit Erlaubnis)
+        const bl = await new Promise<SerialPort | undefined>((res) => {
+          let done = false;
+          const end = (p: SerialPort | undefined) => {
+            if (done) return;
+            done = true;
+            waitChoose = null;
+            chosen = null;
+            res(p);
+          };
+          status = '';
+          waitChoose = { doubt: false, boot: true };
+          chosen = end;
+          waitAvrBoot(port!, before, 8000).then((p) => p && end(p), () => {});
+        });
+        if (!bl) throw new Error(t('cancelled'));
+        usedPort = null;
+        await flashAvr109(bl, s.plan, files, cb);
+        await finish(true);
       } else if (s.plan.kind === 'avr') {
         const { flashAvr } = await import('../lib/usb/avr');
         await flashAvr(port!, s.plan, files, cb);
@@ -313,7 +339,7 @@
         waitDrive = true;
       }
     } catch (e) {
-      log(t('ERROR: {msg}', { msg: (e as Error).message }));
+      log(t('ERROR: {msg}', { msg: errText(e) }));
       await finish(false, friendly(e as Error));
     }
   }
@@ -355,7 +381,7 @@
     } catch (e) {
       if ((e as Error).name === 'NotFoundError') return; // abgebrochen – Knopf bleibt
       waitBoot = false;
-      log(t('ERROR: {msg}', { msg: (e as Error).message }));
+      log(t('ERROR: {msg}', { msg: errText(e) }));
       await finish(false, friendly(e as Error));
     }
   }
@@ -365,13 +391,26 @@
     try {
       const { pickAgain } = await import('../lib/usb/webusb');
       const p = await pickAgain(sup.mode);
+      if (waitChoose?.boot) {
+        // Leonardo: nur der Bootloader (neue PID) taugt – das laufende Programm wäre der falsche Port
+        const { isAvrBoot, usbDeviceOf } = await import('../lib/usb/webusb');
+        const d = usbDeviceOf(p);
+        const i = d ? { usbVendorId: d.vendorId, usbProductId: d.productId } : p.getInfo();
+        if (!isAvrBoot(i.usbVendorId, i.usbProductId)) {
+          // 8 s vorbei – das laufende Programm gleich nochmal in den Bootloader schicken
+          const { touch1200 } = await import('../lib/usb/pico');
+          await touch1200(p).catch(() => {});
+          err = t('That was the running program – the board now restarts into the bootloader again. Tap “Choose the board” again right away.');
+          return;
+        }
+      }
       err = '';
       const c = chosen;
       chosen = null;
       c?.(p);
     } catch (e) {
       if ((e as Error).name === 'NotFoundError') return; // abgebrochen – Knopf bleibt
-      err = (e as Error).message;
+      err = errText(e);
     }
   }
   function cancelChoose() {
@@ -397,7 +436,7 @@
       picoStep = 5;
       await finish(true);
     } catch (e) {
-      log(t('ERROR: {msg}', { msg: (e as Error).message }));
+      log(t('ERROR: {msg}', { msg: errText(e) }));
       await finish(false, friendly(e as Error));
     }
   }
@@ -421,13 +460,13 @@
     } catch (e) {
       if ((e as Error).name === 'AbortError') return; // Dialog abgebrochen – erneut möglich
       waitDrive = false;
-      log(t('ERROR: {msg}', { msg: (e as Error).message }));
+      log(t('ERROR: {msg}', { msg: errText(e) }));
       await finish(false, friendly(e as Error));
     }
   }
 
-  function friendly(e: Error) {
-    const m = e.message;
+  function friendly(e: unknown) {
+    const m = errText(e);
     if (/NetworkError|device has been lost|disconnected|getrennt|The device has been lost/i.test(m)) return t('Connection to the board lost (cable unplugged?). Plug the board in again and flash again.');
     if (/Failed to open serial port|already open/i.test(m)) return t('Port busy – is it open in another program (Arduino IDE, serial monitor)?');
     return m;
@@ -446,8 +485,6 @@
     <p class="muted small">{t('Way out: download the firmware below and flash it with the Arduino IDE, esptool or by dragging it onto the Pico drive.')}</p>
   {:else if err && !plan}
     <div class="notice err small">{err}</div>
-  {:else if plan && noPhone}
-    <div class="notice small">{t('Arduino Leonardo and Micro (ATmega32U4) cannot be flashed from the phone yet. Flash from a computer – or download the firmware below.')}</div>
   {:else if plan}
     <p class="muted small">
       {@html phone ? t('Plug the board into <strong>this phone</strong> (USB-OTG cable or adapter). Keep the screen on while flashing.') : t('Plug the board into <strong>this</strong> computer via USB.')} Firmware {fwDate(plan.firmware.id)}{plan.firmware.version ? ` (v${plan.firmware.version})` : ''} ·
@@ -501,7 +538,9 @@
     {/if}
     {#if waitChoose}
       <div class="notice info small">
-        {@html waitChoose.doubt
+        {@html waitChoose.boot
+          ? t('The board is now in the bootloader – but only for 8 seconds. Tap the button right away and choose <strong>the board for “{device}”</strong> again (it shows up as a new device).', { device })
+          : waitChoose.doubt
           ? t('The board restarted, but more than one plugged-in board could be the right one. Sketchyard does not guess: tap the button and choose <strong>the board for “{device}”</strong>.', { device })
           : t('The board restarted and did not come back by itself. Tap the button and choose <strong>the board for “{device}”</strong>.', { device })}
       </div>

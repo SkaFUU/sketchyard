@@ -3,8 +3,11 @@
 ## 0.26.0 – Every board from the phone
 
 - **Arduino from the phone:** Nano (Optiboot), Uno and Mega 2560 (original with ATmega16U2 and CH340 clones) can
-  now be flashed from Chrome for Android over USB OTG. Exception for now: Leonardo/Micro (ATmega32U4) – flash
-  from a computer or download the firmware.
+  now be flashed from Chrome for Android over USB OTG.
+- **Leonardo/Micro (ATmega32U4):** new avr109 flasher (Caterina bootloader, 1200 baud reset) – from the phone and
+  from the computer (before, the browser used the wrong protocol for these boards). The bootloader shows up as a new
+  USB device for 8 seconds; the first time, choose it again in the browser dialog (too slow → the board
+  restarts into the bootloader again by itself).
 - **CP210x and FTDI on the phone:** own WebUSB drivers for Silicon Labs CP210x (e.g. ESP32 DevKit V1) and FTDI
   FT232R/FT231X/FT2232 – ESP and AVR boards with these converters flash from the phone like CH340 boards.
 - **"Open in Chrome":** in the Home Assistant app (and other browsers without WebUSB) the USB dialog shows a

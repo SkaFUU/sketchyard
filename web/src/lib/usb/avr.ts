@@ -172,6 +172,66 @@ async function v2(io: SerialIO, plan: Plan, data: Uint8Array, page: number, cb: 
   cb.log(t('{n} bytes written and verified', { n: data.length }));
 }
 
+// ---------- AVR109 (Caterina: Leonardo, Micro) ----------
+/**
+ * Port muss schon der Bootloader sein (nach dem 1200-Baud-Reset neu aufgetaucht, eigene USB-PID).
+ * Caterina wartet nur ~8 s – danach startet wieder das Anwenderprogramm.
+ */
+export async function flashAvr109(port: SerialPort, plan: Plan, files: Record<string, Uint8Array>, cb: FlashCallbacks) {
+  const data = files[plan.files[0].file];
+  const page = PAGE[plan.mcu] ?? 128;
+  const io = new SerialIO(port);
+  await io.open(plan.baud ?? 57600);
+  try {
+    await io.drain(30);
+    const cr = async (bytes: number[], timeout = 1000) => {
+      await io.write(bytes);
+      const [r] = await io.read(1, timeout);
+      if (r !== 0x0d) throw new Error(t('Bootloader reports an error for command 0x{cmd}', { cmd: bytes[0].toString(16) }));
+    };
+    let id = '';
+    for (let i = 0; i < 4 && !id; i++) {
+      try {
+        await io.write([0x53]); // 'S' Software-Kennung
+        id = String.fromCharCode(...(await io.read(7, 600)));
+      } catch {
+        await io.drain(50);
+      }
+    }
+    if (!id) throw new Error(t('No bootloader found. Leonardo/Micro wait only 8 seconds in the bootloader – try again and choose the board right away.'));
+    cb.log(t('Bootloader: {name}', { name: id }));
+    await io.write([0x73]); // 's' Signatur, Caterina schickt sie umgekehrt
+    const sig = hex((await io.read(3, 1000)).reverse());
+    const want = SIGNATURES[plan.mcu];
+    cb.log(want ? t('Signature {sig} (expected {want} for {mcu})', { sig, want, mcu: plan.mcu }) : t('Signature {sig}', { sig }));
+    if (want && sig !== want) throw new Error(t('Wrong board: chip signature {sig}, “{device}” is a {mcu}. Nothing was written.', { sig, device: plan.device, mcu: plan.mcu }));
+    await cr([0x50]); // 'P' Programmiermodus
+    cb.status(t('Erasing …'));
+    await cr([0x65], 10000); // 'e' Anwenderbereich löschen (wie avrdude)
+    const padded = padTo(data, page);
+    cb.status(t('Writing …'));
+    await cr([0x41, 0, 0]); // 'A' Wortadresse 0, Caterina zählt danach selbst weiter
+    for (let a = 0; a < padded.length; a += page) {
+      await cr([0x42, page >> 8, page & 0xff, 0x46, ...padded.subarray(a, a + page)], 2000);
+      cb.progress(a + page, padded.length * 2);
+    }
+    cb.status(t('Verifying …'));
+    await cr([0x41, 0, 0]);
+    for (let a = 0; a < padded.length; a += page) {
+      await io.write([0x67, page >> 8, page & 0xff, 0x46]); // 'g' Block lesen
+      const got = await io.read(page, 2000);
+      for (let i = 0; i < page; i++)
+        if (got[i] !== padded[a + i]) throw new Error(t('Verification failed at address 0x{addr}', { addr: (a + i).toString(16) }));
+      cb.progress(padded.length + a + page, padded.length * 2);
+    }
+    await cr([0x4c]); // 'L' Programmiermodus verlassen
+    await cr([0x45]).catch(() => undefined); // 'E' Bootloader beenden → Programm startet (Antwort kann fehlen)
+    cb.log(t('{n} bytes written and verified', { n: data.length }));
+  } finally {
+    await io.close();
+  }
+}
+
 function padTo(d: Uint8Array, page: number) {
   const n = Math.ceil(d.length / page) * page;
   const out = new Uint8Array(n).fill(0xff);

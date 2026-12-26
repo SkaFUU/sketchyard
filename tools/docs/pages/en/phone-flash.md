@@ -25,7 +25,7 @@ With **Chrome for Android** you can flash a board right from the phone – no co
 | Arduino Nano (Optiboot) | CH340 or FTDI | works (from 0.26) |
 | Arduino Uno, Mega 2560 (original) | ATmega16U2, shows up as USB CDC | works (from 0.26) |
 | Arduino Uno/Mega clones | CH340 | works (from 0.26) |
-| Arduino Leonardo, Micro (ATmega32U4) | USB directly on the chip | **not yet** – flash from a computer or download the firmware |
+| Arduino Leonardo, Micro (ATmega32U4) | USB directly on the chip | works (from 0.26). The board restarts into the bootloader and shows up as a new device – the first time Chrome asks for it: choose the board again within 8 seconds. Too slow? The board then restarts into the bootloader by itself – tap “Choose the board” again right away |
 
 Which converter the board has is usually printed on the small chip next to the USB socket.
 

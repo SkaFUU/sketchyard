@@ -27,7 +27,7 @@ export interface WebFlashPlan {
   kind: WebFlashKind;
   mcu: string;
   /** AVR: STK500-Variante und Baudrate des Bootloaders */
-  protocol?: 'stk500v1' | 'stk500v2';
+  protocol?: 'stk500v1' | 'stk500v2' | 'avr109';
   baud?: number;
   /** Dateien (unter api/devices/<gerät>/firmware/<id>/<datei>) mit Ziel-Adresse */
   files: { file: string; role: 'bootloader' | 'partitions' | 'app' | 'uf2' | 'bin'; offset?: number; size: number }[];
@@ -100,8 +100,9 @@ export async function planWebFlash(device: string, fwId?: string): Promise<WebFl
       if (!has('firmware.hex')) throw new UserError(tr('Firmware without .hex/.bin – please build again'));
       await fsp.writeFile(path.join(dir, 'firmware.bin'), hexToBin(await fsp.readFile(path.join(dir, 'firmware.hex'), 'utf8')));
     }
-    plan.protocol = info.protocol === 'wiring' || info.protocol === 'stk500v2' ? 'stk500v2' : 'stk500v1';
-    plan.baud = info.speed ?? 115200;
+    // avr109 = Caterina (Leonardo/Micro, ATmega32U4): 1200-Baud-Reset, Bootloader meldet sich als neues USB-Gerät
+    plan.protocol = info.protocol === 'avr109' ? 'avr109' : info.protocol === 'wiring' || info.protocol === 'stk500v2' ? 'stk500v2' : 'stk500v1';
+    plan.baud = info.speed ?? (plan.protocol === 'avr109' ? 57600 : 115200);
     plan.files.push({ file: 'firmware.bin', role: 'bin', offset: 0, size: await size('firmware.bin') });
   } else throw new UserError(tr('There is no flashing in the browser for {fqbn} yet – download the firmware', { fqbn: def.board.fqbn }));
 

@@ -25,7 +25,7 @@ Mit **Chrome für Android** lässt sich ein Board direkt am Handy flashen – oh
 | Arduino Nano (Optiboot) | CH340 oder FTDI | geht (ab 0.26) |
 | Arduino Uno, Mega 2560 (Original) | ATmega16U2, meldet sich als USB-CDC | geht (ab 0.26) |
 | Arduino Uno/Mega-Nachbauten | CH340 | geht (ab 0.26) |
-| Arduino Leonardo, Micro (ATmega32U4) | USB direkt am Chip | **noch nicht** – vom Rechner aus flashen oder die Firmware herunterladen |
+| Arduino Leonardo, Micro (ATmega32U4) | USB direkt am Chip | geht (ab 0.26). Das Board startet in den Bootloader und meldet sich als neues Gerät – beim ersten Mal fragt Chrome danach: innerhalb von 8 Sekunden das Board nochmal wählen. Zu langsam? Dann startet das Board von selbst nochmal in den Bootloader – gleich nochmal „Board wählen“ tippen |
 
 Welcher Wandler auf dem Board sitzt, steht meist auf dem kleinen Chip neben der USB-Buchse.
 

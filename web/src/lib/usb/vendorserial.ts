@@ -26,17 +26,19 @@ type Dev = Pick<
   | 'clearHalt'
 >;
 
-export type Ctrl = { request: number; value: number; index: number; data?: Uint8Array; recipient: 'device' | 'interface' };
+export type Ctrl = { request: number; value: number; index: number; data?: Uint8Array; recipient: 'device' | 'interface'; type?: 'vendor' | 'class' };
 
 function ok(r: USBOutTransferResult | USBInTransferResult, what: string) {
   if (r.status !== 'ok') throw new Error(`USB ${what}: ${r.status}`);
 }
 
 /** Gemeinsamer Teil: Schnittstelle finden, Streams über Bulk-Endpunkte, Control-Requests der Reihe nach. */
-abstract class VendorSerialPort {
+export abstract class VendorSerialPort {
   readable: ReadableStream<Uint8Array> | null = null;
   writable: WritableStream<Uint8Array> | null = null;
   protected iface: number | null = null;
+  /** weitere Schnittstellen, die mitbelegt werden (CDC: die Steuer-Schnittstelle) */
+  protected also: number[] = [];
   protected multi = false;
   protected epIn: number | null = null;
   protected epOut: number | null = null;
@@ -64,7 +66,8 @@ abstract class VendorSerialPort {
     await this.device.open();
     if (!this.device.configuration || this.device.configuration.configurationValue !== 1) await this.device.selectConfiguration(1);
     this.findInterface();
-    if (this.iface === null) throw new Error('No vendor bulk interface found');
+    if (this.iface === null) throw new Error('No bulk interface found');
+    for (const i of this.also) await this.device.claimInterface(i);
     await this.device.claimInterface(this.iface);
     await this.init(options.baudRate ?? 115200);
     this.streams();
@@ -75,7 +78,7 @@ abstract class VendorSerialPort {
     this.readable = null;
     this.writable = null;
     if (this.device.opened) {
-      if (this.iface !== null) await this.device.releaseInterface(this.iface).catch(() => undefined);
+      for (const i of [...this.also, ...(this.iface !== null ? [this.iface] : [])]) await this.device.releaseInterface(i).catch(() => undefined);
       await this.device.close().catch(() => undefined);
     }
     this.iface = null;
@@ -95,7 +98,7 @@ abstract class VendorSerialPort {
     const run = this.queue.then(async () => {
       if (!this.device.opened) throw new Error('USB device is not open');
       const r = await this.device.controlTransferOut(
-        { requestType: 'vendor', recipient: c.recipient, request: c.request, value: c.value, index: c.index },
+        { requestType: c.type ?? 'vendor', recipient: c.recipient, request: c.request, value: c.value, index: c.index },
         c.data as BufferSource | undefined,
       );
       ok(r, `request 0x${c.request.toString(16)}`);
@@ -104,7 +107,7 @@ abstract class VendorSerialPort {
     return run;
   }
 
-  private findInterface() {
+  protected findInterface() {
     const ifs = this.device.configuration?.interfaces ?? [];
     this.multi = ifs.filter((i) => i.alternates[0]?.interfaceClass === VENDOR_CLASS).length > 1;
     for (const i of ifs) {
@@ -143,11 +146,15 @@ abstract class VendorSerialPort {
               }
             }
           } catch (e) {
-            if (!this.running || !this.device.opened) return;
-            throw e;
+            if (this.running && this.device.opened) throw e;
+            break; // geschlossen → Stream beenden, wartende Leser nicht hängen lassen
           }
         }
-        ctl.close();
+        try {
+          ctl.close();
+        } catch {
+          /* schon geschlossen */
+        }
       },
       cancel: () => {
         this.running = false;
@@ -258,5 +265,58 @@ export class FtdiPort extends VendorSerialPort {
   }
   protected payload(data: Uint8Array) {
     return ftdiStrip(data, this.packetIn);
+  }
+}
+
+// ---- USB-CDC-ACM (Arduino Uno/Mega mit 16U2, 0.26) ----
+// Eigener Weg statt web-serial-polyfill: die Polyfill meldete am Uno nach dem DTR-Reset nur einen
+// String-Fehler (HW-Test 2026-12-26). Gleiche Stream-Technik wie CP210x/FTDI, nur Class-Requests.
+const CDC_SET_LINE_CODING = 0x20;
+const CDC_SET_CONTROL_LINE_STATE = 0x22;
+
+/** 7 Bytes LINE_CODING: Baudrate (LE), 1 Stoppbit, keine Parität, 8 Datenbits. */
+export function cdcLineCoding(baud: number): Uint8Array {
+  const b = new Uint8Array(7);
+  new DataView(b.buffer).setUint32(0, baud, true);
+  b[6] = 8;
+  return b;
+}
+
+export class CdcPort extends VendorSerialPort {
+  private ctl = 0;
+  protected findInterface() {
+    const ifs = this.device.configuration?.interfaces ?? [];
+    const c = ifs.find((i) => i.alternates[0]?.interfaceClass === 2);
+    for (const i of ifs) {
+      const alt = i.alternates[0];
+      if (alt?.interfaceClass !== 10) continue;
+      const inn = alt.endpoints.find((e) => e.type === 'bulk' && e.direction === 'in');
+      const out = alt.endpoints.find((e) => e.type === 'bulk' && e.direction === 'out');
+      if (inn && out) {
+        this.iface = i.interfaceNumber;
+        this.epIn = inn.endpointNumber;
+        this.epOut = out.endpointNumber;
+        this.packetIn = inn.packetSize || 64;
+        this.ctl = c?.interfaceNumber ?? i.interfaceNumber;
+        this.also = c && c.interfaceNumber !== i.interfaceNumber ? [c.interfaceNumber] : [];
+        return;
+      }
+    }
+  }
+  private req(request: number, value: number, data?: Uint8Array) {
+    return this.ctrl({ request, value, index: this.ctl, data, recipient: 'interface', type: 'class' });
+  }
+  protected async init(baud: number) {
+    await this.setBaudRate(baud);
+    await this.setSignals({ dataTerminalReady: false, requestToSend: false });
+  }
+  async setBaudRate(baud: number) {
+    await this.req(CDC_SET_LINE_CODING, 0, cdcLineCoding(baud));
+  }
+  protected async writeSignals() {
+    // Caterina-Bootloader (Leonardo/Micro) kennt SET_CONTROL_LINE_STATE nicht → „stall“; Signale sind dort egal
+    await this.req(CDC_SET_CONTROL_LINE_STATE, (this.dtr ? 1 : 0) | (this.rts ? 2 : 0)).catch((e: Error) => {
+      if (!/stall/.test(e.message)) throw e;
+    });
   }
 }

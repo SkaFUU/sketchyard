@@ -5,12 +5,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { picoCommand, u32, uf2Sectors, flashPicoboot, bootselChip, PC, PICOBOOT_MAGIC, FLASH_START, SECTOR } from '../../web/src/lib/usb/picoboot.js';
-import { usbKind, waitPick, pickSame, reacquire, waitBootsel, waitPicoBack } from '../../web/src/lib/usb/webusb.js';
+import { usbKind, wrapUsb, waitPick, pickSame, reacquire, waitBootsel, waitPicoBack } from '../../web/src/lib/usb/webusb.js';
 import { flashEsp, sameEsp, redactMac, type EspId, type EspOpts } from '../../web/src/lib/usb/esp.js';
 import type { Plan } from '../../web/src/lib/usb/types.js';
 import { decideUsb, chromeIntent, topUrl } from '../../web/src/lib/usb/support.js';
-import { cp210xMhs, ftdiDivisor, ftdiBaudArgs, ftdiStrip, Cp210xPort, FtdiPort } from '../../web/src/lib/usb/vendorserial.js';
+import { cp210xMhs, ftdiDivisor, ftdiBaudArgs, ftdiStrip, Cp210xPort, FtdiPort, CdcPort, cdcLineCoding } from '../../web/src/lib/usb/vendorserial.js';
 import { touch1200 } from '../../web/src/lib/usb/pico.js';
+import { flashAvr109 } from '../../web/src/lib/usb/avr.js';
+import { isAvrBoot } from '../../web/src/lib/usb/webusb.js';
 import { setLangSource } from '../../web/src/lib/i18n.js';
 
 setLangSource(() => 'de'); // deutsche Meldungen prüfen (deckt die Übersetzung mit ab)
@@ -218,6 +220,67 @@ test('FTDI-Port: Reset, 8N1, Baud-Teiler; FT2232 → Port-Index; Signale', async
 });
 
 // ---------- 0.26 „In Chrome öffnen“ ----------
+test('CDC-Port (Uno 16U2): Steuer+Daten belegt, Class-Requests an die Steuer-Schnittstelle, Lesen/Schreiben', async () => {
+  assert.deepEqual([...cdcLineCoding(115200)], [0x00, 0xc2, 0x01, 0x00, 0, 0, 8]);
+  const ctrl: { requestType: string; request: number; value: number; index: number; recipient: string; data?: number[] }[] = [];
+  const claimed: number[] = [];
+  const released: number[] = [];
+  const out: number[][] = [];
+  let reads = 0;
+  let stall22 = false; // Caterina-Bootloader kennt SET_CONTROL_LINE_STATE nicht
+  const conf = {
+    interfaces: [
+      { interfaceNumber: 0, alternates: [{ interfaceClass: 2, endpoints: [{ direction: 'in', type: 'interrupt', endpointNumber: 2, packetSize: 8 }] }] },
+      { interfaceNumber: 1, alternates: [{ interfaceClass: 10, endpoints: [{ direction: 'out', type: 'bulk', endpointNumber: 4, packetSize: 64 }, { direction: 'in', type: 'bulk', endpointNumber: 3, packetSize: 64 }] }] },
+    ],
+  };
+  const dev = {
+    vendorId: 0x2341,
+    productId: 0x43,
+    opened: false,
+    configuration: conf,
+    configurations: [conf],
+    open: async () => void (dev.opened = true),
+    close: async () => void (dev.opened = false),
+    selectConfiguration: async () => undefined,
+    claimInterface: async (i: number) => void claimed.push(i),
+    releaseInterface: async (i: number) => void released.push(i),
+    controlTransferOut: async (s: { requestType: string; request: number; value: number; index: number; recipient: string }, d?: BufferSource) => {
+      ctrl.push({ ...s, data: d ? [...new Uint8Array(d as ArrayBuffer)] : undefined });
+      return { status: stall22 && s.request === 0x22 ? 'stall' : 'ok', bytesWritten: 0 };
+    },
+    // erst ein leeres Paket (ZLP), dann Daten, dann nichts mehr
+    transferIn: async (ep: number) => {
+      assert.equal(ep, 3);
+      reads++;
+      if (reads === 1) return { status: 'ok', data: new DataView(new ArrayBuffer(0)) };
+      if (reads === 2) return { status: 'ok', data: new DataView(Uint8Array.from([0x14, 0x10]).buffer) };
+      return new Promise(() => undefined);
+    },
+    transferOut: async (ep: number, d: Uint8Array) => (assert.equal(ep, 4), out.push([...d]), { status: 'ok', bytesWritten: d.length }),
+  };
+  const p = (await wrapUsb(dev as unknown as USBDevice)) as unknown as SerialPort;
+  assert.ok(p instanceof CdcPort, 'Arduino-VID → eigener CDC-Treiber, nicht die Polyfill');
+  await p.open({ baudRate: 115200 });
+  assert.deepEqual(claimed, [0, 1]);
+  assert.ok(ctrl.every((c) => c.requestType === 'class' && c.recipient === 'interface' && c.index === 0));
+  assert.deepEqual(ctrl[0].data, [0x00, 0xc2, 0x01, 0x00, 0, 0, 8]);
+  await p.setSignals({ dataTerminalReady: true, requestToSend: true });
+  assert.deepEqual([ctrl.at(-1)!.request, ctrl.at(-1)!.value], [0x22, 3]);
+  const w = p.writable!.getWriter();
+  await w.write(Uint8Array.from([0x30, 0x20]));
+  w.releaseLock();
+  assert.deepEqual(out, [[0x30, 0x20]]);
+  const r = p.readable!.getReader();
+  assert.deepEqual([...(await r.read()).value!], [0x14, 0x10]);
+  r.releaseLock();
+  await p.close();
+  assert.deepEqual(released.sort(), [0, 1]);
+  stall22 = true;
+  await p.open({ baudRate: 57600 }); // Stall auf 0x22 darf das Öffnen nicht abbrechen
+  assert.ok(dev.opened);
+  await p.close();
+});
 test('Chrome-Intent: nur https, Anker fällt weg, Fallback-Adresse kodiert; oberste Adresse', () => {
   const i = chromeIntent('https://ha.example:8123/app/abc_sketchyard?x=1#frag')!;
   assert.equal(i, 'intent://ha.example:8123/app/abc_sketchyard?x=1#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=https%3A%2F%2Fha.example%3A8123%2Fapp%2Fabc_sketchyard%3Fx%3D1;end');
@@ -664,4 +727,85 @@ test('Weg: PC → Web Serial, Android → WebUSB, ohne HTTPS Hinweis, Rahmen ohn
   assert.equal(decideUsb({ ...base, serial: false, usb: false }).chrome, undefined, 'PC: kein Chrome-Knopf');
   assert.deepEqual(decideUsb({ ...base, android: true, inFrame: true, allows: (f) => f !== 'usb' }).newTab, true);
   assert.equal(decideUsb({ ...base, inFrame: true, allows: (f) => f === 'serial' }).ok, true);
+});
+
+// ---------- 0.26: Leonardo/Micro (Caterina, avr109) ----------
+function caterina(sig = [0x87, 0x95, 0x1e]) {
+  const mem = new Uint8Array(32768).fill(0xff);
+  let addr = 0;
+  const out: number[][] = [];
+  let wake: (() => void) | null = null;
+  const push = (b: number[]) => {
+    out.push(b);
+    wake?.();
+    wake = null;
+  };
+  const log: string[] = [];
+  const port = {
+    readable: null as unknown as ReadableStream<Uint8Array>,
+    writable: null as unknown as WritableStream<Uint8Array>,
+    async open() {
+      port.readable = new ReadableStream<Uint8Array>({
+        async pull(c) {
+          while (!out.length) await new Promise<void>((r) => (wake = r));
+          c.enqueue(Uint8Array.from(out.shift()!));
+        },
+      });
+      port.writable = new WritableStream<Uint8Array>({
+        write(ch) {
+          const b = [...ch];
+          const c = String.fromCharCode(b[0]);
+          log.push(c);
+          if (c === 'S') push([...'CATERIN'].map((x) => x.charCodeAt(0)));
+          else if (c === 's') push(sig);
+          else if ('PLE'.includes(c)) push([13]);
+          else if (c === 'e') {
+            mem.fill(0xff, 0, 28672);
+            push([13]);
+          } else if (c === 'A') {
+            addr = ((b[1] << 8) | b[2]) * 2;
+            push([13]);
+          } else if (c === 'B') {
+            const n = (b[1] << 8) | b[2];
+            mem.set(b.slice(4, 4 + n), addr);
+            addr += n;
+            push([13]);
+          } else if (c === 'g') {
+            const n = (b[1] << 8) | b[2];
+            push([...mem.subarray(addr, addr + n)]);
+            addr += n;
+          }
+        },
+      });
+    },
+    async close() {},
+    async setSignals() {},
+    getInfo: () => ({}),
+  };
+  return { port: port as unknown as SerialPort, mem, log };
+}
+const leoPlan: Plan = { device: 'leo', firmware: { id: 'x' }, kind: 'avr', mcu: 'atmega32u4', protocol: 'avr109', baud: 57600, files: [{ file: 'firmware.bin', role: 'bin', offset: 0, size: 300 }], erase: [], warnings: [], protected: false, improv: false };
+const noCb = { log: () => undefined, status: () => undefined, progress: () => undefined };
+
+test('avr109 (Leonardo): löscht, schreibt seitenweise, liest zurück, startet', async () => {
+  const fw = Uint8Array.from({ length: 300 }, (_, i) => (i * 7) & 0xff);
+  const c = caterina();
+  await flashAvr109(c.port, leoPlan, { 'firmware.bin': fw }, noCb);
+  assert.deepEqual([...c.mem.subarray(0, 300)], [...fw]);
+  assert.ok(c.mem.subarray(300, 384).every((b) => b === 0xff));
+  assert.equal(c.log.join(''), 'SsPeABBBAgggLE');
+});
+
+test('avr109: falsche Signatur → nichts geschrieben', async () => {
+  const c = caterina([0x0f, 0x95, 0x1e]); // ATmega328P
+  await assert.rejects(flashAvr109(c.port, leoPlan, { 'firmware.bin': new Uint8Array(10) }, noCb), /1e950f/);
+  assert.ok(!c.log.includes('B') && !c.log.includes('e'));
+});
+
+test('isAvrBoot: nur Caterina-PIDs (Leonardo/Micro), nicht das laufende Programm', () => {
+  assert.ok(isAvrBoot(0x2341, 0x0036));
+  assert.ok(isAvrBoot(0x2a03, 0x0037));
+  assert.ok(!isAvrBoot(0x2341, 0x8036));
+  assert.ok(!isAvrBoot(0x2341, 0x0043)); // Uno
+  assert.ok(!isAvrBoot(0x1a86, 0x0036));
 });

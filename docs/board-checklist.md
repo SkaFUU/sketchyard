@@ -16,5 +16,4 @@ Anything that only works from a computer is listed in the docs as an explicit ex
 
 | Board | Reason | Status |
 |---|---|---|
-| Arduino Leonardo, Micro (ATmega32U4) | avr109 bootloader (Caterina) with 1200 baud reset and a new USB ID – not implemented on the phone yet | backlog |
 | Nano with the old bootloader (before Optiboot) | 57600 baud, old bootloader – burn Optiboot once | not planned |

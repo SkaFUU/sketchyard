@@ -6,7 +6,7 @@ export interface Plan {
   firmware: { id: string; version?: string };
   kind: 'esp32' | 'esp8266' | 'uf2' | 'avr';
   mcu: string;
-  protocol?: 'stk500v1' | 'stk500v2';
+  protocol?: 'stk500v1' | 'stk500v2' | 'avr109';
   baud?: number;
   files: { file: string; role: 'bootloader' | 'partitions' | 'app' | 'uf2' | 'bin'; offset?: number; size: number }[];
   erase: { offset: number; size: number; what: string }[];
