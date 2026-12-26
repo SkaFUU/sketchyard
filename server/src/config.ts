@@ -22,6 +22,8 @@ export const P = {
   projects: path.join(DATA, 'projects'),
   devices: path.join(DATA, 'devices'),
   secrets: path.join(DATA, 'secrets.yaml'),
+  /** 0.26.1: OTA-Passwort in der Firmware auf dem Gerät (Passwortwechsel per OTA) – nie API/MCP/Export */
+  otaAuth: path.join(DATA, 'ota-auth.json'),
   libraries: path.join(DATA, 'libraries'),
   firmware: path.join(DATA, 'firmware'),
   builds: path.join(DATA, 'builds'),

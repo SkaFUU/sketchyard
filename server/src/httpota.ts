@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 import net from 'node:net';
+import { OtaAuthError } from './espota.js';
 import { tr } from './i18n.js';
 
 /*
@@ -74,7 +75,10 @@ export function httpOta(o: HttpOtaOptions): Promise<void> {
         o.onProgress?.(total, total);
         log(tr('Device: 200 OK – applies the firmware and restarts'));
         finish();
-      } else finish(new Error(tr('{msg} (HTTP {code}, device: {host})', { msg: tr(MESSAGES[code] ?? 'Device reports an error'), code, host: o.host })));
+      } else {
+        const msg = tr('{msg} (HTTP {code}, device: {host})', { msg: tr(MESSAGES[code] ?? 'Device reports an error'), code, host: o.host });
+        finish(code === 401 ? new OtaAuthError(msg) : new Error(msg));
+      }
     });
     sock.on('close', () => finish(new Error(answer ? tr('Unexpected answer: {a}', { a: answer.slice(0, 80) }) : tr('Connection closed by the device without an answer'))));
     sock.on('connect', async () => {

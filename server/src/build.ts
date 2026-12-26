@@ -16,6 +16,7 @@ import { getSettings, getState, installedOf, loadDevice, patchDevice, projectDir
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 import { tr } from './i18n.js';
 import { snapshotForBuild } from './history.js';
+import { rememberBuild } from './otaauth.js';
 
 export interface Diagnostic {
   file: string;
@@ -391,6 +392,8 @@ export function startBuild(device: string, trial?: { core: string; title: string
     if (esp8266OtaTooBig(meta)) ctx.log(`${tr('NOTE:')} ${esp8266OtaText(meta)}`);
     ctx.log((meta.version ? tr('Firmware {id} saved (version {v}): {files}', { id: meta.id, v: meta.version, files: meta.files.join(', ') }) : tr('Firmware {id} saved: {files}', { id: meta.id, files: meta.files.join(', ') })));
     await updateState(device, (s) => (s.lastBuild = { id: meta.id, at: Date.now(), ok: true, version: meta.version }));
+    // 0.26.1: welches OTA-Passwort in dieser Firmware steckt (für den Passwortwechsel per OTA, nie im Log)
+    await rememberBuild(device, meta.id, await resolveSecrets({ p: def.ota?.password }).then((r) => r.p, () => undefined));
     // A31: „Sperrliste leeren“ bleibt an, bis eine Firmware damit geflasht oder heruntergeladen ist (clearBlocksDelivered)
     if (meta.clearBlocks) ctx.log(tr('Clear block list: firmware {id} empties the block list once at its first start – it takes effect when you flash it. The option stays on until a firmware with it is flashed or downloaded.', { id: meta.id }));
     return { diags, firmware: meta };

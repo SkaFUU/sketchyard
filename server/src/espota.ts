@@ -5,6 +5,9 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { tr } from './i18n.js';
 
+/** Anmeldung am Gerät abgelehnt (falsches/fehlendes Passwort) → Flash versucht das andere Passwort (0.26.1) */
+export class OtaAuthError extends Error {}
+
 /*
  * Push-OTA-Protokoll von ArduinoOTA (ESP8266/ESP32/arduino-pico), wie espota.py:
  *  1. UDP an Gerät:Port  "0 <tcpPort> <größe> <md5>\n"
@@ -87,7 +90,7 @@ export async function espota(o: OtaOptions): Promise<void> {
     const invite = () => ask(`0 ${tcpPort} ${o.data.length} ${fileMd5}\n`, inviteTries, 1000);
     const reply = await invite();
     if (reply.startsWith('AUTH')) {
-      if (!o.password) throw new Error(tr('The device requires an OTA password (ota: password:)'));
+      if (!o.password) throw new OtaAuthError(tr('The device requires an OTA password (ota: password:)'));
       const cnonceText = `${o.filename ?? 'firmware.bin'}${o.data.length}${fileMd5}${o.host}`;
       const tryAuth = async (nonce: string, pwHash: 'sha256' | 'md5') => {
         const { cnonce, response } = authResponse(nonce, o.password!, cnonceText, pwHash);
@@ -105,7 +108,7 @@ export async function espota(o: OtaOptions): Promise<void> {
           ans = await tryAuth(again.split(/\s+/)[1] ?? '', 'md5');
         }
       }
-      if (ans !== 'OK') throw new Error(tr('OTA login rejected – wrong password? (device: {ans})', { ans }));
+      if (ans !== 'OK') throw new OtaAuthError(tr('OTA login rejected – wrong password? (device: {ans})', { ans }));
     } else if (reply !== 'OK') throw new Error(tr('Unexpected answer: {reply}', { reply }));
 
     log(tr('Waiting for the connection from the device …'));

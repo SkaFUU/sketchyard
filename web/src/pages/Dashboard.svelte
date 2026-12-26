@@ -211,6 +211,7 @@
             <div class="notice small">{t('Device reports v{running}, v{flashed} was flashed – the new firmware probably crashed and the device fell back to the previous one (rollback). Check the log.', { running, flashed: d.installed.version })}</div>
           {/if}
           {#if d.mqttNoAuth}<a class="tag warn small" href="#/settings" title={t('Settings → Default credentials: enter MQTT user and password, then build and flash again. Without them the broker of Home Assistant refuses the device (not authorised).')}>⚠ {t('MQTT without login')}</a>{/if}
+          {#if d.otaPwPending}<span class="tag small" title={t('The OTA password was changed. The device still has the previous one – Sketchyard logs in with it and the next flash brings the new one.')}>🔑 {t('Password change pending')}</span>{/if}
           {#if d.wifiMode === 'own'}<div class="tag small" title={t('This device does not use the default WiFi (device settings → Blocks → Network).')}>{t('own WiFi')}</div>{/if}
           {#if d.knownBad}<div class="tag warn small" title={d.knownBad}>⚠ {t('core problem')}</div>{/if}
           {#if upd}

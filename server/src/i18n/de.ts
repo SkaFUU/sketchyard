@@ -1105,5 +1105,7 @@ const de: Record<string, string> = {
   "Git library {url}: through the AI interface only https://github.com, gitlab.com or codeberg.org - other sources only in the Sketchyard interface": "Git-Bibliothek {url}: über die KI-Schnittstelle nur https://github.com, gitlab.com oder codeberg.org – andere Quellen nur in der Sketchyard-Oberfläche",
   "Secret “{name}” (OTA password) is missing – protected devices are not built without an OTA password. Create the secret under Settings.": "Secret „{name}“ (OTA-Passwort) fehlt – geschützte Geräte werden ohne OTA-Passwort nicht gebaut. Das Secret unter Einstellungen anlegen.",
   "WARNING: secret “{name}” (OTA password) is missing – this firmware has NO OTA password. Create the secret under Settings and build again before flashing.": "WARNUNG: Secret „{name}“ (OTA-Passwort) fehlt – diese Firmware hat KEIN OTA-Passwort. Das Secret unter Einstellungen anlegen und vor dem Flashen neu bauen.",
+  "OTA password changed? Enter the previous password in the flash dialog (“Previous OTA password”) – it is only used for logging in.": "OTA-Passwort geändert? Das bisherige Passwort im Flash-Dialog eingeben („Bisheriges OTA-Passwort“) – es dient nur zur Anmeldung.",
+  "OTA login rejected – trying the other known password ({n}/{total})": "OTA-Anmeldung abgelehnt – versuche das andere bekannte Passwort ({n}/{total})",
 };
 export default de;

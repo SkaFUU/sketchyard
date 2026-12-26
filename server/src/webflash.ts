@@ -6,6 +6,7 @@ import { firmwareDir, fqbnFull, listFirmware } from './build.js';
 import { checkProtection, preFlashChecks, type FlashAuth } from './flash.js';
 import { hexToBin } from './httpota.js';
 import { jobs, type Ctx } from './jobs.js';
+import { confirmInstalled } from './otaauth.js';
 import { uploadInfo } from './packages.js';
 import { installedOf, loadDevice, updateState } from './store.js';
 import { UserError } from './util.js';
@@ -178,6 +179,7 @@ async function endExt(jobId: string, e: Ext, done: { ok: boolean; error?: string
       s.lastFlash = { id: e.fw.id, version: e.fw.version, at, ok: true };
       s.installed = { id: e.fw.id, version: e.fw.version, at };
     });
+    await confirmInstalled(e.device, e.fw.id); // 0.26.1: USB ohne Passwort → ab jetzt das dieser Firmware
     e.ctx.log(tr('Flash successful'));
     await historyAfterFlash(e.device, e.fw, e.ctx.log);
     e.resolve({ firmware: e.fw.id, via: 'browser' });

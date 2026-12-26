@@ -75,6 +75,9 @@ async function confirmFlash(d: DevRef, title: string, text: string): Promise<{ c
 export async function flashOta(d: DevRef, fw?: FwRef, onsaved?: () => unknown) {
   const host = d.host?.trim();
   const title = t('Flash over the air');
+  // 0.26.1: freiwillig das bisherige OTA-Passwort (falls auf dem Gerät noch ein anderes gilt); leer = ignoriert
+  let oldPassword: string | undefined;
+  const secret = { label: t('Previous OTA password (only if changed)'), set: (v: string) => (oldPassword = v) };
   // ota.host leer: die IP meldet das Gerät selbst – ausdrücklich bestätigen lassen; der Server flasht nur an genau diese
   let expectHost: string | undefined;
   if (!host && d.hostState) {
@@ -84,12 +87,13 @@ export async function flashOta(d: DevRef, fw?: FwRef, onsaved?: () => unknown) {
       message: t('“{device}” has no fixed address. The device itself currently reports {ip} – this address is not entered anywhere. Flash {what} to {ip} now? The device restarts afterwards.', { device: d.name, ip, what: what(fw) }),
       ok: t('Flash to {ip}', { ip }),
       alt: t('Save address permanently and flash'),
+      secret: d.protected ? undefined : secret,
     });
     if (r === null) return;
     // geschützt: erst den Namen bestätigen lassen – bei Abbruch wird auch nichts gespeichert
     let confirm: string | undefined;
     if (d.protected) {
-      const n = await confirmProtected(d.name, title);
+      const n = await confirmProtected(d.name, title, secret);
       if (n === null) return;
       confirm = n;
     }
@@ -97,11 +101,19 @@ export async function flashOta(d: DevRef, fw?: FwRef, onsaved?: () => unknown) {
       if (!(await tryDo(() => patch(`api/devices/${enc(d.name)}/ota`, { host: ip }), t('Address saved: {ip}', { ip })))) return;
       await onsaved?.();
     } else expectHost = ip;
-    return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, confirm, expectHost })))?.job;
+    return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, confirm, expectHost, oldPassword })))?.job;
   }
-  const c = await confirmFlash(d, title, t('Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.', { what: what(fw), device: d.name, host: host ?? '' }));
-  if (!c) return;
-  return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, ...c })))?.job;
+  const text = t('Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.', { what: what(fw), device: d.name, host: host ?? '' });
+  let c: { confirm?: string } | undefined;
+  if (d.protected) {
+    const n = await confirmProtected(d.name, title, secret);
+    if (n === null) return;
+    c = { confirm: n };
+  } else {
+    if ((await ask({ title, message: text, ok: t('Flash'), secret })) === null) return;
+    c = {};
+  }
+  return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, ...c, oldPassword })))?.job;
 }
 
 const CMD_TEXT = {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.1 – Change the OTA password over the air
+
+- **OTA password change via OTA:** change the secret, build, flash – Sketchyard logs in with the password still on
+  the device and the new firmware brings the new one. The overview shows *Password change pending* until the device
+  reports back. A rejected login automatically tries the other known password.
+- **Previous OTA password** (optional field in the OTA flash dialog) for devices whose password Sketchyard does not
+  know yet. Used only for logging in, never shown or logged; the mapping is never part of API, AI interface or backup.
+
 ## 0.26.0 – Every board from the phone
 
 - **Arduino from the phone:** Nano (Optiboot), Uno and Mega 2560 (original with ATmega16U2 and CH340 clones) can

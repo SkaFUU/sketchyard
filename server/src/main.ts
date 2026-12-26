@@ -40,6 +40,7 @@ import { getProfile, listProfiles } from './profiles.js';
 import { modulesForWeb } from './modules.js';
 import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, modulesWhere, ownModules, ownModuleZip, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
+import { passwordChangePending } from './otaauth.js';
 import { hotspotFallback, setupState, wifiSecrets } from './setup.js';
 import { getDefaults, setDefaults, wifiModeOf, type DefaultsBody } from './defaults.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -352,7 +353,18 @@ async function deviceSummary(e: store.DeviceEntry) {
     // WLAN: Standard (wifi_ssid/wifi_password) oder eigenes – Badge „eigenes WLAN“
     wifiMode: d ? wifiModeOf(d) : undefined,
     libOutdated: !!d?.sketchyard && hasBlocks(d) && (d.sketchyard.version ?? (await bundledVersion())) !== (await bundledVersion()),
+    // 0.26.1: OTA-Passwort geändert, Gerät hat noch das alte (nur Ja/Nein, nie Werte)
+    otaPwPending: d ? await otaPwPendingOf(name, d) : false,
   };
+}
+
+async function otaPwPendingOf(name: string, d: store.DeviceDef): Promise<boolean> {
+  try {
+    const { p } = await store.resolveSecrets({ p: d.ota?.password });
+    return await passwordChangePending(name, p);
+  } catch {
+    return false; // Geheimnis fehlt → keine Aussage
+  }
 }
 
 /** Klarname eines Boards aus boards.txt (nur wenn der Core schon geladen ist – sonst undefined). */
@@ -1135,10 +1147,14 @@ app.post<{ Params: { name: string } }>('/api/devices/:name/build', async (req) =
   return { job: startBuild(req.params.name).id };
 });
 
-app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string; expectHost?: string } }>('/api/devices/:name/flash', async (req) => {
+app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string; expectHost?: string; oldPassword?: string } }>('/api/devices/:name/flash', async (req) => {
   // expectHost: die gemeldete IP, die der Mensch in der Rückfrage bestätigt hat (nur wenn ota.host leer)
   const eh = req.body?.expectHost;
-  const auth = { source: 'ui' as const, confirm: req.body?.confirm, expectHost: typeof eh === 'string' && eh.length <= 64 ? eh : undefined };
+  // 0.26.1: bisheriges OTA-Passwort (nur Anmeldung, nur im Passwortspeicher von otaauth.ts, nie geloggt); leer = ignoriert
+  const op = req.body?.oldPassword;
+  const oldPassword = typeof op === 'string' && op.length > 0 && op.length <= 256 ? op : undefined;
+  if (oldPassword) store.addRedaction(oldPassword);
+  const auth = { source: 'ui' as const, confirm: req.body?.confirm, expectHost: typeof eh === 'string' && eh.length <= 64 ? eh : undefined, oldPassword };
   await assertFlashAllowed(req.params.name, auth);
   return { job: startFlash(req.params.name, req.body?.firmware, auth).id };
 });

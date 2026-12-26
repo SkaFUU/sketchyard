@@ -5,11 +5,13 @@
   import { dialog } from '../lib/dialog.svelte';
 
   let text = $state('');
+  let secret = $state('');
   let inputEl = $state<HTMLInputElement>();
   const d = $derived(dialog.cur);
   $effect(() => {
     if (d) {
       text = d.input?.value ?? '';
+      secret = '';
       queueMicrotask(() => inputEl?.focus());
     }
   });
@@ -21,7 +23,10 @@
   }
   function submit(e: Event) {
     e.preventDefault();
-    if (okEnabled) close(d?.input ? text.trim() : 'ok');
+    if (!okEnabled) return;
+    if (d?.secret && secret) d.secret.set(secret);
+    secret = '';
+    close(d?.input ? text.trim() : 'ok');
   }
 </script>
 
@@ -37,10 +42,15 @@
           <input bind:this={inputEl} bind:value={text} placeholder={d.input.placeholder ?? ''} autocomplete="off" spellcheck="false" />
         </label>
       {/if}
+      {#if d.secret}
+        <label class="field">{d.secret.label}
+          <input type="password" bind:value={secret} autocomplete="new-password" spellcheck="false" maxlength="256" />
+        </label>
+      {/if}
       <div class="row actions">
         <span class="grow"></span>
         <button type="button" class="flat" onclick={() => close(null)}>{t('Cancel')}</button>
-        {#if d.alt}<button type="button" class="flat" onclick={() => close('alt')}>{d.alt}</button>{/if}
+        {#if d.alt}<button type="button" class="flat" onclick={() => { if (d.secret && secret) d.secret.set(secret); secret = ''; close('alt'); }}>{d.alt}</button>{/if}
         <button type="submit" class:warnbtn={d.danger} disabled={!okEnabled}>{d.ok ?? 'OK'}</button>
       </div>
     </form>

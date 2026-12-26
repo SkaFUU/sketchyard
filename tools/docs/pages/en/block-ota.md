@@ -54,6 +54,8 @@ This does not change the rollback after OTA (below): new firmware stays unverifi
 
 The OTA password comes from the device definition (`ota: password: !secret ota_password`); the sketch gets it automatically as `SKETCHYARD_OTA_PASSWORD`.
 
+**Changing the password works over the air:** change the secret, **Build**, **Flash**. The device only accepts the password inside its running firmware – so Sketchyard remembers which password is in which build, logs in with the previous one and transfers the new firmware carrying the new one. Until the device reports back with the new firmware, the overview shows **Password change pending**; if a password is rejected, Sketchyard tries the other known one. If Sketchyard does not know the password on the device (e.g. flashed with the Arduino IDE before), enter it in the flash dialog under **Previous OTA password (only if changed)** – it is only used for logging in. After restoring a backup only the password from the definition applies again (the mapping is not part of the backup).
+
 During an update all outputs of the pin table go to their idle level and pulse counters are saved to flash. After the update the device restarts with the new firmware.
 
 ## In code

@@ -7,7 +7,8 @@ import { cli } from './cli.js';
 import { P } from './config.js';
 import { devEvents, runtime, statusIp, type DevReport } from './devstate.js';
 import { resolveHost } from './discovery.js';
-import { espota } from './espota.js';
+import { espota, OtaAuthError } from './espota.js';
+import { confirmInstalled, loginCandidates, otaWithFallback, setInstalled } from './otaauth.js';
 import { HTTP_OTA_PORT, httpOta } from './httpota.js';
 import { jobs, type Job } from './jobs.js';
 import { ensureCoreDefs, prepareToolset } from './packages.js';
@@ -70,6 +71,11 @@ export interface FlashAuth {
    * Ohne sie gibt es keinen Ersatz – HA, KI und Sammel-Update brauchen ein festes ota.host.
    */
   expectHost?: string;
+  /**
+   * Nur Oberfläche (0.26.1): bisheriges OTA-Passwort, das auf dem Gerät noch gilt (Passwort geändert, bevor
+   * Sketchyard es kannte). Wird nie angezeigt oder geloggt; leer = ignoriert.
+   */
+  oldPassword?: string;
 }
 
 /** M7: Geräte des laufenden Sammel-Updates. Undefined = kein Sammel-Update aktiv. */
@@ -241,6 +247,8 @@ export function startUsbFlash(device: string, port: string, fwId: string | undef
       throw new Error(tr('USB flash failed (see log)'));
     }
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
+    // USB braucht kein Passwort: ab jetzt gilt das Passwort dieser Firmware (0.26.1)
+    await confirmInstalled(device, fw.id);
     ctx.log(tr('Flash successful'));
     await historyAfterFlash(device, fw, ctx.log);
     return { firmware: fw.id };
@@ -276,6 +284,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     if (sleep && !ota.host?.trim()) throw new UserError(`${tr('ota: host missing in the device definition')}\n${tr('Devices with the block sleep need a fixed address – the address they report is not used.')}`);
     if (!otaTarget(def, device, expect)) throw noHost();
     const stay = sleep ? await import('./mqtt.js') : undefined;
+    let usedPw: string | undefined;
     try {
       if (stay && sleep) await waitAwake(device, sleep, stay.setStayAwake, ctx.log);
       const target = otaTarget(def, device, expect);
@@ -294,24 +303,58 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
       const opts = {
         host: ip,
         port,
-        password: ota.password !== undefined && ota.password !== null ? String(ota.password) : undefined,
         data,
         log: (s: string) => ctx.log(s),
         onProgress: (s: number, t: number) => ctx.progress(s, t, tr('Transferring')),
       };
-      await (otaMethod(def) === 'http' ? httpOta(opts) : espota(opts)).catch(async (e) => {
+      // 0.26.1: Anmeldung mit dem Passwort auf dem Gerät (kann das alte sein), bei Ablehnung mit dem anderen
+      const given = auth.source === 'ui' && auth.oldPassword ? auth.oldPassword : undefined;
+      const tries = await loginCandidates(device, ota.password, given);
+      try {
+        usedPw = await otaWithFallback(tries, (password) => (otaMethod(def) === 'http' ? httpOta({ ...opts, password }) : espota({ ...opts, password })), ctx.log);
+      } catch (e) {
         await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
         const hint = gatewayVerifyHint(def, prev);
         if (hint && e instanceof Error) e.message += `\n${hint}`;
+        if (e instanceof OtaAuthError) e.message += `\n${tr('OTA password changed? Enter the previous password in the flash dialog (“Previous OTA password”) – it is only used for logging in.')}`;
         throw e;
-      });
+      }
     } finally {
       if (stay) await stay.setStayAwake(device, false).catch((e) => ctx.log(tr('Could not clear "stay awake": {err}', { err: (e as Error).message })));
     }
+    const flashedAt = Date.now();
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
+    // Das Gerät hat dieses Passwort angenommen → gilt, bis es sich mit der neuen Firmware zurückmeldet
+    await setInstalled(device, usedPw);
+    void confirmWhenBack(device, fw.id, flashedAt).catch(() => {});
     ctx.log(tr('Flash successful'));
     await historyAfterFlash(device, fw, ctx.log);
     return { firmware: fw.id };
+  });
+}
+
+/** So lange wartet Sketchyard nach einem OTA auf die Rückmeldung des Geräts (0.26.1). */
+export const CONFIRM_BACK_MS = 180_000;
+
+/**
+ * 0.26.1: Nach einem OTA gilt das Passwort der neuen Firmware erst, wenn das Gerät sich danach wieder
+ * meldet. Geräte, die nie einen Status gemeldet haben (ohne MQTT), gelten sofort als bestätigt. Ohne
+ * Rückmeldung bleibt das bisher angenommene Passwort vorn – das neue ist ohnehin der nächste Versuch.
+ */
+export function confirmWhenBack(device: string, fwId: string, since: number, timeoutMs = CONFIRM_BACK_MS): Promise<boolean> {
+  if (runtime.get(device)?.reportAt === undefined) return confirmInstalled(device, fwId).then(() => true);
+  return new Promise((resolve, reject) => {
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      devEvents.off('state', onState);
+      if (ok) confirmInstalled(device, fwId).then(() => resolve(true), reject);
+      else resolve(false);
+    };
+    const onState = (name: string, r: { online?: boolean; reportAt?: number }) => {
+      if (name === device && r.online === true && (r.reportAt ?? 0) > since) done(true);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    devEvents.on('state', onState);
   });
 }
 

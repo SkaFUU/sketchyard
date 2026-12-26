@@ -56,6 +56,8 @@ export interface DeviceSummary {
   boardName?: string;
   /** Bibliotheks-Version im Gerät älter als die mitgelieferte */
   libOutdated?: boolean;
+  /** 0.26.1: OTA-Passwort geändert, auf dem Gerät gilt noch das bisherige (nächster Flash wechselt) */
+  otaPwPending?: boolean;
 }
 
 export interface DevReport {

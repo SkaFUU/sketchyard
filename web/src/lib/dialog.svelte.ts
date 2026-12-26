@@ -11,6 +11,11 @@ export interface DialogReq {
   /** zweiter Knopf (z. B. „Verwerfen“), liefert 'alt' */
   alt?: string;
   danger?: boolean;
+  /**
+   * 0.26.1: zusätzliches, freiwilliges Passwortfeld (type=password, kein Autofill). Der Wert geht beim OK an
+   * `set` (ungekürzt, nie gespeichert); leer = nichts eingegeben.
+   */
+  secret?: { label: string; set: (v: string) => void };
   resolve: (v: string | null) => void;
 }
 
@@ -26,8 +31,9 @@ export function ask(o: Omit<DialogReq, 'resolve'>): Promise<string | null> {
 /** Geschütztes Gerät: Name eintippen lassen. Liefert den Namen oder null (abgebrochen). */
 import { t } from './i18n.svelte';
 
-export function confirmProtected(device: string, action: string) {
+export function confirmProtected(device: string, action: string, secret?: DialogReq['secret']) {
   return ask({
+    secret,
     title: t('{action}: protected device', { action }),
     message: t('“{device}” is marked as protected (e.g. because it controls blinds, a roof or heating). Flashing restarts the device. Type the device name to confirm.', { device }),
     input: { label: t('Device name'), placeholder: device, expect: device },

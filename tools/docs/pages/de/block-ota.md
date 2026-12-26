@@ -54,6 +54,8 @@ Den Rücksprung nach OTA (unten) ändert das nicht: Eine neue Firmware bleibt un
 
 Das OTA-Passwort kommt aus der Gerätedefinition (`ota: password: !secret ota_password`); der Sketch bekommt es automatisch als `SKETCHYARD_OTA_PASSWORD`.
 
+**Passwort wechseln geht per OTA:** Secret ändern, **Bauen**, **Flashen**. Das Gerät nimmt nur das Passwort an, das in seiner laufenden Firmware steckt – Sketchyard merkt sich deshalb, welches Passwort in welchem Build steckt, meldet sich mit dem bisherigen an und überträgt die neue Firmware mit dem neuen. Bis sich das Gerät mit der neuen Firmware zurückmeldet, zeigt die Übersicht **Passwortwechsel ausstehend**; wird ein Passwort abgelehnt, versucht Sketchyard das andere bekannte. Kennt Sketchyard das Passwort auf dem Gerät nicht (z. B. vorher mit der Arduino IDE geflasht), im Flash-Dialog unter **Bisheriges OTA-Passwort (nur falls geändert)** eintragen – es dient nur zur Anmeldung. Nach einer Wiederherstellung aus der Sicherung gilt wieder nur das Passwort aus der Definition (die Zuordnung ist nicht in der Sicherung).
+
 Während eines Updates gehen alle Ausgänge der Pin-Tabelle in den Ruhepegel und Impulszähler werden in den Flash gesichert. Nach dem Update startet das Gerät mit der neuen Firmware.
 
 ## Im Code
