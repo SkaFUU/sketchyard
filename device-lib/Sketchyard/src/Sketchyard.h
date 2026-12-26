@@ -1602,6 +1602,8 @@ private:
 #if !SY_LORA
       if (mqttFails_)
         log(SyLevel::Info, "MQTT connected after %lu s (%u attempts failed)", (unsigned long)((millis() - mqttFailAt_) / 1000), (unsigned)mqttFails_);
+      else
+        Serial.println("[I] MQTT connected");  // nur seriell: „WLAN einrichten“ (Improv) wartet auf diese Zeile oder „refused (rc …)“
 #endif
       mqttFails_ = 0;
       SY_DIAG(auto& dg = sy::diag::rec(); sy::diag::at(dg.msBroker, millis()); if (dg.conns < 255) dg.conns++);

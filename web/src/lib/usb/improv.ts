@@ -99,7 +99,9 @@ export class ImprovClient {
   }
   private keepText(b: number[]) {
     if (!b.length) return;
-    this.text = (this.text + String.fromCharCode(...b.filter((x) => x === 10 || (x >= 32 && x < 127)))).slice(-4000);
+    const s = String.fromCharCode(...b.filter((x) => x === 10 || (x >= 32 && x < 127)));
+    this.text = (this.text + s).slice(-4000);
+    this.since = (this.since + s).slice(-4000);
   }
 
   private static strings(d: number[]): string[] {
@@ -181,5 +183,31 @@ export class ImprovClient {
       return undefined;
     });
     if (!r) throw new Error(t('No answer from the device (60 s)'));
+    this.since = '';
+  }
+
+  /** Text seit „verbunden“ (für mqttResult) */
+  private since = '';
+  /**
+   * Nach dem Einrichten: erste MQTT-Meldung des Geräts aus der seriellen Ausgabe (Bibliothek ab 0.25.1:
+   * „[I] MQTT connected“, sonst „[W] MQTT host:port refused (rc N)“ bzw. „not reachable“).
+   * null = keine Meldung (Gerät ohne MQTT, ältere Bibliothek oder serielle Ausgabe aus).
+   */
+  async mqttResult(timeout = 12000): Promise<{ ok: true } | { rc: number; broker: string } | { unreachable: string } | null> {
+    const end = Date.now() + timeout;
+    for (;;) {
+      const r = ImprovClient.mqttLine(this.since);
+      if (r) return r;
+      const left = end - Date.now();
+      if (left <= 0) return null;
+      await this.frame(Math.min(left, 500));
+    }
+  }
+  static mqttLine(text: string): { ok: true } | { rc: number; broker: string } | { unreachable: string } | null {
+    let m = /\[W\] MQTT (\S+) refused \(rc (\d+)\)/.exec(text);
+    if (m) return { rc: Number(m[2]), broker: m[1] };
+    m = /\[W\] MQTT (\S+) not reachable/.exec(text);
+    if (m) return { unreachable: m[1] };
+    return /\[I\] MQTT connected/.test(text) ? { ok: true } : null;
   }
 }

@@ -22,14 +22,15 @@ The app follows your Home Assistant language; *Settings → Language* changes it
 
 ## 3. Settings (once) {#settings}
 
-1. **Settings → Secrets**: add
-   - `wifi_ssid` – the name of your WiFi
-   - `wifi_password` – its password
-   - `ota_password` – any password for updates over the air
-   - `mqtt_password` – the password of the user from step 1
+1. **Settings → Default credentials** (at the very top):
+   - *WiFi name* and *WiFi password* of your WiFi
+   - *Broker address* = the IP address of your Home Assistant, leave *Port* empty (1883)
+   - *User* and *MQTT password* = the user from step 1
 
-   Values stay hidden; devices refer to them by name. New devices use `wifi_ssid` and `wifi_password` by themselves.
-2. **Settings → MQTT for devices**: *Broker address* = the IP address of your Home Assistant, *User* = the user from step 1, *Password (secret)* = `mqtt_password` → **Save**. Sketchyard itself finds the broker without this – the setting is for the devices.
+   → **Save**. Every new device takes these by itself. Passwords are never shown; an empty password field keeps the stored one. If something is missing, the card has a red border and the overview shows a hint. Sketchyard itself finds the broker without this – the MQTT data is for the devices.
+2. **Settings → Secrets**: add `ota_password` – any password for updates over the air. Values stay hidden; devices refer to them by name.
+
+A device in another WiFi: choose *Other WiFi* when creating it, or later in the device panel → **Blocks** → *Network* → *other*. This stays with the device, the default does not change. The overview then shows “own WiFi”.
 
 ## 4. Create the device {#device}
 

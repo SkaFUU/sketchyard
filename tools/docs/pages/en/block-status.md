@@ -2,7 +2,7 @@
 
 The device reports what it is doing – in the app and as diagnostic entities in Home Assistant. Once a minute and on request, over MQTT (`sketchyard/<device>/dev/state`).
 
-Device panel → tab **Blocks** → *Status*. New devices get it switched on. Needs the broker (*Settings → MQTT for devices*).
+Device panel → tab **Blocks** → *Status*. New devices get it switched on. Needs the broker (*Settings → Default credentials*).
 
 ## In Home Assistant
 

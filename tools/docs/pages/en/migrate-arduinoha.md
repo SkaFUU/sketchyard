@@ -22,7 +22,7 @@ Discovery topic (`homeassistant/<type>/<id>/<key>/config`) and unique_id are the
 |---|---|
 | `#include <ArduinoHA.h>` | not needed (block `ha` in the tab Blocks) |
 | `HADevice device(mac, 6)` / `device.setName(…)` | `node.haDevice().setName(…)`; name and version otherwise come from the device definition |
-| `HAMqtt mqtt(client, device)` / `mqtt.begin(ip, user, pw)` | not needed – broker from *Settings → MQTT for devices* |
+| `HAMqtt mqtt(client, device)` / `mqtt.begin(ip, user, pw)` | not needed – broker from *Settings → Default credentials* |
 | `mqtt.loop()` | `node.loop()` |
 | `device.enableSharedAvailability()` / `enableLastWill()` | always on (last will of the device) |
 | `device.enableExtendedUniqueIds()` | default; without: `node.haDevice().setExtendedUniqueIds(false)` |

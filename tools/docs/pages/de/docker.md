@@ -44,7 +44,7 @@ Gespeichert wird nur ein Hash des Passworts (`data/auth.json`), nie das Passwort
 Jeder MQTT-Broker geht – die Mosquitto-App von Home Assistant (dort einen Benutzer anlegen, siehe [Erste Schritte](getting-started.html#broker)) oder ein eigener Mosquitto.
 
 1. **Einstellungen → MQTT (Home Assistant)**: *Broker* = `mqtt://<broker>:1883`, *Benutzer* und *Passwort (Secret-Name)*. Damit meldet Sketchyard die Geräte in Home Assistant an (Online, Firmware-Update, Bauen-Knopf).
-2. **Einstellungen → MQTT für Geräte**: wie in den [Ersten Schritten](getting-started.html#settings) – diese Anmeldung kommt in die Firmware.
+2. **üür Geräte**: wie in den [Ersten Schritten](getting-started.html#settings) – diese Anmeldung kommt in die Firmware.
 
 Ohne Broker gehen Bauen und Flashen trotzdem, nur die Entitäten in Home Assistant fehlen.
 

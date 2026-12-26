@@ -8,6 +8,13 @@ export interface BoardValue {
   options: Record<string, string>;
 }
 
+/** Standard-Zugangsdaten (api/defaults) – Passwörter nur als „gesetzt“ */
+export interface Defaults {
+  wifi: { ssid: string; passwordSet: boolean };
+  mqtt: { host: string; port: number | null; username: string; passwordSet: boolean };
+  missing: ('wifi_ssid' | 'wifi_password' | 'mqtt_host' | 'mqtt_user' | 'mqtt_password')[];
+}
+
 export interface DeviceSummary {
   name: string;
   error?: string;
@@ -26,6 +33,10 @@ export interface DeviceSummary {
   version?: string;
   status?: { online: boolean; ip?: string; via?: string; lastOnline?: number };
   lastBuild?: { id: string; at: number; ok: boolean; version?: string };
+  /** MQTT-Gerät, aber unter „MQTT für Geräte“ fehlen Benutzer oder Passwort-Secret */
+  mqttNoAuth?: boolean;
+  /** WLAN aus den Standard-Zugangsdaten oder eigenes */
+  wifiMode?: 'default' | 'own';
   lastFlash?: { id: string; at: number; ok: boolean; version?: string };
   latestFirmware?: { id: string; version?: string; builtAt: string };
   updateDue: boolean;

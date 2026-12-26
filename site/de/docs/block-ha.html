@@ -35,7 +35,7 @@
 <main class="doc">
 <h1>Baustein ha</h1>
 <p>Home-Assistant-Entitäten aus deinem Sketch, per MQTT-Discovery. Die Entitäten hängen am selben Home-Assistant-Gerät wie Status und Firmware.</p>
-<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <strong>Home Assistant</strong> anhaken → <strong>Speichern</strong>. Braucht den Broker (<em>Einstellungen → MQTT für Geräte</em>) und die MQTT-Integration in Home Assistant.</p>
+<p>Geräte-Panel → Reiter <strong>Bausteine</strong> → <strong>Home Assistant</strong> anhaken → <strong>Speichern</strong>. Braucht den Broker (<em>üür Geräte</em>) und die MQTT-Integration in Home Assistant.</p>
 <h2 id="zwei-wege-zu-entitaeten">Zwei Wege zu Entitäten</h2>
 <ol class="steps"><li><strong>Pin-Tabelle:</strong> in einer Zeile <strong>HA</strong> anhaken – Relais werden Schalter, Sensoren Sensoren, Taster Ereignisse. Ohne Code. Siehe <a href="components.html">Pin-Tabelle</a>.</li><li><strong>Dein Code:</strong> Entität anlegen, in <code>setup()</code> einrichten, in <code>loop()</code> Werte melden:</li></ol>
 <pre><code class="lang-cpp">#include "sketchyard_config.h"

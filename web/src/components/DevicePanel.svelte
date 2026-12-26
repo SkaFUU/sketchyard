@@ -315,6 +315,30 @@
     const [a = 0, b = 0] = (bf.version || '').split('.').map((x) => parseInt(x, 10) || 0);
     return a > 0 || b >= 20;
   });
+  // WLAN Standard | anderes (0.25.1)
+  const devKey = $derived(dev.name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase());
+  const ownSsidKey = $derived(`${devKey}_wifi_ssid`);
+  const ownPwKey = $derived(`${devKey}_wifi_password`);
+  const wifiIsDefault = $derived(bf.ssid === 'wifi_ssid' && (bf.wpw === '' || bf.wpw === 'wifi_password'));
+  let wOwnOpen = $state(false);
+  let wOwnSsid = $state('');
+  let wOwnPw = $state('');
+  function useDefaultWifi() {
+    wOwnOpen = false;
+    bf.ssid = 'wifi_ssid';
+    bf.wpw = secretNames.includes('wifi_password') ? 'wifi_password' : '';
+  }
+  async function saveOwnWifi() {
+    const r = await tryDo(() => put<{ ssid: string; password?: string }>(`api/devices/${enc(dev.name)}/wifi-mode`, { mode: 'own', ssid: wOwnSsid.trim() || undefined, password: wOwnPw || undefined }), t('WiFi saved – build and flash again'));
+    if (!r) return;
+    wOwnSsid = wOwnPw = '';
+    wOwnOpen = false;
+    // Gerätedatei ist schon geändert – Formular und Ausgangsstand nachziehen, damit nichts „ungespeichert“ wirkt
+    bf.ssid = r.ssid;
+    bf.wpw = r.password ?? '';
+    if (blocksBase) blocksBase = JSON.stringify({ ...(JSON.parse(blocksBase) as BlockForm), ssid: bf.ssid, wpw: bf.wpw });
+    for (const k of [r.ssid, r.password]) if (k && !secretNames.includes(k)) secretNames = [...secretNames, k];
+  }
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
@@ -813,14 +837,31 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                 <label class="field">{t('Restart without network after (s, 0 = never)')}<input type="number" min="0" bind:value={bf.netRestart} /></label>
               </div>
               {#if bf.netType === 'wifi'}
-                <div class="two">
-                  <label class="field">{t('WiFi name (secret)')}
-                    <select bind:value={bf.ssid}><option value="">{t('– choose –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
-                  </label>
-                  <label class="field">{t('WiFi password (secret)')}
-                    <select bind:value={bf.wpw}><option value="">{t('no password')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
-                  </label>
+                <!-- 0.25.1: WLAN Standard | anderes – eigene Werte landen als Secrets <gerät>_wifi_ssid/_password -->
+                <div class="row wmode">
+                  <label class="row"><input type="radio" name="wmode" checked={wifiIsDefault} onchange={useDefaultWifi} disabled={!secretNames.includes('wifi_ssid')} /> {t('Default WiFi')}</label>
+                  <label class="row"><input type="radio" name="wmode" checked={!wifiIsDefault} onchange={() => (wOwnOpen = true)} /> {t('other')}</label>
+                  {#if !wifiIsDefault && bf.ssid}<span class="muted small">{bf.ssid === ownSsidKey ? t('own WiFi of this device') : t('custom: {name}', { name: bf.ssid })}</span>{/if}
                 </div>
+                {#if !secretNames.includes('wifi_ssid')}<p class="muted small">{@html t('No default WiFi yet – enter it under <a href="#/settings">Settings → Default credentials</a>.')}</p>{/if}
+                {#if !wifiIsDefault || wOwnOpen}
+                  <div class="two">
+                    <label class="field">{t('WiFi name')}<input bind:value={wOwnSsid} maxlength="32" autocomplete="off" spellcheck="false" placeholder={bf.ssid === ownSsidKey ? t('set – leave empty = unchanged') : ''} /></label>
+                    <label class="field">{t('WiFi password')}<input type="password" bind:value={wOwnPw} maxlength="63" autocomplete="new-password" placeholder={bf.wpw === ownPwKey ? t('set – leave empty = unchanged') : t('not set')} /></label>
+                  </div>
+                  <div class="row"><span class="muted small grow">{t('Only for this device; the default stays unchanged. Then build and flash again.')}</span><button type="button" class="small" disabled={!wOwnSsid.trim() && !(bf.ssid === ownSsidKey && wOwnPw)} onclick={saveOwnWifi}>{t('Use this WiFi')}</button></div>
+                {/if}
+                <details class="small">
+                  <summary>{t('Secret names (advanced)')}</summary>
+                  <div class="two">
+                    <label class="field">{t('WiFi name (secret)')}
+                      <select bind:value={bf.ssid}><option value="">{t('– choose –')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                    </label>
+                    <label class="field">{t('WiFi password (secret)')}
+                      <select bind:value={bf.wpw}><option value="">{t('no password')}</option>{#each secretNames as s (s)}<option value={s}>{s}</option>{/each}</select>
+                    </label>
+                  </div>
+                </details>
                 <p class="muted small">{t('Several access points with the same name: the strongest first, then tried one by one.')}</p>
                 <label class="field">{t('Transmit power (ESP32/ESP8266)')}
                   <select bind:value={bf.txPower}>

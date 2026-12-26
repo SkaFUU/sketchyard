@@ -44,7 +44,7 @@ Only a hash of the password is stored (`data/auth.json`), never the password its
 Any MQTT broker works – the Mosquitto app of Home Assistant (create a user there, see [Getting started](getting-started.html#broker)) or your own Mosquitto.
 
 1. **Settings → MQTT (Home Assistant)**: *Broker* = `mqtt://<broker>:1883`, *User* and *Password (secret name)*. With this, Sketchyard announces the devices in Home Assistant (online, firmware update, build button).
-2. **Settings → MQTT for devices**: as in [Getting started](getting-started.html#settings) – these credentials go into the firmware.
+2. **Settings → Default credentials**: as in [Getting started](getting-started.html#settings) – these credentials go into the firmware.
 
 Without a broker, building and flashing still work; only the entities in Home Assistant are missing.
 

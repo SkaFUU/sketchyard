@@ -22,14 +22,15 @@ Die App folgt der Sprache von Home Assistant; *Einstellungen → Sprache* änder
 
 ## 3. Einstellungen (einmal) {#settings}
 
-1. **Einstellungen → Secrets**: anlegen
-   - `wifi_ssid` – der Name deines WLANs
-   - `wifi_password` – sein Passwort
-   - `ota_password` – ein beliebiges Passwort für Updates übers Netz
-   - `mqtt_password` – das Passwort des Benutzers aus Schritt 1
+1. **Einstellungen → Standard-Zugangsdaten** (ganz oben):
+   - *WLAN-Name* und *WLAN-Passwort* deines WLANs
+   - *Broker-Adresse* = die IP-Adresse deines Home Assistant, *Port* leer lassen (1883)
+   - *Benutzer* und *MQTT-Passwort* = der Benutzer aus Schritt 1
 
-   Die Werte bleiben verdeckt; Geräte verweisen nur mit dem Namen darauf. Neue Geräte nehmen `wifi_ssid` und `wifi_password` von selbst.
-2. **Einstellungen → MQTT für Geräte**: *Broker-Adresse* = die IP-Adresse deines Home Assistant, *Benutzer* = der Benutzer aus Schritt 1, *Passwort (Secret)* = `mqtt_password` → **Speichern**. Sketchyard selbst findet den Broker auch ohne – die Einstellung ist für die Geräte.
+   → **Speichern**. Jedes neue Gerät nimmt diese Daten von selbst. Passwörter werden nie angezeigt; ein leeres Passwort-Feld behält das gespeicherte. Fehlt etwas, ist die Karte rot umrandet und die Übersicht zeigt einen Hinweis. Sketchyard selbst findet den Broker auch ohne – die MQTT-Daten sind für die Geräte.
+2. **Einstellungen → Secrets**: `ota_password` anlegen – ein beliebiges Passwort für Updates übers Netz. Die Werte bleiben verdeckt; Geräte verweisen nur mit dem Namen darauf.
+
+Ein Gerät in einem anderen WLAN: beim Anlegen *Anderes WLAN* wählen, oder später im Geräte-Panel → **Bausteine** → *Netzwerk* → *anderes*. Das bleibt beim Gerät, der Standard ändert sich nicht. In der Übersicht steht dann „eigenes WLAN“.
 
 ## 4. Gerät anlegen {#device}
 

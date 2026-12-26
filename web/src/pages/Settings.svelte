@@ -10,6 +10,7 @@
   import OwnModules from '../components/OwnModules.svelte';
   import { ATTRIBUTION, COPYRIGHT, MAKER_URL, sourceUrl } from '../lib/source';
   import { t, lang, setLang, langChosen, locale, LANGS, type Lang } from '../lib/i18n.svelte';
+  import type { Defaults } from '../lib/types';
 
   // ---------- Sprache ----------
   let langSel = $state<Lang | ''>(langChosen() ? lang() : '');
@@ -111,15 +112,35 @@
   async function loadMqtt() {
     mq = await get<MqttStatus>('api/mqtt');
   }
-  // Broker für Geräte (wird in die Firmware gebaut)
+  // Standard-Zugangsdaten (0.25.1): WLAN + Broker für Geräte (werden in die Firmware gebaut).
+  // Passwörter kommen nie vom Server zurück – leeres Feld = unverändert.
+  let defs = $state<Defaults | null>(null);
+  let dSsid = $state('');
+  let dWpw = $state('');
   let dHost = $state('');
   let dPort = $state('');
   let dUser = $state('');
-  let dSecret = $state('');
+  let dMpw = $state('');
   let dSaved = $state('');
-  const dKey = $derived(`${dHost}|${dPort}|${dUser}|${dSecret}`);
-  async function saveDeviceMqtt() {
-    if (await tryDo(() => put('api/settings', { deviceMqtt: { host: dHost, port: dPort ? Number(dPort) : undefined, username: dUser, passwordSecret: dSecret } }), t('Saved – applies from the next build'))) dSaved = dKey;
+  const dKey = $derived(`${dSsid}|${dHost}|${dPort}|${dUser}|${dWpw}|${dMpw}`);
+  function takeDefaults(d: Defaults) {
+    defs = d;
+    dSsid = d.wifi.ssid;
+    dHost = d.mqtt.host;
+    dPort = d.mqtt.port ? String(d.mqtt.port) : '';
+    dUser = d.mqtt.username;
+    dWpw = dMpw = '';
+    dSaved = dKey;
+  }
+  async function saveDefaults() {
+    const r = await tryDo(
+      () => put<Defaults>('api/defaults', { wifi: { ssid: dSsid, password: dWpw || undefined }, mqtt: { host: dHost, port: dPort || null, username: dUser, password: dMpw || undefined } }),
+      t('Saved – applies from the next build'),
+    );
+    if (r) {
+      takeDefaults(r);
+      await loadSecrets();
+    }
   }
   async function setForce(v: boolean) {
     if (await tryDo(() => put('api/settings', { mqttForce: v }), v ? t('This instance reports to HA') : t('Saved'))) setTimeout(loadMqtt, 2500);
@@ -209,11 +230,8 @@
     haSaved = `${haUrl}|${haSecret}`;
     void loadHv();
     devLang = s.deviceLang ?? 'en';
-    dHost = s.deviceMqtt?.host ?? '';
-    dPort = s.deviceMqtt?.port ? String(s.deviceMqtt.port) : '';
-    dUser = s.deviceMqtt?.username ?? '';
-    dSecret = s.deviceMqtt?.passwordSecret ?? '';
-    dSaved = dKey;
+    const d = await get<Defaults>('api/defaults').catch(() => null);
+    if (d) takeDefaults(d);
     mqUrl = s.mqtt?.url ?? '';
     mqUser = s.mqtt?.username ?? '';
     mqSecret = s.mqtt?.passwordSecret ?? '';
@@ -225,6 +243,29 @@
 <h1>{t('Settings')}</h1>
 <div class="cols">
   <div class="stack">
+    <div class="card stack" class:missing={!!defs?.missing.length} id="defaults">
+      <div class="row">
+        <h2 class="grow">{t('Default credentials')}</h2>
+        {#if defs}{#if defs.missing.length}<span class="badge err">{t('incomplete')}</span>{:else}<span class="badge ok">{t('complete')}</span>{/if}{/if}
+      </div>
+      <p class="muted small">{t('Every new device uses this WiFi and this MQTT broker. Stored as secrets, built into the firmware – after a change, rebuild and flash the devices. Passwords are never shown; an empty password field keeps the stored one.')}</p>
+      <h3>{t('WiFi')}</h3>
+      <div class="grid2">
+        <label class="field">{t('WiFi name')}<input bind:value={dSsid} maxlength="32" autocomplete="off" spellcheck="false" class:bad={defs?.missing.includes('wifi_ssid')} /></label>
+        <label class="field">{t('WiFi password')}<input type="password" bind:value={dWpw} autocomplete="new-password" placeholder={defs?.wifi.passwordSet ? t('set – leave empty = unchanged') : t('not set')} class:bad={defs?.missing.includes('wifi_password')} /></label>
+      </div>
+      <h3>{t('MQTT for devices')}</h3>
+      <p class="muted small">{@html t('Devices with the blocks <strong>Status</strong> or <strong>Logs</strong> log in to the broker with these credentials. The Mosquitto of Home Assistant refuses devices without user and password.')}</p>
+      <div class="grid3">
+        <label class="field">{t('Broker address (IP of Home Assistant)')}<input bind:value={dHost} placeholder={t('e.g. 192.168.1.10')} class:bad={defs?.missing.includes('mqtt_host')} /></label>
+        <label class="field">Port<input bind:value={dPort} placeholder="1883" inputmode="numeric" /></label>
+        <label class="field">{t('User')}<input bind:value={dUser} placeholder={t('e.g. sketchyard-devices')} autocomplete="off" class:bad={defs?.missing.includes('mqtt_user')} /></label>
+      </div>
+      <label class="field">{t('MQTT password')}<input type="password" bind:value={dMpw} autocomplete="new-password" placeholder={defs?.mqtt.passwordSet ? t('set – leave empty = unchanged') : t('not set')} class:bad={defs?.missing.includes('mqtt_password')} /></label>
+      <p class="muted small">{t('Recommendation: create a separate user just for devices (Home Assistant → Settings → People → Users, or in the Mosquitto app under “Logins”).')}</p>
+      <div class="row"><span class="grow"></span><button disabled={dKey === dSaved} onclick={saveDefaults}>{t('Save')}</button></div>
+    </div>
+
     <div class="card stack">
       <div class="row">
         <h2 class="grow">Secrets <span class="muted small">secrets.yaml</span></h2>
@@ -295,24 +336,6 @@
           <label class="row" style="margin-top:6px"><input type="checkbox" bind:checked={force} onchange={() => setForce(force)} /> {t('report to HA anyway (only if the HA instance does not manage these devices)')}</label>
         </div>
       {/if}
-    </div>
-
-    <div class="card stack">
-      <h2>{t('MQTT for devices')}</h2>
-      <p class="muted small">{@html t('Devices with the blocks <strong>Status</strong> or <strong>Logs</strong> log in to the broker with these credentials. They are built into the firmware – after a change, rebuild and flash the devices.')}</p>
-      <p class="muted small">{t('Recommendation: create a separate user just for devices (Home Assistant → Settings → People → Users, or in the Mosquitto app under “Logins”) and choose its password here as a secret.')}</p>
-      <div class="grid3">
-        <label class="field">{t('Broker address (IP of Home Assistant)')}<input bind:value={dHost} placeholder={t('e.g. 192.168.1.10')} /></label>
-        <label class="field">Port<input bind:value={dPort} placeholder="1883" inputmode="numeric" /></label>
-        <label class="field">{t('User')}<input bind:value={dUser} placeholder={t('e.g. sketchyard-devices')} /></label>
-      </div>
-      <label class="field">{t('Password (secret)')}
-        <select bind:value={dSecret}>
-          <option value="">{t('no password')}</option>
-          {#each entries as e (e.key)}<option value={e.key}>{e.key}</option>{/each}
-        </select>
-      </label>
-      <div class="row"><span class="grow"></span><button disabled={dKey === dSaved} onclick={saveDeviceMqtt}>{t('Save')}</button></div>
     </div>
 
     <div class="card stack">
@@ -470,6 +493,12 @@
     display: grid;
     grid-template-columns: 2fr 1fr;
     gap: 12px;
+  }
+  .card.missing {
+    border: 2px solid var(--err);
+  }
+  input.bad {
+    border-color: var(--err);
   }
   .secrets td {
     vertical-align: middle;

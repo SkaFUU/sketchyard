@@ -35,7 +35,7 @@
 <main class="doc">
 <h1>Block ha</h1>
 <p>Home Assistant entities from your sketch, over MQTT discovery. The entities sit on the same Home Assistant device as status and firmware.</p>
-<p>Device panel → tab <strong>Blocks</strong> → tick <strong>Home Assistant</strong> → <strong>Save</strong>. Needs the broker (<em>Settings → MQTT for devices</em>) and the MQTT integration in Home Assistant.</p>
+<p>Device panel → tab <strong>Blocks</strong> → tick <strong>Home Assistant</strong> → <strong>Save</strong>. Needs the broker (<em>Settings → Default credentials</em>) and the MQTT integration in Home Assistant.</p>
 <h2 id="two-ways-to-get-entities">Two ways to get entities</h2>
 <ol class="steps"><li><strong>Pin table:</strong> tick <strong>HA</strong> in a row – relays become switches, sensors become sensors, buttons become events. No code. See <a href="components.html">Pin table</a>.</li><li><strong>Your code:</strong> declare an entity, set it up in <code>setup()</code>, report values in <code>loop()</code>:</li></ol>
 <pre><code class="lang-cpp">#include "sketchyard_config.h"

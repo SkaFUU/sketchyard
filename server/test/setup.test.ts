@@ -46,6 +46,10 @@ test('wifiSecrets: anderes WLAN → eigene Secrets je Gerät, gemeinsame unverä
   // offenes WLAN: kein Passwort-Secret
   const o = await wifiSecrets('offen', { ssid: 'Gast' });
   assert.equal(o.password, undefined);
+  // gleiches WLAN, anderes Passwort → eigene Secrets, Standard-Passwort bleibt (0.25.1)
+  const d = await wifiSecrets('drei', { ssid: 'Heim', password: 'anders123' });
+  assert.equal(d.ssid.name, 'drei_wifi_ssid');
+  assert.equal((await store.loadSecrets()).wifi_password, 'geheim123');
 });
 
 test('hotspotFallback: nur mit ap_password 8–63 Zeichen', async () => {
@@ -159,4 +163,27 @@ test('startFlash: bestätigte Adresse weicht ab → Abbruch, nichts geflasht', a
   setAvail(n, true);
   assert.match(noTargetError(base(), n, { source: 'ui' }).message, /keine aktuelle Adresse/);
   assert.match(noTargetError(base(), 'nie-gemeldet', { source: 'ui' }).message, /meldet auch keine IP/);
+});
+
+test('defaults: Passwörter nur als gesetzt/nicht gesetzt, leeres Feld überschreibt nichts, wifiModeOf', async () => {
+  const { getDefaults, setDefaults, wifiModeOf, DEVICE_MQTT_SECRET } = await import('../src/defaults.js');
+  let d = await getDefaults();
+  assert.equal(d.wifi.ssid, 'Heim');
+  assert.equal(d.wifi.passwordSet, true);
+  assert.ok(!JSON.stringify(d).includes('geheim123'));
+  d = await setDefaults({ wifi: { ssid: '', password: '' }, mqtt: { host: '192.0.2.9', port: 1883, username: 'dev', password: 'mq-pw-1' } });
+  assert.equal((await store.loadSecrets()).wifi_password, 'geheim123');
+  assert.equal(d.mqtt.passwordSet, true);
+  assert.deepEqual(d.missing, []);
+  const pwKey = (await store.getSettings()).deviceMqtt?.passwordSecret;
+  assert.equal(pwKey, DEVICE_MQTT_SECRET);
+  await setDefaults({ mqtt: { host: '192.0.2.9', port: 1883, username: 'dev', password: '' } });
+  assert.equal((await store.loadSecrets())[DEVICE_MQTT_SECRET], 'mq-pw-1');
+  await assert.rejects(setDefaults({ mqtt: { host: 'x y', port: 1883 } }));
+  const net = (ssid: string, pw?: string) => base({ sketchyard: { network: { type: 'wifi', ssid: new store.Secret(ssid), ...(pw ? { password: new store.Secret(pw) } : {}) } } });
+  assert.equal(wifiModeOf(net('wifi_ssid', 'wifi_password')), 'default');
+  assert.equal(wifiModeOf(net('wifi_ssid')), 'default');
+  assert.equal(wifiModeOf(net('stall_wifi_ssid', 'stall_wifi_password')), 'own');
+  assert.equal(wifiModeOf(net('wifi_ssid', 'mein_pw')), 'own');
+  assert.equal(wifiModeOf(base()), undefined);
 });

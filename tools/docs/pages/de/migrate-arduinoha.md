@@ -22,7 +22,7 @@ Discovery-Topic (`homeassistant/<typ>/<kennung>/<schlüssel>/config`) und unique
 |---|---|
 | `#include <ArduinoHA.h>` | entfällt (Baustein `ha` im Reiter Bausteine) |
 | `HADevice device(mac, 6)` / `device.setName(…)` | `node.haDevice().setName(…)`; Name und Version kommen sonst aus der Gerätedefinition |
-| `HAMqtt mqtt(client, device)` / `mqtt.begin(ip, user, pw)` | entfällt – Broker aus *Einstellungen → MQTT für Geräte* |
+| `HAMqtt mqtt(client, device)` / `mqtt.begin(ip, user, pw)` | entfällt – Broker aus *üür Geräte* |
 | `mqtt.loop()` | `node.loop()` |
 | `device.enableSharedAvailability()` / `enableLastWill()` | immer an (Last Will des Geräts) |
 | `device.enableExtendedUniqueIds()` | Standard; ohne: `node.haDevice().setExtendedUniqueIds(false)` |

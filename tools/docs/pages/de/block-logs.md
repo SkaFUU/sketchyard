@@ -2,7 +2,7 @@
 
 `node.log(...)` geht an die serielle Schnittstelle **und** über MQTT an die App – live, ohne Kabel.
 
-Geräte-Panel → Reiter **Bausteine** → *Logs*. Neue Geräte haben ihn eingeschaltet. Braucht den Broker (*Einstellungen → MQTT für Geräte*).
+Geräte-Panel → Reiter **Bausteine** → *Logs*. Neue Geräte haben ihn eingeschaltet. Braucht den Broker (*üür Geräte*).
 
 ## Schreiben
 

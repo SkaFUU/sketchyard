@@ -73,7 +73,7 @@ test('0.23: WLAN-Rückfall am WT32 – Defines nur mit SSID, am Pico abgelehnt, 
 
 test('SY_*-Werte: Secrets aufgelöst, Geräte-Broker aus den Einstellungen', async () => {
   const d = dev('esp32:esp32:esp32c3', { sketchyard: { network: { type: 'wifi', ssid: new store.Secret('wifi_ssid'), password: new store.Secret('wifi_password') }, ota: { window_s: 10 }, status: true, logs: { level: 'debug' } } });
-  await assert.rejects(blocks.blockDefines(d), /MQTT für Geräte/);
+  await assert.rejects(blocks.blockDefines(d), /Standard-Zugangsdaten/);
   await store.saveSettings({ indexUrls: [], deviceMqtt: { host: '10.0.0.5', username: 'geraete', passwordSecret: 'mqtt_geraete' } });
   const v = await blocks.blockDefines(d);
   assert.equal(v.SKETCHYARD_ID, 'pumpe_keller');

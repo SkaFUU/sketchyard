@@ -27,7 +27,7 @@ import { haOrphans, legacyTopics, loraBlock, loraBlockState, loraForget, loraUnb
 import { checkWrite, needsFull, noteRequested, WATCH_SECONDS, watchSupport, watchView, watchWriterFor } from './watch.js';
 import type { FastifyRequest } from 'fastify';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraFreshNetId, loraGatewayNetIdKnown, loraNetMembers, objectId, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraFreshNetId, loraGatewayNetIdKnown, loraNetMembers, mqttAuthMissing, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
@@ -41,6 +41,7 @@ import { modulesForWeb } from './modules.js';
 import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, modulesWhere, ownModules, ownModuleZip, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { hotspotFallback, setupState, wifiSecrets } from './setup.js';
+import { getDefaults, setDefaults, wifiModeOf, type DefaultsBody } from './defaults.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
 import { applyPackage, createPackage, packagePreview, stagePackage, type PackageChoices } from './package.js';
 import { applyModule, createProjectFrom, makeDir, moduleChange, renamePath, type ProjectTemplate } from './projects.js';
@@ -194,6 +195,13 @@ app.put<{ Body: Partial<store.Settings> }>('/api/settings', async (req) => {
   if (req.body.mqtt !== undefined || req.body.mqttForce !== undefined) await startMqtt();
   return { ok: true };
 });
+// Standard-Zugangsdaten (0.25.1): WLAN + MQTT für Geräte; Passwörter nur „gesetzt“, nie der Wert. Kein MCP-Zugriff.
+app.get('/api/defaults', async () => getDefaults());
+app.put<{ Body: DefaultsBody }>('/api/defaults', async (req) => {
+  const r = await setDefaults(req.body ?? {});
+  void publishAll();
+  return r;
+});
 app.get('/api/mqtt', async () => mqttInfo());
 // Werte aus Home Assistant (A24): Zustand und Auswahl (nur lesend)
 app.get('/api/havalues', async () => ({ ...haValuesInfo(), ha: IN_HA, env: !!(process.env.SKETCHYARD_HA_URL && process.env.SKETCHYARD_HA_TOKEN) }));
@@ -339,6 +347,10 @@ async function deviceSummary(e: store.DeviceEntry) {
     running: jobs.jobs.filter((j) => j.device === name && (j.state === 'running' || j.state === 'queued')).map((j) => ({ id: j.id, kind: j.kind })),
     // Übersicht: Klarname des Boards statt ID, veraltete Geräte-Bibliothek
     boardName: d ? await boardNameOf(d.board.core, d.board.fqbn.split(':')[2]) : undefined,
+    // MQTT-Gerät, aber unter „MQTT für Geräte“ fehlt die Anmeldung (der Broker weist es ab)
+    mqttNoAuth: d ? mqttAuthMissing(d, (await store.getSettings()).deviceMqtt) : false,
+    // WLAN: Standard (wifi_ssid/wifi_password) oder eigenes – Badge „eigenes WLAN“
+    wifiMode: d ? wifiModeOf(d) : undefined,
     libOutdated: !!d?.sketchyard && hasBlocks(d) && (d.sketchyard.version ?? (await bundledVersion())) !== (await bundledVersion()),
   };
 }
@@ -898,6 +910,37 @@ app.put<{ Params: { name: string }; Body: { ssid?: string; password?: string } }
   });
   void publishAll();
   return { ok: true };
+});
+
+// WLAN des Geräts (0.25.1): Standard oder eigenes. Eigenes → Secrets <gerät>_wifi_ssid/_password;
+// leere Felder lassen Vorhandenes unverändert. Antwort nur mit Secret-Namen.
+app.put<{ Params: { name: string }; Body: { mode?: 'default' | 'own'; ssid?: string; password?: string } }>('/api/devices/:name/wifi-mode', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  const n = def.sketchyard?.network;
+  if (!n || (n.type !== 'wifi' && !n.ssid)) throw new UserError(tr('The device has no WiFi network block'));
+  const secrets = await store.loadSecrets();
+  let names: { ssid: string; password?: string };
+  if (req.body?.mode === 'default') {
+    if (!('wifi_ssid' in secrets)) throw new UserError(tr('No default WiFi yet – enter it under Settings → Default credentials'));
+    names = { ssid: 'wifi_ssid', ...('wifi_password' in secrets ? { password: 'wifi_password' } : {}) };
+  } else {
+    const key = def.name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase();
+    const sKey = `${key}_wifi_ssid`;
+    const pKey = `${key}_wifi_password`;
+    const ssid = String(req.body?.ssid ?? '').trim();
+    if (ssid.length > 32) throw new UserError(tr('WiFi name: at most 32 characters'));
+    if (ssid) await store.setSecret(sKey, ssid, `WLAN-Name ${def.name}`);
+    else if (!(sKey in secrets)) throw new UserError(tr('Enter the WiFi name'));
+    if (req.body?.password) await store.setSecret(pKey, String(req.body.password), `WLAN-Passwort ${def.name}`);
+    names = { ssid: sKey, ...(req.body?.password || pKey in secrets ? { password: pKey } : {}) };
+  }
+  await store.patchDevice(req.params.name, (doc) => {
+    doc.setIn(['sketchyard', 'network', 'ssid'], doc.createNode(new store.Secret(names.ssid)));
+    if (names.password) doc.setIn(['sketchyard', 'network', 'password'], doc.createNode(new store.Secret(names.password)));
+    else doc.deleteIn(['sketchyard', 'network', 'password']);
+  });
+  void publishAll();
+  return { ok: true, ...names };
 });
 
 /** Baustein time: Zeitzonen-Liste, Zeitzone der App, Standort aus HA (nur in der HA-App). */

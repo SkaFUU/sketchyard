@@ -2,7 +2,7 @@
 
 Home-Assistant-Entitäten aus deinem Sketch, per MQTT-Discovery. Die Entitäten hängen am selben Home-Assistant-Gerät wie Status und Firmware.
 
-Geräte-Panel → Reiter **Bausteine** → **Home Assistant** anhaken → **Speichern**. Braucht den Broker (*Einstellungen → MQTT für Geräte*) und die MQTT-Integration in Home Assistant.
+Geräte-Panel → Reiter **Bausteine** → **Home Assistant** anhaken → **Speichern**. Braucht den Broker (*üür Geräte*) und die MQTT-Integration in Home Assistant.
 
 ## Zwei Wege zu Entitäten
 

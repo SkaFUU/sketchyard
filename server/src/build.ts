@@ -6,13 +6,13 @@ import path from 'node:path';
 import { KEEP_FIRMWARE, P } from './config.js';
 import { cli } from './cli.js';
 import { hexToBin } from './httpota.js';
-import { blockDefines, bundledVersion, ensureLibrary, eu868Band, hasBlocks, LORA_ACK_BYTES, LORA_GW_OFFLINE_S, LORA_LIB, LORA_UP_BYTES, loraAirtimeMs } from './blocks.js';
+import { blockDefines, bundledVersion, ensureLibrary, eu868Band, hasBlocks, LORA_ACK_BYTES, LORA_GW_OFFLINE_S, LORA_LIB, LORA_UP_BYTES, loraAirtimeMs, mqttAuthMissing } from './blocks.js';
 import { ioForBuild, missingIoLibs, projectSources } from './iotable.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
 import { resolveLibs } from './libraries.js';
 import { moduleHash, ownModuleDirs } from './ownmodules.js';
 import { ensureCoreDefs, esp8266OtaSpace, flashModeProps, indexUrlFor, profileFlashMode, knownBadFor, parseCore, prepareToolset } from './packages.js';
-import { getState, installedOf, loadDevice, patchDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
+import { getSettings, getState, installedOf, loadDevice, patchDevice, projectDir, resolveSecrets, updateState, type DeviceDef } from './store.js';
 import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 import { tr } from './i18n.js';
 import { snapshotForBuild } from './history.js';
@@ -216,6 +216,7 @@ export async function stage(def: DeviceDef, ctx?: Ctx) {
   if (def.ota?.port) extra.SKETCHYARD_OTA_PORT = def.ota.port;
   // Bausteine: SY_*-Werte und die Geräte-Bibliothek in der festen Version des Geräts
   Object.assign(extra, await blockDefines(def));
+  if (mqttAuthMissing(def, (await getSettings()).deviceMqtt)) ctx?.log(tr('WARNING: no MQTT user or password under Settings → Default credentials. The Mosquitto of Home Assistant refuses such devices (not authorised) – the device stays offline.'));
   let libDef = def;
   if (hasBlocks(def)) {
     const id = await ensureLibrary(String(def.sketchyard!.version ?? (await bundledVersion())));

@@ -92,7 +92,7 @@
   }
   /** Häufige Boards je Paket – oben in der Liste (die Paketlisten haben Hunderte Einträge) */
   const POPULAR: Record<string, string[]> = {
-    'esp32:esp32': ['esp32', 'esp32s3', 'esp32c3', 'esp32c6', 'heltec_wireless_tracker', 'lilygo_t_display_s3', 'XIAO_ESP32C3', 'XIAO_ESP32S3'],
+    'esp32:esp32': ['esp32', 'esp32s3', 'nologo_esp32c3_super_mini', 'esp32c3','esp32c6', 'heltec_wireless_tracker', 'lilygo_t_display_s3', 'XIAO_ESP32C3', 'XIAO_ESP32S3'],
     'esp8266:esp8266': ['nodemcuv2', 'd1_mini', 'generic'],
     'rp2040:rp2040': ['rpipico', 'rpipicow', 'rpipico2', 'rpipico2w', 'wiznet_5500_evb_pico', 'wiznet_5500_evb_pico2'],
     'arduino:avr': ['uno', 'nano', 'mega'],
@@ -155,6 +155,10 @@
   const W5500_CORE = '5.6.1';
   const w5500Warn = $derived(isPico && /5500/.test(boardId) && version !== W5500_CORE);
   const w5500Avail = $derived(!!group?.versions.some((v) => v.version === W5500_CORE));
+  /** Dev Module von Chips mit eingebautem USB: „USB CDC On Boot“ steht auf Disabled → bei Boards ohne USB-Chip (SuperMini …) geht Improv/Serial über USB nicht. */
+  const NATIVE_USB_DEV = ['esp32c3', 'esp32c6', 'esp32h2', 'esp32s3'];
+  const cdcOff = $derived(groupId === 'esp32:esp32' && NATIVE_USB_DEV.includes(boardId) && !!board?.menus.find((m) => m.id === 'CDCOnBoot')?.options.some((o) => o.id === 'cdc') && value?.options?.CDCOnBoot !== 'cdc');
+  const superMini = $derived(boardId === 'esp32c3' && !!boards?.some((b) => b.id === 'nologo_esp32c3_super_mini'));
 
   // Board-Bild / Chip-Pins zum gewählten Board
   let pinout = $state<BoardData | null>(null);
@@ -294,6 +298,13 @@
     {#if w5500Warn}      <div class="notice small row">
         <span class="grow">⚠ {t('For boards with W5500, arduino-pico {v} is tested. 6.3.2 makes the W5500 deaf at times (ping/MQTT gone), newer versions are not tested with it.', { v: W5500_CORE })}</span>
         {#if w5500Avail}<button class="small" onclick={() => (version = W5500_CORE)}>{t('Use {v}', { v: W5500_CORE })}</button>{/if}
+      </div>
+    {/if}
+    {#if cdcOff}
+      <div class="notice small row">
+        <span class="grow">⚠ {t('Board without USB chip (USB-C goes straight to the ESP, e.g. C3 SuperMini)? Then switch on “USB CDC On Boot” – otherwise “Set up WiFi” over USB and the serial monitor stay silent.')}</span>
+        {#if superMini}<button class="small" onclick={() => (boardId = 'nologo_esp32c3_super_mini')}>{t('Choose C3 SuperMini')}</button>{/if}
+        <button class="small" onclick={() => (options.CDCOnBoot = 'cdc')}>{t('Switch on')}</button>
       </div>
     {/if}
     {#if noFs}<div class="notice err small">{t('Without a file system (no FS) the device can no longer do OTA after flashing – then only USB works. Sketchyard blocks flashing such firmware.')}</div>{/if}

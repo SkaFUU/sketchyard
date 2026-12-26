@@ -9,7 +9,7 @@
   import BoardPicker from '../components/BoardPicker.svelte';
   import ExamplePicker from '../components/ExamplePicker.svelte';
   import ModulePicker from '../components/ModulePicker.svelte';
-  import type { BoardValue } from '../lib/types';
+  import type { BoardValue, Defaults } from '../lib/types';
 
   // Vorbelegung aus „Im Netzwerk gefunden“: ?from=1&name=…&host=…&port=…&board=…&auth=yes&method=http
   const q = route.query;
@@ -42,6 +42,7 @@
   let wifiPw = $state('');
   let showWifiPw = $state(false);
   let broker = $state(false);
+  let defMissing = $state<Defaults['missing']>([]);
   let ha = $state(true);
   // Hotspot als Rückfall (0.20): vorgeschlagen, sobald ap_password in secrets.yaml steht
   let hotspot = $state(true);
@@ -78,7 +79,7 @@
       get<{ name: string; devices: string[] }[]>('api/projects'),
       get<Profile[]>('api/profiles').catch(() => [] as Profile[]),
       get<string[]>('api/secrets/names').catch(() => [] as string[]),
-      get<{ deviceMqtt?: { host?: string } }>('api/settings').catch(() => ({}) as { deviceMqtt?: { host?: string } }),
+      get<Defaults>('api/defaults').catch(() => null),
       get<{ ssid: string | null }>('api/secrets/wifi-name').catch(() => ({ ssid: null })),
     ]);
     savedSsid = wn.ssid ?? '';
@@ -86,7 +87,8 @@
     profiles = pf;
     secretNames = sn;
     if (sn.includes('wifi_ssid')) wifiMode = 'saved';
-    broker = !!st.deviceMqtt?.host;
+    broker = !!st?.mqtt.host;
+    defMissing = st?.missing ?? [];
   });
 
   const nameOk = $derived(/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(name));
@@ -257,12 +259,12 @@
         {#if secretNames.includes('wifi_ssid')}
           <label class:on={wifiMode === 'saved'}>
             <input type="radio" bind:group={wifiMode} value="saved" />
-            <span><strong>{savedSsid ? t('Use saved WiFi ({ssid})', { ssid: savedSsid }) : t('Use saved WiFi')}</strong><br /><span class="muted small">{@html t('as for the other devices (<code>wifi_ssid</code> in secrets.yaml)')}</span></span>
+            <span><strong>{savedSsid ? t('Default WiFi ({ssid})', { ssid: savedSsid }) : t('Default WiFi')}</strong><br /><span class="muted small">{t('from Settings → Default credentials')}</span></span>
           </label>
         {/if}
         <label class:on={wifiMode === 'new'}>
           <input type="radio" bind:group={wifiMode} value="new" />
-          <span><strong>{secretNames.includes('wifi_ssid') ? t('Other WiFi') : t('Enter WiFi')}</strong><br /><span class="muted small">{t('Name and password are stored in secrets.yaml, the device only refers to them.')}</span></span>
+          <span><strong>{secretNames.includes('wifi_ssid') ? t('Other WiFi') : t('Enter WiFi')}</strong><br /><span class="muted small">{secretNames.includes('wifi_ssid') ? t('Only for this device – stored as its own secrets, the default stays unchanged.') : t('Becomes the default WiFi for further devices (Settings → Default credentials).')}</span></span>
         </label>
         <label class:on={wifiMode === 'later'}>
           <input type="radio" bind:group={wifiMode} value="later" />
@@ -292,6 +294,9 @@
       <p class="muted small">{t('This board connects via network cable (Ethernet, W5500) – no WiFi needed.')}</p>
     {:else}
       <p class="muted small">{t('Without the device library (empty template or board without blocks) the network is in your own code.')}</p>
+    {/if}
+    {#if withLib && defMissing.some((m) => m.startsWith('mqtt'))}
+      <div class="notice err small">{t('MQTT for devices incomplete (broker, user or password missing) – the Mosquitto of Home Assistant refuses the device.')} <a href="#/settings">{t('Complete the default credentials')}</a></div>
     {/if}
     {#if withLib}
       <label class="switch">

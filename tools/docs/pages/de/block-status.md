@@ -2,7 +2,7 @@
 
 Das Gerät meldet, was es tut – in der App und als Diagnose-Entitäten in Home Assistant. Einmal pro Minute und auf Anfrage, über MQTT (`sketchyard/<gerät>/dev/state`).
 
-Geräte-Panel → Reiter **Bausteine** → *Status*. Neue Geräte haben ihn eingeschaltet. Braucht den Broker (*Einstellungen → MQTT für Geräte*).
+Geräte-Panel → Reiter **Bausteine** → *Status*. Neue Geräte haben ihn eingeschaltet. Braucht den Broker (*üür Geräte*).
 
 ## In Home Assistant
 

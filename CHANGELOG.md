@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.25.1 – Default credentials, WiFi per device, MQTT errors on "Set up WiFi"
+
+- **Settings → Default credentials** (new card at the top): WiFi (name, password) and MQTT for devices (broker,
+  port, user, password) in one place, stored as secrets. Every new device takes them. Passwords are never shown
+  or logged, only "set / not set"; an empty password field keeps the stored one. Not readable or writable via
+  the AI interface. Missing values: red card, hint in the overview and when creating a device. Replaces the
+  card "MQTT for devices".
+- **WiFi per device:** "Default WiFi | other" when creating a device and under Blocks → Network. "Other" stores
+  the WiFi as the device's own secrets, the default stays unchanged. Overview badge "own WiFi". Existing
+  devices with their own secret names keep running unchanged ("custom").
+- **MQTT login missing:** warning in the build log and tag "MQTT without login" on the device card when status/
+  logs/HA are on and user or password are missing.
+- **"Set up WiFi" over USB** now waits for the MQTT result: refused (rc 4/5 = user/password), other rc or broker
+  not reachable are shown in the dialog instead of "will show up in the app".
+- **C3 SuperMini:** listed under "Common"; the Dev Modules of C3/C6/H2/S3 with "USB CDC On Boot" off show a hint
+  with "Switch on" / "Choose C3 SuperMini" – without it Improv over USB stays silent.
+- Docs (AI interface): Git libraries only via https on GitHub/GitLab/Codeberg.
+
 ## 0.25.0 – Migration helpers for ArduinoHA sketches, AI interface creates devices
 
 - **Legacy restore:** `haLegacyRestore("<prefix>/<device>")` takes over the retained ArduinoHA states once

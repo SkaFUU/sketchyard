@@ -2,7 +2,7 @@
 
 `node.log(...)` goes to the serial port **and** over MQTT to the app – live, without a cable.
 
-Device panel → tab **Blocks** → *Logs*. New devices get it switched on. Needs the broker (*Settings → MQTT for devices*).
+Device panel → tab **Blocks** → *Logs*. New devices get it switched on. Needs the broker (*Settings → Default credentials*).
 
 ## Writing
 

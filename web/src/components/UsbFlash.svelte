@@ -109,8 +109,17 @@
     wifi.pw = ''; // nicht länger als nötig im Formular halten
     try {
       await improv.provision(ssid, pw);
+      // WLAN steht – gleich danach meldet das Gerät seriell, ob der MQTT-Broker es annimmt
+      wifi.msg = t('Connected to “{ssid}”. Checking the connection to the MQTT broker …', { ssid });
+      const mq = await improv.mqttResult().catch(() => null);
       wifi.step = 'done';
       wifi.msg = t('Connected to “{ssid}”. The device will show up in the app shortly. Stored on the device – takes precedence over the WiFi from the definition.', { ssid });
+      if (mq && 'rc' in mq)
+        wifi.err =
+          mq.rc === 4 || mq.rc === 5
+            ? t('WiFi works, but the MQTT broker {broker} refuses the device (rc {rc}: user or password wrong or missing). Enter user and password under Settings → Default credentials, then build and flash again.', { broker: mq.broker, rc: mq.rc })
+            : t('WiFi works, but the MQTT broker {broker} refuses the device (rc {rc}).', { broker: mq.broker, rc: mq.rc });
+      else if (mq && 'unreachable' in mq) wifi.err = t('WiFi works, but the MQTT broker {broker} is not reachable. Check the address under Settings → Default credentials.', { broker: mq.unreachable });
       await wifiClose();
     } catch (e) {
       wifi.step = 'form';

@@ -2,7 +2,7 @@
 
 Home Assistant entities from your sketch, over MQTT discovery. The entities sit on the same Home Assistant device as status and firmware.
 
-Device panel → tab **Blocks** → tick **Home Assistant** → **Save**. Needs the broker (*Settings → MQTT for devices*) and the MQTT integration in Home Assistant.
+Device panel → tab **Blocks** → tick **Home Assistant** → **Save**. Needs the broker (*Settings → Default credentials*) and the MQTT integration in Home Assistant.
 
 ## Two ways to get entities
 

@@ -35,7 +35,7 @@
 <main class="doc">
 <h1>Block logs</h1>
 <p><code>node.log(...)</code> goes to the serial port <strong>and</strong> over MQTT to the app – live, without a cable.</p>
-<p>Device panel → tab <strong>Blocks</strong> → <em>Logs</em>. New devices get it switched on. Needs the broker (<em>Settings → MQTT for devices</em>).</p>
+<p>Device panel → tab <strong>Blocks</strong> → <em>Logs</em>. New devices get it switched on. Needs the broker (<em>Settings → Default credentials</em>).</p>
 <h2 id="writing">Writing</h2>
 <pre><code class="lang-cpp">node.log(SyLevel::Info, "Pump on, level %.1f %%", level);
 node.log(SyLevel::Warn, "Sensor %s missing", "TEMP");</code></pre>

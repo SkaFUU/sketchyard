@@ -8,7 +8,7 @@
   import { go } from '../lib/router.svelte';
   import { buildDevice, cleanHaOrphans, cleanLegacyTopics, deleteDevice, deviceCommand, flashOta, otaAddr } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
-  import { fmtAgo, type DeviceSummary } from '../lib/types';
+  import { fmtAgo, type Defaults, type DeviceSummary } from '../lib/types';
   import MoreMenu, { type MenuItem } from '../components/MoreMenu.svelte';
   import Icon from '../components/Icon.svelte';
   import DevLog from '../components/DevLog.svelte';
@@ -27,9 +27,12 @@
   let discovered = $state<Found[]>([]);
   let showUpdateAll = $state(false);
 
+  let defMissing = $state<Defaults['missing']>([]);
+  const missLabel = $derived<Record<Defaults['missing'][number], string>>({ wifi_ssid: t('WiFi name'), wifi_password: t('WiFi password'), mqtt_host: t('MQTT broker'), mqtt_user: t('MQTT user'), mqtt_password: t('MQTT password') });
   async function load() {
     devices = await get<DeviceSummary[]>('api/devices');
     discovered = await get('api/discovered');
+    defMissing = (await get<Defaults>('api/defaults').catch(() => null))?.missing ?? [];
   }
   onMount(() => {
     void load();
@@ -151,6 +154,9 @@
 </div>
 
 {#if showUpdateAll}<UpdateAll onclose={() => (showUpdateAll = false)} />{/if}
+{#if defMissing.length}
+  <div class="notice err small defmiss">{t('Default credentials incomplete: {list}.', { list: defMissing.map((m) => missLabel[m]).join(', ') })} <a href="#/settings">{t('Complete them in the settings')}</a></div>
+{/if}
 
 {#if devices === null}
   <p class="muted">{t('Loading …')}</p>
@@ -204,6 +210,8 @@
           {#if running && d.installed?.version && running !== d.installed.version && (r?.reportAt ?? 0) > d.installed.at}
             <div class="notice small">{t('Device reports v{running}, v{flashed} was flashed – the new firmware probably crashed and the device fell back to the previous one (rollback). Check the log.', { running, flashed: d.installed.version })}</div>
           {/if}
+          {#if d.mqttNoAuth}<a class="tag warn small" href="#/settings" title={t('Settings → Default credentials: enter MQTT user and password, then build and flash again. Without them the broker of Home Assistant refuses the device (not authorised).')}>⚠ {t('MQTT without login')}</a>{/if}
+          {#if d.wifiMode === 'own'}<div class="tag small" title={t('This device does not use the default WiFi (device settings → Blocks → Network).')}>{t('own WiFi')}</div>{/if}
           {#if d.knownBad}<div class="tag warn small" title={d.knownBad}>⚠ {t('core problem')}</div>{/if}
           {#if upd}
             <div class="update small">

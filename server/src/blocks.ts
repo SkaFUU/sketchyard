@@ -261,7 +261,7 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
     Object.assign(out, await loraDefines(def));
   } else if (b.status || b.logs || b.ha) {
     const m = (await getSettings()).deviceMqtt;
-    if (!m?.host) throw new UserError(tr('Blocks status/logs/ha: enter the broker (IP of Home Assistant) under “MQTT for devices” in the settings'));
+    if (!m?.host) throw new UserError(tr('Blocks status/logs/ha: enter the MQTT broker (IP of Home Assistant) under “Default credentials” in the settings'));
     out.SY_MQTT_HOST = m.host;
     out.SY_MQTT_PORT = m.port ?? 1883;
     if (m.username) out.SY_MQTT_USER = m.username;
@@ -274,6 +274,16 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
   if (b.sleep) Object.assign(out, await sleepDefines(def, await boardChip(def).catch(() => undefined)));
   if (b.ha_values && Object.keys(b.ha_values).length) out.SY_HA_VALUES = await haValuesCheck(def);
   return out;
+}
+
+/**
+ * Gerät spricht MQTT (status/logs/ha, nicht LoRa), aber unter „MQTT für Geräte“ fehlen Benutzer oder
+ * Passwort-Secret. Der Mosquitto von Home Assistant weist anonyme Geräte ab („not authorised“, rc 5).
+ */
+export function mqttAuthMissing(def: DeviceDef, m: { host?: string; username?: string; passwordSecret?: string } | undefined): boolean {
+  const b = def.sketchyard;
+  if (!b || b.lora || !(b.status || b.logs || b.ha) || !m?.host) return false;
+  return !m.username || !m.passwordSecret;
 }
 
 /**
