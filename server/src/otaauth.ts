@@ -52,7 +52,7 @@ function update(fn: (f: OtaAuthFile) => void): Promise<void> {
   const run = chain.then(async () => {
     const f = await load();
     fn(f);
-    await writeFileAtomic(P.otaAuth, JSON.stringify(f));
+    await writeFileAtomic(P.otaAuth, JSON.stringify(f), 0o600);
     await fsp.chmod(P.otaAuth, 0o600).catch(() => {});
   });
   chain = run.catch(() => {});
@@ -127,15 +127,4 @@ export async function otaWithFallback(tries: (string | undefined)[], run: (pw: s
     }
   }
   throw last ?? new OtaAuthError(tr('OTA login rejected – wrong password?'));
-}
-
-/** Alle Gerätenamen mit ausstehendem Wechsel – für die Übersicht in einem Lesevorgang. */
-export async function pendingMap(currents: Record<string, unknown>): Promise<Record<string, boolean>> {
-  const f = await load();
-  const out: Record<string, boolean> = {};
-  for (const [name, cur] of Object.entries(currents)) {
-    const inst = f[name]?.installed;
-    out[name] = inst !== undefined && hash(inst) !== hash(norm(cur));
-  }
-  return out;
 }

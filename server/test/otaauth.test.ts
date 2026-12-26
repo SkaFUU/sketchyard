@@ -29,7 +29,6 @@ test('ohne ota-auth.json (Wiederherstellung, Bestandsgerät): nur das Passwort a
   assert.deepEqual(await oa.loginCandidates('bestand', NEU), [NEU]);
   assert.deepEqual(await oa.loginCandidates('bestand', undefined), [undefined]);
   assert.equal(await oa.passwordChangePending('bestand', NEU), false);
-  assert.deepEqual(await oa.pendingMap({ bestand: NEU }), { bestand: false });
 });
 
 test('Wechsel: altes Passwort zuerst, nach Bestätigung nur noch das neue', async () => {
@@ -78,6 +77,14 @@ test('Gerät meldet sich nach dem Flash nicht → beide Passwörter bleiben', as
   const since = Date.now();
   await oa.setInstalled('dev2', ALT);
   assert.equal(await confirmWhenBack('dev2', '20261226-110000', since, 50), false);
+  assert.deepEqual(await oa.loginCandidates('dev2', NEU), [ALT, NEU]);
+});
+
+test('Rollback: Gerät meldet sich mit anderer Version → altes Passwort bleibt vorn', async () => {
+  const since = Date.now() - 1;
+  const p = confirmWhenBack('dev2', '20261226-110000', since, 5000, '2.0');
+  setReport('dev2', { version: '1.0' });
+  assert.equal(await p, false);
   assert.deepEqual(await oa.loginCandidates('dev2', NEU), [ALT, NEU]);
 });
 

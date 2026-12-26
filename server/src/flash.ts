@@ -326,7 +326,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
     // Das Gerät hat dieses Passwort angenommen → gilt, bis es sich mit der neuen Firmware zurückmeldet
     await setInstalled(device, usedPw);
-    void confirmWhenBack(device, fw.id, flashedAt).catch(() => {});
+    void confirmWhenBack(device, fw.id, flashedAt, CONFIRM_BACK_MS, fw.version).catch(() => {});
     ctx.log(tr('Flash successful'));
     await historyAfterFlash(device, fw, ctx.log);
     return { firmware: fw.id };
@@ -341,8 +341,10 @@ export const CONFIRM_BACK_MS = 180_000;
  * meldet. Geräte, die nie einen Status gemeldet haben (ohne MQTT), gelten sofort als bestätigt. Ohne
  * Rückmeldung bleibt das bisher angenommene Passwort vorn – das neue ist ohnehin der nächste Versuch.
  */
-export function confirmWhenBack(device: string, fwId: string, since: number, timeoutMs = CONFIRM_BACK_MS): Promise<boolean> {
+export function confirmWhenBack(device: string, fwId: string, since: number, timeoutMs = CONFIRM_BACK_MS, version?: string): Promise<boolean> {
   if (runtime.get(device)?.reportAt === undefined) return confirmInstalled(device, fwId).then(() => true);
+  // Rollback: Gerät meldet eine andere Version als geflasht → alte Firmware, altes Passwort bleibt vorn
+  const sameFw = (r: { report?: { version?: string } }) => !version || !r.report?.version || r.report.version === version;
   return new Promise((resolve, reject) => {
     const done = (ok: boolean) => {
       clearTimeout(timer);
@@ -350,8 +352,8 @@ export function confirmWhenBack(device: string, fwId: string, since: number, tim
       if (ok) confirmInstalled(device, fwId).then(() => resolve(true), reject);
       else resolve(false);
     };
-    const onState = (name: string, r: { online?: boolean; reportAt?: number }) => {
-      if (name === device && r.online === true && (r.reportAt ?? 0) > since) done(true);
+    const onState = (name: string, r: { online?: boolean; reportAt?: number; report?: { version?: string } }) => {
+      if (name === device && r.online === true && (r.reportAt ?? 0) > since) done(sameFw(r));
     };
     const timer = setTimeout(() => done(false), timeoutMs);
     devEvents.on('state', onState);

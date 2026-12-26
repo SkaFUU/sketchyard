@@ -44,10 +44,11 @@ export async function readJson<T>(p: string, def: T): Promise<T> {
   }
 }
 
-export async function writeFileAtomic(p: string, data: string | Buffer): Promise<void> {
+export async function writeFileAtomic(p: string, data: string | Buffer, mode?: number): Promise<void> {
   await ensureDir(path.dirname(p));
   const tmp = `${p}.tmp-${process.pid}-${Date.now()}`;
-  await fsp.writeFile(tmp, data);
+  // mode: Rechte schon beim Anlegen (z. B. 0o600 für Passwortdateien), nicht erst nachträglich
+  await fsp.writeFile(tmp, data, mode !== undefined ? { mode } : undefined);
   // Windows: Ziel kurz gesperrt (Virenscanner, Indexer) → EPERM/EBUSY, nach kurzer Pause klappt es
   for (let i = 0; ; i++) {
     try {
