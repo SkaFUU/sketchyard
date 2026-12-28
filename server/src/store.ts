@@ -290,6 +290,15 @@ async function dirBytes(dir: string): Promise<number> {
   return n;
 }
 
+const TRASH = '_sy-trash-';
+/** Beim Start: Reste eines abgebrochenen clearBuildFiles entfernen (Fehler, z. B. gesperrte Dateien: nächster Start). */
+export async function cleanBuildTrash(): Promise<void> {
+  for (const e of await fsp.readdir(P.builds, { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory() || !e.name.startsWith(TRASH) || (await exists(path.join(P.devices, `${e.name}.yaml`)))) continue;
+    await fsp.rm(path.join(P.builds, e.name), { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 /**
  * 1.1: nur den Build-Zwischenstand des Geräts löschen – das Firmware-Archiv (P.firmware, für den Rückweg) bleibt.
  * Erst umbenennen (ein Schritt), dann löschen: ein gleich danach gestarteter Build bekommt einen leeren Ordner.
@@ -304,7 +313,7 @@ export async function clearBuildFiles(name: string, busy: () => boolean): Promis
   if (!(await exists(dir))) return { bytes: 0 };
   const bytes = await dirBytes(dir);
   check(); // nochmals direkt vor dem Umbenennen, dazwischen kein await
-  const trash = path.join(P.builds, `_sy-trash-${path.basename(name)}-${Date.now().toString(36)}`);
+  const trash = path.join(P.builds, `${TRASH}${path.basename(name)}-${Date.now().toString(36)}`);
   await fsp.rename(dir, trash);
   await fsp.rm(trash, { recursive: true, force: true });
   return { bytes };

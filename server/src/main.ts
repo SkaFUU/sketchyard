@@ -1529,6 +1529,7 @@ for (const d of [P.projects, P.devices, P.libraries, P.firmware, P.builds, P.ind
 jobs.persistTo(path.join(DATA, 'jobs.json'));
 // Eigene Module vor dem ersten Zugriff auf Geräte einlesen (abgelehnte stoppen den Start nie)
 await scanOwnModules().catch((e: Error) => console.error(`Own modules: ${e.message}`));
+await store.cleanBuildTrash(); // vor dem ersten Zugriff: noch kein Löschen im Gang
 await app.listen({ port: PORT, host: HOST });
 console.log(`Sketchyard ${APP_VERSION} running on http://localhost:${PORT}  (data: ${DATA})`);
 // KI-Schnittstelle: Flashen nur nach Klick, immer mit Quelle „mcp“ (geschützte Geräte nie)

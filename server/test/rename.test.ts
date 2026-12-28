@@ -88,6 +88,10 @@ test('Build-Dateien leeren: nur der Zwischenstand, Firmware-Archiv bleibt', asyn
   assert.deepEqual(fs.readdirSync(P.builds), ['pumpe2']); // auch kein Rest des umbenannten Ordners
   assert.ok(fs.existsSync(path.join(fw, 'a.bin')));
   assert.deepEqual(await store.clearBuildFiles('pumpe', () => false), { bytes: 0 });
+  // Rest eines abgebrochenen Löschens: beim Start weg, alles andere bleibt
+  fs.mkdirSync(path.join(P.builds, '_sy-trash-pumpe-abc', 'x'), { recursive: true });
+  await store.cleanBuildTrash();
+  assert.deepEqual(fs.readdirSync(P.builds), ['pumpe2']);
   await assert.rejects(store.clearBuildFiles('gibtsnicht', () => false));
   await assert.rejects(store.clearBuildFiles('..', () => false));
   assert.ok(fs.existsSync(file));
