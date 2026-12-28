@@ -4,6 +4,7 @@
 
 - **Fix:** devices with the block *sleep* over WiFi could not be built since 0.20.0 (compile error
   `redeclaration of netSeen_`). Only new builds were affected; devices already running are not.
+- **Fix:** the ST7735 display block now builds on the ESP8266 (it uses the fixed hardware SPI pins there: SCK GPIO14, MOSI GPIO13).
 - Internal: a build matrix (`tools/test/lib-matrix.mjs`) now compiles every block and switch of the device library
   before each release.
 

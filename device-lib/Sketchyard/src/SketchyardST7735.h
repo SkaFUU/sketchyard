@@ -54,7 +54,12 @@ protected:
 #else
     spi_->begin();
 #endif
+#if defined(ESP8266)
+    // Die Adafruit-Bibliothek kennt am ESP8266 nur das feste Hardware-SPI
+    tft_ = new Adafruit_ST7735(pin_, dc_, rst_ == NO_PIN ? -1 : rst_);
+#else
     tft_ = new Adafruit_ST7735(spi_, pin_, dc_, rst_ == NO_PIN ? -1 : rst_);
+#endif
     tft_->initR(panel_);
     tft_->setRotation(rot_);
     tft_->fillScreen(bg_);
