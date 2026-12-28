@@ -6,7 +6,7 @@
   import { live, onJobFinished } from '../lib/live.svelte';
   import { tryDo } from '../lib/toast.svelte';
   import { go } from '../lib/router.svelte';
-  import { buildDevice, cleanHaOrphans, cleanLegacyTopics, deleteDevice, deviceCommand, flashOta, otaAddr } from '../lib/actions';
+  import { buildDevice, cleanHaOrphans, cleanLegacyTopics, clearBuildFiles, deleteDevice, deviceCommand, flashOta, otaAddr, renameDevice } from '../lib/actions';
   import { confirmBox } from '../lib/dialog.svelte';
   import { fmtAgo, type Defaults, type DeviceSummary } from '../lib/types';
   import MoreMenu, { type MenuItem } from '../components/MoreMenu.svelte';
@@ -65,6 +65,9 @@
   async function remove(d: DeviceSummary) {
     if (await deleteDevice(d)) await load();
   }
+  async function rename(d: DeviceSummary) {
+    if (await renameDevice(d)) await load();
+  }
   const dev = (d: DeviceSummary, q = '') => go(`/device/${enc(d.name)}${q}`);
   /** ⋯ der Karte (0.24): alles Seltenere, mit Icons; Löschen rot unten */
   function menu(d: DeviceSummary, online: boolean, safe: boolean): MenuItem[] {
@@ -72,6 +75,7 @@
     const ok = !d.error;
     return [
       { icon: 'open', label: t('Open'), run: () => dev(d) },
+      ok ? { icon: 'edit', label: t('Rename …'), run: () => rename(d), title: t('Display name only in Sketchyard') } : null,
       ok ? { icon: 'check', label: t('Build only (check)'), run: () => build(d), disabled: busy(d, 'build') } : null,
       ok ? { icon: 'install', label: t('Install …'), run: () => dev(d, '?do=install') } : null,
       ok && d.ota ? { icon: 'update', label: `${d.protected ? '🔒 ' : ''}${t('Flash newest over WiFi')}`, run: () => flash(d), disabled: !!why || busy(d, 'flash'), title: why } : null,
@@ -79,6 +83,7 @@
       ok ? { icon: 'chip', label: t('Firmware versions and USB …'), run: () => dev(d, '?do=fw') } : null,
       ok ? { icon: 'broom', label: t('Remove orphaned entries …'), run: () => cleanHaOrphans(d), title: t('Home Assistant entries of deleted pin rows: preview, then remove') } : null,
       ok ? { icon: 'broom', label: t('Remove old topics …'), run: () => cleanLegacyTopics(d), title: t('Retained messages of the old firmware (e.g. ArduinoHA) after the migration') } : null,
+      { icon: 'broom', label: t('Clear build files …'), run: () => clearBuildFiles(d), disabled: busy(d, 'build') || busy(d, 'flash') },
       ok && d.blocks?.status && !safe ? { icon: 'restart', label: t('Restart'), run: () => deviceCommand(d, 'restart'), disabled: !online, title: online ? undefined : t('Device does not report') } : null,
       null,
       { icon: 'trash', label: t('Delete …'), danger: true, run: () => remove(d) },
@@ -185,7 +190,7 @@
         <div class="top">
           <div class="ttl">
             <div class="nrow">
-              <a class="name" href="#/device/{enc(d.name)}">{d.name}</a>
+              <a class="name" href="#/device/{enc(d.name)}">{d.friendlyName ?? d.name}</a>
               {#if working}<span class="spin st" title={t('busy')}></span>
               {:else if d.error}<span class="st err" title={t('Definition faulty')}><Icon name="close" size={15} /></span>
               {:else if isOn}<span class="st ondot" title={safe ? t('Safe mode') : r?.online ? t('online (reports via MQTT)') : `online (${s?.via ?? ''})`} class:safe></span>
@@ -193,6 +198,7 @@
               {#if d.protected}<span class="lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}><Icon name="lock" size={14} /></span>{/if}
             </div>
             <div class="sub">
+              {#if d.friendlyName}<span title={t('Device name (fixed: MQTT topics, Home Assistant, firmware)')}>{d.name}</span><span class="sep">·</span>{/if}
               {#if d.project}<span class="proj">{d.project}</span>{:else}<span>{t('no project')}</span>{/if}
               <span class="sep">·</span><span title={d.fqbn}>{d.boardName ?? d.board ?? '–'}</span>
               {#if !d.error}<span class="sep">·</span><span title={running ? t('reported by the device') : t('Last flashed via Sketchyard – the device does not report whether it is still running (block status)')}>{ver ? `v${ver}` : d.installed ? t('no version') : t('not installed yet')}</span>{/if}

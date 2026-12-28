@@ -58,6 +58,12 @@ Als **geschützt** markieren: Flashen braucht dann den in der App eingetippten G
 
 Es werden nur die Teile der Toolchain geladen, die deine Boards brauchen (z. B. klassischer ESP32: etwa 1,7 GB statt 7 GB). Sie sind von Home-Assistant-Backups ausgenommen und werden bei Bedarf neu geladen.
 
+Platz für ein Gerät freigeben: Gerät → **⋯** → **Build-Dateien leeren …**. Nur die Build-Dateien verschwinden; der nächste Build übersetzt alles neu und dauert länger. Gespeicherte Firmware-Versionen bleiben, der Weg zurück geht also weiter. Nicht möglich, solange das Gerät gebaut oder geflasht wird.
+
+## Kann ich ein Gerät umbenennen? {#rename}
+
+Ja, den Namen, den Sketchyard anzeigt: Gerät → **⋯** → **Umbenennen …** (im YAML: `friendly_name: Pumpe Keller`). Ein leerer Name zeigt wieder den Gerätenamen. Der Gerätename selbst (`name`) bleibt: MQTT-Topics, Netzwerkname, Home-Assistant-Einträge und gespeicherte Firmware hängen daran. In Home Assistant ändert sich dadurch nichts, ein neuer Build ist nicht nötig.
+
 ## Unter Windows bricht der ESP8266-Build ab („stdlib.h: No such file“) {#windows-path}
 
 Unter Windows sind Pfade auf 260 Zeichen begrenzt (MAX_PATH). Die ESP8266-Toolchain legt sehr tiefe Ordner an; liegt der Datenordner schon tief (z. B. im Benutzerprofil), findet der Compiler seine eigenen Dateien nicht mehr. Lege den Datenordner auf einen kurzen Pfad, z. B. `C:\sy`, mit der Umgebungsvariable `SKETCHYARD_DATA` und starte Sketchyard neu. Docker und die Home-Assistant-App sind nicht betroffen.

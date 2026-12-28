@@ -525,15 +525,15 @@ async function buildServer(): Promise<McpServerT> {
   server.registerTool('list_devices', { description: 'List all devices with project, board, online status and firmware state.', inputSchema: {}, annotations: ro }, () =>
     run('list_devices', undefined, async () => {
       const list = await api<Record<string, unknown>[]>('GET', '/api/devices');
-      return list.map((d) => ({ name: d.name, project: d.project, board: d.boardName ?? d.board, fqbn: d.fqbn, status: d.status, protected: d.protected, version: d.version, runningVersion: d.runningVersion, installed: d.installed, latestFirmware: d.latestFirmware, updateDue: d.updateDue, error: d.error }));
+      return list.map((d) => ({ name: d.name, friendlyName: d.friendlyName, project: d.project, board: d.boardName ?? d.board, fqbn: d.fqbn, status: d.status, protected: d.protected, version: d.version, runningVersion: d.runningVersion, installed: d.installed, latestFirmware: d.latestFirmware, updateDue: d.updateDue, error: d.error }));
     }),
   );
 
   server.registerTool('get_device', { description: 'Device details: board, options, libraries and the device YAML (secrets only by name).', inputSchema: { device: z.string() }, annotations: ro }, ({ device }) =>
     run('get_device', device, async () => {
       const d = await api<Record<string, unknown>>('GET', `/api/devices/${enc(device)}`);
-      const { name, project, fqbn, board, boardName, status, protected: prot, version, runningVersion, latestFirmware, libraries, options, yaml, error } = d;
-      return { name, project, fqbn, board: boardName ?? board, status, protected: prot, version, runningVersion, latestFirmware, libraries, options, yaml, error };
+      const { name, friendlyName, project, fqbn, board, boardName, status, protected: prot, version, runningVersion, latestFirmware, libraries, options, yaml, error } = d;
+      return { name, friendlyName, project, fqbn, board: boardName ?? board, status, protected: prot, version, runningVersion, latestFirmware, libraries, options, yaml, error };
     }),
   );
 

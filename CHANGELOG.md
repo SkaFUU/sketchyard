@@ -2,8 +2,15 @@
 
 ## 1.1.0 – Unreleased
 
+- **ESP32: `loop()` no longer stops while the broker is gone.** Name lookup, TCP connect and login now run in small
+  steps. Before, every attempt could block for several seconds. ESP8266, Pico and ESP32 devices with deep sleep connect
+  as before (use `node.onMqttWait` for protection logic there).
+- **Rename devices:** ⋯ → *Rename …* sets a display name (`friendly_name` in the YAML). The device name stays, so
+  MQTT topics, Home Assistant and the firmware do not change.
+- **Clear build files:** ⋯ → *Clear build files …* frees the space of one device; saved firmware versions stay.
 - **Persist:** a variable created only after `node.begin()` with a key already in use is now caught too: it keeps its
   start value, is never saved and `node.loop()` logs the error. Before, both variables overwrote each other.
+- **Fix:** devices with deep sleep over WiFi or LAN build again (compile error `redeclaration of netSeen_` since 0.20).
 
 ## 1.0.0 – Stable
 

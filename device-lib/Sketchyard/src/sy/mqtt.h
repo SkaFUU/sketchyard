@@ -25,6 +25,9 @@
 
 namespace sy {
 
+/** Ergebnis eines Schritts beim Verbinden ohne Warten. */
+enum class Step : uint8_t { Busy, Ok, Failed };
+
 class Mqtt {
 public:
   using Handler = void (*)(const char* topic, const char* payload, void* ctx);
@@ -41,9 +44,7 @@ public:
   /** Verbindet (blockiert höchstens die Verbindungszeit des Clients + SY_MQTT_CONNACK_MS). */
   bool connect(const char* host, uint16_t port, const char* clientId, const char* user, const char* pass, const char* willTopic, const char* willMsg) {
     if (!c_) return false;
-    up_ = false;
-    lastRc_ = 0;  // 0 = keine Antwort des Brokers (TCP/Zeitüberschreitung)
-    c_->stop();
+    reset();
 #if defined(ARDUINO_ARCH_RP2040)
     // lwIP-Client: Standard je 5 s für DNS und TCP – zusammen über dem 8-s-Watchdog
     c_->setTimeout(SY_MQTT_CONNECT_MS);
@@ -53,6 +54,23 @@ public:
     if (wait_) wait_();
     if (!c_->connect(host, port)) return false;
     if (wait_) wait_();
+    open(clientId, user, pass, willTopic, willMsg);
+    Step s;
+    while ((s = openPoll()) == Step::Busy) {
+      delay(5);
+      if (wait_) wait_();
+    }
+    return s == Step::Ok;
+  }
+
+  /** Vor einem neuen Versuch: alte Verbindung weg, Antwortcode gelöscht (0 = keine Antwort: TCP/Zeitüberschreitung). */
+  void reset() {
+    up_ = false;
+    lastRc_ = 0;
+    if (c_) c_->stop();
+  }
+  /** TCP steht: CONNECT senden. Danach openPoll(), bis nicht mehr Busy. */
+  void open(const char* clientId, const char* user, const char* pass, const char* willTopic, const char* willMsg) {
     uint8_t flags = 0x02;  // clean session
     size_t len = 10 + str(clientId);
     if (willTopic) {
@@ -77,27 +95,28 @@ public:
     }
     if (flags & 0x80) put(user);
     if (flags & 0x40) put(pass);
-    // CONNACK abwarten
-    uint32_t t0 = millis();
-    while (c_->available() < 4) {
-      if (millis() - t0 > SY_MQTT_CONNACK_MS || !c_->connected()) {
+    openAt_ = millis();
+  }
+  /** Antwort des Brokers (CONNACK) da? Wartet nie; Failed nach SY_MQTT_CONNACK_MS. */
+  Step openPoll() {
+    if (c_->available() < 4) {
+      if (millis() - openAt_ <= SY_MQTT_CONNACK_MS && c_->connected()) return Step::Busy;
+      if (c_->available() < 4) {  // Antwort und Trennung können zusammen ankommen
         c_->stop();
-        return false;
+        return Step::Failed;
       }
-      delay(5);
-      if (wait_) wait_();
     }
     uint8_t a[4];
     c_->read(a, 4);
     if (a[0] != 0x20 || a[3] != 0) {
       lastRc_ = a[3];
       c_->stop();
-      return false;
+      return Step::Failed;
     }
     lastRc_ = 0;
     up_ = true;
     lastIn_ = lastOut_ = millis();
-    return true;
+    return Step::Ok;
   }
   /** Antwortcode des Brokers beim letzten Fehlversuch (5 = nicht berechtigt). */
   uint8_t lastRc() const { return lastRc_; }
@@ -214,7 +233,7 @@ private:
   bool up_ = false, lastRetained_ = false, pong_ = false;
   uint8_t pid_ = 0;
   uint8_t lastRc_ = 0;
-  uint32_t lastIn_ = 0, lastOut_ = 0, lastPing_ = 0;
+  uint32_t lastIn_ = 0, lastOut_ = 0, lastPing_ = 0, openAt_ = 0;
   Handler handler_ = nullptr;
   void* ctx_ = nullptr;
   char buf_[BUF];

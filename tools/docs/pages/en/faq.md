@@ -58,6 +58,12 @@ Mark them as **protected**: flashing then needs the device name typed in the app
 
 Only the toolchain parts your boards use are downloaded (e.g. classic ESP32: about 1.7 GB instead of 7 GB). They are excluded from Home Assistant backups and downloaded again when needed.
 
+To free space for one device: device → **⋯** → **Clear build files …**. Only the build files go; the next build compiles everything again and takes longer. Saved firmware versions stay, so going back still works. Not possible while the device is being built or flashed.
+
+## Can I rename a device? {#rename}
+
+Yes, the name shown in Sketchyard: device → **⋯** → **Rename …** (in the YAML: `friendly_name: Pump cellar`). An empty name shows the device name again. The device name itself (`name`) stays: MQTT topics, network name, Home Assistant entries and saved firmware depend on it. So nothing changes in Home Assistant, and no new build is needed.
+
 ## On Windows the ESP8266 build stops ("stdlib.h: No such file") {#windows-path}
 
 Windows limits paths to 260 characters (MAX_PATH). The ESP8266 toolchain creates very deep folders; if the data folder is already deep (e.g. in the user profile), the compiler no longer finds its own files. Put the data folder on a short path, e.g. `C:\sy`, with the environment variable `SKETCHYARD_DATA` and restart Sketchyard. Docker and the Home Assistant app are not affected.

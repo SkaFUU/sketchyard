@@ -1114,5 +1114,7 @@ const de: Record<string, string> = {
   "WARNING: secret “{name}” (OTA password) is missing – this firmware has NO OTA password. Create the secret under Settings and build again before flashing.": "WARNUNG: Secret „{name}“ (OTA-Passwort) fehlt – diese Firmware hat KEIN OTA-Passwort. Das Secret unter Einstellungen anlegen und vor dem Flashen neu bauen.",
   "OTA password changed? Enter the previous password in the flash dialog (“Previous OTA password”) – it is only used for logging in.": "OTA-Passwort geändert? Das bisherige Passwort im Flash-Dialog eingeben („Bisheriges OTA-Passwort“) – es dient nur zur Anmeldung.",
   "OTA login rejected – trying the other known password ({n}/{total})": "OTA-Anmeldung abgelehnt – versuche das andere bekannte Passwort ({n}/{total})",
+  "“friendly_name”: text with 1 to {n} characters in one line": "„friendly_name“: Text mit 1 bis {n} Zeichen in einer Zeile",
+  "“{name}” is being built or flashed right now – try again afterwards": "„{name}“ wird gerade gebaut oder geflasht – danach nochmals versuchen",
 };
 export default de;

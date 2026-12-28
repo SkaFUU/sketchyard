@@ -17,6 +17,8 @@ export interface Defaults {
 
 export interface DeviceSummary {
   name: string;
+  /** 1.1: Anzeigename (friendly_name), nur in der App */
+  friendlyName?: string;
   error?: string;
   project?: string;
   core?: string;

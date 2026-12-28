@@ -110,6 +110,8 @@ With the blocks *status*, *logs* or *ha* the device is connected to the broker a
 | `node.onConnected([]() { … })` | after every (re)connect to the broker |
 | `node.mqttConnected()` | broker reachable? |
 
+**Broker gone:** your sketch keeps running, the device tries again on its own (first after 2 s, later every 60 s). On an ESP32 (device library 1.1.0 or newer) `loop()` does not stop during these attempts. On ESP8266, Pico and ESP32 devices with *deep sleep* each attempt can hold `loop()` for a few seconds – protection logic (limit switches, pump protection) then also belongs into `node.onMqttWait([]() { … })`, which runs while the device waits for the broker's answer. The TCP connect itself cannot be interrupted there.
+
 ## Libraries
 
 Device panel → tab **Libraries**: libraries from the Arduino library manager, a ZIP file or a Git repository, each in a fixed version. The libraries a board package brings (WiFi, Ethernet, Wire, SPI …) are always there. Sensors of the pin table add their libraries themselves.

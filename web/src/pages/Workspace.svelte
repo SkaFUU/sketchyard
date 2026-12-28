@@ -7,7 +7,7 @@
   import { toast, tryDo } from '../lib/toast.svelte';
   import { route, go } from '../lib/router.svelte';
   import { askText, confirmBox } from '../lib/dialog.svelte';
-  import { buildDevice, cleanHaOrphans, cleanLegacyTopics, deleteDevice, deleteProject, deviceCommand, flashOta, otaAddr, stateAddrText } from '../lib/actions';
+  import { buildDevice, cleanHaOrphans, cleanLegacyTopics, clearBuildFiles, deleteDevice, deleteProject, deviceCommand, flashOta, otaAddr, renameDevice, stateAddrText } from '../lib/actions';
   import { fmtUptime, resetText } from '../lib/types';
   import DevLog from '../components/DevLog.svelte';
   import DevWatch from '../components/DevWatch.svelte';
@@ -109,6 +109,10 @@
   async function removeDevice() {
     if (!dev || !(await leaveOk())) return;
     if (await deleteDevice({ name: dev.name, project: dev.project, protected: dev.protected })) go('/');
+  }
+  /** ⋯ → „Umbenennen …“ (1.1): nur der Anzeigename */
+  async function renameDev() {
+    if (dev && (await renameDevice({ name: dev.name, friendlyName: dev.friendlyName }))) await loadDevice();
   }
   const st = $derived(dev ? (live.status[dev.name] ?? dev.status) : undefined);
   const jobsHere = $derived(live.jobs.filter((j) => j.device === device));
@@ -493,7 +497,7 @@
               {#each devices as d (d)}<option value={d}>{d}</option>{/each}
             </select>
           {:else}
-            <h1>{device || project}</h1>
+            <h1>{dev?.friendlyName ?? (device || project)}</h1>
           {/if}
           {#if dev?.protected}<span class="badge lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}>🔒 {t('protected')}</span>{/if}
           {#if rt?.report?.safe_mode}<span class="badge err" title={t('Own code is not running – flash new firmware or “Start normally”')}>{t('Safe mode')}</span>{/if}
@@ -508,7 +512,7 @@
         </div>
         <div class="muted small sub">
           {#if dev}
-            {t('Project')} <strong>{project}</strong> · <span title={dev.fqbn}>{boardName || dev.board || '–'}</span>
+            {#if dev.friendlyName}<span title={t('Device name (fixed: MQTT topics, Home Assistant, firmware)')}>{dev.name}</span> · {/if}{t('Project')} <strong>{project}</strong> · <span title={dev.fqbn}>{boardName || dev.board || '–'}</span>
             {#if runningV}
               · {t('running')} v{runningV}{#if rt?.report?.uptime !== undefined}&nbsp;{t('for {time}', { time: fmtUptime(rt.report.uptime) })}{/if}
               {#if rt?.report?.reset} · {t('Start')}: <span title={t('Reason of the last start, reported by the device')}>{resetText(rt.report.reset)}{rt.report.at ? ` (${rt.report.at})` : ''}</span>{/if}
@@ -540,6 +544,8 @@
             { icon: 'broom', label: t('Remove orphaned entries …'), run: () => cleanHaOrphans(dev!), title: t('Home Assistant entries of deleted pin rows: preview, then remove') },
             { icon: 'broom', label: t('Remove old topics …'), run: () => cleanLegacyTopics(dev!), title: t('Retained messages of the old firmware (e.g. ArduinoHA) after the migration') },
             dev.blocks?.status && !rt?.report?.safe_mode ? { icon: 'restart', label: t('Restart'), run: () => deviceCommand(dev!, 'restart'), disabled: !rt?.online, title: rt?.online ? undefined : t('Device does not report') } : null,
+            { icon: 'edit', label: t('Rename …'), run: renameDev, title: t('Display name only in Sketchyard') },
+            { icon: 'broom', label: t('Clear build files …'), run: () => clearBuildFiles(dev!), disabled: busy('build') || busy('flash') },
             { icon: 'trash', label: t('Delete …'), danger: true, run: removeDevice },
           ].filter((x) => x) as MenuItem[]}
         />

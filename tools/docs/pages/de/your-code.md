@@ -110,6 +110,8 @@ Mit den Bausteinen *status*, *logs* oder *ha* ist das Gerät ohnehin mit dem Bro
 | `node.onConnected([]() { … })` | nach jedem (Neu-)Verbinden mit dem Broker |
 | `node.mqttConnected()` | Broker erreichbar? |
 
+**Broker weg:** Dein Sketch läuft weiter, das Gerät versucht es von selbst wieder (zuerst nach 2 s, später alle 60 s). Beim ESP32 (Geräte-Bibliothek ab 1.1.0) hält `loop()` dabei nicht an. Bei ESP8266, Pico und ESP32-Geräten mit *Tiefschlaf* kann jeder Versuch `loop()` einige Sekunden aufhalten – Schutzlogik (Endlagen, Pumpenschutz) gehört dort zusätzlich in `node.onMqttWait([]() { … })`; das läuft, während das Gerät auf die Antwort des Brokers wartet. Den TCP-Aufbau selbst kann dort nichts unterbrechen.
+
 ## Bibliotheken
 
 Geräte-Panel → Reiter **Bibliotheken**: Bibliotheken aus dem Arduino-Bibliotheksverwalter, als ZIP-Datei oder aus einem Git-Repository, jede in fester Version. Was das Board-Paket mitbringt (WiFi, Ethernet, Wire, SPI …), ist immer da. Sensoren der Pin-Tabelle tragen ihre Bibliotheken selbst ein.

@@ -36,6 +36,7 @@ export function bulkBlocked(def: DeviceDef): BulkBlock | undefined {
 
 export interface BulkCandidate {
   name: string;
+  friendlyName?: string;
   online: boolean;
   version?: string;
   busy: boolean;
@@ -49,6 +50,7 @@ export async function bulkCandidates(): Promise<BulkCandidate[]> {
     if (!d || bulkBlocked(d)) continue;
     out.push({
       name: d.name,
+      friendlyName: d.friendly_name?.trim() || undefined,
       online: !!status.get(d.name)?.online,
       version: d.defines?.FW_VERSION !== undefined ? String(d.defines.FW_VERSION) : undefined,
       busy: jobs.jobs.some((j) => j.device === d.name && (j.state === 'queued' || j.state === 'running')),

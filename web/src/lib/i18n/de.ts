@@ -1604,5 +1604,16 @@ const de: Record<string, string> = {
   "keyword, not hidden": "Schlüsselwort, nicht ausgeblendet",
   "The OTA password was changed. The device still has the previous one – Sketchyard logs in with it and the next flash brings the new one.": "Das OTA-Passwort wurde geändert. Auf dem Gerät gilt noch das bisherige – Sketchyard meldet sich damit an, der nächste Flash bringt das neue.",
   "Password change pending": "Passwortwechsel ausstehend",
+  "Rename …": "Umbenennen …",
+  "Change display name": "Anzeigename ändern",
+  "Display name (empty = device name)": "Anzeigename (leer = Gerätename)",
+  "Only the name shown in Sketchyard changes. The device name “{name}” stays – Home Assistant, MQTT topics and the firmware are not affected.": "Es ändert sich nur der Name in der Sketchyard-Anzeige. Der Gerätename „{name}“ bleibt – Home Assistant, MQTT-Topics und die Firmware sind nicht betroffen.",
+  "Display name changed": "Anzeigename geändert",
+  "Display name only in Sketchyard": "Anzeigename nur in Sketchyard",
+  "Clear build files …": "Build-Dateien leeren …",
+  "Clear build files": "Build-Dateien leeren",
+  "Delete the build files of “{name}”? The next build compiles everything again and takes longer. Saved firmware versions stay, going back still works.": "Build-Dateien von „{name}“ löschen? Der nächste Build kompiliert alles neu und dauert länger. Gespeicherte Firmware-Stände bleiben, der Weg zurück geht weiter.",
+  "Build files cleared ({mb} MB)": "Build-Dateien gelöscht ({mb} MB)",
+  "Device name (fixed: MQTT topics, Home Assistant, firmware)": "Gerätename (fest: MQTT-Topics, Home Assistant, Firmware)",
 };
 export default de;

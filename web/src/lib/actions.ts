@@ -39,6 +39,22 @@ export async function deleteDevice(d: { name: string; project?: string; protecte
   return true;
 }
 
+/** ⋯ → „Umbenennen …“ (1.1): nur der Anzeigename; der Gerätename bleibt. true = geändert */
+export async function renameDevice(d: { name: string; friendlyName?: string }) {
+  const v = await askText(t('Change display name'), t('Display name (empty = device name)'), d.friendlyName ?? d.name,
+    t('Only the name shown in Sketchyard changes. The device name “{name}” stays – Home Assistant, MQTT topics and the firmware are not affected.', { name: d.name }));
+  if (v === null) return false;
+  return !!(await tryDo(() => patch(`api/devices/${enc(d.name)}/friendly-name`, { friendlyName: v }), t('Display name changed')));
+}
+
+/** ⋯ → „Build-Dateien leeren …“ (1.1): nur der Zwischenstand, gespeicherte Firmware bleibt */
+export async function clearBuildFiles(d: { name: string }) {
+  const title = t('Clear build files');
+  if (!(await confirmBox(title, t('Delete the build files of “{name}”? The next build compiles everything again and takes longer. Saved firmware versions stay, going back still works.', { name: d.name }), t('Clear')))) return;
+  const r = await tryDo(() => del<{ bytes: number }>(`api/devices/${enc(d.name)}/build-files`));
+  if (r) toast(t('Build files cleared ({mb} MB)', { mb: Math.round(r.bytes / 1048576) }));
+}
+
 export interface DevRef {
   name: string;
   host?: string;

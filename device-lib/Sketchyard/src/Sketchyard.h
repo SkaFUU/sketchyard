@@ -198,6 +198,14 @@
 #elif SY_MQTT
 #include "sy/mqtt.h"
 #endif
+// ESP32: Verbindung zum Broker in Schritten, loop() läuft weiter (sy/tcpdial.h). Mit Tiefschlaf wie bisher am Stück:
+// das Gerät ist nur dazu wach und soll schnell fertig werden.
+#if defined(ESP32) && SY_MQTT && !SY_LORA && !SY_SLEEP
+#define SY_MQTT_ASYNC 1
+#include "sy/tcpdial.h"
+#else
+#define SY_MQTT_ASYNC 0
+#endif
 #if SY_LORA_GW
 #include "sy/loragw_radio.h"
 #endif
@@ -668,7 +676,8 @@ public:
   /** OTA-Update abgebrochen (Netz weg, falsches Passwort, Flash-Fehler): die alte Firmware läuft weiter,
    *  loop() kommt zurück. Gegenstück zu onOtaStart, z. B. eigene Sperre wieder lösen. Kurz halten, kein Netz. */
   void onOtaError(void (*fn)()) { otaErrUser() = fn; }
-  /** Während der Verbindungsaufbau zum Broker blockiert (Antwort abwarten, bis SY_MQTT_CONNACK_MS):
+  /** Nur wo der Verbindungsaufbau zum Broker blockiert (ESP8266, RP2040/RP2350, ESP32 mit Tiefschlaf; sonst läuft
+   *  loop() beim ESP32 ab 1.1 weiter und der Hook wird nicht gebraucht): Antwort abwarten, bis SY_MQTT_CONNACK_MS –
    *  alle ~5 ms aufgerufen – Schutzlogik des Sketches (Endlagen, Pumpenschutz). Kurz halten, kein Netz.
    *  Den TCP-Aufbau selbst kann kein Hook unterbrechen (RP: SY_MQTT_CONNECT_MS begrenzt ihn). */
   void onMqttWait(void (*fn)()) { waitUser() = fn; }
@@ -676,7 +685,7 @@ public:
   /** Broker-Verbindung trennen; node.loop() verbindet nach ~2 s neu (eigene Wächter, z. B. „seit
    *  10 min kein Wert vom Fremd-Topic“). Ein toter Broker wird ohnehin nach 1,5 × SY_MQTT_KEEPALIVE erkannt. */
   void mqttReconnect() {
-    mqtt_.disconnect();
+    mqttDrop();
     mqttTry_ = millis();
   }
 #endif
@@ -1150,7 +1159,7 @@ private:
   // ---------- Netzwerk, OTA, MQTT ----------
 #if SY_NETWORK
   // Netz weg/wieder da ins Log: die Zeilen warten im Ringpuffer und kommen nach dem Verbinden über MQTT
-  bool netWas_ = false, netSeen_ = false;
+  bool netWas_ = false, netEver_ = false;
   uint32_t netAt_ = 0, netGen_ = 0;
   void netWatch() {
     bool up = net_.connected();
@@ -1158,13 +1167,13 @@ private:
     uint32_t now = millis();
     if (!up)
       log(SyLevel::Warn, "Network lost");
-    else if (netSeen_)
+    else if (netEver_)
       log(SyLevel::Info, "Network back after %lu s", (unsigned long)((now - netAt_) / 1000));
     else if (now - t0_ >= 20000UL)
       log(SyLevel::Warn, "Network up only %lu s after start", (unsigned long)((now - t0_) / 1000));
     netAt_ = now;
     netWas_ = up;
-    if (up) netSeen_ = true;
+    if (up) netEver_ = true;
   }
 #endif
   void service() {
@@ -1209,7 +1218,7 @@ private:
     // LAN↔WLAN gewechselt: die alte Verbindung hängt an der anderen Schnittstelle → sofort neu
     if (net_.gen() != netGen_) {
       netGen_ = net_.gen();
-      mqtt_.disconnect();
+      mqttDrop();
       mqttTry_ = millis() - mqttWait_;
     }
 #endif
@@ -1506,6 +1515,9 @@ private:
   WiFiClient tcp_;
   sy::Mqtt mqtt_;
 #endif
+#if SY_MQTT_ASYNC
+  sy::MqttDial<WiFiClient> dial_;  // Aufbau in Schritten, loop() läuft weiter
+#endif
   uint32_t mqttTry_ = 0, mqttWait_ = 2000, lastState_ = 0, mqttFailAt_ = 0;
   uint16_t mqttFails_ = 0;  // Fehlversuche seit dem letzten Verbinden (eine Warnung je Ausfall)
   char avail_[72] = "", cmdTopic_[72] = "";
@@ -1551,6 +1563,16 @@ private:
   }
 #endif
 
+#if !SY_LORA
+  /** Verbindung trennen, auch mitten im Aufbau. */
+  void mqttDrop() {
+#if SY_MQTT_ASYNC
+    dial_.abort();
+#endif
+    mqtt_.disconnect();
+  }
+#endif
+
   void mqttLoop() {
     if (!mqtt_.connected()) {
 #if SY_HA
@@ -1558,8 +1580,15 @@ private:
       haUp_ = false;
 #endif
       SY_DIAG(if (sy::diag::rec().msBroker != sy::diag::NEVER) sy::diag::rec().flags |= sy::diag::F_BROKER_LOST);
+#if SY_MQTT_ASYNC
+      if (!dial_.active()) {
+        if (millis() - mqttTry_ < mqttWait_) return;
+        dial_.start(mqtt_, SY_MQTT_HOST, SY_MQTT_PORT);
+      }
+#else
       if (millis() - mqttTry_ < mqttWait_) return;
       mqttTry_ = millis();
+#endif
       mark("sy:mqtt-verbinden");
       sy::wdtFeed();
 #if SY_SLEEP
@@ -1588,7 +1617,15 @@ private:
 #else
       const char* host = SY_MQTT_HOST;
 #endif
-      if (!mqtt_.connect(host, SY_MQTT_PORT, cid, user, pass, will, "offline")) {
+#if SY_MQTT_ASYNC
+      sy::Step st = dial_.step(mqtt_, tcp_, cid, user, pass, will, "offline");
+      if (st == sy::Step::Busy) return;
+      mqttTry_ = millis();  // Wartezeit zählt ab dem Ende des Versuchs
+      bool up = st == sy::Step::Ok;
+#else
+      bool up = mqtt_.connect(host, SY_MQTT_PORT, cid, user, pass, will, "offline");
+#endif
+      if (!up) {
         mqttWait_ = mqttWait_ < 60000 ? mqttWait_ * 2 : 60000;
         if (!mqttFails_) {
           mqttFailAt_ = millis();

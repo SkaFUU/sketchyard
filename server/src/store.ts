@@ -44,6 +44,8 @@ export interface DeviceDef {
   ota?: { method?: 'espota' | 'http' | 'none'; host?: string; port?: number; password?: unknown };
   /** Geschützt (z. B. Heizung, Rollläden): Flashen nur in der Oberfläche nach Eintippen des Namens. */
   protected?: boolean;
+  /** 1.1: Anzeigename nur in der App. `name` bleibt (Topics, Hostname, HA-Kennung, Ordner hängen daran). */
+  friendly_name?: string;
   /** Bausteine der Geräte-Bibliothek Sketchyard (feste Bibliotheksversion je Gerät). */
   sketchyard?: Blocks;
   /** Pin-Tabelle (E/A) → sketchyard_io.h */
@@ -131,6 +133,12 @@ export function parseDeviceYaml(text: string): DeviceDef {
   return doc;
 }
 
+export const MAX_FRIENDLY = 60;
+function checkFriendlyName(v: unknown) {
+  if (typeof v !== 'string' || !v.trim() || [...v].length > MAX_FRIENDLY || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v))
+    throw new UserError(tr('“friendly_name”: text with 1 to {n} characters in one line', { n: MAX_FRIENDLY }));
+}
+
 export function validateDevice(d: DeviceDef) {
   if (!d || typeof d !== 'object') throw new UserError(tr('Definition is empty'));
   if (!d.name) throw new UserError(tr('“{key}” missing', { key: 'name' }));
@@ -155,6 +163,7 @@ export function validateDevice(d: DeviceDef) {
       if (typeof v !== 'string' || !v || /[\x00-\x1f\x7f]/.test(v)) throw new UserError(tr('Library entry not understood: {s}', { s: JSON.stringify(l) }));
     } else throw new UserError(tr('Library entry not understood: {s}', { s: JSON.stringify(l) }));
   }
+  if (d.friendly_name !== undefined && d.friendly_name !== null) checkFriendlyName(d.friendly_name);
   if (d.protected !== undefined && typeof d.protected !== 'boolean') throw new UserError(tr('“protected” must be true or false'));
   if (d.defines && (typeof d.defines !== 'object' || Array.isArray(d.defines))) throw new UserError(tr('“defines” must be a mapping NAME: value'));
   for (const k of Object.keys(d.defines ?? {})) if (!/^[A-Za-z_]\w*$/.test(k)) throw new UserError(tr('Invalid define name “{name}”', { name: k }));
@@ -256,6 +265,49 @@ export async function deleteDevice(name: string) {
   await fsp.rm(devFile(name), { force: true });
   // Build-Zwischenstand (nur Cache) mit weg; Firmware-Archiv bleibt
   await fsp.rm(path.join(P.builds, path.basename(name)), { recursive: true, force: true });
+}
+
+/** 1.1: Anzeigename setzen (leer oder gleich dem Gerätenamen = entfernen). Ändert nur die App-Anzeige. */
+export async function setFriendlyName(name: string, value: unknown): Promise<string | undefined> {
+  if (value !== undefined && value !== null && typeof value !== 'string') checkFriendlyName(value);
+  const v = ((value as string | null | undefined) ?? '').trim();
+  const set = v && v !== name ? v : undefined;
+  if (set) checkFriendlyName(set);
+  await patchDevice(name, (doc) => {
+    if (set) doc.setIn(['friendly_name'], set);
+    else doc.deleteIn(['friendly_name']);
+  });
+  return set;
+}
+
+async function dirBytes(dir: string): Promise<number> {
+  let n = 0;
+  for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
+    const f = path.join(dir, e.name);
+    if (e.isDirectory()) n += await dirBytes(f);
+    else if (e.isFile()) n += (await fsp.stat(f)).size;
+  }
+  return n;
+}
+
+/**
+ * 1.1: nur den Build-Zwischenstand des Geräts löschen – das Firmware-Archiv (P.firmware, für den Rückweg) bleibt.
+ * Erst umbenennen (ein Schritt), dann löschen: ein gleich danach gestarteter Build bekommt einen leeren Ordner.
+ */
+export async function clearBuildFiles(name: string, busy: () => boolean): Promise<{ bytes: number }> {
+  await getDevice(name); // muss es geben, Name geprüft
+  const dir = path.join(P.builds, path.basename(name));
+  const check = () => {
+    if (busy()) throw new UserError(tr('“{name}” is being built or flashed right now – try again afterwards', { name }));
+  };
+  check();
+  if (!(await exists(dir))) return { bytes: 0 };
+  const bytes = await dirBytes(dir);
+  check(); // nochmals direkt vor dem Umbenennen, dazwischen kein await
+  const trash = path.join(P.builds, `_sy-trash-${path.basename(name)}-${Date.now().toString(36)}`);
+  await fsp.rename(dir, trash);
+  await fsp.rm(trash, { recursive: true, force: true });
+  return { bytes };
 }
 
 /** „Löschen“ wie bei ESPHome (0.24): Gerät + Projekt. Das Projekt bleibt, wenn ein anderes Gerät es nutzt. */

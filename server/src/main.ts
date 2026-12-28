@@ -334,6 +334,8 @@ async function deviceSummary(e: store.DeviceEntry) {
     ota: d ? otaPossible(d) : false,
     method: d ? otaMethod(d) : undefined,
     protected: !!d?.protected,
+    // 1.1: Anzeigename, nur für die App
+    friendlyName: d?.friendly_name?.trim() || undefined,
     version: d?.defines?.FW_VERSION !== undefined ? String(d.defines.FW_VERSION) : undefined,
     status: status.get(name),
     lastBuild: st.lastBuild,
@@ -666,6 +668,17 @@ app.patch<{ Params: { name: string }; Body: { protected: boolean; confirm?: stri
   });
   void publishAll();
   return { ok: true };
+});
+
+// 1.1: Anzeigename – nur in der App; Topics, HA-Einträge und Firmware hängen weiter am Gerätenamen
+app.patch<{ Params: { name: string }; Body: { friendlyName?: string | null } }>('/api/devices/:name/friendly-name', async (req) => {
+  return { ok: true, friendlyName: await store.setFriendlyName(req.params.name, req.body?.friendlyName) };
+});
+
+// 1.1: Build-Zwischenstand löschen; gespeicherte Firmware (Rückweg) bleibt
+app.delete<{ Params: { name: string } }>('/api/devices/:name/build-files', async (req) => {
+  const name = req.params.name;
+  return { ok: true, ...(await store.clearBuildFiles(name, () => jobs.jobs.some((j) => j.device === name && (j.state === 'running' || j.state === 'queued')))) };
 });
 
 /**
