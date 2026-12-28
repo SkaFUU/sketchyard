@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 import { listDevices, loadSecrets, Secret, type DeviceDef } from './store.js';
+import { isReservedWord, isSecretPair, MIN_SECRET_LEN } from './secretpolicy.js';
 
 /*
  * Suche nach Secret-Werten in Dateien – gemeinsam für Projekt-Paket (M7.3) und Verlauf (M7.4).
@@ -85,21 +86,26 @@ export function secretNames(v: unknown, out = new Set<string>()): Set<string> {
   return out;
 }
 
-/** Alle Secret-Werte dieser Instanz als [Name, Wert] (nur Text und Zahlen). */
+/**
+ * Geheime Secret-Werte dieser Instanz als [Name, Wert] (nur Text und Zahlen). Ohne öffentliche
+ * Namen (mqtt_user …) und App-Wörter (sketchyard …), siehe secretpolicy; Länge prüft der Aufrufer.
+ */
 export async function secretPairs(): Promise<[string, string][]> {
   return Object.entries(await loadSecrets())
     .filter(([, v]) => typeof v === 'string' || typeof v === 'number')
-    .map(([k, v]) => [k, String(v)]);
+    .map(([k, v]) => [k, String(v)] as [string, string])
+    .filter(([k, v]) => isSecretPair(k, v));
 }
 
 /** Wert an einem Pfad der Gerätedefinition. */
 const getIn = (o: unknown, p: (string | number)[]) => p.reduce<unknown>((a, k) => (a && typeof a === 'object' ? (a as Record<string | number, unknown>)[k] : undefined), o);
 
 /**
- * Suchliste für ein Projekt: alle Secret-Werte ab 5 Zeichen, die von seinen Geräten benutzten
- * schon ab 3 Zeichen, dazu wörtliche Zugangsdaten aus seinen Gerätedateien (ab 3 Zeichen).
+ * Suchliste für ein Projekt: alle geheimen Secret-Werte ab MIN_SECRET_LEN, die von seinen Geräten
+ * benutzten schon ab 3 Zeichen (nur mit short, für Paket/Verlauf), dazu wörtliche Zugangsdaten
+ * aus seinen Gerätedateien (ab 3 Zeichen, keine App-Wörter).
  */
-export async function projectNeedles(project: string): Promise<Needle[]> {
+export async function projectNeedles(project: string, short = true): Promise<Needle[]> {
   const secrets = await secretPairs();
   const used = new Set<string>();
   const literals: [string, string][] = [];
@@ -109,8 +115,8 @@ export async function projectNeedles(project: string): Promise<Needle[]> {
     secretNames(e.def, used);
     for (const s of sensitivePaths(e.def)) {
       const v = getIn(e.def, s.path);
-      if ((typeof v === 'string' || typeof v === 'number') && String(v).length >= 3) literals.push([placeholderName(e.def.name, s.field), String(v)]);
+      if ((typeof v === 'string' || typeof v === 'number') && String(v).length >= 3 && !isReservedWord(String(v))) literals.push([placeholderName(e.def.name, s.field), String(v)]);
     }
   }
-  return [...secrets.filter(([k, v]) => v.length >= 5 || (used.has(k) && v.length >= 3)).map(([k, v]) => needle(k, v)), ...literals.map(([k, v]) => needle(k, v))];
+  return [...secrets.filter(([k, v]) => v.length >= MIN_SECRET_LEN || (short && used.has(k) && v.length >= 3)).map(([k, v]) => needle(k, v)), ...literals.map(([k, v]) => needle(k, v))];
 }

@@ -1593,6 +1593,8 @@ const de: Record<string, string> = {
   "Open in Chrome": "In Chrome öffnen",
   "For this you need the HTTPS address of Home Assistant (e.g. Nabu Casa or https://…ts.net) – over http:// Chrome cannot use USB either.": "Dafür braucht es die HTTPS-Adresse von Home Assistant (z. B. Nabu Casa oder https://…ts.net) – über http:// kann auch Chrome kein USB.",
   "Previous OTA password (only if changed)": "Bisheriges OTA-Passwort (nur falls geändert)",
+  "The value is a Sketchyard keyword (e.g. sketchyard). It is never hidden – do not use it for a password.": "Der Wert ist ein Sketchyard-Schlüsselwort (z. B. sketchyard). Er wird nie ausgeblendet – nicht als Passwort verwenden.",
+  "keyword, not hidden": "Schlüsselwort, nicht ausgeblendet",
   "The OTA password was changed. The device still has the previous one – Sketchyard logs in with it and the next flash brings the new one.": "Das OTA-Passwort wurde geändert. Auf dem Gerät gilt noch das bisherige – Sketchyard meldet sich damit an, der nächste Flash bringt das neue.",
   "Password change pending": "Passwortwechsel ausstehend",
 };

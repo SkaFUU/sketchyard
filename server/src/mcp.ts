@@ -15,6 +15,7 @@ import { jobs, redact } from './jobs.js';
 import AdmZip from 'adm-zip';
 import YAML from 'yaml';
 import { hit, needle, projectNeedles, secretPairs, sensitivePaths } from './secretscan.js';
+import { masksValue } from './secretpolicy.js';
 import { getDevice, getSettings, parseDeviceYaml, Secret } from './store.js';
 import { langOf, tr, withLang } from './i18n.js';
 import { readJson, UserError, writeJson } from './util.js';
@@ -330,7 +331,8 @@ export function scrub(s: string): string {
 /** Darf der Inhalt in eine Projektdatei? Nein bei bekanntem Secret-Wert, Muster-Treffer oder ••••. */
 export async function checkWrite(project: string, content: string) {
   if (content.includes(MASK)) throw new UserError(tr('The content contains hidden values (••••) - read the file again and only change the parts you need'));
-  const needles = [...(await projectNeedles(project)), ...(await secretPairs()).filter(([, v]) => v.length >= 5).map(([k, v]) => needle(k, v))];
+  // nur echte Geheimnisse ab MIN_SECRET_LEN (secretpolicy) – App-Wörter wie „sketchyard“ nie (0.26.2)
+  const needles = [...(await projectNeedles(project, false)), ...(await secretPairs()).filter(([k, v]) => masksValue(k, v)).map(([k, v]) => needle(k, v))];
   const h = hit(Buffer.from(content, 'utf8'), needles);
   if (h) throw new UserError(tr('The content contains the value of the secret “{name}” - use the secret name instead (!secret / SECRET_…)', { name: h.name }));
   for (const [re] of PATTERNS.slice(0, 5)) {

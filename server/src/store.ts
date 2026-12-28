@@ -9,6 +9,7 @@ import { checkName, ensureDir, exists, readJson, safeJoin, UserError, writeFileA
 import { tr } from './i18n.js';
 import { validateIo, type IoItem } from './io.js';
 import { getProfile, listProfiles } from './profiles.js';
+import { isReservedWord, masksValue } from './secretpolicy.js';
 
 // ---------- Gerätedefinition ----------
 
@@ -293,16 +294,18 @@ export async function loadSecrets(): Promise<Record<string, unknown>> {
 // ---- Secrets nie in Logs/Fehlermeldungen: bekannte Werte werden ersetzt ----
 let secretValues: string[] = [];
 function rememberSecrets(s: Record<string, unknown>) {
-  secretValues = Object.values(s)
-    .filter((v) => typeof v === 'string' || typeof v === 'number')
-    .map(String)
-    .filter((v) => v.length >= 5) // kurze Werte (z. B. „1“) würden normalen Text zerstören
+  // nur echte Geheimnisse (secretpolicy): kurze Werte, öffentliche Namen und App-Wörter nie
+  secretValues = Object.entries(s)
+    .filter(([, v]) => typeof v === 'string' || typeof v === 'number')
+    .map(([k, v]) => [k, String(v)] as const)
+    .filter(([k, v]) => masksValue(k, v))
+    .map(([, v]) => v)
     .sort((a, b) => b.length - a.length);
 }
 /** Abgeleitete Werte (A31: LoRa-Geräteschlüssel) – nicht in secrets.yaml, trotzdem nie in Logs/Fehlern. */
 const derivedValues = new Set<string>();
 export function addRedaction(v: string) {
-  if (v.length < 5) return;
+  if (v.length < 5 || isReservedWord(v)) return;
   derivedValues.add(v.toLowerCase());
 }
 const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

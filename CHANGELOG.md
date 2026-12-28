@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.26.2 – Secret hiding only for real secrets
+
+- **Fix:** a secret whose value is an app keyword (e.g. `mqtt_user: sketchyard`) no longer hides `sketchyard:` and
+  `sketchyard_config.h` in the AI interface, and writing device definitions or files containing them is no longer
+  refused. Before, reading and writing a definition back could lose all its blocks.
+- Hidden and refused are now only values of secrets that are really secret (passwords, keys, tokens, OTA, WLAN name,
+  unknown names) with at least 6 characters – never user names, hosts, ports or Sketchyard keywords.
+- Writing text with the placeholder •••• over the AI interface is refused with a clear message.
+- **Settings → Secrets** warns when a value is a Sketchyard keyword.
+
 ## 0.26.1 – Change the OTA password over the air
 
 - **OTA password change via OTA:** change the secret, build, flash – Sketchyard logs in with the password still on

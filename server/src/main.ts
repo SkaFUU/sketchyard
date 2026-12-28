@@ -41,6 +41,7 @@ import { modulesForWeb } from './modules.js';
 import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, modulesWhere, ownModules, ownModuleZip, parseModuleGit, removeOwnModule, scanOwnModules } from './ownmodules.js';
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { passwordChangePending } from './otaauth.js';
+import { isReservedWord } from './secretpolicy.js';
 import { hotspotFallback, setupState, wifiSecrets } from './setup.js';
 import { getDefaults, setDefaults, wifiModeOf, type DefaultsBody } from './defaults.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -283,7 +284,11 @@ app.get('/api/secrets/wifi-name', async () => {
 });
 // Einträge für die verdeckte Liste (Anzeige maskiert, „zeigen“ im Browser)
 app.get('/api/secrets/entries', async () =>
-  Object.entries(await store.loadSecrets()).map(([key, v]) => ({ key, value: v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v) })),
+  Object.entries(await store.loadSecrets()).map(([key, v]) => {
+    const value = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    // reserved: Wert ist ein App-Wort (sketchyard …) – wird nie ausgeblendet, UI warnt (0.26.2)
+    return { key, value, reserved: isReservedWord(value) };
+  }),
 );
 app.put<{ Body: { key: string; value: string } }>('/api/secrets/entry', async (req) => {
   await store.setSecret(req.body.key?.trim(), String(req.body.value ?? ''));

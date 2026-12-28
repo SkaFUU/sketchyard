@@ -39,14 +39,14 @@
   }
 
   // ---------- Secrets (verdeckt) ----------
-  let entries = $state<{ key: string; value: string }[]>([]);
+  let entries = $state<{ key: string; value: string; reserved?: boolean }[]>([]);
   let shown = $state<Record<string, boolean>>({});
   let allShown = $state(false);
   let rawOpen = $state(false);
   let raw = $state('');
   let rawSaved = $state('');
   async function loadSecrets() {
-    entries = (await tryDo(() => get<{ key: string; value: string }[]>('api/secrets/entries'))) ?? [];
+    entries = (await tryDo(() => get<{ key: string; value: string; reserved?: boolean }[]>('api/secrets/entries'))) ?? [];
   }
   const mask = (v: string) => (v ? '••••••••' : t('(empty)'));
   async function editSecret(key: string) {
@@ -279,7 +279,7 @@
           {#each entries as e (e.key)}
             <tr>
               <td class="mono">{e.key}</td>
-              <td class="mono val">{allShown || shown[e.key] ? e.value : mask(e.value)}</td>
+              <td class="mono val">{allShown || shown[e.key] ? e.value : mask(e.value)}{#if e.reserved}<span class="warn small" title={t('The value is a Sketchyard keyword (e.g. sketchyard). It is never hidden – do not use it for a password.')}> ⚠ {t('keyword, not hidden')}</span>{/if}</td>
               <td class="acts">
                 <button class="flat small" onclick={() => (shown[e.key] = !shown[e.key])} disabled={allShown}>{shown[e.key] || allShown ? t('hide') : t('show')}</button>
                 <button class="flat small" onclick={() => editSecret(e.key)}>{t('change')}</button>
