@@ -235,6 +235,10 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>0.26.2</h3>
+    <ul>
+      <li>Fix: a secret whose value is an app keyword (e.g. sketchyard) no longer hides or blocks device definitions in the AI interface. Only real secrets are hidden; Settings → Secrets warns about keyword values.</li>
+    </ul>
     <h3>0.26.1</h3>
     <ul>
       <li>Change the OTA password over the air: Sketchyard logs in with the password still on the device, the new firmware brings the new one. Optional field “Previous OTA password” in the flash dialog.</li>
