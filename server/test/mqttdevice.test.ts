@@ -64,6 +64,15 @@ test('mqttAuthMissing prüft den wirksamen Zugang; Hinweis „fremder Broker“ 
   assert.equal(blocks.mqttForeignBroker(dev({ network: wifi }), std), false);
 });
 
+test('mqtt-mode ohne neues Passwort: bisheriges !secret bleibt, verwaistes wird nicht übernommen', () => {
+  const withPw = dev({ network: wifi, mqtt: { host: 'h', password: new store.Secret('handname_pw') } });
+  assert.equal(blocks.mqttPasswordName(withPw, false, 'pumpe_mqtt_password'), 'handname_pw', 'bisheriger Name bleibt');
+  assert.equal(blocks.mqttPasswordName(withPw, true, 'pumpe_mqtt_password'), 'pumpe_mqtt_password', 'neues Passwort → eigener Name');
+  // pumpe_mqtt_password existiert in secrets.yaml (verwaist), Gerät hat aber keinen eigenen Zugang
+  assert.equal(blocks.mqttPasswordName(dev({ network: wifi }), false, 'pumpe_mqtt_password'), undefined);
+  assert.equal(blocks.mqttPasswordName(dev({ network: wifi, mqtt: { host: 'h' } }), false, 'pumpe_mqtt_password'), undefined);
+});
+
 test('deviceSecretKeys: a-b und a_b bekommen verschiedene Namen, vorhandene bleiben', async () => {
   const mk = async (name: string, extra = '') =>
     store.saveDeviceYaml(name, `name: ${name}\nproject: ${name.replace(/[^A-Za-z0-9_-]/g, '_')}\nboard:\n  core: esp32:esp32@3.3.0\n  fqbn: esp32:esp32:esp32c3\n${extra}`);

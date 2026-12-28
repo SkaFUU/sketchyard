@@ -27,7 +27,7 @@ import { haOrphans, legacyTopics, loraBlock, loraBlockState, loraForget, loraUnb
 import { checkWrite, needsFull, noteRequested, WATCH_SECONDS, watchSupport, watchView, watchWriterFor } from './watch.js';
 import type { FastifyRequest } from 'fastify';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraFreshNetId, loraGatewayNetIdKnown, loraNetMembers, mqttAuthMissing, mqttForeignBroker, objectId, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraFreshNetId, loraGatewayNetIdKnown, loraNetMembers, mqttAuthMissing, mqttForeignBroker, mqttPasswordName, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
@@ -992,10 +992,7 @@ app.put<{ Params: { name: string }; Body: { mode?: 'default' | 'own'; host?: str
   if (/[\x00-\x1f\x7f]/.test(user)) throw new UserError(tr('sketchyard.mqtt.user: text or !secret'));
   const { mqtt_password: pKey } = await deviceSecretKeys(def.name, ['mqtt_password'] as const);
   if (req.body?.password) await store.setSecret(pKey, String(req.body.password), `MQTT-Passwort ${def.name}`);
-  // ohne neues Passwort: das bisherige !secret des Geräts bleibt (auch ein handgeschriebener Name);
-  // ein verwaistes <name>_mqtt_password eines gelöschten Geräts wird nie stillschweigend übernommen
-  const prevPw = def.sketchyard.mqtt?.password;
-  const pwName = req.body?.password ? pKey : prevPw instanceof store.Secret ? prevPw.name : undefined;
+  const pwName = mqttPasswordName(def, !!req.body?.password, pKey);
   const prevUser = def.sketchyard.mqtt?.user;
   const mq: NonNullable<store.Blocks['mqtt']> = {
     host,

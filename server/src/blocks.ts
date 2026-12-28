@@ -319,6 +319,15 @@ export function mqttForeignBroker(def: DeviceDef, std: { host?: string; port?: n
   return String(o.host).trim().toLowerCase() !== String(std?.host ?? '').trim().toLowerCase() || (o.port ?? 1883) !== (std?.port ?? 1883);
 }
 
+/** Secret-Name für das MQTT-Passwort beim Speichern des eigenen Zugangs: neues Passwort → freshKey;
+ *  sonst bleibt das bisherige !secret des Geräts (auch ein handgeschriebener Name). Ein verwaistes
+ *  <name>_mqtt_password eines gelöschten Geräts wird nie stillschweigend übernommen. */
+export function mqttPasswordName(def: DeviceDef, newPassword: boolean, freshKey: string): string | undefined {
+  if (newPassword) return freshKey;
+  const prev = def.sketchyard?.mqtt?.password;
+  return prev instanceof Secret ? prev.name : undefined;
+}
+
 /**
  * Baustein network als Ethernet prüfen (Speichern und Bauen gleich) und SY_ETH_* liefern: am ESP32 nur der
  * eingebaute LAN8720 des klassischen ESP32 (WT32-ETH01), am Pico W5500/W5100S/ENC28J60 per SPI.
