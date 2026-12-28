@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 – Unreleased
+
+- **Persist:** a variable created only after `node.begin()` with a key already in use is now caught too: it keeps its
+  start value, is never saved and `node.loop()` logs the error. Before, both variables overwrote each other.
+
 ## 1.0.0 – Stable
 
 - **MQTT per device:** device panel → **Blocks** → *MQTT* → *other*: own broker, user and password for one device

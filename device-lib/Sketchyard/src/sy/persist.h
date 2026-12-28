@@ -196,19 +196,27 @@ public:
   void begin() {
     if (loaded_) return;
     loaded_ = true;
+    checkDuplicate();
     if (dup_) {
       snapshot();
+      lateDuplicate() = key_;
       return;
     }
     load();
   }
   /**
-   * 1.0 (node.begin()): gleicher Schlüssel (Hash) wie eine früher angelegte Variable → diese hier bleibt beim
-   * Startwert und schreibt nie (sonst überschreiben sich beide). Liste ist neueste zuerst: next_… = früher angelegt.
+   * Gleicher Schlüssel (Hash) wie eine früher angelegte Variable → diese hier bleibt beim Startwert und
+   * schreibt nie (sonst überschreiben sich beide). Liste ist neueste zuerst: next_… = früher angelegt.
+   * begin() prüft das selbst – gilt damit auch für Variablen, die erst nach node.begin() entstehen (1.1).
    */
   void checkDuplicate() {
     for (PItem* o = next_; o; o = o->next_)
       if (o->tag_ == tag_) dup_ = true;
+  }
+  /** Zuletzt gesperrter doppelter Schlüssel, bis node.loop() ihn gemeldet hat (nullptr = keiner). */
+  static const char*& lateDuplicate() {
+    static const char* k = nullptr;
+    return k;
   }
   /** Schlüssel schon von einer früher angelegten Variable belegt (node.begin() meldet FEHLER)? */
   bool duplicate() const { return dup_; }
@@ -463,7 +471,6 @@ private:
 
 /** Alle Variablen lesen (node.begin()/io.begin()). */
 inline void persistBeginAll() {
-  for (PItem* i = PItem::first(); i; i = i->next()) i->checkDuplicate();
   for (PItem* i = PItem::first(); i; i = i->next()) i->begin();
 }
 inline void persistLoopAll(uint32_t now) {

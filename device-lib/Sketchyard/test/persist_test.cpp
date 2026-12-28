@@ -58,6 +58,13 @@ static sy::PVar<T>& var(const char* k, T init, uint8_t ver = 1) {
   return *new sy::PVar<T>(k, init, ver);  // bleibt angemeldet (wie globale Variablen)
 }
 
+/** Neustart nachbilden: bisherige Variablen sind im neuen Lauf nicht angelegt (sonst doppelter Schlüssel). */
+struct Reboot {
+  PItem* old = PItem::first();
+  Reboot() { PItem::first() = nullptr; }
+  ~Reboot() { PItem::first() = old; }
+};
+
 struct Cfg {
   int16_t a;
   bool b;
@@ -90,6 +97,7 @@ int main() {
 
   // 3) „Neustart“: neue Variable mit gleichem Schlüssel liest 14
   {
+    Reboot r;
     sy::PVar<uint32_t> z2("zaehler", 0);
     CHECK(z2.get() == 14 && z2.from() == PItem::From::Flash);
   }
@@ -108,22 +116,26 @@ int main() {
 
   // 6) Version erhöht → alter Datensatz gilt nicht, Startwert
   {
+    Reboot r;
     sy::PVar<uint32_t> z3("zaehler", 3, 2);
     CHECK(z3.get() == 3 && z3.from() == PItem::From::Reset);
   }
   // anderer Typ (andere Länge) → Startwert
   {
+    Reboot r;
     sy::PVar<uint16_t> z4("zaehler", 4);
     CHECK(z4.get() == 4 && z4.from() == PItem::From::Reset);
   }
   // 7) kaputter Datensatz (CRC) → Startwert
   flash[sy::pHash("zaehler")].back() ^= 0x01;
   {
+    Reboot r;
     sy::PVar<uint32_t> z5("zaehler", 5);
     CHECK(z5.get() == 5 && z5.from() == PItem::From::Reset);
   }
   flash[sy::pHash("zaehler")].resize(3);  // abgeschnitten
   {
+    Reboot r;
     sy::PVar<uint32_t> z6("zaehler", 6);
     CHECK(z6.get() == 6 && z6.from() == PItem::From::Reset);
   }
@@ -136,6 +148,7 @@ int main() {
   c.tick(1000);
   c.tick(61000);
   {
+    Reboot r;
     sy::PVar<Cfg> c2("cfg", Cfg{0, false, 0});
     CHECK(c2.get().a == 42 && c2.get().b && c2.get().f == 2.5f);
   }
@@ -154,6 +167,7 @@ int main() {
   b = true;
   CHECK(b.save());
   {
+    Reboot r;
     sy::PVar<bool> b2("an", false);
     CHECK(b2.get() == true);
   }
@@ -165,12 +179,14 @@ int main() {
   s += " 2";
   CHECK(s.save());
   {
+    Reboot r;
     sy::PText<Str> s2("name", "x");
     CHECK(std::string(s2.c_str()) == "Brunnen 2" && s2.from() == PItem::From::Flash);
   }
   s = "";
   CHECK(s.save());
   {
+    Reboot r;
     sy::PText<Str> s3("name", "x");
     CHECK(std::string(s3.c_str()) == "" && s3.from() == PItem::From::Flash);
   }
@@ -304,6 +320,23 @@ int main() {
     CHECK(!second.save() && second.failed());
     CHECK(flash[sy::pHash("t_dup")] == before);  // Datensatz der ersten unberührt
     CHECK(first.get() == 8);
+  }
+
+  // 15b) 1.1: auch ohne persistBeginAll (Variable entsteht erst nach node.begin())
+  {
+    auto& first = var<int>("t_dup_late", 7);
+    first = 8;
+    CHECK(first.save());
+    sy::persistBeginAll();
+    auto before = flash[sy::pHash("t_dup_late")];
+    PItem::lateDuplicate() = nullptr;
+    auto& late = var<int>("t_dup_late", 0);
+    late = 99;
+    CHECK(!late.save() && late.duplicate() && late.failed());
+    CHECK(PItem::lateDuplicate() && !strcmp(PItem::lateDuplicate(), "t_dup_late"));
+    CHECK(flash[sy::pHash("t_dup_late")] == before);
+    first = 9;
+    CHECK(first.save() && !first.duplicate());  // die erste sichert weiter
   }
 
   // 16) 1.0: Speicherformat eingefroren – Schlüssel-Hash und Datensatz-Kopf dürfen sich nie ändern

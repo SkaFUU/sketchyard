@@ -16,7 +16,7 @@
     "build": "npm run build -w web && npm run build -w server",
     "start": "node server/dist/main.js",
     "check": "npm run check -w server && npm run check -w web",
-    "test": "npm test -w server",
+    "test": "npm test -w server && tsx tools/test/docs-check.ts && tsx tools/test/i18n-check.ts",
     "pack:ha": "npm run build && node tools/pack-ha-app.mjs",
     "pack:release": "npm run build && node tools/pack-ha-app.mjs --release"
   },

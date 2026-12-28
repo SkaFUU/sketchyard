@@ -338,11 +338,12 @@ public:
       log(SyLevel::Warn, "Kept values (SyKeep/pulse counters): %u in use, reset-safe RAM holds %u - the others survive a crash only with the last flash save", (unsigned)sy::keepUsers(), (unsigned)sy::KEEP_SLOTS);
 #endif
     // Persist-Variablen: ungültiger Datensatz (Typ/Version geändert, beschädigt) → Startwert; doppelter Schlüssel
-    sy::persistBeginAll();  // erst doppelte Schlüssel sperren, dann lesen
+    sy::persistBeginAll();  // liest alle; doppelte Schlüssel bleiben beim Startwert
     for (sy::PItem* p = sy::PItem::first(); p; p = p->next())
       if (p->from() == sy::PItem::From::Reset) log(SyLevel::Warn, "Persist \"%s\": stored value does not fit (type/version changed or damaged) - start value", p->key());
     for (sy::PItem* p = sy::PItem::first(); p; p = p->next())
       if (p->duplicate()) log(SyLevel::Error, "Persist \"%s\": key already used by another variable (same name or hash) - keeps its start value, is not saved", p->key());
+    sy::PItem::lateDuplicate() = nullptr;  // eben gemeldet
     sy::wdtBegin(SY_WDT_S * 1000UL);
 #if SY_TIME
     clock_.begin();
@@ -528,6 +529,10 @@ public:
 #endif
     mark("sy:io");
     sy::ioLoopAll();  // Eingänge lesen (Prozessabbild für diesen Zyklus), Zeiten der Ausgänge
+    if (const char* k = sy::PItem::lateDuplicate()) {  // Variable erst nach begin() angelegt
+      sy::PItem::lateDuplicate() = nullptr;
+      log(SyLevel::Error, "Persist \"%s\": key already used by another variable (same name or hash) - keeps its start value, is not saved", k);
+    }
     mark("loop");
     lastLoop_ = millis();
   }
