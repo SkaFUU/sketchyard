@@ -236,6 +236,12 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>1.0.0 – Stabil</h3>
+    <ul>
+      <li>MQTT je Gerät: eigener Broker, Benutzer und Passwort für ein einzelnes Gerät (Passwort nur als Secret).</li>
+      <li>Persist-Format für 1.0 festgeschrieben: gespeicherte Werte bleiben in späteren Versionen lesbar; doppelte Schlüssel werden gemeldet statt sich gegenseitig zu überschreiben.</li>
+      <li>Fehlerbehebungen: Geräte a-b und a_b teilen keine Secrets mehr; beim USB-Flashen werden nur passende Boot-Ports angeboten; HTTPS-Hinweis fürs Handy-Flashen kommt vor dem Bauen.</li>
+    </ul>
     <h3>0.26.2</h3>
     <ul>
       <li>Fehlerbehebung: Ein Secret, dessen Wert ein App-Wort ist (z. B. sketchyard), blendet in der KI-Schnittstelle keine Gerätedefinitionen mehr aus und blockiert sie nicht. Nur echte Geheimnisse werden ausgeblendet; Einstellungen → Secrets warnt bei solchen Werten.</li>

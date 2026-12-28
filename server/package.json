@@ -1,6 +1,6 @@
 {
   "name": "@sketchyard/server",
-  "version": "0.26.2",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "author": "Michael Thallmayer (MT-Automation)",
