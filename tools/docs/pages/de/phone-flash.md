@@ -31,6 +31,8 @@ Mit **Chrome für Android** lässt sich ein Board direkt am Handy flashen – oh
 
 Welcher Wandler auf dem Board sitzt, steht meist auf dem kleinen Chip neben der USB-Buchse.
 
+**Due: Board vorher richtig wählen.** Beim Due löscht schon der Start des Bootloaders (1200-Baud-Reset) den ganzen Chip – noch bevor Sketchyard prüft, ob es der richtige Chip ist. Wie in der Arduino IDE: Ist versehentlich ein anderer Due gewählt, ist dessen Programm weg (es wird aber nichts Falsches geschrieben). Stecken mehrere Due an, nur den gewünschten anstecken.
+
 Ein alter Nano-Bootloader (vor Optiboot) wird nicht unterstützt – einmal am Rechner den Bootloader neu brennen (Optiboot), danach geht auch das Handy.
 
 ## So geht's {#ablauf}

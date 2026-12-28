@@ -359,7 +359,7 @@
       status = '';
       waitChoose = { doubt: false, boot: true };
       chosen = end;
-      waitAvrBoot(port, before, 8000).then((p) => p && end(p), () => {});
+      waitAvrBoot(port, before, 8000, undefined, plan?.kind).then((p) => p && end(p), () => {});
     });
     if (!bl) throw new Error(t('cancelled'));
     usedPort = null;
@@ -415,10 +415,10 @@
       const p = await pickAgain(sup.mode);
       if (waitChoose?.boot) {
         // Leonardo: nur der Bootloader (neue PID) taugt – das laufende Programm wäre der falsche Port
-        const { isBootPort, usbDeviceOf } = await import('../lib/usb/webusb');
+        const { bootPortFor, usbDeviceOf } = await import('../lib/usb/webusb');
         const d = usbDeviceOf(p);
         const i = d ? { usbVendorId: d.vendorId, usbProductId: d.productId } : p.getInfo();
-        if (!isBootPort(i.usbVendorId, i.usbProductId)) {
+        if (!bootPortFor(plan?.kind)(i.usbVendorId, i.usbProductId)) {
           // 8 s vorbei – das laufende Programm gleich nochmal in den Bootloader schicken
           const { touch1200 } = await import('../lib/usb/pico');
           await touch1200(p).catch(() => {});

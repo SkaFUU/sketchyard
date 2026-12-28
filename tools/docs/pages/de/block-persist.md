@@ -27,7 +27,7 @@ Zahlen, `bool`, `enum`, Strukturen ohne Zeiger (bis 512 Byte) und `String` (bis 
 
 ## Schlüssel
 
-Das erste Argument ist der Name im Flash. Jede Variable braucht einen eigenen Schlüssel; nicht ändern, sonst beginnt der Wert neu. Zwei Variablen mit demselben Schlüssel überschreiben sich gegenseitig – `node.begin()` meldet das als Fehler im Log.
+Das erste Argument ist der Name im Flash. Jede Variable braucht einen eigenen Schlüssel; nicht ändern, sonst beginnt der Wert neu. Bekommen zwei Variablen denselben Schlüssel, meldet `node.begin()` einen Fehler im Log: Die zweite behält ihren Startwert und wird nicht gesichert, die erste bleibt unberührt. Dasselbe gilt für `SyKeep`-Namen – auch sie müssen im Sketch eindeutig sein.
 
 ## Wann wird gesichert?
 
@@ -64,3 +64,5 @@ if (cfg.from() == sy::PItem::From::Reset) node.log(SyLevel::Warn, "cfg zurückge
 | ESP8266, RP2040/RP2350 | LittleFS, Ordner `/sy` |
 
 ESP8266 und Pico brauchen einen Dateisystem-Bereich im Flash-Layout (*Flash Size* mit FS). Liegen dort fremde Daten, formatiert Sketchyard nicht – die Werte bleiben dann nur im RAM, das Log sagt es. Flash löschen (*erase flash*) löscht auch die Werte.
+
+Ab 1.0 ist dieses Format fest: Spätere Versionen lesen gespeicherte Werte weiter. Der NVS-Namensraum `sy` und alle Namensräume `sy_…` (WLAN, LoRa) sowie der Ordner `/sy` gehören der Lib – eigene Daten im Sketch bitte unter anderem Namen ablegen.

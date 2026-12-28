@@ -32,6 +32,16 @@ Die App folgt der Sprache von Home Assistant; *Einstellungen → Sprache* änder
 
 Ein Gerät in einem anderen WLAN: beim Anlegen *Anderes WLAN* wählen, oder später im Geräte-Panel → **Bausteine** → *Netzwerk* → *anderes*. Das bleibt beim Gerät, der Standard ändert sich nicht. In der Übersicht steht dann „eigenes WLAN“.
 
+Ein Gerät mit eigenem MQTT-Benutzer (z. B. eigene Rechte am Broker): Geräte-Panel → **Bausteine** → *MQTT* → *anderes* → Broker, Benutzer und Passwort eintragen → **Dieses MQTT verwenden**, dann neu bauen und flashen. Das Passwort landet als Secret `<gerät>_mqtt_password` und wird nie angezeigt. Am selben Broker wie der Standard geht alles wie gewohnt. An einem anderen Broker läuft das Gerät auch, Status und Logs erscheinen dann aber nicht in Sketchyard – die App hört nur am Standard-Broker. In der YAML:
+
+```yaml
+sketchyard:
+  mqtt:
+    host: 192.168.1.10
+    user: pumpe            # oder !secret …
+    password: !secret pumpe_mqtt_password   # nur als !secret
+```
+
 ## 4. Gerät anlegen {#device}
 
 1. **Übersicht → + Gerät**.

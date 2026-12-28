@@ -53,7 +53,7 @@ void loop() {
 <h2 id="typen">Typen</h2>
 <p>Zahlen, <code>bool</code>, <code>enum</code>, Strukturen ohne Zeiger (bis 512 Byte) und <code>String</code> (bis 512 Zeichen). Arrays kommen in eine Struktur.</p>
 <h2 id="schluessel">Schlüssel</h2>
-<p>Das erste Argument ist der Name im Flash. Jede Variable braucht einen eigenen Schlüssel; nicht ändern, sonst beginnt der Wert neu. Zwei Variablen mit demselben Schlüssel überschreiben sich gegenseitig – <code>node.begin()</code> meldet das als Fehler im Log.</p>
+<p>Das erste Argument ist der Name im Flash. Jede Variable braucht einen eigenen Schlüssel; nicht ändern, sonst beginnt der Wert neu. Bekommen zwei Variablen denselben Schlüssel, meldet <code>node.begin()</code> einen Fehler im Log: Die zweite behält ihren Startwert und wird nicht gesichert, die erste bleibt unberührt. Dasselbe gilt für <code>SyKeep</code>-Namen – auch sie müssen im Sketch eindeutig sein.</p>
 <h2 id="wann-wird-gesichert">Wann wird gesichert?</h2>
 <ul><li>Beim Start liest <code>node.begin()</code> alle Werte.</li><li>Änderungen werden <strong>gebündelt, höchstens einmal je Intervall</strong> gesichert: Geräte-Panel → Reiter <strong>Bausteine</strong> → <em>Persist-Variablen</em>, Standard <strong>60 s</strong> (10 s bis 24 h). Für eine Variable: <code>runMinutes.setInterval(600);</code></li><li><strong>Immer</strong> vor einem geplanten Neustart (Knopf, Befehl), dem Safe-Mode-Befehl und einem OTA-Update. Für Neustarts <code>node.restart()</code> verwenden; <code>ESP.restart()</code>/<code>rp2040.reboot()</code> sichert nicht.</li><li>Ändert sich nichts, wird nichts geschrieben.</li></ul>
 <p>Ein Stromausfall oder Absturz verliert höchstens die Änderungen des letzten Intervalls.</p>
@@ -67,6 +67,7 @@ void loop() {
 <h2 id="speicher">Speicher</h2>
 <div class="tablewrap"><table><tr><th>Board</th><th>Wo</th></tr><tr><td>ESP32</td><td>NVS (Namensraum <code>sy</code>)</td></tr><tr><td>ESP8266, RP2040/RP2350</td><td>LittleFS, Ordner <code>/sy</code></td></tr></table></div>
 <p>ESP8266 und Pico brauchen einen Dateisystem-Bereich im Flash-Layout (<em>Flash Size</em> mit FS). Liegen dort fremde Daten, formatiert Sketchyard nicht – die Werte bleiben dann nur im RAM, das Log sagt es. Flash löschen (<em>erase flash</em>) löscht auch die Werte.</p>
+<p>Ab 1.0 ist dieses Format fest: Spätere Versionen lesen gespeicherte Werte weiter. Der NVS-Namensraum <code>sy</code> und alle Namensräume <code>sy_…</code> (WLAN, LoRa) sowie der Ordner <code>/sy</code> gehören der Lib – eigene Daten im Sketch bitte unter anderem Namen ablegen.</p>
 </main>
 </div>
 <footer>

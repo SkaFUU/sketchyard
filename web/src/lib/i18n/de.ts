@@ -1550,6 +1550,13 @@ const de: Record<string, string> = {
   "set – leave empty = unchanged": "gesetzt – leer lassen = unverändert",
   "Only for this device; the default stays unchanged. Then build and flash again.": "Nur für dieses Gerät; der Standard bleibt unverändert. Danach neu bauen und flashen.",
   "Use this WiFi": "Dieses WLAN verwenden",
+  // 1.0: MQTT je Gerät
+  "MQTT saved – build and flash again": "MQTT gespeichert – neu bauen und flashen",
+  "Default (MQTT for devices)": "Standard (MQTT für Geräte)",
+  "password set": "Passwort gesetzt",
+  "Broker (IP or name)": "Broker (IP oder Name)",
+  "Use this MQTT": "Dieses MQTT verwenden",
+  "Status and logs appear in the app only if the device uses the same broker as the default (Settings → Default credentials).": "Status und Logs erscheinen in der App nur, wenn das Gerät denselben Broker wie der Standard nutzt (Einstellungen → Standard-Zugangsdaten).",
   "Secret names (advanced)": "Secret-Namen (erweitert)",
   "Connected to “{ssid}”. Checking the connection to the MQTT broker …": "Mit „{ssid}“ verbunden. Prüfe die Verbindung zum MQTT-Broker …",
   "WiFi works, but the MQTT broker {broker} refuses the device (rc {rc}: user or password wrong or missing). Enter user and password under Settings → Default credentials, then build and flash again.": "WLAN geht, aber der MQTT-Broker {broker} weist das Gerät ab (rc {rc}: Benutzer oder Passwort falsch oder fehlt). Benutzer und Passwort unter Einstellungen → Standard-Zugangsdaten eintragen, dann neu bauen und flashen.",

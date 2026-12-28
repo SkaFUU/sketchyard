@@ -211,20 +211,23 @@ export const isAvrBoot = (vid?: number, pid?: number) => (vid === 0x2341 || vid 
 export const isSamBoot = (vid?: number, pid?: number) => vid === 0x03eb && pid === 0x6124;
 /** Bootloader-Port, der nach dem 1200-Baud-Reset als neues Gerät auftaucht (Leonardo/Micro, Due nativ) */
 export const isBootPort = (vid?: number, pid?: number) => isAvrBoot(vid, pid) || isSamBoot(vid, pid);
+/** 1.0: nur der Bootloader der Board-Art (Due → SAM-BA, Leonardo → Caterina), ohne Art beide */
+export const bootPortFor = (kind?: string) => (kind === 'sam' ? isSamBoot : kind === 'avr' ? isAvrBoot : isBootPort);
 
 /**
  * Leonardo/Micro/Due nativ nach dem 1200-Baud-Reset: Bootloader-Port abwarten (schon erlaubt, genau einer, neu
  * aufgetaucht). Beim ersten Mal fehlt die Erlaubnis → undefined, der Anwender wählt ihn (8 s Zeit).
  */
-export async function waitAvrBoot(port: SerialPort, before: unknown[], ms = 3000, usb: Usb | undefined = globalThis.navigator?.usb): Promise<SerialPort | undefined> {
+export async function waitAvrBoot(port: SerialPort, before: unknown[], ms = 3000, usb: Usb | undefined = globalThis.navigator?.usb, kind?: string): Promise<SerialPort | undefined> {
+  const ok = bootPortFor(kind);
   if (usbDeviceOf(port)) {
-    const r = await waitPick(async () => (await usb?.getDevices()) ?? [], (now) => pickOnlyNew(now, before as USBDevice[], (d) => isBootPort(d.vendorId, d.productId)), ms, usb);
+    const r = await waitPick(async () => (await usb?.getDevices()) ?? [], (now) => pickOnlyNew(now, before as USBDevice[], (d) => ok(d.vendorId, d.productId)), ms, usb);
     return r.hit ? wrapUsb(r.hit) : undefined;
   }
   if (!globalThis.navigator || !('serial' in navigator)) return undefined;
   const r = await waitPick(
     () => navigator.serial.getPorts(),
-    (now) => pickOnlyNew(now, before as SerialPort[], (p) => isBootPort(p.getInfo().usbVendorId, p.getInfo().usbProductId)),
+    (now) => pickOnlyNew(now, before as SerialPort[], (p) => ok(p.getInfo().usbVendorId, p.getInfo().usbProductId)),
     ms,
   );
   return r.hit;

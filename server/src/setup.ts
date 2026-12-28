@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Neuling-Weg: was beim Einrichten eines Geräts noch fehlt (Checkliste) und WLAN aus dem Anlege-Assistenten.
 import * as store from './store.js';
-import { hasBlocks } from './blocks.js';
+import { deviceMqttOf, hasBlocks } from './blocks.js';
+import { deviceSecretKeys } from './devsecret.js';
 import { UserError } from './util.js';
 import { tr } from './i18n.js';
 
@@ -28,7 +29,7 @@ export async function setupState(d: store.DeviceDef, app: { configured?: boolean
   const b = d.sketchyard;
   const sec = (v: unknown) => (v instanceof store.Secret ? (v.name in secrets && String(secrets[v.name] ?? '') !== '' ? 'ok' : 'missing') : v ? 'plain' : 'none');
   const settings = await store.getSettings();
-  const broker = !!settings.deviceMqtt?.host;
+  const broker = !!deviceMqttOf(d, settings.deviceMqtt)?.host;
   // erst ein erfolgreiches Verbinden zählt – ein unerreichbarer Broker ist kein „ok“
   const appMqtt = app.connected ? 'ok' : app.configured || !!settings.mqtt?.url?.trim() ? 'down' : 'none';
   let network: SetupState['network'];
@@ -58,11 +59,11 @@ export async function setupState(d: store.DeviceDef, app: { configured?: boolean
 export async function wifiSecrets(name: string, w: { ssid: string; password?: string }) {
   const secrets = await store.loadSecrets();
   const ssid = w.ssid.trim();
-  const key = name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase();
   // Standard-WLAN: noch keins da, oder dasselbe WLAN ohne abweichendes Passwort. Sonst eigene Secrets – der Standard bleibt unverändert.
   const shared = !('wifi_ssid' in secrets) || (String(secrets.wifi_ssid) === ssid && (!w.password || String(secrets.wifi_password ?? '') === w.password));
-  const sKey = shared ? 'wifi_ssid' : `${key}_wifi_ssid`;
-  const pKey = shared ? 'wifi_password' : `${key}_wifi_password`;
+  const own = shared ? null : await deviceSecretKeys(name, ['wifi_ssid', 'wifi_password'] as const);
+  const sKey = own?.wifi_ssid ?? 'wifi_ssid';
+  const pKey = own?.wifi_password ?? 'wifi_password';
   if (!ssid && !(sKey in secrets)) throw new UserError(tr('Enter the WiFi name'));
   if (ssid && (!(sKey in secrets) || String(secrets[sKey]) !== ssid)) await store.setSecret(sKey, ssid, shared ? 'WLAN-Name' : `WLAN-Name ${name}`);
   if (w.password) await store.setSecret(pKey, w.password, shared ? 'WLAN-Passwort' : `WLAN-Passwort ${name}`);

@@ -16,6 +16,8 @@ export interface UsbSupport {
   newTab?: boolean;
   /** 0.26: Android ohne WebUSB (HA-App, Firefox, Samsung Internet) → „In Chrome öffnen“ */
   chrome?: boolean;
+  /** 1.0: Handy über http:// – Hinweis schon vor dem Bauen (Installieren-Dialog), nicht erst beim Schreiben */
+  phoneHttp?: boolean;
   reason?: string;
 }
 
@@ -46,6 +48,7 @@ export function decideUsb(e: Env): UsbSupport {
   if (!e.secure)
     return {
       ok: false,
+      ...(e.android ? { phoneHttp: true } : {}),
       reason: e.android
         ? t('Flashing from the phone only works over HTTPS. Open Home Assistant via its HTTPS address (Nabu Casa, own certificate or Tailscale https://…ts.net) – with Docker: a reverse proxy with HTTPS (e.g. Caddy) in front of Sketchyard.')
         : t('USB in the browser only works over HTTPS (or localhost). Open Home Assistant e.g. via https://…ts.net or Nabu Casa. With Docker: a reverse proxy with HTTPS in front, or the USB device plugged into the server (see Installation with Docker).'),

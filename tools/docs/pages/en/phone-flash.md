@@ -31,6 +31,8 @@ With **Chrome for Android** you can flash a board right from the phone – no co
 
 Which converter the board has is usually printed on the small chip next to the USB socket.
 
+**Due: choose the right board first.** On the Due, starting the bootloader (1200 baud reset) already erases the whole chip – before Sketchyard checks that it is the right chip. Like in the Arduino IDE: if another Due was chosen by mistake, its program is gone (but nothing wrong is written). With several Dues around, plug in only the one you want.
+
 An old Nano bootloader (before Optiboot) is not supported – burn the bootloader once from a computer (Optiboot), after that the phone works too.
 
 ## How it works {#ablauf}

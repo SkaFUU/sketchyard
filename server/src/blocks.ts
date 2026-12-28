@@ -260,13 +260,17 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
   if (b.lora) {
     Object.assign(out, await loraDefines(def));
   } else if (b.status || b.logs || b.ha) {
-    const m = (await getSettings()).deviceMqtt;
+    const m = deviceMqttOf(def, (await getSettings()).deviceMqtt);
     if (!m?.host) throw new UserError(tr('Blocks status/logs/ha: enter the MQTT broker (IP of Home Assistant) under “Default credentials” in the settings'));
+    const what = m.own ? tr('MQTT of the device') : tr('MQTT for devices');
     out.SY_MQTT_HOST = m.host;
     out.SY_MQTT_PORT = m.port ?? 1883;
-    if (m.username) out.SY_MQTT_USER = m.username;
+    if (m.userSecret) {
+      if (!(m.userSecret in secrets)) throw new UserError(`${what}: ${tr('Secret “{name}” missing in secrets.yaml', { name: m.userSecret })}`);
+      out.SY_MQTT_USER = String(secrets[m.userSecret]);
+    } else if (m.username) out.SY_MQTT_USER = m.username;
     if (m.passwordSecret) {
-      if (!(m.passwordSecret in secrets)) throw new UserError(`${tr('MQTT for devices')}: ${tr('Secret “{name}” missing in secrets.yaml', { name: m.passwordSecret })}`);
+      if (!(m.passwordSecret in secrets)) throw new UserError(`${what}: ${tr('Secret “{name}” missing in secrets.yaml', { name: m.passwordSecret })}`);
       out.SY_MQTT_PASSWORD = String(secrets[m.passwordSecret]);
     }
   }
@@ -280,10 +284,38 @@ export async function blockDefines(def: DeviceDef): Promise<Record<string, unkno
  * Gerät spricht MQTT (status/logs/ha, nicht LoRa), aber unter „MQTT für Geräte“ fehlen Benutzer oder
  * Passwort-Secret. Der Mosquitto von Home Assistant weist anonyme Geräte ab („not authorised“, rc 5).
  */
-export function mqttAuthMissing(def: DeviceDef, m: { host?: string; username?: string; passwordSecret?: string } | undefined): boolean {
+export function mqttAuthMissing(def: DeviceDef, std: { host?: string; username?: string; passwordSecret?: string } | undefined): boolean {
   const b = def.sketchyard;
+  const m = deviceMqttOf(def, std);
   if (!b || b.lora || !(b.status || b.logs || b.ha) || !m?.host) return false;
-  return !m.username || !m.passwordSecret;
+  return !(m.username || m.userSecret) || !m.passwordSecret;
+}
+
+export type EffectiveMqtt = { host: string; port?: number; username?: string; userSecret?: string; passwordSecret?: string; own: boolean };
+
+/**
+ * 1.0: MQTT-Zugang, mit dem das Gerät gebaut wird – eigener Block sketchyard.mqtt, sonst „MQTT für Geräte“
+ * aus den Einstellungen. Nur Namen von Secrets, nie Werte.
+ */
+export function deviceMqttOf(def: DeviceDef, std: { host?: string; port?: number; username?: string; passwordSecret?: string } | undefined): EffectiveMqtt | undefined {
+  const o = def.sketchyard?.mqtt;
+  if (o?.host) {
+    const sec = (v: unknown) => (v instanceof Secret ? v.name : undefined);
+    return {
+      host: String(o.host).trim(),
+      ...(o.port ? { port: o.port } : {}),
+      ...(o.user instanceof Secret ? { userSecret: o.user.name } : typeof o.user === 'string' && o.user.trim() ? { username: o.user.trim() } : {}),
+      ...(sec(o.password) ? { passwordSecret: sec(o.password) } : {}),
+      own: true,
+    };
+  }
+  return std?.host ? { host: std.host, ...(std.port ? { port: std.port } : {}), ...(std.username ? { username: std.username } : {}), ...(std.passwordSecret ? { passwordSecret: std.passwordSecret } : {}), own: false } : undefined;
+}
+
+/** Eigener Broker ≠ Standard-Broker → Status/Logs/Watch erreichen die App nicht (sie hört nur am Standard-Broker). */
+export function mqttForeignBroker(def: DeviceDef, std: { host?: string } | undefined): boolean {
+  const h = def.sketchyard?.mqtt?.host;
+  return !!h && String(h).trim().toLowerCase() !== String(std?.host ?? '').trim().toLowerCase();
 }
 
 /**

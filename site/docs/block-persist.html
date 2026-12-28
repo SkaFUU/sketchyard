@@ -53,7 +53,7 @@ void loop() {
 <h2 id="types">Types</h2>
 <p>Numbers, <code>bool</code>, <code>enum</code>, structures without pointers (up to 512 bytes) and <code>String</code> (up to 512 characters). Arrays go into a structure.</p>
 <h2 id="key">Key</h2>
-<p>The first argument is the name in flash. Every variable needs its own key; keep it, otherwise the value starts again. Two variables with the same key overwrite each other – <code>node.begin()</code> logs an error.</p>
+<p>The first argument is the name in flash. Every variable needs its own key; keep it, otherwise the value starts again. If two variables get the same key, <code>node.begin()</code> logs an error: the second keeps its start value and is not saved, the first stays untouched. The same applies to <code>SyKeep</code> names – they must be unique in the sketch too.</p>
 <h2 id="when-is-it-saved">When is it saved?</h2>
 <ul><li>At start, <code>node.begin()</code> reads all values.</li><li>Changes are saved <strong>together, at most once per interval</strong>: device panel → tab <strong>Blocks</strong> → <em>Persist variables</em>, default <strong>60 s</strong> (10 s to 24 h). For one variable: <code>runMinutes.setInterval(600);</code></li><li><strong>Always</strong> before a planned restart (button, command), the safe-mode command and an OTA update. For restarts use <code>node.restart()</code>; <code>ESP.restart()</code>/<code>rp2040.reboot()</code> does not save.</li><li>If nothing changes, nothing is written.</li></ul>
 <p>A power cut or crash loses at most the changes of the last interval.</p>
@@ -67,6 +67,7 @@ void loop() {
 <h2 id="storage">Storage</h2>
 <div class="tablewrap"><table><tr><th>Board</th><th>Where</th></tr><tr><td>ESP32</td><td>NVS (namespace <code>sy</code>)</td></tr><tr><td>ESP8266, RP2040/RP2350</td><td>LittleFS, folder <code>/sy</code></td></tr></table></div>
 <p>ESP8266 and Pico need a file system area in the flash layout (<em>Flash size</em> with FS). If the area contains foreign data, Sketchyard does not format it – the values then stay in RAM only and the log says so. Erasing the flash (<em>erase flash</em>) deletes the values.</p>
+<p>From 1.0 on this format is fixed: later versions keep reading stored values. The NVS namespace <code>sy</code>, all namespaces <code>sy_…</code> (WLAN, LoRa) and the folder <code>/sy</code> belong to the library – store your own sketch data under other names.</p>
 </main>
 </div>
 <footer>

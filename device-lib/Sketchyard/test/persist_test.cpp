@@ -288,10 +288,37 @@ int main() {
     CHECK(o.get() == 3 && o.from() == PItem::From::Reset);
   }
 
-  // 15) doppelter Schlüssel wird gemeldet
+  // 15) doppelter Schlüssel wird gemeldet; 1.0: die später angelegte bleibt beim Startwert und schreibt nie
   CHECK(sy::persistDuplicate() == nullptr);
-  var<int>("soll", 0);
-  CHECK(sy::persistDuplicate() != nullptr);
+  {
+    auto& first = var<int>("t_dup", 7);
+    first = 8;
+    CHECK(first.save());
+    auto before = flash[sy::pHash("t_dup")];
+    auto& second = var<int>("t_dup", 0);
+    CHECK(sy::persistDuplicate() != nullptr);
+    sy::persistBeginAll();  // wie node.begin()
+    CHECK(second.duplicate() && !first.duplicate());
+    CHECK(second.get() == 0);       // nicht den Wert der ersten geladen
+    second = 99;
+    CHECK(!second.save() && second.failed());
+    CHECK(flash[sy::pHash("t_dup")] == before);  // Datensatz der ersten unberührt
+    CHECK(first.get() == 8);
+  }
+
+  // 16) 1.0: Speicherformat eingefroren – Schlüssel-Hash und Datensatz-Kopf dürfen sich nie ändern
+  //     (sonst verlieren bestehende Geräte nach einem Lib-Update ihre Werte)
+  CHECK(sy::pHash("betrieb_min") == 0x073c1941u);  // Werte aus 0.26.2 (unverändert seit A16)
+  {
+    auto& g = var<uint32_t>("t_golden", 0);
+    g = 0x01020304;
+    CHECK(g.save());
+    const auto& r = flash[sy::pHash("t_golden")];
+    CHECK(r.size() == sy::P_HEAD + 4 && r[0] == 0xA8 && r[1] == 1 && r[2] == 4 && r[3] == 0);
+    CHECK(r[12] == 4 && r[13] == 3 && r[14] == 2 && r[15] == 1);
+    uint32_t crc = r[4] | r[5] << 8 | r[6] << 16 | (uint32_t)r[7] << 24;
+    CHECK(crc == 0x7c78894bu);
+  }
 
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;

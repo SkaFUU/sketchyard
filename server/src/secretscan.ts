@@ -73,6 +73,7 @@ export function sensitivePaths(def: DeviceDef): { path: (string | number)[]; fie
     { path: ['sketchyard', 'network', 'password'], field: 'wifi_password' },
     { path: ['sketchyard', 'network', 'hotspot', 'password'], field: 'hotspot_password' },
     { path: ['sketchyard', 'lora', 'key'], field: 'lora_key' },
+    { path: ['sketchyard', 'mqtt', 'password'], field: 'mqtt_password' },
   ];
   for (const [i, d] of (def.sketchyard?.lora_gateway?.devices ?? []).entries())
     out.push({ path: ['sketchyard', 'lora_gateway', 'devices', i, 'key'], field: `lora_gw_${String(d?.name ?? i).replace(/[^\w]/g, '_')}_key` });

@@ -338,9 +338,11 @@ public:
       log(SyLevel::Warn, "Kept values (SyKeep/pulse counters): %u in use, reset-safe RAM holds %u - the others survive a crash only with the last flash save", (unsigned)sy::keepUsers(), (unsigned)sy::KEEP_SLOTS);
 #endif
     // Persist-Variablen: ungültiger Datensatz (Typ/Version geändert, beschädigt) → Startwert; doppelter Schlüssel
+    sy::persistBeginAll();  // erst doppelte Schlüssel sperren, dann lesen
     for (sy::PItem* p = sy::PItem::first(); p; p = p->next())
       if (p->from() == sy::PItem::From::Reset) log(SyLevel::Warn, "Persist \"%s\": stored value does not fit (type/version changed or damaged) - start value", p->key());
-    if (const char* dup = sy::persistDuplicate()) log(SyLevel::Error, "Persist: key \"%s\" is used twice - the values overwrite each other", dup);
+    for (sy::PItem* p = sy::PItem::first(); p; p = p->next())
+      if (p->duplicate()) log(SyLevel::Error, "Persist \"%s\": key already used by another variable (same name or hash) - keeps its start value, is not saved", p->key());
     sy::wdtBegin(SY_WDT_S * 1000UL);
 #if SY_TIME
     clock_.begin();

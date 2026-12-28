@@ -32,6 +32,16 @@ The app follows your Home Assistant language; *Settings → Language* changes it
 
 A device in another WiFi: choose *Other WiFi* when creating it, or later in the device panel → **Blocks** → *Network* → *other*. This stays with the device, the default does not change. The overview then shows “own WiFi”.
 
+A device with its own MQTT user (e.g. its own rights on the broker): device panel → **Blocks** → *MQTT* → *other* → enter broker, user and password → **Use this MQTT**, then build and flash again. The password goes into the secret `<device>_mqtt_password` and is never shown. On the same broker as the default everything works as usual. On another broker the device runs too, but status and logs then do not appear in Sketchyard – the app only listens on the default broker. In the YAML:
+
+```yaml
+sketchyard:
+  mqtt:
+    host: 192.168.1.10
+    user: pump             # or !secret …
+    password: !secret pump_mqtt_password   # only as !secret
+```
+
 ## 4. Create the device {#device}
 
 1. **Overview → + Device**.

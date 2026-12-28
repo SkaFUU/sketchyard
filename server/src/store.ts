@@ -58,6 +58,9 @@ export interface Blocks {
   ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
   status?: boolean;
   logs?: boolean | { level?: 'debug' | 'info' | 'warn' | 'error' };
+  /** 1.0: eigener MQTT-Zugang dieses Geräts statt „MQTT für Geräte“ aus den Einstellungen.
+   *  Passwort nur als !secret (nie Klartext); user als Text oder !secret. */
+  mqtt?: { host: string; port?: number; user?: unknown; password?: unknown };
   /** HA-Entitäten aus dem Sketch (HaSensor …). device_id: Kennung des HA-Geräts (Umzug: alte
    *  Kennung behalten), prefix: Discovery-Prefix (Standard homeassistant). */
   ha?: boolean | { device_id?: string; prefix?: string };
@@ -160,6 +163,15 @@ export function validateDevice(d: DeviceDef) {
     if (typeof b !== 'object') throw new UserError(tr('“sketchyard” must be a mapping of the blocks'));
     if (b.network && !['wifi', 'ethernet'].includes(b.network.type)) throw new UserError(tr('sketchyard.network.type: wifi or ethernet'));
     if (b.network?.chip && !['w5500', 'w5100s', 'enc28j60', 'lan8720'].includes(b.network.chip)) throw new UserError(tr('sketchyard.network.chip: w5500, w5100s, enc28j60 or lan8720'));
+    const mq = b.mqtt;
+    if (mq !== undefined && mq !== null) {
+      if (typeof mq !== 'object' || Array.isArray(mq) || typeof mq.host !== 'string' || !/^[A-Za-z0-9.:_-]+$/.test(mq.host.trim()))
+        throw new UserError(tr('sketchyard.mqtt: needs host: (IP or name of the broker)'));
+      if (mq.port !== undefined && mq.port !== null && !(Number.isInteger(mq.port) && mq.port >= 1 && mq.port <= 65535)) throw new UserError(tr('sketchyard.mqtt.port: whole number 1 to 65535'));
+      if (mq.user !== undefined && mq.user !== null && !(mq.user instanceof Secret) && (typeof mq.user !== 'string' || /[\x00-\x1f\x7f]/.test(mq.user)))
+        throw new UserError(tr('sketchyard.mqtt.user: text or !secret'));
+      if (mq.password !== undefined && mq.password !== null && !(mq.password instanceof Secret)) throw new UserError(tr('sketchyard.mqtt.password: only as !secret (never plain text)'));
+    }
     if (b.version !== undefined && !/^\d+\.\d+\.\d+$/.test(String(b.version))) throw new UserError(tr('sketchyard.version: e.g. 0.3.0'));
     if (b.lora !== undefined && b.lora !== null && (typeof b.lora !== 'object' || Array.isArray(b.lora))) throw new UserError(tr('sketchyard.lora must be a mapping (at least key: !secret …)'));
     if (b.lora && typeof b.lora === 'object' && b.lora.network !== undefined && b.lora.network !== null) {

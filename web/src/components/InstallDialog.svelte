@@ -165,6 +165,7 @@
           <span class="go">{t('Go to the field')} →</span>
         </button>
       {/if}
+      {#if way === 'usb' && sup.phoneHttp}<div class="notice small">{sup.reason}</div>{/if}
       {#if portFirst && sup.mode === 'webusb'}<p class="muted small">{@html t('Plug the board into <strong>this phone</strong> (USB-OTG cable). After “Install” the browser asks for the board – then build and write run by themselves. Keep the screen on.')}</p>
       {:else if portFirst}<p class="muted small">{@html t('Plug the board into <strong>this</strong> computer via USB. After “Install” the browser asks for the port – then build and write run by themselves.')}</p>{/if}
       <div class="row"><span class="grow"></span><button class="flat" onclick={onclose}>{t('Cancel')}</button><button onclick={start}>{t('Install')}</button></div>

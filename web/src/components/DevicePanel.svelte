@@ -47,6 +47,8 @@
     ota?: boolean | { window_s?: number; watchdog_s?: number; safe_boots?: number };
     status?: boolean;
     logs?: boolean | { level?: string };
+    /** 1.0: eigener MQTT-Zugang (Passwort nur als Secret-Name) */
+    mqtt?: { host: string; port?: number; user?: string; userSecret?: string; password?: string };
     ha?: boolean | { device_id?: string; prefix?: string };
     time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
     persist?: { interval_s?: number };
@@ -316,9 +318,10 @@
     return a > 0 || b >= 20;
   });
   // WLAN Standard | anderes (0.25.1)
+  // eigene Secrets dieses Geräts: <name>[_n]_wifi_ssid (1.0: _n, wenn ein anderes Gerät denselben Grundnamen hat)
   const devKey = $derived(dev.name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase());
-  const ownSsidKey = $derived(`${devKey}_wifi_ssid`);
-  const ownPwKey = $derived(`${devKey}_wifi_password`);
+  const ownSsidKey = $derived(new RegExp(`^${devKey}(?:_\\d+)?_wifi_ssid$`).test(bf.ssid) ? bf.ssid : `${devKey}_wifi_ssid`);
+  const ownPwKey = $derived(ownSsidKey.replace(/_wifi_ssid$/, '_wifi_password'));
   const wifiIsDefault = $derived(bf.ssid === 'wifi_ssid' && (bf.wpw === '' || bf.wpw === 'wifi_password'));
   let wOwnOpen = $state(false);
   let wOwnSsid = $state('');
@@ -338,6 +341,27 @@
     bf.wpw = r.password ?? '';
     if (blocksBase) blocksBase = JSON.stringify({ ...(JSON.parse(blocksBase) as BlockForm), ssid: bf.ssid, wpw: bf.wpw });
     for (const k of [r.ssid, r.password]) if (k && !secretNames.includes(k)) secretNames = [...secretNames, k];
+  }
+  // MQTT Standard | anderes (1.0): eigener Zugang als sketchyard.mqtt, Passwort im Secret <name>[_n]_mqtt_password
+  const mq = $derived(dev.blocksRaw?.mqtt);
+  let mOwnOpen = $state(false);
+  let mHost = $state('');
+  let mPort = $state('');
+  let mUser = $state('');
+  let mPw = $state('');
+  function openOwnMqtt() {
+    mOwnOpen = true;
+    mHost = mq?.host ?? '';
+    mPort = mq?.port ? String(mq.port) : '';
+    mUser = mq?.user ?? '';
+    mPw = '';
+  }
+  async function saveMqtt(mode: 'default' | 'own') {
+    const body = mode === 'default' ? { mode } : { mode, host: mHost.trim(), port: mPort.trim() || null, user: mUser.trim() || undefined, password: mPw || undefined };
+    if (!(await tryDo(() => put(`api/devices/${enc(dev.name)}/mqtt-mode`, body), t('MQTT saved – build and flash again')))) return;
+    mOwnOpen = false;
+    mPw = '';
+    await onchanged();
   }
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
@@ -911,6 +935,28 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
               {/if}
             {/if}
           </section>
+
+          {#if dev.blocksRaw && bf.net && !bf.lora && (bf.status || bf.logs || bf.ha || bf.gw)}
+            <!-- 1.0: MQTT Standard | anderes – eigener Zugang je Gerät, Passwort nur als Secret -->
+            <section>
+              <strong>MQTT</strong>
+              <div class="row wmode">
+                <label class="row"><input type="radio" name="mmode" checked={!mq && !mOwnOpen} onchange={() => (mq ? saveMqtt('default') : (mOwnOpen = false))} /> {t('Default (MQTT for devices)')}</label>
+                <label class="row"><input type="radio" name="mmode" checked={!!mq || mOwnOpen} onchange={openOwnMqtt} /> {t('other')}</label>
+                {#if mq}<span class="muted small">{mq.host}{mq.port ? `:${mq.port}` : ''}{mq.user ? ` · ${mq.user}` : mq.userSecret ? ` · !secret ${mq.userSecret}` : ''} · {mq.password ? t('password set') : t('no password')}</span>{#if !mOwnOpen}<button type="button" class="flat small" onclick={openOwnMqtt}>{t('change')}</button>{/if}{/if}
+              </div>
+              {#if mOwnOpen}
+                <div class="two">
+                  <label class="field">{t('Broker (IP or name)')}<input bind:value={mHost} autocomplete="off" spellcheck="false" /></label>
+                  <label class="field">Port<input bind:value={mPort} inputmode="numeric" placeholder="1883" /></label>
+                  <label class="field">{t('User')}<input bind:value={mUser} autocomplete="off" spellcheck="false" placeholder={mq?.userSecret ? `!secret ${mq.userSecret}` : ''} /></label>
+                  <label class="field">{t('Password')}<input type="password" bind:value={mPw} autocomplete="new-password" placeholder={mq?.password ? t('set – leave empty = unchanged') : t('not set')} /></label>
+                </div>
+                <div class="row"><span class="muted small grow">{t('Only for this device; the default stays unchanged. Then build and flash again.')}</span><button type="button" class="small" disabled={!mHost.trim()} onclick={() => saveMqtt('own')}>{t('Use this MQTT')}</button></div>
+              {/if}
+              {#if dev.mqttForeign}<div class="notice info small">{t('Status and logs appear in the app only if the device uses the same broker as the default (Settings → Default credentials).')}</div>{/if}
+            </section>
+          {/if}
 
           {#if dev.fqbn?.startsWith('esp32:esp32:')}
             <section>

@@ -19,6 +19,8 @@
 //   Geänderte Felder bei gleichem Strukturnamen erkennt nur die Version (ver erhöhen).
 // - Speicher: ESP32 NVS (Namensraum "sy", Schlüssel p<hash>), ESP8266/RP2040 LittleFS /sy/p<hash>.
 //   Ohne Dateisystem (fremde Daten im Bereich) bleibt es beim Startwert – node.begin() warnt im Log.
+//   Ab 1.0 ist das Format fest (Golden-Test in persist_test.cpp). Doppelter Schlüssel (gleicher Name
+//   oder Hash): die spätere Variable behält den Startwert und wird nie gesichert, node.begin() meldet es.
 // Typen: Zahlen, bool, enum, Strukturen ohne Zeiger (bis 512 Byte) und String (bis 512 Zeichen).
 // Kern ohne Arduino-Abhängigkeit (Host-Test test/persist_test.cpp), Speicher über pStore().
 #include <stddef.h>
@@ -194,8 +196,22 @@ public:
   void begin() {
     if (loaded_) return;
     loaded_ = true;
+    if (dup_) {
+      snapshot();
+      return;
+    }
     load();
   }
+  /**
+   * 1.0 (node.begin()): gleicher Schlüssel (Hash) wie eine früher angelegte Variable → diese hier bleibt beim
+   * Startwert und schreibt nie (sonst überschreiben sich beide). Liste ist neueste zuerst: next_… = früher angelegt.
+   */
+  void checkDuplicate() {
+    for (PItem* o = next_; o; o = o->next_)
+      if (o->tag_ == tag_) dup_ = true;
+  }
+  /** Schlüssel schon von einer früher angelegten Variable belegt (node.begin() meldet FEHLER)? */
+  bool duplicate() const { return dup_; }
   /** Einmal je Zyklus: Änderung erkennen, nach dem Intervall sichern. */
   void tick(uint32_t now) {
     begin();
@@ -227,7 +243,7 @@ private:
   uint32_t tag_;
   uint8_t ver_;
   uint32_t ivMs_, since_ = 0, now_ = 0, writes_ = 0;
-  bool loaded_ = false, dirty_ = false, failed_ = false;
+  bool loaded_ = false, dirty_ = false, failed_ = false, dup_ = false;
   From from_ = From::New;
   PItem* next_;
 
@@ -266,7 +282,7 @@ private:
       dirty_ = false;
       return true;
     }
-    if (!pStore().write) {
+    if (dup_ || !pStore().write) {
       failed_ = true;
       return false;
     }
@@ -447,6 +463,7 @@ private:
 
 /** Alle Variablen lesen (node.begin()/io.begin()). */
 inline void persistBeginAll() {
+  for (PItem* i = PItem::first(); i; i = i->next()) i->checkDuplicate();
   for (PItem* i = PItem::first(); i; i = i->next()) i->begin();
 }
 inline void persistLoopAll(uint32_t now) {

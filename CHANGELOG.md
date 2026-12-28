@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0 – Stable
+
+- **MQTT per device:** device panel → **Blocks** → *MQTT* → *other*: own broker, user and password for one device
+  (`sketchyard.mqtt` in the YAML). The password is stored only as secret `<device>_mqtt_password`, never shown;
+  a plain password in the YAML is refused (interface, import, AI interface). On another broker than the default
+  the panel says that status and logs do not reach the app. Devices without the block build exactly as before.
+- **Persist format fixed for 1.0:** stored values stay readable in later versions (golden test). Two persist
+  variables with the same key: the later one keeps its start value and is never saved, `node.begin()` logs an
+  error – no more mutual overwriting. NVS namespaces `sy`/`sy_…` and the folder `/sy` are reserved.
+- **Fix:** devices named `a-b` and `a_b` no longer share their own WiFi, OTA or MQTT secrets.
+- **Fix:** “Choose again” in USB flashing only lists boot ports that fit the board (SAM, AVR, ESP).
+- Phone flashing over http: the HTTPS hint now shows before building, not after.
+- Docs: Arduino Due – choose the right board first (the 1200 baud reset already erases the chip).
+
 ## 0.26.2 – Secret hiding only for real secrets
 
 - **Fix:** a secret whose value is an app keyword (e.g. `mqtt_user: sketchyard`) no longer hides `sketchyard:` and

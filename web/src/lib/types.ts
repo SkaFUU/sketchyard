@@ -35,6 +35,9 @@ export interface DeviceSummary {
   lastBuild?: { id: string; at: number; ok: boolean; version?: string };
   /** MQTT-Gerät, aber unter „MQTT für Geräte“ fehlen Benutzer oder Passwort-Secret */
   mqttNoAuth?: boolean;
+  /** 1.0: eigener MQTT-Zugang; mqttForeign = anderer Broker als der Standard */
+  mqttOwn?: boolean;
+  mqttForeign?: boolean;
   /** WLAN aus den Standard-Zugangsdaten oder eigenes */
   wifiMode?: 'default' | 'own';
   lastFlash?: { id: string; at: number; ok: boolean; version?: string };

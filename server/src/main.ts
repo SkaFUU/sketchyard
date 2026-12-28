@@ -27,7 +27,7 @@ import { haOrphans, legacyTopics, loraBlock, loraBlockState, loraForget, loraUnb
 import { checkWrite, needsFull, noteRequested, WATCH_SECONDS, watchSupport, watchView, watchWriterFor } from './watch.js';
 import type { FastifyRequest } from 'fastify';
 import { clearLogs, devEvents, getLogs, runningVersion, runtime } from './devstate.js';
-import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraFreshNetId, loraGatewayNetIdKnown, loraNetMembers, mqttAuthMissing, objectId, persistInterval, sleepDefines } from './blocks.js';
+import { appTimeZone, blocksSupported, bundledVersion, defaultBlocks, ethernetDefines, haValuesCheck, hasBlocks, loraDefines, loraGatewayDefines, loraFreshNetId, loraGatewayNetIdKnown, loraNetMembers, mqttAuthMissing, mqttForeignBroker, objectId, persistInterval, sleepDefines } from './blocks.js';
 import { normSpec, wsUrl } from './havalues.js';
 import { haEntities, haValuesInfo, startHaValues } from './havalues-run.js';
 import { posixTz, timeZones } from './tz.js';
@@ -42,6 +42,7 @@ import { addGitModule, createOwnModule, importOwnModuleZip, MAX_ZIP_BYTES, modul
 import { planWebFlash, reportWebFlash, startWebFlash } from './webflash.js';
 import { passwordChangePending } from './otaauth.js';
 import { isReservedWord } from './secretpolicy.js';
+import { deviceSecretKeys } from './devsecret.js';
 import { hotspotFallback, setupState, wifiSecrets } from './setup.js';
 import { getDefaults, setDefaults, wifiModeOf, type DefaultsBody } from './defaults.js';
 import { applyBackup, createBackup, defaultChoice, stageBackup, type Choice, type FirmwareChoice } from './backup.js';
@@ -355,6 +356,9 @@ async function deviceSummary(e: store.DeviceEntry) {
     boardName: d ? await boardNameOf(d.board.core, d.board.fqbn.split(':')[2]) : undefined,
     // MQTT-Gerät, aber unter „MQTT für Geräte“ fehlt die Anmeldung (der Broker weist es ab)
     mqttNoAuth: d ? mqttAuthMissing(d, (await store.getSettings()).deviceMqtt) : false,
+    // 1.0: eigener MQTT-Zugang; fremder Broker → Status/Logs nicht in der App
+    mqttOwn: !!d?.sketchyard?.mqtt?.host,
+    mqttForeign: d ? mqttForeignBroker(d, (await store.getSettings()).deviceMqtt) : false,
     // WLAN: Standard (wifi_ssid/wifi_password) oder eigenes – Badge „eigenes WLAN“
     wifiMode: d ? wifiModeOf(d) : undefined,
     libOutdated: !!d?.sketchyard && hasBlocks(d) && (d.sketchyard.version ?? (await bundledVersion())) !== (await bundledVersion()),
@@ -408,6 +412,16 @@ app.get<{ Params: { name: string } }>('/api/devices/:name', async (req) => {
                   : undefined,
               }
             : undefined,
+          // 1.0: MQTT des Geräts – Passwort nur als Name des Secrets
+          mqtt: d.sketchyard.mqtt
+            ? {
+                host: d.sketchyard.mqtt.host,
+                port: d.sketchyard.mqtt.port,
+                user: d.sketchyard.mqtt.user instanceof store.Secret ? undefined : (d.sketchyard.mqtt.user as string | undefined),
+                userSecret: d.sketchyard.mqtt.user instanceof store.Secret ? d.sketchyard.mqtt.user.name : undefined,
+                password: d.sketchyard.mqtt.password instanceof store.Secret ? d.sketchyard.mqtt.password.name : undefined,
+              }
+            : undefined,
         }
       : null,
     blocksSupported: d ? blocksSupported(d.board.fqbn) : false,
@@ -442,7 +456,7 @@ async function applyOta(doc: { setIn(p: unknown[], v: unknown): void; deleteIn(p
     else doc.setIn(['ota', 'method'], o.method);
   }
   if (o.password) {
-    const key = `${name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase()}_ota`;
+    const { ota: key } = await deviceSecretKeys(name, ['ota'] as const);
     await store.setSecret(key, o.password, `OTA-Passwort ${name}`);
     doc.setIn(['ota', 'password'], new store.Secret(key));
   } else if (o.passwordSecret !== undefined) {
@@ -752,6 +766,7 @@ app.put<{
   const ota = pick('ota');
   if (ota) next.ota = ota as store.Blocks['ota'];
   if (pick('status')) next.status = true;
+  if (cur.mqtt) next.mqtt = cur.mqtt; // 1.0: eigener MQTT-Zugang wird nur über /mqtt-mode geändert
   const logs = pick('logs');
   if (logs) next.logs = logs as store.Blocks['logs'];
   const ha = pick('ha');
@@ -941,9 +956,7 @@ app.put<{ Params: { name: string }; Body: { mode?: 'default' | 'own'; ssid?: str
     if (!('wifi_ssid' in secrets)) throw new UserError(tr('No default WiFi yet – enter it under Settings → Default credentials'));
     names = { ssid: 'wifi_ssid', ...('wifi_password' in secrets ? { password: 'wifi_password' } : {}) };
   } else {
-    const key = def.name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase();
-    const sKey = `${key}_wifi_ssid`;
-    const pKey = `${key}_wifi_password`;
+    const { wifi_ssid: sKey, wifi_password: pKey } = await deviceSecretKeys(def.name, ['wifi_ssid', 'wifi_password'] as const);
     const ssid = String(req.body?.ssid ?? '').trim();
     if (ssid.length > 32) throw new UserError(tr('WiFi name: at most 32 characters'));
     if (ssid) await store.setSecret(sKey, ssid, `WLAN-Name ${def.name}`);
@@ -958,6 +971,39 @@ app.put<{ Params: { name: string }; Body: { mode?: 'default' | 'own'; ssid?: str
   });
   void publishAll();
   return { ok: true, ...names };
+});
+
+// MQTT des Geräts (1.0): Standard („MQTT für Geräte“) oder eigener Zugang. Passwort → Secret
+// <gerät>_mqtt_password; leeres Passwort lässt Vorhandenes unverändert. Antwort nur mit Secret-Namen.
+app.put<{ Params: { name: string }; Body: { mode?: 'default' | 'own'; host?: string; port?: number | string | null; user?: string; password?: string } }>('/api/devices/:name/mqtt-mode', async (req) => {
+  const def = await store.loadDevice(req.params.name);
+  if (!def.sketchyard) throw new UserError(tr('The device has no blocks'));
+  if (req.body?.mode === 'default') {
+    await store.patchDevice(req.params.name, (doc) => void doc.deleteIn(['sketchyard', 'mqtt']));
+    void publishAll();
+    return { ok: true };
+  }
+  const host = String(req.body?.host ?? '').trim();
+  if (!host || !/^[A-Za-z0-9.:_-]+$/.test(host)) throw new UserError(tr('Enter the MQTT broker (IP or name)'));
+  const rawPort = req.body?.port;
+  const port = rawPort === undefined || rawPort === null || String(rawPort).trim() === '' ? undefined : Number(String(rawPort).trim());
+  if (port !== undefined && !(Number.isInteger(port) && port >= 1 && port <= 65535)) throw new UserError(tr('sketchyard.mqtt.port: whole number 1 to 65535'));
+  const user = String(req.body?.user ?? '').trim();
+  if (/[\x00-\x1f\x7f]/.test(user)) throw new UserError(tr('sketchyard.mqtt.user: text or !secret'));
+  const { mqtt_password: pKey } = await deviceSecretKeys(def.name, ['mqtt_password'] as const);
+  const secrets = await store.loadSecrets();
+  if (req.body?.password) await store.setSecret(pKey, String(req.body.password), `MQTT-Passwort ${def.name}`);
+  const hasPw = !!req.body?.password || pKey in secrets;
+  const prevUser = def.sketchyard.mqtt?.user;
+  const mq: NonNullable<store.Blocks['mqtt']> = {
+    host,
+    ...(port !== undefined && port !== 1883 ? { port } : {}),
+    ...(user ? { user } : prevUser instanceof store.Secret ? { user: prevUser } : {}),
+    ...(hasPw ? { password: new store.Secret(pKey) } : {}),
+  };
+  await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard', 'mqtt'], doc.createNode(mq)));
+  void publishAll();
+  return { ok: true, ...(hasPw ? { password: pKey } : {}) };
 });
 
 /** Baustein time: Zeitzonen-Liste, Zeitzone der App, Standort aus HA (nur in der HA-App). */

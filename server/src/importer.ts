@@ -10,6 +10,7 @@ import { importLocal } from './libraries.js';
 import { scanFolder, SKIP_DIRS, SKIP_FILES } from './import-scan.js';
 import { createDevice, getSettings, projectDir, saveSettings, Secret, setSecret, type DeviceDef, type LibSpec } from './store.js';
 import { checkName, ensureDir, exists, UserError } from './util.js';
+import { deviceSecretKeys } from './devsecret.js';
 import { tr } from './i18n.js';
 
 export interface ImportOptions {
@@ -123,7 +124,7 @@ async function deviceFromSketchYaml(text: string, name: string, notes: string[],
   if (!def.ota!.method) delete def.ota!.method;
   if (ota.password) {
     // nie im Klartext in der Gerätedefinition: in secrets.yaml, Verweis per !secret
-    const key = `${name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase()}_ota`;
+    const { ota: key } = await deviceSecretKeys(name, ['ota'] as const);
     await setSecret(key, ota.password, `OTA password ${name} (taken over on import)`);
     def.ota!.password = new Secret(key);
     notes.push(tr('OTA password stored in secrets.yaml as “{key}”', { key }));
