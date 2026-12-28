@@ -15,6 +15,8 @@
 - **Fix:** this cleanup could remove the diagnostics a gateway adds to its LoRa devices (RSSI, SNR, last seen …), or
   entries of a LoRa device when run for the gateway. They came back when the gateway reconnected. After flashing, the
   app now waits for the list of the new firmware.
+- **Not tested on hardware yet:** the new broker connection ran on an ESP32-C3 over WiFi only, not on a classic ESP32
+  and not over Ethernet. The LoRa cleanup is covered by host and broker tests, not over radio.
 - Internal: the release package contains only files from the commit and known build output; packing stops on anything
   else. Releases 0.26.0–1.0.0 also contained 11 compiled test programs of the library (harmless, no private data).
 
