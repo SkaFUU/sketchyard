@@ -991,19 +991,21 @@ app.put<{ Params: { name: string }; Body: { mode?: 'default' | 'own'; host?: str
   const user = String(req.body?.user ?? '').trim();
   if (/[\x00-\x1f\x7f]/.test(user)) throw new UserError(tr('sketchyard.mqtt.user: text or !secret'));
   const { mqtt_password: pKey } = await deviceSecretKeys(def.name, ['mqtt_password'] as const);
-  const secrets = await store.loadSecrets();
   if (req.body?.password) await store.setSecret(pKey, String(req.body.password), `MQTT-Passwort ${def.name}`);
-  const hasPw = !!req.body?.password || pKey in secrets;
+  // ohne neues Passwort: das bisherige !secret des Geräts bleibt (auch ein handgeschriebener Name);
+  // ein verwaistes <name>_mqtt_password eines gelöschten Geräts wird nie stillschweigend übernommen
+  const prevPw = def.sketchyard.mqtt?.password;
+  const pwName = req.body?.password ? pKey : prevPw instanceof store.Secret ? prevPw.name : undefined;
   const prevUser = def.sketchyard.mqtt?.user;
   const mq: NonNullable<store.Blocks['mqtt']> = {
     host,
     ...(port !== undefined && port !== 1883 ? { port } : {}),
     ...(user ? { user } : prevUser instanceof store.Secret ? { user: prevUser } : {}),
-    ...(hasPw ? { password: new store.Secret(pKey) } : {}),
+    ...(pwName ? { password: new store.Secret(pwName) } : {}),
   };
   await store.patchDevice(req.params.name, (doc) => doc.setIn(['sketchyard', 'mqtt'], doc.createNode(mq)));
   void publishAll();
-  return { ok: true, ...(hasPw ? { password: pKey } : {}) };
+  return { ok: true, ...(pwName ? { password: pwName } : {}) };
 });
 
 /** Baustein time: Zeitzonen-Liste, Zeitzone der App, Standort aus HA (nur in der HA-App). */

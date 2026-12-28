@@ -9,7 +9,8 @@
 - **Persist format fixed for 1.0:** stored values stay readable in later versions (golden test). Two persist
   variables with the same key: the later one keeps its start value and is never saved, `node.begin()` logs an
   error – no more mutual overwriting. NVS namespaces `sy`/`sy_…` and the folder `/sy` are reserved.
-- **Fix:** devices named `a-b` and `a_b` no longer share their own WiFi, OTA or MQTT secrets.
+- **Fix:** devices named `a-b` and `a_b` no longer share their own WiFi, OTA or MQTT secrets. Secrets already
+  shared by two such devices stay as they are – give one of them new values in the device panel if needed.
 - **Fix:** “Choose again” in USB flashing only lists boot ports that fit the board (SAM, AVR, ESP).
 - Phone flashing over http: the HTTPS hint now shows before building, not after.
 - Docs: Arduino Due – choose the right board first (the 1200 baud reset already erases the chip).

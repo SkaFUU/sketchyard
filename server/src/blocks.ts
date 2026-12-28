@@ -313,9 +313,10 @@ export function deviceMqttOf(def: DeviceDef, std: { host?: string; port?: number
 }
 
 /** Eigener Broker ≠ Standard-Broker → Status/Logs/Watch erreichen die App nicht (sie hört nur am Standard-Broker). */
-export function mqttForeignBroker(def: DeviceDef, std: { host?: string } | undefined): boolean {
-  const h = def.sketchyard?.mqtt?.host;
-  return !!h && String(h).trim().toLowerCase() !== String(std?.host ?? '').trim().toLowerCase();
+export function mqttForeignBroker(def: DeviceDef, std: { host?: string; port?: number } | undefined): boolean {
+  const o = def.sketchyard?.mqtt;
+  if (!o?.host) return false;
+  return String(o.host).trim().toLowerCase() !== String(std?.host ?? '').trim().toLowerCase() || (o.port ?? 1883) !== (std?.port ?? 1883);
 }
 
 /**

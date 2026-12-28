@@ -59,6 +59,8 @@ test('mqttAuthMissing prüft den wirksamen Zugang; Hinweis „fremder Broker“ 
   assert.equal(blocks.mqttAuthMissing(dev({ network: wifi, status: true, mqtt: { host: '192.0.2.10' } }), std), true);
   assert.equal(blocks.mqttForeignBroker(dev({ network: wifi, mqtt: own }), std), false, 'gleicher Host → kein Hinweis');
   assert.equal(blocks.mqttForeignBroker(dev({ network: wifi, mqtt: { ...own, host: '192.0.2.99' } }), std), true);
+  assert.equal(blocks.mqttForeignBroker(dev({ network: wifi, mqtt: { ...own, port: 1883 } }), std), false, '1883 = Standard-Port');
+  assert.equal(blocks.mqttForeignBroker(dev({ network: wifi, mqtt: { ...own, port: 8883 } }), std), true, 'anderer Port');
   assert.equal(blocks.mqttForeignBroker(dev({ network: wifi }), std), false);
 });
 
