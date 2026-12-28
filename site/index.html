@@ -235,6 +235,13 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>1.1.0 – The loop keeps running without the broker</h3>
+    <ul>
+      <li>ESP32: loop() no longer stops while the MQTT broker is gone. Name lookup, connect and login run in small steps (devices with deep sleep connect as before).</li>
+      <li>⋯ menu: rename a device (display name only; topics and firmware stay) and clear the build files of one device.</li>
+      <li>LoRa devices: orphaned Home Assistant entries are now removed too, and the cleanup no longer removes the diagnostics added by the gateway.</li>
+      <li>Persist: a variable created after node.begin() with a key already in use is reported and no longer overwrites the other one.</li>
+    </ul>
     <h3>1.0.1 – Deep sleep builds again</h3>
     <ul>
       <li>Fix: devices with deep sleep over WiFi could not be built since 0.20.0. Only new builds were affected; devices already running are not.</li>

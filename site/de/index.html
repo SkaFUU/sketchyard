@@ -236,6 +236,13 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>1.1.0 – loop() läuft auch ohne Broker weiter</h3>
+    <ul>
+      <li>ESP32: loop() steht nicht mehr, während der MQTT-Broker weg ist. Namensauflösung, Verbindung und Anmeldung laufen in kleinen Schritten (Geräte mit Tiefschlaf verbinden wie bisher).</li>
+      <li>⋯-Menü: Gerät umbenennen (nur der Anzeigename; Topics und Firmware bleiben) und Baudateien eines Geräts leeren.</li>
+      <li>LoRa-Geräte: Verwaiste Einträge in Home Assistant werden jetzt auch hier entfernt, und das Aufräumen löscht die Diagnosewerte des Gateways nicht mehr.</li>
+      <li>Persist: Eine erst nach node.begin() angelegte Variable mit schon verwendetem Schlüssel wird gemeldet und überschreibt die andere nicht mehr.</li>
+    </ul>
     <h3>1.0.1 – Tiefschlaf lässt sich wieder bauen</h3>
     <ul>
       <li>Fehlerbehebung: Geräte mit Tiefschlaf über WLAN ließen sich seit 0.20.0 nicht mehr bauen. Betroffen war nur ein neuer Bau; laufende Geräte nicht.</li>

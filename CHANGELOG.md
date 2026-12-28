@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 – Unreleased
+## 1.1.0 – The loop keeps running without the broker
 
 - **ESP32: `loop()` no longer stops while the broker is gone.** Name lookup, TCP connect and login now run in small
   steps. Before, every attempt could block for several seconds. ESP8266, Pico and ESP32 devices with deep sleep connect
