@@ -10,7 +10,14 @@
 - **Clear build files:** ⋯ → *Clear build files …* frees the space of one device; saved firmware versions stay.
 - **Persist:** a variable created only after `node.begin()` with a key already in use is now caught too: it keeps its
   start value, is never saved and `node.loop()` logs the error. Before, both variables overwrote each other.
-- **Fix:** devices with deep sleep over WiFi or LAN build again (compile error `redeclaration of netSeen_` since 0.20).
+
+## 1.0.1 – Deep sleep builds again
+
+- **Fix:** devices with the block *sleep* over WiFi could not be built since 0.20.0 (compile error
+  `redeclaration of netSeen_`). Only new builds were affected; devices already running are not.
+- **Fix:** the ST7735 display block now builds on the ESP8266 (it uses the fixed hardware SPI pins there: SCK GPIO14, MOSI GPIO13).
+- Internal: a build matrix (`tools/test/lib-matrix.mjs`) now compiles every block and switch of the device library
+  before each release.
 
 ## 1.0.0 – Stable
 
