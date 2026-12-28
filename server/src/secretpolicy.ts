@@ -10,7 +10,7 @@
  */
 
 /** Kürzere Werte werden nie ausgeblendet oder blockiert (zerstören sonst normalen Text). */
-export const MIN_SECRET_LEN = 6;
+export const MIN_SECRET_LEN = 5; // wie bisher: auch „admin“ (ArduinoOTA-Beispiel) bleibt verdeckt
 
 /** Wörter, die in Gerätedateien und Sketches als Schlüssel/Name vorkommen. */
 const RESERVED = new Set([

@@ -6,7 +6,7 @@
   `sketchyard_config.h` in the AI interface, and writing device definitions or files containing them is no longer
   refused. Before, reading and writing a definition back could lose all its blocks.
 - Hidden and refused are now only values of secrets that are really secret (passwords, keys, tokens, OTA, WLAN name,
-  unknown names) with at least 6 characters – never user names, hosts, ports or Sketchyard keywords.
+  unknown names) with at least 5 characters – never user names, hosts, ports or Sketchyard keywords.
 - Writing text with the placeholder •••• over the AI interface is refused with a clear message.
 - **Settings → Secrets** warns when a value is a Sketchyard keyword.
 

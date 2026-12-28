@@ -18,7 +18,7 @@ const pol = await import('../src/secretpolicy.js');
 
 const REAL = 'Echt-Geheim-4711';
 await store.writeSecretsText(
-  [`mqtt_user: sketchyard`, `mqtt_host: broker-lan`, `ota_password: "${REAL}"`, `wlan_haus: "anderesGeheim9"`, `short_pass: "abcd5"`, `cfg_name: sketchyard_config`].join('\n') + '\n',
+  [`mqtt_user: sketchyard`, `mqtt_host: broker-lan`, `ota_password: "${REAL}"`, `wlan_haus: "anderesGeheim9"`, `short_pass: "abcd"`, `cfg_name: sketchyard_config`].join('\n') + '\n',
 );
 await store.loadSecrets();
 
@@ -45,7 +45,8 @@ test('Regel: geheime Namen ja, öffentliche Namen, App-Wörter und kurze Werte n
   assert.equal(pol.masksValue('mqtt_user', 'sketchyard'), false);
   assert.equal(pol.masksValue('ota_password', 'sketchyard'), false, 'App-Wort auch bei geheimem Namen');
   assert.equal(pol.masksValue('mqtt_host', 'broker-lan'), false);
-  assert.equal(pol.masksValue('short_pass', 'abcd5'), false, 'unter 6 Zeichen');
+  assert.equal(pol.masksValue('short_pass', 'abcd'), false, 'unter 5 Zeichen');
+  assert.equal(pol.masksValue('ota_password', 'admin'), true, '5 Zeichen bleiben verdeckt');
   for (const w of ['sketchyard', 'Sketchyard', 'sketchyard_config', 'sketchyard_config.h', 'lora_gateway', 'network']) assert.equal(pol.isReservedWord(w), true, w);
   assert.equal(pol.isReservedWord(REAL), false);
 });
