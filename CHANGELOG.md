@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 – Deep sleep builds again
+
+- **Fix:** devices with the block *sleep* over WiFi could not be built since 0.20.0 (compile error
+  `redeclaration of netSeen_`). Only new builds were affected; devices already running are not.
+- Internal: a build matrix (`tools/test/lib-matrix.mjs`) now compiles every block and switch of the device library
+  before each release.
+
 ## 1.0.0 – Stable
 
 - **MQTT per device:** device panel → **Blocks** → *MQTT* → *other*: own broker, user and password for one device

@@ -1145,7 +1145,7 @@ private:
   // ---------- Netzwerk, OTA, MQTT ----------
 #if SY_NETWORK
   // Netz weg/wieder da ins Log: die Zeilen warten im Ringpuffer und kommen nach dem Verbinden über MQTT
-  bool netWas_ = false, netSeen_ = false;
+  bool netWas_ = false, netEver_ = false;
   uint32_t netAt_ = 0, netGen_ = 0;
   void netWatch() {
     bool up = net_.connected();
@@ -1153,13 +1153,13 @@ private:
     uint32_t now = millis();
     if (!up)
       log(SyLevel::Warn, "Network lost");
-    else if (netSeen_)
+    else if (netEver_)
       log(SyLevel::Info, "Network back after %lu s", (unsigned long)((now - netAt_) / 1000));
     else if (now - t0_ >= 20000UL)
       log(SyLevel::Warn, "Network up only %lu s after start", (unsigned long)((now - t0_) / 1000));
     netAt_ = now;
     netWas_ = up;
-    if (up) netSeen_ = true;
+    if (up) netEver_ = true;
   }
 #endif
   void service() {
