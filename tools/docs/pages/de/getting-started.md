@@ -37,7 +37,7 @@ Ein Gerät mit eigenem MQTT-Benutzer (z. B. eigene Rechte am Broker): Geräte-Pa
 ```yaml
 sketchyard:
   mqtt:
-    host: 192.168.1.10
+    host: 192.0.2.10
     user: pumpe            # oder !secret …
     password: !secret pumpe_mqtt_password   # nur als !secret
 ```

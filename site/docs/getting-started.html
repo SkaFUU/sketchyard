@@ -50,7 +50,7 @@
 <p>A device with its own MQTT user (e.g. its own rights on the broker): device panel → <strong>Blocks</strong> → <em>MQTT</em> → <em>other</em> → enter broker, user and password → <strong>Use this MQTT</strong>, then build and flash again. The password goes into the secret <code>&lt;device&gt;_mqtt_password</code> and is never shown. On the same broker as the default everything works as usual. On another broker the device runs too, but status and logs then do not appear in Sketchyard – the app only listens on the default broker. In the YAML:</p>
 <pre><code class="lang-yaml">sketchyard:
   mqtt:
-    host: 192.168.1.10
+    host: 192.0.2.10
     user: pump             # or !secret …
     password: !secret pump_mqtt_password   # only as !secret</code></pre>
 <h2 id="device">4. Create the device</h2>

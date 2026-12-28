@@ -37,7 +37,7 @@ A device with its own MQTT user (e.g. its own rights on the broker): device pane
 ```yaml
 sketchyard:
   mqtt:
-    host: 192.168.1.10
+    host: 192.0.2.10
     user: pump             # or !secret …
     password: !secret pump_mqtt_password   # only as !secret
 ```
