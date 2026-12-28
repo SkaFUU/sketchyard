@@ -61,8 +61,13 @@ Sensoren zusätzlich: `setUnit`, `setStateClass("measurement" / "total_increasin
 - `setRestore(true)` holt nach einem Neustart den zuletzt gemeldeten Wert vom Broker und ruft damit den Callback auf – für Werte, die Home Assistant gehören (Sollwerte, Betriebsarten). **Nicht** für Werte, die das Gerät selbst kennt (aus einer Wärmepumpe gelesen, ein Zähler …).
 - `setOptimistic(true)`: Home Assistant zeigt den Befehl sofort als Zustand, ohne Rückmeldung.
 
-## Größe
+## Gelöschte Einträge aufräumen {#cleanup}
 
+Löschst Du eine Pin-Zeile oder eine Entität im Code, bliebe der alte Eintrag in Home Assistant stehen. Das Gerät meldet der App deshalb nach dem Verbinden die Liste seiner Entitäten. Nach einem Flash entfernt die App einmal, was nicht mehr in der Liste steht. Von Hand geht es mit **⋯ → Verwaiste Einträge entfernen**, mit Vorschau.
+
+Seit 1.1 gilt das auch für LoRa-Geräte. Über Funk kann es je nach Sendezeit Stunden dauern, die App wartet bis zu 24 h. Ab etwa 100 Entitäten passt die Liste nicht mehr in die Funk-Warteschlange – dann wird nichts entfernt.
+
+## Größe
 Discovery wird gestreamt, nicht im RAM gebaut. 70 Entitäten brauchen auf dem Pico 2 etwa 6 KB RAM und 20 KB Flash.
 
 Das Beispiel *Alles-Demo* (*+ Gerät → Erweitert: Projekt, Vorlage, Schutz → Aus Beispiel*) hat eine Entität jeder Art.

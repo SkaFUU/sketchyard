@@ -55,6 +55,8 @@ namespace sy {
 class LoraLink : public Print {
 public:
   using Handler = void (*)(const char* topic, const char* payload, void* ctx);
+  /** Größte Eintragsliste (dev/ents): eigene Warteschlange und Empfangspuffer des Gateways (4096), abzüglich Topic und Kopf. */
+  static constexpr size_t ENTS_MAX = (SY_LORA_QUEUE < 4096 ? SY_LORA_QUEUE : 4096) - 160;
 
   /** Funk einrichten. Liefert einen Fehlertext (Englisch, für das Log) oder nullptr. Der Schlüssel wird nie ausgegeben.
    *  wake = Stand aus dem Tiefschlaf (lorasleep.h) oder nullptr; passt er, geht es still weiter (kein HELLO, keine Abos). */

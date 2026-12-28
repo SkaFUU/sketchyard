@@ -16,7 +16,7 @@ import { deviceLang, tr } from './i18n.js';
 import { getSettings, getState, installedOf, listDevices, loadSecrets, saveSettings, updateState, type DeviceDef } from './store.js';
 import { UserError } from './util.js';
 import { onWatchMessage } from './watch.js';
-import { checkEnts, entsDevIds, findOrphans, parseEnts } from './haorphans.js';
+import { checkEnts, findOrphans, isGatewayDiag, parseEnts, searchIds } from './haorphans.js';
 
 export { objectId };
 
@@ -437,6 +437,7 @@ const nameById = async (id: string) => (await listDevices()).find((d) => d.def &
 // ---- 0.23: verwaiste HA-Einträge (haorphans.ts) ----
 const ORPHAN_GRACE_MS = 30_000; // nach der ersten Liste warten: später angelegte Entitäten schicken eine neue
 const ORPHAN_PENDING_MAX_MS = 3_600_000; // Merker nach dem Flash gilt höchstens 1 h
+const ORPHAN_PENDING_LORA_MS = 24 * 3_600_000; // LoRa: Discovery und Liste brauchen je nach Sendezeit Stunden
 const cleanTimers = new Map<string, NodeJS.Timeout>();
 let collectChain: Promise<unknown> = Promise.resolve();
 
@@ -485,24 +486,46 @@ export function devHaPrefix(def: DeviceDef): string {
   return typeof p === 'string' && /^[A-Za-z0-9_\-/]+$/.test(p) ? p : 'homeassistant';
 }
 
+/** Gateway eines LoRa-Knotens (Liste oder network:), sonst undefined. */
+const loraGatewayOf = (def: DeviceDef, all: Awaited<ReturnType<typeof listDevices>>) =>
+  all.find((g) => g.def?.sketchyard?.lora_gateway && loraNetMembers(g.def, all).some((m) => m.id === objectId(def.name)))?.def;
+
 /** Verwaiste HA-Einträge eines Geräts (Vorschau). known = das Gerät hat schon eine Liste gemeldet. */
 export async function haOrphans(name: string): Promise<{ known: boolean; at?: number; orphans: string[] }> {
   const all = await getState();
   const def = (await listDevices()).find((d) => d.def?.name === name)?.def;
   // gespeicherte Liste noch einmal gegen die erlaubten devIds prüfen (Gerätedaten können sich geändert haben)
-  const e = def && all[name]?.haEnts ? checkEnts(all[name].haEnts!.e, await allowedHaIds(def)).ok : [];
+  // 1.1: nach einem Flash zählt erst die Liste der neuen Firmware – die alte kennt neue Einträge nicht
+  const st = all[name];
+  const stale = !!st?.haEnts && !!st.haCleanPending && st.haEnts.at < st.haCleanPending;
+  const e = def && st?.haEnts && !stale ? checkEnts(all[name].haEnts!.e, await allowedHaIds(def)).ok : [];
   const ents = e.length ? { at: all[name].haEnts!.at, e } : undefined;
   if (!ents) return { known: false, orphans: [] };
   // das Gerät schreibt unter SEINEM Präfix (Baustein ha.prefix, Vorgabe homeassistant), nicht unter dem der App
-  const dp = devHaPrefix(def!);
-  const retained = await collectRetained(entsDevIds(ents.e).map((id) => `${dp}/+/${id}/+/config`));
+  // (LoRa-Knoten: unter dem seines Gateways, es setzt die gekürzten Topics wieder zusammen)
+  const devs = await listDevices();
+  const gw = loraGatewayOf(def!, devs);
+  const dp = devHaPrefix(gw ?? def!);
+  // Einträge unter der Kennung eines anderen Geräts nur, wenn auch dessen Liste bekannt und aktuell ist
+  const fresh = new Set<string>();
+  const nodeIds = new Set<string>();
+  for (const { def: d } of devs) {
+    if (!d) continue;
+    const s = all[d.name];
+    if (s?.haEnts && !(s.haCleanPending && s.haEnts.at < s.haCleanPending)) fresh.add(haDeviceId(d));
+    if (d.sketchyard?.lora || loraGatewayOf(d, devs)) nodeIds.add(haDeviceId(d));
+  }
+  const ids = searchIds(ents.e, haDeviceId(def!), fresh);
+  const mine = ents.e.filter((x) => ids.includes(x.split('/')[1]));
+  if (!mine.length) return { known: true, at: ents.at, orphans: [] };
+  const retained = (await collectRetained(ids.map((id) => `${dp}/+/${id}/+/config`))).filter((t) => !isGatewayDiag(t, nodeIds));
   // behalten: eigene App-Einträge aller Geräte + Listen aller Geräte (falls sich zwei eine haDeviceId teilen)
   const own: string[] = [];
   for (const [n, s] of Object.entries(all)) {
     own.push(...discoveryMessages(n, {}, prefix).map((m) => m.topic));
     if (n !== name && s.haEnts) own.push(...s.haEnts.e.map((x) => `${dp}/${x}/config`));
   }
-  return { known: true, at: ents.at, orphans: findOrphans(dp, ents.e, retained, own) };
+  return { known: true, at: ents.at, orphans: findOrphans(dp, mine, retained, own) };
 }
 
 /** Verwaiste Einträge löschen (leer + retained); only = nur diese (aus der Vorschau). Vorher Topic und Anzahl loggen. */
@@ -564,7 +587,7 @@ async function onEnts(dev: DeviceDef, payload: string) {
   await updateState(name, (s) => (s.haEnts = { at: Date.now(), e }));
   const pending = (await getState())[name]?.haCleanPending;
   if (!pending) return;
-  if (Date.now() - pending > ORPHAN_PENDING_MAX_MS) {
+  if (Date.now() - pending > (dev.sketchyard?.lora ? ORPHAN_PENDING_LORA_MS : ORPHAN_PENDING_MAX_MS)) {
     await updateState(name, (s) => delete s.haCleanPending);
     return;
   }
@@ -579,7 +602,7 @@ async function onEnts(dev: DeviceDef, payload: string) {
           await removeHaOrphans(name);
         } catch (err) {
           addLog(name, `W|0|${tr('HA cleanup:')} ${(err as Error).message}`);
-          return; // Merker bleibt: nächste Liste versucht es noch einmal (bis 1 h)
+          return; // Merker bleibt: nächste Liste versucht es noch einmal (bis 1 h, LoRa 24 h)
         }
         await updateState(name, (s) => delete s.haCleanPending);
       })();

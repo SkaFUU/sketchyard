@@ -50,6 +50,19 @@ export function checkEnts(ents: string[], allowed: Set<string>): { ok: string[];
 export const entsDevIds = (ents: string[]) => [...new Set(ents.map((x) => x.split('/')[1]))];
 
 /**
+ * 1.1: devIds, unter denen für ein Gerät gesucht werden darf. Eigene immer; die eines anderen Geräts (ein
+ * Gateway meldet Einträge unter der Kennung seines LoRa-Knotens) nur, wenn dessen eigene Liste bekannt ist –
+ * sonst gälten alle Einträge des Knotens als verwaist.
+ */
+export const searchIds = (ents: string[], ownId: string, known: Set<string>) => entsDevIds(ents).filter((id) => id === ownId || known.has(id));
+
+/** 1.1: LoRa-Diagnose, die das Gateway am Knoten anlegt (<prefix>/sensor/<devId>/lgw_…, sy/loragw.h) – steht in keiner Liste. */
+export function isGatewayDiag(topic: string, nodeIds: Set<string>): boolean {
+  const p = topic.split('/').slice(-4);
+  return p.length === 4 && p[0] === 'sensor' && nodeIds.has(p[1]) && p[2].startsWith('lgw_') && p[3] === 'config';
+}
+
+/**
  * Verwaiste Topics: retained = gehaltene, nicht leere config-Topics unter den devIds der Liste;
  * own = Topics, die die App selbst für das Gerät meldet (Online, Firmware, Diagnose …).
  */

@@ -61,8 +61,13 @@ Sensors additionally: `setUnit`, `setStateClass("measurement" / "total_increasin
 - `setRestore(true)` fetches the last reported value from the broker after a restart and calls the callback with it – for values Home Assistant owns (setpoints, modes). Do **not** use it for values the device itself knows (read from a heat pump, a meter …).
 - `setOptimistic(true)`: Home Assistant shows the command immediately as the state, without feedback.
 
-## Size
+## Removing deleted entries {#cleanup}
 
+If you delete a pin row or an entity in your code, the old entry would stay in Home Assistant. So after connecting, the device sends the app the list of its entities. After flashing, the app removes once whatever is no longer in the list. To do it by hand, use **⋯ → Remove orphaned entries**; it shows a preview.
+
+Since 1.1 this also works for LoRa devices. Over radio it can take hours, depending on airtime; the app waits up to 24 h. From about 100 entities the list no longer fits the radio queue – then nothing is removed.
+
+## Size
 Discovery is streamed, not built in RAM. 70 entities take about 6 KB RAM and 20 KB flash on a Pico 2.
 
 The example *All features* (*+ Device → Advanced: project, template, protection → From example*) has one entity of every type.

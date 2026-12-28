@@ -232,5 +232,6 @@ test('ext d3: vorgebaute HEX – Prüfsumme, Upload-Profil je Board, im App-Pake
     assert.ok(img.image.flash < img.image.flashMax, p.id);
   }
   assert.ok(!/atmega328old/.test(Object.values(EXT_FQBN).join()), 'kein alter Nano-Bootloader');
-  assert.match(fs.readFileSync(path.join(here, '../../tools/pack-ha-app.mjs'), 'utf8'), /'firmware\/sy-ext\/prebuilt'/);
+  // Dateiliste des Packskripts (tools/pack-files.mjs, 1.1)
+  assert.match(fs.readFileSync(path.join(here, '../../tools/pack-files.mjs'), 'utf8'), /'firmware\/sy-ext\/prebuilt'/);
 });

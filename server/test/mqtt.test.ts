@@ -48,9 +48,10 @@ const { jobs } = await import('../src/jobs.js');
 
 const seen = new Map<string, string>();
 const watcher = mqtt.connect(`mqtt://127.0.0.1:${port}`);
-watcher.on('message', (t, b) => seen.set(t, b.toString()));
+const gone = new Set<string>(); // leer überschriebene Topics unter ha2/
+watcher.on('message', (t, b) => (t.startsWith('ha2/') ? !b.length && gone.add(t) : seen.set(t, b.toString())));
 await once(watcher, 'connect');
-await watcher.subscribeAsync(['homeassistant/#', 'sketchyard/#']);
+await watcher.subscribeAsync(['homeassistant/#', 'ha2/#', 'sketchyard/#']);
 
 after(() => {
   stopMqtt();
@@ -207,6 +208,42 @@ test('Gerät meldet Zustand und Logs → App kennt „läuft“-Version und Live
   assert.equal(l.msg, 'Druck niedrig');
   // installiert (HA) = gemeldete Version, wenn sie von der geflashten abweicht
   await waitFor(() => JSON.parse(seen.get('sketchyard/heizung_keller/update') ?? '{}').installed_version === '1.0.1');
+});
+
+test('LoRa-Knoten: verwaiste Einträge entfernen, Diagnose des Gateways bleibt', async () => {
+  const { haOrphans, removeHaOrphans } = await import('../src/mqtt.js');
+  const { getState, updateState } = await import('../src/store.js');
+  const yaml = (name: string, sy: string) =>
+    fs.writeFileSync(path.join(data, 'devices', `${name}.yaml`), `name: ${name}\nproject: p\nboard:\n  core: esp32:esp32@3.3.4\n  fqbn: esp32:esp32:heltec_wireless_tracker\n  options: {}\nsketchyard:\n  version: 1.1.0\n${sy}`);
+  yaml('funktor', '  network:\n    type: wifi\n  ha:\n    prefix: ha2\n  lora_gateway:\n    net_key: !secret lora_net\n    devices: []\n');
+  yaml('boje', '  ha: true\n  lora:\n    network: funktor\n');
+  const cfg = (t: string) => `ha2/${t}/config`;
+  const topics = ['sensor/sketchyard_boje/temp', 'sensor/sketchyard_boje/alt', 'sensor/sketchyard_boje/lgw_rssi', 'sensor/sketchyard_funktor/up', 'sensor/sketchyard_funktor/weg'];
+  for (const t of topics) watcher.publish(cfg(t), '{"name":"x"}', { retain: true });
+  const ents = async (dev: string, e: string[]) => {
+    const before = (await getState())[dev]?.haEnts?.at ?? 0;
+    await new Promise((r) => setTimeout(r, 5));
+    watcher.publish(`sketchyard/${dev}/dev/ents`, JSON.stringify({ n: e.length, e }));
+    for (let i = 0; i < 100 && ((await getState())[dev]?.haEnts?.at ?? 0) <= before; i++) await new Promise((r) => setTimeout(r, 30));
+    assert.ok(((await getState())[dev]?.haEnts?.at ?? 0) > before, `Liste von ${dev} angekommen`);
+  };
+  // Gateway meldet auch einen Eintrag unter der Kennung des Knotens; dessen eigene Liste fehlt noch
+  await ents('funktor', ['sensor/sketchyard_funktor/up', 'sensor/sketchyard_boje/temp']);
+  assert.equal((await haOrphans('boje')).known, false);
+  assert.deepEqual((await haOrphans('funktor')).orphans, [cfg('sensor/sketchyard_funktor/weg')], 'Einträge des Knotens bleiben unberührt');
+  // Liste des Knotens: der alte Eintrag ist verwaist (Präfix des Gateways), lgw_* nicht
+  await ents('boje', ['sensor/sketchyard_boje/temp']);
+  assert.deepEqual((await haOrphans('boje')).orphans, [cfg('sensor/sketchyard_boje/alt')]);
+  // nach einem Flash zählt die alte Liste nicht mehr
+  await new Promise((r) => setTimeout(r, 5));
+  await updateState('boje', (s) => (s.haCleanPending = Date.now()));
+  assert.equal((await haOrphans('boje')).known, false);
+  await updateState('boje', (s) => delete s.haCleanPending);
+  assert.deepEqual(await removeHaOrphans('boje'), [cfg('sensor/sketchyard_boje/alt')]);
+  await waitFor(() => gone.has(cfg('sensor/sketchyard_boje/alt')));
+  assert.deepEqual((await haOrphans('boje')).orphans, []);
+  assert.ok(!gone.has(cfg('sensor/sketchyard_boje/lgw_rssi')) && !gone.has(cfg('sensor/sketchyard_boje/temp')));
+  for (const t of topics) watcher.publish(cfg(t), '', { retain: true });
 });
 
 test('Andere Instanz in HA am selben Broker → diese Instanz wird passiv', async () => {

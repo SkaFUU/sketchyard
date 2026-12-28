@@ -7,19 +7,36 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { ADDON_PATH, APP_PATHS, assertExact, buildOutputs, changed, strayCode, tracked } from './pack-files.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'dist-ha', 'sketchyard');
+const release = process.argv.includes('--release');
 const need = ['server/dist/main.js', 'web/dist/index.html', 'package-lock.json'];
 for (const n of need) if (!fs.existsSync(path.join(root, n))) throw new Error(`${n} fehlt – erst npm run build`);
 
+// 1.1: nur versionierte Dateien und bekannte Build-Ausgaben (pack-files.mjs); am Ende wird das Paket genau dagegen geprüft
+const stray = strayCode(root);
+if (stray.length) throw new Error(`Unversionierte Dateien im Quellcode: ${stray.slice(0, 10).join(', ')}`);
+if (release) {
+  const c = changed(root);
+  if (c.length) throw new Error(`Release nur aus einem Commit – geändert: ${c.slice(0, 10).join(', ')}`);
+}
+const built = buildOutputs(root);
+if (built.bad.length) throw new Error(`Build-Ausgabe ohne versionierte Quelle: ${built.bad.slice(0, 10).join(', ')} – server/dist löschen und neu bauen`);
+const addon = tracked(root, [ADDON_PATH]).map((f) => f.slice(ADDON_PATH.length + 1));
+const appFiles = [...tracked(root, APP_PATHS), ...built.ok];
+
 fs.rmSync(out, { recursive: true, force: true });
-fs.mkdirSync(out, { recursive: true });
-fs.cpSync(path.join(root, 'ha-app', 'sketchyard'), out, { recursive: true });
 const app = path.join(out, 'app');
-const copy = (rel) => fs.cpSync(path.join(root, rel), path.join(app, rel), { recursive: true });
+const copy = (from, to) => {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(from, to);
+};
+for (const f of addon) copy(path.join(root, ADDON_PATH, f), path.join(out, f));
 // device-lib: Geräte-Bibliothek Sketchyard, wird mit der App ausgeliefert (Bausteine)
-for (const rel of ['package.json', 'package-lock.json', 'LICENSE', 'NOTICE', 'server/package.json', 'server/dist', 'web/package.json', 'web/dist', 'device-lib', 'firmware/sy-ext/prebuilt']) copy(rel);
+for (const f of appFiles) copy(path.join(root, f), path.join(app, f));
+assertExact(out, [...addon, ...appFiles.map((f) => `app/${f}`)]);
 
 // Version aus package.json in config.yaml übernehmen
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
@@ -38,7 +55,7 @@ walk(out);
 console.log(`HA-App bereit: ${out} (${(size / 1024 / 1024).toFixed(1)} MB, Version ${version})`);
 
 // --release: app/ als Archiv für das GitHub-Release v<version> (Installation über das Repo lädt es)
-if (process.argv.includes('--release')) {
+if (release) {
   const tgz = path.join(root, 'dist-ha', `sketchyard-app-${version}.tar.gz`);
   fs.rmSync(tgz, { force: true });
   // reproduzierbar (0.23): feste Zeit (SOURCE_DATE_EPOCH oder Zeit des letzten Commits) für alle

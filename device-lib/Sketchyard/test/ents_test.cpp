@@ -47,7 +47,17 @@ int main() {
   net.feed(ack, 4);
   CHECK(mq.connect("b", 1883, "sy-t", nullptr, nullptr, nullptr, nullptr));
   ha.connected();
-  for (int k = 0; k < 2000 && (ha.busy() || !ha.ready() || !ha.configsSent()); k++) loop(1);
+  bool sawDue = false;
+  for (int k = 0; k < 2000 && (ha.busy() || !ha.ready() || !ha.configsSent()); k++) {
+    if (ha.entsDue()) {  // 1.1: Discovery fertig, Liste noch nicht: das Gerät darf nicht schlafen
+      sawDue = true;
+      CHECK(ha.busy());
+      CHECK(all.find("dev/ents") == std::string::npos);
+    }
+    loop(1);
+  }
+  CHECK(sawDue);
+  CHECK(!ha.entsDue() && !ha.busy());
   loop(5);
   CHECK(ha.configsSent());
   CHECK(count(all, "sketchyard/t/dev/ents") == 1);

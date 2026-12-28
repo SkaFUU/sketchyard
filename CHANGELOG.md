@@ -10,6 +10,13 @@
 - **Clear build files:** ⋯ → *Clear build files …* frees the space of one device; saved firmware versions stay.
 - **Persist:** a variable created only after `node.begin()` with a key already in use is now caught too: it keeps its
   start value, is never saved and `node.loop()` logs the error. Before, both variables overwrote each other.
+- **LoRa: orphaned Home Assistant entries** (e.g. deleted pin rows) are now removed for LoRa devices too, up to 24 h after
+  flashing or with ⋯ → *Remove orphaned entries*. A device with deep sleep sends its entity list before it sleeps.
+- **Fix:** this cleanup could remove the diagnostics a gateway adds to its LoRa devices (RSSI, SNR, last seen …), or
+  entries of a LoRa device when run for the gateway. They came back when the gateway reconnected. After flashing, the
+  app now waits for the list of the new firmware.
+- Internal: the release package contains only files from the commit and known build output; packing stops on anything
+  else. Releases 0.26.0–1.0.0 also contained 11 compiled test programs of the library (harmless, no private data).
 
 ## 1.0.1 – Deep sleep builds again
 

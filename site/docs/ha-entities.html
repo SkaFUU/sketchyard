@@ -50,6 +50,9 @@ setpoint.onCommand([](float v, HaNumber*) { target = v; });</code></pre>
 <p>Sensors additionally: <code>setUnit</code>, <code>setStateClass("measurement" / "total_increasing")</code>, <code>setPrecision(1)</code>, <code>setExpireAfter(s)</code>.</p>
 <h2 id="commands-and-states">Commands and states</h2>
 <ul><li>A callback may report the new state itself (<code>sender-&gt;setState(x)</code>). If it does not, Sketchyard takes over the commanded value automatically – Home Assistant then shows what was commanded.</li><li><code>setCurrentState(x)</code> before the first connection is the <strong>start value</strong>. A real <code>setState(x)</code> always wins.</li><li><code>setRestore(true)</code> fetches the last reported value from the broker after a restart and calls the callback with it – for values Home Assistant owns (setpoints, modes). Do <strong>not</strong> use it for values the device itself knows (read from a heat pump, a meter …).</li><li><code>setOptimistic(true)</code>: Home Assistant shows the command immediately as the state, without feedback.</li></ul>
+<h2 id="cleanup">Removing deleted entries</h2>
+<p>If you delete a pin row or an entity in your code, the old entry would stay in Home Assistant. So after connecting, the device sends the app the list of its entities. After flashing, the app removes once whatever is no longer in the list. To do it by hand, use <strong>⋯ → Remove orphaned entries</strong>; it shows a preview.</p>
+<p>Since 1.1 this also works for LoRa devices. Over radio it can take hours, depending on airtime; the app waits up to 24 h. From about 100 entities the list no longer fits the radio queue – then nothing is removed.</p>
 <h2 id="size">Size</h2>
 <p>Discovery is streamed, not built in RAM. 70 entities take about 6 KB RAM and 20 KB flash on a Pico 2.</p>
 <p>The example <em>All features</em> (<em>+ Device → Advanced: project, template, protection → From example</em>) has one entity of every type.</p>

@@ -381,7 +381,10 @@ public:
   void synced();
   bool syncWaiting() const { return syncWait_; }
   /** Noch etwas zu tun (Discovery, Zustände, Wiederherstellen, Abgleich)? */
-  bool busy() const { return !up_ || cursor_ || restoring_ || syncWait_ || core1::deferredPending(); }
+  bool busy() const { return !up_ || cursor_ || restoring_ || syncWait_ || core1::deferredPending() || entsDue(); }
+  /** 1.1: Liste der Einträge (dev/ents) steht noch aus, z. B. weil die LoRa-Warteschlange voll war. Ein
+   *  schlafendes Gerät wartet darauf: nach dem Aufwachen gibt es ohne Discovery-Runde keine Liste mehr. */
+  bool entsDue() const { return !entsSent_ && configsSent(); }
   /** Alle Discovery-Nachrichten dieser Verbindung gesendet (und keine ausgelassen). */
   bool configsSent() const;
   bool inCommand() const { return inCmd_; }
@@ -1806,7 +1809,8 @@ inline void Ha::allPending(bool cfg) {
 /** 0.23: Liste der eigenen Discovery-Topics an die App (sketchyard/<id>/dev/ents, nicht retained):
  *  ["comp/devId/key",…]. Die App löscht damit verwaiste Einträge (gelöschte Pin-Zeilen). */
 inline bool Ha::publishEnts() {
-  if (!avail_ || !m_ || !m_->connected()) return false;
+  if (!avail_) return true;  // keine Verfügbarkeit: nie eine Liste (sonst bliebe busy() stehen)
+  if (!m_ || !m_->connected()) return false;
   const char* a = strrchr(avail_, '/');
   if (!a || strcmp(a, "/avail")) return true;  // fremdes Topic-Schema: nichts melden
   char t[72];
@@ -1836,6 +1840,10 @@ inline bool Ha::publishEnts() {
     o.ch(']');
     o.close();
     if (!pass) {
+#if defined(SY_LORA) && SY_LORA
+      // passt nie in Warteschlange oder Gateway (über ~100 Einträge): keine Liste, die App räumt dann nicht auf
+      if (o.size() > HaLink::ENTS_MAX) return true;
+#endif
       if (!m_->beginPublish(t, o.size(), false)) return false;
     } else {
       o.flush();

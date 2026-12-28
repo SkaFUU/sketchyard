@@ -3,7 +3,7 @@
 // 0.23: verwaiste HA-Einträge – Liste prüfen, Waisen finden (reine Funktionen).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkEnts, entsDevIds, findOrphans, HA_COMPS, parseEnts } from '../src/haorphans.js';
+import { checkEnts, entsDevIds, findOrphans, HA_COMPS, isGatewayDiag, parseEnts, searchIds } from '../src/haorphans.js';
 import { devHaPrefix } from '../src/mqtt.js';
 
 test('parseEnts: nur vollständige, wohlgeformte Listen', () => {
@@ -68,4 +68,19 @@ test('devHaPrefix: eigener HA-Präfix des Geräts, sonst homeassistant', () => {
   assert.equal(devHaPrefix({} as any), 'homeassistant');
   assert.equal(devHaPrefix({ sketchyard: { ha: { prefix: 'ha/#' } } } as any), 'homeassistant');
   assert.equal(devHaPrefix({ sketchyard: { ha: { prefix: '+' } } } as any), 'homeassistant');
+});
+
+test('searchIds: fremde devId nur, wenn die Liste dieses Geräts bekannt ist', () => {
+  const ents = ['sensor/sketchyard_gw/rssi', 'sensor/sketchyard_knoten/temp'];
+  assert.deepEqual(searchIds(ents, 'sketchyard_gw', new Set()), ['sketchyard_gw']);
+  assert.deepEqual(searchIds(ents, 'sketchyard_gw', new Set(['sketchyard_knoten'])), ['sketchyard_gw', 'sketchyard_knoten']);
+});
+
+test('isGatewayDiag: nur lgw_* an einem LoRa-Knoten', () => {
+  const nodes = new Set(['sketchyard_knoten']);
+  assert.equal(isGatewayDiag('homeassistant/sensor/sketchyard_knoten/lgw_rssi/config', nodes), true);
+  assert.equal(isGatewayDiag('mein/ha/sensor/sketchyard_knoten/lgw_seen/config', nodes), true, 'Präfix mit mehreren Ebenen');
+  assert.equal(isGatewayDiag('homeassistant/sensor/sketchyard_knoten/temp/config', nodes), false);
+  assert.equal(isGatewayDiag('homeassistant/switch/sketchyard_knoten/lgw_x/config', nodes), false);
+  assert.equal(isGatewayDiag('homeassistant/sensor/sketchyard_t/lgw_rssi/config', nodes), false, 'kein LoRa-Knoten');
 });
