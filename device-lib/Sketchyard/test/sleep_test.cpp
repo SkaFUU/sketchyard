@@ -291,6 +291,16 @@ int main() {
     CHECK(done == 7);
     sy::discCommit(tag, done, true, true, 9, fwN);    // bestätigt + alles gesendet → Firmware gemerkt
     CHECK(tag == fwN && done == 0);
+    // 1.1.1: Befehl „discovery“ nach fertiger Runde: über mehrere Aufwachen fortsetzen
+    uint16_t safe = 9;
+    sy::discRestart(tag, done, safe);
+    CHECK(sy::needDiscovery(sy::Wake::Timer, tag, fwN) && done == 0 && safe == 0);
+    sy::discCommit(tag, done, false, false, 2, fwN);  // nichts bestätigt: nächstes Mal von vorn
+    CHECK(sy::needDiscovery(sy::Wake::Timer, tag, fwN) && done == 0);
+    sy::discCommit(tag, done, true, false, 4, fwN);  // Rest beim nächsten Aufwachen
+    CHECK(sy::needDiscovery(sy::Wake::Timer, tag, fwN) && done == 4);
+    sy::discCommit(tag, done, true, true, 9, fwN);
+    CHECK(!sy::needDiscovery(sy::Wake::Timer, tag, fwN) && done == 0);
     // Ablauf wie in goSleep: erzwungener Schlaf (mayRetry=false), drain fehlgeschlagen → kein Retry, kein Commit
     uint32_t t2 = oldTag, d2 = 0;
     bool drained = false;

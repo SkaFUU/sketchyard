@@ -93,4 +93,9 @@ inline void discCommit(uint32_t& tag, uint32_t& done, bool confirmed, bool allSe
   }
 }
 
+/** 1.1.1: Discovery auf Befehl von vorn. Vergisst „fertig“ und den Zwischenstand: reicht die Wachzeit nicht für
+ *  die ganze Runde, setzt das nächste Aufwachen sie fort (vorher blieb der Rest bis zum nächsten Start aus).
+ *  safe gehört zur alten Runde und darf den neuen Zwischenstand nicht anheben. fwTag() ist nie 0. */
+inline void discRestart(uint32_t& tag, uint32_t& done, uint16_t& safe) { tag = done = 0, safe = 0; }
+
 }  // namespace sy

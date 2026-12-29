@@ -1835,6 +1835,7 @@ private:
       if (haUp_) {
 #if SY_SLEEP
         sy::Ha::get().setSkipDiscovery(false);  // ausdrücklich verlangt → auch beim Aufwachen senden
+        sy::discRestart(srtc_.discTag, srtc_.discDone, discSafe_);
 #endif
         sy::Ha::get().connected();  // HA-Discovery und Zustände neu senden (z. B. Gateway neu)
 #if SY_SLEEP_SYNC
