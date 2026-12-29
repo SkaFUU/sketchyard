@@ -52,6 +52,8 @@ public:
   virtual bool saveBlocks(const uint32_t*, size_t) { return false; }
   /** A33: Platz der Geräteliste auf Version 2 festgelegt (dev = devId v1 des Platzes; nur beim Wechsel). */
   virtual bool saveVer(uint32_t, uint8_t) { return false; }
+  /** 1.1.1: HA-Discovery dieses Geräts fehlt am Broker (nur beim Wechsel geschrieben, überlebt einen Neustart). */
+  virtual bool saveMiss(uint32_t, bool) { return false; }
 };
 
 /** MQTT-Filter (+, #) passt auf Topic. */
@@ -109,6 +111,10 @@ public:
    *  HELLO_REQ an ihn höchstens alle HELLO_REQ_MS. */
   static constexpr uint8_t HELLO_BAD = 3;
   static constexpr uint32_t BIND_MS = 600000, HELLO_REQ_MS = 120000;
+  /** 1.1.1 Discovery nachholen: So lange vor dem bemerkten Abbruch gilt Gesendetes als verloren (tote Verbindung
+   *  fällt erst nach 45 s auf) / Mindestabstand je Gerät / Ruhe, bis das nächste Gerät dran ist / höchstens so
+   *  lange wartet das nächste. */
+  static constexpr uint32_t GAP_MS = 60000, ASK_MIN_MS = 1800000, ASK_QUIET_MS = 60000, ASK_MAX_MS = 600000;
   /** RX_REPEAT = Wiederholung des letzten Uplinks (Antwort ging verloren): nichts an den Broker, neu antworten.
    *  RX_FULL = gültiges neues Gerät, aber kein Platz frei; RX_BLOCKED = Gerät steht auf der Sperrliste. */
   enum Rx : int8_t { RX_OK = 0, RX_NEW_EPOCH = 1, RX_REPEAT = 2, RX_FOREIGN = -1, RX_UNKNOWN = -2, RX_BAD = -3, RX_REPLAY = -4, RX_OLD_EPOCH = -5, RX_FULL = -6, RX_BLOCKED = -7 };
@@ -186,6 +192,9 @@ public:
   void restoreVer(size_t i, uint8_t v) {
     if (i < n_ && v == VERSION2) d_[i].ver = VERSION2;
   }
+  /** 1.1.1: gespeicherten Merker „Discovery fehlt am Broker“ laden (steht unter storeId). */
+  void restoreMiss(size_t i, bool on) { d_[i].miss = on; }
+  bool discoveryMissing(size_t i) const { return d_[i].miss; }
   uint16_t netId() const { return net_; }
   bool keyOk(size_t i) const { return d_[i].keyOk; }
   /** Netzschlüssel gültig (Lernen + Entsperren an) / angegeben, aber kein 32-Hex-Wert. */
@@ -266,6 +275,7 @@ public:
   /** Rahmen vom Funk. rssi/snr des Empfangs, now = ms. Weiterleiten am Broker passiert hier. */
   Rx receive(const uint8_t* frame, size_t len, int16_t rssi, float snr, uint32_t now) {
     reply_ = -1;
+    now_ = now;
     uint32_t dev, epoch, ctr;
     uint8_t dir, ver;
     if (!peek(frame, len, dev, epoch, ctr, dir, ver) || dir != Up) {
@@ -379,8 +389,9 @@ public:
     if (d.bound) {
       if (!d.online) {
         d.online = true;
-        io_->publish(d.avail, (const uint8_t*)"online", 6, true);
+        io_->publish(d.avail, (const uint8_t*)"online", 6, true);  // ohne Broker: connected() holt es nach
       }
+      ask(i, d);
       publishStats(d);
     }
     if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = ack, replyHello_ = helloDue(d, now);
@@ -398,8 +409,9 @@ public:
     Writer w(out_, MAX_PLAIN);
     if (replyAck_) w.rec(ACK, out_, 0);
     if (replyHello_) w.rec(HELLO_REQ, out_, 0);  // gelerntes Gerät ohne Namen: HELLO + Abos bitte neu
-    for (auto& e : d.pend)
-      if (e.used) w.pub(e.t, e.p, e.retain, e.num);  // passt einer nicht mehr, bleibt er für den nächsten Uplink
+    for (int own = 0; own < 2; own++)  // zuerst Befehle aus HA, dann die eigene Anforderung
+      for (auto& e : d.pend)
+        if (e.used && e.req == (own == 1)) w.pub(e.t, e.p, e.retain, e.num);  // passt einer nicht mehr, bleibt er für den nächsten Uplink
     staged_ = w.len();
     if (!staged_) reply_ = -1;  // nur direkt nach dem Uplink
     return staged_ ? HDR + staged_ + TAG : 0;
@@ -411,13 +423,14 @@ public:
     if (sentDev_ >= 0) replyDone(false);
     Dev& d = d_[reply_];
     size_t used = (replyAck_ ? ACK_DOWN : 0) + (replyHello_ ? 2 : 0);
-    for (auto& e : d.pend)  // dieselbe Reihenfolge wie stageReply
-      if (e.used) {
-        size_t l = 2 + pubLen(strlen(e.t), strlen(e.p), e.num);
-        if (used + l > staged_) continue;
-        used += l;
-        e.sent = true;
-      }
+    for (int own = 0; own < 2; own++)  // dieselbe Reihenfolge wie stageReply
+      for (auto& e : d.pend)
+        if (e.used && e.req == (own == 1)) {
+          size_t l = 2 + pubLen(strlen(e.t), strlen(e.p), e.num);
+          if (used + l > staged_) continue;
+          used += l;
+          e.sent = true;
+        }
     size_t n = sealDown(d.key, replyDev_, d.downEpoch, d.guard.epoch(), replyCtr_, out_, staged_, frame, replyVer_);
     sentDev_ = reply_, sentCtr_ = replyCtr_, sentAck_ = replyAck_;
     reply_ = -1, staged_ = 0;
@@ -432,10 +445,13 @@ public:
     sentDev_ = -1;
     for (auto& e : d.pend)
       if (e.sent) {
+        if (ok && e.req) d.asked = true, d.askMs = now_;  // Mindestabstand zählt ab dem Senden
         if (ok && sentAck_)
           e.carried = sentCtr_, e.tries++;
-        else if (ok)
+        else if (ok) {
+          if (e.used && e.req) answered(d);
           e.used = false;
+        }
         e.sent = false;
       }
     if (ok) {
@@ -451,13 +467,17 @@ public:
   // ---------- Broker ----------
 
   /** Nach jedem (Neu-)Verbinden mit dem Broker: Abos der Geräte, Discovery der Diagnose, Steuer-Topics,
-   *  Sperrliste und Entsperr-Nonce (retained; ohne Netzschlüssel leer = gelöscht). */
+   *  Sperrliste und Entsperr-Nonce (retained; ohne Netzschlüssel leer = gelöscht). Dazu online/offline der Geräte,
+   *  soweit seit dem Start des Gateways bekannt (Änderungen ohne Broker gingen verloren). */
   void connected() {
+    disconnected();  // Abbruch und neue Verbindung zwischen zwei Durchläufen
+    up_ = true;
     for (size_t i = 0; i < SLOTS; i++) {
       Dev& d = d_[i];
       if (!d.used || !d.bound) continue;
       for (size_t o = 0; o < d.subsLen; o += strlen(d.subs + o) + 1) io_->subscribe(d.subs + o);
       publishDiscovery(d);
+      if (d.rx) io_->publish(d.avail, (const uint8_t*)(d.online ? "online" : "offline"), d.online ? 6 : 7, true);
     }
     static const char* const ctl[] = {"block/set", "unblock/set", "forget/set"};
     for (const char* c : ctl) {
@@ -468,6 +488,19 @@ public:
     if (netOk_ && !nonceOk_) newNonce();
     publishBlocked();
     publishNonce();
+  }
+  /** Verbindung zum Broker weg: Discovery der letzten GAP_MS kam vielleicht nicht mehr an → später neu anfordern.
+   *  Wartende Anforderungen fallen weg (die Antwort ginge ohne Broker verloren). */
+  void disconnected() {
+    if (!up_) return;
+    up_ = false, askDev_ = -1;
+    for (Dev& d : d_) {
+      if (!d.used || !d.bound) continue;
+      if (d.cfgSeen && now_ - d.cfgMs < GAP_MS) setMiss(d, true);
+      d.cfgSeen = d.asking = false;
+      for (auto& e : d.pend)
+        if (e.req) e.used = false;
+    }
   }
   /** Nachricht vom Broker: Steuer-Topic des Gateways (sperren, entsperren, vergessen) oder für jedes Gerät, das
    *  das Topic abonniert hat, als Befehl vormerken. true = erledigt. now = ms (Mindestabstand beim Entsperren).
@@ -490,6 +523,7 @@ public:
 
   /** Regelmäßig: Geräte ohne Uplink seit offlineMs → offline; geänderte Diagnose (Befehl wartet) senden. */
   void loop(uint32_t now, uint32_t offlineMs) {
+    now_ = now;
     if (blockedDue_) publishBlocked();
     if (nonceDue_) publishNonce();
     for (; offN_; offN_--) {  // gesperrte/vergessene Geräte: in HA nicht verfügbar
@@ -562,6 +596,7 @@ private:
     char p[PP];
     uint16_t num;  // Befehlsnummer: bleibt beim Wiederholen, das Gerät führt sie nur einmal aus
     bool retain, used, sent;  // sent = im versiegelten Rahmen, Senden noch nicht bestätigt
+    bool req;                 // eigene Anforderung „discovery“ (1.1.1), kein Befehl aus HA: hat immer Nachrang
     uint32_t carried;         // Downlink-Zähler, der ihn zuletzt trug (0 = keiner) – wartet auf das ACK des Geräts
     uint8_t tries;            // Sendungen (neue Geräte)
   };
@@ -592,7 +627,11 @@ private:
     uint8_t replies = 0;  // gesendete Antworten auf den letzten Zähler (nur RAM)
     uint8_t helloBad = 0;                 // abgelehnte HELLOs, solange ungebunden
     bool reqSent = false;                 // HELLO_REQ schon einmal angesetzt
+    // 1.1.1: Discovery fehlt am Broker (gespeichert) / Anforderung läuft, seither ging nichts verloren / askMs gültig /
+    // cfgMs gültig
+    bool miss = false, asking = false, asked = false, cfgSeen = false;
     uint32_t learnMs = 0, reqMs = 0;      // Platz gelernt / letztes HELLO_REQ
+    uint32_t cfgMs = 0, askMs = 0;        // letzte Discovery an den Broker / Anforderung zuletzt gesendet
     char lib[16] = "", fw[24] = "";
   };
   Dev d_[SLOTS];
@@ -602,7 +641,10 @@ private:
   const char* gwHa_ = "";
   const char* prefix_ = "homeassistant";
   bool de_ = false, replyAck_ = false, sentAck_ = false, replyHello_ = false;
+  bool up_ = false;                 // Broker verbunden
   int reply_ = -1, sentDev_ = -1;
+  int askDev_ = -1;                 // zuletzt nach der Discovery gefragtes Gerät (immer nur eines auf einmal)
+  uint32_t now_ = 0, askAt_ = 0;
   uint32_t replyCtr_ = 0, sentCtr_ = 0, foreign_ = 0, saveErr_ = 0, skipped_ = 0, dropped_ = 0, failed_ = 0;
   // A33
   uint16_t net_ = 0;
@@ -635,6 +677,51 @@ private:
     if (!d.bound || !*d.name) return;
     d.online = false;
     if (offN_ < OFFQ) snprintf(off_[offN_++], NAME, "%s", d.name);
+  }
+
+  // ---------- Discovery nachholen (1.1.1) ----------
+  // Das Gateway bestätigt jeden Rahmen, auch wenn der Broker weg ist – das Gerät sendet seine Discovery dann nicht
+  // noch einmal. Fehlt sie am Broker, bittet das Gateway später mit dem Befehl „discovery“ darum.
+  void setMiss(Dev& d, bool on) {
+    if (d.miss == on) return;
+    d.miss = on;
+    if (!io_->saveMiss(sid(d), on)) saveErr_++;
+  }
+  /** Discovery (oder die Liste der Einträge) ging an den Broker / ging verloren. */
+  void noteConfig(Dev& d, bool ok) {
+    if (ok)
+      d.cfgSeen = true, d.cfgMs = now_;
+    else
+      d.asking = false, setMiss(d, true);
+  }
+  /** Gerät hat die Anforderung: erledigt, außer seither ging wieder etwas verloren. */
+  void answered(Dev& d) {
+    if (d.asking) d.asking = false, setMiss(d, false);
+  }
+  /** Das zuletzt gefragte Gerät sendet noch (oder hatte noch keine Zeit dazu). */
+  bool askBusy() const {
+    if (askDev_ < 0) return false;
+    const Dev& o = d_[askDev_];
+    uint32_t t = now_ - askAt_;
+    return t < ASK_MAX_MS && (t < ASK_QUIET_MS || (o.cfgSeen && now_ - o.cfgMs < ASK_QUIET_MS));
+  }
+  /** Gerät gerade gehört, Discovery fehlt: anfordern. Nur mit Broker, ein Gerät nach dem anderen, je Gerät mit
+   *  Mindestabstand, nur auf einen freien Platz und nie neben einem anderen Befehl auf demselben Topic. */
+  void ask(int i, Dev& d) {
+    if (!up_ || !d.miss || (d.asked && now_ - d.askMs < ASK_MIN_MS) || (askDev_ != i && askBusy())) return;
+    snprintf(topic_, sizeof topic_, "sketchyard/%s/dev/cmd", d.name);
+    bool sub = false;
+    for (size_t o = 0; o < d.subsLen && !sub; o += strlen(d.subs + o) + 1) sub = topicMatch(d.subs + o, topic_);
+    char t[PT];
+    shorten(topic_, d.name, prefix_, t, sizeof t);
+    Pend* slot = nullptr;
+    for (auto& e : d.pend) {
+      if (e.used && (e.req || !strcmp(e.t, t))) return;
+      if (!e.used && !slot) slot = &e;
+    }
+    if (!sub || !slot) return;
+    put(d, *slot, t, "discovery", true);
+    d.asking = true, askDev_ = i, askAt_ = now_;
   }
 
   /** Neues Gerät lernen (nur mit Netzschlüssel): Rahmen mit abgeleitetem Schlüssel prüfen, erst dann einen
@@ -705,7 +792,10 @@ private:
   /** Erster gültiger v2-Rahmen an einen Listenplatz: auf v2 festlegen (gespeichert) und den Stand unter der
    *  devId v2 laden – keiner gespeichert → leer, der Rahmen kommt als neue Epoche. Der v1-Wächter bleibt im Flash. */
   void pinV2(Dev& d) {
+    bool miss = d.miss;
+    setMiss(d, false);  // steht unter der alten devId
     d.ver = VERSION2;
+    setMiss(d, miss);
     if (!io_->saveVer(d.id, VERSION2)) saveErr_++;
     UpGuard::State g;
     uint32_t e = 0, c = 0, de = 0;
@@ -739,6 +829,7 @@ private:
     if (persist && wasBound) {
       bool ok = io_->saveDyn(id, nullptr, 0) && io_->saveSubs(id, "", 0);
       ok = saveDynList() && ok;
+      if (d.miss) ok = io_->saveMiss(id, false) && ok;
       if (!ok) saveErr_++, event(EV_SAVE_ERR, id);
     }
     wipe(d.key, sizeof d.key);
@@ -747,6 +838,8 @@ private:
     d.guard.restore(UpGuard::State{});
     d.cmdNum = 0, d.downEpoch = 0, d.subsLen = 0, d.replies = 0;
     d.helloBad = 0, d.reqSent = false, d.learnMs = d.reqMs = 0;
+    d.miss = d.asking = d.asked = d.cfgSeen = false, d.cfgMs = d.askMs = 0;
+    if (askDev_ == i) askDev_ = -1;
     d.frags.reset();
     memset(d.pend, 0, sizeof d.pend);
     d.rssi = 0, d.snr = 0, d.devRssi = d.devSnr4 = 0, d.devAir = 0;
@@ -987,9 +1080,10 @@ private:
       if (!e.used || !e.carried) continue;
       if (!ack || v >= e.carried) {
         e.used = false;
+        if (e.req) answered(d);
       } else if (e.tries >= SENDS) {
         e.used = false;
-        d.cmdLost++;
+        if (!e.req) d.cmdLost++;  // Anforderung: der Merker bleibt, später noch einmal
       }
       e.carried = 0;
     }
@@ -1068,11 +1162,12 @@ private:
       // HA-Discovery: Gerät hängt in HA „über“ dem Gateway (via_device)
       size_t n = withVia(plen);
       if (n) {
-        io_->publish(topic_, (const uint8_t*)msg_, n, retain);
+        noteConfig(d, io_->publish(topic_, (const uint8_t*)msg_, n, retain));
         return;
       }
     }
-    io_->publish(topic_, pay, plen, retain);
+    bool ok = io_->publish(topic_, pay, plen, retain);
+    if (cfg || !strcmp(topic_ + 11 + strlen(d.name), "/dev/ents")) noteConfig(d, ok);
   }
   /** "sketchyard/<name>/…" (Wildcards dahinter bleiben im eigenen Bereich). */
   static bool ownTopic(const Dev& d, const char* t) {
@@ -1205,7 +1300,8 @@ private:
     return true;
   }
 
-  /** Befehl vormerken: gleiches Topic ersetzt, sonst freier Platz; zu groß für einen Rahmen → verworfen. */
+  /** Befehl vormerken: gleiches Topic ersetzt, sonst freier Platz, sonst der Platz der eigenen Anforderung (die
+   *  kommt später wieder); zu groß für einen Rahmen → verworfen. */
   void queue(Dev& d, const char* topic, const char* payload) {
     char t[PT];
     shorten(topic, d.name, prefix_, t, sizeof t);
@@ -1223,18 +1319,25 @@ private:
           slot = &e;
           break;
         }
+    if (!slot)
+      for (auto& e : d.pend)
+        if (e.req) slot = &e;
     if (!slot) {
       dropped_++;
       return;
     }
-    memcpy(slot->t, t, tl + 1);
-    memcpy(slot->p, payload, pl + 1);
-    if (!++d.cmdNum) d.cmdNum = 1;  // jeder neue Befehl eine neue Nummer (0 = keine)
-    slot->num = d.cmdNum;
-    slot->retain = false, slot->used = true;
-    slot->sent = false;  // neuerer Wert: geht auch dann, wenn der ältere gerade unterwegs ist
-    slot->carried = 0, slot->tries = 0;
+    put(d, *slot, t, payload, false);
     d.statsDue = true;
+  }
+  /** Platz der Warteschlange füllen (t = gekürztes Topic; Längen geprüft). */
+  void put(Dev& d, Pend& e, const char* t, const char* payload, bool req) {
+    snprintf(e.t, sizeof e.t, "%s", t);
+    snprintf(e.p, sizeof e.p, "%s", payload);
+    if (!++d.cmdNum) d.cmdNum = 1;  // jeder neue Befehl eine neue Nummer (0 = keine)
+    e.num = d.cmdNum;
+    e.retain = false, e.used = true, e.req = req;
+    e.sent = false;  // neuerer Wert: geht auch dann, wenn der ältere gerade unterwegs ist
+    e.carried = 0, e.tries = 0;
   }
 
   // ---------- Diagnose in HA (am Funkgerät, Werte vom Gateway) ----------
@@ -1246,7 +1349,7 @@ private:
     int n = snprintf(js, sizeof js, "{\"rssi\":%d,\"snr\":%.1f,\"loss\":%.1f,\"restarts\":%lu,\"rejected\":%lu,\"received\":%lu", d.rssi, (double)d.snr, (double)loss,
                      (unsigned long)d.restarts, (unsigned long)d.rejected, (unsigned long)d.rx);
     size_t w = 0;
-    for (auto& e : d.pend) w += e.used;
+    for (auto& e : d.pend) w += e.used && !e.req;
     n += snprintf(js + n, sizeof js - n, ",\"waiting\":%u,\"repeated\":%lu,\"cmd_lost\":%lu", (unsigned)w, (unsigned long)d.repeated, (unsigned long)d.cmdLost);
     if (d.diag) n += snprintf(js + n, sizeof js - n, ",\"dev_rssi\":%d,\"dev_snr\":%.2f", d.devRssi, d.devSnr4 / 4.0);
     snprintf(js + n, sizeof js - n, "}");

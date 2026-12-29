@@ -151,6 +151,7 @@ public:
   void loop() {
     if (!ok_) return;
     uint32_t now = millis();
+    if (!m_->connected()) core_.disconnected();  // vor dem Empfang: was ab jetzt kommt, geht nicht an den Broker
     switch (st_) {
       case Rx:
         if (!loraIrq) break;
@@ -257,6 +258,12 @@ public:
     return prefs_.putBytes("dyn", ids, n * sizeof *ids) == n * sizeof *ids;
   }
   bool saveVer(uint32_t dev, uint8_t v) override { return prefs_.putBytes(key('v', dev), &v, 1) == 1; }
+  // 1.1.1: eigener Eintrag, den ältere Versionen nicht kennen und nicht lesen (zurück auf 1.1.0 geht)
+  bool saveMiss(uint32_t dev, bool on) override {
+    uint8_t v = 1;
+    if (!on) return prefs_.remove(key('m', dev)) || !prefs_.isKey(key('m', dev));
+    return prefs_.putBytes(key('m', dev), &v, 1) == 1;
+  }
   bool saveBlocks(const uint32_t* ids, size_t n) override {
     if (!n) return prefs_.remove("blk") || !prefs_.isKey("blk");
     return prefs_.putBytes("blk", ids, n * sizeof *ids) == n * sizeof *ids;
@@ -297,6 +304,7 @@ private:
     static char subs[Core::SUBS];
     size_t sl = prefs_.isKey(key('s', id)) ? prefs_.getBytes(key('s', id), subs, sizeof subs) : 0;
     core_.restore(i, hasG ? &g : nullptr, c[0], c[1], c[2], subs, sl);
+    core_.restoreMiss(i, prefs_.isKey(key('m', id)));
   }
   /** A31: Sperrliste und gelernte Geräte laden. SY_LORA_GW_CLEAR_BLOCKS leert die Sperrliste einmal je
    *  Firmware-Abbild (Notausgang ohne Netzschlüssel: „Sperrliste leeren“ in der App, Gateway neu bauen). */
