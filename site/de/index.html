@@ -236,6 +236,12 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>1.1.1 – LoRa-Gateway: nach einem Broker-Ausfall fehlt nichts mehr</h3>
+    <ul>
+      <li>Fehlerbehebung: Einträge für Home Assistant, die ein LoRa-Gerät ohne Broker gesendet hat, fordert das Gateway jetzt neu an. Es reicht, das Gateway zu aktualisieren.</li>
+      <li>Nach dem Verbinden sendet das Gateway den aktuellen Zustand online/offline seiner LoRa-Geräte.</li>
+      <li>Geräte mit Tiefschlaf setzen eine unterbrochene Discovery beim nächsten Aufwachen fort.</li>
+    </ul>
     <h3>1.1.0 – loop() läuft auch ohne Broker weiter</h3>
     <ul>
       <li>ESP32: loop() steht nicht mehr, während der MQTT-Broker weg ist. Namensauflösung, Verbindung und Anmeldung laufen in kleinen Schritten (Geräte mit Tiefschlaf verbinden wie bisher).</li>

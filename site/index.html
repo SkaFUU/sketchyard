@@ -235,6 +235,12 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>1.1.1 – LoRa gateway: nothing missing after a broker outage</h3>
+    <ul>
+      <li>Fix: Home Assistant entries a LoRa device sent while the broker was gone are now requested again. Updating the gateway is enough.</li>
+      <li>After reconnecting, the gateway sends the current online/offline state of its LoRa devices.</li>
+      <li>Devices with deep sleep continue an interrupted discovery at the next wake-up.</li>
+    </ul>
     <h3>1.1.0 – The loop keeps running without the broker</h3>
     <ul>
       <li>ESP32: loop() no longer stops while the MQTT broker is gone. Name lookup, connect and login run in small steps (devices with deep sleep connect as before).</li>

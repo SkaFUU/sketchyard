@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.1 – LoRa gateway: nothing missing after a broker outage
+
+- **Fix: missing Home Assistant entries of LoRa devices.** If a LoRa device sent its entries while the gateway had no
+  broker (e.g. flashed during an outage), they never reached Home Assistant until the device restarted. The gateway now
+  remembers this, also across its own restart, and requests the entries again after reconnecting. Commands from Home
+  Assistant always go first. **Update the gateway;** the LoRa devices can stay on their version.
+- **Availability:** after reconnecting, the gateway sends the current online/offline state of its LoRa devices. Before, a
+  change during the outage only showed up later.
+- **Deep sleep:** the command `discovery` (MQTT, also sent by the gateway) continues at the next wake-up if the awake
+  time was too short.
+  Update the device itself for this.
+- Measured values sent during an outage are still lost; the next one arrives as usual.
+
 ## 1.1.0 – The loop keeps running without the broker
 
 - **ESP32: `loop()` no longer stops while the broker is gone.** Name lookup, TCP connect and login now run in small

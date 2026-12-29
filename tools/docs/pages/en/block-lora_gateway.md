@@ -132,6 +132,7 @@ Without a packet for 30 minutes Home Assistant shows the radio device as **unava
 
 ## Limits
 
+- If only the broker is gone, the measured values of that time are lost. New entries are not: if a radio device sent its Home Assistant entries meanwhile (e.g. after flashing), the gateway requests them again after reconnecting (device library 1.1.1 on the gateway, the radio devices need no update). This happens with the next packet of the device, one device after the other, and can take some minutes with several devices. For devices with deep sleep and many entities also update the radio device to 1.1.1, otherwise the list can stay incomplete.
 - If the gateway fails, the values of the radio devices are lost during that time – the devices keep sending, but nobody listens.
 - No LoRaWAN: the gateway only understands Sketchyard devices.
 - MQTT access = full control over gateway and devices (including blocking). Secure the broker with its own login/ACL.

@@ -29,7 +29,7 @@
 //   beim Bauen geprüft: SLOTS_MAX passt, einer mehr nicht.
 // - SY_LORA_GW_DYN_DEFAULT = Lernplätze mit Netzschlüssel, wenn SY_LORA_GW_DYN nicht gesetzt ist.
 // Die App liest diese Zeilen je Chip: Listengeräte höchstens SLOTS_MAX − Lernplätze.
-// Werte gemessen (core 3.3.12, Gateway mit network/ha/ota): Platz 6384 B, Sockel 5368 B; mehr Plätze linken
+// Werte gemessen (core 3.3.12, Gateway mit network/ha/ota): Platz etwa 6400 B, Sockel etwa 5400 B; mehr Plätze linken
 // nicht (dram0_0_seg). ESP32 und ESP32-S2 nur gebaut, nicht auf Hardware getestet.
 #if defined(CONFIG_IDF_TARGET_ESP32S2)
 #define SY_LORA_GW_DYN_DEFAULT 3  // ESP32-S2

@@ -191,8 +191,18 @@ all the time.
   A reply to it uses a new downlink epoch (no nonce repeats) and carries only current commands; the device drops
   it if it already accepted a downlink for that counter. Recommendation: give the devices new keys after
   replacing or erasing the gateway.
-- Command `discovery` on the device's cmd topic: the device sends its discovery again (costs airtime).
-
+- Command `discovery` on the device's cmd topic: the device sends its discovery again (costs airtime). Since 1.1.1 a
+  device with deep sleep that runs out of awake time continues at its next wake-up (before: rest only after a restart).
+- Broker outage (1.1.1): the gateway confirms uplinks also while its broker is gone, so the device regards them as
+  delivered. If a discovery message (`…/config`) or the entity list (`dev/ents`) could not be passed on, or arrived
+  within 60 s before the gateway noticed the outage, the gateway keeps a flag for the device (NVS key `m…`, ignored
+  by older versions). After reconnecting it sends the command `discovery` as soon as the device is heard again:
+  one device at a time (the next after 60 s without discovery from it, at the latest after 10 min), at least 30 min
+  between two requests to the same device, always after waiting commands from the broker and never in place of one.
+  The flag is cleared when the device confirms the command and nothing got lost since. Devices that did not subscribe
+  their cmd topic are never asked. States sent during the outage are not kept; the next change or restart brings them.
+- After every reconnect the gateway publishes the current `online`/`offline` of each device it has heard since its own
+  start (1.1.1); for the others it sends nothing.
 ## Derived keys, learning, blocking (0.17.0)
 
 Optional network key on the gateway (`SY_LORA_GW_NETKEY`, 32 hex digits, `!secret`). It never goes into a device

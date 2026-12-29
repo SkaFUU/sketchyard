@@ -25,6 +25,7 @@ const PAR = Number(opt('--parallel', 3));
 const B = {
   esp32: ['esp32:esp32:esp32', 'esp32:esp32 (3.3.12)'],
   c3: ['esp32:esp32:esp32c3', 'esp32:esp32 (3.3.12)'],
+  s2: ['esp32:esp32:esp32s2', 'esp32:esp32 (3.3.12)'],
   s3: ['esp32:esp32:esp32s3', 'esp32:esp32 (3.3.12)'],
   wt32: ['esp32:esp32:wt32-eth01', 'esp32:esp32 (3.3.12)'],
   tracker: ['esp32:esp32:heltec_wireless_tracker', 'esp32:esp32 (3.3.12)'],
@@ -97,6 +98,8 @@ const FAELLE = {
   'lora-knoten-kdf-c3': ['c3', { ...NODE, ...KDF }, HA, RL],
   'lora-knoten-sleep': ['tracker', { ...NODE, ...KDF, ...SLEEP }, SCHLAF, RL],
   'lora-gateway-netkey': ['tracker', { ...GW, ...GWDEV, SY_LORA_GW_NETKEY: K('3') }, HA, RL],
+  'lora-gateway-s2': ['s2', { ...GW, ...GWDEV, SY_LORA_GW_NETKEY: K('3') }, HA, RL],
+  'lora-gateway-voll-c3': ['c3', { ...GW, ...GWDEV, SY_LORA_GW_NETKEY: K('3'), SY_LORA_GW_DYN: 17 }, HA, RL],
   'lora-gateway-liste-esp32': ['esp32', { ...GW, ...GWDEV, SY_LORA_GW_NET_ID: 77, SY_LORA_GW_CLEAR_BLOCKS: 1 }, HA, RL],
   'module-esp32': ['esp32', { ...WIFI, ...REPORT }, HEAD, HEADLIBS],
   'module-esp8266': ['esp8266', { ...WIFI, ...REPORT }, HEAD, HEADLIBS],

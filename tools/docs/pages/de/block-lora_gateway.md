@@ -132,6 +132,7 @@ Kommt 30 Minuten lang kein Paket, zeigt Home Assistant das Funkgerät als **nich
 
 ## Grenzen
 
+- Ist nur der Broker weg, gehen die Messwerte dieser Zeit verloren. Neue Einträge nicht: Hat ein Funkgerät währenddessen seine Home-Assistant-Einträge gesendet (z. B. nach dem Flashen), fordert das Gateway sie nach dem Verbinden neu an (ab Geräte-Bibliothek 1.1.1 am Gateway, die Funkgeräte brauchen kein Update). Das passiert beim nächsten Paket des Geräts, ein Gerät nach dem anderen, und kann bei mehreren Geräten einige Minuten dauern. Bei Geräten mit Tiefschlaf und vielen Entitäten auch das Funkgerät auf 1.1.1 bringen, sonst kann die Liste unvollständig bleiben.
 - Fällt das Gateway aus, gehen die Werte der Funkgeräte in dieser Zeit verloren – die Geräte senden weiter, aber niemand hört zu.
 - Kein LoRaWAN: Das Gateway versteht nur Sketchyard-Geräte.
 - MQTT-Zugang = volle Kontrolle über Gateway und Geräte (inkl. Sperren). Broker mit eigenem Login/ACL absichern.
