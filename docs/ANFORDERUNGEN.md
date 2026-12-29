@@ -20,6 +20,7 @@ Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschl�
 - A2.4 Geschützte Geräte lassen sich nur nach Eintippen des Gerätenamens flashen.
 - A2.5 Versionen von Core, Bibliotheken und Geräte-Bibliothek sind je Gerät festgelegt und ändern sich nur durch den Anwender.
 - A2.6 Vor jeder Veröffentlichung läuft die Build-Matrix (`tools/test/lib-matrix.mjs`) über alle Bausteine und Schalter ohne Fehler.
+- A2.7 Bringt die App eine neuere Geräte-Bibliothek mit Änderungen für ein Gerät, zeigt sie das bei diesem Gerät an und nennt die Änderungen. Maßgeblich ist die Bibliothek, die auf dem Gerät läuft. Der Anwender entscheidet beim Installieren, ob das Gerät sie bekommt. Schlägt der Bau fehl, bleibt die festgelegte Version.
 
 ## A3 Geräte-Bibliothek und Home Assistant
 

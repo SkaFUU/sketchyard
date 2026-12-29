@@ -74,8 +74,9 @@ export interface FwRef {
 
 const what = (fw?: FwRef) => (fw ? t('firmware from {date}', { date: fwDate(fw.id) }) + (fw.version ? ` (v${fw.version})` : '') : t('the latest firmware'));
 
-export async function buildDevice(name: string) {
-  return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(name)}/build`)))?.job;
+/** lib: mit der mitgelieferten Geräte-Bibliothek bauen und sie bei Erfolg für das Gerät festlegen */
+export async function buildDevice(name: string, lib = false) {
+  return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(name)}/build`, lib ? { lib } : undefined)))?.job;
 }
 
 /** Bestätigung holen: geschützt → Namen eintippen, sonst einfache Rückfrage. undefined = abgebrochen. */

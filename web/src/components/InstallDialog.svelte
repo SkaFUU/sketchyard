@@ -5,6 +5,7 @@
   import { live } from '../lib/live.svelte';
   import { buildDevice, flashOta, otaAddr, stateAddrText } from '../lib/actions';
   import UsbFlash from './UsbFlash.svelte';
+  import LibNews from './LibNews.svelte';
   import { usbSupport } from '../lib/usb/support';
   import type { Detail, Fw } from './DevicePanel.svelte';
   import { t } from '../lib/i18n.svelte';
@@ -34,6 +35,8 @@
   const why = $derived(otaBlock || (!installed ? t('First time: install via USB cable, after that over WiFi.') : !online ? t('The device is offline – via USB cable, or switch it on and use WiFi.') : ''));
 
   let rebuild = $state(true);
+  // Neue Geräte-Bibliothek: bei fest eingetragener Version nur mit diesem Haken (A2.5)
+  let newLib = $state(true);
   // erster Bau: Werkzeuge/Core werden geladen (Boardname fehlt, solange der Core nicht geladen ist)
   // Nur wenn Kern oder Werkzeuge für dieses Board noch fehlen – sonst dauert ein Bau kein 5 min
   const firstBuild = $derived(!dev.toolsReady);
@@ -91,7 +94,7 @@
           return;
         }
       }
-      const j = await buildDevice(dev.name);
+      const j = await buildDevice(dev.name, newLib && !!dev.libUpdate?.pinned);
       if (!j) return;
       buildJob = j;
       onjob(j);
@@ -154,6 +157,14 @@
     {#if step === 'start'}
       {#if fws.length}
         <label class="check small"><input type="checkbox" bind:checked={rebuild} /><span>{t('Build again first (recommended after changes)')}</span></label>
+      {/if}
+      {#if dev.libUpdate && (rebuild || !fws.length)}
+        <div class="notice info small">
+          {#if dev.libUpdate.pinned}
+            <label class="check"><input type="checkbox" bind:checked={newLib} /><span><strong>{t('Take the new device library')}</strong> · {dev.libUpdate.from} → {dev.libUpdate.to}</span></label>
+          {:else}<strong>{t('New device library')}</strong> · {dev.libUpdate.from} → {dev.libUpdate.to}{/if}
+          <LibNews u={dev.libUpdate} max={5} />
+        </div>
       {/if}
       {#if (rebuild || !fws.length) && firstBuild}
         <div class="notice info small">{t('The first build loads the tools for this board once – about 5 minutes. After that a build takes seconds to a minute.')}</div>

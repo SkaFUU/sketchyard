@@ -13,8 +13,9 @@ import { jobs, type Job } from './jobs.js';
 import * as store from './store.js';
 import * as pk from './packages.js';
 import * as libs from './libraries.js';
-import { clearBlocksDelivered, firmwareDir, listFirmware, startBuild, fqbnFull } from './build.js';
+import { clearBlocksDelivered, firmwareDir, listFirmware, startBuild, startLibBuild, fqbnFull } from './build.js';
 import * as bulk from './bulk.js';
+import { libUpdateFor } from './libchanges.js';
 import { EXT_BOARDS } from './extboards.js';
 import { extImage, extManifest, registerExtFlash } from './extflash.js';
 import { assertFlashAllowed,defaultOtaPort, listSerialPorts, otaMethod, otaPossible, preFlashChecks, runningBytes, startFlash, startUsbFlash, stateHost } from './flash.js';
@@ -318,7 +319,8 @@ async function deviceSummary(e: store.DeviceEntry) {
   const name = path.basename(e.file, '.yaml');
   const st = (await store.getState())[name] ?? {};
   const d = e.def;
-  const fw = d ? (await listFirmware(name))[0] : undefined;
+  const fws = d ? await listFirmware(name) : [];
+  const fw = fws[0];
   return {
     name,
     error: e.error,
@@ -363,7 +365,8 @@ async function deviceSummary(e: store.DeviceEntry) {
     mqttForeign: d ? mqttForeignBroker(d, (await store.getSettings()).deviceMqtt) : false,
     // WLAN: Standard (wifi_ssid/wifi_password) oder eigenes – Badge „eigenes WLAN“
     wifiMode: d ? wifiModeOf(d) : undefined,
-    libOutdated: !!d?.sketchyard && hasBlocks(d) && (d.sketchyard.version ?? (await bundledVersion())) !== (await bundledVersion()),
+    // 1.1.3: neuere Geräte-Bibliothek mit Änderungen für dieses Gerät (nach dem, was darauf läuft)
+    libUpdate: d ? await libUpdateFor(d, fws) : undefined,
     // 0.26.1: OTA-Passwort geändert, Gerät hat noch das alte (nur Ja/Nein, nie Werte)
     otaPwPending: d ? await otaPwPendingOf(name, d) : false,
   };
@@ -1199,15 +1202,16 @@ app.post<{ Params: { name: string }; Body: { version: string; confirm?: boolean 
 // ---------- M7: Alle aktualisieren (erst alle bauen, dann nacheinander per OTA) ----------
 
 app.get('/api/update-all', async () => ({ devices: await bulk.bulkCandidates(), running: bulk.bulkActive()?.id }));
-app.post<{ Body: { devices: string[]; firstAlone?: boolean; first?: string } }>('/api/update-all', async (req) => {
+app.post<{ Body: { devices: string[]; firstAlone?: boolean; first?: string; lib?: boolean } }>('/api/update-all', async (req) => {
   const names = await bulk.checkSelection(req.body?.devices);
-  return { job: bulk.startUpdateAll(names, req.body?.firstAlone !== false, typeof req.body?.first === 'string' ? req.body.first : undefined).id };
+  return { job: bulk.startUpdateAll(names, req.body?.firstAlone !== false, typeof req.body?.first === 'string' ? req.body.first : undefined, req.body?.lib === true).id };
 });
 app.post('/api/update-all/cancel', async () => ({ ok: bulk.cancelUpdateAll() }));
 
-app.post<{ Params: { name: string } }>('/api/devices/:name/build', async (req) => {
+// lib: true = mit der mitgelieferten Geräte-Bibliothek bauen und sie bei Erfolg für das Gerät festlegen
+app.post<{ Params: { name: string }; Body: { lib?: boolean } | undefined }>('/api/devices/:name/build', async (req) => {
   await store.loadDevice(req.params.name);
-  return { job: startBuild(req.params.name).id };
+  return { job: (req.body?.lib === true ? await startLibBuild(req.params.name) : startBuild(req.params.name)).id };
 });
 
 app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string; expectHost?: string; oldPassword?: string } }>('/api/devices/:name/flash', async (req) => {

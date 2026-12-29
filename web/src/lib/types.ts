@@ -59,10 +59,18 @@ export interface DeviceSummary {
   blocks?: { status: boolean; logs: boolean; ota: boolean; network: boolean; version?: string; loraGw?: boolean; loraNet?: boolean; /** SY_WATCH möglich (0.21) */ watch?: boolean };
   /** Klarname des Boards (nur wenn der Core geladen ist) */
   boardName?: string;
-  /** Bibliotheks-Version im Gerät älter als die mitgelieferte */
-  libOutdated?: boolean;
+  /** neuere Geräte-Bibliothek mit Änderungen für dieses Gerät */
+  libUpdate?: LibUpdate;
   /** 0.26.1: OTA-Passwort geändert, auf dem Gerät gilt noch das bisherige (nächster Flash wechselt) */
   otaPwPending?: boolean;
+}
+
+/** pinned: Version steht fest in der Definition, ein Bau muss die neue ausdrücklich mitnehmen */
+export interface LibUpdate {
+  from: string;
+  to: string;
+  pinned: boolean;
+  changes: string[];
 }
 
 export interface DevReport {

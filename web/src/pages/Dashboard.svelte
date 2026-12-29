@@ -13,6 +13,7 @@
   import Icon from '../components/Icon.svelte';
   import DevLog from '../components/DevLog.svelte';
   import UpdateAll from '../components/UpdateAll.svelte';
+  import LibNews from '../components/LibNews.svelte';
   import { t } from '../lib/i18n.svelte';
 
   interface Found {
@@ -182,7 +183,7 @@
       {@const seen = Math.max(s?.lastOnline ?? 0, r?.reportAt ?? 0)}
       {@const safe = !!r?.report?.safe_mode}
       {@const ver = running ?? d.installed?.version}
-      {@const upd = !d.error && (d.updateDue || d.libOutdated)}
+      {@const upd = !d.error && (d.updateDue || !!d.libUpdate)}
       {@const working = busy(d, 'build') || busy(d, 'flash')}
       {@const offTip = seen ? t('offline · last seen {ago}', { ago: fmtAgo(seen) }) : t('offline · not seen yet')}
       <!-- Karte (0.24.1): kompakt – Name + Status-Icon, darunter Projekt/Board/Version klein; unten schmale Textknöpfe + ⋯ -->
@@ -223,7 +224,11 @@
           {#if upd}
             <div class="update small">
               {#if d.updateDue}<strong>{t('Update available')}</strong>{#if d.latestFirmware?.version}&nbsp;v{d.latestFirmware.version}{/if}<span class="muted">&nbsp;· {t('built')} {d.latestFirmware ? fwDate(d.latestFirmware.id) : ''}</span>
-              {:else}<strong>{t('Library outdated')}</strong><span class="muted">&nbsp;· {t('install again to update it')}</span>{/if}
+{/if}
+              {#if d.libUpdate}
+                <div><strong>{t('New device library')}</strong><span class="muted">&nbsp;· {d.libUpdate.from} → {d.libUpdate.to}</span></div>
+                <LibNews u={d.libUpdate} />
+              {/if}
             </div>
           {/if}
         {/if}

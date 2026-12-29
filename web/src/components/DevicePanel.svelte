@@ -72,6 +72,7 @@
   import IoTable from './IoTable.svelte';
   import { leaveOk } from '../lib/pending';
   import SetupChecklist, { type Fix } from './SetupChecklist.svelte';
+  import LibNews from './LibNews.svelte';
   import HaValues, { type HaValueRow } from './HaValues.svelte';
   import { ioText } from '../lib/texts';
   import { specLabel, type BoardValue } from '../lib/types';
@@ -854,6 +855,13 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
             {#if libOutdated}<span class="badge info">{t('App brings {v}', { v: dev.libBundled })}</span><button class="flat small" onclick={() => ((bf.version = dev.libBundled), saveBlocks())}>{t('update')}</button>{/if}
           </div>
 
+          {#if dev.libUpdate}
+            <div class="notice info small">
+              <strong>{t('New device library')}</strong> · {dev.libUpdate.from} → {dev.libUpdate.to}. {t('“Install” puts it on the device.')}
+              <LibNews u={dev.libUpdate} max={6} />
+            </div>
+          {/if}
+
           <section>
             <label class="switch"><input type="checkbox" bind:checked={bf.net} disabled={bf.lora || bf.gw} /><span><strong>{t('Network')}</strong> – {t('connect, reconnect, hostname = device name')}</span></label>
             {#if bf.net}
@@ -1432,6 +1440,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
   }
   .switch {
     display: flex;
+    flex-shrink: 0; /* sonst staucht .body mehrzeiligen Text (360 px) */
     gap: 10px;
     align-items: flex-start;
   }

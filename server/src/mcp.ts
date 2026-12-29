@@ -522,10 +522,10 @@ async function buildServer(): Promise<McpServerT> {
   };
   const ro = { readOnlyHint: true, openWorldHint: false };
 
-  server.registerTool('list_devices', { description: 'List all devices with project, board, online status and firmware state.', inputSchema: {}, annotations: ro }, () =>
+  server.registerTool('list_devices', { description: 'List all devices with project, board, online status and firmware state. libUpdate: a newer Sketchyard device library has changes for this device; the user takes it over in the app (Install).', inputSchema: {}, annotations: ro }, () =>
     run('list_devices', undefined, async () => {
       const list = await api<Record<string, unknown>[]>('GET', '/api/devices');
-      return list.map((d) => ({ name: d.name, friendlyName: d.friendlyName, project: d.project, board: d.boardName ?? d.board, fqbn: d.fqbn, status: d.status, protected: d.protected, version: d.version, runningVersion: d.runningVersion, installed: d.installed, latestFirmware: d.latestFirmware, updateDue: d.updateDue, error: d.error }));
+      return list.map((d) => ({ name: d.name, friendlyName: d.friendlyName, project: d.project, board: d.boardName ?? d.board, fqbn: d.fqbn, status: d.status, protected: d.protected, version: d.version, runningVersion: d.runningVersion, installed: d.installed, latestFirmware: d.latestFirmware, updateDue: d.updateDue, libUpdate: d.libUpdate, error: d.error }));
     }),
   );
 

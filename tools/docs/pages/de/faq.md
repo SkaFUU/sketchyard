@@ -72,9 +72,15 @@ Unter Windows sind Pfade auf 260 Zeichen begrenzt (MAX_PATH). Die ESP8266-Toolch
 
 Jedes Gerät behält seine Core-Version, bis du sie selbst änderst – Sketchyard stellt nie automatisch um. Unter Gerät → Definition → Board steht „neuere Version verfügbar“; mit „Core-Version ändern …“ wählst du die Version. Sketchyard baut zuerst einmal damit (Probebau). Nur wenn das klappt, wird das Gerät umgestellt; geflasht wird erst, wenn du flashst. Solange die alte Version installiert ist, bringt „Alte Version … wieder verwenden“ das Gerät zurück. Versionen mit bekanntem Problem (z. B. W5500 ab Pico-Core 6.x – betrifft nur Geräte mit W5500-Ethernet) zeigen den Grund und lassen sich nur bewusst wählen.
 
+## Wie bekommt ein Gerät die neue Geräte-Bibliothek? {#library-update}
+
+Mit der App kommt oft auch eine neue Version der Geräte-Bibliothek. Auf den Geräten ändert sich dadurch nichts, bis du sie neu installierst. Hat die neue Version Änderungen für ein Gerät, steht auf seiner Karte **Neue Geräte-Bibliothek** mit alter und neuer Version und was neu ist. Betreffen die Änderungen das Gerät nicht, erscheint kein Hinweis. Verglichen wird mit der Bibliothek, die auf dem Gerät läuft (gemeldet über den Baustein *status*, sonst aus der zuletzt geflashten Firmware).
+
+*Aktualisieren* → **Neue Geräte-Bibliothek übernehmen** (angehakt) → *Installieren*. Sketchyard baut zuerst damit. Nur wenn das klappt, wird die neue Version für das Gerät festgelegt und geflasht. Ohne den Haken bleibt das Gerät bei seiner Version.
+
 ## Kann ich mehrere Geräte auf einmal aktualisieren? {#update-all}
 
-Übersicht → **Alle aktualisieren …**: Geräte wählen, Sketchyard baut zuerst alle. Schlägt ein Build fehl, wird nichts geflasht. Danach werden die Geräte übers Netz nacheinander geflasht, nie gleichzeitig; Geräte, die offline sind, werden übersprungen. Mit *Erst ein Gerät, dann der Rest* (standardmäßig an) muss das erste Gerät nach dem Flashen zurückkommen (meldet sich, nicht im abgesicherten Modus), bevor die anderen folgen; welches Gerät zuerst kommt, kannst du wählen. Solange das läuft, lassen sich seine Geräte nicht einzeln flashen (erst abbrechen); Einzel-Flashes anderer Geräte warten, bis es fertig ist. Nie in der Liste: geschützte Geräte, Geräte ohne OTA (nur USB), Boards mit HTTP-OTA (Arduino Mega & Co.) sowie LoRa-Geräte und -Gateways – die bitte einzeln aktualisieren.
+Übersicht → **Alle aktualisieren …**: Geräte wählen, Sketchyard baut zuerst alle. Schlägt ein Build fehl, wird nichts geflasht. Danach werden die Geräte übers Netz nacheinander geflasht, nie gleichzeitig; Geräte, die offline sind, werden übersprungen. Mit *Erst ein Gerät, dann der Rest* (standardmäßig an) muss das erste Gerät nach dem Flashen zurückkommen (meldet sich, nicht im abgesicherten Modus), bevor die anderen folgen; welches Gerät zuerst kommt, kannst du wählen. Mit *Neue Geräte-Bibliothek übernehmen* bekommen die Geräte mit diesem Hinweis auch die neue Bibliothek. Solange das läuft, lassen sich seine Geräte nicht einzeln flashen (erst abbrechen); Einzel-Flashes anderer Geräte warten, bis es fertig ist. Nie in der Liste: geschützte Geräte, Geräte ohne OTA (nur USB), Boards mit HTTP-OTA (Arduino Mega & Co.) sowie LoRa-Geräte und -Gateways – die bitte einzeln aktualisieren.
 
 ## Wie gebe ich ein Projekt an jemand anderen weiter? {#package}
 

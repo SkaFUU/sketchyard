@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased – 1.1.3
+
+- **New device library:** if a new app version brings a device library with changes for a device, its card now shows
+  this and what is new. The app compares with the library running on the device. There is no notice if the changes do not
+  concern the device.
+- **Fix: *Update* now really brings the new device library.** Before, *Update* and *Update all* built with the version
+  set for the device again, and the notice stayed. Now *Install* and *Update all* have the option *Take the new device
+  library* (on by default). The new version is only set if the build succeeds.
+
 ## 1.1.2 – Live table and LoRa gateway
 
 - **LoRa gateway:** the 30-minute minimum between two requests for missing Home Assistant entries now also holds when a

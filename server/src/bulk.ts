@@ -11,12 +11,13 @@
  * - Gar nicht in der Liste: geschützte Geräte, Geräte ohne OTA (nur USB), Mega & Co. mit HTTP-OTA,
  *   LoRa-Geräte und LoRa-Gateways. ESPHome-Geräte kennt Sketchyard ohnehin nicht (keine Gerätedefinition).
  */
-import { startBuild, type FirmwareMeta } from './build.js';
+import { startBuild, startLibBuild, type FirmwareMeta } from './build.js';
 import { ping, refreshNow, resolveHost, status } from './discovery.js';
 import { runtime } from './devstate.js';
 import { otaMethod, setBulkDevices, startFlash } from './flash.js';
 import { tr } from './i18n.js';
 import { jobs, type Ctx, type Job } from './jobs.js';
+import { libUpdateFor, type LibUpdate } from './libchanges.js';
 import { mqttState } from './mqtt.js';
 import { listDevices, loadDevice, type DeviceDef } from './store.js';
 import { UserError } from './util.js';
@@ -40,6 +41,8 @@ export interface BulkCandidate {
   online: boolean;
   version?: string;
   busy: boolean;
+  /** neuere Geräte-Bibliothek mit Änderungen für dieses Gerät */
+  libUpdate?: LibUpdate;
 }
 
 /** Geräte, die im Sammel-Update erscheinen dürfen (gesperrte fehlen ganz). */
@@ -54,6 +57,7 @@ export async function bulkCandidates(): Promise<BulkCandidate[]> {
       online: !!status.get(d.name)?.online,
       version: d.defines?.FW_VERSION !== undefined ? String(d.defines.FW_VERSION) : undefined,
       busy: jobs.jobs.some((j) => j.device === d.name && (j.state === 'queued' || j.state === 'running')),
+      libUpdate: await libUpdateFor(d),
     });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -115,7 +119,8 @@ async function cameBack(def: DeviceDef, since: number, ctx: Ctx, timeoutMs = 180
   return false;
 }
 
-export function startUpdateAll(names: string[], firstAlone = true, first?: string): Job {
+/** lib: Geräte mit Hinweis „neue Geräte-Bibliothek“ damit bauen (die anderen behalten ihre Version) */
+export function startUpdateAll(names: string[], firstAlone = true, first?: string, lib = false): Job {
   cancelRequested = false;
   // gewähltes Erstgerät nach vorn (Vorgabe: das erste der Liste)
   if (first !== undefined) {
@@ -124,10 +129,10 @@ export function startUpdateAll(names: string[], firstAlone = true, first?: strin
   }
   // Geräte im Sammel-Update sind für Einzel-Flashes gesperrt, bis es fertig ist
   setBulkDevices(names);
-  return jobs.start('update-all', names.length === 1 ? tr('Update 1 device') : tr('Update {n} devices', { n: names.length }), { lock: ['update-all'] }, (ctx) => runUpdateAll(ctx, names, firstAlone).finally(() => setBulkDevices()));
+  return jobs.start('update-all', names.length === 1 ? tr('Update 1 device') : tr('Update {n} devices', { n: names.length }), { lock: ['update-all'] }, (ctx) => runUpdateAll(ctx, names, firstAlone, lib).finally(() => setBulkDevices()));
 }
 
-async function runUpdateAll(ctx: Ctx, names: string[], firstAlone: boolean) {
+async function runUpdateAll(ctx: Ctx, names: string[], firstAlone: boolean, lib: boolean) {
   const total = names.length * 2;
   const outcome: Outcome[] = [];
   ctx.log(tr('Devices: {list}', { list: names.join(', ') }));
@@ -139,7 +144,8 @@ async function runUpdateAll(ctx: Ctx, names: string[], firstAlone: boolean) {
     if (cancelRequested) throw new UserError(tr('Cancelled before flashing – nothing was flashed.'));
     ctx.progress(i, total, tr('Building {name}', { name: n }));
     ctx.log(tr('— Build {name}', { name: n }));
-    const b = await jobs.wait(startBuild(n));
+    const newLib = lib && (await libUpdateFor(await loadDevice(n)))?.pinned;
+    const b = await jobs.wait(newLib ? await startLibBuild(n) : startBuild(n));
     if (b.state === 'failed') throw new UserError(tr('Build of {name} failed – nothing was flashed. {err}', { name: n, err: b.error ?? '' }));
     fw.set(n, (b.result as { firmware: FirmwareMeta }).firmware.id);
   }

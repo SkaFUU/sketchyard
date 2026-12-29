@@ -13,7 +13,7 @@ import { resolveLibs } from './libraries.js';
 import { moduleHash, ownModuleDirs } from './ownmodules.js';
 import { ensureCoreDefs, esp8266OtaSpace, flashModeProps, indexUrlFor, profileFlashMode, knownBadFor, parseCore, prepareToolset } from './packages.js';
 import { getSettings, getState, installedOf, loadDevice, patchDevice, projectDir, resolveSecrets, Secret, updateState, type DeviceDef } from './store.js';
-import { ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
+import { compareVersions, ensureDir, exists, hashFile, readJson, stamp, UserError, writeIfChanged, writeJson } from './util.js';
 import { tr } from './i18n.js';
 import { snapshotForBuild } from './history.js';
 import { rememberBuild } from './otaauth.js';
@@ -44,6 +44,8 @@ export interface FirmwareMeta {
   files: string[];
   sha256: string;
   md5: string;
+  /** 1.1.3: Version der Geräte-Bibliothek in dieser Firmware */
+  lib?: string;
   /** M7.4: Git-Tree der Projektquellen, aus denen gebaut wurde (nur eigener Verlauf) */
   tree?: string;
   /** M7.4: Verlaufseintrag, der nach dem Flashen dazu angelegt/gefunden wurde */
@@ -293,15 +295,41 @@ export function libDownloadFailed(line: string): string | undefined {
 }
 
 /**
- * trial (M7 Core-Updates): Probebau mit einer anderen Core-Version, ohne die Definition vorher zu
- * ändern. Nur wenn der Bau klappt, ruft der Job accept() (stellt die Definition um) und speichert die
- * Firmware; schlägt er fehl, bleibt das Gerät unverändert (auch lastBuild).
+ * trial (M7 Core-Updates, 1.1.3 Geräte-Bibliothek): Probebau mit einer anderen Core- bzw. Bibliotheks-Version,
+ * ohne die Definition vorher zu ändern. Nur wenn der Bau klappt, ruft der Job accept() (stellt die Definition um)
+ * und speichert die Firmware; schlägt er fehl, bleibt das Gerät unverändert (auch lastBuild).
  */
-export function startBuild(device: string, trial?: { core: string; title: string; accept: () => Promise<void> }): Job {
+export interface Trial {
+  core?: string;
+  lib?: string;
+  title: string;
+  accept: () => Promise<void>;
+}
+
+/** Bau mit der mitgelieferten Geräte-Bibliothek; klappt er, steht sie danach auch in der Definition. */
+export async function startLibBuild(device: string): Promise<Job> {
+  const def = await loadDevice(device);
+  const lib = await bundledVersion();
+  const old = def.sketchyard?.version === undefined ? undefined : String(def.sketchyard.version);
+  if (!hasBlocks(def) || !old || compareVersions(old, lib) >= 0) return startBuild(device); // nichts umzustellen
+  return startBuild(device, {
+    lib,
+    title: `Build ${device} (Sketchyard ${old} → ${lib})`,
+    accept: async () => void (await patchDevice(device, (doc) => void doc.setIn(['sketchyard', 'version'], lib))),
+  });
+}
+
+export function startBuild(device: string, trial?: Trial): Job {
   return jobs.start('build', trial?.title ?? `Build ${device}`, { device, lock: ['cli'] }, async (ctx) => {
     const saved = await loadDevice(device);
-    const def = trial ? { ...saved, board: { ...saved.board, core: trial.core } } : saved;
-    if (trial) ctx.log(tr('Trial build with {core} – the device definition is only changed if it succeeds.', { core: trial.core }));
+    const def: DeviceDef = {
+      ...saved,
+      ...(trial?.core ? { board: { ...saved.board, core: trial.core } } : {}),
+      ...(trial?.lib ? { sketchyard: { ...saved.sketchyard, version: trial.lib } } : {}),
+    };
+    // Core oder Geräte-Bibliothek, so steht es im Log
+    const tried = { core: trial?.core ?? `Sketchyard@${trial?.lib}`, old: trial?.core ? saved.board.core : `Sketchyard@${saved.sketchyard?.version}` };
+    if (trial) ctx.log(tr('Trial build with {core} – the device definition is only changed if it succeeds.', { core: tried.core }));
     const bad = knownBadFor(def.board.core, def);
     if (bad) ctx.log(tr('WARNING: {core} is known to be problematic – {why}', { core: def.board.core, why: bad }));
     ctx.log(tr('Device {name}: project {project}, {fqbn} (core {core})', { name: def.name, project: def.project, fqbn: fqbnFull(def), core: def.board.core }));
@@ -375,7 +403,7 @@ export function startBuild(device: string, trial?: { core: string; title: string
       const noIo = !def.io?.length && diags.some((d) => d.severity === 'error' && /'io' (was not declared|has not been declared)/.test(d.message));
       const hint = noIo ? ` – ${tr('the code uses io.… (pin table), but this device has none. Enter the pins in the tab “I/O” (names as in the code)')}` : libFail.size ? ` – ${tr('library {list} not downloaded', { list: [...libFail].join(', ') })}` : '';
       if (noIo) { const h = hint.slice(3); ctx.log(`${tr('NOTE:')} ${h[0].toUpperCase()}${h.slice(1)}`); }
-      if (trial) ctx.log(tr('Trial build failed – the device stays on {core}.', { core: saved.board.core }));
+      if (trial) ctx.log(tr('Trial build failed – the device stays on {core}.', { core: tried.old }));
       else await updateState(device, (s) => (s.lastBuild = { id: '', at: Date.now(), ok: false, version: String(def.defines?.FW_VERSION ?? '') || undefined }));
       const nErr = diags.filter((d) => d.severity === 'error').length;
       const err = new Error(tr('Build failed after {s} s', { s: secs }) + (nErr ? ` (${tr('{n} errors', { n: nErr })})` : '') + hint);
@@ -385,10 +413,11 @@ export function startBuild(device: string, trial?: { core: string; title: string
     ctx.log(tr('Done in {s} s', { s: secs }));
     if (trial) {
       await trial.accept();
-      ctx.log(tr('Trial build OK – the device now uses {core} (before: {old}).', { core: trial.core, old: saved.board.core }));
+      ctx.log(tr('Trial build OK – the device now uses {core} (before: {old}).', tried));
     }
     const otaSpace = await esp8266OtaSpace(def);
-    const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes, ...(otaSpace ? { otaSpace } : {}) }, snap.tree);
+    const lib = libs.map((l) => /^local: Sketchyard@(.+)$/.exec(l.label)?.[1]).find(Boolean);
+    const meta = await saveFirmware(def, buildPath, { flashBytes, flashMax, ramBytes, ...(otaSpace ? { otaSpace } : {}), ...(lib ? { lib } : {}) }, snap.tree);
     if (esp8266OtaTooBig(meta)) ctx.log(`${tr('NOTE:')} ${esp8266OtaText(meta)}`);
     ctx.log((meta.version ? tr('Firmware {id} saved (version {v}): {files}', { id: meta.id, v: meta.version, files: meta.files.join(', ') }) : tr('Firmware {id} saved: {files}', { id: meta.id, files: meta.files.join(', ') })));
     await updateState(device, (s) => (s.lastBuild = { id: meta.id, at: Date.now(), ok: true, version: meta.version }));
@@ -414,7 +443,7 @@ export function esp8266OtaText(fw: Pick<FirmwareMeta, 'otaSpace' | 'binBytes'>):
   });
 }
 
-async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashBytes?: number; flashMax?: number; ramBytes?: number; otaSpace?: number }, tree?: string): Promise<FirmwareMeta> {
+async function saveFirmware(def: DeviceDef, buildPath: string, size: { flashBytes?: number; flashMax?: number; ramBytes?: number; otaSpace?: number; lib?: string }, tree?: string): Promise<FirmwareMeta> {
   const id = stamp();
   const dir = path.join(firmwareDir(def.name), id);
   await ensureDir(dir);

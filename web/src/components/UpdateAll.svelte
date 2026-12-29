@@ -8,6 +8,8 @@
   import { go } from '../lib/router.svelte';
   import { confirmBox } from '../lib/dialog.svelte';
   import { t } from '../lib/i18n.svelte';
+  import LibNews from './LibNews.svelte';
+  import type { LibUpdate } from '../lib/types';
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -17,11 +19,13 @@
     online: boolean;
     version?: string;
     busy: boolean;
+    libUpdate?: LibUpdate;
   }
   let list = $state<Cand[] | null>(null);
   let runningId = $state<string | undefined>();
   let pick = $state<Record<string, boolean>>({});
   let firstAlone = $state(true);
+  let newLib = $state(true);
 
   async function load() {
     const r = await tryDo(() => get<{ devices: Cand[]; running?: string }>('api/update-all'));
@@ -36,6 +40,8 @@
   // laufendes Sammel-Update (vom Server); fertig, sobald die Aufgabe live als beendet gemeldet wird
   const running = $derived(runningId && !live.jobs.some((j) => j.id === runningId && (j.state === 'done' || j.state === 'failed')) ? runningId : undefined);
   const chosen = $derived((list ?? []).filter((d) => pick[d.name] && !d.busy).map((d) => d.name));
+  /** gewählte Geräte, deren festgelegte Bibliothek älter ist (nur dann gibt es etwas zu entscheiden) */
+  const libDevs = $derived((list ?? []).filter((d) => chosen.includes(d.name) && d.libUpdate?.pinned).length);
   // Erstgerät wählbar; Vorgabe: das erste der Liste (auch wenn das gewählte abgewählt wird)
   let firstSel = $state('');
   const first = $derived(chosen.includes(firstSel) ? firstSel : chosen[0]);
@@ -46,7 +52,7 @@
       ? t('{n} devices are built first. Only if all builds succeed, {first} is flashed and must come back; then the others follow one by one.', { n, first })
       : t('{n} devices are built first. Only if all builds succeed, they are flashed one by one.', { n });
     if (!(await confirmBox(t('Update all'), msg, t('Start')))) return;
-    const r = await tryDo(() => post<{ job: string }>('api/update-all', { devices: chosen, firstAlone, first: firstAlone ? first : undefined }));
+    const r = await tryDo(() => post<{ job: string }>('api/update-all', { devices: chosen, firstAlone, first: firstAlone ? first : undefined, lib: newLib && libDevs > 0 }));
     if (r) go(`/jobs/${r.job}`);
   }
   async function cancel() {
@@ -77,15 +83,24 @@
       {#each list as d (d.name)}
         <label class="item" class:dim={!d.online}>
           <input type="checkbox" bind:checked={pick[d.name]} disabled={d.busy} />
-          <span class="grow">{d.friendlyName ?? d.name}{#if d.friendlyName}<span class="muted small"> ({d.name})</span>{/if}{#if d.version}<span class="muted small">{` · v${d.version}`}</span>{/if}</span>
+          <span class="grow">{d.friendlyName ?? d.name}{#if d.friendlyName}<span class="muted small">{` (${d.name})`}</span>{/if}{#if d.version}<span class="muted small">{` · v${d.version}`}</span>{/if}</span>
           <span class="small" class:ok-text={d.online} class:muted={!d.online}>{d.busy ? t('busy') : d.online ? 'online' : t('offline – will be skipped')}</span>
         </label>
+        {#if d.libUpdate}
+          <div class="lib small"><span class="muted">{t('New device library')} · {d.libUpdate.from} → {d.libUpdate.to}</span><LibNews u={d.libUpdate} max={2} /></div>
+        {/if}
       {/each}
     </div>
     <label class="small opt">
       <input type="checkbox" bind:checked={firstAlone} />
       <span>{t('First one device, then the rest')} <span class="muted">– {t('the first device must come back after the flash (without safe mode) before the others are flashed')}</span></span>
     </label>
+    {#if libDevs}
+      <label class="small opt">
+        <input type="checkbox" bind:checked={newLib} />
+        <span>{t('Take the new device library')} <span class="muted">– {t('for {n} of the selected devices', { n: libDevs })}</span></span>
+      </label>
+    {/if}
     {#if firstAlone && chosen.length > 1}
       <label class="small first">
         <span>{t('First device')}</span>
@@ -140,6 +155,9 @@
   .first select {
     min-width: 0;
     max-width: 100%;
+  }
+  .lib {
+    padding: 2px 0 6px 26px;
   }
   .item.dim {
     opacity: 0.6;

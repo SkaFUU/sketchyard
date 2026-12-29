@@ -501,7 +501,8 @@
           {/if}
           {#if dev?.protected}<span class="badge lock" title={t('Protected: flashing only after typing the name, not from Home Assistant')}>🔒 {t('protected')}</span>{/if}
           {#if rt?.report?.safe_mode}<span class="badge err" title={t('Own code is not running – flash new firmware or “Start normally”')}>{t('Safe mode')}</span>{/if}
-          {#if dev?.updateDue}<span class="badge info">{t('Update ready')}</span>{/if}
+          {#if dev?.updateDue}<span class="badge info">{t('Update ready')}</span>
+          {:else if dev?.libUpdate}<span class="badge info" title={`${dev.libUpdate.from} → ${dev.libUpdate.to}`}>{t('New device library')}</span>{/if}
           {#if dev?.fqbn?.includes(':esp32c3') && rt?.report && ((rt.report.rssi && rt.report.rssi < -75) || (rt.report.reconnects ?? 0) >= 5)}
             <span class="badge info" title={t('ESP32-C3 boards (e.g. SuperMini) often have a poorly matched antenna: full transmit power disturbs their own reception. Try transmit power 8.5 dBm in the tab Blocks → Network, rebuild and flash. If it gets worse, go back to the default.')}>{t('Tip: transmit power 8.5 dBm ({rssi} dBm, {n} reconnects)', { rssi: rt.report.rssi ?? '', n: rt.report.reconnects ?? 0 })}</span>
           {/if}
