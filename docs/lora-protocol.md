@@ -199,6 +199,8 @@ all the time.
   by older versions). After reconnecting it sends the command `discovery` as soon as the device is heard again:
   one device at a time (the next after 60 s without discovery from it, at the latest after 10 min), at least 30 min
   between two requests to the same device, always after waiting commands from the broker and never in place of one.
+  The 30 min start when the request is sent. If it is still open when the gateway restarts, they start again at the
+  restart (1.1.2); after a confirmed request the restart forgets them.
   The flag is cleared when the device confirms the command and nothing got lost since. Devices that did not subscribe
   their cmd topic are never asked. States sent during the outage are not kept; the next change or restart brings them.
 - After every reconnect the gateway publishes the current `online`/`offline` of each device it has heard since its own

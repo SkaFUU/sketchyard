@@ -147,21 +147,27 @@ async function commitIds(dir: string): Promise<string[]> {
 /**
  * Letzter gültiger Stand, wenn die Branch-Datei leer/Müll ist oder auf einen fehlenden Eintrag zeigt:
  * 1. Reflog (neueste gültige Zeile). Das schreibt nur ein Git von außen, Sketchyard nicht: Einträge, die danach
- *    darauf aufbauen und im Reflog nicht vorkommen, sind neuer und gewinnen (verworfene stehen im Reflog).
+ *    darauf aufbauen und im Reflog nicht vorkommen, sind neuer und gewinnen (verlassene stehen dort in der alten Spalte).
  * 2. neuester Eintrag, der keinen Nachfolger hat.
  */
 async function lastGoodCommit(dir: string, branch: string): Promise<string | undefined> {
   let base: string | undefined;
   const logged = new Set<string>();
-  for (const log of [path.join(dir, '.git', 'logs', 'refs', 'heads', ...branch.split('/')), path.join(dir, '.git', 'logs', 'HEAD')]) {
-    const lines = (await fsp.readFile(log, 'utf8').catch(() => '')).split('\n').reverse();
-    for (const l of lines) {
-      const oid = /^[0-9a-f]{40} ([0-9a-f]{40}) /.exec(l)?.[1];
-      if (!oid || /^0{40}$/.test(oid)) continue;
+  // Repariert wird der Branch von HEAD: beide Reflogs betreffen ihn, die spätere Zeile zählt (bei Gleichstand HEAD)
+  const rows: { oids: string[]; t: number }[] = [];
+  for (const log of [path.join(dir, '.git', 'logs', 'refs', 'heads', ...branch.split('/')), path.join(dir, '.git', 'logs', 'HEAD')])
+    for (const l of (await fsp.readFile(log, 'utf8').catch(() => '')).split('\n')) {
+      const m = /^([0-9a-f]{40}) ([0-9a-f]{40}) [^\t]*?(\d+) [+-]\d{4}(?:\t|$)/.exec(l);
+      if (m) rows.push({ oids: [m[2], m[1]].filter((o) => !/^0{40}$/.test(o)), t: Number(m[3]) });
+    }
+  rows.sort((x, y) => x.t - y.t); // stabil
+  // Neue Spalte zuerst; ist sie nicht lesbar, war die alte der letzte gültige Stand. Die alte Spalte zeigt auch
+  // Einträge der App, die bei reset/checkout verlassen wurden.
+  for (const r of rows.reverse())
+    for (const oid of r.oids) {
       logged.add(oid);
       if (!base && (await isCommit(dir, oid))) base = oid;
     }
-  }
   const cache = {}; // Pack-Index nur einmal lesen
   const commits = new Map<string, { parents: string[]; t: number }>();
   for (const oid of await commitIds(dir)) {

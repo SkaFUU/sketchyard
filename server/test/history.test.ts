@@ -442,6 +442,50 @@ test('M4/H1: kaputte Branch-Datei → letzter gültiger Eintrag statt neuer Kett
   assert.ok((await h.saveState('Kette', 'neu')).created);
 });
 
+test('Reparatur holt nach reset und Branch-Wechsel keinen verlassenen Eintrag zurück', async () => {
+  w('projects/Reflog/Reflog.ino', 'void setup() {}\nvoid loop() {}\n');
+  const g = path.join(data, 'projects', 'Reflog', '.git');
+  const main = path.join(g, 'refs', 'heads', 'main');
+  let n = 0;
+  const add = async () => {
+    w('projects/Reflog/a.h', `// ${n++}\n`);
+    return (await h.saveState('Reflog', `Stand ${n}`)).oid;
+  };
+  // so schreibt Git die Zeilen: alter Stand, neuer Stand; Einträge der App stehen nur dort, wo sie verlassen werden
+  const line = (o: string, nw: string, t: number, msg: string) => `${o} ${nw} A B <a@b> ${t} +0100\t${msg}\n`;
+  const logs = (head: string, br?: string) => {
+    fs.rmSync(path.join(g, 'logs'), { recursive: true, force: true });
+    fs.mkdirSync(path.join(g, 'logs', 'refs', 'heads'), { recursive: true });
+    fs.writeFileSync(path.join(g, 'logs', 'HEAD'), head);
+    if (br) fs.writeFileSync(path.join(g, 'logs', 'refs', 'heads', 'main'), br);
+  };
+  const repaired = async () => {
+    fs.writeFileSync(main, 'kaputt');
+    return (await h.historyInfo('Reflog')).entries[0].oid;
+  };
+  const A = await add();
+  const B = await add();
+  const C = await add();
+  // git reset --hard HEAD~1
+  const reset = line(C, B, 100, 'reset: moving to HEAD~1');
+  logs(reset, reset);
+  assert.equal(await repaired(), B);
+  const D = await add(); // danach weiter in der App
+  assert.equal(await repaired(), D);
+  // git checkout -b test, App-Einträge T1 und T2, git checkout main
+  await add();
+  const T2 = await add();
+  const out = line(D, D, 200, 'checkout: moving from main to test');
+  const back = line(T2, D, 300, 'checkout: moving from test to main');
+  logs(reset + out + back, reset);
+  assert.equal(await repaired(), D);
+  const E = await add();
+  assert.equal(await repaired(), E);
+  // neuer Stand der letzten Zeile nicht lesbar → der alte derselben Zeile
+  logs(line(A, B, 100, 'commit') + line(E, 'd'.repeat(40), 400, 'commit'));
+  assert.equal(await repaired(), E);
+});
+
 test('Reparatur sucht auch in großen Verläufen und in Packs (nie still eine neue Kette)', async () => {
   w('projects/Gross/Gross.ino', 'void setup() {}\nvoid loop() {}\n');
   const D = path.join(data, 'projects', 'Gross');
