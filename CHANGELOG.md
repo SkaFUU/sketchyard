@@ -16,7 +16,7 @@
   entries of a LoRa device when run for the gateway. They came back when the gateway reconnected. After flashing, the
   app now waits for the list of the new firmware.
 - **Tested on hardware:** the new broker connection on an ESP32-C3 (WiFi) and, after the release, on a WT32-ETH01
-  (Ethernet and WiFi). The LoRa cleanup is covered by host and broker tests, not yet over radio.
+  (Ethernet and WiFi). The LoRa cleanup over radio with two ESP32-S3 LoRa boards (gateway and node).
 - Internal: the release package contains only files from the commit and known build output; packing stops on anything
   else. Releases 0.26.0–1.0.0 also contained 11 compiled test programs of the library (harmless, no private data).
 
