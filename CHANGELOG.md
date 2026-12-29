@@ -12,6 +12,8 @@
   time was too short.
   Update the device itself for this.
 - Measured values sent during an outage are still lost; the next one arrives as usual.
+- **Tested on hardware** over radio with two ESP32-S3 LoRa boards: broker outage, gateway restart during the outage,
+  update from 1.1.0 and back. Deep sleep is covered by host tests only.
 
 ## 1.1.0 – The loop keeps running without the broker
 
