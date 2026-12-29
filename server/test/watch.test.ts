@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import Fastify from 'fastify';
 import { internalHeaders } from '../src/internal.js';
 import { _resetWatch, checkWrite, cleanWho, needsFull, onWatchMessage, watchSupport, watchView, watchWriterFor, writeEnabled } from '../src/watch.js';
@@ -152,4 +153,16 @@ test('SY_WATCH: Schreibfreigabe (watchWriter) über echte Anfragen', async () =>
     delete process.env.SKETCHYARD_WATCH_WRITE;
   }
   await app.close();
+});
+
+test('O15: Bibliothek abonniert die Anfrage der App vor der Online-Meldung (Reihenfolge im Quelltext)', () => {
+  // Sketchyard.h läuft nicht am PC; geprüft wird die Reihenfolge der Aufrufe nach dem Verbinden, ohne Kommentare
+  const src = fs.readFileSync(new URL('../../device-lib/Sketchyard/src/Sketchyard.h', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+  const loop = src.slice(src.indexOf('void mqttLoop()'));
+  const up = loop.indexOf('if (!up)');
+  const sub = loop.indexOf('mqtt_.subscribe(watchSet_)');
+  const online = loop.indexOf('mqtt_.publish(avail_, "online", true)');
+  assert.ok(up > 0 && sub > up, 'Abo nach dem Verbinden');
+  assert.ok(online > sub, 'Abo vor „online“');
+  assert.equal(src.split('publish(avail_, "online"').length, 2, 'nur eine Online-Meldung');
 });

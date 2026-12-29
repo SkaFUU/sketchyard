@@ -492,6 +492,67 @@ test('Reparatur holt nach reset und Branch-Wechsel keinen verlassenen Eintrag zu
   assert.equal(await repaired(), E);
 });
 
+test('O13: leere Branch-Datei nach „git gc“ gilt als beschädigt, nicht still der alte Stand aus packed-refs', async () => {
+  w('projects/Gepackt/Gepackt.ino', 'void setup() {}\nvoid loop() {}\n');
+  const g = path.join(data, 'projects', 'Gepackt', '.git');
+  const main = path.join(g, 'refs', 'heads', 'main');
+  const oids: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    w('projects/Gepackt/a.h', `// ${i}\n`);
+    oids.push((await h.saveState('Gepackt', `Stand ${i}`)).oid);
+  }
+  // so hinterlässt es git gc nach dem ersten Eintrag; danach hat die App weiter gemerkt
+  fs.writeFileSync(path.join(g, 'packed-refs'), `# pack-refs with: peeled fully-peeled sorted \n${oids[0]} refs/heads/main\n`);
+  for (const bad of ['', '\n', '\0'.repeat(41), 'kaputt\n']) {
+    fs.writeFileSync(main, bad);
+    const info = await h.historyInfo('Gepackt');
+    assert.match(info.notice ?? '', /beschädigt und wurde repariert/, JSON.stringify(bad));
+    assert.deepEqual(info.entries.map((e) => e.oid), [oids[2], oids[1], oids[0]], JSON.stringify(bad));
+    assert.equal((await h.historyInfo('Gepackt')).notice, undefined, 'nur einmal');
+  }
+  // auch ohne vorheriges Öffnen: „Stand merken“ hängt an den neuesten Eintrag an
+  fs.writeFileSync(main, '');
+  w('projects/Gepackt/a.h', '// neu\n');
+  const s = await h.saveState('Gepackt', 'neu');
+  assert.deepEqual((await git.readCommit({ fs, dir: path.dirname(g), oid: s.oid })).commit.parent, [oids[2]]);
+  // gleich nach git gc: gar keine Datei, nur packed-refs → in Ordnung, kein Hinweis
+  fs.writeFileSync(path.join(g, 'packed-refs'), `${s.oid} refs/heads/main\n`);
+  fs.rmSync(main);
+  const info = await h.historyInfo('Gepackt');
+  assert.equal(info.notice, undefined);
+  assert.equal(info.entries[0].oid, s.oid);
+});
+
+test('O14: ohne Reflog gehen eigene Einträge vor fremden (git fetch); nur fremde → neuester fremder', async () => {
+  const D = path.join(data, 'projects', 'Geholt');
+  const main = path.join(D, '.git', 'refs', 'heads', 'main');
+  w('projects/Geholt/Geholt.ino', 'void setup() {}\nvoid loop() {}\n');
+  const A = (await h.saveState('Geholt', 'A')).oid;
+  w('projects/Geholt/a.h', '// b\n');
+  const B = (await h.saveState('Geholt', 'B')).oid;
+  const tree = (await git.readCommit({ fs, dir: D, oid: B })).commit.tree;
+  const foreign = (parent: string[], timestamp: number) =>
+    git.commit({ fs, dir: D, message: 'fremd', tree, parent, noUpdateBranch: true, author: { name: 'x', email: 'x@example.com', timestamp } });
+  const F1 = await foreign([], 4000000000); // eigene Kette des fremden Repos, neuer als alles
+  const F2 = await foreign([F1], 4000000001);
+  await foreign([B], 4000000002); // baut auf dem eigenen Stand auf
+  assert.ok(!fs.existsSync(path.join(D, '.git', 'logs')), 'kein Reflog');
+  fs.writeFileSync(main, '');
+  const info = await h.historyInfo('Geholt');
+  assert.match(info.notice ?? '', /repariert/);
+  assert.deepEqual(info.entries.map((e) => e.oid), [B, A]);
+  // keine eigenen mehr lesbar → der neueste fremde statt einer neuen Kette
+  for (const o of [A, B]) fs.rmSync(path.join(D, '.git', 'objects', o.slice(0, 2), o.slice(2)));
+  for (const f of fs.readdirSync(path.join(D, '.git', 'objects'), { recursive: true, withFileTypes: true }))
+    if (f.isFile() && f.name.length === 38) {
+      const oid = path.basename(f.parentPath) + f.name;
+      const c = await git.readCommit({ fs, dir: D, oid }).catch(() => null);
+      if (c?.commit.parent[0] === B) fs.rmSync(path.join(f.parentPath, f.name));
+    }
+  fs.writeFileSync(main, '');
+  assert.deepEqual((await h.historyInfo('Geholt')).entries.map((e) => e.oid), [F2, F1]);
+});
+
 test('Reparatur sucht auch in großen Verläufen und in Packs (nie still eine neue Kette)', async () => {
   w('projects/Gross/Gross.ino', 'void setup() {}\nvoid loop() {}\n');
   const D = path.join(data, 'projects', 'Gross');

@@ -172,7 +172,8 @@ async function commitIds(dir: string): Promise<string[]> {
  * 1. Reflog (neueste gültige Zeile). Das schreibt nur ein Git von außen, Sketchyard nicht: Einträge, die danach
  *    darauf aufbauen und im Reflog nicht vorkommen, sind neuer und gewinnen (verlassene stehen dort in der alten Spalte).
  *    Nur Einträge von Sketchyard selbst: fremde neben dem Branch (stash, fetch) gehören nicht zu ihm.
- * 2. neuester Eintrag, der keinen Nachfolger hat.
+ * 2. neuester Eintrag, der keinen Nachfolger hat. Ohne Reflog ist nicht erkennbar, was zum Branch gehört: Einträge
+ *    von Sketchyard gehen vor (git fetch legt fremde daneben), fremde nur, wenn es keine eigenen gibt.
  */
 async function lastGoodCommit(dir: string, branch: string): Promise<string | undefined> {
   let base: string | undefined;
@@ -208,7 +209,8 @@ async function lastGoodCommit(dir: string, branch: string): Promise<string | und
     while (o && o !== base && !left.has(o) && commits.get(o)?.own) o = commits.get(o)?.parents[0];
     return o === base;
   };
-  const fit = [...commits].filter(([oid]) => !base || after(oid));
+  const anyOwn = [...commits.values()].some((c) => c.own);
+  const fit = [...commits].filter(([oid, c]) => (base ? after(oid) : c.own || !anyOwn));
   const parents = new Set(fit.flatMap(([, c]) => c.parents));
   for (const [oid, c] of fit) if (!parents.has(oid) && (!best || c.t > best.t)) best = { oid, t: c.t };
   return best?.oid ?? base;
@@ -242,7 +244,11 @@ export async function healHead(dir: string): Promise<string | undefined> {
   // Branch-Datei prüfen: gültig = zeigt auf einen lesbaren Eintrag
   const loose = path.join(g, ...branch.split('/'));
   const hasLoose = await exists(loose);
-  const oid = await git.resolveRef({ fs, dir, ref: branch }).catch(() => undefined);
+  // Vorhandene Datei ohne gültigen Inhalt ist beschädigt: resolveRef nähme bei einer leeren still den (alten) Stand
+  // aus packed-refs, den ein „git gc“ von außen dort abgelegt hat.
+  const text = await fsp.readFile(loose, 'utf8').catch(() => null);
+  const bad = text !== null && !/^([0-9a-f]{40}|ref: \S+)\s*$/.test(text);
+  const oid = bad ? undefined : await git.resolveRef({ fs, dir, ref: branch }).catch(() => undefined);
   if (oid && (await isCommit(dir, oid))) return headFixed ? repaired : undefined;
   // fehlt der Branch ganz und gibt es keinen Eintrag, ist es ein neuer, leerer Verlauf
   const good = await lastGoodCommit(dir, branch.slice(11));

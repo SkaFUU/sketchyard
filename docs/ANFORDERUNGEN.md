@@ -21,6 +21,7 @@ Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschl�
 - A2.5 Versionen von Core, Bibliotheken und Geräte-Bibliothek sind je Gerät festgelegt und ändern sich nur durch den Anwender.
 - A2.6 Vor jeder Veröffentlichung läuft die Build-Matrix (`tools/test/lib-matrix.mjs`) über alle Bausteine und Schalter ohne Fehler.
 - A2.7 Bringt die App eine neuere Geräte-Bibliothek mit Änderungen für ein Gerät, zeigt sie das bei diesem Gerät an und nennt die Änderungen. Maßgeblich ist die Bibliothek, die auf dem Gerät läuft. Der Anwender entscheidet beim Installieren, ob das Gerät sie bekommt. Schlägt der Bau fehl, bleibt die festgelegte Version.
+- A2.8 Verlauf: Eine leere oder unlesbare Branch-Datei gilt immer als beschädigt, auch wenn ein anderes Git-Programm die Branches gepackt hat (`git gc`). Die Reparatur meldet sich und stellt den neuesten eigenen Eintrag her. Fremde Einträge aus `git fetch` nimmt sie nur, wenn es keine eigenen gibt.
 
 ## A3 Geräte-Bibliothek und Home Assistant
 
@@ -62,9 +63,7 @@ Noch nicht getestet:
 
 Bekannte Schwächen:
 
-- O13 Verlauf: Hat ein anderes Git-Programm aufgeräumt (`git gc`) und ist die Branch-Datei danach leer, zeigt die App ohne Hinweis einen alten Stand. Eine leere Branch-Datei muss als beschädigt gelten.
-- O14 Verlauf: Nach `git fetch` aus einem fremden Repo und beschädigter Branch-Datei übernimmt die Reparatur die fremden Einträge, wenn es kein Reflog gibt. Eigene Einträge müssen Vorrang haben.
-- O15 SY_WATCH: Kein automatischer Test prüft, dass das Gerät die Anfrage der App vor der Online-Meldung abonniert (am ESP32-C3 geprüft).
+- O15 SY_WATCH: Dass das Gerät die Anfrage der App vor der Online-Meldung abonniert, sichert der automatische Test nur über die Reihenfolge im Quelltext ab, nicht im Ablauf (am ESP32-C3 geprüft).
 - O6 Pico 2: Zählerstände seit dem letzten Speichern gehen bei Absturz oder Watchdog verloren. Eine Lösung braucht Versuche mit einem echten Pico 2.
 
 Ideen für später, nicht beauftragt:

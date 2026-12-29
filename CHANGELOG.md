@@ -8,6 +8,9 @@
 - **Fix: *Update* now really brings the new device library.** Before, *Update* and *Update all* built with the version
   set for the device again, and the notice stayed. Now *Install* and *Update all* have the option *Take the new device
   library* (on by default). The new version is only set if the build succeeds.
+- **History:** repairing a damaged project history now also works after another Git program cleaned up the folder
+  (`git gc`). Before, an empty branch file went unnoticed and the history silently showed an old entry. Entries fetched
+  from another repository (`git fetch`) no longer replace your own ones in a repair.
 
 ## 1.1.2 – Live table and LoRa gateway
 
