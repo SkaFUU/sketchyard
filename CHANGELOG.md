@@ -9,7 +9,8 @@
   could get lost and the live table started late.
 - **History:** repairing a damaged project history no longer jumps back to an old entry if another Git program was used
   in the folder before, and it also works in histories with more than 20,000 objects. Before, a new history was started
-  there.
+  there. Known limit: if that program also packed the branches (`git gc`) and the branch file is empty afterwards, the
+  history still shows the older entry.
 - **Tested on hardware:** the `SY_WATCH` change on an ESP32-C3 (restart and reconnects, compared with 1.1.1). The
   LoRa change is covered by host tests only.
 

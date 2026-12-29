@@ -61,6 +61,9 @@ Noch nicht getestet:
 
 Bekannte Schwächen:
 
+- O13 Verlauf: Hat ein anderes Git-Programm aufgeräumt (`git gc`) und ist die Branch-Datei danach leer, zeigt die App ohne Hinweis einen alten Stand. Eine leere Branch-Datei muss als beschädigt gelten.
+- O14 Verlauf: Nach `git fetch` aus einem fremden Repo und beschädigter Branch-Datei übernimmt die Reparatur die fremden Einträge, wenn es kein Reflog gibt. Eigene Einträge müssen Vorrang haben.
+- O15 SY_WATCH: Kein automatischer Test prüft, dass das Gerät die Anfrage der App vor der Online-Meldung abonniert (am ESP32-C3 geprüft).
 - O6 Pico 2: Zählerstände seit dem letzten Speichern gehen bei Absturz oder Watchdog verloren. Eine Lösung braucht Versuche mit einem echten Pico 2.
 
 Ideen für später, nicht beauftragt:
