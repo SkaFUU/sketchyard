@@ -481,6 +481,12 @@ test('Reparatur holt nach reset und Branch-Wechsel keinen verlassenen Eintrag zu
   assert.equal(await repaired(), D);
   const E = await add();
   assert.equal(await repaired(), E);
+  // fremde Einträge neben dem Branch (stash auf dem letzten Stand, geholter Eintrag auf dem Reflog-Stand)
+  const D0 = path.join(data, 'projects', 'Reflog');
+  const tree = (await git.readCommit({ fs, dir: D0, oid: E })).commit.tree;
+  for (const parent of [E, D])
+    await git.commit({ fs, dir: D0, message: 'WIP', tree, parent: [parent], noUpdateBranch: true, author: { name: 'x', email: 'x@example.com', timestamp: 4000000000 } });
+  assert.equal(await repaired(), E);
   // neuer Stand der letzten Zeile nicht lesbar → der alte derselben Zeile
   logs(line(A, B, 100, 'commit') + line(E, 'd'.repeat(40), 400, 'commit'));
   assert.equal(await repaired(), E);

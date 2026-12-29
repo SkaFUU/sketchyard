@@ -99,8 +99,8 @@ async function looseIsCommit(file: string): Promise<boolean> {
   }
 }
 
-/** Kennungen im Pack (Index v2), die Einträge sein können: Art laut Kopf des Objekts. Als Unterschied gespeicherte
- *  zählen mit (selten bei Einträgen, readCommit entscheidet). */
+/** Kennungen im Pack (Index v2), die Einträge sein können: Art laut Kopf des Objekts. Ein Unterschied hat die Art
+ *  seines Grundobjekts (im selben Pack weiter vorn); steht das nur als Kennung da, entscheidet readCommit. */
 async function packCommits(idx: string): Promise<string[]> {
   const b = await fsp.readFile(idx).catch(() => null);
   if (!b || b.length < 1032 || b.readUInt32BE(0) !== 0xff744f63 || b.readUInt32BE(4) !== 2) return [];
@@ -110,7 +110,31 @@ async function packCommits(idx: string): Promise<string[]> {
   if (!h) return [];
   const out: string[] = [];
   try {
-    const one = Buffer.alloc(1);
+    const types = new Map<number, number>(); // Stelle im Pack → Art (1 = Eintrag, 0 = nicht lesbar)
+    const head = Buffer.alloc(32);
+    const typeAt = async (start: number): Promise<number> => {
+      const chain: number[] = [];
+      let type = 6;
+      for (let off = start; type === 6; ) {
+        const known = types.get(off);
+        if (known !== undefined) {
+          type = known;
+          break;
+        }
+        chain.push(off);
+        if ((await h.read(head, 0, 32, off)).bytesRead < 21) type = 0;
+        else type = (head[0] >> 4) & 7;
+        if (type !== 6) break;
+        let p = 0;
+        while (head[p] & 0x80 && p < 12) p++; // Größe
+        let back = head[++p] & 0x7f;
+        while (head[p] & 0x80 && p < 24) back = (back + 1) * 128 + (head[++p] & 0x7f);
+        if (back <= 0 || back >= off) type = 0;
+        else off -= back;
+      }
+      for (const o of chain) types.set(o, type);
+      return type;
+    };
     for (let i = 0; i < n; i++) {
       let off = b.readUInt32BE(1032 + n * 24 + i * 4);
       if (off & 0x80000000) {
@@ -118,9 +142,8 @@ async function packCommits(idx: string): Promise<string[]> {
         if (p + 8 > b.length) continue;
         off = Number(b.readBigUInt64BE(p));
       }
-      if (!(await h.read(one, 0, 1, off)).bytesRead) continue;
-      const type = (one[0] >> 4) & 7;
-      if (type === 1 || type === 6 || type === 7) out.push(b.toString('hex', 1032 + i * 20, 1052 + i * 20));
+      const type = await typeAt(off);
+      if (type === 1 || type === 7) out.push(b.toString('hex', 1032 + i * 20, 1052 + i * 20));
     }
   } finally {
     await h.close();
@@ -148,6 +171,7 @@ async function commitIds(dir: string): Promise<string[]> {
  * Letzter gültiger Stand, wenn die Branch-Datei leer/Müll ist oder auf einen fehlenden Eintrag zeigt:
  * 1. Reflog (neueste gültige Zeile). Das schreibt nur ein Git von außen, Sketchyard nicht: Einträge, die danach
  *    darauf aufbauen und im Reflog nicht vorkommen, sind neuer und gewinnen (verlassene stehen dort in der alten Spalte).
+ *    Nur Einträge von Sketchyard selbst: fremde neben dem Branch (stash, fetch) gehören nicht zu ihm.
  * 2. neuester Eintrag, der keinen Nachfolger hat.
  */
 async function lastGoodCommit(dir: string, branch: string): Promise<string | undefined> {
@@ -169,20 +193,24 @@ async function lastGoodCommit(dir: string, branch: string): Promise<string | und
       if (!base && (await isCommit(dir, oid))) base = oid;
     }
   const cache = {}; // Pack-Index nur einmal lesen
-  const commits = new Map<string, { parents: string[]; t: number }>();
+  const commits = new Map<string, { parents: string[]; t: number; own: boolean }>();
   for (const oid of await commitIds(dir)) {
     const c = await git.readCommit({ fs, dir, oid, cache }).catch(() => null);
-    if (c) commits.set(oid, { parents: c.commit.parent, t: c.commit.committer.timestamp });
+    if (c) commits.set(oid, { parents: c.commit.parent, t: c.commit.committer.timestamp, own: c.commit.author.email === AUTHOR.email });
   }
-  const parents = new Set([...commits.values()].flatMap((c) => c.parents));
   let best: { oid: string; t: number } | undefined;
-  /** baut auf base auf, ohne einen Eintrag, den das Reflog schon kennt */
+  // Verlassen: im Reflog genannte Einträge samt ihren Vorgängern bis base
+  const left = new Set<string>();
+  for (const l of logged) for (let o: string | undefined = l; o && o !== base && !left.has(o); o = commits.get(o)?.parents[0]) left.add(o);
+  /** baut nur mit eigenen Einträgen auf base auf, ohne einen verlassenen */
   const after = (oid: string) => {
     let o: string | undefined = oid;
-    while (o && o !== base && !logged.has(o)) o = commits.get(o)?.parents[0];
+    while (o && o !== base && !left.has(o) && commits.get(o)?.own) o = commits.get(o)?.parents[0];
     return o === base;
   };
-  for (const [oid, c] of commits) if (!parents.has(oid) && (!best || c.t > best.t) && (!base || after(oid))) best = { oid, t: c.t };
+  const fit = [...commits].filter(([oid]) => !base || after(oid));
+  const parents = new Set(fit.flatMap(([, c]) => c.parents));
+  for (const [oid, c] of fit) if (!parents.has(oid) && (!best || c.t > best.t)) best = { oid, t: c.t };
   return best?.oid ?? base;
 }
 
