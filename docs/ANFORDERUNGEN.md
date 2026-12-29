@@ -1,0 +1,76 @@
+# Anforderungen Sketchyard
+
+Stand: 1.1.1. Abgeleitet aus README, CHANGELOG, Code und bisherigen Entscheidungen. Mit **(Annahme)** markierte Punkte sind noch nicht vom Anwender bestätigt.
+
+Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschlüsse oder Zugangsdaten.
+
+## A1 Grundsätze
+
+- A1.1 Sketchyard baut und flasht normale Arduino-Sketches in C++. Alle Hilfen (Pin-Tabelle, Bausteine, Assistenten) sind freiwillig, der Editor geht immer ohne sie.
+- A1.2 Die App ändert Code des Anwenders nur auf Knopfdruck und zeigt vorher den Unterschied.
+- A1.3 Oberfläche, Gerätetexte und Doku gibt es vollständig in Deutsch und Englisch (`i18n-check` und `docs-check` ohne Fehler).
+- A1.4 Die Oberfläche ist am PC und bei 360 px Breite bedienbar, ohne seitliches Scrollen der Seite. **(Annahme: 360 px)**
+- A1.5 Was nicht an echter Hardware getestet ist, steht im CHANGELOG oder in der Doku ausdrücklich als nicht getestet.
+
+## A2 Bauen und Flashen
+
+- A2.1 Jede unterstützte Platine erfüllt alle Punkte in `docs/board-checklist.md`, auch das Flashen vom Android-Handy per USB in Chrome. Ausnahmen stehen dort.
+- A2.2 Beim Flashen per USB meldet die App erst dann Erfolg, wenn das Ergebnis geprüft ist (z. B. Prüfsumme beim ESP).
+- A2.3 Nach dem ersten Flashen gehen Updates über das Netzwerk. Startet eine neue Firmware nicht richtig, greifen je nach Plattform Safe Mode, Watchdog oder Rückfall auf die alte Version.
+- A2.4 Geschützte Geräte lassen sich nur nach Eintippen des Gerätenamens flashen.
+- A2.5 Versionen von Core, Bibliotheken und Geräte-Bibliothek sind je Gerät festgelegt und ändern sich nur durch den Anwender.
+- A2.6 Vor jeder Veröffentlichung läuft die Build-Matrix (`tools/test/lib-matrix.mjs`) über alle Bausteine und Schalter ohne Fehler.
+
+## A3 Geräte-Bibliothek und Home Assistant
+
+- A3.1 Entitäten erscheinen über MQTT Discovery. Nach einem Neustart von Gerät oder Broker stimmen Zustand und Verfügbarkeit wieder, ohne Zutun.
+- A3.2 Auf dem ESP32 (ohne Tiefschlaf) läuft `loop()` weiter, wenn der Broker fehlt.
+- A3.3 Gespeicherte Werte (Persist) bleiben in späteren Versionen lesbar. Das Format ist seit 1.0 fest.
+- A3.4 Geräte mit älterer Bibliothek laufen mit einer neueren App unverändert weiter.
+- A3.5 Aufräumen verwaister Einträge entfernt nur Einträge des gewählten Geräts, nie die anderer Geräte.
+- A3.6 Der Hotspot eines Geräts ist nie offen, ohne Passwort wird nicht gebaut.
+
+## A4 LoRa
+
+- A4.1 Alle Pakete sind verschlüsselt und signiert (AES-CCM), wiederholte Pakete werden abgelehnt.
+- A4.2 Sendezeit und Leistung bleiben in den Grenzen von EU868, auch in Tests.
+- A4.3 Nach einem Ausfall des Brokers fordert das Gateway fehlende Einträge selbst nach, auch wenn es zwischendurch neu gestartet wurde.
+- A4.4 Befehle aus Home Assistant kommen mit dem nächsten Paket des Funkgeräts an, das kann bis zu etwa 1 Minute dauern.
+
+## A5 Sicherheit
+
+- A5.1 Secrets werden in Oberfläche, Protokollen, Projekt-Paketen und der KI-Schnittstelle nie im Klartext ausgegeben, außer der Anwender lässt sie sich selbst anzeigen.
+- A5.2 Ein Import mit einem MQTT-Passwort im Klartext wird abgelehnt, erlaubt ist nur `!secret`.
+- A5.3 Die KI-Schnittstelle (MCP) geht nur mit Schlüssel. Sie kann nichts löschen, Flash-Anfragen müssen eigens erlaubt sein.
+- A5.4 Ändernde Anfragen von fremden Webseiten werden abgewiesen.
+
+## A6 Veröffentlichung
+
+- A6.1 `npm test`, `npm run check`, `npm run build` und die Host-Tests der Bibliothek laufen ohne Fehler.
+- A6.2 Das Release-Paket enthält nur versionierte Dateien und bekannte Build-Ergebnisse, sonst bricht das Packen ab.
+- A6.3 Repository und Paket enthalten keine Zugangsdaten, privaten Adressen, Gerätenamen oder persönlichen Pfade.
+- A6.4 Nach der Veröffentlichung wird geprüft: Tag, Release-Dateien, Docker-Image und Webseite haben dieselbe Version.
+- A6.5 arduino-cli wird nur als eigenes Programm aufgerufen. Fremde Bestandteile stehen in `THIRD_PARTY.md`.
+
+## Offene Punkte
+
+Noch nicht getestet:
+
+- O1 LoRa über Funk: Fortsetzen der Discovery nach Tiefschlaf, mehrere Funkgeräte an einem Gateway, Mindestabstand von 30 Minuten zwischen Nachforderungen.
+- O2 Arduino Due: Flashen über den nativen USB-Port.
+
+Bekannte Schwächen:
+
+- O3 SY_WATCH: Die erste Anfrage nach dem Verbinden blieb in einem Test ohne Antwort. Heilt sich nach etwa 30 Sekunden, Ursache offen.
+- O4 LoRa-Gateway: Der Mindestabstand der Nachforderung gilt nicht, wenn ein Befehl aus Home Assistant den Sendeplatz nimmt, und beginnt nach einem Neustart neu.
+- O5 Verlauf (git): Bei einer Reparatur gewinnt ein veraltetes Reflog. Ab 20.000 Objekten wird nicht gesucht und eine neue Kette begonnen.
+- O6 Pico 2: Zählerstände seit dem letzten Speichern gehen bei Absturz oder Watchdog verloren.
+- O7 README nennt das Projekt noch „young project (0.x)“, aktuell ist 1.1.1.
+
+Ideen für später, nicht beauftragt:
+
+- O8 Pico W mit W5500: Rückfall von LAN auf WLAN. Zuletzt als nächster Schritt vorgeschlagen, die Entscheidung des Anwenders fehlt.
+- O9 LoRa: mehrere Gateways, schnellere Befehle durch kürzere Abfrage, solange ein Befehl wartet.
+- O10 Arduino Due: USB-Host, CAN, DAC.
+- O11 Mehrere Broker, Webserver in der Bibliothek, Discovery-Schlüssel auf AVR im Flash statt im RAM.
+- O12 Infrarot empfangen und senden als Baustein.
