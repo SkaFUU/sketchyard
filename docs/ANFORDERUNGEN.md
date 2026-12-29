@@ -68,7 +68,7 @@ Bekannte Schwächen:
 
 Ideen für später, nicht beauftragt:
 
-- O8 Pico W mit W5500: Rückfall von LAN auf WLAN. Zuletzt als nächster Schritt vorgeschlagen, die Entscheidung des Anwenders fehlt.
+- O8 Pico W mit W5500: Rückfall von LAN auf WLAN. Zurückgestellt, weil keine passende Hardware zum Testen da ist.
 - O9 LoRa: mehrere Gateways, schnellere Befehle durch kürzere Abfrage, solange ein Befehl wartet.
 - O10 Arduino Due: USB-Host, CAN, DAC.
 - O11 Mehrere Broker, Webserver in der Bibliothek, Discovery-Schlüssel auf AVR im Flash statt im RAM.

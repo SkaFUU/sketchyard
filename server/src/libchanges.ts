@@ -35,7 +35,7 @@ export const LIB_CHANGES: Record<string, Change[]> = {
   ],
   '1.1.1': [
     { only: gateway, text: () => tr('LoRa gateway: Home Assistant entries no longer go missing after a broker outage') },
-    { only: sleep, text: () => tr('Deep sleep: sending the Home Assistant entries again continues at the next wake-up') },
+    { only: (d) => sleep(d) && !!d.sketchyard?.ha, text: () => tr('Deep sleep: sending the Home Assistant entries again continues at the next wake-up') },
   ],
   '1.1.0': [
     { only: (d) => esp32(d) && !sleep(d) && !!d.sketchyard?.network, text: () => tr('ESP32: loop() keeps running while the broker is gone') },

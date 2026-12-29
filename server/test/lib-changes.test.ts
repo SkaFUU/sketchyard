@@ -3,6 +3,7 @@
 // A2.7: Hinweis „neue Geräte-Bibliothek“ – nur bei Änderungen für das Gerät, nach dem, was darauf läuft.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,9 +11,30 @@ import { fileURLToPath } from 'node:url';
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'sy-libchg-'));
 process.env.SKETCHYARD_DATA = DATA;
+const put = (f: string, s: string) => {
+  fs.mkdirSync(path.dirname(path.join(DATA, f)), { recursive: true });
+  fs.writeFileSync(path.join(DATA, f), s);
+};
+// eigener Paket-Index mit einem Test-Core – nichts wird geladen
+const url = 'http://127.0.0.1:9/package_t_index.json';
+const platform = { name: 'T', architecture: 'esp32', version: '1.0.0', size: '1', url, archiveFileName: 't.zip', checksum: '' };
+put('settings.json', JSON.stringify({ indexUrls: [url] }));
+put(`indexes/orig/${createHash('sha1').update(url).digest('hex').slice(0, 10)}-package_t_index.json`, JSON.stringify({ packages: [{ name: 'esp32', platforms: [platform], tools: [] }] }));
+// Ersatz für arduino-cli: legt die Firmware ab bzw. meldet einen Kompilierfehler (Sketch mit FEHLER)
+process.env.SKETCHYARD_ARDUINO_CLI = path.join(DATA, 'cli.mjs');
+fs.writeFileSync(process.env.SKETCHYARD_ARDUINO_CLI, `import fs from 'node:fs'; import path from 'node:path';
+const a = process.argv.slice(2);
+if (!a.includes('compile')) process.exit(0);
+const sketch = a.at(-1), ino = path.basename(sketch) + '.ino', out = a[a.indexOf('--build-path') + 1];
+if (fs.readFileSync(path.join(sketch, ino), 'utf8').includes('FEHLER')) { console.error(path.join(sketch, ino) + ':1:1: error: FEHLER'); process.exit(1); }
+fs.mkdirSync(out, { recursive: true });
+fs.writeFileSync(path.join(out, ino + '.bin'), 'firmware');
+`);
 const { LIB_CHANGES, LISTED_SINCE, libUpdateFor, libUpdateOf, runningLib } = await import('../src/libchanges.js');
 const { bundledVersion } = await import('../src/blocks.js');
-const { startLibBuild } = await import('../src/build.js');
+const { startLibBuild, listFirmware } = await import('../src/build.js');
+const { startUpdateAll } = await import('../src/bulk.js');
+const { keepBuildVersions } = await import('../../web/src/lib/yamlkeep.js');
 const { jobs } = await import('../src/jobs.js');
 const { runtime } = await import('../src/devstate.js');
 const { updateState } = await import('../src/store.js');
@@ -42,6 +64,10 @@ test('Hinweis nur, wenn sich für das Gerät etwas geändert hat', () => {
   const gw = libUpdateOf(dev({ ...plain, lora_gateway: { devices: [] } }), '1.1.1', '1.1.2');
   assert.ok(gw?.changes.some((c) => /LoRa-Gateway/.test(c)));
   assert.ok(!libUpdateOf(dev(plain), '1.0.0', '1.1.2')?.changes.some((c) => /LoRa/.test(c)));
+  // Tiefschlaf-Einträge für Home Assistant nur mit Baustein ha
+  const sl = (o: object) => !!libUpdateOf(dev({ ...plain, sleep: true, ...o }), '1.1.0', '1.1.1')?.changes.length;
+  assert.equal(sl({ ha: true }), true);
+  assert.equal(sl({}), false);
   // ohne Bausteine, gleich, neuer, unbekannt
   assert.equal(libUpdateOf(dev({ version: '0.18.0' }), undefined, '1.1.2'), undefined);
   assert.equal(libUpdateOf(dev(plain), '1.1.2', '1.1.2'), undefined);
@@ -92,4 +118,59 @@ test('fehlgeschlagener Bau mit neuer Bibliothek lässt die Definition unverände
   await jobs.wait(job);
   assert.equal(job.state, 'failed');
   assert.equal(fs.readFileSync(f, 'utf8'), yaml);
+});
+
+/** Gerät mit eigenem Core im Test-Index (nichts wird geladen). */
+function buildable(name: string, version: string, code = 'void setup() {}\nvoid loop() {}\n') {
+  put('libraries/local/Sketchyard@1.0.0/library.properties', 'name=Sketchyard\nversion=1.0.0\n');
+  put('cores/esp32/esp32/1.0.0/boards.txt', 'esp32.name=ESP32\nesp32.build.mcu=esp32\n');
+  put(`projects/${name}/${name}.ino`, code);
+  put(`devices/${name}.yaml`, `name: ${name}\nproject: ${name}\nboard:\n  core: esp32:esp32@1.0.0\n  fqbn: esp32:esp32:esp32\nsketchyard:\n  version: ${version} # fest\n  ota: true\n`);
+  return () => fs.readFileSync(path.join(DATA, 'devices', `${name}.yaml`), 'utf8');
+}
+
+test('erfolgreicher Bau mit neuer Bibliothek stellt die Definition um, die Firmware kennt ihre Version', async () => {
+  const b = await bundledVersion();
+  const yaml = buildable('gut', '1.0.0');
+  const job = await startLibBuild('gut');
+  await jobs.wait(job);
+  assert.equal(job.state, 'done', job.error);
+  assert.ok(yaml().includes(`version: ${b} `), yaml());
+  assert.equal((await listFirmware('gut'))[0].lib, b);
+});
+
+test('Kompilierfehler mit neuer Bibliothek: Definition unverändert, keine Firmware', async () => {
+  const yaml = buildable('schlecht', '1.0.0', '// FEHLER\n');
+  const before = yaml();
+  const job = await startLibBuild('schlecht');
+  await jobs.wait(job);
+  assert.equal(job.state, 'failed');
+  assert.match(JSON.stringify(job.result ?? null), /FEHLER/, 'gescheitert beim Kompilieren, nicht davor');
+  assert.equal(yaml(), before);
+  assert.equal((await listFirmware('schlecht')).length, 0);
+});
+
+test('Sammel-Update: neue Bibliothek nur, wenn sie gewählt ist', async () => {
+  const b = await bundledVersion();
+  const [one, two] = [buildable('sammel1', '1.0.0'), buildable('sammel2', b)];
+  const run = async (lib: boolean) => {
+    const job = startUpdateAll(['sammel1', 'sammel2'], true, undefined, lib);
+    await jobs.wait(job);
+    assert.equal(job.state, 'done', job.error);
+  };
+  await run(false);
+  assert.match(one(), /version: 1\.0\.0 /);
+  assert.equal((await listFirmware('sammel1'))[0].lib, '1.0.0');
+  await run(true);
+  assert.ok(one().includes(`version: ${b} `), one());
+  assert.ok(two().includes(`version: ${b} `), two());
+  assert.equal((await listFirmware('sammel1'))[0].lib, b);
+});
+
+test('offener YAML-Text übernimmt die vom Bau umgestellte Version', () => {
+  const y = (core: string, v: string, extra = '') => `name: a\nboard:\n  core: ${core}\nsketchyard:\n  # Bausteine\n  mqtt:\n    version: 1.0.0\n  version: ${v} # fest\n  ota: true\n${extra}`;
+  assert.equal(keepBuildVersions(y('x:x@1', '1.0.0', 'defines:\n  A: 1\n'), y('x:x@1', '1.0.0'), y('x:x@2', '1.1.2')), y('x:x@2', '1.1.2', 'defines:\n  A: 1\n'));
+  // selbst geändert: bleibt
+  assert.equal(keepBuildVersions(y('x:x@1', '1.1.0'), y('x:x@1', '1.0.0'), y('x:x@1', '1.1.2')), y('x:x@1', '1.1.0'));
+  assert.equal(keepBuildVersions('name: b\n', y('x:x@1', '1.0.0'), y('x:x@1', '1.1.2')), 'name: b\n');
 });

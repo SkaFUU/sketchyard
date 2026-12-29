@@ -60,6 +60,7 @@
 </script>
 
 <script lang="ts">
+  import { tick } from 'svelte';
   import { get, post, put, patch, del, enc, fmtBytes, fwDate } from '../lib/api';
   import { toast, tryDo } from '../lib/toast.svelte';
   import { confirmBox, confirmProtected } from '../lib/dialog.svelte';
@@ -71,6 +72,7 @@
   import UsbFlash from './UsbFlash.svelte';
   import IoTable from './IoTable.svelte';
   import { leaveOk } from '../lib/pending';
+  import { keepBuildVersions } from '../lib/yamlkeep';
   import SetupChecklist, { type Fix } from './SetupChecklist.svelte';
   import LibNews from './LibNews.svelte';
   import HaValues, { type HaValueRow } from './HaValues.svelte';
@@ -137,7 +139,11 @@
     if (dev.yaml === lastYaml) return;
     lastYaml = dev.yaml;
     if (!yamlDirty) yaml = yamlBase = dev.yaml;
-    else yamlBase = dev.yaml;
+    else {
+      // ein Bau hat inzwischen Core oder Bibliothek umgestellt: nicht mit der alten Version überschreiben
+      yaml = keepBuildVersions(yaml, yamlBase, dev.yaml);
+      yamlBase = dev.yaml;
+    }
     if (!formDirty || !formBase) {
       host = dev.otaRaw.host;
       port = dev.otaRaw.port ? String(dev.otaRaw.port) : '';
@@ -148,6 +154,7 @@
     }
     if (!paramsDirty) resetParams();
     if (!blocksDirty) resetBlocks();
+    else keepLibVersion();
   });
 
   async function saveForm() {
@@ -163,6 +170,8 @@
     }
   }
   async function saveYaml() {
+    await onchanged(); // neuester Stand, falls gerade ein Bau die Version umgestellt hat
+    await tick();
     if (await tryDo(() => put(`api/devices/${enc(name)}`, { yaml }), t('Saved'))) {
       yamlBase = yaml;
       await onchanged();
@@ -442,6 +451,14 @@
     bf = f;
     blocksBase = JSON.stringify(f);
   }
+  /** Ungespeicherte Änderungen offen, aber ein Bau hat die Bibliothek umgestellt: neue Version übernehmen. */
+  function keepLibVersion() {
+    const base = blocksBase ? (JSON.parse(blocksBase) as BlockForm) : null;
+    const now = dev.blocksRaw?.version;
+    if (!base?.enabled || !now || now === base.version) return;
+    if (bf.version === base.version) bf.version = now;
+    blocksBase = JSON.stringify({ ...base, version: now });
+  }
   async function saveBlocks(enable = bf.enabled) {
     const f = bf;
     // A31: anderes Netz bzw. eigener ↔ abgeleiteter Schlüssel = neuer Funkschlüssel → Gerät muss neu geflasht werden
@@ -455,7 +472,7 @@
         ? { enabled: true } // erstmals: Vorschlag fürs Board
         : {
             enabled: true,
-            version: f.version,
+            version: f.version !== was?.version ? f.version : undefined, // nur wenn hier geändert, sonst bleibt die der Definition
             network: f.net
               ? f.netType === 'wifi'
                 ? { type: 'wifi', ssid: f.ssid ? { secret: f.ssid } : null, password: f.wpw ? { secret: f.wpw } : null, restart_s: f.netRestart, tx_power: f.txPower ? Number(f.txPower) : null, improv: f.improv, hotspot: f.ap ? { after_min: Number(f.apAfter), password: f.apPw ? { secret: f.apPw } : null } : null }

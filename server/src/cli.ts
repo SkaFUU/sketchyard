@@ -76,5 +76,7 @@ async function writeConfig() {
 /** arduino-cli mit der App-Konfiguration aufrufen. */
 export async function cli(args: string[], o: RunOptions = {}) {
   const p = await ensureCli();
-  return run(p, ['--config-file', ARDUINO.config, '--no-color', ...args], o);
+  const all = ['--config-file', ARDUINO.config, '--no-color', ...args];
+  // Tests: Ersatzprogramm als Skript (SKETCHYARD_ARDUINO_CLI=….mjs)
+  return p.endsWith('.mjs') ? run(process.execPath, [p, ...all], o) : run(p, all, o);
 }
