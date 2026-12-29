@@ -72,7 +72,7 @@ struct Io : L::GwIo {
   bool saveGuard(uint32_t, const L::UpGuard::State&) override { return true; }
   bool saveCounter(uint32_t, uint32_t, uint32_t, uint32_t) override { return true; }
   bool saveSubs(uint32_t, const char*, size_t) override { return true; }
-  bool saveMiss(uint32_t, bool) override { return true; }
+  bool saveMiss(uint32_t, uint8_t) override { return true; }
 };
 static Io io;
 static L::Gateway<1> gw;

@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import git from 'isomorphic-git';
 import { clearBlocksDelivered, listFirmware, firmwareDir, type FirmwareMeta } from './build.js';
 import { hit, projectNeedles } from './secretscan.js';
@@ -83,51 +84,100 @@ async function ensureOwn(project: string): Promise<string> {
 }
 
 const isCommit = (dir: string, oid: string) => git.readCommit({ fs, dir, oid }).then(() => true, () => false);
-const MAX_SCAN = 20000;
 
-/** Alle Objekt-Kennungen (lose + Pack-Index v2); null = zu viele zum Durchsuchen. */
-async function objectIds(dir: string): Promise<string[] | null> {
+/** Beginnt das lose Objekt mit „commit “? Nur der Anfang wird gelesen und entpackt. */
+async function looseIsCommit(file: string): Promise<boolean> {
+  const h = await fsp.open(file, 'r').catch(() => null);
+  if (!h) return false;
+  try {
+    const { buffer, bytesRead } = await h.read(Buffer.alloc(128), 0, 128, 0);
+    return zlib.inflateSync(buffer.subarray(0, bytesRead), { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString('latin1', 0, 7) === 'commit ';
+  } catch {
+    return false;
+  } finally {
+    await h.close();
+  }
+}
+
+/** Kennungen im Pack (Index v2), die Einträge sein können: Art laut Kopf des Objekts. Als Unterschied gespeicherte
+ *  zählen mit (selten bei Einträgen, readCommit entscheidet). */
+async function packCommits(idx: string): Promise<string[]> {
+  const b = await fsp.readFile(idx).catch(() => null);
+  if (!b || b.length < 1032 || b.readUInt32BE(0) !== 0xff744f63 || b.readUInt32BE(4) !== 2) return [];
+  const n = b.readUInt32BE(8 + 255 * 4);
+  if (b.length < 1032 + n * 28) return [];
+  const h = await fsp.open(idx.replace(/idx$/, 'pack'), 'r').catch(() => null);
+  if (!h) return [];
+  const out: string[] = [];
+  try {
+    const one = Buffer.alloc(1);
+    for (let i = 0; i < n; i++) {
+      let off = b.readUInt32BE(1032 + n * 24 + i * 4);
+      if (off & 0x80000000) {
+        const p = 1032 + n * 28 + (off & 0x7fffffff) * 8;
+        if (p + 8 > b.length) continue;
+        off = Number(b.readBigUInt64BE(p));
+      }
+      if (!(await h.read(one, 0, 1, off)).bytesRead) continue;
+      const type = (one[0] >> 4) & 7;
+      if (type === 1 || type === 6 || type === 7) out.push(b.toString('hex', 1032 + i * 20, 1052 + i * 20));
+    }
+  } finally {
+    await h.close();
+  }
+  return out;
+}
+
+/** Kennungen aller Objekte, die Einträge sein können (lose + Packs). Ohne Obergrenze: läuft nur bei einer Reparatur. */
+async function commitIds(dir: string): Promise<string[]> {
   const ids = new Set<string>();
   const od = path.join(dir, '.git', 'objects');
   for (const d of await fsp.readdir(od).catch(() => [] as string[])) {
     if (!/^[0-9a-f]{2}$/.test(d)) continue;
-    for (const f of await fsp.readdir(path.join(od, d)).catch(() => [] as string[])) if (/^[0-9a-f]{38}$/.test(f)) ids.add(d + f);
-    if (ids.size > MAX_SCAN) return null;
+    const files = (await fsp.readdir(path.join(od, d)).catch(() => [] as string[])).filter((f) => /^[0-9a-f]{38}$/.test(f));
+    for (let i = 0; i < files.length; i += 32)
+      await Promise.all(files.slice(i, i + 32).map(async (f) => void ((await looseIsCommit(path.join(od, d, f))) && ids.add(d + f))));
   }
   for (const f of await fsp.readdir(path.join(od, 'pack')).catch(() => [] as string[])) {
-    if (!/^pack-[0-9a-f]{40}\.idx$/.test(f)) continue;
-    const b = await fsp.readFile(path.join(od, 'pack', f)).catch(() => null);
-    if (!b || b.length < 1032 || b.readUInt32BE(0) !== 0xff744f63 || b.readUInt32BE(4) !== 2) continue;
-    const n = b.readUInt32BE(8 + 255 * 4);
-    if (ids.size + n > MAX_SCAN) return null;
-    for (let i = 0; i < n && 1032 + (i + 1) * 20 <= b.length; i++) ids.add(b.toString('hex', 1032 + i * 20, 1052 + i * 20));
+    if (/^pack-[0-9a-f]{40}\.idx$/.test(f)) for (const o of await packCommits(path.join(od, 'pack', f))) ids.add(o);
   }
   return [...ids];
 }
 
 /**
  * Letzter gültiger Stand, wenn die Branch-Datei leer/Müll ist oder auf einen fehlenden Eintrag zeigt:
- * 1. Reflog (neueste Zeile zuerst), 2. neuester Eintrag, der keinen Nachfolger hat.
+ * 1. Reflog (neueste gültige Zeile). Das schreibt nur ein Git von außen, Sketchyard nicht: Einträge, die danach
+ *    darauf aufbauen und im Reflog nicht vorkommen, sind neuer und gewinnen (verworfene stehen im Reflog).
+ * 2. neuester Eintrag, der keinen Nachfolger hat.
  */
 async function lastGoodCommit(dir: string, branch: string): Promise<string | undefined> {
+  let base: string | undefined;
+  const logged = new Set<string>();
   for (const log of [path.join(dir, '.git', 'logs', 'refs', 'heads', ...branch.split('/')), path.join(dir, '.git', 'logs', 'HEAD')]) {
     const lines = (await fsp.readFile(log, 'utf8').catch(() => '')).split('\n').reverse();
     for (const l of lines) {
       const oid = /^[0-9a-f]{40} ([0-9a-f]{40}) /.exec(l)?.[1];
-      if (oid && !/^0{40}$/.test(oid) && (await isCommit(dir, oid))) return oid;
+      if (!oid || /^0{40}$/.test(oid)) continue;
+      logged.add(oid);
+      if (!base && (await isCommit(dir, oid))) base = oid;
     }
   }
-  const ids = await objectIds(dir);
-  if (!ids) return undefined;
+  const cache = {}; // Pack-Index nur einmal lesen
   const commits = new Map<string, { parents: string[]; t: number }>();
-  for (const oid of ids) {
-    const c = await git.readCommit({ fs, dir, oid }).catch(() => null);
+  for (const oid of await commitIds(dir)) {
+    const c = await git.readCommit({ fs, dir, oid, cache }).catch(() => null);
     if (c) commits.set(oid, { parents: c.commit.parent, t: c.commit.committer.timestamp });
   }
   const parents = new Set([...commits.values()].flatMap((c) => c.parents));
   let best: { oid: string; t: number } | undefined;
-  for (const [oid, c] of commits) if (!parents.has(oid) && (!best || c.t > best.t)) best = { oid, t: c.t };
-  return best?.oid;
+  /** baut auf base auf, ohne einen Eintrag, den das Reflog schon kennt */
+  const after = (oid: string) => {
+    let o: string | undefined = oid;
+    while (o && o !== base && !logged.has(o)) o = commits.get(o)?.parents[0];
+    return o === base;
+  };
+  for (const [oid, c] of commits) if (!parents.has(oid) && (!best || c.t > best.t) && (!base || after(oid))) best = { oid, t: c.t };
+  return best?.oid ?? base;
 }
 
 /**

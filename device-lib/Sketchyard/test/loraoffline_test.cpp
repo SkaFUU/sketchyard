@@ -40,7 +40,7 @@ struct Io : L::GwIo {
   bool online = true;
   std::map<std::string, std::string> kept;  // retained am Broker
   std::map<std::string, int> count;
-  std::map<uint32_t, bool> miss;
+  std::map<uint32_t, uint8_t> miss;
   int missWrites = 0;
   uint32_t rng = 0x2468ACE1u;
   uint32_t random32() override { return rng ^= rng << 13, rng ^= rng >> 17, rng ^= rng << 5, rng; }
@@ -56,10 +56,10 @@ struct Io : L::GwIo {
   bool saveDyn(uint32_t, const char*, size_t) override { return true; }
   bool saveDynList(const uint32_t*, size_t) override { return true; }
   bool saveVer(uint32_t, uint8_t) override { return true; }
-  bool saveMiss(uint32_t d, bool on) override {
+  bool saveMiss(uint32_t d, uint8_t on) override {
     missWrites++;
     if (on)
-      miss[d] = true;
+      miss[d] = on;
     else
       miss.erase(d);
     return true;
@@ -100,7 +100,8 @@ struct Bench {
   std::unique_ptr<Gw> g{new Gw};
   Bench(Io& i, bool boot = true) : io(i) {
     g->begin(DEVS, 3, "gateway", "sketchyard_gateway", "homeassistant", &io, false, NETKEY);
-    for (size_t k = 0; k < g->count(); k++) g->restoreMiss(k, io.miss.count(g->storeId(k)));
+    g->loop(now, 60 * MIN);  // Uhr des Tests läuft beim Neustart weiter
+    for (size_t k = 0; k < g->count(); k++) g->restoreMiss(k, io.miss.count(g->storeId(k)) ? io.miss[g->storeId(k)] : 0);
     if (boot && io.online) g->connected();
   }
   /** Ein Rahmen und die Antwort darauf. */
@@ -186,7 +187,7 @@ static void basic() {
   b.broker(true);
   CHECK(!b.g->pending(0));  // erst wenn das Gerät wieder gehört wurde
   for (int i = 0; i < 12; i++) b.wait(10 * MIN), b.poll(n);
-  CHECK(!io.get(n.cfg).empty() && n.asked == 1 && !b.g->discoveryMissing(0) && io.miss.empty() && io.missWrites == 2);
+  CHECK(!io.get(n.cfg).empty() && n.asked == 1 && !b.g->discoveryMissing(0) && io.miss.empty() && io.missWrites == 3);  // fehlt, angefordert, erledigt
   CHECK(io.get("sketchyard/gateway/lora/neu").find("\"waiting\":0") != std::string::npos);
 }
 
@@ -211,6 +212,29 @@ static void restart() {  // Merker überlebt den Neustart; ohne Kenntnis kein on
   CHECK(n.asked == 1 && !io.get(n.cfg).empty());
   b.poll(n);
   CHECK(!b.g->discoveryMissing(0) && io.miss.empty());
+}
+
+static void restartAsked() {  // schon angefordert: Der Mindestabstand gilt auch nach dem Neustart des Gateways
+  Io io;
+  Node n("neu", K[0]);
+  n.deaf = true;
+  std::unique_ptr<Bench> b(new Bench(io));
+  b->start(n);
+  b->broker(false), b->lose(n);
+  CHECK(io.miss[b->g->storeId(0)] == 1);  // nur gemerkt
+  b->broker(true);
+  b->wait(MIN), b->poll(n);
+  CHECK(io.miss[b->g->storeId(0)] == 2 && b->g->discoveryMissing(0));
+  b.reset(new Bench(io));
+  CHECK(b->g->discoveryMissing(0));
+  n.deaf = false;
+  b->wait(1000);
+  b->start(n);
+  int w = io.missWrites;
+  for (int i = 0; i < 27; i++) b->wait(MIN), b->poll(n);
+  CHECK(!n.asked && b->g->discoveryMissing(0) && io.missWrites == w);
+  for (int i = 0; i < 5; i++) b->wait(MIN), b->poll(n);
+  CHECK(n.asked == 1 && !b->g->discoveryMissing(0) && io.miss.empty() && !io.get(n.cfg).empty());
 }
 
 static void several() {  // eines nach dem anderen; totes Gerät hält die anderen nicht auf
@@ -314,6 +338,18 @@ static void userFirst() {
   CHECK(n.got.size() == 1 && n.got[0] == "dev/cmd=restart");
   b.poll(n), b.poll(n);
   CHECK(n.asked == 1);
+  // Befehl auf demselben Topic, während der Rahmen mit der Anforderung gerade gesendet wird: Der Mindestabstand
+  // zählt trotzdem ab diesem Rahmen
+  lose();
+  uint8_t dn[L::MAX_FRAME];
+  heardOnly();
+  size_t a = b.g->stageReply() ? b.g->sealReply(dn) : 0;
+  CHECK(a && b.g->message(n.cmd.c_str(), "state"));
+  b.g->replyDone(true);
+  n.c.receive(dn, a, &Node::msg, &n), b.drain(n);
+  CHECK(n.asked == 1);
+  for (int i = 0; i < 25; i++) b.wait(MIN), b.poll(n);
+  CHECK(n.asked == 1 && n.got.size() == 2 && n.got[1] == "dev/cmd=state");
   CHECK(!b.g->commandsLost(0) && !b.g->dropped());
 }
 
@@ -486,6 +522,7 @@ int main() {
   nodeBehaviour();
   basic();
   restart();
+  restartAsked();
   several();
   userFirst();
   flapping();

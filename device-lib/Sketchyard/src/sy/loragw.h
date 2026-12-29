@@ -52,8 +52,9 @@ public:
   virtual bool saveBlocks(const uint32_t*, size_t) { return false; }
   /** A33: Platz der Geräteliste auf Version 2 festgelegt (dev = devId v1 des Platzes; nur beim Wechsel). */
   virtual bool saveVer(uint32_t, uint8_t) { return false; }
-  /** 1.1.1: HA-Discovery dieses Geräts fehlt am Broker (nur beim Wechsel geschrieben, überlebt einen Neustart). */
-  virtual bool saveMiss(uint32_t, bool) { return false; }
+  /** 1.1.1: HA-Discovery dieses Geräts fehlt am Broker (nur beim Wechsel geschrieben, überlebt einen Neustart).
+   *  0 = nein, 1 = fehlt, 2 = fehlt und wurde schon angefordert (1.1.2: der Mindestabstand gilt nach dem Neustart). */
+  virtual bool saveMiss(uint32_t, uint8_t) { return false; }
 };
 
 /** MQTT-Filter (+, #) passt auf Topic. */
@@ -192,8 +193,12 @@ public:
   void restoreVer(size_t i, uint8_t v) {
     if (i < n_ && v == VERSION2) d_[i].ver = VERSION2;
   }
-  /** 1.1.1: gespeicherten Merker „Discovery fehlt am Broker“ laden (steht unter storeId). */
-  void restoreMiss(size_t i, bool on) { d_[i].miss = on; }
+  /** 1.1.1: gespeicherten Merker „Discovery fehlt am Broker“ laden (steht unter storeId). Schon angefordert (2):
+   *  Wie lange das her ist, weiß nach dem Neustart niemand – der Mindestabstand läuft ab jetzt. */
+  void restoreMiss(size_t i, uint8_t state) {
+    d_[i].miss = state, d_[i].missKept = state;
+    if (state == 2) d_[i].asked = true, d_[i].askMs = now_;
+  }
   bool discoveryMissing(size_t i) const { return d_[i].miss; }
   uint16_t netId() const { return net_; }
   bool keyOk(size_t i) const { return d_[i].keyOk; }
@@ -421,6 +426,7 @@ public:
   size_t sealReply(uint8_t* frame) {
     if (reply_ < 0 || !staged_) return 0;
     if (sentDev_ >= 0) replyDone(false);
+    sentReq_ = false;
     Dev& d = d_[reply_];
     size_t used = (replyAck_ ? ACK_DOWN : 0) + (replyHello_ ? 2 : 0);
     for (int own = 0; own < 2; own++)  // dieselbe Reihenfolge wie stageReply
@@ -430,6 +436,7 @@ public:
           if (used + l > staged_) continue;
           used += l;
           e.sent = true;
+          if (e.req) sentReq_ = true;
         }
     size_t n = sealDown(d.key, replyDev_, d.downEpoch, d.guard.epoch(), replyCtr_, out_, staged_, frame, replyVer_);
     sentDev_ = reply_, sentCtr_ = replyCtr_, sentAck_ = replyAck_;
@@ -443,9 +450,13 @@ public:
     if (sentDev_ < 0) return;
     Dev& d = d_[sentDev_];
     sentDev_ = -1;
+    // Mindestabstand zählt ab dem Senden – auch wenn inzwischen ein Befehl aus HA den Platz der Anforderung hat
+    if (ok && sentReq_) {
+      d.asked = true, d.askMs = now_;
+      if (d.miss) keepMiss(d);
+    }
     for (auto& e : d.pend)
       if (e.sent) {
-        if (ok && e.req) d.asked = true, d.askMs = now_;  // Mindestabstand zählt ab dem Senden
         if (ok && sentAck_)
           e.carried = sentCtr_, e.tries++;
         else if (ok) {
@@ -630,6 +641,7 @@ private:
     // 1.1.1: Discovery fehlt am Broker (gespeichert) / Anforderung läuft, seither ging nichts verloren / askMs gültig /
     // cfgMs gültig
     bool miss = false, asking = false, asked = false, cfgSeen = false;
+    uint8_t missKept = 0;                 // so gespeichert (GwIo::saveMiss)
     uint32_t learnMs = 0, reqMs = 0;      // Platz gelernt / letztes HELLO_REQ
     uint32_t cfgMs = 0, askMs = 0;        // letzte Discovery an den Broker / Anforderung zuletzt gesendet
     char lib[16] = "", fw[24] = "";
@@ -640,7 +652,7 @@ private:
   const char* gw_ = "";
   const char* gwHa_ = "";
   const char* prefix_ = "homeassistant";
-  bool de_ = false, replyAck_ = false, sentAck_ = false, replyHello_ = false;
+  bool de_ = false, replyAck_ = false, sentAck_ = false, sentReq_ = false, replyHello_ = false;
   bool up_ = false;                 // Broker verbunden
   int reply_ = -1, sentDev_ = -1;
   int askDev_ = -1;                 // zuletzt nach der Discovery gefragtes Gerät (immer nur eines auf einmal)
@@ -685,7 +697,14 @@ private:
   void setMiss(Dev& d, bool on) {
     if (d.miss == on) return;
     d.miss = on;
-    if (!io_->saveMiss(sid(d), on)) saveErr_++;
+    keepMiss(d);
+  }
+  /** Merker speichern, nur bei Änderung. */
+  void keepMiss(Dev& d) {
+    uint8_t s = !d.miss ? 0 : d.asked && now_ - d.askMs < ASK_MIN_MS ? 2 : 1;
+    if (s == d.missKept) return;
+    d.missKept = s;
+    if (!io_->saveMiss(sid(d), s)) saveErr_++;
   }
   /** Discovery (oder die Liste der Einträge) ging an den Broker / ging verloren. */
   void noteConfig(Dev& d, bool ok) {
@@ -829,7 +848,7 @@ private:
     if (persist && wasBound) {
       bool ok = io_->saveDyn(id, nullptr, 0) && io_->saveSubs(id, "", 0);
       ok = saveDynList() && ok;
-      if (d.miss) ok = io_->saveMiss(id, false) && ok;
+      if (d.miss) ok = io_->saveMiss(id, 0) && ok;
       if (!ok) saveErr_++, event(EV_SAVE_ERR, id);
     }
     wipe(d.key, sizeof d.key);
@@ -838,7 +857,7 @@ private:
     d.guard.restore(UpGuard::State{});
     d.cmdNum = 0, d.downEpoch = 0, d.subsLen = 0, d.replies = 0;
     d.helloBad = 0, d.reqSent = false, d.learnMs = d.reqMs = 0;
-    d.miss = d.asking = d.asked = d.cfgSeen = false, d.cfgMs = d.askMs = 0;
+    d.miss = d.asking = d.asked = d.cfgSeen = false, d.missKept = 0, d.cfgMs = d.askMs = 0;
     if (askDev_ == i) askDev_ = -1;
     d.frags.reset();
     memset(d.pend, 0, sizeof d.pend);

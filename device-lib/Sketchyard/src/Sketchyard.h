@@ -1530,7 +1530,7 @@ private:
 #if SY_WATCH_ON
   sy::watch::Watch watch_;
   char watchSet_[80] = "", watchW_[80] = "";
-  bool watchSub_ = false, watchSaid_ = false;
+  bool watchSub_ = false, watchSetSub_ = false, watchSaid_ = false;
 
   /** SY_WATCH: Abos (sobald Variablen angemeldet sind), Liste und geänderte Werte senden. */
   void watchLoop() {
@@ -1544,9 +1544,9 @@ private:
     }
     if (!sy::watch::count()) return;
     if (!watchSub_) {
-      mqtt_.subscribe(watchSet_);
+      if (!watchSetSub_) mqtt_.subscribe(watchSet_);
       mqtt_.subscribe(watchW_);
-      watchSub_ = true;
+      watchSub_ = watchSetSub_ = true;
     }
     watch_.loop(millis(), [this](const char* sub, const char* p) { return publish(sub, p); });
   }
@@ -1651,6 +1651,13 @@ private:
 #endif
       mqttFails_ = 0;
       SY_DIAG(auto& dg = sy::diag::rec(); sy::diag::at(dg.msBroker, millis()); if (dg.conns < 255) dg.conns++);
+#if SY_WATCH_ON
+      // Anforderung der App schon vor „online“ abonnieren: Sie fragt an, sobald das Gerät online ist – das Abo nach
+      // setup() und HA-Discovery kam dafür zu spät. Schreiben (watch/w) und Antworten erst in watchLoop().
+      watchSub_ = false;
+      watchSetSub_ = sy::watch::count() > 0;  // SY_WATCH erst in setup(): Abo in watchLoop()
+      if (watchSetSub_) mqtt_.subscribe(watchSet_);
+#endif
 #if SY_LORA && SY_SLEEP
       lsent0_ = mqtt_.sent();
       if (!mqtt_.resumed())  // still aufgewacht: "online" liegt retained, Abos hält das Gateway
@@ -1677,9 +1684,6 @@ private:
 #endif
       connPending_ = true;
       lastState_ = 0;
-#if SY_WATCH_ON
-      watchSub_ = false;  // Watch-Abos nach setup() (SY_WATCH kann auch erst in setup() stehen)
-#endif
 #if SY_SLEEP_SYNC && !SY_HA
       syncSend();  // ohne HA: Abos stehen, Marke gleich senden
 #endif

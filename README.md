@@ -48,7 +48,7 @@ builds and flashes it.
 
 Details, blocks, examples and FAQ: **<https://skafuu.github.io/sketchyard/>**
 
-> Status: young project (0.x), used daily on real ESP8266, ESP32-C3 and RP2350 (W5500) boards.
+> Status: young project (first stable release 1.0 in December 2026), used daily on real ESP8266, ESP32-C3 and RP2350 (W5500) boards.
 > Feedback and board reports are welcome – see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## LoRa gateway for Home Assistant

@@ -399,11 +399,15 @@ test('M4/H1: kaputte Branch-Datei → letzter gültiger Eintrag statt neuer Kett
   assert.deepEqual((await git.readCommit({ fs, dir: G, oid: s.oid })).commit.parent, [before[0].oid]);
   fs.rmSync(path.join(G, 'src', 'm4.h'));
   const head = (await h.saveState('Garten')).oid;
-  // Reflog geht vor: neueste gültige Zeile zählt (ungültige/fehlende werden übersprungen)
+  // Reflog (nur ein Git von außen schreibt es): neueste gültige Zeile zählt, ungültige/fehlende werden übersprungen.
+  // Spätere Einträge aus der App bauen darauf auf und gewinnen – außer das Reflog kennt sie (dort verworfen)
   const log = path.join(G, '.git', 'logs', 'refs', 'heads', 'main');
   fs.mkdirSync(path.dirname(log), { recursive: true });
   const z = '0'.repeat(40);
   fs.writeFileSync(log, `${z} ${before[1].oid} A <a> 1 +0000\tcommit\n${before[1].oid} ${'d'.repeat(40)} A <a> 2 +0000\tcommit\n`);
+  fs.writeFileSync(ref, 'kaputt');
+  assert.equal((await h.historyInfo('Garten')).entries[0].oid, head);
+  fs.writeFileSync(log, `${before[1].oid} ${before[0].oid} A <a> 1 +0000\tcommit\n${before[0].oid} ${before[1].oid} A <a> 2 +0000\treset\n`);
   fs.writeFileSync(ref, 'kaputt');
   assert.equal((await h.historyInfo('Garten')).entries[0].oid, before[1].oid);
   fs.rmSync(path.join(G, '.git', 'logs'), { recursive: true });
@@ -436,6 +440,36 @@ test('M4/H1: kaputte Branch-Datei → letzter gültiger Eintrag statt neuer Kett
   assert.ok(!fs.existsSync(path.join(K, '.git', 'refs', 'heads', 'main')));
   assert.equal((await h.historyInfo('Kette')).notice, undefined, 'nur einmal');
   assert.ok((await h.saveState('Kette', 'neu')).created);
+});
+
+test('Reparatur sucht auch in großen Verläufen und in Packs (nie still eine neue Kette)', async () => {
+  w('projects/Gross/Gross.ino', 'void setup() {}\nvoid loop() {}\n');
+  const D = path.join(data, 'projects', 'Gross');
+  const oids: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    w('projects/Gross/a.h', `// ${i}\n`);
+    oids.push((await h.saveState('Gross', `Stand ${i}`)).oid);
+  }
+  const od = path.join(D, '.git', 'objects');
+  const ref = path.join(D, '.git', 'refs', 'heads', 'main');
+  // die ersten zwei Einträge nur im Pack
+  const { packfile, filename } = await git.packObjects({ fs, dir: D, oids: oids.slice(0, 2), write: true });
+  assert.ok(packfile || filename);
+  await git.indexPack({ fs, dir: D, filepath: `.git/objects/pack/${filename}` });
+  for (const o of oids.slice(0, 2)) fs.rmSync(path.join(od, o.slice(0, 2), o.slice(2)));
+  // über 20.000 lose Objekte (Inhalt egal, keine Einträge)
+  for (let i = 0; i < 20100; i++) {
+    const id = crypto.createHash('sha1').update(String(i)).digest('hex');
+    fs.mkdirSync(path.join(od, id.slice(0, 2)), { recursive: true });
+    fs.writeFileSync(path.join(od, id.slice(0, 2), id.slice(2)), 'x');
+  }
+  fs.writeFileSync(ref, 'kaputt');
+  let info = await h.historyInfo('Gross');
+  assert.match(info.notice ?? '', /repariert/);
+  assert.deepEqual(info.entries.map((e) => e.oid), [oids[2], oids[1], oids[0]]);
+  fs.rmSync(path.join(od, oids[2].slice(0, 2), oids[2].slice(2)));
+  info = await h.historyInfo('Gross');
+  assert.deepEqual(info.entries.map((e) => e.oid), [oids[1], oids[0]]);
 });
 
 test('H2: Ref-Namen ohne „..“ (auch mitten im Teil) und ohne „.lock“', async () => {

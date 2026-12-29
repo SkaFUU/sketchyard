@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **LoRa gateway:** the 30-minute minimum between two requests for missing Home Assistant entries now also holds when a
+  command from Home Assistant is sent at the same time, and across a restart of the gateway (counted from the restart).
+  Update the gateway.
+- **`SY_WATCH`:** the device now listens for the app's first request before it reports itself online. Before, that request
+  could get lost and the live table started late.
+- **History:** repairing a damaged project history no longer jumps back to an old entry if another Git program was used
+  in the folder before, and it also works in histories with more than 20,000 objects. Before, a new history was started
+  there.
+- **Not tested on hardware yet:** the LoRa and `SY_WATCH` changes are covered by host tests and test builds only.
+
 ## 1.1.1 – LoRa gateway: nothing missing after a broker outage
 
 - **Fix: missing Home Assistant entries of LoRa devices.** If a LoRa device sent its entries while the gateway had no

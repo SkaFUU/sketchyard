@@ -61,11 +61,8 @@ Noch nicht getestet:
 
 Bekannte Schwächen:
 
-- O3 SY_WATCH: Die erste Anfrage nach dem Verbinden blieb in einem Test ohne Antwort. Heilt sich nach etwa 30 Sekunden, Ursache offen.
-- O4 LoRa-Gateway: Der Mindestabstand der Nachforderung gilt nicht, wenn ein Befehl aus Home Assistant den Sendeplatz nimmt, und beginnt nach einem Neustart neu.
-- O5 Verlauf (git): Bei einer Reparatur gewinnt ein veraltetes Reflog. Ab 20.000 Objekten wird nicht gesucht und eine neue Kette begonnen.
-- O6 Pico 2: Zählerstände seit dem letzten Speichern gehen bei Absturz oder Watchdog verloren.
-- O7 README nennt das Projekt noch „young project (0.x)“, aktuell ist 1.1.1.
+- O3 SY_WATCH: Die erste Anfrage nach dem Verbinden blieb in einem Test ohne Antwort. Vermutete Ursache behoben (Gerät hört jetzt vor der Online-Meldung zu), am Gerät noch nicht geprüft.
+- O6 Pico 2: Zählerstände seit dem letzten Speichern gehen bei Absturz oder Watchdog verloren. Eine Lösung braucht Versuche mit einem echten Pico 2.
 
 Ideen für später, nicht beauftragt:
 
