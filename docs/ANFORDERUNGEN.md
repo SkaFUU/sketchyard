@@ -1,6 +1,6 @@
 # Anforderungen Sketchyard
 
-Stand: 1.1.1. Abgeleitet aus README, CHANGELOG, Code und bisherigen Entscheidungen. Mit **(Annahme)** markierte Punkte sind noch nicht vom Anwender bestätigt.
+Stand: 1.1.2. Abgeleitet aus README, CHANGELOG, Code und bisherigen Entscheidungen. Mit **(Annahme)** markierte Punkte sind noch nicht vom Anwender bestätigt.
 
 Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschlüsse oder Zugangsdaten.
 
@@ -61,7 +61,6 @@ Noch nicht getestet:
 
 Bekannte Schwächen:
 
-- O3 SY_WATCH: Die erste Anfrage nach dem Verbinden blieb in einem Test ohne Antwort. Vermutete Ursache behoben (Gerät hört jetzt vor der Online-Meldung zu), am Gerät noch nicht geprüft.
 - O6 Pico 2: Zählerstände seit dem letzten Speichern gehen bei Absturz oder Watchdog verloren. Eine Lösung braucht Versuche mit einem echten Pico 2.
 
 Ideen für später, nicht beauftragt:

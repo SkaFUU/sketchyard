@@ -236,6 +236,12 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Änderungen</h2>
+    <h3>1.1.2 – Live-Tabelle und LoRa-Gateway</h3>
+    <ul>
+      <li>Fehlerbehebung: Die Live-Tabelle (SY_WATCH) startete manchmal verspätet, weil die erste Anfrage der App direkt nach dem Verbinden des Geräts verloren ging.</li>
+      <li>LoRa-Gateway: mindestens 30 Minuten zwischen zwei Anforderungen fehlender Einträge für Home Assistant, jetzt auch bei einem gleichzeitig gesendeten Befehl.</li>
+      <li>Die Reparatur eines beschädigten Projektverlaufs holt keine verworfenen Stände mehr zurück und klappt auch bei großen Verläufen.</li>
+    </ul>
     <h3>1.1.1 – LoRa-Gateway: nach einem Broker-Ausfall fehlt nichts mehr</h3>
     <ul>
       <li>Fehlerbehebung: Einträge für Home Assistant, die ein LoRa-Gerät ohne Broker gesendet hat, fordert das Gateway jetzt neu an. Es reicht, das Gateway zu aktualisieren.</li>

@@ -235,6 +235,12 @@ void loop() {
 <section id="changelog">
   <div class="wrap log">
     <h2>Changelog</h2>
+    <h3>1.1.2 – Live table and LoRa gateway</h3>
+    <ul>
+      <li>Fix: the live table (SY_WATCH) could start late, because the first request of the app got lost right after the device connected.</li>
+      <li>LoRa gateway: at least 30 minutes between two requests for missing Home Assistant entries, now also when a command is sent at the same time.</li>
+      <li>Repairing a damaged project history no longer brings back discarded versions and also works for large histories.</li>
+    </ul>
     <h3>1.1.1 – LoRa gateway: nothing missing after a broker outage</h3>
     <ul>
       <li>Fix: Home Assistant entries a LoRa device sent while the broker was gone are now requested again. Updating the gateway is enough.</li>

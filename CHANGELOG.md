@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased – 1.1.2
+## 1.1.2 – Live table and LoRa gateway
 
 - **LoRa gateway:** the 30-minute minimum between two requests for missing Home Assistant entries now also holds when a
   command from Home Assistant is sent at the same time. An unanswered request keeps it across a restart of the gateway
@@ -10,8 +10,8 @@
 - **History:** repairing a damaged project history no longer jumps back to an old entry if another Git program was used
   in the folder before, and it also works in histories with more than 20,000 objects. Before, a new history was started
   there.
-- **Not tested on hardware yet:** the LoRa change is covered by host tests, the `SY_WATCH` change only by test
-  builds.
+- **Tested on hardware:** the `SY_WATCH` change on an ESP32-C3 (restart and reconnects, compared with 1.1.1). The
+  LoRa change is covered by host tests only.
 
 ## 1.1.1 – LoRa gateway: nothing missing after a broker outage
 
