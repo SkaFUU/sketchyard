@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gerätaktionen, überall gleich: Bauen, per OTA/USB flashen – mit Schutz-Bestätigung.
 import { del, enc, fwDate, get, patch, post } from './api';
+import { offerEsphome } from './esphome';
 import { ask, askText, confirmBox, confirmProtected } from './dialog.svelte';
 import { toast, tryDo } from './toast.svelte';
 import { t } from './i18n.svelte';
@@ -63,6 +64,7 @@ export interface DevRef {
   /** ota.host leer: IP, die das Gerät gerade per MQTT meldet (Ersatz, sichtbar als „Adresse aus Status“) */
   hostState?: string;
   protected: boolean;
+  lastFlash?: { esphome?: boolean };
 }
 
 /** Adresse fürs OTA: ota.host (getrimmt wie auf dem Server), sonst die gemeldete IP. */
@@ -97,10 +99,9 @@ export async function flashOta(d: DevRef, fw?: FwRef, onsaved?: () => unknown) {
   // 0.26.1: freiwillig das bisherige OTA-Passwort (falls auf dem Gerät noch ein anderes gilt); leer = ignoriert
   let oldPassword: string | undefined;
   const secret = { label: t('Previous OTA password (only if changed)'), set: (v: string) => (oldPassword = v) };
-  // 1.2: Umstieg von ESPHome – nur anbieten, solange sich keine Sketchyard-Firmware von dort meldet
+  // 1.2: Umstieg von ESPHome – nur anbieten, wenn dort noch ESPHome laufen kann
   let esphome: boolean | undefined;
-  const rt = live.runtime[d.name];
-  const check = !d.fqbn?.startsWith('esp32:') || (rt?.online && rt.report) ? undefined : {
+  const check = !offerEsphome(d, live.runtime[d.name]) ? undefined : {
     label: t('ESPHome is still running on the device'),
     hint: t('Sketchyard replaces ESPHome. WiFi and MQTT must be correct in this device definition. The old Home Assistant entries of ESPHome are not taken over.'),
     secretLabel: t('OTA password of ESPHome (empty if none)'),

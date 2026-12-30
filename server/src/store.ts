@@ -546,8 +546,8 @@ export interface FirmwareRef {
 }
 export interface DeviceState {
   lastBuild?: FirmwareRef & { ok: boolean };
-  /** letzter Flash-Versuch (auch fehlgeschlagen) */
-  lastFlash?: FirmwareRef & { ok: boolean };
+  /** letzter Flash-Versuch (auch fehlgeschlagen); esphome: Umstieg nicht gelungen, dort kann noch ESPHome laufen */
+  lastFlash?: FirmwareRef & { ok: boolean; esphome?: boolean };
   /** USB-Port des letzten USB-Flashs (A34: /api/ext-flash verweigert ihn bei geschützten Geräten) */
   usbPort?: string;
   /** letzter erfolgreicher Flash = was auf dem Gerät läuft (soweit Sketchyard es weiß) */

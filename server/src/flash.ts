@@ -328,7 +328,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
         if (esphome) await esphomeOta({ ...opts, password: given });
         else usedPw = await otaWithFallback(tries, (password) => (otaMethod(def) === 'http' ? httpOta({ ...opts, password }) : espota({ ...opts, password })), ctx.log);
       } catch (e) {
-        await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
+        await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false, ...(esphome ? { esphome } : {}) }; });
         const hint = esphome ? undefined : gatewayVerifyHint(def, prev);
         if (hint && e instanceof Error) e.message += `\n${hint}`;
         if (e instanceof OtaAuthError && esphome) e.message += `\n${tr('Enter the OTA password from the ESPHome configuration in the flash dialog. Nothing was changed on the device.')}`;
@@ -356,7 +356,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
       if (res !== 'sketchyard') {
         // Safe Mode: die neue Firmware ist drauf (ab jetzt gilt ihr Passwort), nur der eigene Code läuft nicht
         const at = Date.now();
-        await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at, ok: false }; if (res === 'safemode') s.installed = { id: fw.id, version: fw.version, at }; });
+        await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at, ok: false, ...(res === 'safemode' ? {} : { esphome }) }; if (res === 'safemode') s.installed = { id: fw.id, version: fw.version, at }; });
         if (res === 'safemode') {
           await confirmInstalled(device, fw.id);
           throw new UserError(tr('The new firmware is on the device, but it runs in safe mode: it crashed several times at start, your own code does not run. Correct the sketch and install again over WiFi (without the ESPHome tick).'));
@@ -386,9 +386,9 @@ export const CONFIRM_BACK_MS = 180_000;
 export const esphomeWait: { timeoutMs?: number; settleMs?: number; graceMs?: number; intervalMs?: number } = {};
 /**
  * Nach dem Umstieg von ESPHome: wie lange auf die erste Meldung gewartet wird und wie lange das Gerät danach
- * ohne Unterbrechung online sein muss. Das ist länger, als die Firmware zum Bootloader zurückfallen kann
- * (SY_STABLE_S, beim LoRa-Gateway die Prüf-Frist SY_LORA_GW_VERIFY_S) und als der Broker bis „offline“
- * braucht (1,5 × SY_MQTT_KEEPALIVE).
+ * ohne Unterbrechung online sein muss: so lange, wie die Firmware zum Bootloader zurückfallen kann (SY_STABLE_S,
+ * beim LoRa-Gateway die Prüf-Frist SY_LORA_GW_VERIFY_S), und dazu die Zeit, die der Broker bis „offline“ braucht
+ * (1,5 × SY_MQTT_KEEPALIVE) – sonst bliebe ein Gerät unbemerkt, das kurz vor der Frist verstummt. Plus Reserve.
  */
 export function esphomeTimes(def: DeviceDef) {
   const num = (k: string, std: number) => {
@@ -398,7 +398,7 @@ export function esphomeTimes(def: DeviceDef) {
   const verify = def.sketchyard?.lora_gateway ? num('SY_LORA_GW_VERIFY_S', GATEWAY_VERIFY_MS / 1000) : 0;
   return {
     timeoutMs: verify ? verify * 1000 + 60_000 : CONFIRM_BACK_MS,
-    settleMs: (Math.max(num('SY_STABLE_S', 60), 1.5 * num('SY_MQTT_KEEPALIVE', 30), verify) + 30) * 1000,
+    settleMs: (Math.max(num('SY_STABLE_S', 60), verify) + 1.5 * num('SY_MQTT_KEEPALIVE', 30) + 30) * 1000,
     ...esphomeWait,
   };
 }

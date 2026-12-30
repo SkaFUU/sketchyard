@@ -42,7 +42,7 @@ export interface DeviceSummary {
   mqttForeign?: boolean;
   /** WLAN aus den Standard-Zugangsdaten oder eigenes */
   wifiMode?: 'default' | 'own';
-  lastFlash?: { id: string; at: number; ok: boolean; version?: string };
+  lastFlash?: { id: string; at: number; ok: boolean; version?: string; esphome?: boolean };
   latestFirmware?: { id: string; version?: string; builtAt: string };
   updateDue: boolean;
   knownBad?: string;

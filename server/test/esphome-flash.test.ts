@@ -110,6 +110,7 @@ test('falsches Passwort: Auftrag schlägt fehl, nichts gesendet, nichts als inst
   assert.match(j.error ?? '', /abgelehnt[\s\S]*nichts geändert/);
   assert.equal(received.length, 0);
   assert.equal(installedOf((await getState()).falsch), undefined);
+  assert.equal((await getState()).falsch.lastFlash?.esphome, true);
 });
 
 test('Rückfall: ESPHome meldet sich nach dem Neustart wieder → Fehler, nicht als installiert vermerkt', async () => {
@@ -119,6 +120,7 @@ test('Rückfall: ESPHome meldet sich nach dem Neustart wieder → Fehler, nicht 
   assert.match(j.error ?? '', /läuft wieder ESPHome/);
   const s = (await getState()).zurueck;
   assert.equal(s.lastFlash?.ok, false);
+  assert.equal(s.lastFlash?.esphome, true); // Häkchen beim nächsten Versuch wieder anbieten
   assert.equal(installedOf(s), undefined);
 });
 
@@ -172,6 +174,7 @@ test('Safe Mode: Fehler mit Hinweis, aber die neue Firmware gilt als installiert
   assert.doesNotMatch(j.log.join('\n'), /Flash erfolgreich|Umstieg von ESPHome ist fertig/);
   const s = (await getState()).safe;
   assert.equal(s.lastFlash?.ok, false);
+  assert.equal(s.lastFlash?.esphome, undefined);
   assert.equal(installedOf(s)?.id, ID);
   assert.deepEqual(await loginCandidates('safe', NEU), [NEU]);
 });

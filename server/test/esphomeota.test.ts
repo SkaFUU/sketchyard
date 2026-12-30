@@ -9,6 +9,7 @@ import { esphomeAnswers, esphomeOta, waitAfterEsphome } from '../src/esphomeota.
 import { OtaAuthError } from '../src/espota.js';
 import { devEvents, setAvail, setReport } from '../src/devstate.js';
 import { esphomePossible, esphomeTimes } from '../src/flash.js';
+import { offerEsphome } from '../../web/src/lib/esphome.js';
 
 const h = (a: string, s: string | Buffer) => crypto.createHash(a).update(s).digest('hex');
 
@@ -327,11 +328,32 @@ test('Nach dem Senden: ESPHome antwortet noch einmal oder Broker weg → die Zei
 
 test('Wartezeiten: länger als der Bootloader-Rückfall und die Offline-Meldung des Brokers', () => {
   const t = (sketchyard: object, defines?: object) => esphomeTimes({ name: 'x', board: {}, sketchyard, defines } as unknown as Parameters<typeof esphomeTimes>[0]);
-  assert.deepEqual(t({}), { timeoutMs: 180_000, settleMs: 90_000 });
-  assert.deepEqual(t({ lora_gateway: true }), { timeoutMs: 360_000, settleMs: 330_000 });
-  assert.equal(t({}, { SY_STABLE_S: '120' }).settleMs, 150_000);
-  assert.equal(t({}, { SY_MQTT_KEEPALIVE: 120 }).settleMs, 210_000);
-  assert.deepEqual(t({ lora_gateway: true }, { SY_LORA_GW_VERIFY_S: 600 }), { timeoutMs: 660_000, settleMs: 630_000 });
+  assert.deepEqual(t({}), { timeoutMs: 180_000, settleMs: 135_000 });
+  assert.deepEqual(t({ lora_gateway: true }), { timeoutMs: 360_000, settleMs: 375_000 });
+  assert.equal(t({}, { SY_STABLE_S: '120' }).settleMs, 195_000);
+  assert.equal(t({}, { SY_MQTT_KEEPALIVE: 120 }).settleMs, 270_000);
+  assert.deepEqual(t({ lora_gateway: true }, { SY_LORA_GW_VERIFY_S: 600 }), { timeoutMs: 660_000, settleMs: 675_000 });
+});
+
+test('Wartezeiten: ein Gerät, das kurz vor der Frist verstummt, ist beim Broker rechtzeitig „offline“', async () => {
+  const port = await silent();
+  // Zeiten 1:500 verkürzt; letztes Paket kurz vor der Frist, der Broker meldet 1,5 × Keepalive danach „offline“
+  for (const [gw, limit] of [[false, 60], [true, 300]] as const) {
+    const w = esphomeTimes({ name: 'x', board: {}, sketchyard: gw ? { lora_gateway: true } : {} } as unknown as Parameters<typeof esphomeTimes>[0]);
+    const device = gw ? 'esph28' : 'esph27';
+    const p = waitAfterEsphome({ device, host: '127.0.0.1', port, timeoutMs: 200, settleMs: w.settleMs / 500, graceMs: 10, intervalMs: 5 });
+    setAvail(device, true, true);
+    later((limit - 1 + 45) * 2, () => setAvail(device, false, true));
+    assert.equal(await p, 'unknown', device);
+  }
+});
+
+test('Häkchen „läuft noch ESPHome“: nicht bei gemeldeter Sketchyard-Firmware, aber wieder nach einem misslungenen Umstieg', () => {
+  const on = { online: true, report: { version: '1.0' } };
+  assert.equal(offerEsphome({ fqbn: 'esp32:esp32:esp32' }, undefined), true);
+  assert.equal(offerEsphome({ fqbn: 'esp32:esp32:esp32' }, on), false);
+  assert.equal(offerEsphome({ fqbn: 'esp32:esp32:esp32', lastFlash: { esphome: true } }, on), true);
+  assert.equal(offerEsphome({ fqbn: 'esp8266:esp8266:d1_mini', lastFlash: { esphome: true } }, undefined), false);
 });
 
 test('Umstieg nur für ESP32 mit OTA', () => {

@@ -706,7 +706,7 @@ export async function startMqtt() {
     clientId: `sketchyard-${instanceId}-${Math.random().toString(16).slice(2, 6)}`,
     will: { topic: statusTopic, payload: Buffer.from('offline'), retain: true, qos: 1 },
     reconnectPeriod: 10_000,
-    keepalive: 30, // einen Ausfall ohne Verbindungsende früher merken (Umstieg von ESPHome wartet 90 s)
+    keepalive: 30, // einen Ausfall ohne Verbindungsende früher merken (Umstieg von ESPHome wartet darauf)
   });
   client = cl;
   cl.on('connect', async () => {
