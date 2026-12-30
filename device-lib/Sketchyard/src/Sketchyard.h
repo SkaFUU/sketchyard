@@ -444,7 +444,13 @@ public:
     sy::Ha::get().setSleepMode(sy::autoExpire(SY_SLEEP_S), !SY_LORA);
     sy::Ha::get().setSkipDiscovery(!sy::needDiscovery(wake_, srtc_.discTag, sy::fwTag()));
     // A26b: unvollständige Discovery dort fortsetzen, wo das letzte Aufwachen aufhörte (sonst immer von vorn)
-    if (srtc_.discTag != sy::fwTag() && srtc_.discDone) sy::Ha::get().setDiscoveryResume((uint16_t)srtc_.discDone);
+    if (srtc_.discTag != sy::fwTag() && srtc_.discDone) {
+#if SY_LORA
+      sy::Ha::get().setDiscoveryResume((uint16_t)srtc_.discDone, !mqtt_.resumed() || lwake_.core.stateOpen);
+#else
+      sy::Ha::get().setDiscoveryResume((uint16_t)srtc_.discDone);
+#endif
+    }
 #if !SY_LORA
     self_ = this;
     haStay_.setName(SY_T("Stay awake", "Wach bleiben"));

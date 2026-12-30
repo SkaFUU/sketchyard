@@ -314,7 +314,9 @@ public:
       // (wakeQuiet), HA hat Discovery und Zustände retained. Nur Discovery, wenn sie unvollständig war.
       up_ = true;
       restored_ = true;
-      if (!skipDisc_)
+      if (!skipDisc_ && resume_)
+        resumeDiscovery();
+      else if (!skipDisc_)
         allPending(true);
       else {
         cursor_ = haFirst();  // nur was vor dem Verbinden gesetzt wurde (F_STATE, Attribute/Verfügbarkeit)
@@ -374,7 +376,8 @@ public:
   void setSkipDiscovery(bool on) { skipDisc_ = on; }
   /** A26b: Discovery beim nächsten connected() erst ab der n-ten Entität (die ersten n kamen in einem
    *  früheren Aufwachen sicher an). Gilt einmal; HA-Neustart (status online) sendet wieder alles. */
-  void setDiscoveryResume(uint16_t n) { resume_ = n; }
+  /** state (nur LoRa): Der Zustand der letzten dieser n Entitäten ging vielleicht verloren → noch einmal senden. */
+  void setDiscoveryResume(uint16_t n, bool state = true) { resume_ = n, resumeState_ = state; }
   /** Entitäten von vorn, deren Discovery in dieser Verbindung gesendet (oder per Fortsetzen übersprungen) ist. */
   uint16_t configsSentCount() const;
   /** Marke zurück: retained Befehle/Zustände dieser Verbindung sind abgearbeitet. */
@@ -427,11 +430,15 @@ private:
   uint8_t* capBuf_ = nullptr;  // saveCmdStates: publishState schreibt hierhin
   size_t capMax_ = 0, capLen_ = 0;
   uint16_t expire_ = 0, resume_ = 0;
+  bool resumeState_ = true, lead_ = false;  // lead_: erst den nächsten fehlenden Eintrag senden, dann Werte
+  HaEntity* leadState_ = nullptr;
   uint32_t restoreUntil_ = 0, syncUntil_ = 0;
   HaEntity* cursor_ = nullptr;  // nächste Entität, deren Discovery/Zustand noch fehlt
   HaEntity* entsHead_ = nullptr;  // 0.23: Listenkopf beim letzten Abgleich (neue Entitäten erkennen)
 
   void allPending(bool cfg = true);
+  void resumeDiscovery();
+  bool leadStep();
   bool publishEnts();
   void endRestore();
   void dispatch(HaEntity* e, const char* what, const char* payload, bool restore);
@@ -1794,6 +1801,7 @@ inline bool Ha::publishConfig(HaEntity* e, bool remove) {
 inline void Ha::allPending(bool cfg) {
   uint16_t skip = cfg ? resume_ : 0;  // A26b: in einem früheren Aufwachen schon gesendet
   resume_ = 0;
+  lead_ = false;
   for (HaEntity* e = haFirst(); e; e = e->next_) {
     if (cfg) e->flag(HaEntity::F_CFG, !skip);
     if (skip) skip--;
@@ -1804,6 +1812,49 @@ inline void Ha::allPending(bool cfg) {
   entsSent_ = !cfg;  // 0.23: nach einer vollständigen Discovery-Runde die Liste melden
   entsHead_ = haFirst();
   cursor_ = haFirst();
+}
+
+/** 1.1.3: still aufgewacht, Discovery unvollständig. Zustände der schon gemeldeten Entitäten liegen am Broker und
+ *  gehen nicht noch einmal hinaus; was der Sketch in diesem Aufwachen gesetzt hat, bleibt vorgemerkt. */
+inline void Ha::resumeDiscovery() {
+  uint16_t i = 0;
+  leadState_ = nullptr;
+  for (HaEntity* e = haFirst(); e; e = e->next_, i++) {
+    bool missing = i >= resume_, last = i + 1 == resume_ && resumeState_;
+    e->flag(HaEntity::F_CFG, missing);
+    if (!missing && !last) continue;
+    e->flag(HaEntity::F_STATE, e->hasState());
+    e->flag(HaEntity::F_AVAIL_SENT | HaEntity::F_ATTR_SENT, false);
+    if (last) leadState_ = e;
+  }
+  resume_ = 0;
+  cfgSkipped_ = entsSent_ = false;
+  entsHead_ = cursor_ = haFirst();
+  lead_ = true;
+}
+
+/** 1.1.3: Vor allen Werten den nächsten fehlenden Eintrag senden (fehlt keiner: die Liste). Sonst füllen die Werte
+ *  jede kurze Wachzeit und die Discovery kommt nie weiter. false = Warteschlange voll, später noch einmal. */
+inline bool Ha::leadStep() {
+  if (HaEntity* e = leadState_) {
+    leadState_ = nullptr;
+    if (e->has(HaEntity::F_STATE)) {
+      e->flag(HaEntity::F_STATE, false);
+      e->lastPub_ = millis();
+      e->states();
+    }
+    e->sendAttrAvail();
+  }
+  HaEntity* e = haFirst();
+  while (e && !e->has(HaEntity::F_CFG)) e = e->next_;
+  if (e) {
+    if (!publishConfig(e)) return false;
+    e->flag(HaEntity::F_CFG, false);
+  } else if (!(entsSent_ = publishEnts())) {
+    return false;
+  }
+  lead_ = false;
+  return true;
 }
 
 /** 0.23: Liste der eigenen Discovery-Topics an die App (sketchyard/<id>/dev/ents, nicht retained):
@@ -2072,6 +2123,7 @@ inline void Ha::loop() {
   // Durchgangs neu kommt, bleibt stehen und löst den nächsten Durchgang aus.
   if (!cursor_ && core1::takeDeferred()) cursor_ = haFirst();
   uint32_t t0 = millis();
+  if (lead_ && !leadStep()) return;
   // Schrittweise: höchstens ~15 ms pro Durchlauf, damit loop() des Anwenders flüssig bleibt
   while (cursor_ && millis() - t0 < 15) {
     HaEntity* e = cursor_;

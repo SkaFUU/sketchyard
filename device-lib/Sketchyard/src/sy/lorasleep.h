@@ -27,6 +27,7 @@ struct SleepBlock {
   uint32_t tag;  // Firmware-Kennung (anderer Sketch geflasht → ungültig)
   CoreSnap core;
   uint32_t diagLo, diagHi;  // RTC-Uhr (µs) der letzten Diagnose, 0 = keine
+  uint32_t pollLo, pollHi;  // 1.1.3: ebenso der letzten Abfrage in der Befehls-Reserve
   float snr;
   int8_t rssi;
   uint8_t pad;
@@ -50,6 +51,8 @@ struct SleepBlock {
   bool valid(uint32_t fwTag) const { return magic == MAGIC && tag == fwTag && haLen <= sizeof ha && sum == calc(); }
   uint64_t diagUs() const { return (uint64_t)diagHi << 32 | diagLo; }
   void setDiagUs(uint64_t us) { diagLo = (uint32_t)us, diagHi = (uint32_t)(us >> 32); }
+  uint64_t pollUs() const { return (uint64_t)pollHi << 32 | pollLo; }
+  void setPollUs(uint64_t us) { pollLo = (uint32_t)us, pollHi = (uint32_t)(us >> 32); }
 };
 
 /**

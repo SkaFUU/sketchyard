@@ -68,7 +68,7 @@ Jedes Aufwachen ist ein neuer Start: `setup()` läuft wieder, normale Variablen 
 2. WLAN und Broker, dann holt es die retained Befehle aus Home Assistant (Schalter, Zahl, Auswahl). **Letzte Änderung gewinnt:** Hat dein Code einen Wert vor Ort geändert (z. B. Taster am Gerät), überschreibt das Gerät den alten Befehl.
 3. Dein Code meldet; `sleepWhenDone()` → Schlaf.
 
-Die Home-Assistant-Discovery sendet das Gerät nur beim ersten Start (und nach neuer Firmware); sie bleibt retained am Broker. Nach einem Neustart von Home Assistant liest HA sie von dort, auch während das Gerät schläft.
+Die Home-Assistant-Discovery sendet das Gerät nur beim ersten Start (und nach neuer Firmware); sie bleibt retained am Broker. Reicht die Wachzeit nicht für alle Einträge, setzen die nächsten Wachzyklen sie fort. Nach einem Neustart von Home Assistant liest HA sie von dort, auch während das Gerät schläft.
 
 Nach dem Einschalten oder Flashen bleibt das Gerät länger wach (bis 300 s), wenn es das Netzwerk nicht erreicht – Zeit, um das WLAN per Hotspot oder Improv einzurichten. Danach schläft es trotzdem; den Neustart ohne Netz des Bausteins *network* gibt es mit Tiefschlaf nicht (sonst begänne die Wartezeit immer neu und der Akku wäre bald leer).
 
@@ -100,6 +100,7 @@ Die App hält das Gerät für das Update wach: Schläft die Firmware **auf dem G
 Ab Geräte-Bibliothek 0.15.0 kann auch ein LoRa-Gerät (Baustein *lora*) schlafen – ein LoRa-Gateway nicht, es muss ständig zuhören.
 
 - Der Funk-Stand (Zähler, letzte Befehlswerte) bleibt während des Schlafs im RTC-Speicher. Nach dem Aufwachen sendet das Gerät sofort – keine Neustart-Meldung, keine neue Discovery, kein Schreiben in den Flash.
+- **Discovery über mehrere Wachzyklen** (ab 1.1.3): Wurden nicht alle Einträge fertig, sendet jeder weitere Wachzyklus zuerst den nächsten fehlenden Eintrag und dann die Werte. Mit SF11 oder SF12 in einem Band mit 1 % Sendezeit kann das viele Wachzyklen dauern; Werte kommen in dieser Zeit seltener. Fehlt danach ein Eintrag, weil der Funk stark gestört war oder das Gateway neu gestartet hat: das Gerät neu starten oder den MQTT-Befehl `discovery` senden.
 - **Befehle:** Über LoRa gibt es keinen retained Befehl beim Broker. Das Gateway hält Befehle aus Home Assistant – auch Knopfdrücke –, bis das Gerät sie bestätigt. Sie kommen im Empfangsfenster nach dem nächsten Paket des Geräts an; hat das Gerät in einem Wachzyklus nichts zu senden, fragt es trotzdem kurz beim Gateway nach. Werte von Schaltern, Zahlen und Auswahlen übersteht der Schlaf im RTC-Speicher.
 - Das Gateway meldet das Gerät nach 30 Minuten ohne Paket *offline*. *Schlafzeit* + *Höchstens wach* unter 30 Minuten wählen; sonst warnt das Build-Log. Mit Schlafzeit 0 (nur Weckpin) ist das Gerät zwischen den Aufwachvorgängen in Home Assistant offline.
 - Vor dem Schlafen bringt das Gerät ein laufendes Senden zu Ende und wartet auf die Bestätigung; Wiederholungen beginnen nur in den ersten 3 s (`SY_LORA_SLEEP_FINISH_MS`) und im Sendezeit-Budget. Nur ein Paket, das danach noch unbestätigt ist, geht verloren, und Werte, die noch auf Sendezeit warten, entfallen – beides zählt in *LoRa verlorene Pakete*. Der nächste Wachzyklus sendet frische Werte.

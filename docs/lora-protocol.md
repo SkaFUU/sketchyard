@@ -75,7 +75,8 @@ delivered, no restart).
 
 A record whose data does not fit into one frame (e.g. the HA discovery of an entity) is sent as a FRAG sequence:
 one fragment per frame, never mixed with other records, at most 32 parts (7328 bytes). The receiver joins the parts
-of one msg id and handles the result like a PUB record; a sequence with a gap is dropped.
+of one msg id and handles the result like a PUB record; a sequence with a gap is dropped. Since 1.1.3 a device with
+deep sleep may continue a sequence in a later wake-up, with the same msg id and from the first part not yet sent.
 
 Topics are shortened: a leading byte 0x01 stands for `sketchyard/<device>/`, 0x02 for the discovery prefix
 (`homeassistant/`). The gateway expands them with the name it has for the dev id.
@@ -124,7 +125,8 @@ all the time.
 - Before sleeping the device saves its radio state to RTC memory (`lorasleep.h`, `SleepBlock`, FNV-1a checksum):
   counters, gateway epochs, command numbers, diagnostic counters, duty-cycle window with an RTC timestamp (the
   sleep time is deducted), time of the last DIAG and the last command values from HA (`SY_LORA_SLEEP_STATE`,
-  256 bytes – over LoRa there is no retained message to fetch after waking).
+  256 bytes – over LoRa there is no retained message to fetch after waking). Since 1.1.3 also a started FRAG
+  sequence (hash, length, msg id, position) and the time of the last poll sent from the command reserve.
 - Waking: the state is used **only** after a deep-sleep wake, only with the same firmware, and **only once** –
   it is invalidated as soon as it is read. A crash or reset later in the same wake cycle finds no old counter
   and falls back to the flash reservation, so no counter (= nonce) is ever used twice. The state must also match
@@ -134,6 +136,13 @@ all the time.
   set in `setup()` therefore once per wake – keep them out of `setup()` on sleeping LoRa devices if airtime
   matters). Command values come back
   from RTC memory; the sketch's own value set before that wins.
+- Unfinished discovery (1.1.3): the next wake-ups continue it. Each sends the next missing entry (after the last one:
+  the entity list) before any other value, otherwise the values would fill every short awake time. An entry that
+  does not fit into one wake-up or its airtime continues at the first part not yet sent. In the host simulation
+  (wake-up every 5 min, 1 % band) 5 entities at SF12 took 70–85 wake-ups, 15 entities at SF11 137–153.
+- Limits: an entry counts as sent even if its frame was given up after 3 tries, if the gateway never confirms
+  (SF12 with the default RX window) or if the gateway restarts in the middle of a sequence spread over wake-ups.
+  Such an entry stays missing until the command `discovery` or a restart of the device.
 - If nothing was sent in a wake cycle, the device sends a poll frame (ACK only) so the gateway can deliver
   waiting commands – the gateway keeps commands until the device confirms, so HA buttons pressed during sleep
   arrive too.

@@ -68,7 +68,7 @@ Each wake-up is a fresh start: `setup()` runs again and normal variables are res
 2. WiFi and broker, then the retained commands from Home Assistant are fetched (switch, number, select). **Last change wins:** if your code changed a value locally (e.g. a button on the device), the device overwrites the old command.
 3. Your code reports; `sleepWhenDone()` → sleep.
 
-The Home Assistant discovery is only sent on the first start (and after new firmware); it stays retained at the broker. After a Home Assistant restart HA reads it from there, even while the device sleeps.
+The Home Assistant discovery is only sent on the first start (and after new firmware); it stays retained at the broker. If the awake time is too short for all entries, the next wake cycles continue it. After a Home Assistant restart HA reads it from there, even while the device sleeps.
 
 After power-on or flashing the device stays awake longer (up to 300 s) if it does not reach the network – time to set up WiFi via hotspot or Improv. After that it sleeps anyway; the restart without network of the block *network* is off with deep sleep (otherwise the waiting time would start over and over and drain the battery).
 
@@ -100,6 +100,7 @@ The app keeps the device awake for the update: if the firmware **on the device**
 From device library 0.15.0 a LoRa device (block *lora*) can sleep too – not a LoRa gateway, it must listen all the time.
 
 - The radio state (counters, last command values) stays in the RTC memory during sleep. On waking the device sends right away – no restart message, no new discovery, no flash write.
+- **Discovery over several wake cycles** (from 1.1.3): if not all entries got through, each further wake cycle first sends the next missing entry and then the values. With SF11 or SF12 in a band with 1 % airtime this can take many wake cycles; values arrive less often during that time. If an entry is still missing afterwards because of heavy radio interference or a gateway restart, restart the device or send the MQTT command `discovery`.
 - **Commands:** over LoRa there is no retained command at a broker. The gateway keeps commands from Home Assistant – also button presses – until the device confirms them. They arrive in the receive window after the device's next packet; if the device has nothing to send in a wake cycle, it asks the gateway briefly anyway. Switch, number and select values survive the sleep in the RTC memory.
 - The gateway reports the device *offline* after 30 minutes without a packet. Choose *Sleep time* + *Awake at most* below 30 minutes; the build log warns otherwise. With sleep time 0 (only wake pin) the device is offline in Home Assistant between wake-ups.
 - Before sleeping the device finishes a running send and waits for its confirmation; repeats only start within the first 3 s (`SY_LORA_SLEEP_FINISH_MS`) and within the airtime budget. Only a packet still unconfirmed after that is lost, and values still waiting for airtime are dropped – both count in *LoRa lost packets*. The next wake cycle sends fresh values.

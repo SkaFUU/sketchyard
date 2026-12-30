@@ -100,6 +100,11 @@ public:
       uint64_t nowUs = esp_rtc_get_time_us();
       if (diagRtc_ && nowUs > diagRtc_ && (nowUs - diagRtc_) / 1000 < DIAG_MS)  // Diagnose nicht bei jedem Aufwachen
         lastDiag_ = millis() - (uint32_t)((nowUs - diagRtc_) / 1000), hasDiag_ = true;
+      // Auch die Abfrage nicht: sonst fräße sie bei SF12 und 1 % fast die ganze Sendezeit, für Messwerte und
+      // Discovery bliebe nichts
+      resPollRtc_ = wake->pollUs();
+      if (resPollRtc_ && nowUs > resPollRtc_ && (nowUs - resPollRtc_) / 1000 < 0x7FFFFFFFULL)
+        resPollAt_ = millis() - (uint32_t)((nowUs - resPollRtc_) / 1000), resPolled_ = true;
     } else {
       core_.setCounters(ep, up ? up : 1, down, &LoraLink::saveUp, &LoraLink::saveDown, this);
     }
@@ -119,6 +124,7 @@ public:
     b.clear();
     core_.sleepSnap(b.core);
     b.setDiagUs(diagRtc_);
+    b.setPollUs(resPollRtc_);
     b.rssi = rssi_, b.snr = snr_;
     if (ok_) radio_.sleep();
     ok_ = false, up_ = false;
@@ -196,7 +202,7 @@ public:
         // Messwerte warten: trotzdem je resPollMs() eine Abfrage (nur ACK), sonst öffnet sich kein
         // Empfangsfenster und ein Befehl aus HA käme nie an (HW-Test A33)
         if (prioOnly && resPollMs() != 0xFFFFFFFFUL && (!resPolled_ || now - resPollAt_ >= resPollMs()))  // passt keine: nie
-          core_.poll(), resPollAt_ = now, resPolled_ = true;
+          core_.poll(), resPollAt_ = now, resPollRtc_ = esp_rtc_get_time_us(), resPolled_ = true;
         size_t fl = core_.stage(prioOnly);
         if (!fl) {
           if (prioOnly && !waiting_) blocked_++, waiting_ = true;  // Messwerte warten auf Sendezeit
@@ -322,7 +328,7 @@ private:
   Handler handler_ = nullptr;
   void* ctx_ = nullptr;
   bool ok_ = false, up_ = false, waiting_ = false, newEpoch_ = false, quiet_ = false, hasDiag_ = false, hasDown_ = false;
-  uint64_t diagRtc_ = 0;
+  uint64_t diagRtc_ = 0, resPollRtc_ = 0;
   int8_t dbm_ = 0, rssi_ = 0;
   float snr_ = 0;
   State st_ = Idle;

@@ -58,12 +58,13 @@ Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschl�
 
 Noch nicht getestet:
 
-- O1 LoRa über Funk: mehrere Funkgeräte an einem Gateway. Fortsetzen der Discovery nach Tiefschlaf und der Mindestabstand von 30 Minuten zwischen Nachforderungen sind über Funk getestet.
+- O1 LoRa über Funk: mehrere Funkgeräte an einem Gateway, und das Fortsetzen eines halb gesendeten Eintrags im nächsten Wachzyklus (nur simuliert). Fortsetzen der Discovery mit ganzen Einträgen und der Mindestabstand von 30 Minuten zwischen Nachforderungen sind über Funk getestet.
 - O2 Arduino Due, nativer USB-Port: Auswahl des Bootloaders im Browser und Flashen am Handy. Reset, Schreiben, Prüfen und Neustart sind am Board getestet.
 
 Bekannte Schwächen:
 
 - O15 SY_WATCH: Dass das Gerät die Anfrage der App vor der Online-Meldung abonniert, sichert der automatische Test nur über die Reihenfolge im Quelltext ab, nicht im Ablauf (am ESP32-C3 geprüft).
+- O16 LoRa mit Tiefschlaf: Ein Eintrag für Home Assistant gilt auch dann als gesendet, wenn der Funk ihn nach 3 Versuchen verloren hat oder das Gateway mitten darin neu gestartet ist. Er fehlt dann bis zum Befehl `discovery` oder einem Neustart des Geräts.
 - O6 Pico 2: Zählerstände seit dem letzten Speichern gehen bei Absturz oder Watchdog verloren. Eine Lösung braucht Versuche mit einem echten Pico 2.
 
 Ideen für später, nicht beauftragt:

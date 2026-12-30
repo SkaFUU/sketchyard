@@ -295,6 +295,82 @@ int main() {
     CHECK(frames != 24 || wakes == 2);
   }
 
+  // ---------- 1.1.3: angefangene lange Nachricht (drei Stücke) über den Schlaf ----------
+  {
+    const char* CT = "homeassistant/sensor/sketchyard_neu/teil/config";
+    auto entry = [](char ch) { return "{\"name\":\"" + std::string(450, ch) + "\",\"dev\":{\"ids\":[\"sketchyard_neu\"]}}"; };
+    const std::string A = entry('a'), B = entry('b');
+    static Core c;
+    fresh(c);
+    c.setCounters(EP, flashUp, flashDown, saveUp, saveDown, nullptr);
+    auto put = [&](const std::string& v) { CHECK(c.publish(CT, (const uint8_t*)v.data(), v.size(), true, 1000)); };
+    auto sleep = [&] {
+      rtc.clear();
+      c.sleepSnap(rtc.core);
+      CHECK(c.resume(rtc.core, EP, flashUp, flashDown, saveUp, saveDown, nullptr));
+    };
+    auto rest = [&] {  // alles hinaus; wie viele Rahmen?
+      int n = 0;
+      for (; c.pending() && n < 20; n++) CHECK(trip(c, gw) == Gw::RX_OK);
+      return n;
+    };
+    auto count = [&](const std::string& v) {
+      size_t n = 0;
+      const std::string head = std::string(CT) + "=" + v.substr(0, 460);  // ganzer Name; das Gateway ergänzt dahinter
+      for (auto& p : io.pubs) n += !p.compare(0, head.size(), head);
+      return n;
+    };
+    io.pubs.clear();
+    pub(c, "1");
+    trip(c, gw);
+    CHECK(c.gwAck());
+    // dieselbe Nachricht: nur der Rest, gleiche Nummer
+    put(A);
+    trip(c, gw);
+    sleep();
+    CHECK(rtc.core.partLen && rtc.core.partOff && !rtc.core.stateOpen);
+    put(A);
+    CHECK(rest() == 2 && count(A) == 1);
+    // andere Nachricht (Eintrag geändert): von vorn, kein Gemisch
+    put(A);
+    trip(c, gw);
+    sleep();
+    put(B);
+    CHECK(rest() == 3 && count(B) == 1 && count(A) == 1);
+    // Stück verloren gegeben: von vorn
+    put(A);
+    trip(c, gw);
+    trip(c, gw, false);
+    sleep();
+    CHECK(!rtc.core.partOff);
+    put(A);
+    CHECK(rest() == 3 && count(A) == 2);
+    // Gateway bestätigt nie: Stücke gelten als angekommen, es geht trotzdem weiter
+    static Core q;
+    fresh(q);
+    q.setCounters(EP, flashUp, flashDown, saveUp, saveDown, nullptr);
+    int n = 0;
+    for (; n < 3; n++) {
+      CHECK(q.publish(CT, (const uint8_t*)B.data(), B.size(), true, 1000));
+      trip(q, gw, false);
+      CHECK(!q.gwAck());
+      rtc.clear();
+      q.sleepSnap(rtc.core);
+      CHECK((rtc.core.partOff != 0) == (n < 2));
+      CHECK(q.resume(rtc.core, EP, flashUp, flashDown, saveUp, saveDown, nullptr));
+    }
+    CHECK(count(B) == 2);
+    // stateOpen: wartet ein Wert vor dem nächsten Eintrag?
+    pub(q, "w");
+    CHECK(q.publish(CT, (const uint8_t*)A.data(), A.size(), true, 1000));
+    q.sleepSnap(rtc.core);
+    CHECK(rtc.core.stateOpen);
+    CHECK(q.publish(CT, (const uint8_t*)A.data(), A.size(), true, 1000));
+    pub(q, "w");
+    q.sleepSnap(rtc.core);
+    CHECK(!rtc.core.stateOpen);
+  }
+
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }

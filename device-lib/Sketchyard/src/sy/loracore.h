@@ -28,6 +28,11 @@ struct CoreSnap {
   uint16_t seenNum[CORE_SEEN];
   uint32_t repeated, lost, sent, rejected, dupes, drops;
   uint32_t id;  // A33: Kennung im Rahmen (v1 oder v2) – passt sie nicht, gilt der Stand nicht
+  // 1.1.3: angefangene lange Nachricht (partLen 0 = keine): das nächste Aufwachen sendet nur den Rest
+  uint32_t partH;
+  uint16_t partLen, partOff;
+  uint8_t partId;
+  uint8_t stateOpen;  // 1.1.3: vor dem nächsten Discovery-Eintrag wartete noch etwas (z. B. der Zustand des vorigen)
 };
 
 /**
@@ -48,6 +53,7 @@ public:
     memcpy(key_, key, 16);
     id_ = devId(dev), ver_ = VERSION;
     n_ = 0, fragOff_ = 0, staged_ = 0, hasFirst_ = false;
+    part_ = Part(), stagedEnd_ = lastEnd_ = 0;
   }
   /** A33, Protokoll Version 2: devId2 = net ‖ fnv16(dev). Sendet nur v2, nimmt nur v2-Downlinks an. */
   void beginV2(const char* dev, const char* prefix, const uint8_t key[16], uint16_t net) {
@@ -79,10 +85,14 @@ public:
    * Vor dem Tiefschlaf sichern (der Aufrufer hat einen laufenden Stop-and-wait vorher zu Ende gebracht).
    * Ein dann noch unbestätigter Rahmen gilt als verloren (nach dem Schlaf wären seine Werte alt; der nächste
    * Wachzyklus sendet frische). Werte, die noch auf Sendezeit warten, ebenfalls: zählt einmal als verloren.
+   * Von einer langen Nachricht merkt er sich die bestätigten Stücke (Part): gibt der Aufrufer nach dem
+   * Aufwachen dieselbe Nachricht wieder ab, geht nur der Rest hinaus. Sonst käme ein Discovery-Eintrag nie an,
+   * wenn er nicht ganz in eine Wachzeit oder deren Sendezeit passt (SF12, Band mit 1 %).
    */
   void sleepSnap(CoreSnap& s) {
     if (unconfirmed_) giveUp();
     if ((stagedData_ && staged_) || n_) lost_++;
+    bool open = valueFirst();
     staged_ = 0, n_ = 0, fragOff_ = 0, hasFirst_ = false, poll_ = false;
     memset(&s, 0, sizeof s);
     s.id = id_;
@@ -91,6 +101,7 @@ public:
     s.gwAck = gwAck_ ? 1 : 0, s.msgId = msgId_, s.seenNext = seenNext_;
     s.gw = gwGuard_.state();
     for (size_t i = 0; i < CORE_SEEN; i++) s.seenH[i] = seen_[i].h, s.seenNum[i] = seen_[i].num;
+    s.partH = part_.h, s.partLen = part_.len, s.partOff = part_.off, s.partId = part_.id, s.stateOpen = open ? 1 : 0;
     s.repeated = repeated_, s.lost = lost_, s.sent = sent_, s.rejected = rejected_, s.dupes = dupes_, s.drops = drops_;
   }
   /**
@@ -107,6 +118,7 @@ public:
     gwGuard_.restore(s.gw);
     gwAck_ = s.gwAck != 0, msgId_ = s.msgId, seenNext_ = s.seenNext;
     for (size_t i = 0; i < CORE_SEEN; i++) seen_[i] = {s.seenH[i], s.seenNum[i]};
+    part_ = {s.partH, s.partLen, s.partOff, s.partId};
     repeated_ = s.repeated, lost_ = s.lost, sent_ = s.sent, rejected_ = s.rejected, dupes_ = s.dupes, drops_ = s.drops;
     return true;
   }
@@ -225,6 +237,18 @@ public:
     }
     return c;
   }
+  /** Wartet ein Wert vor dem nächsten Discovery-Eintrag (oder der Liste)? Reihenfolge in der Warteschlange: Eintrag, sein
+   *  Zustand, nächster Eintrag – steht ein Eintrag vorn, ist der Zustand des vorigen hinaus. */
+  bool valueFirst() const {
+    if (staged_) return stagedData_ && !stagedEnd_;
+    for (size_t i = 0; i < n_; i += 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8))) {
+      if ((q_[i] & ~PRIO) != PUB) continue;
+      const char* t = reinterpret_cast<const char*>(q_ + i + 4);
+      size_t tl = strlen(t);
+      return !(tl >= 7 && !strcmp(t + tl - 7, "/config")) && !(tl >= 5 && !strcmp(t + tl - 5, "/ents"));
+    }
+    return false;
+  }
 
   // ---------- Senden ----------
 
@@ -249,14 +273,15 @@ public:
         if (i) break;  // erst die Kleinen davor senden
         const size_t part = PART;
         uint8_t cnt = (uint8_t)((dl + part - 1) / part);
+        if (!fragOff_) fragOff_ = startMsg(d, dl);
         size_t off = fragOff_, l = dl - off < part ? dl - off : part;
         uint8_t f[3 + part];
-        if (!fragOff_) msgId_++;
         f[0] = msgId_, f[1] = (uint8_t)(off / part), f[2] = cnt;
         memcpy(f + 3, d + off, l);
         w.rec(FRAG, f, 3 + l);
         any = true;
         fragOff_ += l;
+        stagedEnd_ = (uint16_t)fragOff_;
         if (fragOff_ >= dl) {
           fragOff_ = 0;
           i += 3 + dl;
@@ -288,6 +313,7 @@ public:
     awaitCtr_ = up_;
     size_t l = lora::seal(key_, id_, epoch_, up_++, Up, plain_, staged_, frame, ver_);
     staged_ = 0;
+    lastEnd_ = stagedEnd_, stagedEnd_ = 0;
     sent_++;
     memcpy(last_, frame, l);
     lastLen_ = (uint8_t)l;
@@ -329,7 +355,8 @@ public:
   /** Vorbereiteten Klartext verwerfen (passt nie ins Budget). */
   void dropStaged() {
     if (staged_) drops_++;
-    staged_ = 0;
+    if (stagedEnd_) breakMsg();
+    staged_ = 0, stagedEnd_ = 0;
   }
   uint32_t sent() const { return sent_; }
 
@@ -367,6 +394,7 @@ public:
     if (ack && unconfirmed_ && ctr == awaitCtr_) {  // neues Gateway bestätigt genau diesen Uplink
       unconfirmed_ = retry_ = false;
       gwAck_ = true;
+      partSent();
     }
     Reader r(rx_, (size_t)pl);
     while (r.next(t, d, l)) {  // unbekannte Satztypen still überspringen (neuere Gateways)
@@ -375,7 +403,7 @@ public:
       else if (t == FRAG && frags_.add(d, l))
         deliver(frags_.data(), frags_.len(), fn, ctx);
       else if (t == HELLO_REQ)
-        helloReq_ = true;
+        helloReq_ = true, breakMsg();  // Gateway kennt uns nicht mehr: auch keine angefangene Nachricht
     }
     return RX_OK;
   }
@@ -402,6 +430,30 @@ private:
   bool open_ = false, stagedData_ = false, stagedPrio_ = false;
   bool helloReq_ = false;  // A31: Gateway bittet um HELLO + Abos (HELLO_REQ)
   uint8_t msgId_ = 0;
+  /** Zuletzt angefangene lange Nachricht: Prüfsumme und Länge ihrer Daten, Nummer, bis off lückenlos bestätigt. */
+  struct Part {
+    uint32_t h = 0;
+    uint16_t len = 0, off = 0;
+    uint8_t id = 0;
+  };
+  Part part_;
+  bool msgOk_ = false;                    // bisher jedes Stück bestätigt (nach einer Lücke verwirft das Gateway alles)
+  uint16_t stagedEnd_ = 0, lastEnd_ = 0;  // Ende des vorbereiteten / zuletzt gesendeten Stücks (0 = kein Stück)
+  /** Lange Nachricht beginnen: dieselbe wie vor dem Schlaf → ab der bestätigten Stelle weiter, sonst neue Nummer und 0. */
+  size_t startMsg(const uint8_t* d, size_t dl) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < dl; i++) h = (h ^ d[i]) * 16777619u;
+    msgOk_ = true;
+    if (part_.off && part_.off < dl && part_.len == dl && part_.h == h) return msgId_ = part_.id, part_.off;
+    part_.h = h, part_.len = (uint16_t)dl, part_.off = 0, part_.id = ++msgId_;
+    return 0;
+  }
+  void breakMsg() { msgOk_ = false, part_.off = 0; }
+  /** Zuletzt gesendetes Stück ist drüben (ganze Nachricht: nichts fortzusetzen). */
+  void partSent() {
+    if (lastEnd_ && msgOk_) part_.off = lastEnd_ < part_.len ? lastEnd_ : 0;
+    lastEnd_ = 0;
+  }
   uint32_t firstAt_ = 0, drops_ = 0, sent_ = 0, rejected_ = 0, dupes_ = 0;
   struct Seen {
     uint32_t h;
@@ -432,9 +484,15 @@ private:
   bool unconfirmed_ = false, retry_ = false, gwAck_ = false, poll_ = false;
   uint32_t awaitCtr_ = 0, repeated_ = 0, lost_ = 0;
   void giveUp() {
-    if (gwAck_) lost_++;  // altes Gateway (bestätigt nie): einmal senden wie bisher, kein Verlust
-    gwAck_ = false;       // bis zur nächsten Bestätigung ohne Wiederholung
     unconfirmed_ = retry_ = false;
+    if (!gwAck_) {  // Gateway bestätigt nie (alt, oder SF12: Antwort länger als das Fenster): einmal senden, kein Verlust
+      partSent();
+      return;
+    }
+    lost_++;
+    gwAck_ = false;  // bis zur nächsten Bestätigung ohne Wiederholung
+    if (lastEnd_) breakMsg();
+    lastEnd_ = 0;
   }
   uint32_t epoch_ = 0, up_ = 0, upReserved_ = 0;
   Replay replay_;

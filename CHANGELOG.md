@@ -10,13 +10,16 @@
   library* (on by default). The new version is only set if the build succeeds.
 - **Fix: missing Home Assistant entries of LoRa devices with deep sleep.** With more than about seven entities, the
   device went to sleep before all entries were sent and still took them as done, so the rest never appeared in Home
-  Assistant. Now it stays awake long enough after a start, and if a wake-up is too short, the next one continues with
-  the first missing entry. **Update the LoRa device itself;** the gateway can stay on its version.
+  Assistant. Now it stays awake long enough after a start, and if a wake-up is too short, the next ones continue: first
+  the next missing entry, then the values. This also works if a single entry does not fit into one wake-up (SF11/SF12 in
+  a band with 1 % airtime), but then it takes many wake-ups. The device also no longer polls the gateway at every wake-up
+  while values wait for airtime. **Update the LoRa device itself;** the gateway can stay on its version.
 - **History:** repairing a damaged project history now also works after another Git program cleaned up the folder
   (`git gc`). Before, an empty branch file went unnoticed and the history silently showed an old entry. Entries fetched
   from another repository (`git fetch`) no longer replace your own ones in a repair.
-- **Tested on hardware:** the deep sleep fix over radio with two ESP32-S3 LoRa boards (start, two broker outages, 30
-  minutes between two requests), and flashing an Arduino Due through its native USB port on a PC.
+- **Tested on hardware:** an earlier state of the deep sleep fix over radio with two ESP32-S3 LoRa boards (start, two
+  broker outages, 30 minutes between two requests); continuing within an entry and the new order are covered by a host
+  simulation only. And flashing an Arduino Due through its native USB port on a PC.
 
 ## 1.1.2 – Live table and LoRa gateway
 
