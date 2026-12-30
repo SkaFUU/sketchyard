@@ -336,7 +336,11 @@ private:
   bool ok_ = false, up_ = false, waiting_ = false, newEpoch_ = false, quiet_ = false, hasDiag_ = false, hasDown_ = false;
   uint64_t diagRtc_ = 0, resPollRtc_ = 0, upRtc_ = 0;  // upRtc_: letzter Uplink
   uint32_t keepMs_ = keepAliveMs(SY_LORA_GW_OFFLINE_S, 0, 0);
-  bool keepDue() const { return upRtc_ && (esp_rtc_get_time_us() - upRtc_) / 1000 >= keepMs_; }
+  bool upWake_ = false;                                // in diesem Aufwachen schon gesendet: dann höchstens alle 5 min
+  bool keepDue() const {
+    uint64_t ms = (esp_rtc_get_time_us() - upRtc_) / 1000;
+    return upRtc_ && ms >= keepMs_ && (!upWake_ || ms >= 300000);
+  }
   int8_t dbm_ = 0, rssi_ = 0;
   float snr_ = 0;
   State st_ = Idle;
@@ -403,7 +407,7 @@ private:
       core_.windowClosed();  // nicht gesendet: wie ohne Bestätigung
       return;
     }
-    upRtc_ = esp_rtc_get_time_us();
+    upRtc_ = esp_rtc_get_time_us(), upWake_ = true;
     txAt_ = now, txAir_ = air, st_ = Tx;
   }
   static bool saveUp(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("up", v) == sizeof(uint32_t); }

@@ -86,8 +86,8 @@ static void onMsg(const char* t, const char* p, void*) {
 }
 static const uint32_t OFFLINE_MS = 1800000;  // wie SY_LORA_GW_OFFLINE_S
 /** Ein Aufwachen (RAM neu) bis zum Schlaf. Der Sketch setzt nent neue Werte und will gleich wieder schlafen.
- *  onS: Gerät ohne Tiefschlaf – so lange an, jede Minute neue Werte. */
-static void wake(sy::Wake why, int nent, int no, uint32_t awakeS, uint32_t sleepS, uint32_t onS = 0) {
+ *  onS: Gerät ohne Tiefschlaf – so lange an, jede Minute neue Werte. pinS: so früh weckt danach der Weckpin (0: nicht). */
+static void wake(sy::Wake why, int nent, int no, uint32_t awakeS, uint32_t sleepS, uint32_t onS = 0, uint32_t pinS = 0) {
   static L::SleepBlock lw;
   sy::haFirst() = nullptr;
   sy::Ha& ha = *new (&sy::Ha::get()) sy::Ha();
@@ -136,7 +136,7 @@ static void wake(sy::Wake why, int nent, int no, uint32_t awakeS, uint32_t sleep
   link().toSleep(rtc);
   rtc.haLen = 0;
   rtc.seal(FW);
-  for (uint32_t s = 0; s < sleepS; s++) fakeNow += 1000, gw->loop(fakeNow, OFFLINE_MS);
+  for (uint32_t s = 0; s < (pinS ? pinS : sleepS); s++) fakeNow += 1000, gw->loop(fakeNow, OFFLINE_MS);
 }
 
 struct Case {
@@ -254,6 +254,31 @@ int main() {
     CHECK(offline() == off0 && (off0 == 0 || r.sleepS + 300 > 1800));
     delete g;
   }
+
+  // Dasselbe, aber der Weckpin weckt unregelmäßig dazwischen: der nächste Schlaf dauert danach wieder voll
+  uint32_t rng = 12345;
+  auto rnd = [&](uint32_t m) { return rng ^= rng << 13, rng ^= rng >> 17, rng ^= rng << 5, rng % m; };
+  const Run pins[] = {
+      {12, P1, 15, 300, 30},  {12, P1, 15, 900, 30}, {12, P1, 15, 1200, 30}, {12, P1, 15, 1500, 30}, {12, P1, 5, 1200, 30},
+      {12, P1, 15, 1200, 120}, {11, P1, 15, 1200, 30}, {11, P1, 15, 1500, 30}, {10, P1, 15, 1200, 30}, {12, P10, 15, 1500, 30}, {7, P1, 15, 1500, 30},
+  };
+  for (const Run& r : pins)
+    for (uint32_t pct : {10u, 33u, 70u, 100u}) {
+      sf = r.sf, hz = r.hz, rxMs = 1500, lossPct = 0;
+      Io broker;
+      Gw* g = new Gw();
+      fresh(broker, g);
+      int no = 1, n = 0;
+      wake(sy::Wake::Start, r.nent, no++, r.awakeS, r.sleepS);
+      size_t off0 = offline();
+      while (discTag != FW && n++ < 3000) wake(sy::Wake::Timer, r.nent, no++, r.awakeS, r.sleepS);
+      CHECK(discTag == FW);
+      for (int k = 0; k < 400; k++) wake(sy::Wake::Timer, r.nent, no++, r.awakeS, r.sleepS, 0, rnd(100) < pct ? 1 + rnd(r.sleepS) : 0);
+      printf("SF%-2d %s %2d Werte, Schlaf %4u s, wach %3u s, Weckpin %3u %%: %zu-mal offline\n", r.sf, r.hz == P1 ? " 1 %" : "10 %", r.nent, r.sleepS, r.awakeS, pct,
+             offline() - off0);
+      CHECK(offline() == off0);
+      delete g;
+    }
 
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;

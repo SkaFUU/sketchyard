@@ -47,7 +47,9 @@ Values that come up within 2 s go in one packet. After each packet the device li
 
 **Confirmation (device library 0.15.0 on device and gateway):** the gateway confirms every packet. If the confirmation is missing, the device sends the same packet again right away – at most 3 times in all, and only within the airtime budget. Commands stay at the gateway until the device confirms them (at most 5 tries). A repeat costs as much airtime as the first packet. With an older gateway or device everything works as before, without confirmation.
 
-**Command reserve (0.20.0):** measured values use at most 80 % of the budget (`cmd_reserve_pct`, default 20 %). The rest stays free, so a switch from HA still gets its answer when the budget is nearly used up.
+**Command reserve (0.20.0):** measured values use at most 80 % of the budget (`cmd_reserve_pct`, default 20 %). The rest stays free, so a switch from HA still gets its answer when the budget is nearly used up. The short polls that keep the device online at the gateway while the budget is used up also come out of this reserve. So with SF11 or SF12 in a band with 1 %, **leave it at 20 %**: below 12 % Home Assistant shows the device offline again and again as soon as the measured values use up the budget. With `0` this can happen at any spreading factor.
+
+**Bands with 0.1 % (e.g. 863–865 MHz):** with the block *ha* use only SF7 to SF9. From SF10 a Home Assistant entry does not fit into the airtime of one hour (3.6 s) – the entries never get finished and no values arrive. Even with SF9 it takes long until all entries are there.
 
 **Fewer packets (0.20.0):** in the pin table, rows with **HA** and a number value have the fields *Deadband* and *Min. interval (s)*. Deadband: a new value is only sent when it differs by at least that much from the last one sent. Min. interval: at most every so many seconds. Held values are not lost – the newest goes out later (after the interval, with deadband only after 5 minutes, and before deep sleep). Both are empty by default; on LoRa devices the field shows a suggestion. In your own code: `setDeadband()` and `setMinInterval()` on `HaSensor`.
 

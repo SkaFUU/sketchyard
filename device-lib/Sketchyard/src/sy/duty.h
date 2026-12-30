@@ -78,12 +78,11 @@ inline uint32_t reservePollMs(uint32_t budgetMs, uint8_t reservePct, uint32_t po
 /**
  * 1.1.3: So lange (ms) darf der letzte Uplink her sein, bis auch in der Befehls-Reserve eine Abfrage hinausmuss. Das
  * Gateway meldet nach offlineS ohne Uplink „offline“; bis dahin muss noch ein Schlaf (+5 %, die RTC-Uhr ist ungenau) samt
- * Wachzeit hineinpassen. Mindestens fast die Schlafzeit: höchstens eine solche Abfrage je Aufwachen.
+ * Wachzeit hineinpassen – auch wenn zwischendurch der Weckpin geweckt hat. Passt keiner mehr hinein: 60 s.
  */
 inline uint32_t keepAliveMs(uint32_t offlineS, uint32_t sleepS, uint32_t awakeS) {
-  uint64_t gap = (uint64_t)sleepS * 21 / 20 + awakeS + 100, low = (uint64_t)sleepS * 9 / 10;
+  uint64_t gap = (uint64_t)sleepS * 21 / 20 + awakeS + 100;
   uint64_t s = offlineS > gap ? offlineS - gap : 0;
-  if (s < low) s = low;
   if (s < 60) s = 60;
   return s > 4000000 ? 4000000000UL : (uint32_t)(s * 1000);
 }
