@@ -145,6 +145,7 @@
       <button role="radio" aria-checked={way === 'usb'} class:on={way === 'usb'} disabled={step !== 'start'} onclick={() => ((way = 'usb'), (wayChosen = true))}>{t('Via USB cable')}</button>
     </div>
     {#if why && way === 'usb'}<p class="small why">{why}</p>{/if}
+    {#if way === 'usb' && !installed && dev.ota && dev.fqbn?.startsWith('esp32:')}<p class="small why">{otaAddr(dev) ? t('If ESPHome is still running on the device, it also works over WiFi: choose “Over WiFi (OTA)”.') : t('If ESPHome is still running on the device, it also works over WiFi: enter its IP as OTA address first.')}</p>{/if}
     {#if way === 'ota' && !dev.host && dev.hostState}<p class="small why">{stateAddrText(dev.hostState)}</p>{/if}
 
     <ol class="steps small">

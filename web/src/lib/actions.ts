@@ -5,6 +5,7 @@ import { del, enc, fwDate, get, patch, post } from './api';
 import { ask, askText, confirmBox, confirmProtected } from './dialog.svelte';
 import { toast, tryDo } from './toast.svelte';
 import { t } from './i18n.svelte';
+import { live } from './live.svelte';
 
 /** Projektliste ⋯ → „Löschen …“ (Projekt ohne Gerät). Nutzt ein Gerät das Projekt, erklärt ein Hinweis den Weg übers Gerät.
  *  Liefert true, wenn gelöscht. 0.24: kein Namen-Eintippen mehr. */
@@ -57,6 +58,7 @@ export async function clearBuildFiles(d: { name: string }) {
 
 export interface DevRef {
   name: string;
+  fqbn?: string;
   host?: string;
   /** ota.host leer: IP, die das Gerät gerade per MQTT meldet (Ersatz, sichtbar als „Adresse aus Status“) */
   hostState?: string;
@@ -95,6 +97,15 @@ export async function flashOta(d: DevRef, fw?: FwRef, onsaved?: () => unknown) {
   // 0.26.1: freiwillig das bisherige OTA-Passwort (falls auf dem Gerät noch ein anderes gilt); leer = ignoriert
   let oldPassword: string | undefined;
   const secret = { label: t('Previous OTA password (only if changed)'), set: (v: string) => (oldPassword = v) };
+  // 1.2: Umstieg von ESPHome – nur anbieten, solange sich keine Sketchyard-Firmware von dort meldet
+  let esphome: boolean | undefined;
+  const rt = live.runtime[d.name];
+  const check = !d.fqbn?.startsWith('esp32:') || (rt?.online && rt.report) ? undefined : {
+    label: t('ESPHome is still running on the device'),
+    hint: t('Sketchyard replaces ESPHome. WiFi and MQTT must be correct in this device definition. The old Home Assistant entries of ESPHome are not taken over.'),
+    secretLabel: t('OTA password of ESPHome (empty if none)'),
+    set: (on: boolean) => (esphome = on || undefined),
+  };
   // ota.host leer: die IP meldet das Gerät selbst – ausdrücklich bestätigen lassen; der Server flasht nur an genau diese
   let expectHost: string | undefined;
   if (!host && d.hostState) {
@@ -105,12 +116,13 @@ export async function flashOta(d: DevRef, fw?: FwRef, onsaved?: () => unknown) {
       ok: t('Flash to {ip}', { ip }),
       alt: t('Save address permanently and flash'),
       secret: d.protected ? undefined : secret,
+      check: d.protected ? undefined : check,
     });
     if (r === null) return;
     // geschützt: erst den Namen bestätigen lassen – bei Abbruch wird auch nichts gespeichert
     let confirm: string | undefined;
     if (d.protected) {
-      const n = await confirmProtected(d.name, title, secret);
+      const n = await confirmProtected(d.name, title, secret, check);
       if (n === null) return;
       confirm = n;
     }
@@ -118,19 +130,19 @@ export async function flashOta(d: DevRef, fw?: FwRef, onsaved?: () => unknown) {
       if (!(await tryDo(() => patch(`api/devices/${enc(d.name)}/ota`, { host: ip }), t('Address saved: {ip}', { ip })))) return;
       await onsaved?.();
     } else expectHost = ip;
-    return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, confirm, expectHost, oldPassword })))?.job;
+    return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, confirm, expectHost, oldPassword, esphome })))?.job;
   }
   const text = t('Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.', { what: what(fw), device: d.name, host: host ?? '' });
   let c: { confirm?: string } | undefined;
   if (d.protected) {
-    const n = await confirmProtected(d.name, title, secret);
+    const n = await confirmProtected(d.name, title, secret, check);
     if (n === null) return;
     c = { confirm: n };
   } else {
-    if ((await ask({ title, message: text, ok: t('Flash'), secret })) === null) return;
+    if ((await ask({ title, message: text, ok: t('Flash'), secret, check })) === null) return;
     c = {};
   }
-  return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, ...c, oldPassword })))?.job;
+  return (await tryDo(() => post<{ job: string }>(`api/devices/${enc(d.name)}/flash`, { firmware: fw?.id, ...c, oldPassword, esphome })))?.job;
 }
 
 const CMD_TEXT = {

@@ -8,6 +8,7 @@ import { P } from './config.js';
 import { devEvents, runtime, statusIp, type DevReport } from './devstate.js';
 import { resolveHost } from './discovery.js';
 import { espota, OtaAuthError } from './espota.js';
+import { ESPHOME_PORT, esphomeOta, waitAfterEsphome } from './esphomeota.js';
 import { confirmInstalled, loginCandidates, otaWithFallback, setInstalled } from './otaauth.js';
 import { HTTP_OTA_PORT, httpOta } from './httpota.js';
 import { jobs, type Job } from './jobs.js';
@@ -76,7 +77,15 @@ export interface FlashAuth {
    * Sketchyard es kannte). Wird nie angezeigt oder geloggt; leer = ignoriert.
    */
   oldPassword?: string;
+  /**
+   * Nur Oberfläche (1.2): Auf dem Gerät läuft noch ESPHome → über dessen OTA-Protokoll senden. oldPassword ist
+   * dann das OTA-Passwort von ESPHome.
+   */
+  esphome?: boolean;
 }
+
+/** Umstieg von ESPHome per OTA: nur ESP32 (beim ESP8266 teilen Sketchyard und ESPHome den Flash anders auf). */
+export const esphomePossible = (def: DeviceDef) => def.board.fqbn.startsWith('esp32:') && otaMethod(def) === 'espota';
 
 /** M7: Geräte des laufenden Sammel-Updates. Undefined = kein Sammel-Update aktiv. */
 let bulkDevices: Set<string> | undefined;
@@ -274,10 +283,13 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     const installedId = installedOf((await getState())[device])?.id;
     const problems = preFlashChecks(def, fw, runningBytes(list, installedId));
     if (problems.length) throw new UserError(problems.join('\n'));
-    const port = ota.port ?? defaultOtaPort(def);
+    const esphome = auth.source === 'ui' && auth.esphome === true;
+    if (esphome && !esphomePossible(def)) throw new UserError(tr('Switching from ESPHome over the air only works with the ESP32 – install via USB cable once'));
+    // ota.port gilt für die neue Firmware, ESPHome hat seinen eigenen
+    const port = esphome ? ESPHOME_PORT : (ota.port ?? defaultOtaPort(def));
     // Baustein sleep: Gerät erst wach halten (Merker über MQTT), der Merker wird danach immer gelöscht.
     // Entscheidend ist die Firmware AUF dem Gerät, nicht die aktuelle Konfiguration (Umstellung auf/weg von sleep).
-    const sleep = otaSleep(list, installedId, runtime.get(device)?.report);
+    const sleep = esphome ? undefined : otaSleep(list, installedId, runtime.get(device)?.report);
     // ohne Adresse und ohne gemeldete IP gleich abbrechen (schlafende Geräte melden die IP erst nach dem Aufwachen)
     // Schlafgeräte (laut Firmware auf dem Gerät): nie Ersatz aus dem Status, nur ota.host
     const expect = sleep ? undefined : auth.expectHost;
@@ -285,6 +297,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     if (!otaTarget(def, device, expect)) throw noHost();
     const stay = sleep ? await import('./mqtt.js') : undefined;
     let usedPw: string | undefined;
+    let sentTo = '';
     try {
       if (stay && sleep) await waitAwake(device, sleep, stay.setStayAwake, ctx.log);
       const target = otaTarget(def, device, expect);
@@ -298,6 +311,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
         const hint = gatewayVerifyHint(def, prev);
         throw new UserError(tr('{host} cannot be resolved', { host }) + (hint ? `\n${hint}` : ''));
       }
+      sentTo = ip;
       const data = await fsp.readFile(path.join(firmwareDir(device), fw.id, 'firmware.bin'));
       ctx.log(`Firmware ${fw.id}${fw.version ? ` (Version ${fw.version})` : ''} → ${host}${ip !== host ? ` (${ip})` : ''}:${port}`);
       const opts = {
@@ -309,24 +323,41 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
       };
       // 0.26.1: Anmeldung mit dem Passwort auf dem Gerät (kann das alte sein), bei Ablehnung mit dem anderen
       const given = auth.source === 'ui' && auth.oldPassword ? auth.oldPassword : undefined;
-      const tries = await loginCandidates(device, ota.password, given);
+      const tries = esphome ? [given] : await loginCandidates(device, ota.password, given);
       try {
-        usedPw = await otaWithFallback(tries, (password) => (otaMethod(def) === 'http' ? httpOta({ ...opts, password }) : espota({ ...opts, password })), ctx.log);
+        if (esphome) await esphomeOta({ ...opts, password: given });
+        else usedPw = await otaWithFallback(tries, (password) => (otaMethod(def) === 'http' ? httpOta({ ...opts, password }) : espota({ ...opts, password })), ctx.log);
       } catch (e) {
         await updateState(device, (s) => { s.installed = installedOf(s); s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
-        const hint = gatewayVerifyHint(def, prev);
+        const hint = esphome ? undefined : gatewayVerifyHint(def, prev);
         if (hint && e instanceof Error) e.message += `\n${hint}`;
-        if (e instanceof OtaAuthError) e.message += `\n${tr('OTA password changed? Enter the previous password in the flash dialog (“Previous OTA password”) – it is only used for logging in.')}`;
+        if (e instanceof OtaAuthError && esphome) e.message += `\n${tr('Enter the OTA password from the ESPHome configuration in the flash dialog. Nothing was changed on the device.')}`;
+        else if (e instanceof OtaAuthError) e.message += `\n${tr('OTA password changed? Enter the previous password in the flash dialog (“Previous OTA password”) – it is only used for logging in.')}`;
         throw e;
       }
     } finally {
       if (stay) await stay.setStayAwake(device, false).catch((e) => ctx.log(tr('Could not clear "stay awake": {err}', { err: (e as Error).message })));
     }
     const flashedAt = Date.now();
+    if (esphome) {
+      const min = (def.sketchyard?.lora_gateway ? GATEWAY_VERIFY_MS + 60_000 : CONFIRM_BACK_MS) / 60_000;
+      ctx.log(tr('Waiting until the new firmware reports in (at most {min} min) …', { min }));
+      ctx.progress(1, 1, tr('Waiting for the device'));
+      const res = await waitAfterEsphome({ device, host: sentTo, port, version: fw.version, since: flashedAt, timeoutMs: min * 60_000 });
+      if (res === 'esphome') {
+        await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
+        throw new UserError(tr('ESPHome is running on the device again: the new firmware did not start properly and the device switched back. Check WiFi and MQTT in the device definition, then try again.'));
+      }
+      ctx.log(res === 'sketchyard' ? tr('The new firmware has reported in – the switch from ESPHome is done') : tr('Transferred, but the device has not reported in within {min} min. Check in the router and on the MQTT broker whether it is online.', { min }));
+    }
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
     // Das Gerät hat dieses Passwort angenommen → gilt, bis es sich mit der neuen Firmware zurückmeldet
-    await setInstalled(device, usedPw);
-    void confirmWhenBack(device, fw.id, flashedAt, CONFIRM_BACK_MS, fw.version).catch(() => {});
+    // Umstieg von ESPHome: dessen Passwort gilt nicht mehr, ab jetzt das der neuen Firmware
+    if (esphome) await confirmInstalled(device, fw.id);
+    else {
+      await setInstalled(device, usedPw);
+      void confirmWhenBack(device, fw.id, flashedAt, CONFIRM_BACK_MS, fw.version).catch(() => {});
+    }
     ctx.log(tr('Flash successful'));
     await historyAfterFlash(device, fw, ctx.log);
     return { firmware: fw.id };

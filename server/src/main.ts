@@ -1214,14 +1214,14 @@ app.post<{ Params: { name: string }; Body: { lib?: boolean } | undefined }>('/ap
   return { job: (req.body?.lib === true ? await startLibBuild(req.params.name) : startBuild(req.params.name)).id };
 });
 
-app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string; expectHost?: string; oldPassword?: string } }>('/api/devices/:name/flash', async (req) => {
+app.post<{ Params: { name: string }; Body: { firmware?: string; confirm?: string; expectHost?: string; oldPassword?: string; esphome?: boolean } }>('/api/devices/:name/flash', async (req) => {
   // expectHost: die gemeldete IP, die der Mensch in der Rückfrage bestätigt hat (nur wenn ota.host leer)
   const eh = req.body?.expectHost;
   // 0.26.1: bisheriges OTA-Passwort (nur Anmeldung, nur im Passwortspeicher von otaauth.ts, nie geloggt); leer = ignoriert
   const op = req.body?.oldPassword;
   const oldPassword = typeof op === 'string' && op.length > 0 && op.length <= 256 ? op : undefined;
   if (oldPassword) store.addRedaction(oldPassword);
-  const auth = { source: 'ui' as const, confirm: req.body?.confirm, expectHost: typeof eh === 'string' && eh.length <= 64 ? eh : undefined, oldPassword };
+  const auth = { source: 'ui' as const, confirm: req.body?.confirm, expectHost: typeof eh === 'string' && eh.length <= 64 ? eh : undefined, oldPassword, esphome: req.body?.esphome === true };
   await assertFlashAllowed(req.params.name, auth);
   return { job: startFlash(req.params.name, req.body?.firmware, auth).id };
 });

@@ -14,6 +14,15 @@ Baust du außerhalb der App (Arduino IDE, arduino-cli mit der `sketch.yaml` aus 
 `FlashMode=dio` schon in der FQBN. Hat das Board kein solches Menü, steht in der `sketch.yaml` ein Hinweis –
 dann mit den dort genannten `--build-property`-Werten bauen, sonst läuft die Firmware hinter einem ESPHome- oder Tasmota-Bootloader nicht.
 
+**Von ESPHome (nur ESP32):** So geht es aus der App, ohne USB-Kabel:
+
+1. Gerät in Sketchyard anlegen, mit WLAN und MQTT. Unter **OTA-Adresse** die IP eintragen, die das Gerät jetzt mit ESPHome hat.
+2. **Installieren** → **Übers WLAN (OTA)**. Im Dialog **Auf dem Gerät läuft noch ESPHome** anhaken und das OTA-Passwort aus der ESPHome-Konfiguration eingeben. Es dient nur zur Anmeldung und wird nicht gespeichert.
+3. Sketchyard wartet, bis sich die neue Firmware meldet. Schaltet das Gerät auf ESPHome zurück, steht das im Protokoll.
+
+Der Rückfall auf ESPHome hängt vom Bootloader auf dem Gerät ab. Verlass dich bei schwer erreichbaren Geräten nicht darauf: Probiere die Firmware vorher an einem gleichen Board am Tisch und halte ein USB-Kabel bereit.
+Den ESP8266 stellst du einmal per USB um. In Home Assistant entstehen neue Entitäten, die von ESPHome löschst du danach selbst.
+
 ## Warum MQTT und keine native API?
 
 Die MQTT-Discovery von Home Assistant ist eine dokumentierte, stabile Schnittstelle. Sie geht mit jedem Board (sogar einem Arduino Mega mit Ethernet-Shield), braucht keine eigene Integration in Home Assistant, und andere Werkzeuge können dieselben Daten lesen. Der Preis ist ein Broker: in Home Assistant die App **Mosquitto broker** plus die MQTT-Integration – siehe [Erste Schritte](getting-started.html#broker). Sketchyard findet den Broker selbst; Geräte melden sich mit einem eigenen Benutzer an.

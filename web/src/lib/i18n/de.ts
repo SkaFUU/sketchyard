@@ -40,7 +40,7 @@ const de: Record<string, string> = {
   "the latest firmware": "die neueste Firmware",
   "Flash": "Flashen",
   "Flash over the air": "Per OTA flashen",
-  "Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.": "{what} per OTA auf „{device}“ ({host}) flashen? Das Gerät startet danach neu.",
+  "Flash {what} over the air to “{device}” ({host})? The device restarts afterwards.": "Soll {what} per OTA auf „{device}“ ({host}) geflasht werden? Das Gerät startet danach neu.",
   "Restart": "Neustart",
   "Restart “{device}”? Outputs are set again during the restart.": "„{device}“ neu starten? Die Ausgänge werden dabei neu gesetzt.",
   "Start normally": "Normal starten",
@@ -1617,5 +1617,10 @@ const de: Record<string, string> = {
   "Delete the build files of “{name}”? The next build compiles everything again and takes longer. Saved firmware versions stay, going back still works.": "Build-Dateien von „{name}“ löschen? Der nächste Build kompiliert alles neu und dauert länger. Gespeicherte Firmware-Stände bleiben, der Weg zurück geht weiter.",
   "Build files cleared ({mb} MB)": "Build-Dateien gelöscht ({mb} MB)",
   "Device name (fixed: MQTT topics, Home Assistant, firmware)": "Gerätename (fest: MQTT-Topics, Home Assistant, Firmware)",
+  "ESPHome is still running on the device": "Auf dem Gerät läuft noch ESPHome",
+  "Sketchyard replaces ESPHome. WiFi and MQTT must be correct in this device definition. The old Home Assistant entries of ESPHome are not taken over.": "Sketchyard ersetzt ESPHome. WLAN und MQTT müssen in dieser Gerätedefinition stimmen. Die alten Home-Assistant-Einträge von ESPHome werden nicht übernommen.",
+  "OTA password of ESPHome (empty if none)": "OTA-Passwort von ESPHome (leer, wenn keines)",
+  "If ESPHome is still running on the device, it also works over WiFi: choose “Over WiFi (OTA)”.": "Läuft auf dem Gerät noch ESPHome, geht es auch übers WLAN: „Übers WLAN (OTA)“ wählen.",
+  "If ESPHome is still running on the device, it also works over WiFi: enter its IP as OTA address first.": "Läuft auf dem Gerät noch ESPHome, geht es auch übers WLAN: zuerst seine IP als OTA-Adresse eintragen.",
 };
 export default de;

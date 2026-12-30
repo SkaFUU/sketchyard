@@ -47,6 +47,7 @@ const loraSlowPoll = (d: DeviceDef) => {
 };
 
 export const LIB_CHANGES: Record<string, Change[]> = {
+  '1.2.0': [],
   '1.1.3': [
     { only: (d) => sleep(d) && !!d.sketchyard?.lora && !!d.sketchyard?.ha, text: () => tr('LoRa with deep sleep: all Home Assistant entries arrive, even if one wake-up is too short for them') },
     { only: loraSlowPoll, text: () => tr('LoRa: the device no longer shows as offline in Home Assistant while its values wait for airtime') },

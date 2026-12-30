@@ -14,6 +14,15 @@ If you build outside the app (Arduino IDE, arduino-cli with the `sketch.yaml` fr
 already contains `FlashMode=dio`. If the board has no such menu, the `sketch.yaml` carries a note – then build
 with the `--build-property` values named there, otherwise the firmware does not run behind an ESPHome or Tasmota bootloader.
 
+**From ESPHome (ESP32 only):** this is how it works from the app, without a USB cable:
+
+1. Create the device in Sketchyard, with WiFi and MQTT. As **OTA address** enter the IP the device has now with ESPHome.
+2. **Install** → **Over WiFi (OTA)**. In the dialog tick **ESPHome is still running on the device** and enter the OTA password from the ESPHome configuration. It is only used for logging in and is not stored.
+3. Sketchyard waits until the new firmware reports in. If the device switches back to ESPHome, the log says so.
+
+Whether the device can fall back to ESPHome depends on the bootloader on it. Do not rely on it for devices that are hard to reach: try the firmware on the same kind of board on the bench first and keep a USB cable ready.
+Switch an ESP8266 once via USB. Home Assistant gets new entities; delete the ones from ESPHome yourself afterwards.
+
 ## Why MQTT and no native API?
 
 The MQTT discovery of Home Assistant is a documented, stable interface. It works with every board (even an Arduino Mega with an Ethernet shield), needs no custom integration in Home Assistant, and other tools can read the same data. The price is a broker: in Home Assistant the **Mosquitto broker** app plus the MQTT integration – see [Getting started](getting-started.html#broker). Sketchyard finds the broker by itself; devices log in with their own user.

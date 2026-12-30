@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 – Switch from ESPHome over the air
+
+- **New: replace ESPHome on an ESP32 over WiFi.** Tick *ESPHome is still running on the device* in the flash dialog and
+  enter the OTA password of ESPHome. Sketchyard sends the firmware with the OTA protocol of ESPHome, waits until the new
+  firmware reports in and tells you if the device switched back to ESPHome. The ESP8266 still needs USB once. So far only
+  tested against a simulated ESPHome device, not on real hardware.
+
 ## 1.1.3 – Library updates and LoRa deep sleep
 
 - **New device library:** if a new app version brings a device library with changes for a device, its card now shows

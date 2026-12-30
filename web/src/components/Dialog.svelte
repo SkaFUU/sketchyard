@@ -6,12 +6,14 @@
 
   let text = $state('');
   let secret = $state('');
+  let checked = $state(false);
   let inputEl = $state<HTMLInputElement>();
   const d = $derived(dialog.cur);
   $effect(() => {
     if (d) {
       text = d.input?.value ?? '';
       secret = '';
+      checked = false;
       queueMicrotask(() => inputEl?.focus());
     }
   });
@@ -21,11 +23,15 @@
     dialog.cur = null;
     c?.resolve(v);
   }
+  function take() {
+    if (d?.secret && secret) d.secret.set(secret);
+    d?.check?.set(checked);
+    secret = '';
+  }
   function submit(e: Event) {
     e.preventDefault();
     if (!okEnabled) return;
-    if (d?.secret && secret) d.secret.set(secret);
-    secret = '';
+    take();
     close(d?.input ? text.trim() : 'ok');
   }
 </script>
@@ -42,15 +48,19 @@
           <input bind:this={inputEl} bind:value={text} placeholder={d.input.placeholder ?? ''} autocomplete="off" spellcheck="false" />
         </label>
       {/if}
+      {#if d.check}
+        <label class="check"><input type="checkbox" bind:checked /><span>{d.check.label}</span></label>
+        {#if checked && d.check.hint}<p class="msg">{d.check.hint}</p>{/if}
+      {/if}
       {#if d.secret}
-        <label class="field">{d.secret.label}
+        <label class="field">{(checked && d.check?.secretLabel) || d.secret.label}
           <input type="password" bind:value={secret} autocomplete="new-password" spellcheck="false" maxlength="256" />
         </label>
       {/if}
       <div class="row actions">
         <span class="grow"></span>
         <button type="button" class="flat" onclick={() => close(null)}>{t('Cancel')}</button>
-        {#if d.alt}<button type="button" class="flat" onclick={() => { if (d.secret && secret) d.secret.set(secret); secret = ''; close('alt'); }}>{d.alt}</button>{/if}
+        {#if d.alt}<button type="button" class="flat" onclick={() => { take(); close('alt'); }}>{d.alt}</button>{/if}
         <button type="submit" class:warnbtn={d.danger} disabled={!okEnabled}>{d.ok ?? 'OK'}</button>
       </div>
     </form>
@@ -89,6 +99,11 @@
     white-space: pre-wrap;
     max-height: 60vh;
     overflow: auto;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .warnbtn {
     background: var(--err);

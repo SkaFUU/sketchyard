@@ -16,6 +16,8 @@ export interface DialogReq {
    * `set` (ungekürzt, nie gespeichert); leer = nichts eingegeben.
    */
   secret?: { label: string; set: (v: string) => void };
+  /** 1.2: Haken, der beim OK an `set` geht. Eingeschaltet: Hinweis und andere Beschriftung des Passwortfelds. */
+  check?: { label: string; hint?: string; secretLabel?: string; set: (on: boolean) => void };
   resolve: (v: string | null) => void;
 }
 
@@ -31,9 +33,10 @@ export function ask(o: Omit<DialogReq, 'resolve'>): Promise<string | null> {
 /** Geschütztes Gerät: Name eintippen lassen. Liefert den Namen oder null (abgebrochen). */
 import { t } from './i18n.svelte';
 
-export function confirmProtected(device: string, action: string, secret?: DialogReq['secret']) {
+export function confirmProtected(device: string, action: string, secret?: DialogReq['secret'], check?: DialogReq['check']) {
   return ask({
     secret,
+    check,
     title: t('{action}: protected device', { action }),
     message: t('“{device}” is marked as protected (e.g. because it controls blinds, a roof or heating). Flashing restarts the device. Type the device name to confirm.', { device }),
     input: { label: t('Device name'), placeholder: device, expect: device },
