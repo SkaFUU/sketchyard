@@ -126,7 +126,7 @@ all the time.
   counters, gateway epochs, command numbers, diagnostic counters, duty-cycle window with an RTC timestamp (the
   sleep time is deducted), time of the last DIAG and the last command values from HA (`SY_LORA_SLEEP_STATE`,
   256 bytes – over LoRa there is no retained message to fetch after waking). Since 1.1.3 also a started FRAG
-  sequence (hash, length, msg id, position) and the time of the last poll sent from the command reserve.
+  sequence (hash, length, msg id, position) and the times of the last uplink and of the last poll sent from the command reserve.
 - Waking: the state is used **only** after a deep-sleep wake, only with the same firmware, and **only once** –
   it is invalidated as soon as it is read. A crash or reset later in the same wake cycle finds no old counter
   and falls back to the flash reservation, so no counter (= nonce) is ever used twice. The state must also match
@@ -314,6 +314,9 @@ Airtime (device, 0.20):
   and for polls, so a switch still answers when the budget is nearly used up. While values wait, the device sends a
   poll so commands waiting at the gateway still arrive: polls use at most half of the reserve, at least
   `SY_LORA_RESERVE_POLL_MS` (default 60 s) apart (SF7/10 % band: 60 s, SF12/10 %: about 2.3 min, SF12/1 %: about 35 min).
+  From 1.1.3 a poll also goes out earlier if the gateway would otherwise report the device `offline`: last uplink plus
+  the next sleep time (+5 %) and awake time must stay below 30 min, at most one such poll per wake-up. At SF12/1 % polls
+  can then use more than half of the reserve.
 - Pin table / `HaSensor`: `setDeadband(d)` sends a new number only if it differs by at least `d` from the last
   sent one; `setMinInterval(s)` sends at most every `s` seconds. Held values are not lost: the newest is sent
   when the minimum interval has passed (with deadband only: after 5 minutes) and before deep sleep. Both are off by default and work on WiFi too.

@@ -13,7 +13,7 @@
   Assistant. Now it stays awake long enough after a start, and if a wake-up is too short, the next ones continue: first
   the next missing entry, then the values. This also works if a single entry does not fit into one wake-up (SF11/SF12 in
   a band with 1 % airtime), but then it takes many wake-ups. The device also no longer polls the gateway at every wake-up
-  while values wait for airtime. **Update the LoRa device itself;** the gateway can stay on its version.
+  while values wait for airtime, only as often as it needs to stay online. **Update the LoRa device itself;** the gateway can stay on its version.
 - **History:** repairing a damaged project history now also works after another Git program cleaned up the folder
   (`git gc`). Before, an empty branch file went unnoticed and the history silently showed an old entry. Entries fetched
   from another repository (`git fetch`) no longer replace your own ones in a repair.

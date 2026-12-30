@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 // Host-Test LoRa + Tiefschlaf + HA zusammen (1.1.3): echte Klassen Ha, LoraLink und Gateway, nur Funkchip und Flash sind
 // nachgebaut (fakelora). Der Sketch setzt in jedem Aufwachen neue Werte, Wachzeit und Sendezeit sind knapp. Die Discovery
-// muss trotzdem in jedem Fall fertig werden: alle Einträge, zu jedem ein Zustand, und die Liste (dev/ents).
+// muss trotzdem in jedem Fall fertig werden: alle Einträge, zu jedem ein Zustand, und die Liste (dev/ents). Das Gateway
+// (offline nach 30 min ohne Uplink, läuft auch im Schlaf des Geräts) darf ein gesundes Gerät dabei und danach nie offline melden.
 //   g++ -std=gnu++17 -Wall -Wextra -DESP32 -Ifakelora -Ifakeha -I../src lorawake_test.cpp -o /tmp/lorawake && /tmp/lorawake
 #include <stdio.h>
 #include <map>
@@ -83,8 +84,10 @@ static void onMsg(const char* t, const char* p, void*) {
   else if (!strcmp(p, "discovery"))
     ha.setSkipDiscovery(false), sy::discRestart(discTag, discDone, discSafe), discAll = false, ha.connected();
 }
-/** Ein Aufwachen (RAM neu) bis zum Schlaf. Der Sketch setzt nent neue Werte und will gleich wieder schlafen. */
-static void wake(sy::Wake why, int nent, int no, uint32_t awakeS, uint32_t sleepS) {
+static const uint32_t OFFLINE_MS = 1800000;  // wie SY_LORA_GW_OFFLINE_S
+/** Ein Aufwachen (RAM neu) bis zum Schlaf. Der Sketch setzt nent neue Werte und will gleich wieder schlafen.
+ *  onS: Gerät ohne Tiefschlaf – so lange an, jede Minute neue Werte. */
+static void wake(sy::Wake why, int nent, int no, uint32_t awakeS, uint32_t sleepS, uint32_t onS = 0) {
   static L::SleepBlock lw;
   sy::haFirst() = nullptr;
   sy::Ha& ha = *new (&sy::Ha::get()) sy::Ha();
@@ -111,14 +114,20 @@ static void wake(sy::Wake why, int nent, int no, uint32_t awakeS, uint32_t sleep
   ha.connected();
   link().subscribe("sketchyard/t/dev/cmd");
   auto track = [&] { link().discProgress(ha.configsSentCount(), ha.configsSent() && !ha.entsDue(), discSafe, discAll); };
-  const uint32_t capMs = sy::awakeCapS(why, true, !discAll, 300, awakeS) * 1000;
+  const uint32_t capMs = onS ? onS * 1000 : sy::awakeCapS(why, true, !discAll, 300, awakeS) * 1000;
+  if (!onS) link().setSleepGap(sleepS, awakeS);
+  uint32_t set = fakeNow;
   while (fakeNow - t0 < capMs) {
     fakeNow += 5;
     SX1262::active()->tick();
     link().loop(), ha.loop();
     if (discTag != FW) track();
-    gw->loop(fakeNow, 3600000);
-    if (discAll && !ha.busy() && link().idle() && link().sent()) break;
+    gw->loop(fakeNow, OFFLINE_MS);
+    if (onS && fakeNow - set >= 60000) {
+      set = fakeNow, no++;
+      for (int i = 0; i < nent; i++) ent(i).setValue(no + i * 0.5f);
+    }
+    if (!onS && discAll && !ha.busy() && link().idle() && link().sent()) break;
   }
   for (uint32_t f0 = fakeNow; link().finishStep(fakeNow - f0 < 3000);) fakeNow += 1, SX1262::active()->tick();
   if (discTag != FW) track();
@@ -127,7 +136,7 @@ static void wake(sy::Wake why, int nent, int no, uint32_t awakeS, uint32_t sleep
   link().toSleep(rtc);
   rtc.haLen = 0;
   rtc.seal(FW);
-  fakeNow += sleepS * 1000;
+  for (uint32_t s = 0; s < sleepS; s++) fakeNow += 1000, gw->loop(fakeNow, OFFLINE_MS);
 }
 
 struct Case {
@@ -147,6 +156,14 @@ static size_t count(const std::string& t) {
 }
 static std::string cfg(int i) { return "homeassistant/sensor/sketchyard_t/wert_" + std::to_string(i) + "/config="; }
 static std::string st(int i) { return "sketchyard/t/ha/wert_" + std::to_string(i) + "/s/st="; }
+static size_t offline() { return count("sketchyard/t/dev/avail=offline"); }
+static void fresh(Io& broker, Gw* g) {
+  fakeNvs.clear(), rtc.clear(), sy::loraDuty = sy::DutySnap();
+  io = &broker, gw = g;
+  gw->begin(DEVS, 1, "gateway", "sketchyard_gateway", "homeassistant", io, false, nullptr, SY_LORA_NET_ID);
+  fakeNow += 7200000;
+  discTag = discDone = 0;
+}
 static void check(const Case& c) {
   size_t miss = 0, twice = 0, noState = 0;
   for (int i = 0; i < c.nent; i++) {
@@ -179,21 +196,17 @@ int main() {
     for (int mode = 0; mode < 2; mode++) {  // 0: nach dem Einschalten; 1: Befehl „discovery“ erst in einem Aufwachen
       if (mode && c.sf > 10 && c.rx < 4000) continue;
       sf = c.sf, hz = c.hz, rxMs = c.rx, lossPct = 0;
-      fakeNvs.clear(), rtc.clear(), sy::loraDuty = sy::DutySnap();
       Io broker;
       Gw* g = new Gw();
-      io = &broker, gw = g;
-      gw->begin(DEVS, 1, "gateway", "sketchyard_gateway", "homeassistant", io, false, nullptr, SY_LORA_NET_ID);
-      fakeNow += 7200000;
-      discTag = discDone = 0;
+      fresh(broker, g);
       int no = 1, n = 0;
       if (!mode) lossPct = c.loss;
       wake(sy::Wake::Start, c.nent, no++, c.awakeS, 300);
       if (mode) {
         while (discTag != FW && n++ < c.maxWakes * 2) wake(sy::Wake::Timer, c.nent, no++, c.awakeS, 300);
         CHECK(discTag == FW);
+        fakeNow += 7200000, gw->loop(fakeNow, OFFLINE_MS);  // so lange aus: zu Recht offline
         broker.pubs.clear();
-        fakeNow += 7200000;
         CHECK(gw->message("sketchyard/t/dev/cmd", "discovery"));
         for (n = 0; discTag == FW && n < 9; n++) wake(sy::Wake::Timer, c.nent, no++, c.awakeS, 300);
         lossPct = c.loss;
@@ -203,8 +216,44 @@ int main() {
              mode ? "Befehl" : "Start ", n, discTag == FW ? "" : "  NICHT FERTIG");
       CHECK(discTag == FW);
       check(c);
+      if (!c.loss) CHECK(!offline());
       delete g;
     }
+
+  // Danach: Werte füllen das Budget ständig, das Gerät bleibt trotzdem online (Abnahme 1.1.3: SF12 und 1 %)
+  struct Run {
+    int sf;
+    unsigned long hz;
+    int nent;
+    uint32_t sleepS, awakeS;
+  };
+  const Run runs[] = {
+      {12, P1, 2, 300, 30},  {12, P1, 5, 300, 30},   {12, P1, 15, 300, 30},  {12, P1, 15, 60, 30},   {12, P1, 15, 600, 30}, {12, P1, 15, 850, 30},
+      {12, P1, 15, 900, 30}, {12, P1, 15, 1200, 30}, {12, P1, 15, 1650, 30}, {12, P1, 15, 300, 120}, {12, P10, 15, 300, 30}, {11, P1, 15, 300, 30},
+      {10, P1, 15, 300, 30}, {7, P1, 15, 60, 30},    {12, P1, 15, 0, 0},     {11, P1, 15, 0, 0},
+  };
+  for (const Run& r : runs) {
+    sf = r.sf, hz = r.hz, rxMs = 1500, lossPct = 0;
+    Io broker;
+    Gw* g = new Gw();
+    fresh(broker, g);
+    int no = 1, n = 0;
+    size_t off0 = 0;
+    if (!r.sleepS) {
+      wake(sy::Wake::Start, r.nent, no, 30, 0, 86400);
+    } else {
+      wake(sy::Wake::Start, r.nent, no++, r.awakeS, r.sleepS);
+      // Nach dem Einschalten bis 300 s wach: mit 1650 s Schlaf liegt schon das über 30 min, zählt hier nicht
+      off0 = offline();
+      while (discTag != FW && n++ < 3000) wake(sy::Wake::Timer, r.nent, no++, r.awakeS, r.sleepS);
+      CHECK(discTag == FW);
+      for (int k = 0; k < 200; k++) wake(sy::Wake::Timer, r.nent, no++, r.awakeS, r.sleepS);
+    }
+    printf("SF%-2d %s %2d Werte, Schlaf %4u s: %zu-mal offline, %zu Werte angekommen\n", r.sf, r.hz == P1 ? " 1 %" : "10 %", r.nent, r.sleepS, offline() - off0,
+           count("sketchyard/t/ha/"));
+    CHECK(offline() == off0 && (off0 == 0 || r.sleepS + 300 > 1800));
+    delete g;
+  }
 
   printf("%d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;

@@ -48,6 +48,9 @@
 #ifndef SY_LORA_RESERVE_POLL_MS
 #define SY_LORA_RESERVE_POLL_MS 60000UL  // in der Befehls-Reserve: höchstens so oft eine Abfrage (länger, wenn SF/Band es verlangen)
 #endif
+#ifndef SY_LORA_GW_OFFLINE_S
+#define SY_LORA_GW_OFFLINE_S 1800  // so lange ohne Uplink → das Gateway meldet offline (wie loragw_radio.h)
+#endif
 static_assert(SY_LORA_NET_ID >= 0 && SY_LORA_NET_ID <= 0xFFFF, "SY_LORA_NET_ID: 0..65535");
 static_assert(SY_LORA_CMD_RESERVE_PCT >= 0 && SY_LORA_CMD_RESERVE_PCT <= 50, "SY_LORA_CMD_RESERVE_PCT: 0..50");
 namespace sy {
@@ -102,7 +105,7 @@ public:
         lastDiag_ = millis() - (uint32_t)((nowUs - diagRtc_) / 1000), hasDiag_ = true;
       // Auch die Abfrage nicht: sonst fräße sie bei SF12 und 1 % fast die ganze Sendezeit, für Messwerte und
       // Discovery bliebe nichts
-      resPollRtc_ = wake->pollUs();
+      resPollRtc_ = wake->pollUs(), upRtc_ = wake->upUs();
       if (resPollRtc_ && nowUs > resPollRtc_ && (nowUs - resPollRtc_) / 1000 < 0x7FFFFFFFULL)
         resPollAt_ = millis() - (uint32_t)((nowUs - resPollRtc_) / 1000), resPolled_ = true;
     } else {
@@ -124,11 +127,13 @@ public:
     b.clear();
     core_.sleepSnap(b.core);
     b.setDiagUs(diagRtc_);
-    b.setPollUs(resPollRtc_);
+    b.setPollUs(resPollRtc_), b.setUpUs(upRtc_);
     b.rssi = rssi_, b.snr = snr_;
     if (ok_) radio_.sleep();
     ok_ = false, up_ = false;
   }
+  /** Tiefschlaf: Schlafdauer und längste Wachzeit (s) – danach richtet sich, wann spätestens ein Uplink nötig ist. */
+  void setSleepGap(uint32_t sleepS, uint32_t awakeS) { keepMs_ = keepAliveMs(SY_LORA_GW_OFFLINE_S, sleepS, awakeS); }
   /** Epoche wurde bei diesem Start neu angelegt (neues Gerät oder Flash gelöscht). */
   bool epochIsNew() const { return newEpoch_; }
   /** Wie sy::Mqtt: über Funk gibt es kein retained (Befehle wartet das Gateway bis zum Uplink ab). */
@@ -200,8 +205,9 @@ public:
         // auf Befehle und Abfragen hinaus (ein Schalter aus HA kommt an, auch wenn Messwerte das Budget füllen)
         bool prioOnly = reserveHit(now);
         // Messwerte warten: trotzdem je resPollMs() eine Abfrage (nur ACK), sonst öffnet sich kein
-        // Empfangsfenster und ein Befehl aus HA käme nie an (HW-Test A33)
-        if (prioOnly && resPollMs() != 0xFFFFFFFFUL && (!resPolled_ || now - resPollAt_ >= resPollMs()))  // passt keine: nie
+        // Empfangsfenster und ein Befehl aus HA käme nie an (HW-Test A33). Früher, wenn das Gateway das Gerät sonst
+        // offline meldet (SF12 und 1 %: resPollMs() ist länger als dessen 30 min)
+        if (prioOnly && resPollMs() != 0xFFFFFFFFUL && (!resPolled_ || now - resPollAt_ >= resPollMs() || keepDue()))  // passt keine: nie
           core_.poll(), resPollAt_ = now, resPollRtc_ = esp_rtc_get_time_us(), resPolled_ = true;
         size_t fl = core_.stage(prioOnly);
         if (!fl) {
@@ -328,7 +334,9 @@ private:
   Handler handler_ = nullptr;
   void* ctx_ = nullptr;
   bool ok_ = false, up_ = false, waiting_ = false, newEpoch_ = false, quiet_ = false, hasDiag_ = false, hasDown_ = false;
-  uint64_t diagRtc_ = 0, resPollRtc_ = 0;
+  uint64_t diagRtc_ = 0, resPollRtc_ = 0, upRtc_ = 0;  // upRtc_: letzter Uplink
+  uint32_t keepMs_ = keepAliveMs(SY_LORA_GW_OFFLINE_S, 0, 0);
+  bool keepDue() const { return upRtc_ && (esp_rtc_get_time_us() - upRtc_) / 1000 >= keepMs_; }
   int8_t dbm_ = 0, rssi_ = 0;
   float snr_ = 0;
   State st_ = Idle;
@@ -395,6 +403,7 @@ private:
       core_.windowClosed();  // nicht gesendet: wie ohne Bestätigung
       return;
     }
+    upRtc_ = esp_rtc_get_time_us();
     txAt_ = now, txAir_ = air, st_ = Tx;
   }
   static bool saveUp(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("up", v) == sizeof(uint32_t); }

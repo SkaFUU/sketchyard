@@ -194,6 +194,13 @@ int main() {
     CHECK(sy::reservePollMs(360000, 0, 41, 60000) == 0xFFFFFFFFUL);        // keine Reserve
     CHECK(sy::reservePollMs(3600, 20, 1319, 60000) == 0xFFFFFFFFUL);       // 0,1 %: passt nicht einmal eine
   }
+  // 1.1.3: spätester Uplink vor „offline“ des Gateways (1800 s): Abstand + nächster Schlaf + Wachzeit bleiben darunter
+  for (uint32_t sl : {0u, 60u, 300u, 600u, 900u, 1200u, 1500u, 1600u}) {
+    uint32_t k = sy::keepAliveMs(1800, sl, 30) / 1000;
+    CHECK(k >= 60 && k >= sl * 9 / 10);
+    CHECK(k <= sl || k + sl + 30 < 1800);  // jedes Aufwachen, oder es passt noch eines hinein
+  }
+  CHECK(sy::keepAliveMs(1800, 7200, 30) == 6480000);
   // Grenze 0 (kein Band) → nie senden
   {
     sy::DutyCycle d(0);

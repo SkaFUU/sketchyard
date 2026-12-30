@@ -938,6 +938,7 @@ private:
     in.capMs = sy::awakeCapS(wake_, netSeen_, discPending, SY_SLEEP_START_S, SY_SLEEP_AWAKE_S) * 1000UL;
     in.userDone = sleepWanted_;
 #if SY_LORA
+    mqtt_.setSleepGap(sleepWanted_ ? sleepFor_ : SY_SLEEP_S, SY_SLEEP_AWAKE_S);
     in.netUp = mqtt_.connected();
 #if SY_HA
     in.sendBusy = sy::Ha::get().busy();
