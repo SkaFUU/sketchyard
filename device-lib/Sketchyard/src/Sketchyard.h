@@ -614,6 +614,10 @@ public:
   /** Funkverbindung (Diagnose: Sendezeit, verworfene Befehle, Zähler …). */
   sy::LoraLink& lora() { return mqtt_; }
 #endif
+#if SY_LORA_GW
+  /** 1.2: LoRa-Gateway lesen (Pakete, zuletzt gehörtes Gerät, Empfang) – z. B. für ein Display. */
+  const sy::LoraGateway& loraGateway() const { return lgw_; }
+#endif
 #if SY_HA
   /** Hauptgerät in HA (Name, Modell, Raum …; Kennung für den Umzug: setUniqueId). */
   HaDevice& haDevice() { return sy::Ha::get().device(); }

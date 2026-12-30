@@ -214,6 +214,7 @@ int main() {
   CHECK(exchange(gw, s1) == Gw::RX_NEW_EPOCH);
   int i1 = slotOf(gw, S1);
   CHECK(i1 >= 1 && gw.learned(i1) && !gw.bound(i1));
+  CHECK(gw.lastDevice() == -1 && !gw.heard(i1) && gw.ageS(i1, now) == 0xFFFFFFFFu);  // ohne Namen: nicht anzeigen
   CHECK(io.pubs.size() == pubsBefore);  // nichts an den Broker, keine Abos
   CHECK(io.dyn.empty() && io.dynList.empty());
   CHECK(s1.takeHelloReq() && !s1.takeHelloReq());  // Gerät hat HELLO_REQ bekommen (einmal)
@@ -224,6 +225,8 @@ int main() {
   s1.publish("sketchyard/sensor1/ha/t/state", (const uint8_t*)"21.6", 4, false, now);
   CHECK(exchange(gw, s1) == Gw::RX_OK);
   CHECK(gw.bound(i1) && !strcmp(gw.name(i1), "sensor1") && !strcmp(gw.label(i1), "Sensor Stall") && !strcmp(gw.haId(i1), "sketchyard_sensor1"));
+  CHECK(gw.lastDevice() == i1 && gw.heard(i1) && gw.rssi(i1) < 0 && gw.ageS(i1, now + 5500) == 5);
+  CHECK(!gw.heard(0) && gw.rssi(0) == 0 && gw.ageS(0, now) == 0xFFFFFFFFu);  // Listengerät noch nie gehört
   CHECK(hasEvent(gw, Gw::EV_LEARNED, S1));
   CHECK(io.dyn.count(S1) && io.dyn[S1] == std::string("sensor1\0Sensor Stall\0sketchyard_sensor1", 39));
   CHECK(io.dynList.size() == 1 && io.dynList[0] == S1);

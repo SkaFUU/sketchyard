@@ -39,6 +39,7 @@ Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschl�
 - A4.2 Sendezeit und Leistung bleiben in den Grenzen von EU868, auch in Tests.
 - A4.3 Nach einem Ausfall des Brokers fordert das Gateway fehlende Einträge selbst nach, auch wenn es zwischendurch neu gestartet wurde.
 - A4.4 Befehle aus Home Assistant kommen mit dem nächsten Paket des Funkgeräts an, das kann bis zu etwa 1 Minute dauern.
+- A4.5 Der Sketch eines Gateways kann lesen, welches Funkgerät zuletzt gehört wurde, mit Name, Empfang und Alter (z. B. für ein Display).
 
 ## A5 Sicherheit
 

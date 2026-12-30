@@ -219,6 +219,19 @@ public:
   uint32_t late() const { return late_; }
   uint32_t saveErrors() const { return core_.saveErrors(); }
 
+  // ---------- 1.2: Funkgeräte für den Sketch (node.loraGateway(), z. B. Anzeige am Gateway) ----------
+  /** Alle Plätze für Funkgeräte (Liste + gelernt); deviceName(i) ist bei einem freien Platz leer. */
+  size_t devices() const { return core_.slots(); }
+  /** Platz des zuletzt gehörten Geräts, -1 = seit dem Start noch keines. */
+  int lastDevice() const { return core_.lastDevice(); }
+  /** Anzeigename wie in Home Assistant, "" = Platz frei oder Gerät noch ohne Namen. */
+  const char* deviceName(int i) const { return valid(i) ? core_.label((size_t)i) : ""; }
+  /** Empfang des letzten Pakets (dBm, dB); 0 = seit dem Start nicht gehört. */
+  int16_t deviceRssi(int i) const { return valid(i) ? core_.rssi((size_t)i) : 0; }
+  float deviceSnr(int i) const { return valid(i) ? core_.snr((size_t)i) : 0; }
+  /** Sekunden seit dem letzten Paket, 0xFFFFFFFF = seit dem Start nicht gehört. */
+  uint32_t deviceAge(int i) const { return valid(i) ? core_.ageS((size_t)i, millis()) : 0xFFFFFFFFu; }
+
   // ---------- GwIo ----------
   bool publish(const char* topic, const uint8_t* p, size_t len, bool retain) override {
     if (!m_->beginPublish(topic, len, retain)) return false;
@@ -288,6 +301,7 @@ private:
   char err_[64];
   char key_[12];
 
+  bool valid(int i) const { return i >= 0 && (size_t)i < core_.slots() && core_.used((size_t)i) && core_.bound((size_t)i); }
   const char* key(char c, uint32_t dev) {
     snprintf(key_, sizeof key_, "%c%08lx", c, (unsigned long)dev);
     return key_;

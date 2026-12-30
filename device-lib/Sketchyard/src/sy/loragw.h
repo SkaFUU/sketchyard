@@ -183,6 +183,13 @@ public:
   bool bound(size_t i) const { return d_[i].bound; }
   const char* name(size_t i) const { return d_[i].name; }
   const char* label(size_t i) const { return d_[i].label; }
+  /** 1.2: Platz des zuletzt gehörten Geräts (nur mit Namen gemeldete), -1 = seit dem Start keines. */
+  int lastDevice() const { return last_; }
+  /** Seit dem Start gehört / Empfang des letzten Pakets / Sekunden seither (0xFFFFFFFF = noch nie gehört). */
+  bool heard(size_t i) const { return i < SLOTS && d_[i].used && d_[i].bound && (d_[i].rx || d_[i].repeated); }
+  int16_t rssi(size_t i) const { return heard(i) ? d_[i].rssi : 0; }
+  float snr(size_t i) const { return heard(i) ? d_[i].snr : 0; }
+  uint32_t ageS(size_t i, uint32_t now) const { return heard(i) ? (now - d_[i].seenMs) / 1000 : 0xFFFFFFFFu; }
   uint32_t id(size_t i) const { return d_[i].id; }
   /** A33: devId v2 eines Listenplatzes (eigene Netz-ID) / Version des Platzes (0 = Liste, noch v1 und v2;
    *  1/2 = festgelegt) / Schlüssel im Flash (Wächter, Zähler, Abos: nach dem Wechsel auf v2 die devId v2). */
@@ -392,6 +399,7 @@ public:
     if (subsChanged && !io_->saveSubs(sid(d), d.subs, d.subsLen)) saveErr_++;
     acked(d, ack, ackVal);
     if (d.bound) {
+      last_ = i;
       if (!d.online) {
         d.online = true;
         io_->publish(d.avail, (const uint8_t*)"online", 6, true);  // ohne Broker: connected() holt es nach
@@ -655,6 +663,7 @@ private:
   bool de_ = false, replyAck_ = false, sentAck_ = false, sentReq_ = false, replyHello_ = false;
   bool up_ = false;                 // Broker verbunden
   int reply_ = -1, sentDev_ = -1;
+  int last_ = -1;                   // zuletzt gehörtes Gerät (lastDevice)
   int askDev_ = -1;                 // zuletzt nach der Discovery gefragtes Gerät (immer nur eines auf einmal)
   uint32_t now_ = 0, askAt_ = 0;
   uint32_t replyCtr_ = 0, sentCtr_ = 0, foreign_ = 0, saveErr_ = 0, skipped_ = 0, dropped_ = 0, failed_ = 0;
@@ -866,6 +875,7 @@ private:
     d.lib[0] = d.fw[0] = 0;
     if (reply_ == i) reply_ = -1, staged_ = 0;
     if (sentDev_ == i) sentDev_ = -1;
+    if (last_ == i) last_ = -1;
   }
   bool saveDynList() {
     uint32_t ids[D > 0 ? D : 1];
@@ -1124,7 +1134,7 @@ private:
     d.repeated++;
     d.rssi = rssi, d.snr = snr, d.seenMs = now;
     acked(d, true, ackVal);
-    if (d.bound) publishStats(d);
+    if (d.bound) last_ = i, publishStats(d);
     if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = true, replyHello_ = helloDue(d, now);
     return RX_REPEAT;
   }

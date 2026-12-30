@@ -130,6 +130,26 @@ One device per radio device with its entities, plus as diagnostics:
 
 Without a packet for 30 minutes Home Assistant shows the radio device as **unavailable**. On the gateway itself: *LoRa airtime used* (own airtime in % of the budget) and *LoRa foreign frames* (packets of other LoRa devices on the same frequency). From 0.20.0 two parts of it: *LoRa foreign network* (other network ID, or an old device without a matching key) and *LoRa own network, unknown* (own network ID, but unknown device or wrong key).
 
+## In your own sketch
+
+If the gateway has a display, your sketch can show what it heard last (from device library 1.2.0). `node.loraGateway()` is read-only:
+
+```cpp
+auto& gw = node.loraGateway();
+int i = gw.lastDevice();              // last device heard, -1 = none yet
+if (i >= 0) Serial.printf("%s: %d dBm, %.1f dB, %lu s\n", gw.deviceName(i), gw.deviceRssi(i),
+                          (double)gw.deviceSnr(i), (unsigned long)gw.deviceAge(i));
+```
+
+| Call | Result |
+|---|---|
+| `frames()` | radio packets received since the start, including foreign ones |
+| `lastDevice()` | number of the last device heard, -1 = none yet |
+| `devices()` | number of slots – for a list of all devices from 0 to `devices() - 1` |
+| `deviceName(i)` | name as in Home Assistant, empty = free slot |
+| `deviceRssi(i)`, `deviceSnr(i)` | reception of the last packet in dBm and dB |
+| `deviceAge(i)` | seconds since the last packet, 0xFFFFFFFF = not heard since the start |
+
 ## Limits
 
 - If only the broker is gone, the measured values of that time are lost. New entries are not: if a radio device sent its Home Assistant entries meanwhile (e.g. after flashing), the gateway requests them again after reconnecting (device library 1.1.1 on the gateway, the radio devices need no update). This happens with the next packet of the device, one device after the other, and can take some minutes with several devices. For devices with deep sleep and many entities also update the radio device to 1.1.1, otherwise the list can stay incomplete.

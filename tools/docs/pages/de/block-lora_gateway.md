@@ -130,6 +130,26 @@ Je Funkgerät ein eigenes Gerät mit seinen Entitäten und dazu als Diagnose:
 
 Kommt 30 Minuten lang kein Paket, zeigt Home Assistant das Funkgerät als **nicht verfügbar**. Am Gateway selbst: *LoRa Sendezeit verbraucht* (eigene Sendezeit in % des Budgets) und *LoRa fremde Funkpakete* (Pakete anderer LoRa-Geräte auf derselben Frequenz). Ab 0.20.0 zwei Teile davon: *LoRa fremdes Netz* (andere Netz-ID oder altes Gerät ohne passenden Schlüssel) und *LoRa eigenes Netz, unbekannt* (eigene Netz-ID, aber unbekanntes Gerät oder falscher Schlüssel).
 
+## Im eigenen Sketch
+
+Hat das Gateway ein Display, kann dein Sketch zeigen, was es zuletzt gehört hat (ab Geräte-Bibliothek 1.2.0). `node.loraGateway()` ist nur zum Lesen:
+
+```cpp
+auto& gw = node.loraGateway();
+int i = gw.lastDevice();              // zuletzt gehörtes Gerät, -1 = noch keines
+if (i >= 0) Serial.printf("%s: %d dBm, %.1f dB, %lu s\n", gw.deviceName(i), gw.deviceRssi(i),
+                          (double)gw.deviceSnr(i), (unsigned long)gw.deviceAge(i));
+```
+
+| Aufruf | Ergebnis |
+|---|---|
+| `frames()` | empfangene Funkpakete seit dem Start, auch fremde |
+| `lastDevice()` | Nummer des zuletzt gehörten Geräts, -1 = noch keines |
+| `devices()` | Anzahl der Plätze – für eine Liste über alle Geräte von 0 bis `devices() - 1` |
+| `deviceName(i)` | Name wie in Home Assistant, leer = Platz frei |
+| `deviceRssi(i)`, `deviceSnr(i)` | Empfang des letzten Pakets in dBm und dB |
+| `deviceAge(i)` | Sekunden seit dem letzten Paket, 0xFFFFFFFF = seit dem Start nicht gehört |
+
 ## Grenzen
 
 - Ist nur der Broker weg, gehen die Messwerte dieser Zeit verloren. Neue Einträge nicht: Hat ein Funkgerät währenddessen seine Home-Assistant-Einträge gesendet (z. B. nach dem Flashen), fordert das Gateway sie nach dem Verbinden neu an (ab Geräte-Bibliothek 1.1.1 am Gateway, die Funkgeräte brauchen kein Update). Das passiert beim nächsten Paket des Geräts, ein Gerät nach dem anderen, und kann bei mehreren Geräten einige Minuten dauern. Bei Geräten mit Tiefschlaf und vielen Entitäten auch das Funkgerät auf 1.1.1 bringen, sonst kann die Liste unvollständig bleiben.
