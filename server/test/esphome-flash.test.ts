@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // 1.2 Umstieg von ESPHome: ganzer Flash-Auftrag gegen ein nachgebautes ESPHome auf 127.0.0.1:3232 –
-// Erfolg, falsches Passwort, Rückfall auf ESPHome, Schutz. Alle Werte sind erfunden.
+// Erfolg, falsches Passwort, Rückfall auf ESPHome, keine Rückmeldung, Schutz. Alle Werte sind erfunden.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -15,7 +15,7 @@ process.env.SKETCHYARD_DATA = data;
 after(() => fs.rmSync(data, { recursive: true, force: true }));
 
 const { P } = await import('../src/config.js');
-const { startFlash } = await import('../src/flash.js');
+const { startFlash, esphomeWait } = await import('../src/flash.js');
 const { jobs } = await import('../src/jobs.js');
 const { fqbnFull } = await import('../src/build.js');
 const { getState, installedOf, loadDevice, addRedaction } = await import('../src/store.js');
@@ -113,6 +113,24 @@ test('Rückfall: ESPHome meldet sich nach dem Neustart wieder → Fehler, nicht 
   assert.equal(j.state, 'failed');
   assert.match(j.error ?? '', /läuft wieder ESPHome/);
   const s = (await getState()).zurueck;
+  assert.equal(s.lastFlash?.ok, false);
+  assert.equal(installedOf(s), undefined);
+});
+
+test('keine Rückmeldung: weder Sketchyard noch ESPHome → Fehler mit Hinweis, kein Erfolg, nicht als installiert vermerkt', async () => {
+  await device('stumm');
+  const ms = esphomeWait.ms;
+  esphomeWait.ms = 300;
+  try {
+    const j = await flash('stumm');
+    assert.equal(j.state, 'failed');
+    assert.ok(Buffer.concat(received).equals(bin));
+    assert.match(j.error ?? '', /übertragen[\s\S]*nicht gemeldet[\s\S]*Router/);
+    assert.doesNotMatch(j.log.join('\n'), /Flash erfolgreich|Umstieg von ESPHome ist fertig/);
+  } finally {
+    esphomeWait.ms = ms;
+  }
+  const s = (await getState()).stumm;
   assert.equal(s.lastFlash?.ok, false);
   assert.equal(installedOf(s), undefined);
 });

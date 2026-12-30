@@ -340,15 +340,17 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     }
     const flashedAt = Date.now();
     if (esphome) {
-      const min = (def.sketchyard?.lora_gateway ? GATEWAY_VERIFY_MS + 60_000 : CONFIRM_BACK_MS) / 60_000;
-      ctx.log(tr('Waiting until the new firmware reports in (at most {min} min) …', { min }));
+      const min = (def.sketchyard?.lora_gateway ? GATEWAY_VERIFY_MS + 60_000 : esphomeWait.ms) / 60_000;
+      ctx.log(tr('Waiting until the new firmware reports in (at most {min} min) …', { min: Math.ceil(min) }));
       ctx.progress(1, 1, tr('Waiting for the device'));
       const res = await waitAfterEsphome({ device, host: sentTo, port, version: fw.version, since: flashedAt, timeoutMs: min * 60_000 });
-      if (res === 'esphome') {
+      // Ohne Rückmeldung ist der Umstieg nicht fertig: kein Erfolg, nichts als installiert vermerken (A2.9)
+      if (res !== 'sketchyard') {
         await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
+        if (res === 'unknown') throw new UserError(tr('The firmware was transferred, but the device has not reported in within {min} min – it is not certain that it runs. Check in the router whether it is online, and check WiFi and MQTT in the device definition. A device without MQTT cannot report in.', { min: Math.ceil(min) }));
         throw new UserError(tr('ESPHome is running on the device again: the new firmware did not start properly and the device switched back. Check WiFi and MQTT in the device definition, then try again.'));
       }
-      ctx.log(res === 'sketchyard' ? tr('The new firmware has reported in – the switch from ESPHome is done') : tr('Transferred, but the device has not reported in within {min} min. Check in the router and on the MQTT broker whether it is online.', { min }));
+      ctx.log(tr('The new firmware has reported in – the switch from ESPHome is done'));
     }
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
     // Das Gerät hat dieses Passwort angenommen → gilt, bis es sich mit der neuen Firmware zurückmeldet
@@ -366,6 +368,8 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
 
 /** So lange wartet Sketchyard nach einem OTA auf die Rückmeldung des Geräts (0.26.1). */
 export const CONFIRM_BACK_MS = 180_000;
+/** Wartezeit nach dem Umstieg von ESPHome (Tests kürzen sie). */
+export const esphomeWait = { ms: CONFIRM_BACK_MS };
 
 /**
  * 0.26.1: Nach einem OTA gilt das Passwort der neuen Firmware erst, wenn das Gerät sich danach wieder

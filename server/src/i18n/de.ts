@@ -1164,6 +1164,6 @@ const de: Record<string, string> = {
   "Waiting for the device": "Warte auf das Gerät",
   "ESPHome is running on the device again: the new firmware did not start properly and the device switched back. Check WiFi and MQTT in the device definition, then try again.": "Auf dem Gerät läuft wieder ESPHome: Die neue Firmware ist nicht richtig gestartet, das Gerät hat zurückgeschaltet. WLAN und MQTT in der Gerätedefinition prüfen, dann noch einmal versuchen.",
   "The new firmware has reported in – the switch from ESPHome is done": "Die neue Firmware hat sich gemeldet – der Umstieg von ESPHome ist fertig",
-  "Transferred, but the device has not reported in within {min} min. Check in the router and on the MQTT broker whether it is online.": "Übertragen, aber das Gerät hat sich in {min} min nicht gemeldet. Im Router und am MQTT-Broker prüfen, ob es online ist.",
+  "The firmware was transferred, but the device has not reported in within {min} min – it is not certain that it runs. Check in the router whether it is online, and check WiFi and MQTT in the device definition. A device without MQTT cannot report in.": "Die Firmware ist übertragen, aber das Gerät hat sich in {min} min nicht gemeldet – ob es läuft, ist nicht sicher. Im Router prüfen, ob es online ist, und WLAN und MQTT in der Gerätedefinition prüfen. Ein Gerät ohne MQTT kann sich nicht melden.",
 };
 export default de;
