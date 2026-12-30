@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased – 1.1.3
+## 1.1.3 – Library updates and LoRa deep sleep
 
 - **New device library:** if a new app version brings a device library with changes for a device, its card now shows
   this and what is new. The app compares with the library running on the device. There is no notice if the changes do not

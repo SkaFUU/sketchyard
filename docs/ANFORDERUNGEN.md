@@ -1,6 +1,6 @@
 # Anforderungen Sketchyard
 
-Stand: 1.1.2. Abgeleitet aus README, CHANGELOG, Code und bisherigen Entscheidungen. Mit **(Annahme)** markierte Punkte sind noch nicht vom Anwender bestätigt.
+Stand: 1.1.3. Abgeleitet aus README, CHANGELOG, Code und bisherigen Entscheidungen. Mit **(Annahme)** markierte Punkte sind noch nicht vom Anwender bestätigt.
 
 Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschlüsse oder Zugangsdaten.
 
