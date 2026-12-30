@@ -616,7 +616,16 @@ export async function publishWatch(name: string, sub: 'watch/set' | 'watch/w', p
   await new Promise<void>((res, rej) => client!.publish(`${BASE}/${objectId(name)}/dev/${sub}`, JSON.stringify(payload), { qos: 0 }, (e) => (e ? rej(e) : res())));
 }
 
-async function onMessage(topic: string, payload: string) {
+/** Verbindung zum Broker ist weg: was Geräte seither melden, geht an der App vorbei. */
+function linkLost() {
+  mqttState.connected = false;
+  linkNo++;
+  devEvents.emit('brokerLost');
+}
+let linkNo = 0;
+
+/** live(): vom Gerät gerade gesendet (nicht gehalten) und die Verbindung besteht seit dem Empfang */
+async function onMessage(topic: string, payload: string, live: () => boolean) {
   if (onLoraMessage(topic, payload)) return;
   const wm = /^sketchyard\/([a-z0-9_]+)\/dev\/(watch|watch\/meta|watch\/ack)$/.exec(topic);
   if (wm) return onWatchMessage(wm[1], wm[2], payload);
@@ -630,12 +639,12 @@ async function onMessage(topic: string, payload: string) {
     else if (dm[2] === 'sync') {
       // Baustein sleep: das Gerät bestätigt „Wach bleiben“ (die Abgleich-Marken selbst sind nur Zahlen)
       if (payload === 'awake') devEvents.emit('awake', dev.name);
-    } else if (dm[2] === 'avail') setAvail(dev.name, payload === 'online');
+    } else if (dm[2] === 'avail') setAvail(dev.name, payload === 'online', live());
     else if (dm[2] === 'state') {
       try {
         if (payload) {
           const rep = JSON.parse(payload) as DevReport;
-          setReport(dev.name, rep);
+          setReport(dev.name, rep, live());
           await noteLib(dev.name, rep.lib);
         }
       } catch {
@@ -683,7 +692,7 @@ export async function startMqtt() {
   await ensureInstanceId();
   const c = await connection();
   if (!c) {
-    mqttState.connected = false;
+    linkLost();
     mqttState.source = undefined;
     return;
   }
@@ -697,6 +706,7 @@ export async function startMqtt() {
     clientId: `sketchyard-${instanceId}-${Math.random().toString(16).slice(2, 6)}`,
     will: { topic: statusTopic, payload: Buffer.from('offline'), retain: true, qos: 1 },
     reconnectPeriod: 10_000,
+    keepalive: 30, // einen Ausfall ohne Verbindungsende früher merken (Umstieg von ESPHome wartet 90 s)
   });
   client = cl;
   cl.on('connect', async () => {
@@ -715,7 +725,7 @@ export async function startMqtt() {
       await newInstanceId();
       // ohne „offline“ trennen (der Topic gehört der anderen Instanz), mit neuer ID neu verbinden
       client = null;
-      mqttState.connected = false;
+      linkLost();
       cl.end();
       return void startMqtt();
     }
@@ -761,9 +771,13 @@ export async function startMqtt() {
     }
     if (topic === `${prefix}/status` && p === 'online') void publishAll(); // HA neu gestartet
     // nacheinander verarbeiten – sonst überholen sich Logzeilen (onMessage wartet auf die Geräteliste)
-    else msgChain = msgChain.then(() => onMessage(topic, p)).catch(() => undefined);
+    else {
+      const no = linkNo;
+      msgChain = msgChain.then(() => onMessage(topic, p, () => !packet.retain && no === linkNo)).catch(() => undefined);
+    }
   });
-  cl.on('close', () => (mqttState.connected = false));
+  // eine schon abgelöste Verbindung schließt später – das betrifft die neue nicht
+  cl.on('close', () => client === cl && linkLost());
   cl.on('error', (e) => (mqttState.error = e.message));
 }
 
@@ -793,7 +807,7 @@ export function stopMqtt() {
   if (!client) return;
   const c = client;
   client = null;
-  mqttState.connected = false;
+  linkLost();
   if (timeTimer) clearInterval(timeTimer);
   timeTimer = null;
   void new Promise<void>((res) => c.publish(statusTopic, 'offline', { retain: true, qos: 1 }, () => res())).finally(() => c.end());

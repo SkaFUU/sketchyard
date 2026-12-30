@@ -344,7 +344,7 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
       const min = Math.ceil((w.timeoutMs + w.settleMs) / 60_000);
       ctx.log(tr('Waiting until the new firmware runs without interruption for {sec} s (at most {min} min) …', { sec: Math.round(w.settleMs / 1000), min }));
       ctx.progress(1, 1, tr('Waiting for the device'));
-      const res = await waitAfterEsphome({ device, host: sentTo, port, version: fw.version, since: flashedAt, ...w });
+      const res = await waitAfterEsphome({ device, host: sentTo, port, version: fw.version, ...w });
       // Ohne Rückmeldung ist der Umstieg nicht fertig: kein Erfolg, nichts als installiert vermerken (A2.9)
       if (res !== 'sketchyard') {
         await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });

@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { esphomeAnswers, esphomeOta, waitAfterEsphome } from '../src/esphomeota.js';
 import { OtaAuthError } from '../src/espota.js';
-import { setAvail, setReport } from '../src/devstate.js';
+import { devEvents, setAvail, setReport } from '../src/devstate.js';
 import { esphomePossible, esphomeTimes } from '../src/flash.js';
 
 const h = (a: string, s: string | Buffer) => crypto.createHash(a).update(s).digest('hex');
@@ -177,24 +177,24 @@ const silent = async () => { const d = await fake(); d.close(); return d.port; }
 
 test('Nach dem Senden: ESPHome antwortet wieder oder niemand meldet sich', async () => {
   const d = await fake();
-  assert.equal(await waitAfterEsphome({ ...T, port: d.port, device: 'esph1', since: Date.now() }), 'esphome');
+  assert.equal(await waitAfterEsphome({ ...T, port: d.port, device: 'esph1' }), 'esphome');
   d.close();
-  assert.equal(await waitAfterEsphome({ ...T, port: await silent(), device: 'esph1', since: Date.now() }), 'unknown');
+  assert.equal(await waitAfterEsphome({ ...T, port: await silent(), device: 'esph1' }), 'unknown');
 });
 
 test('Nach dem Senden: fertig erst, wenn das Gerät durchgehend online bleibt – mit und ohne Statusbericht', async () => {
   const port = await silent();
   for (const [device, report] of [['esph2', true], ['esph3', false]] as const) {
     const t0 = Date.now();
-    const p = waitAfterEsphome({ ...T, port, device, since: t0 - 1 });
-    setAvail(device, true);
-    if (report) setReport(device, { version: '2.0' });
+    const p = waitAfterEsphome({ ...T, port, device });
+    setAvail(device, true, true);
+    if (report) setReport(device, { version: '2.0' }, true);
     assert.equal(await p, 'sketchyard');
     assert.ok(Date.now() - t0 >= 195, 'zu früh fertig');
   }
   // erste Meldung kurz vor Ablauf: die Prüfung läuft zu Ende
-  const p = waitAfterEsphome({ ...T, port, device: 'esph4', since: Date.now() - 1, timeoutMs: 150 });
-  later(100, () => setAvail('esph4', true));
+  const p = waitAfterEsphome({ ...T, port, device: 'esph4', timeoutMs: 150 });
+  later(100, () => setAvail('esph4', true, true));
   assert.equal(await p, 'sketchyard');
 });
 
@@ -206,38 +206,87 @@ test('Nach dem Senden: gemeldet, dann abgestürzt → nie „fertig“, auch wen
     const { port } = d;
     d.close();
     let back: net.Server | undefined;
-    const p = waitAfterEsphome({ ...T, port, device, since: Date.now() - 1 });
-    setAvail(device, true);
-    if (report) setReport(device, { version: '2.0' });
+    const p = waitAfterEsphome({ ...T, port, device });
+    setAvail(device, true, true);
+    if (report) setReport(device, { version: '2.0' }, true);
     later(100, () => { back = net.createServer((c) => { c.on('error', () => {}); c.on('data', () => c.write(Buffer.from([0, 2]))); }).listen(port, '127.0.0.1'); });
     assert.equal(await p, 'esphome');
     back?.close();
   }
   // ESPHome antwortet die ganze Zeit
   const d = await fake();
-  const q = waitAfterEsphome({ ...T, port: d.port, device: 'esph7', since: Date.now() - 1 });
-  setAvail('esph7', true);
+  const q = waitAfterEsphome({ ...T, port: d.port, device: 'esph7' });
+  setAvail('esph7', true, true);
   assert.equal(await q, 'esphome');
   d.close();
 });
 
 test('Nach dem Senden: offline, Neustart-Schleife, andere Version, altes „online“ und andere Geräte zählen nicht', async () => {
   const port = await silent();
-  const run2 = (device: string, since = Date.now() - 1) => waitAfterEsphome({ ...T, port, device, since, timeoutMs: 400 });
+  const run2 = (device: string) => waitAfterEsphome({ ...T, port, device, timeoutMs: 400 });
   const off = run2('esph8');
-  setAvail('esph8', true);
-  later(100, () => setAvail('esph8', false));
+  setAvail('esph8', true, true);
+  later(100, () => setAvail('esph8', false, true));
   const loop = run2('esph9');
-  setAvail('esph9', true);
-  const iv = setInterval(() => { setAvail('esph9', false); setAvail('esph9', true); }, 90);
+  setAvail('esph9', true, true);
+  const iv = setInterval(() => { setAvail('esph9', false, true); setAvail('esph9', true, true); }, 90);
   const other = run2('esph10');
-  setAvail('esph10', true);
-  setReport('esph10', { version: '1.0' });
+  setAvail('esph10', true, true);
+  setReport('esph10', { version: '1.0' }, true);
+  // gehaltener Stand: schon vor dem Senden da und noch einmal beim Verbinden
+  setAvail('esph11', true, true);
+  const old = run2('esph11');
   setAvail('esph11', true);
-  const old = run2('esph11', Date.now() + 1);
+  setReport('esph11', { version: '2.0' });
+  const kept = run2('esph14');
+  setAvail('esph14', true);
   const foreign = run2('esph12');
-  setAvail('esph13', true);
-  assert.deepEqual(await Promise.all([off, loop.finally(() => clearInterval(iv)), other, old, foreign]), Array(5).fill('unknown'));
+  setAvail('esph13', true, true);
+  assert.deepEqual(await Promise.all([off, loop.finally(() => clearInterval(iv)), other, old, kept, foreign]), Array(6).fill('unknown'));
+});
+
+test('Nach dem Senden: am Broker schon „online“ (Baustein sleep) – eine neue Meldung genügt', async () => {
+  const port = await silent();
+  for (const [device, f] of [['esph15', () => setAvail('esph15', true, true)], ['esph16', () => setReport('esph16', { version: '2.0' }, true)]] as const) {
+    setAvail(device, true);
+    const t0 = Date.now();
+    const p = waitAfterEsphome({ ...T, port, device });
+    later(80, f);
+    assert.equal(await p, 'sketchyard');
+    assert.ok(Date.now() - t0 >= 275, 'zu früh fertig');
+  }
+});
+
+test('Nach dem Senden: ESPHome antwortet noch einmal oder Broker weg → die Zeit beginnt neu, nur mit neuer Meldung', async () => {
+  // eine einzelne Antwort von ESPHome, danach still
+  const once = async () => {
+    let n = 0;
+    const s = net.createServer((c) => { c.on('error', () => {}); if (n++) c.destroy(); else c.on('data', () => c.write(Buffer.from([0, 2]))); });
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    return { port: (s.address() as net.AddressInfo).port, close: () => s.close() };
+  };
+  for (const again of [false, true]) {
+    const s = await once();
+    const device = again ? 'esph18' : 'esph17';
+    const t0 = Date.now();
+    const p = waitAfterEsphome({ ...T, port: s.port, device, graceMs: 60 });
+    setAvail(device, true, true);
+    if (again) later(150, () => setAvail(device, true, true));
+    assert.equal(await p, again ? 'sketchyard' : 'unknown');
+    if (again) assert.ok(Date.now() - t0 >= 345, 'zu früh fertig');
+    s.close();
+  }
+  const port = await silent();
+  for (const again of [false, true]) {
+    const device = again ? 'esph20' : 'esph19';
+    const t0 = Date.now();
+    const p = waitAfterEsphome({ ...T, port, device });
+    setAvail(device, true, true);
+    later(100, () => devEvents.emit('brokerLost'));
+    later(150, () => setAvail(device, true, again));
+    assert.equal(await p, again ? 'sketchyard' : 'unknown');
+    if (again) assert.ok(Date.now() - t0 >= 345, 'zu früh fertig');
+  }
 });
 
 test('Wartezeiten: länger als der Bootloader-Rückfall und die Offline-Meldung des Brokers', () => {

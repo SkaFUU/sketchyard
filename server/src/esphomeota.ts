@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from 'node:crypto';
 import net from 'node:net';
-import { devEvents } from './devstate.js';
+import { devEvents, type DevReport, type Runtime } from './devstate.js';
 import { drained, OtaAuthError, type OtaOptions } from './espota.js';
 import { tr } from './i18n.js';
 
@@ -208,8 +208,10 @@ export type EsphomeResult = 'sketchyard' | 'esphome' | 'unknown';
  * Nach dem Senden: Läuft die neue Firmware (MQTT), oder ist nach dem Neustart wieder ESPHome da
  * (Rückfall des Bootloaders)? ESPHome gilt erst nach zwei Antworten hintereinander, und erst nach
  * `graceMs` – direkt nach dem Senden antwortet noch das alte Programm.
+ * Es zählt nur, was das Gerät jetzt sendet, nicht der am Broker gehaltene Stand (der kann alt sein).
  * Die erste Meldung genügt nicht, die Firmware kann gleich danach abstürzen: Das Gerät muss `settleMs` lang
- * ohne Unterbrechung online sein, und ESPHome darf in dieser Zeit nie antworten. Meldet es sich erst kurz vor
+ * ohne Unterbrechung online sein, und ESPHome darf in dieser Zeit nie antworten. Fällt der Broker aus, weiß die
+ * App das nicht mehr: Die Zeit beginnt mit der nächsten Meldung des Geräts von vorn. Meldet es sich erst kurz vor
  * Ablauf von `timeoutMs`, läuft die Prüfung noch bis zum Ende von `settleMs` weiter.
  */
 export async function waitAfterEsphome(o: {
@@ -217,32 +219,35 @@ export async function waitAfterEsphome(o: {
   host: string;
   port?: number;
   version?: string;
-  since: number;
   timeoutMs: number;
   settleMs: number;
   graceMs?: number;
   intervalMs?: number;
 }): Promise<EsphomeResult> {
   const interval = o.intervalMs ?? 5000;
-  let espAt = 0;
+  let other = false; // das Gerät meldet eine andere Version als die gesendete
   let onlineSince: number | undefined;
-  const onState = (name: string, r: { online?: boolean; onlineAt?: number; reportAt?: number; report?: { version?: string } }) => {
+  const reset = () => (onlineSince = undefined);
+  const onLive = (name: string, rep?: DevReport) => {
     if (name !== o.device) return;
-    const other = (r.reportAt ?? 0) > o.since && !!o.version && !!r.report?.version && r.report.version !== o.version;
-    if (r.online !== true || other) onlineSince = undefined;
-    // nur ein „online“ nach dem Senden und nach der letzten Antwort von ESPHome (davor: Rest von vorher)
-    else if ((r.onlineAt ?? 0) > Math.max(o.since, espAt)) onlineSince ??= Date.now();
+    if (rep?.version && o.version) other = rep.version !== o.version;
+    if (other) reset();
+    else onlineSince ??= Date.now();
+  };
+  const onState = (name: string, r: Runtime) => {
+    if (name === o.device && r.online !== true) reset();
   };
   const pause = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
+  devEvents.on('live', onLive);
   devEvents.on('state', onState);
+  devEvents.on('brokerLost', reset);
   try {
     const until = Date.now() + o.timeoutMs;
     let hits = 0;
     await pause(Math.min(o.graceMs ?? 15_000, o.timeoutMs));
     while (Date.now() < until || (onlineSince !== undefined && onlineSince < until)) {
       if (await esphomeAnswers(o.host, o.port)) {
-        espAt = Date.now();
-        onlineSince = undefined;
+        reset();
         if (++hits >= 2) return 'esphome';
       } else hits = 0;
       if (onlineSince !== undefined && Date.now() - onlineSince >= o.settleMs) return 'sketchyard';
@@ -250,6 +255,8 @@ export async function waitAfterEsphome(o: {
     }
     return 'unknown';
   } finally {
+    devEvents.off('live', onLive);
     devEvents.off('state', onState);
+    devEvents.off('brokerLost', reset);
   }
 }

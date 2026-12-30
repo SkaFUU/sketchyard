@@ -91,7 +91,7 @@ const flash = async (name: string, o: object = {}) => {
 
 test('Umstieg: Firmware kommt an, Meldung per MQTT, danach gilt nur das neue Passwort', async () => {
   await device('umstieg');
-  onDone = () => { gone = true; setTimeout(() => { setAvail('umstieg', true); setReport('umstieg', { version: '2.0.0' }); }, 300); };
+  onDone = () => { gone = true; setTimeout(() => { setAvail('umstieg', true, true); setReport('umstieg', { version: '2.0.0' }, true); }, 300); };
   const j = await flash('umstieg');
   onDone = () => {};
   assert.equal(j.state, 'done', j.error);
@@ -125,7 +125,7 @@ test('Rückfall: ESPHome meldet sich nach dem Neustart wieder → Fehler, nicht 
 test('gemeldet, dann wieder ESPHome: kein Erfolg, auch wenn der Broker noch online sagt', async () => {
   for (const name of ['absturz', 'absturzohne']) {
     await device(name);
-    onDone = () => { gone = true; setAvail(name, true); if (name === 'absturz') setReport(name, { version: '2.0.0' }); setTimeout(() => { gone = false; }, 250); };
+    onDone = () => { gone = true; setAvail(name, true, true); if (name === 'absturz') setReport(name, { version: '2.0.0' }, true); setTimeout(() => { gone = false; }, 250); };
     const j = await flash(name);
     onDone = () => {};
     assert.equal(j.state, 'failed');
@@ -153,7 +153,7 @@ test('keine Rückmeldung: weder Sketchyard noch ESPHome → Fehler mit Hinweis, 
 
 test('ohne Baustein status: durchgehend „online“ genügt', async () => {
   await device('ohnestatus');
-  onDone = () => { gone = true; setTimeout(() => setAvail('ohnestatus', true), 200); };
+  onDone = () => { gone = true; setTimeout(() => setAvail('ohnestatus', true, true), 200); };
   const j = await flash('ohnestatus');
   onDone = () => {};
   assert.equal(j.state, 'done', j.error);

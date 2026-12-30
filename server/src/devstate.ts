@@ -64,15 +64,21 @@ const rt = (name: string) => {
   return r;
 };
 
-export function setAvail(name: string, online: boolean) {
+/**
+ * live: gerade vom Gerät gesendet, nicht der am Broker gehaltene Stand. Dafür gibt es zusätzlich 'live', auch
+ * wenn sich der gespeicherte Stand nicht ändert (Geräte mit Baustein sleep bleiben am Broker immer „online“).
+ */
+export function setAvail(name: string, online: boolean, live = false) {
   const r = rt(name);
-  if (r.online === online) return;
-  r.online = online;
-  if (online) r.onlineAt = Date.now();
-  devEvents.emit('state', name, r);
+  if (r.online !== online) {
+    r.online = online;
+    if (online) r.onlineAt = Date.now();
+    devEvents.emit('state', name, r);
+  }
+  if (live && online) devEvents.emit('live', name);
 }
 
-export function setReport(name: string, rep: DevReport) {
+export function setReport(name: string, rep: DevReport, live = false) {
   const r = rt(name);
   r.report = rep;
   r.reportAt = Date.now();
@@ -81,6 +87,7 @@ export function setReport(name: string, rep: DevReport) {
     r.onlineAt = r.reportAt;
   }
   devEvents.emit('state', name, r);
+  if (live && r.online) devEvents.emit('live', name, rep);
 }
 
 export function setMdnsVersion(name: string, v: string | undefined) {
