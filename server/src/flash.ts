@@ -388,7 +388,7 @@ export const esphomeWait: { timeoutMs?: number; settleMs?: number; graceMs?: num
  * Nach dem Umstieg von ESPHome: wie lange auf die erste Meldung gewartet wird und wie lange das Gerät danach
  * ohne Unterbrechung online sein muss: so lange, wie die Firmware zum Bootloader zurückfallen kann (SY_STABLE_S,
  * beim LoRa-Gateway die Prüf-Frist SY_LORA_GW_VERIFY_S), und dazu die Zeit, die der Broker bis „offline“ braucht
- * (1,5 × SY_MQTT_KEEPALIVE) – sonst bliebe ein Gerät unbemerkt, das kurz vor der Frist verstummt. Plus Reserve.
+ * (1,5 × SY_MQTT_KEEPALIVE) – sonst bliebe ein Gerät unbemerkt, das kurz vor der Frist verstummt. Plus Reserve, nie unter 90 s (A2.9).
  */
 export function esphomeTimes(def: DeviceDef) {
   const num = (k: string, std: number) => {
@@ -396,9 +396,10 @@ export function esphomeTimes(def: DeviceDef) {
     return Number.isFinite(n) && n > 0 ? n : std;
   };
   const verify = def.sketchyard?.lora_gateway ? num('SY_LORA_GW_VERIFY_S', GATEWAY_VERIFY_MS / 1000) : 0;
+  const fallback = Math.max(num('SY_STABLE_S', 60), verify);
   return {
-    timeoutMs: verify ? verify * 1000 + 60_000 : CONFIRM_BACK_MS,
-    settleMs: (Math.max(num('SY_STABLE_S', 60), verify) + 1.5 * num('SY_MQTT_KEEPALIVE', 30) + 30) * 1000,
+    timeoutMs: Math.max(CONFIRM_BACK_MS, fallback * 1000 + 60_000),
+    settleMs: Math.max(90, fallback + 1.5 * num('SY_MQTT_KEEPALIVE', 30) + 30) * 1000,
     ...esphomeWait,
   };
 }

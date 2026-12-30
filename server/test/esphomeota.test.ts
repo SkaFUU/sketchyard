@@ -222,6 +222,21 @@ test('Nach dem Senden: gemeldet, dann abgestürzt → nie „fertig“, auch wen
   d.close();
 });
 
+test('Nach dem Senden: später Rückfall auf ESPHome (um den Ablauf der Wartezeit) wird als solcher gemeldet', async () => {
+  // [online ab, offline ab, ESPHome ab]; Wartezeit 300, danach noch 6 Runden zu 20
+  for (const [i, [on, off, back]] of ([[0, 0, 285], [0, 0, 340], [200, 350, 390]] as const).entries()) {
+    const device = `esph3${i}`;
+    const port = await silent();
+    let srv: net.Server | undefined;
+    const p = waitAfterEsphome({ ...T, port, device, timeoutMs: 300 });
+    if (on) later(on, () => setAvail(device, true, true));
+    if (off) later(off, () => setAvail(device, false, true));
+    later(back, () => { srv = net.createServer((c) => { c.on('error', () => {}); c.on('data', () => c.write(Buffer.from([0, 2]))); }).listen(port, '127.0.0.1'); });
+    assert.equal(await p, 'esphome', device);
+    srv?.close();
+  }
+});
+
 test('Nach dem Senden: offline, Neustart-Schleife, andere Version, altes „online“ und andere Geräte zählen nicht', async () => {
   const port = await silent();
   const run2 = (device: string) => waitAfterEsphome({ ...T, port, device, timeoutMs: 400 });
@@ -331,6 +346,8 @@ test('Wartezeiten: länger als der Bootloader-Rückfall und die Offline-Meldung 
   assert.deepEqual(t({}), { timeoutMs: 180_000, settleMs: 135_000 });
   assert.deepEqual(t({ lora_gateway: true }), { timeoutMs: 360_000, settleMs: 375_000 });
   assert.equal(t({}, { SY_STABLE_S: '120' }).settleMs, 195_000);
+  assert.equal(t({}, { SY_STABLE_S: 1 }).settleMs, 90_000); // A2.9: mindestens 90 s
+  assert.equal(t({}, { SY_STABLE_S: 240 }).timeoutMs, 300_000);
   assert.equal(t({}, { SY_MQTT_KEEPALIVE: 120 }).settleMs, 270_000);
   assert.deepEqual(t({ lora_gateway: true }, { SY_LORA_GW_VERIFY_S: 600 }), { timeoutMs: 660_000, settleMs: 675_000 });
 });

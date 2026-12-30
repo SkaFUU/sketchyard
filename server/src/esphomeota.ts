@@ -217,6 +217,7 @@ export type EsphomeResult = 'sketchyard' | 'esphome' | 'safemode' | 'unknown';
  * beginnt die Zeit von vorn – eine Neustart-Schleife wird so nie fertig.
  * `ping`: für Geräte ohne Last Will (Baustein sleep), deren Ausfall der Broker nicht meldet. Wird regelmäßig
  * aufgerufen, das Gerät antwortet mit devEvents 'awake'. Fertig ist es dann erst mit einem Lebenszeichen nach `settleMs`.
+ * Verstummt es oder läuft `timeoutMs` ab, wird noch kurz auf ESPHome gewartet, damit ein später Rückfall als solcher gemeldet wird.
  * Läuft die Firmware am Ende im Safe Mode, ist das Ergebnis „safemode“ (der eigene Code läuft nicht).
  */
 export async function waitAfterEsphome(o: {
@@ -236,7 +237,12 @@ export async function waitAfterEsphome(o: {
   let uptime = -1;
   let onlineSince: number | undefined;
   let lastSign = 0;
-  const reset = () => (onlineSince = undefined);
+  const until = Date.now() + o.timeoutMs;
+  let lost = until; // ab hier noch 6 Runden auf ESPHome warten
+  const reset = () => {
+    if (onlineSince !== undefined && onlineSince < until) lost = Math.max(until, Date.now());
+    onlineSince = undefined;
+  };
   const onLive = (name: string, rep?: DevReport) => {
     if (name !== o.device) return;
     if (rep?.version && o.version) other = rep.version !== o.version;
@@ -262,14 +268,13 @@ export async function waitAfterEsphome(o: {
   devEvents.on('awake', onAwake);
   devEvents.on('brokerLost', reset);
   try {
-    const until = Date.now() + o.timeoutMs;
     // Reserve: die letzte Prüfung und die Antwort auf das letzte ping kommen erst nach settleMs
     const end = until + o.settleMs + 6 * interval;
     let hits = 0;
     const ping = () => void o.ping?.().catch(() => undefined); // Broker gerade weg: nächste Runde
     ping();
     await pause(Math.min(o.graceMs ?? 15_000, o.timeoutMs));
-    while (Date.now() < until || (onlineSince !== undefined && onlineSince < until && Date.now() < end)) {
+    while (Date.now() < lost + 6 * interval || (onlineSince !== undefined && onlineSince < until && Date.now() < end)) {
       if (await esphomeAnswers(o.host, o.port)) {
         reset();
         if (++hits >= 2) return 'esphome';
