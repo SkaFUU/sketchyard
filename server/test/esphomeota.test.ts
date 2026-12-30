@@ -189,6 +189,25 @@ test('Nach dem Senden: neue Firmware, Rückfall auf ESPHome oder keine Meldung',
   assert.equal(await q, 'unknown');
 });
 
+test('Nach dem Senden ohne Baustein status: „online“ allein zählt, wenn es so bleibt', async () => {
+  const d = await fake();
+  d.close(); // ESPHome antwortet nicht mehr
+  const base = { host: '127.0.0.1', port: d.port, version: '2.0', graceMs: 20, intervalMs: 20 };
+  const t0 = Date.now();
+  const p = waitAfterEsphome({ ...base, device: 'esph4', since: t0 - 1, timeoutMs: 5000, settleMs: 100 });
+  setAvail('esph4', true);
+  assert.equal(await p, 'sketchyard');
+  assert.ok(Date.now() - t0 >= 100 && Date.now() - t0 < 4000);
+  // wieder offline → keine Rückmeldung
+  const q = waitAfterEsphome({ ...base, device: 'esph5', since: Date.now() - 1, timeoutMs: 300, settleMs: 200 });
+  setAvail('esph5', true);
+  setAvail('esph5', false);
+  assert.equal(await q, 'unknown');
+  // „online“ von vor dem Senden zählt nicht
+  setAvail('esph6', true);
+  assert.equal(await waitAfterEsphome({ ...base, device: 'esph6', since: Date.now() + 1, timeoutMs: 200, settleMs: 20 }), 'unknown');
+});
+
 test('Umstieg nur für ESP32 mit OTA', () => {
   const def = (fqbn: string, method?: string) => ({ name: 'x', board: { fqbn }, ota: { method } }) as unknown as Parameters<typeof esphomePossible>[0];
   assert.equal(esphomePossible(def('esp32:esp32:heltec_wifi_lora_32_V3')), true);

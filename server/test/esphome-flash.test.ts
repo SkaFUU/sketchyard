@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // 1.2 Umstieg von ESPHome: ganzer Flash-Auftrag gegen ein nachgebautes ESPHome auf 127.0.0.1:3232 –
-// Erfolg, falsches Passwort, Rückfall auf ESPHome, keine Rückmeldung, Schutz. Alle Werte sind erfunden.
+// Erfolg (mit und ohne Baustein status), falsches Passwort, Rückfall auf ESPHome, keine Rückmeldung, Schutz. Alle Werte sind erfunden.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -133,6 +133,23 @@ test('keine Rückmeldung: weder Sketchyard noch ESPHome → Fehler mit Hinweis, 
   const s = (await getState()).stumm;
   assert.equal(s.lastFlash?.ok, false);
   assert.equal(installedOf(s), undefined);
+});
+
+test('ohne Baustein status: „online“ genügt als Rückmeldung', async () => {
+  await device('ohnestatus');
+  const ms = esphomeWait.ms;
+  esphomeWait.ms = 600;
+  onDone = () => setTimeout(() => setAvail('ohnestatus', true), 200);
+  try {
+    const j = await flash('ohnestatus');
+    assert.equal(j.state, 'done', j.error);
+  } finally {
+    onDone = () => {};
+    esphomeWait.ms = ms;
+  }
+  const s = (await getState()).ohnestatus;
+  assert.equal(s.lastFlash?.ok, true);
+  assert.equal(installedOf(s)?.id, ID);
 });
 
 test('nur ESP32, geschützte Geräte nur mit Namen, Schalter nur aus der Oberfläche', async () => {

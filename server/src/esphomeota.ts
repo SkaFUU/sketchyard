@@ -208,6 +208,8 @@ export type EsphomeResult = 'sketchyard' | 'esphome' | 'unknown';
  * Nach dem Senden: Meldet sich die neue Firmware (MQTT), oder ist nach dem Neustart wieder ESPHome da
  * (Rückfall des Bootloaders)? ESPHome gilt erst nach zwei Antworten hintereinander, und erst nach
  * `graceMs` – direkt nach dem Senden antwortet noch das alte Programm.
+ * Ohne Baustein status meldet das Gerät nur „online“ und keine Version: Das zählt, wenn es `settleMs`
+ * lang (oder bis zum Ende der Wartezeit) so bleibt und keine andere Version gemeldet wird.
  */
 export async function waitAfterEsphome(o: {
   device: string;
@@ -218,14 +220,22 @@ export async function waitAfterEsphome(o: {
   timeoutMs: number;
   graceMs?: number;
   intervalMs?: number;
+  settleMs?: number;
 }): Promise<EsphomeResult> {
   const grace = o.graceMs ?? 15_000;
   const interval = o.intervalMs ?? 5000;
+  const settle = o.settleMs ?? 10_000;
   let reported = false;
+  let onlineSince: number | undefined;
+  let otherVersion = false;
   let wake: (() => void) | undefined;
-  const onState = (name: string, r: { online?: boolean; reportAt?: number; report?: { version?: string } }) => {
-    if (name !== o.device || r.online !== true || (r.reportAt ?? 0) <= o.since) return;
-    if (o.version && r.report?.version && r.report.version !== o.version) return;
+  const onState = (name: string, r: { online?: boolean; onlineAt?: number; reportAt?: number; report?: { version?: string } }) => {
+    if (name !== o.device) return;
+    if (r.online !== true) onlineSince = undefined;
+    else if ((r.onlineAt ?? 0) > o.since) onlineSince ??= Date.now();
+    if (r.online !== true || (r.reportAt ?? 0) <= o.since) return;
+    otherVersion = !!(o.version && r.report?.version && r.report.version !== o.version);
+    if (otherVersion) return;
     reported = true;
     wake?.();
   };
@@ -244,9 +254,10 @@ export async function waitAfterEsphome(o: {
       hits = (await esphomeAnswers(o.host, o.port)) ? hits + 1 : 0;
       if (reported) break;
       if (hits >= 2) return 'esphome';
+      if (onlineSince !== undefined && !otherVersion && Date.now() - onlineSince >= settle) return 'sketchyard';
       await pause(interval);
     }
-    return reported ? 'sketchyard' : 'unknown';
+    return reported || (onlineSince !== undefined && !otherVersion) ? 'sketchyard' : 'unknown';
   } finally {
     devEvents.off('state', onState);
   }
