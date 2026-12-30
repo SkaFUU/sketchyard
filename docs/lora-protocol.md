@@ -318,7 +318,7 @@ Airtime (device, 0.20):
   the next sleep time (+5 %) and awake time must stay below 30 min. This also holds when a wake pin wakes the device in
   between. Such polls are at least 60 s apart, and at least 5 min within one wake-up. At SF11/SF12 and 1 % polls can then
   use more than half of the reserve. Limits (host simulation, budget always used up): `cmd_reserve_pct` below 12 %, or a
-  sleep time of 25 min and more with a wake pin firing every 1 to 3 min, is not enough airtime – the device goes
+  sleep time above 20 min with a wake pin firing every 1 to 3 min, is not enough airtime – the device goes
   `offline` at times. In a 0.1 % band a discovery entry does not fit from SF10 on.
 - Pin table / `HaSensor`: `setDeadband(d)` sends a new number only if it differs by at least `d` from the last
   sent one; `setMinInterval(s)` sends at most every `s` seconds. Held values are not lost: the newest is sent
