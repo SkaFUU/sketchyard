@@ -4,7 +4,8 @@
 
 - **New: replace ESPHome on an ESP32 over WiFi.** Tick *ESPHome is still running on the device* in the flash dialog and
   enter the OTA password of ESPHome. Sketchyard sends the firmware with the OTA protocol of ESPHome, waits until the new
-  firmware reports in and tells you if the device switched back to ESPHome or does not report in. The ESP8266 still
+  firmware stays online without interruption (90 s, LoRa gateway 5.5 min) and tells you if the device switched back to
+  ESPHome or does not report in. The ESP8266 still
   needs USB once. So far only tested against a simulated ESPHome device, not on real hardware.
 - **New: show the radio devices on the gateway.** `node.loraGateway()` tells the sketch of a LoRa gateway which device was
   heard last, with name, RSSI, SNR and age, e.g. for a display.

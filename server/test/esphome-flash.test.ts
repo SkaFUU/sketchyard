@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Thallmayer (MT-Automation)
 // SPDX-License-Identifier: AGPL-3.0-only
 // 1.2 Umstieg von ESPHome: ganzer Flash-Auftrag gegen ein nachgebautes ESPHome auf 127.0.0.1:3232 –
-// Erfolg (mit und ohne Baustein status), falsches Passwort, Rückfall auf ESPHome, keine Rückmeldung, Schutz. Alle Werte sind erfunden.
+// Erfolg (mit und ohne Baustein status), falsches Passwort, Rückfall auf ESPHome (auch nach einer Meldung), keine Rückmeldung, Schutz. Alle Werte sind erfunden.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -40,9 +40,13 @@ async function device(name: string, fqbn = 'esp32:esp32:heltec_wifi_lora_32_V3',
 
 let received: Buffer[] = [];
 let onDone: () => void = () => {};
+/** Nach dem Senden startet Sketchyard: ESPHome antwortet nicht mehr */
+let gone = false;
+Object.assign(esphomeWait, { timeoutMs: 1500, settleMs: 400, graceMs: 100, intervalMs: 50 });
 /** ESPHome mit SHA256-Passwort, Protokoll 2, erweitert */
 const server = net.createServer((c) => {
   c.on('error', () => {});
+  if (gone) return void c.destroy();
   const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
   const nonce = sha(String(Math.random()));
   let buf = Buffer.alloc(0);
@@ -80,13 +84,14 @@ after(() => server.close());
 
 const flash = async (name: string, o: object = {}) => {
   received = [];
+  gone = false;
   addRedaction(PW);
   return jobs.wait(startFlash(name, undefined, { source: 'ui', esphome: true, oldPassword: PW, ...o }));
 };
 
 test('Umstieg: Firmware kommt an, Meldung per MQTT, danach gilt nur das neue Passwort', async () => {
   await device('umstieg');
-  onDone = () => setTimeout(() => { setAvail('umstieg', true); setReport('umstieg', { version: '2.0.0' }); }, 300);
+  onDone = () => { gone = true; setTimeout(() => { setAvail('umstieg', true); setReport('umstieg', { version: '2.0.0' }); }, 300); };
   const j = await flash('umstieg');
   onDone = () => {};
   assert.equal(j.state, 'done', j.error);
@@ -117,36 +122,41 @@ test('Rückfall: ESPHome meldet sich nach dem Neustart wieder → Fehler, nicht 
   assert.equal(installedOf(s), undefined);
 });
 
+test('gemeldet, dann wieder ESPHome: kein Erfolg, auch wenn der Broker noch online sagt', async () => {
+  for (const name of ['absturz', 'absturzohne']) {
+    await device(name);
+    onDone = () => { gone = true; setAvail(name, true); if (name === 'absturz') setReport(name, { version: '2.0.0' }); setTimeout(() => { gone = false; }, 250); };
+    const j = await flash(name);
+    onDone = () => {};
+    assert.equal(j.state, 'failed');
+    assert.match(j.error ?? '', /läuft wieder ESPHome/);
+    assert.doesNotMatch(j.log.join('\n'), /Flash erfolgreich|Umstieg von ESPHome ist fertig/);
+    const s = (await getState())[name];
+    assert.equal(s.lastFlash?.ok, false);
+    assert.equal(installedOf(s), undefined);
+  }
+});
+
 test('keine Rückmeldung: weder Sketchyard noch ESPHome → Fehler mit Hinweis, kein Erfolg, nicht als installiert vermerkt', async () => {
   await device('stumm');
-  const ms = esphomeWait.ms;
-  esphomeWait.ms = 300;
-  try {
-    const j = await flash('stumm');
-    assert.equal(j.state, 'failed');
-    assert.ok(Buffer.concat(received).equals(bin));
-    assert.match(j.error ?? '', /übertragen[\s\S]*nicht gemeldet[\s\S]*Router/);
-    assert.doesNotMatch(j.log.join('\n'), /Flash erfolgreich|Umstieg von ESPHome ist fertig/);
-  } finally {
-    esphomeWait.ms = ms;
-  }
+  onDone = () => { gone = true; };
+  const j = await flash('stumm');
+  onDone = () => {};
+  assert.equal(j.state, 'failed');
+  assert.ok(Buffer.concat(received).equals(bin));
+  assert.match(j.error ?? '', /übertragen[\s\S]*nicht durchgehend online[\s\S]*Router/);
+  assert.doesNotMatch(j.log.join('\n'), /Flash erfolgreich|Umstieg von ESPHome ist fertig/);
   const s = (await getState()).stumm;
   assert.equal(s.lastFlash?.ok, false);
   assert.equal(installedOf(s), undefined);
 });
 
-test('ohne Baustein status: „online“ genügt als Rückmeldung', async () => {
+test('ohne Baustein status: durchgehend „online“ genügt', async () => {
   await device('ohnestatus');
-  const ms = esphomeWait.ms;
-  esphomeWait.ms = 600;
-  onDone = () => setTimeout(() => setAvail('ohnestatus', true), 200);
-  try {
-    const j = await flash('ohnestatus');
-    assert.equal(j.state, 'done', j.error);
-  } finally {
-    onDone = () => {};
-    esphomeWait.ms = ms;
-  }
+  onDone = () => { gone = true; setTimeout(() => setAvail('ohnestatus', true), 200); };
+  const j = await flash('ohnestatus');
+  onDone = () => {};
+  assert.equal(j.state, 'done', j.error);
   const s = (await getState()).ohnestatus;
   assert.equal(s.lastFlash?.ok, true);
   assert.equal(installedOf(s)?.id, ID);

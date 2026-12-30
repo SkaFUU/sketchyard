@@ -340,17 +340,18 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
     }
     const flashedAt = Date.now();
     if (esphome) {
-      const min = (def.sketchyard?.lora_gateway ? GATEWAY_VERIFY_MS + 60_000 : esphomeWait.ms) / 60_000;
-      ctx.log(tr('Waiting until the new firmware reports in (at most {min} min) …', { min: Math.ceil(min) }));
+      const w = esphomeTimes(def);
+      const min = Math.ceil((w.timeoutMs + w.settleMs) / 60_000);
+      ctx.log(tr('Waiting until the new firmware runs without interruption for {sec} s (at most {min} min) …', { sec: Math.round(w.settleMs / 1000), min }));
       ctx.progress(1, 1, tr('Waiting for the device'));
-      const res = await waitAfterEsphome({ device, host: sentTo, port, version: fw.version, since: flashedAt, timeoutMs: min * 60_000 });
+      const res = await waitAfterEsphome({ device, host: sentTo, port, version: fw.version, since: flashedAt, ...w });
       // Ohne Rückmeldung ist der Umstieg nicht fertig: kein Erfolg, nichts als installiert vermerken (A2.9)
       if (res !== 'sketchyard') {
         await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
-        if (res === 'unknown') throw new UserError(tr('The firmware was transferred, but the device has not reported in within {min} min – it is not certain that it runs. Check in the router whether it is online, and check WiFi and MQTT in the device definition. A device without MQTT cannot report in.', { min: Math.ceil(min) }));
+        if (res === 'unknown') throw new UserError(tr('The firmware was transferred, but the device was not online without interruption within {min} min – it is not certain that it runs. Check in the router whether it is online, and check WiFi and MQTT in the device definition. A device without MQTT cannot report in.', { min }));
         throw new UserError(tr('ESPHome is running on the device again: the new firmware did not start properly and the device switched back. Check WiFi and MQTT in the device definition, then try again.'));
       }
-      ctx.log(tr('The new firmware has reported in – the switch from ESPHome is done'));
+      ctx.log(tr('The new firmware is running – the switch from ESPHome is done'));
     }
     await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: true }; s.installed = { id: fw.id, version: fw.version, at: Date.now() }; });
     // Das Gerät hat dieses Passwort angenommen → gilt, bis es sich mit der neuen Firmware zurückmeldet
@@ -368,8 +369,26 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
 
 /** So lange wartet Sketchyard nach einem OTA auf die Rückmeldung des Geräts (0.26.1). */
 export const CONFIRM_BACK_MS = 180_000;
-/** Wartezeit nach dem Umstieg von ESPHome (Tests kürzen sie). */
-export const esphomeWait = { ms: CONFIRM_BACK_MS };
+/** Zeiten nach dem Umstieg von ESPHome kürzen (nur Tests). */
+export const esphomeWait: { timeoutMs?: number; settleMs?: number; graceMs?: number; intervalMs?: number } = {};
+/**
+ * Nach dem Umstieg von ESPHome: wie lange auf die erste Meldung gewartet wird und wie lange das Gerät danach
+ * ohne Unterbrechung online sein muss. Das ist länger, als die Firmware zum Bootloader zurückfallen kann
+ * (SY_STABLE_S, beim LoRa-Gateway die Prüf-Frist SY_LORA_GW_VERIFY_S) und als der Broker bis „offline“
+ * braucht (1,5 × SY_MQTT_KEEPALIVE).
+ */
+export function esphomeTimes(def: DeviceDef) {
+  const num = (k: string, std: number) => {
+    const n = Number(def.defines?.[k]);
+    return Number.isFinite(n) && n > 0 ? n : std;
+  };
+  const verify = def.sketchyard?.lora_gateway ? num('SY_LORA_GW_VERIFY_S', GATEWAY_VERIFY_MS / 1000) : 0;
+  return {
+    timeoutMs: verify ? verify * 1000 + 60_000 : CONFIRM_BACK_MS,
+    settleMs: (Math.max(num('SY_STABLE_S', 60), 1.5 * num('SY_MQTT_KEEPALIVE', 30), verify) + 30) * 1000,
+    ...esphomeWait,
+  };
+}
 
 /**
  * 0.26.1: Nach einem OTA gilt das Passwort der neuen Firmware erst, wenn das Gerät sich danach wieder

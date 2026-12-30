@@ -1160,10 +1160,10 @@ const de: Record<string, string> = {
   "ESPHome requires its OTA password": "ESPHome verlangt sein OTA-Passwort",
   "Switching from ESPHome over the air only works with the ESP32 – install via USB cable once": "Der Umstieg von ESPHome übers WLAN geht nur beim ESP32 – einmal per USB-Kabel installieren",
   "Enter the OTA password from the ESPHome configuration in the flash dialog. Nothing was changed on the device.": "Im Flash-Dialog das OTA-Passwort aus der ESPHome-Konfiguration eingeben. Am Gerät wurde nichts geändert.",
-  "Waiting until the new firmware reports in (at most {min} min) …": "Warte, bis sich die neue Firmware meldet (höchstens {min} min) …",
+  "Waiting until the new firmware runs without interruption for {sec} s (at most {min} min) …": "Warte, bis die neue Firmware {sec} s ohne Unterbrechung läuft (höchstens {min} min) …",
   "Waiting for the device": "Warte auf das Gerät",
   "ESPHome is running on the device again: the new firmware did not start properly and the device switched back. Check WiFi and MQTT in the device definition, then try again.": "Auf dem Gerät läuft wieder ESPHome: Die neue Firmware ist nicht richtig gestartet, das Gerät hat zurückgeschaltet. WLAN und MQTT in der Gerätedefinition prüfen, dann noch einmal versuchen.",
-  "The new firmware has reported in – the switch from ESPHome is done": "Die neue Firmware hat sich gemeldet – der Umstieg von ESPHome ist fertig",
-  "The firmware was transferred, but the device has not reported in within {min} min – it is not certain that it runs. Check in the router whether it is online, and check WiFi and MQTT in the device definition. A device without MQTT cannot report in.": "Die Firmware ist übertragen, aber das Gerät hat sich in {min} min nicht gemeldet – ob es läuft, ist nicht sicher. Im Router prüfen, ob es online ist, und WLAN und MQTT in der Gerätedefinition prüfen. Ein Gerät ohne MQTT kann sich nicht melden.",
+  "The new firmware is running – the switch from ESPHome is done": "Die neue Firmware läuft – der Umstieg von ESPHome ist fertig",
+  "The firmware was transferred, but the device was not online without interruption within {min} min – it is not certain that it runs. Check in the router whether it is online, and check WiFi and MQTT in the device definition. A device without MQTT cannot report in.": "Die Firmware ist übertragen, aber das Gerät war in {min} min nicht durchgehend online – ob es läuft, ist nicht sicher. Im Router prüfen, ob es online ist, und WLAN und MQTT in der Gerätedefinition prüfen. Ein Gerät ohne MQTT kann sich nicht melden.",
 };
 export default de;

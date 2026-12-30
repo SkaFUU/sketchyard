@@ -8,7 +8,7 @@ import net from 'node:net';
 import { esphomeAnswers, esphomeOta, waitAfterEsphome } from '../src/esphomeota.js';
 import { OtaAuthError } from '../src/espota.js';
 import { setAvail, setReport } from '../src/devstate.js';
-import { esphomePossible } from '../src/flash.js';
+import { esphomePossible, esphomeTimes } from '../src/flash.js';
 
 const h = (a: string, s: string | Buffer) => crypto.createHash(a).update(s).digest('hex');
 
@@ -170,42 +170,83 @@ test('ESPHome erkennen: nur bei richtiger Begrüßung', async () => {
   assert.equal(await esphomeAnswers('127.0.0.1', port, 500), false);
 });
 
-test('Nach dem Senden: neue Firmware, Rückfall auf ESPHome oder keine Meldung', async () => {
+const T = { host: '127.0.0.1', version: '2.0', graceMs: 20, intervalMs: 20, settleMs: 200, timeoutMs: 600 };
+const later = (ms: number, f: () => void) => void setTimeout(f, ms);
+/** Port, an dem kein ESPHome antwortet */
+const silent = async () => { const d = await fake(); d.close(); return d.port; };
+
+test('Nach dem Senden: ESPHome antwortet wieder oder niemand meldet sich', async () => {
   const d = await fake();
-  const base = { host: '127.0.0.1', port: d.port, version: '2.0', graceMs: 60, intervalMs: 20 };
-  assert.equal(await waitAfterEsphome({ ...base, device: 'esph1', since: Date.now(), timeoutMs: 3000 }), 'esphome');
-  // meldet sich die neue Firmware in der Schonzeit, zählt das – auch wenn das alte ESPHome noch antwortet
-  const p = waitAfterEsphome({ ...base, device: 'esph1', since: Date.now() - 1, timeoutMs: 3000 });
-  setAvail('esph1', true);
-  setReport('esph1', { version: '2.0' });
-  assert.equal(await p, 'sketchyard');
+  assert.equal(await waitAfterEsphome({ ...T, port: d.port, device: 'esph1', since: Date.now() }), 'esphome');
   d.close();
-  // andere Version und Meldungen anderer Geräte zählen nicht
-  const q = waitAfterEsphome({ ...base, device: 'esph2', since: Date.now() - 1, timeoutMs: 300 });
-  setAvail('esph2', true);
-  setReport('esph2', { version: '1.0' });
-  setAvail('esph3', true);
-  setReport('esph3', { version: '2.0' });
-  assert.equal(await q, 'unknown');
+  assert.equal(await waitAfterEsphome({ ...T, port: await silent(), device: 'esph1', since: Date.now() }), 'unknown');
 });
 
-test('Nach dem Senden ohne Baustein status: „online“ allein zählt, wenn es so bleibt', async () => {
-  const d = await fake();
-  d.close(); // ESPHome antwortet nicht mehr
-  const base = { host: '127.0.0.1', port: d.port, version: '2.0', graceMs: 20, intervalMs: 20 };
-  const t0 = Date.now();
-  const p = waitAfterEsphome({ ...base, device: 'esph4', since: t0 - 1, timeoutMs: 5000, settleMs: 100 });
-  setAvail('esph4', true);
+test('Nach dem Senden: fertig erst, wenn das Gerät durchgehend online bleibt – mit und ohne Statusbericht', async () => {
+  const port = await silent();
+  for (const [device, report] of [['esph2', true], ['esph3', false]] as const) {
+    const t0 = Date.now();
+    const p = waitAfterEsphome({ ...T, port, device, since: t0 - 1 });
+    setAvail(device, true);
+    if (report) setReport(device, { version: '2.0' });
+    assert.equal(await p, 'sketchyard');
+    assert.ok(Date.now() - t0 >= 195, 'zu früh fertig');
+  }
+  // erste Meldung kurz vor Ablauf: die Prüfung läuft zu Ende
+  const p = waitAfterEsphome({ ...T, port, device: 'esph4', since: Date.now() - 1, timeoutMs: 150 });
+  later(100, () => setAvail('esph4', true));
   assert.equal(await p, 'sketchyard');
-  assert.ok(Date.now() - t0 >= 100 && Date.now() - t0 < 4000);
-  // wieder offline → keine Rückmeldung
-  const q = waitAfterEsphome({ ...base, device: 'esph5', since: Date.now() - 1, timeoutMs: 300, settleMs: 200 });
-  setAvail('esph5', true);
-  setAvail('esph5', false);
-  assert.equal(await q, 'unknown');
-  // „online“ von vor dem Senden zählt nicht
-  setAvail('esph6', true);
-  assert.equal(await waitAfterEsphome({ ...base, device: 'esph6', since: Date.now() + 1, timeoutMs: 200, settleMs: 20 }), 'unknown');
+});
+
+test('Nach dem Senden: gemeldet, dann abgestürzt → nie „fertig“, auch wenn der Broker noch online sagt', async () => {
+  for (const report of [true, false]) {
+    const device = report ? 'esph5' : 'esph6';
+    // ESPHome kommt erst nach der Meldung zurück
+    const d = await fake();
+    const { port } = d;
+    d.close();
+    let back: net.Server | undefined;
+    const p = waitAfterEsphome({ ...T, port, device, since: Date.now() - 1 });
+    setAvail(device, true);
+    if (report) setReport(device, { version: '2.0' });
+    later(100, () => { back = net.createServer((c) => { c.on('error', () => {}); c.on('data', () => c.write(Buffer.from([0, 2]))); }).listen(port, '127.0.0.1'); });
+    assert.equal(await p, 'esphome');
+    back?.close();
+  }
+  // ESPHome antwortet die ganze Zeit
+  const d = await fake();
+  const q = waitAfterEsphome({ ...T, port: d.port, device: 'esph7', since: Date.now() - 1 });
+  setAvail('esph7', true);
+  assert.equal(await q, 'esphome');
+  d.close();
+});
+
+test('Nach dem Senden: offline, Neustart-Schleife, andere Version, altes „online“ und andere Geräte zählen nicht', async () => {
+  const port = await silent();
+  const run2 = (device: string, since = Date.now() - 1) => waitAfterEsphome({ ...T, port, device, since, timeoutMs: 400 });
+  const off = run2('esph8');
+  setAvail('esph8', true);
+  later(100, () => setAvail('esph8', false));
+  const loop = run2('esph9');
+  setAvail('esph9', true);
+  const iv = setInterval(() => { setAvail('esph9', false); setAvail('esph9', true); }, 90);
+  const other = run2('esph10');
+  setAvail('esph10', true);
+  setReport('esph10', { version: '1.0' });
+  setAvail('esph11', true);
+  const old = run2('esph11', Date.now() + 1);
+  const foreign = run2('esph12');
+  setAvail('esph13', true);
+  assert.deepEqual(await Promise.all([off, loop.finally(() => clearInterval(iv)), other, old, foreign]), Array(5).fill('unknown'));
+});
+
+test('Wartezeiten: länger als der Bootloader-Rückfall und die Offline-Meldung des Brokers', () => {
+  const t = (sketchyard: object, defines?: object) => esphomeTimes({ name: 'x', board: {}, sketchyard, defines } as unknown as Parameters<typeof esphomeTimes>[0]);
+  assert.deepEqual(t({}), { timeoutMs: 180_000, settleMs: 90_000 });
+  assert.deepEqual(t({ lora_gateway: true }), { timeoutMs: 360_000, settleMs: 330_000 });
+  assert.equal(t({}, { SY_STABLE_S: '120' }).settleMs, 150_000);
+  assert.equal(t({}, { SY_MQTT_KEEPALIVE: 120 }).settleMs, 210_000);
+  assert.deepEqual(t({ lora_gateway: true }, { SY_LORA_GW_VERIFY_S: 600 }), { timeoutMs: 660_000, settleMs: 630_000 });
 });
 
 test('Umstieg nur für ESP32 mit OTA', () => {

@@ -205,11 +205,12 @@ export async function esphomeAnswers(host: string, port = ESPHOME_PORT, timeoutM
 export type EsphomeResult = 'sketchyard' | 'esphome' | 'unknown';
 
 /**
- * Nach dem Senden: Meldet sich die neue Firmware (MQTT), oder ist nach dem Neustart wieder ESPHome da
+ * Nach dem Senden: Läuft die neue Firmware (MQTT), oder ist nach dem Neustart wieder ESPHome da
  * (Rückfall des Bootloaders)? ESPHome gilt erst nach zwei Antworten hintereinander, und erst nach
  * `graceMs` – direkt nach dem Senden antwortet noch das alte Programm.
- * Ohne Baustein status meldet das Gerät nur „online“ und keine Version: Das zählt, wenn es `settleMs`
- * lang (oder bis zum Ende der Wartezeit) so bleibt und keine andere Version gemeldet wird.
+ * Die erste Meldung genügt nicht, die Firmware kann gleich danach abstürzen: Das Gerät muss `settleMs` lang
+ * ohne Unterbrechung online sein, und ESPHome darf in dieser Zeit nie antworten. Meldet es sich erst kurz vor
+ * Ablauf von `timeoutMs`, läuft die Prüfung noch bis zum Ende von `settleMs` weiter.
  */
 export async function waitAfterEsphome(o: {
   device: string;
@@ -218,46 +219,36 @@ export async function waitAfterEsphome(o: {
   version?: string;
   since: number;
   timeoutMs: number;
+  settleMs: number;
   graceMs?: number;
   intervalMs?: number;
-  settleMs?: number;
 }): Promise<EsphomeResult> {
-  const grace = o.graceMs ?? 15_000;
   const interval = o.intervalMs ?? 5000;
-  const settle = o.settleMs ?? 10_000;
-  let reported = false;
+  let espAt = 0;
   let onlineSince: number | undefined;
-  let otherVersion = false;
-  let wake: (() => void) | undefined;
   const onState = (name: string, r: { online?: boolean; onlineAt?: number; reportAt?: number; report?: { version?: string } }) => {
     if (name !== o.device) return;
-    if (r.online !== true) onlineSince = undefined;
-    else if ((r.onlineAt ?? 0) > o.since) onlineSince ??= Date.now();
-    if (r.online !== true || (r.reportAt ?? 0) <= o.since) return;
-    otherVersion = !!(o.version && r.report?.version && r.report.version !== o.version);
-    if (otherVersion) return;
-    reported = true;
-    wake?.();
+    const other = (r.reportAt ?? 0) > o.since && !!o.version && !!r.report?.version && r.report.version !== o.version;
+    if (r.online !== true || other) onlineSince = undefined;
+    // nur ein „online“ nach dem Senden und nach der letzten Antwort von ESPHome (davor: Rest von vorher)
+    else if ((r.onlineAt ?? 0) > Math.max(o.since, espAt)) onlineSince ??= Date.now();
   };
-  const pause = (ms: number) =>
-    new Promise<void>((res) => {
-      if (reported) return res();
-      const t = setTimeout(res, ms);
-      wake = () => (clearTimeout(t), res());
-    });
+  const pause = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
   devEvents.on('state', onState);
   try {
     const until = Date.now() + o.timeoutMs;
     let hits = 0;
-    await pause(Math.min(grace, o.timeoutMs));
-    while (!reported && Date.now() < until) {
-      hits = (await esphomeAnswers(o.host, o.port)) ? hits + 1 : 0;
-      if (reported) break;
-      if (hits >= 2) return 'esphome';
-      if (onlineSince !== undefined && !otherVersion && Date.now() - onlineSince >= settle) return 'sketchyard';
+    await pause(Math.min(o.graceMs ?? 15_000, o.timeoutMs));
+    while (Date.now() < until || (onlineSince !== undefined && onlineSince < until)) {
+      if (await esphomeAnswers(o.host, o.port)) {
+        espAt = Date.now();
+        onlineSince = undefined;
+        if (++hits >= 2) return 'esphome';
+      } else hits = 0;
+      if (onlineSince !== undefined && Date.now() - onlineSince >= o.settleMs) return 'sketchyard';
       await pause(interval);
     }
-    return reported || (onlineSince !== undefined && !otherVersion) ? 'sketchyard' : 'unknown';
+    return 'unknown';
   } finally {
     devEvents.off('state', onState);
   }
