@@ -172,5 +172,10 @@ test('offener YAML-Text übernimmt die vom Bau umgestellte Version', () => {
   assert.equal(keepBuildVersions(y('x:x@1', '1.0.0', 'defines:\n  A: 1\n'), y('x:x@1', '1.0.0'), y('x:x@2', '1.1.2')), y('x:x@2', '1.1.2', 'defines:\n  A: 1\n'));
   // selbst geändert: bleibt
   assert.equal(keepBuildVersions(y('x:x@1', '1.1.0'), y('x:x@1', '1.0.0'), y('x:x@1', '1.1.2')), y('x:x@1', '1.1.0'));
+  // Kurzschreibweise in einer Zeile
+  const f = (v: string, extra = '') => `name: a\nsketchyard: {ha: {x: 1}, version: ${v}, status: true} # c\n${extra}`;
+  assert.equal(keepBuildVersions(f('1.0.0', 'b: 1\n'), f('1.0.0'), f('1.1.2')), f('1.1.2', 'b: 1\n'));
+  assert.equal(keepBuildVersions('sketchyard: {version: 1.0.0}\nb: 1\n', 'sketchyard: {version: 1.0.0}\n', 'sketchyard: {version: 1.1.2}\n'), 'sketchyard: {version: 1.1.2}\nb: 1\n');
+  assert.equal(keepBuildVersions(f('1.1.0'), f('1.0.0'), f('1.1.2')), f('1.1.0'));
   assert.equal(keepBuildVersions('name: b\n', y('x:x@1', '1.0.0'), y('x:x@1', '1.1.2')), 'name: b\n');
 });

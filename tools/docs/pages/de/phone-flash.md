@@ -27,7 +27,7 @@ Mit **Chrome für Android** lässt sich ein Board direkt am Handy flashen – oh
 | Arduino Uno/Mega-Nachbauten | CH340 | geht (ab 0.26) |
 | Arduino Leonardo, Micro (ATmega32U4) | USB direkt am Chip | geht (ab 0.26). Das Board startet in den Bootloader und meldet sich als neues Gerät – beim ersten Mal fragt Chrome danach: innerhalb von 8 Sekunden das Board nochmal wählen. Zu langsam? Dann startet das Board von selbst nochmal in den Bootloader – gleich nochmal „Board wählen“ tippen |
 | Arduino Due (SAM3X8E) | Programming Port (ATmega16U2) | geht (ab 0.26, getestet). Die Schnittstelle „Arduino Due Prog. Port“ wählen – das Board wird gelöscht, beschrieben und geprüft |
-| Arduino Due, Native USB Port | USB direkt am Chip | ab 0.26 eingebaut, ungetestet. Board „Arduino Due (Native USB Port)“ wählen; der Bootloader meldet sich als neues Gerät – wie beim Leonardo nochmal wählen |
+| Arduino Due, Native USB Port | USB direkt am Chip | geht (ab 0.26, Schreiben am PC getestet, am Handy noch nicht). Board „Arduino Due (Native USB Port)“ wählen; der Bootloader meldet sich als neues Gerät – wie beim Leonardo nochmal wählen |
 
 Welcher Wandler auf dem Board sitzt, steht meist auf dem kleinen Chip neben der USB-Buchse.
 

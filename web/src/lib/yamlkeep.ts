@@ -10,8 +10,13 @@ const KEYS = [
   ['sketchyard', 'version'],
 ] as const;
 
-/** Wert von section.key in Block-Schreibweise: Zeilennummer, Text davor/danach und Wert. */
+/** Wert von section.key (Block- oder einzeilige Kurzschreibweise {…}): Zeilennummer, Text davor/danach und Wert. */
 function find(lines: string[], section: string, key: string) {
+  const flow = new RegExp(`^(${section}:\\s*\\{(?:[^#]*[,\\s])?${key}:\\s+)([^\\s,}]+)(.*)$`);
+  for (let i = 0; i < lines.length; i++) {
+    const m = flow.exec(lines[i]);
+    if (m) return { i, pre: m[1], value: m[2], post: m[3] };
+  }
   const start = lines.findIndex((l) => new RegExp(`^${section}:\\s*(#.*)?$`).test(l));
   if (start < 0) return undefined;
   let indent: string | undefined;
