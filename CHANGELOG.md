@@ -15,6 +15,8 @@
 - **History:** repairing a damaged project history now also works after another Git program cleaned up the folder
   (`git gc`). Before, an empty branch file went unnoticed and the history silently showed an old entry. Entries fetched
   from another repository (`git fetch`) no longer replace your own ones in a repair.
+- **Tested on hardware:** the deep sleep fix over radio with two ESP32-S3 LoRa boards (start, two broker outages, 30
+  minutes between two requests), and flashing an Arduino Due through its native USB port on a PC.
 
 ## 1.1.2 – Live table and LoRa gateway
 

@@ -58,7 +58,7 @@ Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschl�
 
 Noch nicht getestet:
 
-- O1 LoRa über Funk: Fortsetzen der Discovery nach Tiefschlaf, mehrere Funkgeräte an einem Gateway, Mindestabstand von 30 Minuten zwischen Nachforderungen.
+- O1 LoRa über Funk: mehrere Funkgeräte an einem Gateway. Fortsetzen der Discovery nach Tiefschlaf und der Mindestabstand von 30 Minuten zwischen Nachforderungen sind über Funk getestet.
 - O2 Arduino Due, nativer USB-Port: Auswahl des Bootloaders im Browser und Flashen am Handy. Reset, Schreiben, Prüfen und Neustart sind am Board getestet.
 
 Bekannte Schwächen:
