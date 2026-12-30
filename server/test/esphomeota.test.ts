@@ -245,7 +245,43 @@ test('Nach dem Senden: offline, Neustart-Schleife, andere Version, altes „onli
   assert.deepEqual(await Promise.all([off, loop.finally(() => clearInterval(iv)), other, old, kept, foreign]), Array(6).fill('unknown'));
 });
 
-test('Nach dem Senden: am Broker schon „online“ (Baustein sleep) – eine neue Meldung genügt', async () => {
+test('Nach dem Senden: Neustart-Schleife ohne „offline“ wird nie fertig (Verbinden oder Laufzeit springt zurück)', async () => {
+  const port = await silent();
+  const run2 = (device: string) => waitAfterEsphome({ ...T, port, device, timeoutMs: 400 });
+  const a = run2('esph21');
+  const b = run2('esph22');
+  let up = 0;
+  setAvail('esph21', true, true);
+  setAvail('esph22', true, true);
+  const iv = setInterval(() => { setAvail('esph21', true, true); setReport('esph22', { version: '2.0', uptime: up++ % 2 ? 5 : 60 }, true); }, 90);
+  assert.deepEqual(await Promise.all([a, b]).finally(() => clearInterval(iv)), ['unknown', 'unknown']);
+});
+
+test('Nach dem Senden, Baustein sleep: fertig nur mit Lebenszeichen am Ende, sonst „unknown“ in begrenzter Zeit', async () => {
+  const port = await silent();
+  let pings = 0;
+  const alive = (device: string, on: () => boolean) => waitAfterEsphome({ ...T, port, device, timeoutMs: 400, ping: async () => { pings++; if (on()) devEvents.emit('awake', device); else throw new Error('Broker weg'); } });
+  const t0 = Date.now();
+  const ok = alive('esph23', () => true);
+  setAvail('esph23', true, true);
+  const dead = alive('esph24', () => Date.now() - t0 < 100);
+  setAvail('esph24', true, true);
+  setReport('esph24', { version: '2.0', uptime: 3 }, true);
+  assert.deepEqual(await Promise.all([ok, dead]), ['sketchyard', 'unknown']);
+  assert.ok(pings > 4);
+  assert.ok(Date.now() - t0 < 2500, 'endet nicht');
+});
+
+test('Nach dem Senden: Safe Mode am Ende ist kein fertiger Umstieg, danach normal gestartet schon', async () => {
+  const port = await silent();
+  const a = waitAfterEsphome({ ...T, port, device: 'esph25' });
+  const b = waitAfterEsphome({ ...T, port, device: 'esph26' });
+  for (const d of ['esph25', 'esph26']) { setAvail(d, true, true); setReport(d, { version: '2.0', safe_mode: true }, true); }
+  later(80, () => { setAvail('esph26', true, true); setReport('esph26', { version: '2.0', safe_mode: false }, true); });
+  assert.deepEqual(await Promise.all([a, b]), ['safemode', 'sketchyard']);
+});
+
+test('Nach dem Senden: am Broker schon „online“ – eine neue Meldung genügt', async () => {
   const port = await silent();
   for (const [device, f] of [['esph15', () => setAvail('esph15', true, true)], ['esph16', () => setReport('esph16', { version: '2.0' }, true)]] as const) {
     setAvail(device, true);

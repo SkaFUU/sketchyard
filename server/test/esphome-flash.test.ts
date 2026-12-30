@@ -29,13 +29,13 @@ const ID = '20261230-120000';
 
 fs.mkdirSync(P.devices, { recursive: true });
 fs.writeFileSync(P.secrets, `neu_pw: ${NEU}\n`);
-async function device(name: string, fqbn = 'esp32:esp32:heltec_wifi_lora_32_V3', extra = '') {
+async function device(name: string, fqbn = 'esp32:esp32:heltec_wifi_lora_32_V3', extra = '', meta: object = {}) {
   const core = fqbn.split(':').slice(0, 2).join(':');
   fs.writeFileSync(path.join(P.devices, `${name}.yaml`), `name: ${name}\nproject: ${name}\nboard:\n  core: ${core}@3.0.0\n  fqbn: ${fqbn}\n  options: {}\nota:\n  host: 127.0.0.1\n  port: 4000\n  password: !secret neu_pw\n${extra}`);
   const dir = path.join(P.firmware, name, ID);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'firmware.bin'), bin);
-  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ id: ID, device: name, project: name, version: '2.0.0', core, fqbn: fqbnFull(await loadDevice(name)), builtAt: new Date().toISOString(), files: ['firmware.bin'], sha256: '', md5: '', binBytes: bin.length }));
+  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ id: ID, device: name, project: name, version: '2.0.0', core, fqbn: fqbnFull(await loadDevice(name)), builtAt: new Date().toISOString(), files: ['firmware.bin'], sha256: '', md5: '', binBytes: bin.length, ...meta }));
 }
 
 let received: Buffer[] = [];
@@ -160,6 +160,90 @@ test('ohne Baustein status: durchgehend „online“ genügt', async () => {
   const s = (await getState()).ohnestatus;
   assert.equal(s.lastFlash?.ok, true);
   assert.equal(installedOf(s)?.id, ID);
+});
+
+test('Safe Mode: Fehler mit Hinweis, aber die neue Firmware gilt als installiert (ihr Passwort zählt)', async () => {
+  await device('safe');
+  onDone = () => { gone = true; setTimeout(() => { setAvail('safe', true, true); setReport('safe', { version: '2.0.0', safe_mode: true }, true); }, 200); };
+  const j = await flash('safe');
+  onDone = () => {};
+  assert.equal(j.state, 'failed');
+  assert.match(j.error ?? '', /Safe Mode[\s\S]*ohne das Häkchen/);
+  assert.doesNotMatch(j.log.join('\n'), /Flash erfolgreich|Umstieg von ESPHome ist fertig/);
+  const s = (await getState()).safe;
+  assert.equal(s.lastFlash?.ok, false);
+  assert.equal(installedOf(s)?.id, ID);
+  assert.deepEqual(await loginCandidates('safe', NEU), [NEU]);
+});
+
+test('Anzeige: nach dem Übertragen kommt „Warte auf das Gerät“ an', async () => {
+  await device('anzeige');
+  const seen: string[] = [];
+  const h = (j: { device?: string; progress?: { text?: string } }) => { if (j.device === 'anzeige' && j.progress?.text) seen.push(j.progress.text); };
+  jobs.on('update', h);
+  onDone = () => { gone = true; };
+  await flash('anzeige');
+  onDone = () => {};
+  jobs.off('update', h);
+  assert.equal(seen.at(-1), 'Warte auf das Gerät');
+});
+
+test('Fortschritt: ein Stand kurz nach dem vorigen kommt verspätet an, nach dem Ende keiner mehr', async () => {
+  const seen: string[] = [];
+  const h = (j: { kind: string; state: string; progress?: { text?: string } }) => { if (j.kind === 'anzeigetest') seen.push(j.progress?.text ?? j.state); };
+  jobs.on('update', h);
+  const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  await jobs.wait(jobs.start('anzeigetest', 'x', {}, async ({ progress }) => {
+    progress(1, 2, 'A');
+    await pause(60);
+    progress(1, 1, 'B');
+    progress(1, 1, 'C');
+    await pause(400);
+    progress(1, 1, 'D');
+    await pause(20);
+    progress(1, 1, 'E');
+  }));
+  await pause(400);
+  jobs.off('update', h);
+  assert.deepEqual(seen.filter((x) => /^[A-E]$/.test(x)).slice(0, 2), ['A', 'C']);
+  assert.equal(seen.at(-1), 'done');
+});
+
+test('Baustein sleep: wird beim Warten wach gehalten, der Merker ist danach gelöscht', async () => {
+  const Aedes = (await import('aedes')).default as unknown as { createBroker: () => Promise<import('aedes').default> };
+  const mqtt = (await import('mqtt')).default;
+  const { startMqtt, stopMqtt, mqttState } = await import('../src/mqtt.js');
+  const broker = await Aedes.createBroker();
+  const srv = net.createServer((s) => void broker.handle(s));
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  const url = `mqtt://127.0.0.1:${(srv.address() as net.AddressInfo).port}`;
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ indexUrls: [], mqtt: { url } }));
+  const dev = mqtt.connect(url);
+  try {
+    for (const lives of [true, false]) {
+      const name = lives ? 'schlafwach' : 'schlaftot';
+      await device(name, undefined, '', { sleep: { seconds: 300 } });
+      await startMqtt();
+      for (let i = 0; i < 100 && !mqttState.connected; i++) await new Promise((r) => setTimeout(r, 25));
+      const flags: string[] = [];
+      dev.removeAllListeners('message');
+      dev.on('message', (t, p) => { if (t.includes(name)) { flags.push(String(p)); if (lives && String(p) === '1') dev.publish(`sketchyard/${name}/dev/sync`, 'awake'); } });
+      await dev.subscribeAsync(`sketchyard/${name}/dev/awake`);
+      onDone = () => { gone = true; setTimeout(() => dev.publish(`sketchyard/${name}/dev/avail`, 'online', { retain: true }), 200); };
+      const j = await flash(name);
+      onDone = () => {};
+      assert.equal(j.state, lives ? 'done' : 'failed', j.error);
+      if (!lives) assert.match(j.error ?? '', /nicht durchgehend online/);
+      for (let i = 0; i < 40 && flags.at(-1) !== ''; i++) await new Promise((r) => setTimeout(r, 25));
+      assert.ok(flags.includes('1'));
+      assert.equal(flags.at(-1), '', 'Merker nicht gelöscht');
+    }
+  } finally {
+    stopMqtt();
+    dev.end(true);
+    srv.close();
+    void broker.close();
+  }
 });
 
 test('nur ESP32, geschützte Geräte nur mit Namen, Schalter nur aus der Oberfläche', async () => {

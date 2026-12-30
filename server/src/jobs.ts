@@ -78,6 +78,7 @@ class JobManager extends EventEmitter {
     this.jobs.unshift(job);
     this.prune();
     let lastEmit = 0;
+    let later: NodeJS.Timeout | undefined;
     const ctx: Ctx = {
       job,
       log: (raw: string) => {
@@ -88,10 +89,13 @@ class JobManager extends EventEmitter {
       },
       progress: (done, total, text) => {
         job.progress = { done, total, text };
-        if (Date.now() - lastEmit > 300) {
+        // höchstens alle 300 ms; der letzte Stand kommt immer an (sonst bliebe „Übertragen … %“ beim Warten stehen)
+        if (later) return;
+        later = setTimeout(() => {
+          later = undefined;
           lastEmit = Date.now();
-          this.emitUpdate(job);
-        }
+          if (job.state === 'running') this.emitUpdate(job);
+        }, Math.max(0, lastEmit + 300 - Date.now()));
       },
     };
     const locks = opts.lock ?? [];
@@ -113,6 +117,7 @@ class JobManager extends EventEmitter {
           job.error = redactor((e as Error).message);
           ctx.log(tr('ERROR: {msg}', { msg: job.error }));
         } finally {
+          clearTimeout(later);
           job.endedAt = Date.now();
           job.progress = undefined;
           this.emitUpdate(job);

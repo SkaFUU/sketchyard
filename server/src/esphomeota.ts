@@ -202,7 +202,7 @@ export async function esphomeAnswers(host: string, port = ESPHOME_PORT, timeoutM
   }
 }
 
-export type EsphomeResult = 'sketchyard' | 'esphome' | 'unknown';
+export type EsphomeResult = 'sketchyard' | 'esphome' | 'safemode' | 'unknown';
 
 /**
  * Nach dem Senden: Läuft die neue Firmware (MQTT), oder ist nach dem Neustart wieder ESPHome da
@@ -213,6 +213,11 @@ export type EsphomeResult = 'sketchyard' | 'esphome' | 'unknown';
  * ohne Unterbrechung online sein, und ESPHome darf in dieser Zeit nie antworten. Fällt der Broker aus, weiß die
  * App das nicht mehr: Die Zeit beginnt mit der nächsten Meldung des Geräts von vorn. Meldet es sich erst kurz vor
  * Ablauf von `timeoutMs`, läuft die Prüfung noch bis zum Ende von `settleMs` weiter.
+ * Neustart: „online“ sendet das Gerät nur beim Verbinden. Kommt es noch einmal oder springt die Laufzeit zurück,
+ * beginnt die Zeit von vorn – eine Neustart-Schleife wird so nie fertig.
+ * `ping`: für Geräte ohne Last Will (Baustein sleep), deren Ausfall der Broker nicht meldet. Wird regelmäßig
+ * aufgerufen, das Gerät antwortet mit devEvents 'awake'. Fertig ist es dann erst mit einem Lebenszeichen nach `settleMs`.
+ * Läuft die Firmware am Ende im Safe Mode, ist das Ergebnis „safemode“ (der eigene Code läuft nicht).
  */
 export async function waitAfterEsphome(o: {
   device: string;
@@ -223,16 +228,30 @@ export async function waitAfterEsphome(o: {
   settleMs: number;
   graceMs?: number;
   intervalMs?: number;
+  ping?: () => Promise<void>;
 }): Promise<EsphomeResult> {
   const interval = o.intervalMs ?? 5000;
   let other = false; // das Gerät meldet eine andere Version als die gesendete
+  let safe = false;
+  let uptime = -1;
   let onlineSince: number | undefined;
+  let lastSign = 0;
   const reset = () => (onlineSince = undefined);
   const onLive = (name: string, rep?: DevReport) => {
     if (name !== o.device) return;
     if (rep?.version && o.version) other = rep.version !== o.version;
+    if (rep?.safe_mode !== undefined) safe = rep.safe_mode;
+    const restarted = !rep || (rep.uptime !== undefined && rep.uptime < uptime);
+    uptime = rep?.uptime ?? (rep ? uptime : -1);
+    lastSign = Date.now();
     if (other) reset();
-    else onlineSince ??= Date.now();
+    else if (restarted) onlineSince = lastSign;
+    else onlineSince ??= lastSign;
+  };
+  const onAwake = (name: string) => {
+    if (name !== o.device || !o.ping) return;
+    lastSign = Date.now();
+    if (!other) onlineSince ??= lastSign;
   };
   const onState = (name: string, r: Runtime) => {
     if (name === o.device && r.online !== true) reset();
@@ -240,23 +259,30 @@ export async function waitAfterEsphome(o: {
   const pause = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
   devEvents.on('live', onLive);
   devEvents.on('state', onState);
+  devEvents.on('awake', onAwake);
   devEvents.on('brokerLost', reset);
   try {
     const until = Date.now() + o.timeoutMs;
+    // Reserve: die letzte Prüfung und die Antwort auf das letzte ping kommen erst nach settleMs
+    const end = until + o.settleMs + 6 * interval;
     let hits = 0;
+    const ping = () => void o.ping?.().catch(() => undefined); // Broker gerade weg: nächste Runde
+    ping();
     await pause(Math.min(o.graceMs ?? 15_000, o.timeoutMs));
-    while (Date.now() < until || (onlineSince !== undefined && onlineSince < until)) {
+    while (Date.now() < until || (onlineSince !== undefined && onlineSince < until && Date.now() < end)) {
       if (await esphomeAnswers(o.host, o.port)) {
         reset();
         if (++hits >= 2) return 'esphome';
       } else hits = 0;
-      if (onlineSince !== undefined && Date.now() - onlineSince >= o.settleMs) return 'sketchyard';
+      if (onlineSince !== undefined && (o.ping ? lastSign : Date.now()) - onlineSince >= o.settleMs) return safe ? 'safemode' : 'sketchyard';
+      ping();
       await pause(interval);
     }
     return 'unknown';
   } finally {
     devEvents.off('live', onLive);
     devEvents.off('state', onState);
+    devEvents.off('awake', onAwake);
     devEvents.off('brokerLost', reset);
   }
 }

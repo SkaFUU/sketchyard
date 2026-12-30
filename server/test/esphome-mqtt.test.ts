@@ -20,13 +20,13 @@ server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const url = `mqtt://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
 
-const names = ['schlaf', 'gehalten', 'ausfall', 'neuverbunden'];
+const names = ['schlaf', 'gehalten', 'ausfall', 'neuverbunden', 'stau'];
 fs.mkdirSync(path.join(data, 'devices'), { recursive: true });
 for (const n of names) fs.writeFileSync(path.join(data, 'devices', `${n}.yaml`), `name: ${n}\nproject: p\nboard:\n  core: esp32:esp32@3.0.0\n  fqbn: esp32:esp32:esp32\n  options: {}\n`);
 fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ indexUrls: [], mqtt: { url } }));
 
-const { startMqtt, stopMqtt, mqttState } = await import('../src/mqtt.js');
-const { runtime } = await import('../src/devstate.js');
+const { startMqtt, stopMqtt, setStayAwake, mqttState } = await import('../src/mqtt.js');
+const { devEvents, runtime } = await import('../src/devstate.js');
 const { waitAfterEsphome } = await import('../src/esphomeota.js');
 
 let dev = mqtt.connect(url);
@@ -65,13 +65,49 @@ test('gehaltenes „online“ und gehaltener Bericht sind keine Rückmeldung', a
   assert.equal(await p, 'unknown');
 });
 
-test('zweiter Umstieg, am Broker noch „online“ (Baustein sleep): neue Meldung zählt', async () => {
+test('zweiter Umstieg, am Broker noch „online“: neue Meldung zählt', async () => {
   for (const [sub, msg] of [['avail', 'online'], ['state', report]] as const) {
     const p = wait('schlaf');
     await sleep(50);
     await send('schlaf', sub, msg);
     assert.equal(await p, 'sketchyard', sub);
   }
+});
+
+test('Baustein sleep: „Wach bleiben“ dient als Lebenszeichen – stirbt das Gerät nach der ersten Meldung, ist es nicht fertig', async () => {
+  let alive = true;
+  let asked = 0;
+  await dev.subscribeAsync('sketchyard/schlaf/dev/awake');
+  dev.on('message', (_t, p) => { if (String(p) === '1') { asked++; if (alive) dev.publish('sketchyard/schlaf/dev/sync', 'awake'); } });
+  const run = () => waitAfterEsphome({ device: 'schlaf', host: '127.0.0.1', port: free, version: '2.0', timeoutMs: 700, settleMs: 400, graceMs: 20, intervalMs: 20, ping: () => setStayAwake('schlaf', true) });
+  const p = run();
+  await send('schlaf', 'avail', 'online');
+  assert.equal(await p, 'sketchyard');
+  const q = run();
+  await send('schlaf', 'avail', 'online');
+  await send('schlaf', 'state', report);
+  setTimeout(() => { alive = false; }, 150);
+  assert.equal(await q, 'unknown');
+  assert.ok(asked > 5);
+  await setStayAwake('schlaf', false);
+});
+
+test('Meldung kommt an, wird aber erst nach dem Abbruch der Verbindung verarbeitet: zählt nicht', async () => {
+  const before = runtime.get('stau')!.reportAt!;
+  let stopped = 0;
+  // Protokollzeilen stauen die Verarbeitung; kurz nach der ersten ist die Verbindung weg, der Bericht dahinter ist empfangen und wartet noch
+  let n = 0;
+  const onLog = (name: string) => { if (name === 'stau' && ++n === 1) setTimeout(() => { stopped = Date.now(); stopMqtt(); }, 100); };
+  devEvents.on('log', onLog);
+  const p = wait('stau', 1500);
+  for (let i = 0; i < 300; i++) dev.publish('sketchyard/stau/dev/log', `I|${i}|Zeile`);
+  await send('stau', 'state', report);
+  assert.equal(await p, 'unknown');
+  await waitFor(() => runtime.get('stau')!.reportAt! > before);
+  devEvents.off('log', onLog);
+  assert.ok(stopped && n === 300 && runtime.get('stau')!.reportAt! > before && runtime.get('stau')!.reportAt! >= stopped, 'Bericht wurde nicht nach dem Abbruch verarbeitet – Test prüft nichts');
+  await startMqtt();
+  await waitFor(() => mqttState.connected);
 });
 
 test('Broker fällt während des Wartens aus: nicht „fertig“; nach dem Verbinden zählt erst die nächste Meldung', async () => {

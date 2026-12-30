@@ -8,7 +8,7 @@ import { P } from './config.js';
 import { devEvents, runtime, statusIp, type DevReport } from './devstate.js';
 import { resolveHost } from './discovery.js';
 import { espota, OtaAuthError } from './espota.js';
-import { ESPHOME_PORT, esphomeOta, waitAfterEsphome } from './esphomeota.js';
+import { ESPHOME_PORT, esphomeOta, waitAfterEsphome, type EsphomeResult } from './esphomeota.js';
 import { confirmInstalled, loginCandidates, otaWithFallback, setInstalled } from './otaauth.js';
 import { HTTP_OTA_PORT, httpOta } from './httpota.js';
 import { jobs, type Job } from './jobs.js';
@@ -344,10 +344,23 @@ export function startFlash(device: string, fwId: string | undefined, auth: Flash
       const min = Math.ceil((w.timeoutMs + w.settleMs) / 60_000);
       ctx.log(tr('Waiting until the new firmware runs without interruption for {sec} s (at most {min} min) …', { sec: Math.round(w.settleMs / 1000), min }));
       ctx.progress(1, 1, tr('Waiting for the device'));
-      const res = await waitAfterEsphome({ device, host: sentTo, port, version: fw.version, ...w });
+      // Baustein sleep: wach halten, damit das Gerät durchgehend antworten kann. Der Merker wird danach immer gelöscht.
+      const mq = fw.sleep ? await import('./mqtt.js') : undefined;
+      let res: EsphomeResult;
+      try {
+        res = await waitAfterEsphome({ device, host: sentTo, port, version: fw.version, ...w, ping: mq && (() => mq.setStayAwake(device, true)) });
+      } finally {
+        if (mq) await mq.setStayAwake(device, false).catch((e) => ctx.log(tr('Could not clear "stay awake": {err}', { err: (e as Error).message })));
+      }
       // Ohne Rückmeldung ist der Umstieg nicht fertig: kein Erfolg, nichts als installiert vermerken (A2.9)
       if (res !== 'sketchyard') {
-        await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at: Date.now(), ok: false }; });
+        // Safe Mode: die neue Firmware ist drauf (ab jetzt gilt ihr Passwort), nur der eigene Code läuft nicht
+        const at = Date.now();
+        await updateState(device, (s) => { s.lastFlash = { id: fw.id, version: fw.version, at, ok: false }; if (res === 'safemode') s.installed = { id: fw.id, version: fw.version, at }; });
+        if (res === 'safemode') {
+          await confirmInstalled(device, fw.id);
+          throw new UserError(tr('The new firmware is on the device, but it runs in safe mode: it crashed several times at start, your own code does not run. Correct the sketch and install again over WiFi (without the ESPHome tick).'));
+        }
         if (res === 'unknown') throw new UserError(tr('The firmware was transferred, but the device was not online without interruption within {min} min – it is not certain that it runs. Check in the router whether it is online, and check WiFi and MQTT in the device definition. A device without MQTT cannot report in.', { min }));
         throw new UserError(tr('ESPHome is running on the device again: the new firmware did not start properly and the device switched back. Check WiFi and MQTT in the device definition, then try again.'));
       }

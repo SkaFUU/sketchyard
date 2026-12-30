@@ -18,7 +18,7 @@ with the `--build-property` values named there, otherwise the firmware does not 
 
 1. Create the device in Sketchyard, with WiFi and MQTT. As **OTA address** enter the IP the device has now with ESPHome.
 2. **Install** → **Over WiFi (OTA)**. In the dialog tick **ESPHome is still running on the device** and enter the OTA password from the ESPHome configuration. It is only used for logging in and is not stored.
-3. Sketchyard waits until the new firmware reports in and then stays online for 90 seconds without interruption, 5.5 minutes for a LoRa gateway. Only then is the switch done. If the device switches back to ESPHome, the log says so.
+3. Sketchyard waits until the new firmware reports in and then stays online for 90 seconds without interruption, 5.5 minutes for a LoRa gateway. Only then is the switch done. If the device switches back to ESPHome, the log says so. Sketchyard keeps a device with the block sleep awake during this time. If the new firmware only starts in safe mode, Sketchyard reports that as an error; the device needs the block status for this.
 
 Whether the device can fall back to ESPHome depends on the bootloader on it. Do not rely on it for devices that are hard to reach: try the firmware on the same kind of board on the bench first and keep a USB cable ready.
 Switch an ESP8266 once via USB. Home Assistant gets new entities; delete the ones from ESPHome yourself afterwards.
