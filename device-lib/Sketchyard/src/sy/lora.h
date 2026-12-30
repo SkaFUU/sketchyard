@@ -271,6 +271,8 @@ public:
     loop();
     return true;
   }
+  /** 1.1.3: Discovery-Fortschritt vor dem Schlaf (lorasleep.h discProgress). */
+  void discProgress(uint16_t sent, bool allSent, uint16_t& safe, bool& all) const { lora::discProgress(core_, sent, allSent, safe, all); }
   /** Abfrage-Rahmen (nur ACK): Gateway bestätigt und bringt wartende Befehle. */
   void poll() {
     if (connected()) core_.poll();

@@ -12,6 +12,7 @@
 #include <vector>
 #include "sy/loragw.h"
 #include "sy/lorasleep.h"
+#include "sy/sleepcore.h"
 
 static int fails = 0, checks = 0;
 #define CHECK(c)                                            \
@@ -245,6 +246,53 @@ int main() {
     c3.hello("0.15.0", "1", 1000);
     pub(c3, "nach-absturz");
     CHECK(trip(c3, gw) == Gw::RX_OK);
+  }
+
+  // ---------- 1.1.3: Discovery passt nicht in eine Wachzeit → jedes Aufwachen setzt fort, nichts fehlt ----------
+  for (int frames : {3, 7, 24}) {  // so viele Rahmen je Wachzeit (ein Eintrag braucht drei)
+    static Core c;
+    fresh(c);
+    c.setCounters(EP, flashUp, flashDown, saveUp, saveDown, nullptr);
+    const uint16_t N = 13;  // mehr, als in die Warteschlange passt
+    const uint32_t FW = 0x77770000u;
+    const std::string cfg = "{\"name\":\"" + std::string(350, 'c') + "\",\"dev\":{\"ids\":[\"sketchyard_neu\"]}}", list(200, 'e');
+    uint32_t tag = 0, done = 0;
+    io.pubs.clear();
+    int wakes = 0;
+    while (sy::needDiscovery(sy::Wake::Timer, tag, FW) && wakes < 60) {
+      wakes++;
+      uint16_t sent = (uint16_t)done, safe = 0;
+      bool ents = false, all = false;
+      for (int fr = 0; fr < frames && !all; fr++) {
+        while (sent < N) {  // wie Ha::loop: abgeben, bis die Warteschlange voll ist
+          std::string t = "homeassistant/sensor/sketchyard_neu/e" + std::to_string(sent) + "/config";
+          if (!c.publish(t.c_str(), (const uint8_t*)cfg.data(), cfg.size(), true, 1000)) break;
+          sent++;
+        }
+        if (sent == N && !ents) ents = c.publish("sketchyard/neu/dev/ents", (const uint8_t*)list.data(), list.size(), false, 1000);
+        L::discProgress(c, sent, sent == N && ents, safe, all);
+        CHECK(!all);  // abgegeben ist noch nicht gesendet
+        CHECK(trip(c, gw) == Gw::RX_OK || fr == 0);
+        L::discProgress(c, sent, sent == N && ents, safe, all);
+      }
+      sy::discCommit(tag, done, true, all, safe, FW);
+      rtc.clear();
+      c.sleepSnap(rtc.core);  // Rest der Warteschlange ist weg
+      CHECK(c.resume(rtc.core, EP, flashUp, flashDown, saveUp, saveDown, nullptr));
+    }
+    CHECK(tag == FW && done == 0);
+    size_t cfgs = 0;
+    for (int i = 0; i < N; i++) {
+      std::string t = "homeassistant/sensor/sketchyard_neu/e" + std::to_string(i) + "/config=";
+      size_t n = 0;
+      for (auto& p : io.pubs) n += !p.compare(0, t.size(), t);
+      CHECK(n == 1);  // angekommen und nicht doppelt
+      cfgs += n;
+    }
+    size_t lists = 0;
+    for (auto& p : io.pubs) lists += !p.compare(0, 24, "sketchyard/neu/dev/ents=");
+    CHECK(cfgs == N && lists == 1);
+    CHECK(frames != 24 || wakes == 2);
   }
 
   printf("%d Prüfungen, %d Fehler\n", checks, fails);

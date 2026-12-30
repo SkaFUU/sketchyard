@@ -211,6 +211,20 @@ public:
     return fragOff_ || n_ >= MAX_PLAIN || (hasFirst_ && now - firstAt_ >= batchMs);
   }
   uint32_t drops() const { return drops_; }
+  /** Kein Rahmen in Arbeit: was nicht mehr in der Warteschlange steht, ist bestätigt oder aufgegeben. */
+  bool settled() const { return !staged_ && !unconfirmed_; }
+  /** Wartende Nachrichten, deren Topic auf end endet (eine gerade in Stücken gesendete zählt mit). */
+  uint16_t queuedEnding(const char* end) const {
+    uint16_t c = 0;
+    size_t el = strlen(end);
+    for (size_t i = 0; i < n_; i += 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8))) {
+      if ((q_[i] & ~PRIO) != PUB) continue;
+      const char* t = reinterpret_cast<const char*>(q_ + i + 4);
+      size_t tl = strlen(t);
+      if (tl >= el && !memcmp(t + tl - el, end, el)) c++;
+    }
+    return c;
+  }
 
   // ---------- Senden ----------
 

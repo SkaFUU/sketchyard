@@ -63,5 +63,19 @@ inline bool sleepTake(SleepBlock& rtc, bool fromDeepSleep, uint32_t fwTag, Sleep
   return ok;
 }
 
+/**
+ * 1.1.3: Discovery-Fortschritt über Funk. „Gesendet“ heißt für sy::Ha nur „in der Warteschlange“; was dort beim
+ * Schlafengehen noch steht, ist verloren. sent = Entitäten, deren Discovery Ha abgegeben hat (in Reihenfolge),
+ * allSent = alle samt Liste (dev/ents). safe: davon wirklich hinaus (nur vorwärts), all: nichts davon wartet mehr.
+ * Solange ein Rahmen in Arbeit ist, bleibt der letzte Stand.
+ */
+template <class C>
+inline void discProgress(const C& core, uint16_t sent, bool allSent, uint16_t& safe, bool& all) {
+  if (!core.settled()) return;
+  uint16_t q = core.queuedEnding("/config");
+  if (sent > q && (uint16_t)(sent - q) > safe) safe = (uint16_t)(sent - q);
+  all = allSent && !q && !core.queuedEnding("/ents");
+}
+
 }  // namespace lora
 }  // namespace sy

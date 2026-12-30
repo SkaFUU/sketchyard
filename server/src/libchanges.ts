@@ -29,6 +29,9 @@ const sleep = (d: DeviceDef) => !!d.sketchyard?.sleep;
 const watch = (d: DeviceDef) => !watchSupport(d);
 
 export const LIB_CHANGES: Record<string, Change[]> = {
+  '1.1.3': [
+    { only: (d) => sleep(d) && !!d.sketchyard?.lora && !!d.sketchyard?.ha, text: () => tr('LoRa with deep sleep: all Home Assistant entries arrive, even if one wake-up is too short for them') },
+  ],
   '1.1.2': [
     { only: gateway, text: () => tr('LoRa gateway: at least 30 minutes between two requests for missing entries, also after a restart') },
     { only: watch, text: () => tr('SY_WATCH: the live table starts right after a restart of the device') },

@@ -8,6 +8,10 @@
 - **Fix: *Update* now really brings the new device library.** Before, *Update* and *Update all* built with the version
   set for the device again, and the notice stayed. Now *Install* and *Update all* have the option *Take the new device
   library* (on by default). The new version is only set if the build succeeds.
+- **Fix: missing Home Assistant entries of LoRa devices with deep sleep.** With more than about seven entities, the
+  device went to sleep before all entries were sent and still took them as done, so the rest never appeared in Home
+  Assistant. Now it stays awake long enough after a start, and if a wake-up is too short, the next one continues with
+  the first missing entry. **Update the LoRa device itself;** the gateway can stay on its version.
 - **History:** repairing a damaged project history now also works after another Git program cleaned up the folder
   (`git gc`). Before, an empty branch file went unnoticed and the history silently showed an old entry. Entries fetched
   from another repository (`git fetch`) no longer replace your own ones in a repair.

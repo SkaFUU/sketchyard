@@ -832,6 +832,14 @@ private:
   bool lwakeHa_ = true;         // Befehlswerte noch nicht übergeben
   uint32_t lsent0_ = 0;         // Uplinks bis zum Verbinden (Schlaf erst nach mind. einem Uplink)
   bool lpolled_ = false;
+#if SY_HA
+  bool discAll_ = false;  // Discovery samt Liste ist über Funk hinaus, nicht nur in der Warteschlange
+  /** 1.1.3: Discovery-Fortschritt über Funk: safe = Einträge, die nicht mehr in der Warteschlange stehen. */
+  void discTrack() {
+    sy::Ha& ha = sy::Ha::get();
+    mqtt_.discProgress(ha.configsSentCount(), ha.configsSent() && !ha.entsDue(), discSafe_, discAll_);
+  }
+#endif
 #endif
 #if SY_HA && !SY_LORA
   HaSwitch haStay_{"sy_stay_awake"};
@@ -913,7 +921,10 @@ private:
     sy::SleepIn in;
     in.awakeMs = millis() - awakeT0_;
     // Start ohne Netz (Hotspot/Improv) oder mit noch laufender Discovery: länger wach; sonst die kurze Grenze
-#if SY_HA
+#if SY_HA && SY_LORA
+    discTrack();
+    bool discPending = !discAll_;  // 1.1.3: erst fertig, wenn die Warteschlange sie wirklich gesendet hat
+#elif SY_HA
     bool discPending = !sy::Ha::get().configsSent();
 #else
     const bool discPending = false;
@@ -949,15 +960,9 @@ private:
     in.netUp = true;
     in.synced = true;
 #endif
-#if SY_HA
-    // A26b: Fortschritt der Discovery nur merken, wenn nichts mehr unterwegs ist (LoRa: Warteschlange leer
-    // und alles bestätigt/aufgegeben) – was beim Schlafengehen noch wartet, geht verloren
-#if SY_LORA
-    bool linkClear = mqtt_.connected() && mqtt_.idle();
-#else
-    bool linkClear = in.netUp;
-#endif
-    if (discPending && linkClear) {
+#if SY_HA && !SY_LORA
+    // A26b: Fortschritt der Discovery merken (LoRa: discTrack)
+    if (discPending && in.netUp) {
       uint16_t n = sy::Ha::get().configsSentCount();
       if (n > discSafe_) discSafe_ = n;
     }
@@ -1042,11 +1047,19 @@ private:
       delay(1);
     }
 #endif
+#if SY_HA && SY_LORA
+    discTrack();  // letzter Rahmen ist jetzt bestätigt oder aufgegeben
+#endif
     mqtt_.disconnect();
 #endif
 #if SY_HA
+#if SY_LORA
+    const bool discAll = discAll_;  // was noch in der Warteschlange steht, geht mit dem Schlaf verloren
+#else
+    const bool discAll = sy::Ha::get().configsSent();
+#endif
     // ganz gesendet → beim Aufwachen keine Discovery; sonst A26b: beim nächsten Aufwachen ab hier weiter
-    sy::discCommit(srtc_.discTag, srtc_.discDone, discOk, sy::Ha::get().configsSent(), discSafe_, sy::fwTag());
+    sy::discCommit(srtc_.discTag, srtc_.discDone, discOk, discAll, discSafe_, sy::fwTag());
 #endif
     sy::sleepWrite(srtc_);
 #if SY_LORA
@@ -1840,6 +1853,9 @@ private:
 #if SY_SLEEP
         sy::Ha::get().setSkipDiscovery(false);  // ausdrücklich verlangt → auch beim Aufwachen senden
         sy::discRestart(srtc_.discTag, srtc_.discDone, discSafe_);
+#if SY_LORA
+        discAll_ = false;
+#endif
 #endif
         sy::Ha::get().connected();  // HA-Discovery und Zustände neu senden (z. B. Gateway neu)
 #if SY_SLEEP_SYNC
