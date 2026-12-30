@@ -15,6 +15,10 @@
   a band with 1 % airtime), but then it takes many wake-ups. The device also no longer polls the gateway at every wake-up
   while values wait for airtime, only as often as it needs to stay online. In a band with 0.1 % airtime this
   works up to SF9 only. **Update the LoRa device itself;** the gateway can stay on its version.
+- **Fix: LoRa devices without deep sleep wrongly shown as offline.** With a slow radio setting in a band with little
+  airtime (SF12 with 1 %, SF8 and SF9 with 0.1 %), a device whose values were waiting for airtime contacted the gateway less than
+  every 30 minutes, so Home Assistant showed it as offline again and again. Now it contacts the gateway in time. Update
+  the LoRa device itself. Covered by a host simulation only.
 - **History:** repairing a damaged project history now also works after another Git program cleaned up the folder
   (`git gc`). Before, an empty branch file went unnoticed and the history silently showed an old entry. Entries fetched
   from another repository (`git fetch`) no longer replace your own ones in a repair.

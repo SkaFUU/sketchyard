@@ -1122,6 +1122,8 @@ const de: Record<string, string> = {
   "LoRa gateway: Home Assistant entries no longer go missing after a broker outage": "LoRa-Gateway: Nach einem Ausfall des Brokers fehlen keine Einträge in Home Assistant mehr",
   "LoRa with deep sleep: all Home Assistant entries arrive, even if one wake-up is too short for them":
     "LoRa mit Tiefschlaf: Alle Home-Assistant-Einträge kommen an, auch wenn ein Aufwachen dafür zu kurz ist",
+  "LoRa: the device no longer shows as offline in Home Assistant while its values wait for airtime":
+    "LoRa: Das Gerät steht in Home Assistant nicht mehr als offline da, während seine Messwerte auf Sendezeit warten",
   "Deep sleep: sending the Home Assistant entries again continues at the next wake-up": "Tiefschlaf: Erneutes Senden der Home-Assistant-Einträge geht beim nächsten Aufwachen weiter",
   "ESP32: loop() keeps running while the broker is gone": "ESP32: loop() läuft weiter, wenn der Broker fehlt",
   "LoRa: orphaned Home Assistant entries can be removed": "LoRa: Verwaiste Einträge in Home Assistant lassen sich entfernen",

@@ -7,11 +7,11 @@
  * Jede App-Version hat hier einen Eintrag (auch einen leeren, wenn sich an der Bibliothek nur die Nummer
  * geändert hat oder nur neue Builds betroffen sind) – der Test vergleicht mit dem CHANGELOG.
  */
-import { bundledVersion, hasBlocks } from './blocks.js';
+import { bundledVersion, eu868Band, hasBlocks, LORA_GW_OFFLINE_S, loraAirtimeMs, objectId } from './blocks.js';
 import { listFirmware, type FirmwareMeta } from './build.js';
 import { runtime } from './devstate.js';
 import { tr } from './i18n.js';
-import { getState, installedOf, type DeviceDef, type FirmwareRef } from './store.js';
+import { getState, installedOf, listDevices, type DeviceDef, type FirmwareRef } from './store.js';
 import { compareVersions } from './util.js';
 import { watchSupport } from './watch.js';
 
@@ -27,10 +27,29 @@ const gateway = (d: DeviceDef) => !!d.sketchyard?.lora_gateway;
 const lora = (d: DeviceDef) => !!d.sketchyard?.lora || gateway(d);
 const sleep = (d: DeviceDef) => !!d.sketchyard?.sleep;
 const watch = (d: DeviceDef) => !watchSupport(d);
+/**
+ * Ist die Sendezeit bis auf die Befehls-Reserve verbraucht, fragt ein LoRa-Gerät das Gateway nur noch in diesem
+ * Abstand ab (s, wie sy::reservePollMs in duty.h; Abfrage = 27 Byte). Infinity: keine Abfrage passt hinein.
+ */
+export function loraReservePollS(lo: NonNullable<NonNullable<DeviceDef['sketchyard']>['lora']>): number {
+  const bw = Math.round(Number(lo.bandwidth ?? 125) * 1000);
+  const band = eu868Band(Math.round(Number(lo.frequency ?? 869.525) * 1e6), bw);
+  const cr = Number(String(lo.coding_rate ?? '4/6').trim().replace(/^4\//, ''));
+  const air = loraAirtimeMs(27, Number(lo.spreading_factor ?? 7), bw, cr);
+  const half = ((band?.dutyPermille ?? 10) * 3600 * Number(lo.cmd_reserve_pct ?? 20)) / 200;
+  return half > air ? (3600 * air) / (half - air) : Infinity;
+}
+/** Immer waches LoRa-Gerät, dessen Abfragen für das Gateway zu selten waren (ab 90 % der Frist greift 1.1.3 ein). */
+const loraSlowPoll = (d: DeviceDef) => {
+  if (!d.sketchyard?.lora || sleep(d)) return false;
+  const s = loraReservePollS(d.sketchyard.lora);
+  return Number.isFinite(s) && s >= LORA_GW_OFFLINE_S * 0.9;
+};
 
 export const LIB_CHANGES: Record<string, Change[]> = {
   '1.1.3': [
     { only: (d) => sleep(d) && !!d.sketchyard?.lora && !!d.sketchyard?.ha, text: () => tr('LoRa with deep sleep: all Home Assistant entries arrive, even if one wake-up is too short for them') },
+    { only: loraSlowPoll, text: () => tr('LoRa: the device no longer shows as offline in Home Assistant while its values wait for airtime') },
   ],
   '1.1.2': [
     { only: gateway, text: () => tr('LoRa gateway: at least 30 minutes between two requests for missing entries, also after a restart') },
@@ -106,6 +125,17 @@ export function libUpdateOf(def: DeviceDef, running: string | undefined, bundled
   return { from, to: bundled, pinned: !!fixed && compareVersions(fixed, bundled) < 0, changes };
 }
 
+/** Geräte mit lora.network bekommen die Funkwerte vom Gateway (wie beim Bauen in blocks.ts). */
+async function withGatewayRadio(def: DeviceDef): Promise<DeviceDef> {
+  const lo = def.sketchyard?.lora;
+  if (!lo?.network) return def;
+  const id = objectId(String(lo.network));
+  const g = (await listDevices()).find((e) => e.def && objectId(e.def.name) === id)?.def?.sketchyard?.lora_gateway;
+  if (!g) return def;
+  const { frequency, bandwidth, spreading_factor, coding_rate } = g;
+  return { ...def, sketchyard: { ...def.sketchyard, lora: { ...lo, frequency, bandwidth, spreading_factor, coding_rate } } };
+}
+
 /** Hinweis für ein Gerät mit allem, was die App über seinen Stand weiß. */
 export async function libUpdateFor(def: DeviceDef, firmwares?: FirmwareMeta[]): Promise<LibUpdate | undefined> {
   if (!hasBlocks(def)) return undefined;
@@ -114,5 +144,5 @@ export async function libUpdateFor(def: DeviceDef, firmwares?: FirmwareMeta[]): 
   const rt = runtime.get(def.name);
   const fw = installed ? (firmwares ?? (await listFirmware(def.name))).find((f) => f.id === installed.id) : undefined;
   const running = runningLib({ reported: rt?.report?.lib, reportAt: rt?.reportAt, installed, firmwareLib: fw?.lib, lastReported: st?.lib });
-  return libUpdateOf(def, running, await bundledVersion());
+  return libUpdateOf(await withGatewayRadio(def), running, await bundledVersion());
 }

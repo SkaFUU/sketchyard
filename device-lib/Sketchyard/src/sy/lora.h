@@ -361,7 +361,7 @@ private:
     uint64_t limit = (uint64_t)duty_.budgetMs() * (100 - SY_LORA_CMD_RESERVE_PCT) / 100;
     return duty_.usedMs(now) + airMs(full) > limit;
   }
-  /** Abstand der Abfragen in der Reserve (sy::reservePollMs): SF7/10 %: 60 s; SF12/10 %: ~2,3 min; SF12/1 %: ~35 min. */
+  /** Abstand der Abfragen in der Reserve (sy::reservePollMs): SF7/10 %: 60 s; SF12/10 %: ~3,2 min; SF12/1 %: ~63 min. */
   uint32_t resPollMs() {
     if (!resPollMs_) resPollMs_ = reservePollMs(duty_.budgetMs(), SY_LORA_CMD_RESERVE_PCT, airMs(lora::HDR + lora::ACK_UP + lora::TAG), SY_LORA_RESERVE_POLL_MS);
     return resPollMs_;

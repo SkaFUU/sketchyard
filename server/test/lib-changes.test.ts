@@ -30,7 +30,7 @@ if (fs.readFileSync(path.join(sketch, ino), 'utf8').includes('FEHLER')) { consol
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, ino + '.bin'), 'firmware');
 `);
-const { LIB_CHANGES, LISTED_SINCE, libUpdateFor, libUpdateOf, runningLib } = await import('../src/libchanges.js');
+const { LIB_CHANGES, LISTED_SINCE, libUpdateFor, libUpdateOf, loraReservePollS, runningLib } = await import('../src/libchanges.js');
 const { bundledVersion } = await import('../src/blocks.js');
 const { startLibBuild, listFirmware } = await import('../src/build.js');
 const { startUpdateAll } = await import('../src/bulk.js');
@@ -77,6 +77,33 @@ test('Hinweis nur, wenn sich für das Gerät etwas geändert hat', () => {
   assert.ok(libUpdateOf(quiet, '0.12.0', '0.18.0'));
   const old = libUpdateOf(dev(plain), '0.12.0', '1.1.2')!.changes;
   assert.ok(old.findIndex((c) => /gleichem Schlüssel/.test(c)) < old.findIndex((c) => /Zweiter Kern/.test(c)));
+});
+
+test('LoRa-Hinweise 1.1.3: mit Tiefschlaf die Einträge, immer wach nur bei zu seltenen Abfragen', async () => {
+  const hint = (lora: object, o: object = {}) => libUpdateOf(dev({ ha: true, lora, ...o }), '1.1.2', '1.1.3')?.changes.join('|') ?? '';
+  const slow = { frequency: 868.1, spreading_factor: 12 };
+  // von Hand: 27 Byte, SF12, 4/6 = 56,25 Symbole zu 32,768 ms = 1843,2 ms; halbe Reserve 3600 ms (1 %) bzw. 36000 ms (10 %)
+  assert.equal(Math.round(loraReservePollS(slow)), 3777);
+  assert.equal(Math.round(loraReservePollS({ spreading_factor: 12 })), 194);
+  // immer wach
+  assert.match(hint(slow), /nicht mehr als offline/);
+  for (const lo of [{}, { spreading_factor: 12 }, { frequency: 868.1, spreading_factor: 11 }, { ...slow, cmd_reserve_pct: 0 }]) assert.equal(hint(lo), '', JSON.stringify(lo));
+  // 0,1 %: SF8 und SF9 betroffen; ab SF10 passt keine Abfrage in die Reserve, daran ändert 1.1.3 nichts
+  for (const [sf, yes] of [[7, false], [8, true], [9, true], [10, false]] as const) assert.equal(/nicht mehr als offline/.test(hint({ frequency: 868.9, spreading_factor: sf })), yes, 'SF' + sf);
+  // Tiefschlaf: nur der eigene Eintrag
+  for (const lo of [{}, slow]) assert.match(hint(lo, { sleep: true }), /^LoRa mit Tiefschlaf: Alle [^|]*$/);
+  // Gateway selbst: nichts
+  assert.equal(libUpdateOf(dev({ ...plain, lora_gateway: slow }), '1.1.2', '1.1.3'), undefined);
+
+  // Funkwerte vom Gateway (lora.network)
+  put('devices/funk-gw.yaml', 'name: funk-gw\nproject: x\nboard:\n  core: esp32:esp32@1.0.0\n  fqbn: esp32:esp32:esp32\nsketchyard:\n  lora_gateway:\n    net_key: !secret nk\n    frequency: 868.1\n    spreading_factor: 12\n');
+  const at = async (network: string) => {
+    const d = dev({ version: '1.1.2', ha: true, lora: { network } });
+    return (await libUpdateFor(d, []))?.changes.join('|') ?? '';
+  };
+  assert.match(await at('Funk-GW'), /nicht mehr als offline/);
+  assert.doesNotMatch(await at('fehlt'), /nicht mehr als offline/);
+  fs.rmSync(path.join(DATA, 'devices', 'funk-gw.yaml'));
 });
 
 test('pinned: nur wenn die Definition selbst eine ältere Version festlegt', () => {

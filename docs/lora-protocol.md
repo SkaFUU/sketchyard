@@ -313,7 +313,7 @@ Airtime (device, 0.20):
   use at most 100 − reserve % of the airtime budget. The rest is kept for the states a command from HA changes
   and for polls, so a switch still answers when the budget is nearly used up. While values wait, the device sends a
   poll so commands waiting at the gateway still arrive: polls use at most half of the reserve, at least
-  `SY_LORA_RESERVE_POLL_MS` (default 60 s) apart (SF7/10 % band: 60 s, SF12/10 %: about 2.3 min, SF12/1 %: about 35 min).
+  `SY_LORA_RESERVE_POLL_MS` (default 60 s) apart (SF7/10 % band: 60 s, SF12/10 %: about 3.2 min, SF12/1 %: about 63 min).
   From 1.1.3 a poll also goes out earlier if the gateway would otherwise report the device `offline`: last uplink plus
   the next sleep time (+5 %) and awake time must stay below 30 min. This also holds when a wake pin wakes the device in
   between. Such polls are at least 60 s apart, and at least 5 min within one wake-up. At SF11/SF12 and 1 % polls can then
