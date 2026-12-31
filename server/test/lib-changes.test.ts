@@ -106,6 +106,15 @@ test('LoRa-Hinweise 1.1.3: mit Tiefschlaf die Einträge, immer wach nur bei zu s
   fs.rmSync(path.join(DATA, 'devices', 'funk-gw.yaml'));
 });
 
+test('Hinweis 1.2.0: node.loraGateway() nur für Gateways, auch bei fester Version', () => {
+  const gw = libUpdateOf(dev({ ...plain, version: '1.1.3', lora_gateway: { devices: [] } }), '1.1.3', '1.2.0');
+  assert.equal(gw?.changes.length, 1);
+  assert.match(gw!.changes[0], /^LoRa-Gateway: node\.loraGateway\(\) sagt/);
+  assert.equal(gw!.pinned, true);
+  assert.equal(libUpdateOf(dev({ ...plain, ha: true, lora: {} }), '1.1.3', '1.2.0'), undefined);
+  assert.equal(libUpdateOf(dev(plain), '1.1.3', '1.2.0'), undefined);
+});
+
 test('pinned: nur wenn die Definition selbst eine ältere Version festlegt', () => {
   assert.equal(libUpdateOf(dev({ ...plain, version: '1.0.0' }), '1.0.0', '1.1.2')?.pinned, true);
   assert.equal(libUpdateOf(dev(plain), '1.0.0', '1.1.2')?.pinned, false);

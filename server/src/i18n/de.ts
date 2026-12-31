@@ -1131,6 +1131,7 @@ const de: Record<string, string> = {
   "Persist: two variables with the same key no longer overwrite each other": "Persist: Zwei Variablen mit gleichem Schlüssel überschreiben sich nicht mehr",
   "C3 SuperMini: transmit power 8.5 dBm by default, for a more stable WiFi": "C3 SuperMini: Sendeleistung standardmäßig 8,5 dBm, für stabileres WLAN",
   "Pico: connecting to the broker blocks for 2.5 s at most": "Pico: Verbinden mit dem Broker blockiert höchstens 2,5 s",
+  "LoRa gateway: node.loraGateway() tells the sketch which device was heard last, e.g. for a display": "LoRa-Gateway: node.loraGateway() sagt dem Sketch, welches Gerät zuletzt gehört wurde, z. B. für ein Display",
   "New functions for sketches, e.g. setHoldTime() and onMqttWait()": "Neue Funktionen für Sketches, z. B. setHoldTime() und onMqttWait()",
   "Orphaned Home Assistant entries can be removed": "Verwaiste Einträge in Home Assistant lassen sich entfernen",
   "WT32-ETH01: WiFi as fallback for Ethernet": "WT32-ETH01: WLAN als Rückfall für LAN",
