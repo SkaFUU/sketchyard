@@ -1,6 +1,6 @@
 # Anforderungen Sketchyard
 
-Stand: 1.1.3. Abgeleitet aus README, CHANGELOG, Code und bisherigen Entscheidungen. Mit **(Annahme)** markierte Punkte sind noch nicht vom Anwender bestätigt.
+Stand: 1.2.0. Abgeleitet aus README, CHANGELOG, Code und bisherigen Entscheidungen. Mit **(Annahme)** markierte Punkte sind noch nicht vom Anwender bestätigt.
 
 Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschlüsse oder Zugangsdaten.
 
@@ -62,7 +62,7 @@ Noch nicht getestet:
 
 - O1 LoRa über Funk: mehrere Funkgeräte an einem Gateway, und das Fortsetzen eines halb gesendeten Eintrags im nächsten Wachzyklus (nur simuliert). Fortsetzen der Discovery mit ganzen Einträgen und der Mindestabstand von 30 Minuten zwischen Nachforderungen sind über Funk getestet.
 - O2 Arduino Due, nativer USB-Port: Auswahl des Bootloaders im Browser und Flashen am Handy. Reset, Schreiben, Prüfen und Neustart sind am Board getestet.
-- O17 Umstieg von ESPHome per OTA (A2.9): bisher nur gegen ein simuliertes Gerät getestet.
+- O17 Umstieg von ESPHome per OTA (A2.9): an einem ESP32-S3 als LoRa-Gateway getestet (auch Rückkehr zu ESPHome bei falschem WLAN), andere ESP32-Typen noch nicht.
 
 Bekannte Schwächen:
 

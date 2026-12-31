@@ -6,7 +6,8 @@
   enter the OTA password of ESPHome. Sketchyard sends the firmware with the OTA protocol of ESPHome, waits until the new
   firmware stays online without interruption (a good 2 min, LoRa gateway 6 min) and tells you if the device switched back to
   ESPHome, runs in safe mode (block status) or does not report in. Devices with the block sleep are kept awake
-  meanwhile. The ESP8266 still needs USB once. So far only tested against a simulated ESPHome device, not on real hardware.
+  meanwhile. The ESP8266 still needs USB once. Tested on an ESP32-S3 (Heltec
+  Wireless Tracker) as LoRa gateway, including the way back to ESPHome with a wrong WiFi; other ESP32 types are not tested.
 - **New: show the radio devices on the gateway.** `node.loraGateway()` tells the sketch of a LoRa gateway which device was
   heard last, with name, RSSI, SNR and age, e.g. for a display.
 
