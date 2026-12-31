@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased – 1.2.1
+
+- **Fix: missing Home Assistant entries of LoRa devices that were running before their gateway.** When a gateway learned
+  such a device, it only asked for its name and subscriptions. It now also asks for the entries. Update the gateway.
+
 ## 1.2.0 – Switch from ESPHome over the air
 
 - **New: replace ESPHome on an ESP32 over WiFi.** Tick *ESPHome is still running on the device* in the flash dialog and

@@ -37,7 +37,7 @@ Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschl�
 
 - A4.1 Alle Pakete sind verschlüsselt und signiert (AES-CCM), wiederholte Pakete werden abgelehnt.
 - A4.2 Sendezeit und Leistung bleiben in den Grenzen von EU868, auch in Tests.
-- A4.3 Nach einem Ausfall des Brokers fordert das Gateway fehlende Einträge selbst nach, auch wenn es zwischendurch neu gestartet wurde.
+- A4.3 Nach einem Ausfall des Brokers fordert das Gateway fehlende Einträge selbst nach, auch wenn es zwischendurch neu gestartet wurde. Dasselbe gilt für ein Funkgerät, das schon lief, bevor das Gateway es zum ersten Mal gehört hat.
 - A4.4 Befehle aus Home Assistant kommen mit dem nächsten Paket des Funkgeräts an, das kann bis zu etwa 1 Minute dauern.
 - A4.5 Der Sketch eines Gateways kann lesen, welches Funkgerät zuletzt gehört wurde, mit Name, Empfang und Alter (z. B. für ein Display).
 
@@ -68,6 +68,7 @@ Bekannte Schwächen:
 
 - O15 SY_WATCH: Dass das Gerät die Anfrage der App vor der Online-Meldung abonniert, sichert der automatische Test nur über die Reihenfolge im Quelltext ab, nicht im Ablauf (am ESP32-C3 geprüft).
 - O16 LoRa mit Tiefschlaf: Ein Eintrag für Home Assistant gilt auch dann als gesendet, wenn der Funk ihn nach 3 Versuchen verloren hat oder das Gateway mitten darin neu gestartet ist. Er fehlt dann bis zum Befehl `discovery` oder einem Neustart des Geräts.
+- O18 LoRa: Starten zwei Funkgeräte fast gleichzeitig, können Einträge für Home Assistant in der Funkkollision verloren gehen (über Funk beobachtet, Ursache noch nicht nachgewiesen). Sie fehlen dann bis zum Befehl `discovery` oder einem Neustart des Geräts.
 - O6 Pico 2: Zählerstände seit dem letzten Speichern gehen bei Absturz oder Watchdog verloren. Eine Lösung braucht Versuche mit einem echten Pico 2.
 
 Ideen für später, nicht beauftragt:

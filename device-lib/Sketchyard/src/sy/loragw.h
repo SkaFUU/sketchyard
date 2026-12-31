@@ -974,6 +974,8 @@ private:
     if (!saved) saveErr_++, event(EV_SAVE_ERR, d.id);
     event(up >= 0 ? EV_UPGRADED : was ? EV_RENAMED : EV_LEARNED, d.id);
     publishDiscovery(d);
+    // Erst auf HELLO_REQ gemeldet: Das Gerät lief schon vor dem Gateway, seine Discovery ging ins Leere → nachfordern
+    if (!was && d.reqSent) setMiss(d, true);
     return true;
   }
 

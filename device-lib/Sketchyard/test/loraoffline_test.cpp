@@ -517,6 +517,29 @@ static void moves() {  // Umstieg auf v2 nimmt den Merker mit; vergessen löscht
   CHECK(!b.g->saveErrors());
 }
 
+static void beforeGateway() {  // Gerät lief schon, bevor es das Gateway gab: Discovery nach dem Lernen nachfordern
+  uint8_t master[16], k[16];
+  L::hexKey(NETKEY, master);
+  for (bool early : {true, false}) {
+    Io io;
+    Bench b(io);
+    uint16_t net = b.g->netId();
+    uint32_t id = L::devId2(net, "gelernt");
+    L::kdf2(master, id, k);
+    Node n("gelernt", k, net);
+    if (early) {
+      b.poll(n);  // läuft längst: das erste gehörte Paket ist kein HELLO
+      CHECK(b.g->learned(3) && !b.g->bound(3) && n.c.takeHelloReq() && !b.g->discoveryMissing(3));
+    }
+    b.start(n);
+    CHECK(b.g->bound(3));
+    if (!early) n.discovery();
+    for (int i = 0; i < 40; i++) b.wait(MIN), b.poll(n);
+    CHECK(n.asked == (early ? 1 : 0) && !io.get(n.cfg).empty());  // normaler Start: keine Nachforderung
+    CHECK(!b.g->discoveryMissing(3) && io.miss.empty() && !b.g->saveErrors());
+  }
+}
+
 int main() {
   for (int i = 0; i < 3; i++) L::hexKey(DEVS[i].key, K[i]);
   nodeBehaviour();
@@ -532,6 +555,7 @@ int main() {
   lostAgain();
   oldNode();
   moves();
+  beforeGateway();
   printf("loraoffline: %d Prüfungen, %d Fehler\n", checks, fails);
   return fails ? 1 : 0;
 }
