@@ -93,7 +93,7 @@ public:
     if (unconfirmed_) giveUp();
     if ((stagedData_ && staged_) || n_) lost_++;
     bool open = valueFirst();
-    staged_ = 0, n_ = 0, fragOff_ = 0, hasFirst_ = false, poll_ = false;
+    staged_ = 0, n_ = 0, fragOff_ = 0, hasFirst_ = false, poll_ = cyclic_ = false;
     memset(&s, 0, sizeof s);
     s.id = id_;
     s.epoch = epoch_, s.up = up_, s.upReserved = upReserved_;
@@ -211,7 +211,16 @@ public:
   }
 
   /** Abfrage-Rahmen (nur ACK) anstoßen, wenn nichts anderes wartet: Gateway bestätigt und bringt wartende Befehle. */
-  void poll() { poll_ = true; }
+  void poll() { poll_ = true, cyclic_ = false; }
+  /** 1.3: zyklische Abfrage (schnelle Befehle). Bleibt sie ohne Antwort, wird sie weder wiederholt noch als
+   *  verloren gezählt – die nächste kommt ohnehin. Wartet schon etwas anderes, geht sie darin auf. */
+  void pollCyclic() {
+    if (!poll_) poll_ = cyclic_ = true;
+  }
+  /** Kürzester Abstand der zyklischen Abfragen, den das Gateway erlaubt (s). 0 = es kennt sie nicht (vor 1.3). */
+  uint8_t gwPollS() const { return gwPollS_; }
+  /** Zyklische Abfragen hintereinander ohne Antwort. */
+  uint8_t pollMissed() const { return pollMissed_; }
 
   size_t queued() const { return n_; }
   bool pending() const { return staged_ || (n_ && !open_) || poll_; }
@@ -295,11 +304,12 @@ public:
     if (i) remove(0, i);
     return finishStage(w, any, false);
   }
-  /** Wartet ein Eintrag mit Vorrang? */
-  bool prioPending() const {
+  /** Wartet ein Eintrag mit Vorrang (oder eine Abfrage)? */
+  bool prioPending() const { return prioQueued() || poll_; }
+  bool prioQueued() const {
     for (size_t i = 0; i < n_; i += 3 + ((size_t)q_[i + 1] | ((size_t)q_[i + 2] << 8)))
       if (q_[i] & PRIO) return true;
-    return poll_;
+    return false;
   }
   /** Vorbereiteten Klartext versiegeln (neuer Zähler). Länge oder 0 (Zähler nicht gesichert → nicht senden).
    *  Der Rahmen bleibt für Wiederholungen gespeichert (dieselben Bytes, derselbe Zähler). */
@@ -318,6 +328,7 @@ public:
     memcpy(last_, frame, l);
     lastLen_ = (uint8_t)l;
     unconfirmed_ = true, tries_ = 1;
+    sentCyclic_ = stagedCyclic_, stagedCyclic_ = false;
     return l;
   }
 
@@ -327,6 +338,11 @@ public:
    *  einmal bestätigt hat, höchstens TRIES Versuche), sonst ist der Rahmen verloren bzw. (altes Gateway) fertig. */
   void windowClosed() {
     if (!unconfirmed_) return;
+    if (sentCyclic_) {
+      unconfirmed_ = sentCyclic_ = false;
+      if (pollMissed_ < 255) pollMissed_++;
+      return;
+    }
     if (gwAck_ && tries_ < TRIES) {
       retry_ = true;
       return;
@@ -356,7 +372,7 @@ public:
   void dropStaged() {
     if (staged_) drops_++;
     if (stagedEnd_) breakMsg();
-    staged_ = 0, stagedEnd_ = 0;
+    staged_ = 0, stagedEnd_ = 0, stagedCyclic_ = false;
   }
   uint32_t sent() const { return sent_; }
 
@@ -387,13 +403,16 @@ public:
     bool cmd = false, ack = false;
     uint8_t t, l;
     const uint8_t* d;
-    for (Reader s(rx_, (size_t)pl); s.next(t, d, l);) cmd |= t == PUB || t == FRAG, ack |= t == ACK;
+    for (Reader s(rx_, (size_t)pl); s.next(t, d, l);) {
+      cmd |= t == PUB || t == FRAG;
+      if (t == ACK) ack = true, gwPollS_ = l ? d[0] : 0;
+    }
     // Downlink-Zähler nur bei Befehlen in den Flash (vor dem Ausführen): ein reines ACK kann ein Neustart
     // vergessen, ein Befehl darf nach einem Neustart nicht noch einmal angenommen werden
     if (cmd && saveDown_) saveDown_(ctr, ctx_);
     if (ack && unconfirmed_ && ctr == awaitCtr_) {  // neues Gateway bestätigt genau diesen Uplink
-      unconfirmed_ = retry_ = false;
-      gwAck_ = true;
+      unconfirmed_ = retry_ = sentCyclic_ = false;
+      gwAck_ = true, pollMissed_ = 0;
       partSent();
     }
     Reader r(rx_, (size_t)pl);
@@ -482,6 +501,8 @@ private:
   uint8_t last_[MAX_FRAME];  // zuletzt gesendeter Rahmen (Wiederholung)
   uint8_t lastLen_ = 0, tries_ = 0;
   bool unconfirmed_ = false, retry_ = false, gwAck_ = false, poll_ = false;
+  bool cyclic_ = false, stagedCyclic_ = false, sentCyclic_ = false;  // poll_ / vorbereiteter / gesendeter Rahmen ist eine zyklische Abfrage
+  uint8_t gwPollS_ = 0, pollMissed_ = 0;
   uint32_t awaitCtr_ = 0, repeated_ = 0, lost_ = 0;
   void giveUp() {
     unconfirmed_ = retry_ = false;
@@ -554,7 +575,15 @@ private:
   size_t finishStage(Writer& w, bool any, bool prio) {
     if (!n_) hasFirst_ = false;
     if (!any && !poll_) return 0;  // nur ACK, aber keine Abfrage gewünscht
-    poll_ = false;
+    if (!any && gwPollS_) {  // reine Abfrage: das Gateway sichert ihren Zähler nicht und erkennt an der Epoche, dass sie frisch ist
+      uint8_t b[6];
+      put32(b, replay_.last());
+      b[4] = (uint8_t)gwGuard_.epoch(), b[5] = (uint8_t)(gwGuard_.epoch() >> 8);
+      w = Writer(plain_, MAX_PLAIN);
+      w.rec(ACK, b, 6);
+    }
+    stagedCyclic_ = !any && cyclic_;
+    poll_ = cyclic_ = false;
     stagedData_ = any;
     stagedPrio_ = prio || !any;  // nur Vorrang-Einträge bzw. nur Abfrage: darf in die Befehls-Reserve
     staged_ = w.len();

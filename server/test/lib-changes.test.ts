@@ -115,6 +115,14 @@ test('Hinweis 1.2.0: node.loraGateway() nur für Gateways, auch bei fester Versi
   assert.equal(libUpdateOf(dev(plain), '1.1.3', '1.2.0'), undefined);
 });
 
+test('Hinweis 1.3.0: schnellere Befehle für Gateways und wache LoRa-Geräte', () => {
+  const at = (d: object) => libUpdateOf(dev({ ...plain, ...d }), '1.2.0', '1.3.0')?.changes ?? [];
+  assert.equal(at({ lora_gateway: { devices: [] } }).length, 2);
+  assert.match(at({ ha: true, lora: {} }).join(), /kommen in Sekunden an/);
+  assert.deepEqual(at({ ha: true, lora: {}, sleep: { seconds: 300 } }), []);
+  assert.deepEqual(at({}), []);
+});
+
 test('pinned: nur wenn die Definition selbst eine ältere Version festlegt', () => {
   assert.equal(libUpdateOf(dev({ ...plain, version: '1.0.0' }), '1.0.0', '1.1.2')?.pinned, true);
   assert.equal(libUpdateOf(dev(plain), '1.0.0', '1.1.2')?.pinned, false);

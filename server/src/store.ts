@@ -86,12 +86,18 @@ export interface Blocks {
     power?: number;
     /** A33 (ab 0.20): so viel % der Sendezeit bleiben Antworten auf Befehle vorbehalten (0–50, Standard 20). */
     cmd_reserve_pct?: number;
+    /** 1.3: so oft (s) fragt das Gerät nach Befehlen, wenn es sonst nichts sendet (0 = aus, Standard 5). */
+    poll_s?: number;
+    /** 1.3: HA zeigt Befehle sofort als Zustand (Schalter springt nicht zurück); nicht für Cover und Lock. */
+    assume_state?: boolean;
     pins?: { nss?: number; sck?: number; mosi?: number; miso?: number; rst?: number; busy?: number; dio1?: number };
   };
   /** LoRa-Gateway (mit network + ha): Funkgeräte (Baustein lora) an den Broker. devices: Name des Geräts
    *  (wie in der App) + Schlüssel als !secret (ohne key: der aus dem Baustein lora des Geräts in der App).
    *  Funkwerte wie bei lora – müssen bei Gateway und Geräten gleich sein. */
-  lora_gateway?: Omit<NonNullable<Blocks['lora']>, 'key' | 'network' | 'cmd_reserve_pct'> & {
+  lora_gateway?: Omit<NonNullable<Blocks['lora']>, 'key' | 'network' | 'cmd_reserve_pct' | 'poll_s' | 'assume_state'> & {
+    /** 1.3: so lange (Minuten) wird ein unbestätigter Befehl wiederholt (0 = unbegrenzt, Standard 60). */
+    cmd_valid_min?: number;
     /** A31: Hauptschlüssel des Netzes als !secret (32 Hex) – Geräte mit lora.network: <gateway> bekommen abgeleitete Schlüssel. */
     net_key?: unknown;
     devices?: { name?: string; key?: unknown }[];

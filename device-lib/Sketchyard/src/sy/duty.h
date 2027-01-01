@@ -87,6 +87,28 @@ inline uint32_t keepAliveMs(uint32_t offlineS, uint32_t sleepS, uint32_t awakeS)
   return s > 4000000 ? 4000000000UL : (uint32_t)(s * 1000);
 }
 
+/** 1.3: kürzester Abstand zyklischer Abfragen (ms), damit sie höchstens ein Viertel der Sendezeit brauchen. */
+inline uint32_t cyclicPollMin(uint32_t budgetMs, uint32_t pollAirMs) {
+  uint32_t q = budgetMs / 4;
+  uint64_t ms = q ? (3600000ULL * pollAirMs + q - 1) / q : 0xFFFFFFFFULL;
+  return ms > 86400000ULL ? 86400000UL : ms ? (uint32_t)ms : 1;
+}
+/** 1.3: Abstand jetzt: der längste aus Einstellung, Vorgabe des Gateways und Sendezeit. Antwortet das Gateway nicht
+ *  (drei Abfragen hintereinander oder zuletzt ein Rahmen verloren), sechsmal so lang, mindestens 30 s. */
+inline uint32_t cyclicPollMs(uint32_t setMs, uint8_t gwS, uint32_t minMs, uint8_t missed, bool gwAck) {
+  uint32_t ms = setMs;
+  if (gwS * 1000UL > ms) ms = gwS * 1000UL;
+  if (minMs > ms) ms = minMs;
+  if (missed >= 3 || !gwAck) ms = ms * 6 < 30000 ? 30000 : ms * 6;
+  return ms;
+}
+/** 1.3, Gateway: kürzester Abstand je Gerät (s, 1..255), damit die Antworten an n Geräte höchstens 40 % der Sendezeit brauchen. */
+inline uint8_t gatewayPollS(uint32_t budgetMs, uint32_t replyAirMs, uint32_t n) {
+  uint32_t b = budgetMs / 5 * 2;
+  uint64_t s = b ? (3600ULL * replyAirMs * (n ? n : 1) + b - 1) / b : 255;
+  return s > 255 ? 255 : s ? (uint8_t)s : 1;
+}
+
 /** Sendezeit-Wächter: gleitendes Fenster (61 Minuten-Fächer), je Minute die belegte Sendezeit. */
 class DutyCycle {
 public:

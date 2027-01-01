@@ -200,6 +200,24 @@ int main() {
     CHECK(k >= 60 && k + sl * 21 / 20 + 30 < 1800);  // ein weiterer Schlaf passt immer noch hinein
   }
   CHECK(sy::keepAliveMs(1800, 7200, 30) == 60000);  // passt nie: kleinster Abstand
+  // 1.3: zyklische Abfrage – höchstens ein Viertel der Sendezeit, Vorgabe des Gateways gilt, langsamer ohne Antwort
+  for (uint32_t budget : {360000u, 36000u, 3600u})
+    for (uint32_t air : {41u, 72u, 250u, 1319u}) {
+      uint32_t m = sy::cyclicPollMin(budget, air);
+      CHECK(m == 86400000u || 3600000ULL * air <= (uint64_t)m * (budget / 4));
+    }
+  CHECK(sy::cyclicPollMin(0, 41) == 86400000u);
+  CHECK(sy::cyclicPollMs(5000, 1, 1700, 0, true) == 5000);
+  CHECK(sy::cyclicPollMs(5000, 9, 1700, 0, true) == 9000);
+  CHECK(sy::cyclicPollMs(1000, 1, 1700, 2, true) == 1700);
+  CHECK(sy::cyclicPollMs(1000, 1, 1700, 3, true) == 30000);
+  CHECK(sy::cyclicPollMs(10000, 1, 1700, 0, false) == 60000);
+  for (uint32_t c = 1; c <= 16; c++)
+    for (uint32_t air : {41u, 72u, 250u}) {
+      uint8_t s = sy::gatewayPollS(360000, air, c);
+      CHECK(s >= 1 && (s == 255 || (uint64_t)3600 * air * c <= (uint64_t)s * 144000));  // 40 % von 360 s
+    }
+  CHECK(sy::gatewayPollS(360000, 51, 0) == sy::gatewayPollS(360000, 51, 1) && sy::gatewayPollS(0, 51, 1) == 255);
   // Grenze 0 (kein Band) → nie senden
   {
     sy::DutyCycle d(0);

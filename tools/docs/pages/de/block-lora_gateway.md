@@ -14,6 +14,7 @@ Geräte-Panel → Reiter **Bausteine** → *LoRa-Gateway* (ab Geräte-Bibliothek
 | `tcxo`, `power`, `pins` | wie beim Baustein lora, für das Board des Gateways | Heltec Wireless Tracker |
 | `net_key` | Netzschlüssel für abgeleitete Schlüssel (siehe unten) als `!secret` (32 Hex-Ziffern), ab Geräte-Bibliothek 0.17.0 | aus |
 | `net_id` | nur ohne `net_key`: Netz-ID 1–65535, legt die App einmal fest (0.20.0) – nicht von Hand ändern | automatisch |
+| `cmd_valid_min` | so lange (in Minuten) wiederholt das Gateway einen Befehl, den das Gerät nicht bestätigt, 0–10080, `0` = ohne Grenze (ab 1.3.0) | `60` |
 
 ```yaml
 sketchyard:
@@ -106,7 +107,9 @@ Wird der Flash des Gateways gelöscht oder das Gateway getauscht, kennt es die Z
 
 ## Befehle aus Home Assistant
 
-Ein Funkgerät hört nur kurz nach jedem eigenen Paket zu (1,5 s). Ein Befehl aus Home Assistant wartet deshalb im Gateway, bis das Gerät das nächste Mal sendet – sendet es nur jede Minute, dauert es bis zu einer Minute. Mehrere Befehle für dieselbe Entität: Der neueste gilt. Geht eine Antwort nicht hinaus (Fenster schon zu, Sendefehler), bleibt der Befehl im Gateway und geht beim nächsten Paket des Geräts – die Diagnose *LoRa Befehl wartet* zeigt, wie viele noch warten. Ist unklar, ob eine Antwort hinausging, geht sie noch einmal – jeder Befehl trägt eine Nummer, das Gerät führt dieselbe Nummer nur einmal aus. Ein Tastendruck (z. B. Tor-Impuls) löst deshalb nie doppelt aus.
+Ein Funkgerät hört nur kurz nach jedem eigenen Paket zu (1,5 s). Ein Befehl aus Home Assistant wartet deshalb im Gateway, bis das Gerät das nächste Mal sendet. Ab Geräte-Bibliothek 1.3.0 auf Gateway und Gerät fragt ein waches Gerät alle 5 Sekunden nach ([einstellbar](block-lora.html)); je mehr Geräte online sind, desto seltener. Mehrere Befehle für dieselbe Entität: Der neueste gilt. Geht eine Antwort nicht hinaus (Fenster schon zu, Sendefehler), bleibt der Befehl im Gateway und geht beim nächsten Paket des Geräts – die Diagnose *LoRa Befehl wartet* zeigt, wie viele noch warten. Ist unklar, ob eine Antwort hinausging, geht sie noch einmal – jeder Befehl trägt eine Nummer, das Gerät führt dieselbe Nummer nur einmal aus. Ein Tastendruck (z. B. Tor-Impuls) löst deshalb nie doppelt aus.
+
+**Bis es klappt (1.3.0):** Das Gateway wiederholt einen Befehl, bis das Gerät ihn bestätigt – erst 5-mal schnell, dann alle 30 s, höchstens 60 Minuten (*Befehle gültig für (min)*, `cmd_valid_min`). Erst dann gilt er als verloren. **Ein später Befehl wirkt noch:** War das Gerät 40 Minuten nicht erreichbar, schaltet es danach. Wo das gefährlich sein kann (Tor, Motor), eine kurze Zeit einstellen. Wartende Befehle stehen nur im Arbeitsspeicher; startet das Gateway neu, sind sie weg.
 
 Ab Spreading-Factor 9 passen große Antworten nicht mehr ins Empfangsfenster des Geräts; das Gateway lässt sie dann aus. Ab Spreading-Factor 11 kommen gar keine Befehle mehr an, bei 12 auch keine Bestätigungen. Für Geräte mit Befehlen ist SF7 oder SF8 die bessere Wahl.
 

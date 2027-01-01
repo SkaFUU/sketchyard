@@ -228,6 +228,28 @@ test('cmd_reserve_pct: 0 … 50, nur ab 0.20, leer = Standard der Bibliothek', a
   await clean('Tor', 'Dach');
 });
 
+test('1.3: poll_s, assume_state (lora) und cmd_valid_min (lora_gateway) – Grenzen, Mindestversion, leer = Standard', async () => {
+  const V = '1.3.0';
+  await store.createDevice(netGw());
+  const d = async (o: Record<string, unknown>, v = V) => blocks.blockDefines(node('Boje', { network: 'Dach', ...o }, v));
+  const leer = await d({});
+  for (const k of ['SY_LORA_POLL_S', 'SY_HA_ASSUME_STATE']) assert.equal(leer[k], undefined, k);
+  for (const p of [0, 5, 3600]) assert.equal((await d({ poll_s: p })).SY_LORA_POLL_S, p);
+  for (const p of [-1, 3601, 2.5, 'x']) await assert.rejects(d({ poll_s: p }), /poll_s: ganze Zahl von 0 bis 3600/, String(p));
+  assert.equal((await d({ assume_state: true })).SY_HA_ASSUME_STATE, 1);
+  assert.equal((await d({ assume_state: false })).SY_HA_ASSUME_STATE, undefined);
+  await assert.rejects(d({ assume_state: 'ja' }), /assume_state: true oder false/);
+  await assert.rejects(d({ poll_s: 5 }, '1.2.0'), /poll_s braucht die Geräte-Bibliothek 1\.3\.0/);
+  await assert.rejects(d({ assume_state: true }, '1.2.0'), /assume_state braucht die Geräte-Bibliothek 1\.3\.0/);
+
+  const g = (o: Record<string, unknown>, v = V) => blocks.blockDefines(gw('Tor', { net_id: 4660, devices: [{ name: 'Sensor', key: new store.Secret('lora_a') }], ...o }, v));
+  assert.equal((await g({})).SY_LORA_GW_CMD_TTL_S, undefined);
+  for (const p of [0, 60, 10080]) assert.equal((await g({ cmd_valid_min: p })).SY_LORA_GW_CMD_TTL_S, p * 60);
+  for (const p of [-1, 10081, 1.5, 'x']) await assert.rejects(g({ cmd_valid_min: p }), /cmd_valid_min: ganze Zahl von 0 bis 10080/, String(p));
+  await assert.rejects(g({ cmd_valid_min: 5 }, '1.2.0'), /cmd_valid_min braucht die Geräte-Bibliothek 1\.3\.0/);
+  await clean('Dach');
+});
+
 test('net_id in der Gerätedatei: ganze Zahl 1 … 65535', () => {
   for (const bad of [0, 65536, -1, 1.5, 'abc']) assert.throws(() => store.validateDevice(gw('Tor', { net_id: bad })), /net_id: ganze Zahl 1 bis 65535/, String(bad));
   for (const ok of [1, 4660, 65535]) store.validateDevice(gw('Tor', { net_id: ok }));

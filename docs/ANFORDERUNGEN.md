@@ -1,6 +1,6 @@
 # Anforderungen Sketchyard
 
-Stand: 1.2.0. Abgeleitet aus README, CHANGELOG, Code und bisherigen Entscheidungen. Mit **(Annahme)** markierte Punkte sind noch nicht vom Anwender bestätigt.
+Stand: 1.3.0. Abgeleitet aus README, CHANGELOG, Code und bisherigen Entscheidungen. Mit **(Annahme)** markierte Punkte sind noch nicht vom Anwender bestätigt.
 
 Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschlüsse oder Zugangsdaten.
 
@@ -38,8 +38,13 @@ Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschl�
 - A4.1 Alle Pakete sind verschlüsselt und signiert (AES-CCM), wiederholte Pakete werden abgelehnt.
 - A4.2 Sendezeit und Leistung bleiben in den Grenzen von EU868, auch in Tests.
 - A4.3 Nach einem Ausfall des Brokers fordert das Gateway fehlende Einträge selbst nach, auch wenn es zwischendurch neu gestartet wurde. Dasselbe gilt für ein Funkgerät, das schon lief, bevor das Gateway es zum ersten Mal gehört hat.
-- A4.4 Befehle aus Home Assistant kommen mit dem nächsten Paket des Funkgeräts an, das kann bis zu etwa 1 Minute dauern.
+- A4.4 Ein Befehl aus Home Assistant ist bei gutem Empfang (SF7, Band mit 10 %, bis zu 3 wache Funkgeräte) in höchstens 10 Sekunden am Funkgerät ausgeführt, wenn es wach ist. Das gilt, wenn Gateway und Funkgerät die Geräte-Bibliothek 1.3.0 oder neuer haben; sonst kommt der Befehl mit dem nächsten Paket des Funkgeräts an.
 - A4.5 Der Sketch eines Gateways kann lesen, welches Funkgerät zuletzt gehört wurde, mit Name, Empfang und Alter (z. B. für ein Display).
+- A4.6 Der Abstand, in dem ein Funkgerät nach Befehlen fragt, ist je Gerät einstellbar (Standard 5 Sekunden, 0 = aus). Die Abfragen brauchen höchstens ein Viertel der erlaubten Sendezeit des Geräts, die Bestätigungen dafür höchstens 40 % der Sendezeit des Gateways. Reicht das nicht, wird der Abstand von selbst länger.
+- A4.7 Das Gateway wiederholt einen Befehl, bis das Funkgerät ihn bestätigt oder seine Gültigkeit abgelaufen ist (einstellbar am Gateway, Standard 60 Minuten, 0 = ohne Grenze). Danach zählt er als verloren. Zu jeder Entität gilt nur der neueste Befehl, und jeder Befehl wird höchstens einmal ausgeführt. Startet das Gateway neu, gehen wartende Befehle verloren.
+- A4.8 Je Funkgerät ist einstellbar, dass Home Assistant einen Befehl sofort als neuen Zustand zeigt (Schalter springt nicht zurück). Den echten Zustand meldet das Gerät spätestens alle 5 Minuten erneut. Für Tore, Rollläden und Schlösser gilt das nie. Standard: aus.
+- A4.9 Die Abfragen schreiben nicht in den Flash des Gateways. Trotzdem wird nach einem Neustart des Gateways kein mitgeschnittenes Paket als Anlass für einen Befehl angenommen.
+- A4.10 Ein Gateway oder Funkgerät mit älterer Geräte-Bibliothek arbeitet mit einem neueren zusammen wie bisher.
 
 ## A5 Sicherheit
 
@@ -74,7 +79,7 @@ Bekannte Schwächen:
 Ideen für später, nicht beauftragt:
 
 - O8 Pico W mit W5500: Rückfall von LAN auf WLAN. Zurückgestellt, weil keine passende Hardware zum Testen da ist.
-- O9 LoRa: mehrere Gateways, schnellere Befehle durch kürzere Abfrage, solange ein Befehl wartet.
+- O9 LoRa: mehrere Gateways.
 - O10 Arduino Due: USB-Host, CAN, DAC.
 - O11 Mehrere Broker, Webserver in der Bibliothek, Discovery-Schlüssel auf AVR im Flash statt im RAM.
 - O12 Infrarot empfangen und senden als Baustein.

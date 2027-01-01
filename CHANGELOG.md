@@ -1,7 +1,19 @@
 # Changelog
 
-## Unreleased – 1.2.1
+## Unreleased – 1.3.0
 
+<!-- minLib: LORA_POLL_MIN_LIB -->
+- **New: commands from Home Assistant reach LoRa devices within seconds.** Before, a command waited for the next packet of
+  the device, often half a minute. A device that stays awake now asks the gateway every 5 seconds (block *lora*, *Ask for
+  commands every (s)*), as long as it uses at most a quarter of its airtime for that. The gateway tells its devices how
+  often they may ask. **Update gateway and devices**; with an older gateway everything stays as before.
+- **New: the gateway does not give up after 5 tries.** It repeats a command until the device confirms it, 60 minutes at
+  most (block *lora_gateway*, *Commands valid for (min)*; 0 = without limit). The newest command for an entity replaces
+  the older one. A command that was never sent also survives a restart of the device.
+- **New: switches that do not jump back.** With *Switches do not jump back* in the block *lora*, Home Assistant shows a
+  command as the new state at once, while it is still on its way. The device reports the real state again every 5
+  minutes. Not for covers and locks.
+- A LoRa device answers a command right away instead of collecting values for 2 seconds.
 - **Fix: missing Home Assistant entries of LoRa devices that were running before their gateway.** When a gateway learned
   such a device, it only asked for its name and subscriptions. It now also asks for the entries. Update the gateway.
 

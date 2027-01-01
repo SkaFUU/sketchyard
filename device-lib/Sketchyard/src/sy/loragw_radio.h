@@ -21,6 +21,10 @@
 #ifndef SY_LORA_GW_REPLY_MS
 #define SY_LORA_GW_REPLY_MS 200  // Abstand nach dem Uplink: Gerät schaltet erst auf Empfang
 #endif
+#ifndef SY_LORA_GW_CMD_TTL_S
+#define SY_LORA_GW_CMD_TTL_S 3600  // 1.3: so lange wird ein Befehl ohne Bestätigung wiederholt (s, 0 = bis er ankommt)
+#endif
+static_assert(SY_LORA_GW_CMD_TTL_S >= 0 && SY_LORA_GW_CMD_TTL_S <= 604800, "SY_LORA_GW_CMD_TTL_S: 0..604800");
 #ifndef SY_LORA_GW_RCAP
 #define SY_LORA_GW_RCAP 4096  // größte zusammengesetzte Nachricht je Gerät (HA-Discovery)
 #endif
@@ -100,6 +104,7 @@ public:
                     const char* netKey = nullptr) {
     m_ = &m;
     core_.begin(devs, n, gw, gwHaId, prefix, this, de, netKey, (uint16_t)SY_LORA_GW_NET_ID);
+    core_.setCommandTtl(SY_LORA_GW_CMD_TTL_S * 1000UL);
     for (size_t i = 0; i < core_.count(); i++)
       if (!core_.keyOk(i)) {
         snprintf(err_, sizeof err_, "key of %s must be 32 hex digits", core_.name(i));
@@ -350,6 +355,8 @@ private:
   /** Antwort im Fenster des Geräts einplanen – oder auslassen (Sendezeit, Fenster zu kurz). */
   void planReply(uint32_t rxAt) {
     uint32_t now = millis();
+    // 1.3: So oft darf jedes Gerät nach Befehlen fragen – je mehr Geräte, desto seltener (Sendezeit des Gateways)
+    core_.setPollS(gatewayPollS(duty_.budgetMs(), loraAirMs(radio_, lora::HDR + lora::ACK_DOWN + lora::TAG), (uint32_t)core_.active()));
     size_t fl = core_.stageReply();
     if (!fl) return;  // nichts wartet
     uint32_t air = loraAirMs(radio_, fl);

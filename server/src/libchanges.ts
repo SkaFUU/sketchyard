@@ -47,6 +47,11 @@ const loraSlowPoll = (d: DeviceDef) => {
 };
 
 export const LIB_CHANGES: Record<string, Change[]> = {
+  '1.3.0': [
+    { only: gateway, text: () => tr('LoRa gateway: commands from Home Assistant are repeated until the device confirms them, and devices may ask for them every few seconds') },
+    { only: (d) => !!d.sketchyard?.lora && !sleep(d), text: () => tr('LoRa: commands from Home Assistant arrive within seconds (the gateway needs 1.3.0 too)') },
+    { only: gateway, text: () => tr('LoRa gateway: entries of a device no longer go missing after the gateway was flashed') },
+  ],
   '1.2.0': [{ only: gateway, text: () => tr('LoRa gateway: node.loraGateway() tells the sketch which device was heard last, e.g. for a display') }],
   '1.1.3': [
     { only: (d) => sleep(d) && !!d.sketchyard?.lora && !!d.sketchyard?.ha, text: () => tr('LoRa with deep sleep: all Home Assistant entries arrive, even if one wake-up is too short for them') },

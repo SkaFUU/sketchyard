@@ -783,10 +783,22 @@ protected:
   }
 };
 
+/** 1.3 (Baustein lora, assume_state): HA zeigt einen Befehl sofort als Zustand und springt nicht zurück, während er
+ *  noch unterwegs ist. Der echte Zustand kommt alle SY_HA_ASSUME_S erneut: bleibt der Befehl aus, stimmt HA danach
+ *  wieder. Gilt nicht für Cover und Lock (Tor, Schloss); je Entität mit setOptimistic() änderbar. */
+#ifndef SY_HA_ASSUME_STATE
+#define SY_HA_ASSUME_STATE 0
+#endif
+#ifndef SY_HA_ASSUME_S
+#define SY_HA_ASSUME_S 300
+#endif
+
 /** Gemeinsam für Entitäten mit Befehl: optimistic, Wiederherstellen nach Neustart. */
 class HaCommandEntity : public HaEntity {
 public:
-  HaCommandEntity(const char* key, const char* comp) : HaEntity(key, comp) {}
+  HaCommandEntity(const char* key, const char* comp, bool assume = SY_HA_ASSUME_STATE) : HaEntity(key, comp) {
+    if (assume) setOptimistic(true), setForceInterval(SY_HA_ASSUME_S);
+  }
   /** HA zeigt den Befehl sofort als Zustand (ohne Rückmeldung). */
   void setOptimistic(bool on) { flag(F_OPT, on); }
   /** Nach einem Neustart den zuletzt gemeldeten Wert vom Broker holen und den Befehls-Callback
@@ -1185,7 +1197,7 @@ public:
   typedef void (*PositionCb)(int16_t position, HaCover* sender);
   typedef void (*TiltCb)(int16_t tilt, HaCover* sender);
   /** position: Position melden/einstellen können */
-  HaCover(const char* key, bool position = false) : HaCommandEntity(key, "cover"), pos_(position) {}
+  HaCover(const char* key, bool position = false) : HaCommandEntity(key, "cover", false), pos_(position) {}
   void onCommand(Callback cb) { cb_ = cb; }
   void onPositionCommand(PositionCb cb) { posCb_ = cb; }
   /** Neigung (Lamellen, Lamellendach): Wert tiltMin…tiltMax (Standard 0…100, HA zeigt 0…100 %).
@@ -1501,7 +1513,7 @@ public:
   enum Command : uint8_t { CmdLock, CmdUnlock, CmdOpen };
   typedef void (*Callback)(Command cmd, HaLock* sender);
   /** open: Tür kann auch „öffnen“ (Falle ziehen) */
-  HaLock(const char* key, bool open = false) : HaCommandEntity(key, "lock"), open_(open) {}
+  HaLock(const char* key, bool open = false) : HaCommandEntity(key, "lock", false), open_(open) {}
   void onCommand(Callback cb) { cb_ = cb; }
   bool setState(State s, bool force = false) {
     if (s == st_ && !force && has(F_HASVAL)) return true;

@@ -262,7 +262,7 @@ int main() {
   dev.poll();
   CHECK(dev.pending() && dev.due(now, 60000));
   n = up(dev, f);
-  CHECK(n == L::HDR + L::ACK_UP + L::TAG && !dev.pending());
+  CHECK(n == L::HDR + L::ACK_POLL + L::TAG && !dev.pending());  // 1.3: mit Gateway-Epoche
   st0 = io.from("neu");
   CHECK(gw.receive(f, n, -80, 7.0f, now) == Gw::RX_OK && io.from("neu") == st0);
   dl = answer(gw, dn);
@@ -303,7 +303,7 @@ int main() {
   CHECK(dl == ACK_ONLY && devR.receive(dn, dl, onMsg, nullptr) == Core::RX_OK && got.empty() && devR.gwAck());
   devR.windowClosed();
 
-  // ---------- Befehl kommt nie an → nach 5 Sendungen verworfen, „Befehle verloren“ ----------
+  // ---------- Befehl kommt nie an → nach 5 Sendungen nur noch alle 30 s, nach seiner Zeit verworfen (1.3) ----------
   CHECK(gw.message("sketchyard/neu/ha/licht/c/set", "OFF"));
   pub(devR, ST, "12");
   n = up(devR, f);
@@ -322,6 +322,16 @@ int main() {
     devR.windowClosed();
   }
   CHECK(gw.pending(0) == 1 && gw.commandsLost(0) == 0);
+  pub(devR, ST, "13b");
+  n = up(devR, f);
+  CHECK(gw.receive(f, n, -80, 7.0f, now) == Gw::RX_OK && answer(gw, dn) == ACK_ONLY && gw.pending(0) == 1);  // Pause
+  devR.windowClosed();
+  now += Gw::RESEND_MS;
+  pub(devR, ST, "13c");
+  n = up(devR, f);
+  CHECK(gw.receive(f, n, -80, 7.0f, now) == Gw::RX_OK && answer(gw, dn) > ACK_ONLY && gw.pending(0) == 1);  // Sendung 6
+  devR.windowClosed();
+  now += 3600000;
   pub(devR, ST, "14");
   n = up(devR, f);
   CHECK(gw.receive(f, n, -80, 7.0f, now) == Gw::RX_OK && gw.pending(0) == 0 && gw.commandsLost(0) == 1);

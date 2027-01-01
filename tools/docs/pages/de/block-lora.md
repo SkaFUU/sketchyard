@@ -21,6 +21,8 @@ Die Werte bringt ein zweites Board mit dem Baustein [lora_gateway](block-lora_ga
 | `power` | Sendeleistung in dBm, höchstens was das Teilband erlaubt (869,4–869,65 MHz: 27 dBm, SX1262: 22) | `22` |
 | `pins` | `nss`, `sck`, `mosi`, `miso`, `rst`, `busy`, `dio1` – nur bei anderen Boards | Heltec Wireless Tracker |
 | `cmd_reserve_pct` | Anteil des Sendezeit-Budgets, der für Antworten auf Befehle aus HA frei bleibt, 0–50 % (ab Geräte-Bibliothek 0.20.0) | `20` |
+| `poll_s` | so oft (in s) fragt das Gerät nach Befehlen, wenn es sonst nichts sendet, 0–3600, `0` = aus (ab 1.3.0) | `5` |
+| `assume_state` | `true`: Schalter springen in HA nicht zurück, während ein Befehl unterwegs ist (ab 1.3.0) | `false` |
 
 Die Grenze für `power` gilt für die **abgestrahlte** Leistung (ERP): Sendeleistung + Antennengewinn − Kabelverlust. Eine Antenne mit Gewinn (in dBd, also über einem Dipol) zählt mit – mit 3 dBd Gewinn im 14-dBm-Teilband also höchstens `power: 11`. Die App prüft nur die Sendeleistung, die Antenne kennt sie nicht.
 
@@ -43,9 +45,14 @@ In EU868 darf ein Gerät je Teilband nur einen Teil der Zeit senden – im Stand
 
 Mehrere Werte, die innerhalb von 2 s anfallen, gehen in einem Paket. Nach jedem Paket hört das Gerät 1,5 s auf Befehle vom Gateway (Schalter, Zahlen aus HA).
 
-**Ein Schalter in HA wirkt deshalb erst beim nächsten Paket des Geräts** – sendet es jede Minute, dauert es bis zu einer Minute. Bis dahin zeigt HA den alten Zustand; der neue erscheint, sobald das Gerät ihn bestätigt. Wird derselbe Schalter in der Zwischenzeit mehrmals geschaltet, kommt nur sein letzter Befehl an; Befehle an verschiedene Schalter kommen alle an – bis zu 6 je Gerät, weitere verwirft das Gateway. Wer schneller reagieren will, lässt das Gerät öfter senden (z. B. einen Wert alle 15 s). Mit `setOptimistic(true)` zeigt HA den neuen Zustand sofort, auch bevor das Gerät ihn bestätigt.
+**Ein Schalter in HA wirkt deshalb erst beim nächsten Paket des Geräts.** Ab Geräte-Bibliothek 1.3.0 (Gerät **und** Gateway) fragt ein waches Gerät von selbst alle 5 Sekunden nach – der Befehl kommt also in Sekunden an. Mit einem älteren Gateway dauert es so lange, bis das Gerät wieder etwas sendet. Bis dahin zeigt HA den alten Zustand; der neue erscheint, sobald das Gerät ihn bestätigt. Wird derselbe Schalter in der Zwischenzeit mehrmals geschaltet, kommt nur sein letzter Befehl an; Befehle an verschiedene Schalter kommen alle an – bis zu 6 je Gerät, weitere verwirft das Gateway. 
+**Was ist wichtig, was nicht? (1.3.0)** Befehle gehen immer vor: Der geänderte Zustand geht sofort hinaus, Messwerte warten. So stellst du es ein:
 
-**Bestätigung (Geräte-Bibliothek 0.15.0 an Gerät und Gateway):** Das Gateway bestätigt jedes Paket. Fehlt die Bestätigung, sendet das Gerät dasselbe Paket sofort noch einmal – insgesamt höchstens 3-mal und nur im Sendezeit-Budget. Befehle bleiben beim Gateway, bis das Gerät sie bestätigt (höchstens 5 Versuche). Eine Wiederholung kostet so viel Sendezeit wie das erste Paket. Mit einem älteren Gateway oder Gerät läuft alles wie bisher, ohne Bestätigung.
+- **Befehle schneller oder sparsamer:** *Nach Befehlen fragen alle (s)*. Die Abfragen brauchen höchstens ein Viertel der Sendezeit; reicht das nicht (hoher Spreading Factor, 1-%-Band, viele Geräte an einem Gateway), fragt das Gerät von selbst seltener. Antwortet das Gateway nicht, fragt es nur noch etwa alle 30 s. Geräte mit Tiefschlaf fragen einmal je Aufwachen.
+- **Schalter springen nicht zurück:** Häkchen im Baustein lora. HA zeigt einen Befehl sofort als neuen Zustand. Das Gerät meldet den echten Zustand alle 5 Minuten erneut – kam der Befehl nie an, stimmt die Anzeige danach wieder. Für Tore, Rollläden (`HaCover`) und Schlösser (`HaLock`) gilt das nicht: Dort zählt nur der echte Zustand. Im Code je Entität mit `setOptimistic(true/false)`.
+- **Messwerte seltener:** *Mindestabstand* und *Totband* in der Pin-Tabelle, siehe unten.
+
+**Bestätigung (Geräte-Bibliothek 0.15.0 an Gerät und Gateway):** Das Gateway bestätigt jedes Paket. Fehlt die Bestätigung, sendet das Gerät dasselbe Paket sofort noch einmal – insgesamt höchstens 3-mal und nur im Sendezeit-Budget. Befehle bleiben beim Gateway, bis das Gerät sie bestätigt: 5 schnelle Versuche, dann alle 30 s, höchstens 60 Minuten (einstellbar im [Baustein lora_gateway](block-lora_gateway.html#befehle-aus-home-assistant); vor 1.3.0 nur 5 Versuche). Eine Wiederholung kostet so viel Sendezeit wie das erste Paket. Mit einem älteren Gateway oder Gerät läuft alles wie bisher, ohne Bestätigung.
 
 **Befehls-Reserve (0.20.0):** Messwerte nutzen höchstens 80 % des Budgets (`cmd_reserve_pct`, Standard 20 %). Der Rest bleibt frei, damit ein Schalter aus HA auch bei fast leerem Budget noch seine Antwort bekommt. Aus der Reserve kommen auch die kurzen Abfragen, mit denen das Gerät bei verbrauchtem Budget für das Gateway online bleibt. Bei SF11 oder SF12 in einem Band mit 1 % deshalb **bei 20 % lassen**: Unter 12 % zeigt Home Assistant das Gerät immer wieder als offline, sobald die Messwerte das Budget aufbrauchen. Mit `0` kann das bei jedem Spreading Factor passieren.
 
@@ -76,7 +83,7 @@ Dieselben Entitäten wie über WLAN, dazu als Diagnose:
 | *LoRa wiederholte Pakete* | Pakete, die wegen fehlender Bestätigung noch einmal gesendet wurden (0.15.0) |
 | *LoRa verlorene Pakete* | aufgegebene Pakete – nach 3 Sendungen keine Bestätigung oder keine Sendezeit für die Wiederholung; mit Tiefschlaf auch Werte, die vor dem Schlafen nicht mehr gesendet wurden (0.15.0) |
 
-Zuletzt gesehen, RSSI, SNR und Paketverlust meldet das Gateway, ab 0.15.0 auch *LoRa wiederholte Pakete* (erneut gesendete Antworten) und *LoRa Befehle verloren* (nach 5 Sendungen ohne Bestätigung verworfen).
+Zuletzt gesehen, RSSI, SNR und Paketverlust meldet das Gateway, ab 0.15.0 auch *LoRa wiederholte Pakete* (erneut gesendete Antworten) und *LoRa Befehle verloren* (ohne Bestätigung verworfen, weil ihre Zeit um war).
 
 ## Im Code
 

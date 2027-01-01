@@ -14,6 +14,7 @@ Device panel → tab **Blocks** → *LoRa gateway* (device library 0.9.0 or newe
 | `tcxo`, `power`, `pins` | as in the block lora, for the gateway's board | Heltec Wireless Tracker |
 | `net_key` | network key for derived keys (see below) as `!secret` (32 hex digits), device library 0.17.0 or newer | off |
 | `net_id` | only without `net_key`: network ID 1–65535, set by the app once (0.20.0) – don't change it by hand | automatic |
+| `cmd_valid_min` | how long (in minutes) the gateway repeats a command the device does not confirm, 0–10080, `0` = without limit (1.3.0 or newer) | `60` |
 
 ```yaml
 sketchyard:
@@ -106,7 +107,9 @@ If the gateway's flash is erased or the gateway is replaced, it no longer knows 
 
 ## Commands from Home Assistant
 
-A radio device only listens briefly after each of its own packets (1.5 s). A command from Home Assistant therefore waits in the gateway until the device sends next – if it only sends once a minute, that takes up to a minute. Several commands for the same entity: the newest wins. If a reply does not go out (window already closed, send error), the command stays in the gateway and goes with the next packet of the device – the diagnostic *LoRa commands waiting* shows how many are still waiting. If it is unclear whether a reply went out, it is sent again – every command carries a number and the device executes the same number only once. A button press (e.g. a gate pulse) therefore never fires twice.
+A radio device only listens briefly after each of its own packets (1.5 s). A command from Home Assistant therefore waits in the gateway until the device sends next. From device library 1.3.0 on gateway and device, a device that is awake asks every 5 seconds ([adjustable](block-lora.html)); the more devices are online, the less often. Several commands for the same entity: the newest wins. If a reply does not go out (window already closed, send error), the command stays in the gateway and goes with the next packet of the device – the diagnostic *LoRa commands waiting* shows how many are still waiting. If it is unclear whether a reply went out, it is sent again – every command carries a number and the device executes the same number only once. A button press (e.g. a gate pulse) therefore never fires twice.
+
+**Until it works (1.3.0):** the gateway repeats a command until the device confirms it – first 5 times quickly, then every 30 s, 60 minutes at most (*Commands valid for (min)*, `cmd_valid_min`). Only then it counts as lost. **A late command still acts:** if the device was out of reach for 40 minutes, it switches after that. Where this could be dangerous (gate, motor), set a short time. Waiting commands are only in RAM; if the gateway restarts, they are gone.
 
 From spreading factor 9 large replies no longer fit into the device's receive window; the gateway then skips them. From spreading factor 11 no commands arrive at all, at 12 no confirmations either. For devices with commands SF7 or SF8 is the better choice.
 

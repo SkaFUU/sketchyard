@@ -45,9 +45,9 @@ const SLEEP = { SY_SLEEP: 1, SY_SLEEP_S: 300, SY_SLEEP_AWAKE_S: 30 };
 const PIN = { SY_SLEEP_WAKE_PIN: 4, SY_SLEEP_WAKE_LEVEL: 1 };
 const RADIO = { SY_LORA_FREQ_HZ: 869525000, SY_LORA_BW_HZ: 125000, SY_LORA_SF: 7, SY_LORA_CR: 5, SY_LORA_SYNC: '0x12', SY_LORA_TCXO_MV: 1800, SY_LORA_DBM: 14 };
 const K = (c) => q(c.repeat(32));
-const NODE = { SY_NETWORK: 0, SY_LORA: 1, SY_HA: 1, SY_LORA_KEY: K('1'), SY_LORA_NET_ID: 77, SY_LORA_CMD_RESERVE_PCT: 20, ...RADIO };
+const NODE = { SY_NETWORK: 0, SY_LORA: 1, SY_HA: 1, SY_LORA_KEY: K('1'), SY_LORA_NET_ID: 77, SY_LORA_CMD_RESERVE_PCT: 20, SY_LORA_POLL_S: 10, SY_HA_ASSUME_STATE: 1, ...RADIO };
 const KDF = { SY_LORA_KDF: 1, SY_LORA_LABEL: q('Test') };
-const GW = { ...WIFI, ...REPORT, SY_LORA_GW: 1, ...RADIO };
+const GW = { ...WIFI, ...REPORT, SY_LORA_GW: 1, SY_LORA_GW_CMD_TTL_S: 1800, ...RADIO };
 const GWDEV = { SY_LORA_GW_N: 1, SY_LORA_GW_NAME_0: q('node1'), SY_LORA_GW_KEY_0: K('2'), SY_LORA_GW_HA_0: q('node1'), SY_LORA_GW_LABEL_0: q('Node 1') };
 
 const EASY = `#include <Sketchyard.h>\nSketchyard node;\nvoid setup() { node.begin(); }\nvoid loop() { node.loop(); }\n`;

@@ -21,6 +21,8 @@ A second board with the block [lora_gateway](block-lora_gateway.html) brings the
 | `power` | transmit power in dBm, at most what the sub-band allows (869.4–869.65 MHz: 27 dBm, SX1262: 22) | `22` |
 | `pins` | `nss`, `sck`, `mosi`, `miso`, `rst`, `busy`, `dio1` – only for other boards | Heltec Wireless Tracker |
 | `cmd_reserve_pct` | share of the airtime budget kept for answers to commands from HA, 0–50 % (device library 0.20.0 or newer) | `20` |
+| `poll_s` | how often (in s) the device asks for commands when it sends nothing else, 0–3600, `0` = off (1.3.0 or newer) | `5` |
+| `assume_state` | `true`: switches in HA do not jump back while a command is on its way (1.3.0 or newer) | `false` |
 
 The limit for `power` applies to the **radiated** power (ERP): transmit power + antenna gain − cable loss. An antenna with gain (in dBd, i.e. over a dipole) counts – with 3 dBd gain in the 14 dBm sub-band at most `power: 11`. The app only checks the transmit power; it does not know the antenna.
 
@@ -43,9 +45,14 @@ In EU868 a device may only send part of the time per sub-band – in the default
 
 Values that come up within 2 s go in one packet. After each packet the device listens 1.5 s for commands from the gateway (switches, numbers from HA).
 
-**So a switch in HA only takes effect with the device's next packet** – if it sends every minute, it takes up to a minute. Until then HA shows the old state; the new one appears as soon as the device confirms it. If the same switch is switched several times in between, only its last command arrives; commands to different switches all arrive – up to 6 per device, the gateway drops any more. For a faster response, let the device send more often (e.g. a value every 15 s). With `setOptimistic(true)` HA shows the new state at once, even before the device confirms it.
+**So a switch in HA only takes effect with the device's next packet.** From device library 1.3.0 (device **and** gateway) a device that is awake asks by itself every 5 seconds – so the command arrives within seconds. With an older gateway it takes until the device sends something again. Until then HA shows the old state; the new one appears as soon as the device confirms it. If the same switch is switched several times in between, only its last command arrives; commands to different switches all arrive – up to 6 per device, the gateway drops any more. 
+**What matters, what doesn't? (1.3.0)** Commands always come first: the changed state goes out at once, measured values wait. This is how you set it:
 
-**Confirmation (device library 0.15.0 on device and gateway):** the gateway confirms every packet. If the confirmation is missing, the device sends the same packet again right away – at most 3 times in all, and only within the airtime budget. Commands stay at the gateway until the device confirms them (at most 5 tries). A repeat costs as much airtime as the first packet. With an older gateway or device everything works as before, without confirmation.
+- **Commands faster or more economical:** *Ask for commands every (s)*. The polls use at most a quarter of the airtime; if that is not enough (high spreading factor, 1 % band, many devices on one gateway), the device asks less often by itself. If the gateway does not answer, it only asks about every 30 s. Devices with deep sleep ask once per wake-up.
+- **Switches do not jump back:** checkbox in the block lora. HA shows a command as the new state at once. The device reports the real state again every 5 minutes – if the command never arrived, the display is right again after that. Not for covers (`HaCover`) and locks (`HaLock`): there only the real state counts. In the code per entity with `setOptimistic(true/false)`.
+- **Measured values less often:** *Min. interval* and *Deadband* in the pin table, see below.
+
+**Confirmation (device library 0.15.0 on device and gateway):** the gateway confirms every packet. If the confirmation is missing, the device sends the same packet again right away – at most 3 times in all, and only within the airtime budget. Commands stay at the gateway until the device confirms them: 5 quick tries, then every 30 s, 60 minutes at most (adjustable in the [block lora_gateway](block-lora_gateway.html#commands-from-home-assistant); before 1.3.0 only 5 tries). A repeat costs as much airtime as the first packet. With an older gateway or device everything works as before, without confirmation.
 
 **Command reserve (0.20.0):** measured values use at most 80 % of the budget (`cmd_reserve_pct`, default 20 %). The rest stays free, so a switch from HA still gets its answer when the budget is nearly used up. The short polls that keep the device online at the gateway while the budget is used up also come out of this reserve. So with SF11 or SF12 in a band with 1 %, **leave it at 20 %**: below 12 % Home Assistant shows the device offline again and again as soon as the measured values use up the budget. With `0` this can happen at any spreading factor.
 
@@ -76,7 +83,7 @@ The same entities as over WiFi, plus as diagnostics:
 | *LoRa repeated packets* | packets sent again because the confirmation was missing (0.15.0) |
 | *LoRa lost packets* | packets given up – no confirmation after 3 sends, or no airtime for a repeat; with deep sleep also values not sent before sleeping (0.15.0) |
 
-Last seen, RSSI, SNR and packet loss are reported by the gateway, from 0.15.0 also *LoRa repeated packets* (answers sent again) and *LoRa commands lost* (dropped after 5 sends without confirmation).
+Last seen, RSSI, SNR and packet loss are reported by the gateway, from 0.15.0 also *LoRa repeated packets* (answers sent again) and *LoRa commands lost* (dropped without confirmation because their time was over).
 
 ## In your code
 

@@ -22,6 +22,12 @@
 #ifndef SY_LORA_BATCH_MS
 #define SY_LORA_BATCH_MS 2000  // so lange auf weitere Nachrichten warten (ein Rahmen statt vieler)
 #endif
+#ifndef SY_LORA_PRIO_MS
+#define SY_LORA_PRIO_MS 200  // 1.3: Antwort auf einen Befehl (Zustand) wartet nur so lange auf weitere
+#endif
+#ifndef SY_LORA_POLL_S
+#define SY_LORA_POLL_S 5  // 1.3: so oft fragt das Gerät nach Befehlen, wenn es sonst nichts sendet (0 = aus)
+#endif
 #ifndef SY_LORA_SLEEP_FINISH_MS
 #define SY_LORA_SLEEP_FINISH_MS 3000  // vor dem Tiefschlaf: Wiederholungen nur in diesem Zeitrahmen beginnen
 #endif
@@ -53,6 +59,7 @@
 #endif
 static_assert(SY_LORA_NET_ID >= 0 && SY_LORA_NET_ID <= 0xFFFF, "SY_LORA_NET_ID: 0..65535");
 static_assert(SY_LORA_CMD_RESERVE_PCT >= 0 && SY_LORA_CMD_RESERVE_PCT <= 50, "SY_LORA_CMD_RESERVE_PCT: 0..50");
+static_assert(SY_LORA_POLL_S >= 0 && SY_LORA_POLL_S <= 3600, "SY_LORA_POLL_S: 0..3600");
 namespace sy {
 
 class LoraLink : public Print {
@@ -133,7 +140,7 @@ public:
     ok_ = false, up_ = false;
   }
   /** Tiefschlaf: Schlafdauer und längste Wachzeit (s) – danach richtet sich, wann spätestens ein Uplink nötig ist. */
-  void setSleepGap(uint32_t sleepS, uint32_t awakeS) { keepMs_ = keepAliveMs(SY_LORA_GW_OFFLINE_S, sleepS, awakeS); }
+  void setSleepGap(uint32_t sleepS, uint32_t awakeS) { sleeper_ = sleepS > 0, keepMs_ = keepAliveMs(SY_LORA_GW_OFFLINE_S, sleepS, awakeS); }
   /** Epoche wurde bei diesem Start neu angelegt (neues Gerät oder Flash gelöscht). */
   bool epochIsNew() const { return newEpoch_; }
   /** Wie sy::Mqtt: über Funk gibt es kein retained (Befehle wartet das Gateway bis zum Uplink ab). */
@@ -200,7 +207,12 @@ public:
           sendRetry(now);
           break;
         }
-        if (!core_.due(now, SY_LORA_BATCH_MS)) break;
+        bool prio = core_.prioQueued();
+        if (!core_.due(now, prio ? SY_LORA_PRIO_MS : SY_LORA_BATCH_MS)) {
+          if (!pollDue(now)) break;
+          core_.pollCyclic();
+          if (!core_.due(now, SY_LORA_BATCH_MS)) break;  // Messwerte gehen gleich: das ist auch eine Abfrage
+        }
         // A33 2b: Befehls-Reserve – ist die Sendezeit bis auf die Reserve verbraucht, gehen nur noch Antworten
         // auf Befehle und Abfragen hinaus (ein Schalter aus HA kommt an, auch wenn Messwerte das Budget füllen)
         bool prioOnly = reserveHit(now);
@@ -209,7 +221,9 @@ public:
         // offline meldet (SF12 und 1 %: resPollMs() ist länger als dessen 30 min)
         if (prioOnly && resPollMs() != 0xFFFFFFFFUL && (!resPolled_ || now - resPollAt_ >= resPollMs() || keepDue()))  // passt keine: nie
           core_.poll(), resPollAt_ = now, resPollRtc_ = esp_rtc_get_time_us(), resPolled_ = true;
-        size_t fl = core_.stage(prioOnly);
+        // Antwort auf einen Befehl vor einer vollen Warteschlange (z. B. Discovery): in einem eigenen Rahmen
+        size_t fl = prio && !prioOnly && core_.queued() > lora::MAX_PLAIN - lora::ACK_UP ? core_.stage(true) : 0;
+        if (!fl) fl = core_.stage(prioOnly);
         if (!fl) {
           if (prioOnly && !waiting_) blocked_++, waiting_ = true;  // Messwerte warten auf Sendezeit
           break;
@@ -253,6 +267,8 @@ public:
               rssi_ = (int8_t)(r < -128 ? -128 : r > 0 ? 0 : r);
               snr_ = s;
               lastDown_ = millis(), hasDown_ = true;
+              // Bestätigt: mehr als diese eine Antwort schickt das Gateway nicht – Fenster zu, der Zustand geht gleich hinaus
+              if (!core_.unconfirmed()) rxUntil_ = millis();
             }
           }
           radio_.startReceive();
@@ -288,6 +304,13 @@ public:
   /** Abfrage-Rahmen (nur ACK): Gateway bestätigt und bringt wartende Befehle. */
   void poll() {
     if (connected()) core_.poll();
+  }
+
+  /** 1.3: Abstand der Abfragen nach Befehlen in ms (0 = das Gerät fragt nicht ab). */
+  uint32_t pollMs() {
+    if (!SY_LORA_POLL_S || sleeper_ || !core_.gwPollS()) return 0;
+    if (!pollMin_) pollMin_ = cyclicPollMin(duty_.budgetMs(), airMs(lora::HDR + lora::ACK_POLL + lora::TAG));
+    return cyclicPollMs(SY_LORA_POLL_S * 1000UL, core_.gwPollS(), pollMin_, core_.pollMissed(), core_.gwAck());
   }
 
   // ---------- Diagnose ----------
@@ -354,6 +377,13 @@ private:
   size_t subsLen_ = 0;
   bool subsFull_ = false, subsFullLogged_ = false;
   uint32_t airMs(size_t len) { return loraAirMs(radio_, len); }
+  bool sleeper_ = false;
+  uint32_t pollMin_ = 0, pollJitter_ = 0;
+  /** Zyklische Abfrage fällig: Gerät bleibt wach, hat Abos, sendete so lange nichts, und Sendezeit ist genug da. */
+  bool pollDue(uint32_t now) {
+    uint32_t ms = pollMs();
+    return ms && up_ && subsLen_ && now - txAt_ >= ms + pollJitter_ && !reserveHit(now);
+  }
   /** Würde ein voller Rahmen in die Befehls-Reserve reichen? (Schätzung vor dem Zusammenstellen) */
   bool reserveHit(uint32_t now) {
     if (!SY_LORA_CMD_RESERVE_PCT) return false;
@@ -409,6 +439,7 @@ private:
     }
     upRtc_ = esp_rtc_get_time_us(), upWake_ = true;
     txAt_ = now, txAir_ = air, st_ = Tx;
+    pollJitter_ = esp_random() % 512;  // zwei Geräte fragen nicht dauernd gleichzeitig
   }
   static bool saveUp(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("up", v) == sizeof(uint32_t); }
   static bool saveDown(uint32_t v, void* ctx) { return static_cast<LoraLink*>(ctx)->prefs_.putULong("dn", v) == sizeof(uint32_t); }

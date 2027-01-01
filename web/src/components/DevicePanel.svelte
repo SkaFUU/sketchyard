@@ -52,8 +52,8 @@
     ha?: boolean | { device_id?: string; prefix?: string };
     time?: boolean | { tz?: string; ntp?: string[]; lat?: number; lon?: number; ha?: boolean };
     persist?: { interval_s?: number };
-    lora?: { key?: string | { name?: string }; network?: string; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; cmd_reserve_pct?: number };
-    lora_gateway?: { frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; net_key?: string | { name?: string }; devices?: { name?: string; key?: string | { name?: string } }[]; clear_blocks?: boolean };
+    lora?: { key?: string | { name?: string }; network?: string; frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; cmd_reserve_pct?: number; poll_s?: number; assume_state?: boolean };
+    lora_gateway?: { frequency?: number; bandwidth?: number; spreading_factor?: number; coding_rate?: string | number; sync_word?: number; tcxo?: number; power?: number; net_key?: string | { name?: string }; devices?: { name?: string; key?: string | { name?: string } }[]; clear_blocks?: boolean; cmd_valid_min?: number };
     sleep?: boolean | { seconds?: number; awake_s?: number; wake_pin?: number; wake_level?: 'low' | 'high' };
     ha_values?: Record<string, string | { entity: string; attribute?: string }>;
   }
@@ -304,6 +304,9 @@
     loraTcxo: string;
     loraDbm: string;
     loraReserve: string;
+    loraPoll: string;
+    loraAssume: boolean;
+    gwValid: string;
     gw: boolean;
     gwDevs: { name: string; key: string }[];
     gwNet: boolean;
@@ -323,10 +326,13 @@
     if (bf.time && !timeInfo) void get<NonNullable<typeof timeInfo>>('api/time-info').then((i) => (timeInfo = i));
   });
   // A33: Befehls-Reserve gibt es ab Bibliothek 0.20
-  const loraV2 = $derived.by(() => {
+  const libFrom = (wa: number, wb: number) => {
     const [a = 0, b = 0] = (bf.version || '').split('.').map((x) => parseInt(x, 10) || 0);
-    return a > 0 || b >= 20;
-  });
+    return a > wa || (a === wa && b >= wb);
+  };
+  const loraV2 = $derived(libFrom(0, 20));
+  // 1.3: Abfrage, „Schalter springen nicht zurück“, Gültigkeit der Befehle. Gesetzte Werte zeigt auch eine ältere Version.
+  const loraCmd = $derived(libFrom(1, 3) || !!bf.loraPoll || bf.loraAssume || !!bf.gwValid);
   // WLAN Standard | anderes (0.25.1)
   // eigene Secrets dieses Geräts: <name>[_n]_wifi_ssid (1.0: _n, wenn ein anderes Gerät denselben Grundnamen hat)
   const devKey = $derived(dev.name.replace(/[^A-Za-z0-9_]/g, '_').toLowerCase());
@@ -376,7 +382,7 @@
   let blocksBase = $state('');
   const blocksDirty = $derived(blocksBase !== '' && JSON.stringify(bf) !== blocksBase);
   function emptyBlocks(): BlockForm {
-    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', fb: false, fbS: 20, improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraNet: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', loraReserve: '', gw: false, gwDevs: [], gwNet: false, gwNetKey: '', gwClear: false, sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false, haValues: [] };
+    return { enabled: false, version: '', net: true, netType: 'wifi', chip: 'w5500', cs: 17, ssid: '', wpw: '', netRestart: 60, txPower: '', fb: false, fbS: 20, improv: true, ap: false, apAfter: 3, apPw: '', ota: true, window: 30, wdt: 8, boots: 3, status: true, logs: true, level: 'info', ha: false, haDevice: '', haPrefix: '', persistS: 60, time: false, tz: '', ntp: '', lat: '', lon: '', timeHa: true, lora: false, loraKey: '', loraNet: '', loraFreq: '', loraBw: '', loraSf: '', loraCr: '', loraSync: '', loraTcxo: '', loraDbm: '', loraReserve: '', loraPoll: '', loraAssume: false, gwValid: '', gw: false, gwDevs: [], gwNet: false, gwNetKey: '', gwClear: false, sleep: false, sleepS: '300', awakeS: '30', wakePin: '', wakeHigh: false, haValues: [] };
   }
   function resetBlocks() {
     const b = dev.blocksRaw;
@@ -407,6 +413,9 @@
         loraTcxo: s(lo.tcxo),
         loraDbm: s(lo.power),
         loraReserve: s(b.lora?.cmd_reserve_pct),
+        loraPoll: s(b.lora?.poll_s),
+        loraAssume: !!b.lora?.assume_state,
+        gwValid: s(b.lora_gateway?.cmd_valid_min),
         time: !!b.time,
         tz: tm.tz ?? '',
         ntp: (tm.ntp ?? []).join(', '),
@@ -493,15 +502,15 @@
               : null,
             persist: Number(f.persistS) !== 60 ? { interval_s: Number(f.persistS) } : null,
             lora: f.lora && f.loraNet
-              ? { network: f.loraNet, tcxo: f.loraTcxo, power: f.loraDbm, cmd_reserve_pct: f.loraReserve }
+              ? { network: f.loraNet, tcxo: f.loraTcxo, power: f.loraDbm, cmd_reserve_pct: f.loraReserve, poll_s: f.loraPoll, assume_state: f.loraAssume }
               : f.lora
-              ? { key: f.loraKey ? { secret: f.loraKey } : null, frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm, cmd_reserve_pct: f.loraReserve }
+              ? { key: f.loraKey ? { secret: f.loraKey } : null, frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm, cmd_reserve_pct: f.loraReserve, poll_s: f.loraPoll, assume_state: f.loraAssume }
               : null,
             lora_gateway: f.gw
               ? {
                   devices: f.gwDevs.filter((d) => d.name.trim()).map((d) => ({ name: d.name.trim(), key: d.key ? { secret: d.key } : null })),
                   ...(f.gwNet ? { net_key: f.gwNetKey ? { secret: f.gwNetKey } : true } : f.gwClear ? { clear_blocks: true } : {}),
-                  frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm,
+                  frequency: f.loraFreq, bandwidth: f.loraBw, spreading_factor: f.loraSf, coding_rate: f.loraCr || undefined, sync_word: f.loraSync, tcxo: f.loraTcxo, power: f.loraDbm, cmd_valid_min: f.gwValid,
                 }
               : null,
             sleep: f.sleep ? { seconds: f.sleepS, awake_s: f.awakeS, wake_pin: isEsp8266 ? null : f.wakePin, wake_level: f.wakeHigh ? 'high' : 'low' } : null,
@@ -1104,6 +1113,19 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                   <label class="field">{t('Command reserve (%)')}<input bind:value={bf.loraReserve} inputmode="numeric" placeholder="20" /></label>
                 </div>
                 <p class="muted small">{t('Share of the airtime budget kept free for answers to commands from Home Assistant (0–50 %, empty = 20). Values wait while only the reserve is left.')}</p>
+              {/if}
+              {#if bf.lora && loraCmd}
+                <div class="three">
+                  <label class="field">{t('Ask for commands every (s)')}<input bind:value={bf.loraPoll} inputmode="numeric" placeholder="5" /></label>
+                </div>
+                <p class="muted small">{t('So often the device asks the gateway for commands from Home Assistant when it sends nothing else (0–3600, empty = 5, 0 = off). Needs device library 1.3.0 on the gateway too. Devices with deep sleep ask once per wake-up.')}</p>
+                <label class="switch"><input type="checkbox" bind:checked={bf.loraAssume} /><span>{@html t('<strong>Switches do not jump back</strong> – Home Assistant shows a command as the new state at once, while it is still on its way. Every 5 minutes the device reports the real state. Not for covers and locks.')}</span></label>
+              {/if}
+              {#if bf.gw && loraCmd}
+                <div class="three">
+                  <label class="field">{t('Commands valid for (min)')}<input bind:value={bf.gwValid} inputmode="numeric" placeholder="60" /></label>
+                </div>
+                <p class="muted small">{t('The gateway repeats a command from Home Assistant until the device confirms it, at most this long (0–10080, empty = 60, 0 = without limit). Then it is dropped and counted as lost. A late command still acts – choose a short time for devices where that could be dangerous, e.g. a gate.')}</p>
               {/if}
             </section>
           {/if}

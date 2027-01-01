@@ -79,6 +79,11 @@ export const LORA_SLEEP_MIN_LIB = '0.15.0';
 export const LORA_KDF_MIN_LIB = '0.17.0';
 /** A33: ab dieser Version funkt die Geräte-Bibliothek Protokoll Version 2 (Netz-ID, devId2) – das Gateway muss mindestens so neu sein. */
 export const LORA_V2_MIN_LIB = '0.20.0';
+/** Ab dieser Version fragt ein LoRa-Gerät zyklisch nach Befehlen und das Gateway wiederholt sie bis zur Bestätigung. */
+export const LORA_POLL_MIN_LIB = '1.3.0';
+/** Standard der Bibliothek: Abfrage alle 5 s (SY_LORA_POLL_S), Befehl 60 Minuten gültig (SY_LORA_GW_CMD_TTL_S). */
+export const LORA_POLL_S = 5;
+export const LORA_CMD_VALID_MIN = 60;
 const LORA_BW = [62.5, 125, 250, 500];
 const LORA_TCXO = [0, 1.6, 1.7, 1.8, 2.2, 2.4, 2.7, 3.0, 3.3];
 const LORA_PINS = ['nss', 'sck', 'mosi', 'miso', 'rst', 'busy', 'dio1'] as const;
@@ -473,6 +478,21 @@ export async function loraDefines(def: DeviceDef, pending: Record<string, string
     if (!Number.isInteger(p) || p < 0 || p > 50) throw bad(tr('cmd_reserve_pct: whole number 0 to 50'));
     res.SY_LORA_CMD_RESERVE_PCT = p;
   }
+  // 1.3: Abfrage-Abstand (leer = Standard der Bibliothek, 5 s) und „Schalter springt nicht zurück“
+  const need = (k: string) => {
+    if (compareVersions(ver, LORA_POLL_MIN_LIB) < 0) throw bad(tr('{k} needs the device library {v} or newer (this device: {cur})', { k, v: LORA_POLL_MIN_LIB, cur: ver }));
+  };
+  if (lo.poll_s !== undefined && lo.poll_s !== null) {
+    need('poll_s');
+    const p = Number(lo.poll_s);
+    if (!Number.isInteger(p) || p < 0 || p > 3600) throw bad(tr('{k}: whole number {min} to {max}', { k: 'poll_s', min: 0, max: 3600 }));
+    res.SY_LORA_POLL_S = p;
+  }
+  if (lo.assume_state !== undefined && lo.assume_state !== null && typeof lo.assume_state !== 'boolean') throw bad(tr('assume_state: true or false'));
+  if (lo.assume_state) {
+    need('assume_state');
+    res.SY_HA_ASSUME_STATE = 1;
+  }
   if (lo.network !== undefined && lo.network !== null) {
     // A31: Schlüssel aus dem Hauptschlüssel des Gateways; Funkwerte vom Gateway (Leistung, TCXO, Pins bleiben)
     if (compareVersions(ver, LORA_KDF_MIN_LIB) < 0) throw bad(tr('network (derived key) needs the device library {v} or newer (this device: {cur}) – update it in the tab Blocks', { v: LORA_KDF_MIN_LIB, cur: ver }));
@@ -798,6 +818,12 @@ export async function loraGatewayDefines(def: DeviceDef, pending: Record<string,
   const radio = loraRadio(g, bad);
   const all = await listDevices();
   const out: Record<string, unknown> = { SY_LORA_GW: 1, SY_LORA_GW_N: devs.length, ...radio };
+  if (g.cmd_valid_min !== undefined && g.cmd_valid_min !== null) {
+    const p = Number(g.cmd_valid_min);
+    if (compareVersions(ver, LORA_POLL_MIN_LIB) < 0) throw bad(tr('{k} needs the device library {v} or newer (this device: {cur})', { k: 'cmd_valid_min', v: LORA_POLL_MIN_LIB, cur: ver }));
+    if (!Number.isInteger(p) || p < 0 || p > 10080) throw bad(tr('{k}: whole number {min} to {max}', { k: 'cmd_valid_min', min: 0, max: 10080 }));
+    out.SY_LORA_GW_CMD_TTL_S = p * 60;
+  }
   const ids = new Set<string>([objectId(def.name)]);
   const keys = new Set<string>();
   if (g.net_key !== undefined && g.net_key !== null) {

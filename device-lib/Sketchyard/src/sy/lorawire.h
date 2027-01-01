@@ -21,11 +21,14 @@ constexpr uint8_t VERSION = 1, VERSION2 = 2;
 constexpr size_t HDR = 13, TAG = 8, MAX_FRAME = 255, MAX_PLAIN = MAX_FRAME - HDR - TAG;  // 234
 enum Dir : uint8_t { Up = 0, Down = 1 };
 /** ACK (ab 0.15.0): im Uplink 4 Byte = letzter angenommener Downlink-Zähler des Geräts und die Bitte um
- *  Bestätigung; im Downlink leer = „Uplink bestätigt“. Ältere Gegenstellen überspringen den Satz. */
+ *  Bestätigung; im Downlink = „Uplink bestätigt“. Ältere Gegenstellen überspringen den Satz.
+ *  Ab 1.3 trägt das ACK im Downlink 1 Byte: kürzester Abstand der Abfragen in s (vorher leer = keine zyklischen
+ *  Abfragen). Eine Abfrage an ein solches Gateway trägt 2 Byte mehr: die unteren 16 Bit der Gateway-Epoche. */
 /** HELLO_REQ (ab 0.17.0, nur Downlink, leer): „Gateway kennt dich noch nicht mit Namen – HELLO und Abos bitte
  *  neu senden“ (gelerntes Gerät, A31). Geräte bis 0.16 überspringen unbekannte Sätze still (loracore.h). */
 enum Rec : uint8_t { PUB = 1, FRAG = 2, SUB = 3, HELLO = 4, DIAG = 5, ACK = 6, HELLO_REQ = 7 };
-constexpr size_t ACK_UP = 2 + 4, ACK_DOWN = 2;  // Platz im Klartext
+constexpr size_t ACK_UP = 2 + 4, ACK_DOWN = 2 + 1;  // Platz im Klartext
+constexpr size_t ACK_POLL = ACK_UP + 2;              // 1.3: Abfrage, dazu die unteren 16 Bit der Gateway-Epoche
 /** PUB-Flags: retain; Befehlsnummer (2 Byte LE) folgt dem Flag-Byte – nur Downlinks, das Gerät führt
  *  dieselbe Nummer für ein Topic nur einmal aus (Wiederholung nach unsicherem Senden). */
 enum PubFlag : uint8_t { PUB_RETAIN = 1, PUB_NUM = 2 };

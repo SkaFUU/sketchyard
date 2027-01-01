@@ -65,7 +65,7 @@ One frame carries one or more records, each `type (1) ‖ length (1) ‖ data (l
 | 0x03 | SUB | topic | device → gateway |
 | 0x04 | HELLO | library version ‖ 0x00 ‖ firmware version; derived key (0.17.0): additionally ‖ 0x00 ‖ name ‖ 0x00 ‖ label ‖ 0x00 ‖ HA id | device → gateway |
 | 0x05 | DIAG | rssi of last downlink (int8) ‖ snr ×4 (int8) ‖ airtime used ‰ of budget (uint16 LE) | device → gateway |
-| 0x06 | ACK | uplink: last accepted downlink counter of the device (uint32 LE) = "please confirm"; downlink: empty = "uplink confirmed" | both (0.15.0) |
+| 0x06 | ACK | uplink: last accepted downlink counter of the device (uint32 LE) = "please confirm", in a pure poll also the low 16 bits of the gateway epoch of that downlink (1.3.0); downlink: "uplink confirmed", empty or 1 byte = shortest poll interval in s (1.3.0) | both (0.15.0) |
 | 0x07 | HELLO_REQ | empty = "send HELLO and your subscriptions again" | gateway → device (0.17.0) |
 
 Unknown record types are skipped, so a 0.14 gateway or device ignores ACK and works as before (no
@@ -108,14 +108,37 @@ Stop-and-wait, one frame at a time:
   published again; the gateway answers again with a **new downlink epoch** (saved before sending), so no
   downlink nonce repeats. At most 3 answers per uplink counter – more is a recording.
 - Commands (0.15 devices): a command stays pending until an uplink reports a downlink counter at or above the
-  one that last carried it – then it counts as delivered. Otherwise it is sent again in the next window; after 5 sends
-  without confirmation it is dropped (diagnosis *LoRa commands lost* at the gateway). 0.14 devices: as before,
-  a sent command counts as delivered.
+  one that last carried it – then it counts as delivered. Otherwise it is sent again in the next window; before 1.3.0
+  it was dropped after 5 sends without confirmation, since then see *Fast commands* (diagnosis *LoRa commands lost* at
+  the gateway). 0.14 devices: as before, a sent command counts as delivered.
 - The device writes the downlink counter to flash only for frames with commands (before executing them); a pure
   confirmation may be forgotten by a restart, a command must never be accepted twice.
 - The answer count per uplink counter is RAM only; after a gateway restart a recording of the last uplink could
   get up to 3 more answers (new downlink epoch each, no nonce repeats, no commands executed twice).
 - Counters are 32 bit. At one frame per second this lasts 136 years; an overflow is not handled.
+
+## Fast commands (1.3.0)
+
+- The gateway writes the shortest poll interval it allows (1–255 s) into every confirmation: at most 40 % of its airtime
+  budget for the answers to all devices that are online. An empty confirmation means an older gateway: the device then
+  does not poll cyclically.
+- A device that stays awake and has subscriptions polls every `SY_LORA_POLL_S` (default 5 s, 0 = off) after its last
+  uplink, plus up to 0.5 s at random. The interval is never shorter than the gateway allows, nor shorter than what uses a
+  quarter of its own budget; no cyclic polls while only the command reserve is left. After 3 polls without an
+  answer, or after a lost frame, the interval is 6 times as long (at least 30 s).
+- A cyclic poll is not repeated and not counted as lost – the next one comes anyway.
+- The device closes its receive window as soon as its uplink is confirmed (there is only one answer). A state that
+  a command changed waits 200 ms for others instead of 2 s, and goes ahead of a full queue.
+- Commands: 5 sends in a row, then at most every 30 s until the device confirms or the command is older than
+  `SY_LORA_GW_CMD_TTL_S` (default 3600 s, 0 = no limit, block `lora_gateway`: `cmd_valid_min`). Only then it counts as
+  lost. After a HELLO (restart of the device) commands that were never sent stay; commands that were sent are
+  dropped, because the device may have executed them. Waiting commands are in RAM only: a restart of the gateway loses them.
+- Flash: the gateway does not save the counter of a pure poll (it would be a write every few seconds). After a restart
+  of the gateway a recorded poll could therefore be accepted once more. So: the first accepted frame of each device after a
+  gateway start gets a **new downlink epoch**, saved before the answer – no downlink nonce repeats. And a poll only
+  gets commands, and only confirms some, if it carries the gateway epoch the device last heard **after** that start. A
+  recorded poll therefore gets at most an empty confirmation. The first command after a gateway restart needs one poll more.
+- Diagnosis values of a device are published for polls at most every 30 s, or when a command is done.
 
 ## Deep sleep (0.15.0)
 
@@ -191,7 +214,7 @@ all the time.
   per key** (two would accept the same uplinks).
 - Reply 200 ms after the RX interrupt (ISR timestamp), at most one frame, only if it fits into the device's 1.5 s
   window (from SF9 large frames do not – counted as "too long", not sent) and the gateway's own duty-cycle budget
-  (persisted like on the device). Pending commands: 6 per device, a newer value for the same topic replaces the
+  (persisted like on the device). Exception since 1.3.0: pure polls are not saved, see *Fast commands*. Pending commands: 6 per device, a newer value for the same topic replaces the
   waiting one; retained command topics arrive on subscribe and wait for the next uplink.
 - `homeassistant/status` is **not** forwarded to the devices (a rediscovery of all LoRa devices would cost minutes
   of airtime); the discovery the devices sent is retained on the broker.
