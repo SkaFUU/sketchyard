@@ -521,7 +521,11 @@ public:
       failed_++, d.statsDue = true;
   }
   /** Antwort fällt aus (Sendezeit, Fenster zu kurz) – Befehle warten auf den nächsten Uplink. */
-  void skipReply() { reply_ = -1, staged_ = 0, skipped_++; }
+  void skipReply() {
+    if (reply_ >= 0)
+      for (auto& e : d_[reply_].pend) e.in = false;  // sonst verfiele der Befehl nie (expire)
+    reply_ = -1, staged_ = 0, skipped_++;
+  }
 
   // ---------- Broker ----------
 

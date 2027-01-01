@@ -79,6 +79,7 @@ Bekannte Schwächen:
 Ideen für später, nicht beauftragt:
 
 - O8 Pico W mit W5500: Rückfall von LAN auf WLAN. Zurückgestellt, weil keine passende Hardware zum Testen da ist.
+- O19 LoRa (A4.9): Ein Messwert, den das Gateway nie empfangen hat (es war aus), kann mitgeschnitten und nach dem Neustart abgespielt werden. Das Gateway sendet darauf einen wartenden Befehl. Im Test ging der Befehl nicht verloren und wurde genau einmal ausgeführt. Für Abfragen gilt das nicht.
 - O9 LoRa: mehrere Gateways.
 - O10 Arduino Due: USB-Host, CAN, DAC.
 - O11 Mehrere Broker, Webserver in der Bibliothek, Discovery-Schlüssel auf AVR im Flash statt im RAM.

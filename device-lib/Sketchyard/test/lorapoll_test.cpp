@@ -247,6 +247,55 @@ int main() {
     gw.loop(now, 600000);
     CHECK(gw.pending(0) == 0 && gw.commandsLost(0) == cl + 1);
   }
+  // … auch wenn das Gateway die Antwort ausgelassen hat (Sendezeit, Fenster zu kurz): beim nächsten Paket und in loop()
+  for (int viaLoop = 0; viaLoop < 2; viaLoop++) {
+    uint32_t cl = gw.commandsLost(0);
+    got.clear();
+    gw.message(SET, "AUSGELASSEN", now);
+    dev.pollCyclic();
+    n = up(dev);
+    CHECK(gw.receive(f, n, -80, 7.0f, now) >= 0 && gw.stageReply() > ACK_ONLY);
+    gw.skipReply();
+    dev.windowClosed();
+    if (dev.retryDue()) dev.retryBlocked();
+    CHECK(gw.pending(0) == 1 && gw.commandsLost(0) == cl);
+    now += 3 * 3600000u;
+    if (viaLoop) {
+      gw.loop(now, 600000);
+      CHECK(gw.pending(0) == 0 && gw.commandsLost(0) == cl + 1);
+    }
+    for (int i = 0; i < 3; i++) CHECK(ask(dev, gw) == ACK_ONLY);
+    CHECK(got.empty() && gw.pending(0) == 0 && gw.commandsLost(0) == cl + 1);
+  }
+  // … ausgelassen, aber noch gültig: er geht mit der nächsten Abfrage
+  {
+    got.clear();
+    gw.message(SET, "NACHGEHOLT", now);
+    dev.pollCyclic();
+    n = up(dev);
+    CHECK(gw.receive(f, n, -80, 7.0f, now) >= 0 && gw.stageReply() > ACK_ONLY);
+    gw.skipReply();
+    dev.windowClosed();
+    if (dev.retryDue()) dev.retryBlocked();
+    ask(dev, gw), ask(dev, gw);
+    CHECK(got.size() == 1 && got[0] == "NACHGEHOLT" && gw.pending(0) == 0);
+  }
+  // … und wenn das Gerät denselben Rahmen nach Ablauf wiederholt
+  {
+    uint32_t cl = gw.commandsLost(0);
+    got.clear();
+    gw.message(SET, "WIEDERHOLT", now);
+    dev.publish(ST, (const uint8_t*)"3", 1, false, now);
+    CHECK(trip(dev, gw, false) > ACK_ONLY && dev.retryDue());
+    std::string r((const char*)dev.retryFrame(), dev.retryLen());
+    dev.retried();
+    now += 3 * 3600000u;
+    CHECK(gw.receive((const uint8_t*)r.data(), r.size(), -80, 7.0f, now) == Gw::RX_REPEAT);
+    CHECK((dl = answer(gw)) == ACK_ONLY && gw.pending(0) == 0 && gw.commandsLost(0) == cl + 1);
+    dev.receive(dn, dl, onMsg, nullptr);
+    dev.windowClosed();
+    CHECK(got.empty());
+  }
   gw.setCommandTtl(120000);
 
   // ---------- Gerät startet neu: nie gesendeter Befehl bleibt, gesendeter nicht, veralteter nicht ----------

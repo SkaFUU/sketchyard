@@ -75,18 +75,18 @@ test('zweiter Umstieg, am Broker noch „online“: neue Meldung zählt', async 
 });
 
 test('Baustein sleep: „Wach bleiben“ dient als Lebenszeichen – stirbt das Gerät nach der ersten Meldung, ist es nicht fertig', async () => {
-  let alive = true;
+  let left = Infinity; // so oft antwortet das Gerät noch – gezählt statt nach Zeit, sonst hängt der Test von der Last des PCs ab
   let asked = 0;
   await dev.subscribeAsync('sketchyard/schlaf/dev/awake');
-  dev.on('message', (_t, p) => { if (String(p) === '1') { asked++; if (alive) dev.publish('sketchyard/schlaf/dev/sync', 'awake'); } });
+  dev.on('message', (_t, p) => { if (String(p) === '1') { asked++; if (left-- > 0) dev.publish('sketchyard/schlaf/dev/sync', 'awake'); } });
   const run = () => waitAfterEsphome({ device: 'schlaf', host: '127.0.0.1', port: free, version: '2.0', timeoutMs: 700, settleMs: 400, graceMs: 20, intervalMs: 20, ping: () => setStayAwake('schlaf', true) });
   const p = run();
   await send('schlaf', 'avail', 'online');
   assert.equal(await p, 'sketchyard');
+  left = 2;
   const q = run();
   await send('schlaf', 'avail', 'online');
   await send('schlaf', 'state', report);
-  setTimeout(() => { alive = false; }, 150);
   assert.equal(await q, 'unknown');
   assert.ok(asked > 5);
   await setStayAwake('schlaf', false);
