@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased – 1.3.0
+## 1.3.0 – Faster LoRa commands
 
 <!-- minLib: LORA_POLL_MIN_LIB -->
 - **New: commands from Home Assistant reach LoRa devices within seconds.** Before, a command waited for the next packet of
