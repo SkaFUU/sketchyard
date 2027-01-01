@@ -43,7 +43,7 @@ Diese Datei ist öffentlich: keine Namen echter Geräte, keine Adressen, Anschl�
 - A4.6 Der Abstand, in dem ein Funkgerät nach Befehlen fragt, ist je Gerät einstellbar (Standard 5 Sekunden, 0 = aus). Die Abfragen brauchen höchstens ein Viertel der erlaubten Sendezeit des Geräts, die Bestätigungen dafür höchstens 40 % der Sendezeit des Gateways. Reicht das nicht, wird der Abstand von selbst länger.
 - A4.7 Das Gateway wiederholt einen Befehl, bis das Funkgerät ihn bestätigt oder seine Gültigkeit abgelaufen ist (einstellbar am Gateway, Standard 60 Minuten, 0 = ohne Grenze). Danach zählt er als verloren. Zu jeder Entität gilt nur der neueste Befehl, und jeder Befehl wird höchstens einmal ausgeführt. Ein abgelaufener Befehl wird nicht mehr gesendet. Startet das Gateway neu, gehen wartende Befehle verloren. Startet das Funkgerät neu, wird ein schon gesendeter, unbestätigter Befehl nicht wiederholt (er könnte ausgeführt sein) und zählt als verloren.
 - A4.8 Je Funkgerät ist einstellbar, dass Home Assistant einen Befehl sofort als neuen Zustand zeigt (Schalter springt nicht zurück). Den echten Zustand meldet das Gerät spätestens alle 5 Minuten erneut. Für Tore, Rollläden und Schlösser gilt das nie. Standard: aus.
-- A4.9 Die Abfragen schreiben nicht in den Flash des Gateways. Trotzdem wird nach einem Neustart des Gateways kein mitgeschnittenes Paket als Anlass für einen Befehl angenommen.
+- A4.9 Die Abfragen schreiben nicht in den Flash des Gateways. Trotzdem wird nach einem Neustart des Gateways kein mitgeschnittenes Paket als Anlass für einen Befehl angenommen. Bekannte Abweichung: O19.
 - A4.10 Ein Gateway oder Funkgerät mit älterer Geräte-Bibliothek arbeitet mit einem neueren zusammen wie bisher.
 
 ## A5 Sicherheit
@@ -74,12 +74,12 @@ Bekannte Schwächen:
 - O15 SY_WATCH: Dass das Gerät die Anfrage der App vor der Online-Meldung abonniert, sichert der automatische Test nur über die Reihenfolge im Quelltext ab, nicht im Ablauf (am ESP32-C3 geprüft).
 - O16 LoRa mit Tiefschlaf: Ein Eintrag für Home Assistant gilt auch dann als gesendet, wenn der Funk ihn nach 3 Versuchen verloren hat oder das Gateway mitten darin neu gestartet ist. Er fehlt dann bis zum Befehl `discovery` oder einem Neustart des Geräts.
 - O18 LoRa: Starten zwei Funkgeräte fast gleichzeitig, können Einträge für Home Assistant in der Funkkollision verloren gehen (über Funk beobachtet, Ursache noch nicht nachgewiesen). Sie fehlen dann bis zum Befehl `discovery` oder einem Neustart des Geräts.
+- O19 LoRa (A4.9): Ein Messwert, den das Gateway nie empfangen hat (es war aus), kann mitgeschnitten und nach dem Neustart abgespielt werden. Das Gateway sendet darauf einen wartenden Befehl. Im Test ging der Befehl nicht verloren und wurde genau einmal ausgeführt. Für Abfragen gilt das nicht.
 - O6 Pico 2: Zählerstände seit dem letzten Speichern gehen bei Absturz oder Watchdog verloren. Eine Lösung braucht Versuche mit einem echten Pico 2.
 
 Ideen für später, nicht beauftragt:
 
 - O8 Pico W mit W5500: Rückfall von LAN auf WLAN. Zurückgestellt, weil keine passende Hardware zum Testen da ist.
-- O19 LoRa (A4.9): Ein Messwert, den das Gateway nie empfangen hat (es war aus), kann mitgeschnitten und nach dem Neustart abgespielt werden. Das Gateway sendet darauf einen wartenden Befehl. Im Test ging der Befehl nicht verloren und wurde genau einmal ausgeführt. Für Abfragen gilt das nicht.
 - O9 LoRa: mehrere Gateways.
 - O10 Arduino Due: USB-Host, CAN, DAC.
 - O11 Mehrere Broker, Webserver in der Bibliothek, Discovery-Schlüssel auf AVR im Flash statt im RAM.
