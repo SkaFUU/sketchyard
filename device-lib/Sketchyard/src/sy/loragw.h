@@ -176,7 +176,7 @@ public:
     for (size_t i = N; i < SLOTS; i++) d_[i].dyn = true;
     reply_ = -1;
   }
-  /** 1.3: So lange wird ein Befehl wiederholt (ms, 0 = bis er bestätigt ist). Mindestens SENDS Sendungen. */
+  /** 1.3: So lange wird ein Befehl wiederholt (ms, 0 = bis er bestätigt ist). Danach geht er nie mehr hinaus. */
   void setCommandTtl(uint32_t ms) { ttl_ = ms; }
   /** 1.3: kürzester Abstand der Abfragen je Gerät (s, 0 = keine), steht in jeder Bestätigung. */
   void setPollS(uint8_t s) { pollS_ = s; }
@@ -365,7 +365,7 @@ public:
       if (learnt) release(i, false);  // Mitschnitt eines bekannten Geräts: belegt keinen Platz
       return g == UpGuard::REPLAY ? RX_REPLAY : RX_OLD_EPOCH;
     }
-    d.replies = 0;  // neuer Zähler
+    d.replies = 0, d.liveUp = live;  // neuer Zähler
     // Zustand sichern, bevor etwas gesendet wird: nach einem Neustart des Gateways darf derselbe Zähler
     // nie wieder angenommen werden (sonst zweiter Downlink mit derselben Nonce). Neue Geräte-Epoche oder
     // keine gespeicherte Downlink-Epoche (Gateway gelöscht/getauscht) → neue Downlink-Epoche.
@@ -415,7 +415,10 @@ public:
         // Gesendetes hat das Gerät vielleicht schon ausgeführt (z. B. „Neustart“): nicht noch einmal. Was noch nie
         // hinausging, bleibt, solange seine Zeit nicht um ist (1.3)
         for (auto& e : d.pend)
-          if (e.tries || e.req || (ttl_ && now - e.atMs >= ttl_)) e.used = e.sent = false;
+          if (e.tries || e.req) {
+            if (e.used && !e.req && !(ack && e.carried && ackVal >= e.carried)) d.cmdLost++;  // nicht bestätigt
+            e.used = e.sent = false;
+          }
         // lib ‖ 0 ‖ fw [‖ 0 ‖ Name ‖ 0 ‖ Anzeigename ‖ 0 ‖ HA-Kennung] – %.*s endet an der nächsten 0
         size_t a = strnlen((const char*)p, l);
         snprintf(d.lib, sizeof d.lib, "%.*s", (int)a, (const char*)p);
@@ -432,6 +435,7 @@ public:
     }
     if (subsChanged && !io_->saveSubs(sid(d), d.subs, d.subsLen)) saveErr_++;
     bool changed = acked(d, ack, live ? ackVal : 0);
+    changed |= expire(d);
     if (d.bound) {
       last_ = i;
       if (!d.online) {
@@ -441,7 +445,7 @@ public:
       ask(i, d);
       if (!poll || changed || now - d.statMs >= STATS_MS) publishStats(d);
     }
-    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = ack, replyLive_ = live, replyHello_ = helloDue(d, now);
+    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = ack, replyAll_ = live, replyAgain_ = 0, replyHello_ = helloDue(d, now);
     return g == UpGuard::NEW_EPOCH ? RX_NEW_EPOCH : RX_OK;
   }
 
@@ -458,9 +462,13 @@ public:
     for (auto& e : d.pend) e.in = false;
     if (replyHello_) w.rec(HELLO_REQ, out_, 0);  // gelerntes Gerät ohne Namen: HELLO + Abos bitte neu
     for (int own = 0; own < 2; own++)  // zuerst Befehle aus HA, dann die eigene Anforderung
-      for (auto& e : d.pend)
-        if (replyLive_ && e.used && e.req == (own == 1) && (e.tries < SENDS || now_ - e.sentMs >= RESEND_MS))
+      for (size_t k = 0; k < PEND; k++) {
+        Pend& e = d.pend[k];
+        // tries: ein inzwischen ersetzter Befehl ist neu, er war nicht in der ersten Antwort
+        bool may = replyAll_ || (e.tries && (replyAgain_ >> k & 1));
+        if (may && e.used && e.req == (own == 1) && (e.tries < SENDS || now_ - e.sentMs >= RESEND_MS))
           e.in = w.pub(e.t, e.p, e.retain, e.num);  // passt einer nicht mehr, bleibt er für den nächsten Uplink
+      }
     staged_ = w.len();
     if (!staged_) reply_ = -1;  // nur direkt nach dem Uplink
     return staged_ ? HDR + staged_ + TAG : 0;
@@ -557,6 +565,7 @@ public:
    *  das Topic abonniert hat, als Befehl vormerken. true = erledigt. now = ms (Mindestabstand beim Entsperren).
    *  Veröffentlicht wird hier nichts (topic/payload zeigen in den Puffer des MQTT-Clients) – das macht loop(). */
   bool message(const char* topic, const char* payload, uint32_t now = 0) {
+    if (now) now_ = now;  // Zeit des Befehls, auch vor dem ersten loop()
     if (control(topic, payload, now)) return true;
     bool any = false;
     for (size_t i = 0; i < SLOTS; i++) {
@@ -590,6 +599,7 @@ public:
         continue;
       }
       if (!d.used || !d.bound) continue;
+      if (expire(d, true)) d.statsDue = true;
       if (d.statsDue) {  // nicht in message(): dort zeigen topic/payload in den Puffer des MQTT-Clients
         d.statsDue = false;
         publishStats(d);
@@ -668,6 +678,7 @@ private:
     UpGuard guard;
     uint16_t cmdNum = 0;     // zuletzt vergebene Befehlsnummer (Start zufällig, nur RAM)
     bool epochOk = false;    // 1.3: downEpoch ist seit unserem Start neu und gesichert
+    bool liveUp = false;     // 1.3: der letzte Zähler kam seit unserem Start und war sicher frisch
     bool heardOk = false;
     uint16_t heard = 0;      // 1.3: Epoche (16 Bit) der Antwort, die das Gerät zuletzt nachweislich gehört hat
     uint32_t statMs = 0;     // letzte Diagnose an den Broker
@@ -1143,8 +1154,8 @@ private:
     return false;
   }
   /** ACK eines Uplinks: Befehle, deren Downlink angekommen ist, austragen; unbestätigte erneut senden
-   *  (wenn ihre Zeit um ist, nach mindestens SENDS Sendungen verwerfen). Uplink ohne ACK (älteres Gerät):
-   *  Gesendetes gilt als zugestellt. true = ein Befehl ist erledigt oder verworfen. */
+   *  (die eigene Anforderung nach SENDS Sendungen verwerfen). Uplink ohne ACK (älteres Gerät): Gesendetes gilt als
+   *  zugestellt. true = ein Befehl ist erledigt oder verworfen. */
   bool acked(Dev& d, bool ack, uint32_t v) {
     bool changed = false;
     for (auto& e : d.pend) {
@@ -1152,17 +1163,33 @@ private:
       if (!ack || v >= e.carried) {
         e.used = false, changed = true;
         if (e.req) answered(d);
-      } else if (e.tries >= SENDS && (e.req || (ttl_ && now_ - e.atMs >= ttl_))) {
-        e.used = false, changed = true;
-        if (!e.req) d.cmdLost++;  // Anforderung: der Merker bleibt, später noch einmal
+      } else if (e.req && e.tries >= SENDS) {
+        e.used = false, changed = true;  // der Merker bleibt, später noch einmal
       }
       e.carried = 0;
     }
     return changed;
   }
+  /** 1.3: Befehle aus HA, deren Zeit um ist, verwerfen und zählen – vor jedem Senden, egal wie oft sie schon
+   *  hinausgingen (ein später Befehl kann gefährlich sein). idle = aus loop(): auf die Bestätigung eines gerade
+   *  gesendeten noch RESEND_MS warten. */
+  bool expire(Dev& d, bool idle = false) {
+    bool changed = false;
+    if (ttl_)
+      for (auto& e : d.pend) {
+        if (!e.used || e.req || e.in || e.sent || now_ - e.atMs < ttl_) continue;
+        if (idle && e.carried && now_ - e.sentMs < RESEND_MS) continue;
+        e.used = false, e.carried = 0, changed = true;
+        d.cmdLost++;
+      }
+    return changed;
+  }
   /** Wiederholung des letzten Uplinks (gültiger Tag, derselbe Zähler, mit ACK): Antwort ging verloren. Nichts
    *  an den Broker; neue Downlink-Epoche (gespeichert, bevor geantwortet wird) → keine Nonce doppelt.
-   *  Höchstens REPLIES Antworten je Zähler – mehr ist ein Mitschnitt. */
+   *  Höchstens REPLIES Antworten je Zähler – mehr ist ein Mitschnitt.
+   *  1.3: Mit dürfen nur Befehle, die schon eine Antwort auf diesen Zähler trug. Hat das Gerät die erste Antwort doch
+   *  gehört (Mitschnitt), meldet es denselben Downlink-Zähler und würde einen neueren Befehl ungesehen bestätigen. Nach
+   *  unserem Neustart trug noch keine etwas → leer. Ging noch gar keine Antwort hinaus, dürfen alle mit. */
   Rx repeat(int i, Dev& d, uint32_t epoch, uint32_t ctr, uint32_t ackVal, int16_t rssi, float snr, uint32_t now) {
     if (d.replies >= REPLIES) {
       d.rejected++;
@@ -1174,13 +1201,17 @@ private:
     d.downEpoch = e;
     bool saved = io_->saveCounter(sid(d), epoch, ctr, e);
     if (!saved) saveErr_++;
-    bool fresh = d.epochOk;  // erstes Paket nach unserem Start: vielleicht ein alter Mitschnitt, dann keine Befehle
+    bool all = d.liveUp && !d.replies;
+    uint32_t again = 0;
+    for (size_t k = 0; k < PEND; k++)
+      if (d.pend[k].used && d.pend[k].carried == ctr) again |= 1u << k;
     d.epochOk = saved;
     d.repeated++;
     d.rssi = rssi, d.snr = snr, d.seenMs = now;
-    acked(d, true, fresh ? ackVal : 0);
+    acked(d, true, d.liveUp ? ackVal : 0);
+    expire(d);
     if (d.bound) last_ = i, publishStats(d);
-    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = true, replyLive_ = fresh, replyHello_ = helloDue(d, now);
+    if (saved) reply_ = i, replyCtr_ = ctr, replyAck_ = true, replyAll_ = all, replyAgain_ = again, replyHello_ = helloDue(d, now);
     return RX_REPEAT;
   }
   /** HELLO_REQ an einen ungebundenen Platz: höchstens alle HELLO_REQ_MS (Sendezeit). */
@@ -1191,7 +1222,9 @@ private:
     return true;
   }
   size_t staged_ = 0;
-  bool replyLive_ = false;  // 1.3: Uplink sicher frisch → Befehle dürfen mit
+  static_assert(PEND <= 32, "replyAgain_ hat 32 Bit");
+  bool replyAll_ = false;    // 1.3: Uplink sicher frisch → alle Befehle dürfen mit
+  uint32_t replyAgain_ = 0;  // 1.3: sonst nur diese (Bit = Platz in pend): sie waren schon in einer Antwort auf diesen Zähler
   uint8_t pollS_ = 1;
   uint32_t ttl_ = 3600000;
   uint8_t plain_[MAX_PLAIN];

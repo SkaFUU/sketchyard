@@ -1125,7 +1125,7 @@ void loop()  &#123; node.loop();  /* … */ &#125;</pre>
                 <div class="three">
                   <label class="field">{t('Commands valid for (min)')}<input bind:value={bf.gwValid} inputmode="numeric" placeholder="60" /></label>
                 </div>
-                <p class="muted small">{t('The gateway repeats a command from Home Assistant until the device confirms it, at most this long (0–10080, empty = 60, 0 = without limit). Then it is dropped and counted as lost. A late command still acts – choose a short time for devices where that could be dangerous, e.g. a gate.')}</p>
+                <p class="muted small">{t('The gateway repeats a command from Home Assistant until the device confirms it, at most this long (0–10080, empty = 60, 0 = without limit). Then it is dropped and counted as lost. A late command still acts – choose a short time for devices where that could be dangerous, e.g. a gate. For devices with deep sleep it must be longer than the sleep time.')}</p>
               {/if}
             </section>
           {/if}

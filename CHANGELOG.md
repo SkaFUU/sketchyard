@@ -9,7 +9,8 @@
   often they may ask. **Update gateway and devices**; with an older gateway everything stays as before.
 - **New: the gateway does not give up after 5 tries.** It repeats a command until the device confirms it, 60 minutes at
   most (block *lora_gateway*, *Commands valid for (min)*; 0 = without limit). The newest command for an entity replaces
-  the older one. A command that was never sent also survives a restart of the device.
+  the older one. A command that was never sent also survives a restart of the device. An expired command is never sent.
+  **If a device sleeps longer than 60 minutes, increase this time**, otherwise commands expire before it wakes up.
 - **New: switches that do not jump back.** With *Switches do not jump back* in the block *lora*, Home Assistant shows a
   command as the new state at once, while it is still on its way. The device reports the real state again every 5
   minutes. Not for covers and locks.

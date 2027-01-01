@@ -216,6 +216,39 @@ int main() {
   ask(dev, gw);
   CHECK(gw.pending(0) == 0 && gw.commandsLost(0) == 1);
 
+  // Zeit um = nie mehr senden, egal wie oft er schon hinausging (Gerät 3 h außer Reichweite, kein Neustart)
+  for (int sends : {0, 2, 5, 7}) {
+    uint32_t cl = gw.commandsLost(0);
+    got.clear();
+    gw.setCommandTtl(3600000);
+    gw.loop(now, 600000);
+    gw.message(SET, "SPAET", now);
+    for (int i = 0; i < sends; i++) now += 1000, ask(dev, gw, false);
+    now += 3 * 3600000u;
+    CHECK(ask(dev, gw) == ACK_ONLY && ask(dev, gw) == ACK_ONLY);
+    CHECK(got.empty() && gw.pending(0) == 0 && gw.commandsLost(0) == cl + 1);
+  }
+  // … auch wenn das Gerät gar nicht mehr sendet; ein gerade gesendeter wartet noch auf seine Bestätigung
+  {
+    uint32_t cl = gw.commandsLost(0);
+    gw.setCommandTtl(60000);
+    gw.loop(now, 600000);
+    gw.message(SET, "X", now);
+    now += 59000;
+    gw.loop(now, 600000);
+    CHECK(gw.pending(0) == 1);
+    ask(dev, gw);
+    now += 5000;
+    gw.loop(now, 600000);
+    CHECK(gw.pending(0) == 1);
+    CHECK(ask(dev, gw) == ACK_ONLY && gw.pending(0) == 0 && gw.commandsLost(0) == cl);  // bestätigt
+    gw.message(SET, "Y", now);
+    now += 60000;
+    gw.loop(now, 600000);
+    CHECK(gw.pending(0) == 0 && gw.commandsLost(0) == cl + 1);
+  }
+  gw.setCommandTtl(120000);
+
   // ---------- Gerät startet neu: nie gesendeter Befehl bleibt, gesendeter nicht, veralteter nicht ----------
   auto reboot = [&]() {
     dev.setCounters(0x11110001u, upSaved, downSaved, saveUp, saveDown, nullptr);
@@ -229,13 +262,19 @@ int main() {
   for (int i = 0; i < 3; i++) ask(dev, gw);
   CHECK(got.size() == 1 && got[0] == "ON" && gw.pending(0) == 0);
   got.clear();
+  uint32_t clost = gw.commandsLost(0);
   gw.message(SET, "PRESS", now);
   ask(dev, gw);  // ausgeführt (z. B. „Neustart“), die Bestätigung kommt nicht mehr
   CHECK(got.size() == 1);
   reboot();
   trip(dev, gw);
   for (int i = 0; i < 3; i++) ask(dev, gw);
-  CHECK(got.size() == 1 && gw.pending(0) == 0);
+  CHECK(got.size() == 1 && gw.pending(0) == 0 && gw.commandsLost(0) == clost);  // das HELLO bestätigt ihn
+  gw.message(SET, "UNGEHOERT", now);
+  ask(dev, gw, false);
+  reboot();
+  trip(dev, gw);
+  CHECK(ask(dev, gw) == ACK_ONLY && got.size() == 1 && gw.pending(0) == 0 && gw.commandsLost(0) == clost + 1);
   gw.message(SET, "ALT", now);
   now += 120000;
   reboot();
@@ -255,6 +294,12 @@ int main() {
     int rc = g2.receive((const uint8_t*)r.data(), r.size(), -80, 7.0f, now);
     if (rc >= 0) CHECK(answer(g2) == ACK_ONLY);
   }
+  // derselbe Mitschnitt noch einmal: wieder nur leer, dann gar nicht mehr
+  for (int i = 0; i < 4; i++) {
+    int rc = g2.receive((const uint8_t*)rec.back().data(), rec.back().size(), -80, 7.0f, now);
+    CHECK(rc == (i < Gw::REPLIES - 1 ? (int)Gw::RX_REPEAT : (int)Gw::RX_REPLAY));
+    if (rc >= 0) CHECK(answer(g2) == ACK_ONLY);
+  }
   CHECK(g2.downEpoch(0) != before && io.ctrs[g2.id(0)].down == g2.downEpoch(0));  // … bis zum ersten Paket
   CHECK(g2.pending(0) == 1);
   // das echte Gerät: erste Abfrage holt die neue Epoche, die zweite den Befehl
@@ -263,6 +308,45 @@ int main() {
   CHECK(ask(dev, g2) > ACK_ONLY && got.size() == 1 && got[0] == "GEHEIM");
   CHECK(ask(dev, g2) == ACK_ONLY && g2.pending(0) == 0);
   CHECK(g2.lost(0) == 0);  // die ungesicherten Abfragen sind keine verlorenen Pakete
+
+  // letzter gesicherter Messwert nach einem Neustart abgespielt, danach sendet das Gerät zuerst einen Messwert
+  {
+    dev.publish(ST, (const uint8_t*)"5", 1, false, now);
+    trip(dev, g2);
+    std::string m((const char*)f, n);
+    static Gw g4;
+    restore(g4);
+    g4.message(SET, "NEU", now);
+    got.clear();
+    for (int i = 0; i < 3; i++) {
+      CHECK(g4.receive((const uint8_t*)m.data(), m.size(), -80, 7.0f, now) == Gw::RX_REPEAT);
+      CHECK(answer(g4) == ACK_ONLY);
+    }
+    dev.publish(ST, (const uint8_t*)"6", 1, false, now);
+    trip(dev, g4);
+    ask(dev, g4), ask(dev, g4);
+    CHECK(got.size() == 1 && got[0] == "NEU" && g4.pending(0) == 0 && g4.commandsLost(0) == 0);
+    // ohne Neustart: erste Antwort gehört, dann neuer Befehl, dann Mitschnitt → nicht ungesehen bestätigt
+    got.clear();
+    std::string a((const char*)f, n);
+    g4.message(SET, "NOCH", now);
+    CHECK(g4.receive((const uint8_t*)a.data(), a.size(), -80, 7.0f, now) == Gw::RX_REPEAT && answer(g4) == ACK_ONLY);
+    dev.publish(ST, (const uint8_t*)"7", 1, false, now);
+    trip(dev, g4);
+    ask(dev, g4), ask(dev, g4);
+    CHECK(got.size() == 1 && got[0] == "NOCH" && g4.pending(0) == 0);
+    // echte Wiederholung (erste Antwort verloren): der Befehl ist wieder dabei
+    got.clear();
+    g4.message(SET, "WDH", now);
+    dev.publish(ST, (const uint8_t*)"8", 1, false, now);
+    CHECK(trip(dev, g4, false) > ACK_ONLY && dev.retryDue());
+    dev.retried();
+    CHECK(g4.receive(dev.retryFrame(), dev.retryLen(), -80, 7.0f, now) == Gw::RX_REPEAT && (dl = answer(g4)) > ACK_ONLY);
+    dev.receive(dn, dl, onMsg, nullptr);
+    dev.windowClosed();
+    CHECK(got.size() == 1 && got[0] == "WDH");
+    restore(g2);
+  }
 
   // Neustart nach jedem Paket, auch mit Messwerten und verlorenen Antworten: nie dieselbe Nonce, kein Befehl doppelt
   got.clear();

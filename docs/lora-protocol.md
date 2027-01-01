@@ -130,14 +130,17 @@ Stop-and-wait, one frame at a time:
 - The device closes its receive window as soon as its uplink is confirmed (there is only one answer). A state that
   a command changed waits 200 ms for others instead of 2 s, and goes ahead of a full queue.
 - Commands: 5 sends in a row, then at most every 30 s until the device confirms or the command is older than
-  `SY_LORA_GW_CMD_TTL_S` (default 3600 s, 0 = no limit, block `lora_gateway`: `cmd_valid_min`). Only then it counts as
-  lost. After a HELLO (restart of the device) commands that were never sent stay; commands that were sent are
-  dropped, because the device may have executed them. Waiting commands are in RAM only: a restart of the gateway loses them.
+  `SY_LORA_GW_CMD_TTL_S` (default 3600 s, 0 = no limit, block `lora_gateway`: `cmd_valid_min`). Then it counts as
+  lost and is never sent again, no matter how often it was sent before. After a HELLO (restart of the device) commands
+  that were never sent stay; commands that were sent are dropped, because the device may have executed them, and count
+  as lost unless the HELLO confirms them. Waiting commands are in RAM only: a restart of the gateway loses them.
 - Flash: the gateway does not save the counter of a pure poll (it would be a write every few seconds). After a restart
   of the gateway a recorded poll could therefore be accepted once more. So: the first accepted frame of each device after a
   gateway start gets a **new downlink epoch**, saved before the answer – no downlink nonce repeats. And a poll only
   gets commands, and only confirms some, if it carries the gateway epoch the device last heard **after** that start. A
-  recorded poll therefore gets at most an empty confirmation. The first command after a gateway restart needs one poll more.
+  recorded poll therefore gets at most an empty confirmation. The answer to a **repeated** frame (same counter) only
+  carries commands that the first answer already carried – a newer one waits for the next uplink, because the device may
+  have heard the first answer and would confirm the newer command unseen. The first command after a gateway restart needs one poll more.
 - Diagnosis values of a device are published for polls at most every 30 s, or when a command is done.
 
 ## Deep sleep (0.15.0)
